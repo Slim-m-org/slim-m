@@ -114,7 +114,12 @@ void main() {
       avatars.entries[serverScopedKey(server, 'u1-1')] = Uint8List(1);
       originals.entries[serverScopedKey(server, 'a1')] = Uint8List(1);
     }
-    await clearMediaDiskCaches(mine, avatars: avatars, originals: originals);
+    await clearMediaDiskCaches(
+      mine,
+      avatars: avatars,
+      originals: originals,
+      linkPreviews: _MemoryCache(),
+    );
     expect(avatars.entries.keys, [serverScopedKey(other, 'u1-1')]);
     expect(originals.entries.keys, [serverScopedKey(other, 'a1')]);
   });

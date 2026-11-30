@@ -118,7 +118,8 @@ class _DestinationRow extends ConsumerWidget {
       ),
     );
     final others =
-        ref.watch(voiceRosterProvider(channel.id)).valueOrNull?.length ?? 0;
+        ref.watch(currentVoiceRosterProvider(channel.id)).valueOrNull?.length ??
+        0;
     final present = others + (selfInside ? 1 : 0);
     final full = !hasRoomFor(channel, present);
     return AppMenuItem(

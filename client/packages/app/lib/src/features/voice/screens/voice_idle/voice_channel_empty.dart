@@ -49,7 +49,7 @@ class VoiceChannelEmpty extends ConsumerWidget {
     final channel = ref.watch(channelByIdProvider(channelId)).valueOrNull;
     final restricted = channel?.restricted ?? false;
     final joinsMuted = channel?.joinMuted ?? false;
-    final roster = ref.watch(voiceRosterProvider(channelId));
+    final roster = ref.watch(currentVoiceRosterProvider(channelId));
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         child: ConstrainedBox(

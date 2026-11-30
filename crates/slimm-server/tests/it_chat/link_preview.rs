@@ -147,3 +147,18 @@ async fn a_youtube_watch_url_pasted_directly_is_flagged_playable() {
     assert_eq!(json["video_provider"], "youtube");
     assert_eq!(json["video_id"], "dQw4w9WgXcQ");
 }
+
+#[tokio::test]
+async fn a_preview_answer_may_be_kept_by_the_reader_fresh_or_from_the_cache() {
+    let (store, _guard) = support::new_store("slimm-link-preview-header-test").await;
+    let token = register(&store, "keeper").await;
+    let upstream = fake_upstream("<meta property=\"og:title\" content=\"Kept\">").await;
+    let app = app(store);
+    let uri = format!("/link-preview?url={upstream}/page");
+
+    for _ in 0..2 {
+        let response = app.clone().oneshot(req_get(&uri, &token)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["cache-control"], "private, max-age=1800");
+    }
+}
