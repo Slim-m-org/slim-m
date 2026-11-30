@@ -281,7 +281,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   void _ringAfterRejoin(String channelId) {
     final ringing =
         ref.read(dmCallRingControllerProvider).outgoing?.channelId == channelId;
-    final roster = ref.read(voiceRosterProvider(channelId)).valueOrNull;
+    final roster = ref.read(currentVoiceRosterProvider(channelId)).valueOrNull;
     if (ringing || (roster != null && roster.isNotEmpty)) return;
     final ring = ref.read(dmCallRingControllerProvider.notifier);
     unawaited(ring.startOutgoingRing(channelId));

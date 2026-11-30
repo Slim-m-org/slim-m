@@ -30,6 +30,12 @@ const voiceRosterPollInterval = Duration(seconds: 15);
 /// so the poll is only a backstop.
 const voiceRosterLiveInterval = Duration(seconds: 60);
 
+/// The wait before the one quick retry of a fetch that was meant to refresh a stale roster.
+const voiceRosterStaleRetry = Duration(seconds: 2);
+
+/// How long one roster request may run before it counts as a failure, so a hung connection cannot freeze the poll.
+const voiceRosterRequestTimeout = Duration(seconds: 8);
+
 /// The longest a failing poll backs off to.
 const voiceRosterMaxBackoff = Duration(minutes: 2);
 
@@ -42,13 +48,24 @@ final voiceRosterSocketLiveProvider = Provider<bool>(
 );
 
 /// The wait before the next poll after [failures] unbroken failures.
-Duration voiceRosterDelay({required bool live, required int failures}) {
+///
+/// While [awaitingFresh] (the roster may have missed events and has not been
+/// refreshed since) the first retry is quick and the backstop is the short
+/// interval even on a live socket.
+Duration voiceRosterDelay({
+  required bool live,
+  required int failures,
+  bool awaitingFresh = false,
+}) {
   if (failures > 0) {
+    if (awaitingFresh && failures == 1) return voiceRosterStaleRetry;
     final factor = 1 << (failures - 1).clamp(0, 10);
     final backoff = voiceRosterPollInterval * factor;
     return backoff > voiceRosterMaxBackoff ? voiceRosterMaxBackoff : backoff;
   }
-  return live ? voiceRosterLiveInterval : voiceRosterPollInterval;
+  return live && !awaitingFresh
+      ? voiceRosterLiveInterval
+      : voiceRosterPollInterval;
 }
 
 /// Consecutive non-`NotConfigured` failures before this stops treating the
@@ -59,6 +76,25 @@ Duration voiceRosterDelay({required bool live, required int failures}) {
 /// here rather than staying silent forever. One flaky tick is not this; a
 /// short unbroken run of them is.
 const persistentRosterFailureThreshold = 3;
+
+/// Whether [channelId]'s roster may have missed events since its last answer, so it must not be shown as current.
+final voiceRosterStaleProvider = StateProvider.autoDispose.family<bool, String>(
+  (ref, channelId) => false,
+);
+
+/// [voiceRosterProvider] as a screen should read it: unknown, never the old list, while the roster is stale.
+final currentVoiceRosterProvider = Provider.autoDispose
+    .family<AsyncValue<List<api.VoiceRosterParticipant>>, String>((
+      ref,
+      channelId,
+    ) {
+      final raw = ref.watch(voiceRosterProvider(channelId));
+      if (!ref.watch(voiceRosterStaleProvider(channelId))) return raw;
+      final error = raw.error;
+      return error == null
+          ? const AsyncLoading()
+          : AsyncError(error, raw.stackTrace ?? StackTrace.empty);
+    });
 
 /// When [channelId]'s call started by the server's clock, as of the last
 /// roster poll; null for an empty room or a server that does not say.
@@ -138,13 +174,26 @@ final voiceRosterProvider = StreamProvider.autoDispose
             ref.read(voiceRosterStartProvider(channelId).notifier).state =
                 start,
         onSelf: (self) => _markSelf(ref, channelId, self),
+        onStale: (stale) =>
+            ref.read(voiceRosterStaleProvider(channelId).notifier).state =
+                stale,
       );
       unawaited(poller.tick());
+
+      ref.listen<bool>(voiceRosterSocketLiveProvider, (_, _) {
+        poller.reschedule();
+      });
+      ref.listen<int>(syncResyncProvider, (_, _) {
+        if (!poller.isVisible()) return;
+        poller.markStale();
+        unawaited(poller.tick());
+      });
 
       ref.listen<AppLifecycleState>(appLifecycleProvider, (was, now) {
         final visible = isWindowVisible(now);
         if (was != null && isWindowVisible(was) == visible) return;
         if (visible) {
+          poller.markStale();
           unawaited(poller.tick());
         } else {
           poller.pause();
@@ -196,6 +245,7 @@ class _RosterPoller {
     required this.isVisible,
     required this.onCallStart,
     required this.onSelf,
+    required this.onStale,
   });
 
   final api.SlimmApi _client;
@@ -205,15 +255,37 @@ class _RosterPoller {
   final bool Function() isVisible;
   final void Function(DateTime? start) onCallStart;
   final void Function(api.VoiceRosterParticipant? self) onSelf;
+  final void Function(bool stale) onStale;
   Timer? _timer;
+  Timer? _deadline;
+  bool _awaitingFresh = false;
   bool _stopped = false;
   int _consecutiveFailures = 0;
   bool _inFlight = false;
   bool _askedAgain = false;
 
+  /// A deadline [dispose] can cancel, so a request that never answers leaves no timer behind.
+  Future<T> _withDeadline<T>(Future<T> request) {
+    final result = Completer<T>();
+    _deadline = Timer(voiceRosterRequestTimeout, () {
+      if (!result.isCompleted) result.completeError(TimeoutException(null));
+    });
+    request.then(
+      (value) {
+        if (!result.isCompleted) result.complete(value);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!result.isCompleted) result.completeError(error, stack);
+      },
+    );
+    return result.future.whenComplete(() => _deadline?.cancel());
+  }
+
   Future<void> _poll() async {
     try {
-      final snapshot = await _client.voiceRosterSnapshot(_channelId);
+      final snapshot = await _withDeadline(
+        _client.voiceRosterSnapshot(_channelId),
+      );
       final roster = snapshot.participants;
       _consecutiveFailures = 0;
       final selfId = _client.session.tokens?.userId;
@@ -231,6 +303,10 @@ class _RosterPoller {
         age == null || roster.isEmpty ? null : DateTime.now().subtract(age),
       );
       _controller.add(visible);
+      if (!_askedAgain) {
+        _awaitingFresh = false;
+        onStale(false);
+      }
     } on api.NotConfiguredException catch (error, stack) {
       api.AppLog.swallowed(
         api.LogTag.voice,
@@ -277,8 +353,21 @@ class _RosterPoller {
     final delay = voiceRosterDelay(
       live: isLive(),
       failures: _consecutiveFailures,
+      awaitingFresh: _awaitingFresh,
     );
     _timer = Timer(delay, () => unawaited(tick()));
+  }
+
+  /// The next ask re-reads liveness, for a socket that changed since the timer was set.
+  void reschedule() {
+    if (!_inFlight) _schedule();
+  }
+
+  /// Marks what is on screen as possibly out of date until the next answer lands.
+  void markStale() {
+    if (_stopped) return;
+    _awaitingFresh = true;
+    onStale(true);
   }
 
   /// Stops asking while nothing is in front of the user; focus resumes with a tick.
@@ -287,5 +376,6 @@ class _RosterPoller {
   void dispose() {
     _stopped = true;
     _timer?.cancel();
+    _deadline?.cancel();
   }
 }

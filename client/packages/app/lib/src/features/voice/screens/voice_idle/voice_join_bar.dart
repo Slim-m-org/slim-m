@@ -53,7 +53,7 @@ class VoiceJoinBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final roster = ref.watch(voiceRosterProvider(channelId));
+    final roster = ref.watch(currentVoiceRosterProvider(channelId));
     final here = roster.valueOrNull ?? const [];
     final online = _online(ref, {for (final p in here) p.userId});
     final title = voiceRosterTitle(roster, compact: compact);

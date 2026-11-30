@@ -187,4 +187,4 @@ void main() {
 
 /// The roster as a screen reads it.
 ProviderListenable<AsyncValue<List<api.VoiceRosterParticipant>>>
-rosterUnderTest(String id) => voiceRosterProvider(id);
+rosterUnderTest(String id) => currentVoiceRosterProvider(id);

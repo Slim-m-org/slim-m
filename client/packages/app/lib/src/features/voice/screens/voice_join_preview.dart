@@ -81,7 +81,9 @@ class VoiceConnecting extends ConsumerWidget {
     final id = channelId;
     final me = id == null ? null : ref.watch(effectiveMeProvider);
     final room =
-        (id == null ? null : ref.watch(voiceRosterProvider(id)).valueOrNull) ??
+        (id == null
+            ? null
+            : ref.watch(currentVoiceRosterProvider(id)).valueOrNull) ??
         const <api.VoiceRosterParticipant>[];
     final status = negotiating ? 'Negotiating audio' : 'Connecting';
     return Center(
@@ -261,7 +263,7 @@ class VoiceRejoinScreen extends ConsumerWidget {
             channelId,
           ).select((c) => c.valueOrNull?.joinMuted ?? false),
         );
-    final rosterAsync = ref.watch(voiceRosterProvider(channelId));
+    final rosterAsync = ref.watch(currentVoiceRosterProvider(channelId));
     final rosterConfirmedEmpty = rosterAsync.valueOrNull?.isEmpty ?? false;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(

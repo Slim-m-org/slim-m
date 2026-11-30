@@ -36,7 +36,9 @@ final _channelByMemberProvider = Provider.autoDispose<Map<String, Channel>>((
     if (live && channel.id == joinedId) {
       members = ref.watch(voiceParticipantsProvider).map((p) => p.identity);
     } else {
-      final roster = ref.watch(voiceRosterProvider(channel.id)).valueOrNull;
+      final roster = ref
+          .watch(currentVoiceRosterProvider(channel.id))
+          .valueOrNull;
       members = (roster ?? const []).map((p) => p.userId);
     }
     for (final id in members) {
