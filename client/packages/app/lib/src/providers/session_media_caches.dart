@@ -9,7 +9,7 @@ import '../features/messages/providers/attachment_preview_bytes.dart';
 import 'media_disk_caches.dart';
 import 'providers.dart';
 
-/// Drops the avatar, preview, original and emoji files cached for the server [read] is bound to.
+/// Drops the avatar, preview, original, link preview and emoji files cached for the server [read] is bound to.
 Future<void> clearSessionMediaCaches(
   T Function<T>(ProviderListenable<T> provider) read,
 ) async {
@@ -19,6 +19,7 @@ Future<void> clearSessionMediaCaches(
     server,
     avatars: read(avatarCacheProvider),
     originals: read(attachmentOriginalCacheProvider),
+    linkPreviews: read(linkPreviewCacheProvider),
   );
   await read(
     emojiImageCacheProvider,

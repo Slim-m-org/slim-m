@@ -180,4 +180,26 @@ void main() {
       expect(preview.spotify, isNull);
     });
   });
+
+  test('LinkPreview.toJson round-trips every field through fromJson', () {
+    const wire = {
+      'url': 'https://youtu.be/abc',
+      'title': 'A video',
+      'description': 'About it.',
+      'site_name': 'YouTube',
+      'image_token': 'a-token',
+      'video_provider': 'youtube',
+      'video_id': 'abc',
+      'media_kind': 'track',
+      'video_start_ms': 5000,
+      'duration_ms': 90000,
+      'author_name': 'A channel',
+      'author_url': 'https://example.com/c',
+    };
+    expect(LinkPreview.fromJson(wire).toJson(), wire);
+    expect(
+      LinkPreview.fromJson({'url': 'https://example.com'}).toJson(),
+      {'url': 'https://example.com'},
+    );
+  });
 }

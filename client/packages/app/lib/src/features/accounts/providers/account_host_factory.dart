@@ -49,6 +49,7 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
   final previewCache = createAttachmentPreviewCache();
   final avatarCache = createAvatarCache();
   final originalCache = createAttachmentOriginalCache();
+  final linkPreviewCache = createLinkPreviewCache();
   final accounts = AccountStore(keyStore);
   late final AccountHost host;
   // The error hooks are global, so one router hands each record to its own account's log.
@@ -93,6 +94,7 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
         attachmentPreviewCacheProvider.overrideWithValue(previewCache),
         avatarCacheProvider.overrideWithValue(avatarCache),
         attachmentOriginalCacheProvider.overrideWithValue(originalCache),
+        linkPreviewCacheProvider.overrideWithValue(linkPreviewCache),
         keyStoreProvider.overrideWithValue(keyStore),
         accountSlotProvider.overrideWithValue(slot),
         accountHostProvider.overrideWith((ref) => host),
