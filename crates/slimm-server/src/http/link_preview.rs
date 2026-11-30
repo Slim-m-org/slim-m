@@ -52,7 +52,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, header};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
 
@@ -253,7 +253,7 @@ async fn preview(
     AuthedLimited(_ctx): AuthedLimited<LINK_PREVIEW>,
     State(state): State<AppState>,
     Query(params): Query<PreviewParams>,
-) -> Result<axum::Json<LinkPreviewDto>, ApiError> {
+) -> Result<Response, ApiError> {
     let service = state.link_previews.enabled()?;
     // Reject a blocked or malformed URL before any outbound work.
     validate(&params.url, service.allow_private)
@@ -263,7 +263,7 @@ async fn preview(
     let target = spotify::fetch_target(&params.url);
     let key = cache::cache_key(&target);
     if let Some(cached) = service.cache.preview(&key) {
-        return Ok(axum::Json(to_dto(&params.url, cached)));
+        return Ok(keepable(to_dto(&params.url, cached)));
     }
     if service.cache.recently_missing(&key) {
         return Err(ApiError::NotFound("no preview available"));
@@ -291,11 +291,23 @@ async fn preview(
             if fetched_here.load(Ordering::Relaxed) {
                 warm_image(&state.link_previews, cached.image_token.clone());
             }
-            Ok(axum::Json(to_dto(&params.url, cached)))
+            Ok(keepable(to_dto(&params.url, cached)))
         }
         cache::Outcome::Missing => Err(ApiError::NotFound("no preview available")),
         cache::Outcome::Refused => Err(ApiError::BadRequest("that link cannot be previewed")),
     }
+}
+
+/// How long a reader may keep a served preview or image before asking again.
+const READER_KEEP: HeaderValue = HeaderValue::from_static("private, max-age=1800");
+
+/// A preview as JSON that the reader's own HTTP cache may keep, as the image route does.
+fn keepable(dto: LinkPreviewDto) -> Response {
+    let mut response = axum::Json(dto).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, READER_KEEP);
+    response
 }
 
 async fn image(
@@ -378,9 +390,6 @@ fn serve_image(bytes: Bytes) -> Result<Response, ApiError> {
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=1800"),
-    );
+    headers.insert(header::CACHE_CONTROL, READER_KEEP);
     Ok(response)
 }

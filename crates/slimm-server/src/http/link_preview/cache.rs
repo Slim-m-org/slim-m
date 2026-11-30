@@ -21,7 +21,8 @@ use super::flight::{Flight, Flights};
 use super::image_token;
 use super::video::VideoInfo;
 
-const CACHE_TTL_MS: i64 = 30 * 60 * 1000;
+/// Long enough that a day's chatter about one link is one fetch; clients keep their own copy longer.
+const CACHE_TTL_MS: i64 = 6 * 60 * 60 * 1000;
 const MAX_ENTRIES: usize = 5_000;
 
 /// Longest URL held as a cache key or minted into an image token; longer ones are served uncached.
