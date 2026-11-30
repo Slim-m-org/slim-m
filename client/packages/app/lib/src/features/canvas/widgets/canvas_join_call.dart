@@ -116,7 +116,10 @@ class _CanvasJoinCallState extends ConsumerState<CanvasJoinCall> {
       return const SizedBox.shrink();
     }
     final inCall =
-        ref.watch(voiceRosterProvider(widget.channelId)).valueOrNull?.length ??
+        ref
+            .watch(currentVoiceRosterProvider(widget.channelId))
+            .valueOrNull
+            ?.length ??
         0;
     final label = inCall > 0 ? 'Join call, $inCall in the call' : 'Join call';
     if (widget.compact) {

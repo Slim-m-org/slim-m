@@ -340,7 +340,9 @@ class _ReadChatButton extends StatelessWidget {
 /// room's other people, and this account first when it is in the call on another device.
 final railUnjoinedParticipantsProvider = Provider.autoDispose
     .family<List<VoiceParticipant>, String>((ref, channelId) {
-      final others = ref.watch(voiceRosterProvider(channelId)).valueOrNull;
+      final others = ref
+          .watch(currentVoiceRosterProvider(channelId))
+          .valueOrNull;
       final self = ref.watch(voiceSelfElsewhereProvider(channelId));
       return [
         if (self != null) voiceRosterAsParticipant(self),
