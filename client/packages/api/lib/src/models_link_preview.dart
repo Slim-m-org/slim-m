@@ -177,6 +177,23 @@ class LinkPreview {
         authorUrl: json['author_url'] as String?,
       );
 
+  /// The wire shape [LinkPreview.fromJson] reads, for a client that keeps a
+  /// preview on disk.
+  Map<String, dynamic> toJson() => {
+        'url': url,
+        if (title != null) 'title': title,
+        if (description != null) 'description': description,
+        if (siteName != null) 'site_name': siteName,
+        if (imageToken != null) 'image_token': imageToken,
+        if (videoProvider != null) 'video_provider': videoProvider!.name,
+        if (videoId != null) 'video_id': videoId,
+        if (mediaKind != null) 'media_kind': mediaKind!.name,
+        if (videoStartMs != null) 'video_start_ms': videoStartMs,
+        if (durationMs != null) 'duration_ms': durationMs,
+        if (authorName != null) 'author_name': authorName,
+        if (authorUrl != null) 'author_url': authorUrl,
+      };
+
   /// The `youtube-nocookie.com` embed URL for inline web playback - no
   /// cookies set until the reader taps and this actually loads. Null unless
   /// [isPlayableVideo]. Only the web build loads it directly; every other

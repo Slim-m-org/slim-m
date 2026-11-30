@@ -20,6 +20,7 @@ void main() {
     final avatars = MemoryByteCache();
     final originals = MemoryByteCache();
     final emoji = MemoryByteCache();
+    final linkPreviews = MemoryByteCache();
     final rig = await SyncLiveRig.build(
       (router) => router.on(
         'POST',
@@ -32,11 +33,12 @@ void main() {
         avatarCacheProvider.overrideWithValue(avatars),
         attachmentOriginalCacheProvider.overrideWithValue(originals),
         emojiImageCacheProvider.overrideWithValue(emoji),
+        linkPreviewCacheProvider.overrideWithValue(linkPreviews),
       ],
     );
     final server = rig.container.read(serverUrlProvider);
     final other = Uri.parse('https://other.example');
-    for (final cache in [previews, avatars, originals, emoji]) {
+    for (final cache in [previews, avatars, originals, emoji, linkPreviews]) {
       cache.entries[serverScopedKey(server, 'x')] = Uint8List(1);
       cache.entries[serverScopedKey(other, 'x')] = Uint8List(1);
     }
@@ -46,12 +48,12 @@ void main() {
     rig.container.read(sessionProvider).clear();
 
     await rig.waitFor(
-      () => [previews, avatars, originals, emoji].every(
+      () => [previews, avatars, originals, emoji, linkPreviews].every(
         (c) => c.entries.keys.every((k) => k == serverScopedKey(other, 'x')),
       ),
       reason: 'the ended session left its cached images on disk',
     );
-    for (final cache in [previews, avatars, originals, emoji]) {
+    for (final cache in [previews, avatars, originals, emoji, linkPreviews]) {
       expect(cache.entries.keys, [serverScopedKey(other, 'x')]);
     }
   });
