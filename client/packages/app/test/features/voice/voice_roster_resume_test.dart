@@ -14,6 +14,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
+import 'package:slimm_app/src/features/voice/screens/voice_idle/voice_join_bar.dart'
+    show voiceRosterTitle;
 import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -42,6 +44,7 @@ class _Rig {
       overrides: [
         apiProvider.overrideWithValue(apiClient),
         liveEventsProvider.overrideWithValue(const Stream.empty()),
+        voiceRosterClockProvider.overrideWithValue(() => clock),
         voiceRosterSocketLiveProvider.overrideWith(
           (ref) => ref.watch(_socketLive),
         ),
@@ -52,6 +55,7 @@ class _Rig {
   }
 
   int calls = 0;
+  DateTime clock = DateTime(2026, 11, 30);
   late final ProviderContainer container;
   late final ProviderSubscription<Object?> sub;
 
@@ -78,31 +82,79 @@ http.Response _who(List<String> ids) => http.Response(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test(
-    'a failed fetch after resume does not leave the old list as current',
-    () {
-      fakeAsync((async) {
-        final rig = _Rig((call) async {
-          if (call == 1) return _who(['ann', 'bo']);
-          return http.Response('{"error":"down"}', 503);
-        });
-        async.flushMicrotasks();
-        expect(rig.names, ['ann', 'bo']);
-
-        rig.lifecycle(AppLifecycleState.hidden);
-        async.elapse(const Duration(minutes: 3));
-        rig.lifecycle(AppLifecycleState.resumed);
-        async.flushMicrotasks();
-
-        expect(rig.calls, 2, reason: 'resume fetches at once');
-        expect(rig.names, isEmpty, reason: 'ghosts must not stay on screen');
-        expect(rig.roster.hasValue, isFalse, reason: 'unknown, not "nobody"');
-        rig.sub.close();
+  test('a short hide keeps the list on screen and refreshes it', () {
+    fakeAsync((async) {
+      final gate = Completer<http.Response>();
+      final rig = _Rig((call) {
+        if (call == 1) return Future.value(_who(['ann']));
+        return gate.future;
       });
-    },
-  );
+      async.flushMicrotasks();
 
-  test('after a failed resume fetch the retry comes within 2 seconds', () {
+      rig.lifecycle(AppLifecycleState.hidden);
+      rig.clock = rig.clock.add(const Duration(seconds: 3));
+      rig.lifecycle(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+
+      expect(rig.calls, 2, reason: 'resume still fetches at once');
+      expect(rig.names, ['ann']);
+      expect(rig.roster.isLoading, isFalse, reason: 'not stale after 3 s');
+      gate.complete(_who(['bo']));
+      async.flushMicrotasks();
+      expect(rig.names, ['bo']);
+      rig.sub.close();
+    });
+  });
+
+  test('a long hide shows loading, never the error, until the answer', () {
+    fakeAsync((async) {
+      final gate = Completer<http.Response>();
+      final rig = _Rig((call) {
+        if (call == 1) return Future.value(_who(['ann']));
+        return gate.future;
+      });
+      async.flushMicrotasks();
+
+      rig.lifecycle(AppLifecycleState.hidden);
+      rig.clock = rig.clock.add(const Duration(minutes: 3));
+      rig.lifecycle(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+
+      expect(rig.roster.isLoading, isTrue);
+      expect(rig.roster.hasError, isFalse);
+      gate.complete(_who(['bo']));
+      async.flushMicrotasks();
+      expect(rig.roster.isLoading, isFalse);
+      expect(rig.names, ['bo']);
+      rig.sub.close();
+    });
+  });
+
+  test('a long hide then a failed fetch and a failed retry show the error', () {
+    fakeAsync((async) {
+      final rig = _Rig((call) async {
+        if (call == 1) return _who(['ann', 'bo']);
+        return http.Response('{"error":"down"}', 503);
+      });
+      async.flushMicrotasks();
+
+      rig.lifecycle(AppLifecycleState.hidden);
+      rig.clock = rig.clock.add(const Duration(minutes: 3));
+      rig.lifecycle(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+      expect(rig.calls, 2, reason: 'resume fetches at once');
+      expect(rig.roster.hasError, isFalse, reason: 'one failure is a blip');
+      expect(rig.names, ['ann', 'bo']);
+
+      async.elapse(voiceRosterStaleRetry);
+      expect(rig.calls, 3, reason: 'quick retry, not the 60 s backstop');
+      expect(rig.roster.hasError, isTrue);
+      expect(rig.names, isEmpty, reason: 'ghosts must not stay on screen');
+      rig.sub.close();
+    });
+  });
+
+  test('after a failed resume fetch a retry that succeeds is current', () {
     fakeAsync((async) {
       var up = false;
       final rig = _Rig((call) async {
@@ -111,48 +163,43 @@ void main() {
       });
       async.flushMicrotasks();
       rig.lifecycle(AppLifecycleState.hidden);
+      rig.clock = rig.clock.add(const Duration(minutes: 1));
       rig.lifecycle(AppLifecycleState.resumed);
       async.flushMicrotasks();
-      expect(rig.calls, 2);
 
       up = true;
-      async.elapse(const Duration(seconds: 2));
-      expect(rig.calls, 3, reason: 'one quick retry, not the 60 s backstop');
-      expect(rig.names, ['ann'], reason: 'a success makes it current again');
-      rig.sub.close();
-    });
-  });
-
-  test('a missed event is reconciled by the resume fetch', () {
-    fakeAsync((async) {
-      final rig = _Rig((call) async => _who(call == 1 ? ['ann'] : ['bo']));
-      async.flushMicrotasks();
+      async.elapse(voiceRosterStaleRetry);
+      expect(rig.calls, 3);
+      expect(rig.roster.hasError, isFalse);
+      expect(rig.roster.isLoading, isFalse);
       expect(rig.names, ['ann']);
-
-      rig.lifecycle(AppLifecycleState.hidden);
-      rig.lifecycle(AppLifecycleState.resumed);
-      async.flushMicrotasks();
-      expect(rig.names, ['bo']);
       rig.sub.close();
     });
   });
 
-  test('a socket reconnect marks the roster stale and refetches', () {
-    fakeAsync((async) {
-      final rig = _Rig((call) async {
-        if (call == 1) return _who(['ann']);
-        return http.Response('{"error":"down"}', 503);
+  test(
+    'a socket reconnect marks the roster stale, failing shows the error',
+    () {
+      fakeAsync((async) {
+        final rig = _Rig((call) async {
+          if (call == 1) return _who(['ann']);
+          return http.Response('{"error":"down"}', 503);
+        });
+        async.flushMicrotasks();
+
+        rig.container.read(syncResyncProvider.notifier).state++;
+        async.flushMicrotasks();
+        expect(rig.calls, 2);
+        expect(rig.roster.isLoading, isTrue);
+        expect(rig.names, ['ann']);
+
+        async.elapse(voiceRosterStaleRetry);
+        expect(rig.roster.hasError, isTrue);
+        expect(rig.names, isEmpty);
+        rig.sub.close();
       });
-      async.flushMicrotasks();
-      expect(rig.names, ['ann']);
-
-      rig.container.read(syncResyncProvider.notifier).state++;
-      async.flushMicrotasks();
-      expect(rig.calls, 2);
-      expect(rig.names, isEmpty);
-      rig.sub.close();
-    });
-  });
+    },
+  );
 
   test('a hung request times out and the poll recovers', () {
     fakeAsync((async) {
@@ -182,6 +229,21 @@ void main() {
       expect(rig.calls, 2);
       rig.sub.close();
     });
+  });
+
+  test('a refreshing roster keeps its names and never says unknown', () {
+    final stale = const AsyncLoading<List<api.VoiceRosterParticipant>>()
+        .copyWithPrevious(
+          const AsyncData([
+            api.VoiceRosterParticipant(userId: 'ann', displayName: 'Ann'),
+          ]),
+        );
+    expect(voiceRosterTitle(stale), 'Ann is here');
+    expect(
+      voiceRosterTitle(const AsyncLoading()),
+      voiceRosterUnknownLine,
+      reason: 'a cold start still has nothing to say',
+    );
   });
 }
 

@@ -36,11 +36,19 @@ const voiceRosterStaleRetry = Duration(seconds: 2);
 /// How long one roster request may run before it counts as a failure, so a hung connection cannot freeze the poll.
 const voiceRosterRequestTimeout = Duration(seconds: 8);
 
+/// How long the app must have been hidden before its roster counts as stale on return; shorter than a poll, nothing is likely to have changed.
+const voiceRosterStaleAfterHidden = voiceRosterPollInterval;
+
 /// The longest a failing poll backs off to.
 const voiceRosterMaxBackoff = Duration(minutes: 2);
 
 /// What a pre-join surface says while the roster is unknown, whether it has not answered yet or is failing.
 const voiceRosterUnknownLine = "Can't see who is here.";
+
+/// The clock the hidden-time check reads, so a test can move it.
+final voiceRosterClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
 
 /// Whether the live socket is up, so events can be trusted to nudge the roster.
 final voiceRosterSocketLiveProvider = Provider<bool>(
@@ -77,12 +85,18 @@ Duration voiceRosterDelay({
 /// short unbroken run of them is.
 const persistentRosterFailureThreshold = 3;
 
+/// Failures of a refresh that was meant to replace a stale roster before it is an error: the fetch and its quick retry.
+const staleRosterFailureThreshold = 2;
+
 /// Whether [channelId]'s roster may have missed events since its last answer, so it must not be shown as current.
 final voiceRosterStaleProvider = StateProvider.autoDispose.family<bool, String>(
   (ref, channelId) => false,
 );
 
-/// [voiceRosterProvider] as a screen should read it: unknown, never the old list, while the roster is stale.
+/// [voiceRosterProvider] as a screen should read it.
+///
+/// While the roster is stale the last list stays on screen as a loading value, and only a refresh that failed
+/// (the quick retry included) drops it for the error.
 final currentVoiceRosterProvider = Provider.autoDispose
     .family<AsyncValue<List<api.VoiceRosterParticipant>>, String>((
       ref,
@@ -92,7 +106,8 @@ final currentVoiceRosterProvider = Provider.autoDispose
       if (!ref.watch(voiceRosterStaleProvider(channelId))) return raw;
       final error = raw.error;
       return error == null
-          ? const AsyncLoading()
+          ? const AsyncLoading<List<api.VoiceRosterParticipant>>()
+                .copyWithPrevious(raw)
           : AsyncError(error, raw.stackTrace ?? StackTrace.empty);
     });
 
@@ -170,6 +185,7 @@ final voiceRosterProvider = StreamProvider.autoDispose
         controller,
         isLive: () => ref.read(voiceRosterSocketLiveProvider),
         isVisible: () => isWindowVisible(ref.read(appLifecycleProvider)),
+        now: ref.read(voiceRosterClockProvider),
         onCallStart: (start) =>
             ref.read(voiceRosterStartProvider(channelId).notifier).state =
                 start,
@@ -193,8 +209,7 @@ final voiceRosterProvider = StreamProvider.autoDispose
         final visible = isWindowVisible(now);
         if (was != null && isWindowVisible(was) == visible) return;
         if (visible) {
-          poller.markStale();
-          unawaited(poller.tick());
+          poller.resume();
         } else {
           poller.pause();
         }
@@ -243,6 +258,7 @@ class _RosterPoller {
     this._controller, {
     required this.isLive,
     required this.isVisible,
+    required this.now,
     required this.onCallStart,
     required this.onSelf,
     required this.onStale,
@@ -253,6 +269,8 @@ class _RosterPoller {
   final StreamController<List<api.VoiceRosterParticipant>> _controller;
   final bool Function() isLive;
   final bool Function() isVisible;
+  final DateTime Function() now;
+  DateTime? _hiddenAt;
   final void Function(DateTime? start) onCallStart;
   final void Function(api.VoiceRosterParticipant? self) onSelf;
   final void Function(bool stale) onStale;
@@ -319,8 +337,10 @@ class _RosterPoller {
     } on Object catch (e) {
       // Unavailable, forbidden, rate-limited or an unreadable body: try again, unless this has gone on long enough to say so.
       _consecutiveFailures++;
-      if (_consecutiveFailures >= persistentRosterFailureThreshold &&
-          !_controller.isClosed) {
+      final threshold = _awaitingFresh
+          ? staleRosterFailureThreshold
+          : persistentRosterFailureThreshold;
+      if (_consecutiveFailures >= threshold && !_controller.isClosed) {
         _controller.addError(e);
       }
     }
@@ -367,11 +387,26 @@ class _RosterPoller {
   void markStale() {
     if (_stopped) return;
     _awaitingFresh = true;
+    _consecutiveFailures = 0;
     onStale(true);
   }
 
+  /// Back on screen: the list is stale only if the window was away long enough to miss something.
+  void resume() {
+    final hiddenAt = _hiddenAt;
+    _hiddenAt = null;
+    if (hiddenAt != null &&
+        now().difference(hiddenAt) >= voiceRosterStaleAfterHidden) {
+      markStale();
+    }
+    unawaited(tick());
+  }
+
   /// Stops asking while nothing is in front of the user; focus resumes with a tick.
-  void pause() => _timer?.cancel();
+  void pause() {
+    _hiddenAt ??= now();
+    _timer?.cancel();
+  }
 
   void dispose() {
     _stopped = true;
