@@ -8208,7 +8208,7 @@ paths:
         board could hold is refused too.
 
 
-        `kind` is `stroke`, `image`, `note`, `shape`, `text`, `emoji`, `module` or `edge`. It is an allowlist
+        `kind` is `stroke`, `image`, `note`, `shape`, `text`, `emoji`, `module`, `edge` or `frame`. It is an allowlist
         rather than free text, because the kind decides how every client
         renders a row and an unknown one is a row nobody can draw and nobody
         can remove. There is no `window` kind: a window is a behaviour of an
@@ -8216,6 +8216,19 @@ paths:
         the tool dock's other two tools that decision names; neither needs a
         validation exception, since neither carries a field this route
         authorizes against the way an image's attachment does.
+
+
+        A `frame` is a titled box that holds other objects (decision 0145). Its
+        props are `title` (one line, at most 120 characters), and an optional
+        `fill` and `fill_opacity`. Any object but an `edge` may carry
+        `props.frame_id`, the id of the live frame it sits in; `null` or no key
+        means none. A `frame_id` that is not a UUID, or names a note, is a 400,
+        one that names no live object of this channel is a 404, and one that
+        would put a frame inside itself, nest frames more than 8 deep, or give
+        the outermost frame more than 199 objects below it is a 400. A frame is
+        drawn below every other object. Moving a frame does not move its
+        members on the server: send the frame's `move` and one `move` per member
+        in one `ops/batch`.
 
 
         `props` is kind-specific and opaque to the server, capped at 4 KiB
@@ -8577,6 +8590,10 @@ paths:
         edited, since the upload ownership check ran only at placement.
         Only the keys an edit carries are checked, so a note stored with an odd key can still be edited, and what the op, the response and `canvas.object.edited` carry is the merged result.
         A connection's props merge the same way and are checked as `CanvasEdgeProps` says.
+        A frame's props merge too, and `title`, `fill` and `fill_opacity` are checked as a placement checks them.
+        Any edit may carry `frame_id`, which puts the object in a frame or, as `null`, takes it out;
+        an ink stroke, a stamp and a module tile accept an edit of `frame_id` alone, and any other key is a 400.
+        A text box's wholesale replace keeps the frame it sits in unless the edit names one.
         A note's known props are `text` (a string), `fill` and `color` (a palette key or `#rrggbb`; `color` may also be `auto`), `fill_opacity` (0 to 1), `size` (`small`, `medium` or `large`) and `font_size` (a number from 8 to 96);
         any other key is stored as sent.
         `font_size` is the text size in logical px at zoom 1, and the same range applies on place, batch place and edit.
@@ -15638,6 +15655,12 @@ components:
             Whether the canvas accepts `edge` objects, the connections
             between objects. A client hides the Connect tool when it is false
             or absent, as it is on servers older than this field.
+        canvas_frames:
+          type: boolean
+          description: >
+            Whether the canvas accepts `frame` objects and `props.frame_id`
+            (decision 0145). A client hides the Frame tool when it is false or
+            absent, as it is on servers older than this field.
         canvas_note_style:
           type: boolean
           description: >
@@ -21149,7 +21172,7 @@ components:
           type: string
           description: >-
             What the object is. `stroke`, `image`, `note`, `shape`, `text`,
-            `emoji`, `module` or `edge`. An unknown kind is skipped, never an
+            `emoji`, `module`, `edge` or `frame`. An unknown kind is skipped, never an
             error. An `edge`'s `x`, `y`, `w` and `h` are the hull the server
             derives from its ends, which clients never paint from; see
             `CanvasEdgeProps`.
@@ -21266,7 +21289,7 @@ components:
           description: Client-generated UUIDv7; also the idempotency key.
         kind:
           type: string
-          enum: [stroke, image, note, shape, text, emoji, module, edge]
+          enum: [stroke, image, note, shape, text, emoji, module, edge, frame]
           description: >
             `edge` is a connection between objects (decision 0137): see
             `CanvasEdgeProps`. Its `x`, `y`, `w` and `h` are ignored and
@@ -21534,7 +21557,7 @@ components:
             canvas `seq` is removed.
         kinds:
           type: array
-          items: { type: string, enum: [stroke, image, note, shape, text, emoji, module, edge] }
+          items: { type: string, enum: [stroke, image, note, shape, text, emoji, module, edge, frame] }
           description: >-
             `clear_scoped` only. Removes only objects of these kinds; omit
             for every kind.
@@ -21586,7 +21609,8 @@ components:
             Required for `edit`. A text box's props replace the old ones; a note's, a
             connection's (`CanvasEdgeProps`), a shape's and an image's are merged over them, a key
             left out keeping its value and a `null` deleting it.
-            Only those five kinds can be edited (400 otherwise); the same 4 KiB
+            Only those five kinds, a frame, and `frame_id` on any other object but
+            an edge can be edited (400 otherwise); the same 4 KiB
             limit as a placement applies, to the merged props, and a locked object answers 409.
             An image's `attachment` can never change: an edit naming a different one, or
             `null`, is a 400.

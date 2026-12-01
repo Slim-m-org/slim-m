@@ -45,6 +45,11 @@ final canvasNoteStyleSupportedProvider = Provider<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.canvasNoteStyle ?? false,
 );
 
+/// Whether the server accepts `frame` objects; an older one hides the Frame tool.
+final canvasFramesSupportedProvider = Provider<bool>(
+  (ref) => ref.watch(serverInfoProvider).valueOrNull?.canvasFrames ?? false,
+);
+
 /// Whether the server accepts `edge` objects; an older one hides the Connect tool, the side dots and "Connect to...".
 final canvasEdgesSupportedProvider = Provider<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.canvasEdges ?? false,

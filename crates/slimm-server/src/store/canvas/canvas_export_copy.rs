@@ -13,6 +13,7 @@ use super::canvas_edges::{resolve_edge, set_hull, write_ends};
 use super::canvas_tile_scenes::{MODULE_TILE_KIND, ModuleTileRef};
 use super::channel_key;
 use crate::canvas_edge::attached_ids;
+use crate::canvas_frame::{FRAME_KEY, frame_of};
 use crate::ids::{CanvasObjectId, CanvasOpId, ChannelId, UserId};
 
 /// Objects read and written per statement.
@@ -256,7 +257,7 @@ fn rewritten_props(
     edges: &mut Vec<CopiedEdge>,
 ) -> String {
     if row.kind != EDGE_KIND {
-        return row.props.clone();
+        return with_copied_frame(&row.props, plan);
     }
     let mut props: Value = serde_json::from_str(&row.props).unwrap_or(Value::Null);
     for end in ["from", "to"] {
@@ -274,6 +275,28 @@ fn rewritten_props(
     let stored = props.to_string();
     edges.push(CopiedEdge { id: new_id, props });
     stored
+}
+
+/// The props of a copied object with the frame it sits in pointing at that frame's copy, or no frame when the copy has none.
+fn with_copied_frame(stored: &str, plan: &ExportPlan) -> String {
+    if !stored.contains(FRAME_KEY) {
+        return stored.to_owned();
+    }
+    let Ok(mut props) = serde_json::from_str::<Value>(stored) else {
+        return stored.to_owned();
+    };
+    let copy = match frame_of(&props) {
+        Ok(Some(frame)) => plan.map.get(&frame).copied(),
+        _ => None,
+    };
+    match (copy, props.as_object_mut()) {
+        (Some(copy), Some(object)) => {
+            object.insert(FRAME_KEY.into(), Value::String(copy.to_string()))
+        }
+        (None, Some(object)) => object.remove(FRAME_KEY),
+        _ => None,
+    };
+    props.to_string()
 }
 
 /// Attaches every copied edge by the code a placement uses, and recomputes its hull.
@@ -329,6 +352,14 @@ pub(super) async fn copy_side_rows(
          JOIN canvas_export_map m ON m.old_id = s.object_id",
     )
     .bind(target)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO canvas_frame_members (object_id, frame_id) \
+         SELECT mo.new_id, mf.new_id FROM canvas_frame_members f \
+         JOIN canvas_export_map mo ON mo.old_id = f.object_id \
+         JOIN canvas_export_map mf ON mf.old_id = f.frame_id",
+    )
     .execute(&mut **tx)
     .await?;
     sqlx::query("DROP TABLE canvas_export_map")

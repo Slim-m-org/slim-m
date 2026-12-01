@@ -80,7 +80,8 @@ pub(in crate::http) const MAX_BODY_BYTES: usize = 8 * 1024;
 /// inside the opaque `props` every other kind's fields already do. `emoji` is a
 /// board stamp (decision 0121), and its `props.emoji` is the second field read here.
 /// `module` is a module's tile, and its `props.module_id` and `props.tile` are authorized at place.
-pub(super) const KINDS: [&str; 8] = [
+/// `frame` is a titled box that holds other objects (decision 0145).
+pub(super) const KINDS: [&str; 9] = [
     "stroke",
     "image",
     "note",
@@ -89,6 +90,7 @@ pub(super) const KINDS: [&str; 8] = [
     "emoji",
     MODULE_TILE_KIND,
     "edge",
+    "frame",
 ];
 
 /// The only kind-specific field this server reads out of an otherwise opaque
@@ -174,6 +176,10 @@ pub(super) fn validate_place(params: PlaceParams) -> Result<ValidatedPlace, ApiE
     if params.kind == "emoji" {
         check_emoji_key(&params.props)?;
     }
+    if params.kind == "frame" {
+        crate::canvas_frame::check_frame_props(&params.props).map_err(ApiError::BadRequest)?;
+    }
+    crate::canvas_frame::frame_of(&params.props).map_err(ApiError::BadRequest)?;
     // The server derives an edge's box from its ends, so the placeholder only has to be valid.
     let bounds = if params.kind == "edge" {
         crate::canvas_edge::check_edge_props(&params.props).map_err(ApiError::BadRequest)?;
@@ -227,6 +233,8 @@ pub(super) fn place_error_api(error: PlaceError) -> ApiError {
             ApiError::BadRequest("a connection cannot attach to that kind of object")
         }
         PlaceError::EdgeLimit => ApiError::Conflict("that object has too many connections"),
+        PlaceError::FrameMissing => ApiError::NotFound("that id is not a frame in this channel"),
+        PlaceError::FrameRefused(message) => ApiError::BadRequest(message),
         PlaceError::Internal(err) => err.into(),
     }
 }
