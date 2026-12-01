@@ -4,12 +4,14 @@
 //! The SVG is built from the stored objects with the app's colours and note sizing, not by the app's painters,
 //! so it shows where things are and how they overlap, not pixel-for-pixel what the app draws.
 
+pub mod budget;
 pub mod palette;
 pub mod plan;
 pub mod raster;
 pub mod route;
 pub mod scene;
 pub mod svg;
+mod svg_text;
 pub mod text;
 
 /// The most objects one render draws; the topmost win when a region holds more.

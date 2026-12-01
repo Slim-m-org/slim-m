@@ -39,6 +39,7 @@ mod canvas_ops_sweep_clear;
 mod canvas_ops_sweep_replay;
 mod canvas_perf;
 mod canvas_render;
+mod canvas_render_load;
 mod canvas_render_rules;
 mod canvas_screen_annotation_live;
 mod canvas_spike;

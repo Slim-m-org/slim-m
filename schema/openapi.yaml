@@ -8593,7 +8593,7 @@ paths:
               schema:
                 type: string
             X-Canvas-Truncated:
-              description: Present, `true`, when the region held more objects than were drawn.
+              description: Present, `true`, when the region held more than 5000 objects or more work than one render may spend (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG); the rest is a box or left out.
               schema:
                 type: string
           content:

@@ -238,7 +238,7 @@ GET /channels/{channelId}/canvas/render?min_x=0&min_y=0&max_x=1200&max_y=800&sca
   In the SVG every object is a `<g data-id="..." data-kind="note">`, so you can tie a spot in the picture to an object id.
 - The headers say what was drawn: `X-Canvas-Region` (`min_x,min_y,max_x,max_y` after clamping), `X-Canvas-Scale` and `X-Canvas-Seq`.
   `X-Canvas-Seq` is a valid `after_seq` for the op feed.
-  `X-Canvas-Truncated: true` means the region held more than 5000 objects and the lowest in the stack were left out.
+  `X-Canvas-Truncated: true` means the region held more than 5000 objects, or more text, strokes or pictures than one render may draw (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG), so some objects are boxes or are left out; ask for a smaller region to see them.
 - `ETag` follows the board's `seq`, so send it back as `If-None-Match` and an unchanged board answers `304` with no body.
 
 It is a layout aid, not a screenshot.

@@ -29,6 +29,20 @@ impl Route {
         )
     }
 
+    /// The box around the route's four points, which the curve never leaves.
+    pub fn bounds(&self) -> Bx {
+        let pts = [self.start, self.c1, self.c2, self.end];
+        let min = |f: fn(&Pt) -> f64| pts.iter().map(f).fold(f64::INFINITY, f64::min);
+        let max = |f: fn(&Pt) -> f64| pts.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
+        let (x0, y0, x1, y1) = (min(|p| p.0), min(|p| p.1), max(|p| p.0), max(|p| p.1));
+        Bx {
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+        }
+    }
+
     /// The head at the end, as three corners.
     pub fn end_head(&self) -> [Pt; 3] {
         head(self.end, sub(self.end, towards(self.c2, self.end, self.c1)))

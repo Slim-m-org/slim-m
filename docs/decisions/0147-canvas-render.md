@@ -70,7 +70,10 @@ Each drawn object is a `<g data-id data-kind>` in the SVG, so an agent can map a
   A preview is at most 1.5 MB and 4096 pixels a side, checked from its header before it is embedded.
 - A render has two seconds, on the blocking pool.
   Past it the answer is `503` with `code: canvas_render_timeout`.
-  The slot stays held until the work really ends, so an abandoned render cannot pile up.
+  The job polls its own deadline and a stop flag while it writes, so it ends at its next check and gives its slot back; the rasteriser itself cannot be interrupted, which is why its input is capped.
+- One render has a work budget, whatever the board holds: 6000 text lines, 120000 characters of text, 300000 stroke points and 8 MiB of SVG, which is also the most the rasteriser is handed.
+  Past it the rest is drawn as a box or left out and `X-Canvas-Truncated: true` is set.
+  Text is wrapped in one pass with a running width and only as far as its box allows, objects and lines outside the region are not written, and the markdown reduction looks a bounded distance for what closes a mark, so no 4 KiB prop costs more than its length.
 - At most two renders run in the whole process; a third is `503` with `code: canvas_render_busy`.
 - A per-account rate class, twenty at once then twenty a minute.
 - The SVG is built with every text and attribute escaped and no raw markup from a prop.

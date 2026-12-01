@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::{Path, State};
@@ -20,6 +20,7 @@ use super::super::extract::{AuthedLimited, CANVAS_RENDER, Query};
 use super::super::messages::parse_uuid;
 use super::super::panic_guard::spawn_blocking_contained;
 use super::canvas_write::canvas_read_access;
+use crate::canvas_render::budget::Cancel;
 use crate::canvas_render::plan::{self, Refusal};
 use crate::canvas_render::scene::{self, Picture, Scene};
 use crate::canvas_render::{MAX_OBJECTS, MAX_OFF_REGION_ENDS, RENDER_VERSION, raster, svg};
@@ -55,6 +56,15 @@ pub fn hold_render_slots() -> impl Drop {
         .clone()
         .try_acquire_many_owned(CONCURRENT_RENDERS as u32);
     slots.expect("a render slot was free to hold")
+}
+
+/// Takes every render slot if they are all free, so a test can tell a job gave its slot back.
+#[doc(hidden)]
+pub fn try_hold_render_slots() -> Option<impl Drop> {
+    SLOTS
+        .clone()
+        .try_acquire_many_owned(CONCURRENT_RENDERS as u32)
+        .ok()
 }
 
 pub fn routes() -> Router<AppState> {
@@ -260,33 +270,48 @@ async fn pictures(
     found
 }
 
-/// Draws the scene on the blocking pool; the slot stays held until the work ends, even if the request gave up.
+/// Why a drawing job ended without a picture.
+enum Failed {
+    Stopped,
+    Raster(raster::RasterError),
+}
+
+/// Draws the scene on the blocking pool and says whether the budget cut it.
+///
+/// The job polls its own deadline and a stop flag, so past the deadline it ends at its next check
+/// and gives its slot back; the request does not wait on it longer than the deadline either.
 async fn draw(
     permit: OwnedSemaphorePermit,
     scene: Scene,
     view: svg::View,
     format: Format,
-) -> Result<Vec<u8>, ApiError> {
+) -> Result<(Vec<u8>, bool), ApiError> {
     let deadline = Duration::from_millis(DEADLINE_MS.load(Ordering::Relaxed));
+    let cancel = Arc::new(Cancel::new(Instant::now() + deadline));
+    let stop = Arc::clone(&cancel);
     let job = spawn_blocking_contained(move || {
         let _permit = permit;
-        let document = svg::write(&scene, &view);
-        match format {
-            Format::Svg => Ok(document.into_bytes()),
+        let written = svg::write(&scene, &view, &cancel).map_err(|_| Failed::Stopped)?;
+        cancel.check().map_err(|_| Failed::Stopped)?;
+        let bytes = match format {
+            Format::Svg => written.svg.into_bytes(),
             Format::Png => {
                 let (width, height) = view.pixels();
-                raster::png(&document, width, height)
+                raster::png(&written.svg, width, height).map_err(Failed::Raster)?
             }
-        }
+        };
+        Ok((bytes, written.truncated))
     });
-    match tokio::time::timeout(deadline, job).await {
-        Err(_) => Err(too_slow()),
+    let outcome = tokio::time::timeout(deadline, job).await;
+    stop.stop();
+    match outcome {
+        Err(_) | Ok(Ok(Err(Failed::Stopped))) => Err(too_slow()),
         Ok(Err(_panicked)) => Err(ApiError::Internal),
-        Ok(Ok(Err(err))) => {
+        Ok(Ok(Err(Failed::Raster(err)))) => {
             tracing::error!(error = ?err, "canvas render failed");
             Err(ApiError::Internal)
         }
-        Ok(Ok(Ok(bytes))) => Ok(bytes),
+        Ok(Ok(Ok(done))) => Ok(done),
     }
 }
 
@@ -344,10 +369,10 @@ async fn render(
     let read = read_board(&state, channel_id, &view).await?;
     let pictures = pictures(&state, ctx.user_id, &read.objects, view.scale).await;
     let scene = Scene::build(&read.objects, &read.ends, &pictures);
-    let bytes = draw(permit, scene, view, format).await?;
+    let (bytes, cut) = draw(permit, scene, view, format).await?;
 
     let mut response = ([(header::CONTENT_TYPE, format.content_type())], bytes).into_response();
-    if read.truncated {
+    if read.truncated || cut {
         response
             .headers_mut()
             .insert("x-canvas-truncated", HeaderValue::from_static("true"));
