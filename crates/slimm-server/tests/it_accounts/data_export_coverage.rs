@@ -81,6 +81,8 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "started_by",
         Fate::Excluded("who asked for a transcript is a fact about the call, which others share"),
     ),
+    ("canvas_comment_mentions", "user_id", Fate::Excluded(CANVAS)),
+    ("canvas_comments", "author_id", Fate::Excluded(CANVAS)),
     ("canvas_audit_log", "actor_id", Fate::Excluded(CANVAS)),
     ("canvas_media_slots", "user_id", Fate::Excluded(CANVAS)),
     ("canvas_object_locks", "locked_by", Fate::Excluded(CANVAS)),
