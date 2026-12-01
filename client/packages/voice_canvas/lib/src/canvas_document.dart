@@ -51,6 +51,7 @@ class CanvasDocument extends ChangeNotifier {
     // A drag that starts and ends between two frames must still invalidate the cached ink.
     elevatedObjectId.addListener(_changed);
     editingObjectId.addListener(_changed);
+    frameTitleEdit.addListener(_changed);
   }
 
   final CanvasScene scene = CanvasScene();
@@ -67,6 +68,12 @@ class CanvasDocument extends ChangeNotifier {
   final Map<String, List<int>> _slotsByGroup = <String, List<int>>{};
   final PaintOrderCache _paintOrder = PaintOrderCache();
   final RemovedIds _removed = RemovedIds();
+
+  /// Every frame object this document holds, live or not, so a frame lookup never scans the board.
+  final Set<String> _frameIds = <String>{};
+
+  /// The frame an object being dragged would land in, so the surface can outline it.
+  final ValueNotifier<String?> dropTargetFrameId = ValueNotifier<String?>(null);
 
   /// The highest op the owner of this document has applied, or null before it
   /// follows an op stream. A placement at or below it that this document does
@@ -121,6 +128,9 @@ class CanvasDocument extends ChangeNotifier {
 
   /// The note whose text is being typed in place, drawn without its text so the field is the only copy.
   final ValueNotifier<String?> editingObjectId = ValueNotifier<String?>(null);
+
+  /// The frame whose title is being typed in place, drawn without its title so the field is the only copy.
+  final ValueNotifier<String?> frameTitleEdit = ValueNotifier<String?>(null);
 
   /// Objects a remote preview is moving; the cached ink leaves them out and paints them live (see [holdLive]).
   final Set<String> _heldLive = <String>{};
@@ -289,12 +299,14 @@ class CanvasDocument extends ChangeNotifier {
         fontSize: input.fontSize,
         tileKey: input.tileKey,
         noteStyle: input.noteStyle,
+        frameId: input.frameId,
       ),
     );
     if (input.groupId case final group?) {
       (_slotsByGroup[group] ??= <int>[]).add(slot);
     }
     _slotById[input.id] = slot;
+    if (input.kind == CanvasObjectKind.frame) _frameIds.add(input.id);
     _maxStrokeWidth = math.max(_maxStrokeWidth, input.width);
     _trackOutside(_strokes[slot]);
     objectCount.value = objectCount.value + 1;
@@ -412,6 +424,8 @@ class CanvasDocument extends ChangeNotifier {
     _strokes.clear();
     _slotById.clear();
     _slotsByGroup.clear();
+    _frameIds.clear();
+    dropTargetFrameId.value = null;
     _paintOrder.clear();
     _removed.clear();
     edges.reset();
@@ -437,6 +451,7 @@ class CanvasDocument extends ChangeNotifier {
     _outside.forget(stroke.id);
     stroke.image?.dispose();
     _strokes[slot] = null;
+    _frameIds.remove(stroke.id);
     _forgetGroupSlot(stroke.groupId, slot);
     // A killed stroke was already counted out.
     if (stroke.alive) objectCount.value = objectCount.value - 1;
@@ -488,7 +503,9 @@ class CanvasDocument extends ChangeNotifier {
     selectedObjectId.dispose();
     elevatedObjectId.dispose();
     editingObjectId.dispose();
+    frameTitleEdit.dispose();
     snapGuides.dispose();
+    dropTargetFrameId.dispose();
     snapToGrid.dispose();
     worldEdgeHit.dispose();
     unsavedInk.dispose();

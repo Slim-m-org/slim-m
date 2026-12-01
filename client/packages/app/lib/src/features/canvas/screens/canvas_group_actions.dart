@@ -10,6 +10,7 @@ class CanvasGroupActions {
     required this.onAlign,
     required this.onDelete,
     required this.mayDelete,
+    required this.onRemoveFrame,
   });
 
   final ValueChanged<CanvasAlign> onAlign;
@@ -17,6 +18,9 @@ class CanvasGroupActions {
 
   /// Whether anything in the group can be deleted by this person.
   final bool Function() mayDelete;
+
+  /// Deletes only the frame with this id: what it held stays where it lies.
+  final ValueChanged<String> onRemoveFrame;
 }
 
 class CanvasGroupActionsScope extends InheritedWidget {

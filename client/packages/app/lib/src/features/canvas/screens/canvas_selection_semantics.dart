@@ -81,6 +81,8 @@ class CanvasSelectionSemantics extends StatelessWidget {
       CanvasObjectKind.emoji => 'Selected emoji stamp',
       CanvasObjectKind.tile => 'Selected module tile',
       CanvasObjectKind.shape => 'Selected shape',
+      CanvasObjectKind.frame =>
+        'Selected frame: ${document.textOf(id) ?? '(untitled)'}',
       CanvasObjectKind.text =>
         'Selected text: ${document.textOf(id) ?? '(empty)'}',
       CanvasObjectKind.edge =>

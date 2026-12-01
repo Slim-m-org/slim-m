@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 
+import 'canvas_frames.dart';
 import 'canvas_ink.dart';
 import 'ellipse_path.dart';
 import 'canvas_document.dart';
@@ -195,6 +196,77 @@ class ObjectPainter {
     }
   }
 
+  /// A frame (decision 0145): a faint fill, a border and a title strip, painted under everything it holds.
+  /// The title is laid out in world units at a stepped size, so a zoom scales it and never relays it out.
+  void paintFrame(
+    Canvas canvas,
+    CanvasStroke stroke,
+    Camera camera, {
+    required bool elevated,
+    bool editing = false,
+  }) {
+    // A frame with no fill of its own is a neutral wash of the theme's text colour, so it never reads as a note.
+    final color = palette.textInk;
+    final box = Rect.fromLTWH(
+      (stroke.x - camera.x) * camera.zoom,
+      (stroke.y - camera.y) * camera.zoom,
+      stroke.w * camera.zoom,
+      stroke.h * camera.zoom,
+    );
+    if (elevated) paintElevation(canvas, box);
+    final style = stroke.noteStyle;
+    final fill = palette.fillOf(style, color);
+    final opacity = style.fillOpacity ?? canvasFrameFillOpacity;
+    if (opacity > 0) {
+      canvas.drawRect(box, _noteFill..color = fill.withValues(alpha: opacity));
+    }
+    final band = frameTitleBandHeight(stroke.h, camera.zoom);
+    final strip =
+        Rect.fromLTWH(box.left, box.top, box.width, band * camera.zoom);
+    canvas.drawRect(strip,
+        _noteFill..color = fill.withValues(alpha: math.min(1, opacity + 0.08)));
+    canvas.drawRect(
+      box.deflate(0.75),
+      _noteStroke..color = fill.withValues(alpha: 0.32),
+    );
+    final title = stroke.text;
+    final fontSize = frameTitleWorldSize(camera.zoom);
+    if (editing ||
+        title == null ||
+        title.isEmpty ||
+        stroke.w <= noteWorldPad * 2) {
+      return;
+    }
+    final ink = palette.inkOf(style, color);
+    final painter = noteLabels.painterFor(
+      stroke.id,
+      (title, stroke.w, band, Object.hash(ink, noteSpansRevision), fontSize),
+      () => layoutNoteText(
+        TextSpan(
+          text: title,
+          style: TextStyle(
+            fontFamily: textFontFamily,
+            fontSize: fontSize,
+            color: ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        fontSize: fontSize,
+        width: stroke.w - noteWorldPad * 2,
+        maxLines: 1,
+      ),
+    );
+    canvas.save();
+    canvas.translate(box.left, box.top);
+    canvas.scale(camera.zoom);
+    canvas.clipRect(Rect.fromLTWH(0, 0, stroke.w, band));
+    painter.paint(
+      canvas,
+      Offset(noteWorldPad, (band - painter.height) / 2),
+    );
+    canvas.restore();
+  }
+
   /// A text box: glyphs only, in the box's own colour, wrapped at its width and clipped to its height.
   void paintText(
     Canvas canvas,
@@ -354,6 +426,9 @@ class ObjectPainter {
     }
   }
 }
+
+/// The fill a frame without `fill_opacity` shows: faint, so what it holds stays the subject.
+const double canvasFrameFillOpacity = 0.06;
 
 /// The box a note is placed in by default, and the text size that box carries.
 const double noteReferenceWidth = 330;

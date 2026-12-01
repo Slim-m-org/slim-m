@@ -83,6 +83,7 @@ class CanvasPaneBody extends StatefulWidget {
     required this.onSelectEnd,
     required this.onNotePlace,
     this.onTextPlace,
+    this.onFramePlace,
     this.onSelectLongPress,
     required this.onShapePlace,
     this.stamping,
@@ -211,6 +212,7 @@ class CanvasPaneBody extends StatefulWidget {
   final Widget? noteEditor;
   final NotePlaced onNotePlace;
   final ValueChanged<Offset>? onTextPlace;
+  final NotePlaced? onFramePlace;
   final ValueChanged<Offset>? onSelectLongPress;
   final ShapePlaced onShapePlace;
 

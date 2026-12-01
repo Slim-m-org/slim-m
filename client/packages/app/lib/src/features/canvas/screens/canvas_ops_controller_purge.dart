@@ -9,6 +9,9 @@ class _PurgeEntry extends _UndoEntry {
 
   /// Ids of rows an earlier, half-failed undo already placed, so a retry does not place them twice.
   final List<String> placedIds = [];
+
+  /// Each row's id before the delete and the id it was placed under, which a member's `frame_id` follows.
+  final Map<String, String> placedAs = {};
 }
 
 /// Re-applies an undone delete by deleting the objects the undo placed again.
@@ -58,8 +61,9 @@ extension CanvasOpsControllerPurge on CanvasOpsController {
   /// Places the deleted rows again as new objects, which is all an undo of a delete can do.
   Future<_RedoEntry?> _undoPurge(_PurgeEntry entry) async {
     try {
-      for (final object in [...entry.objects]) {
+      for (final object in _frameFirst(entry.objects)) {
         final id = newCanvasObjectId();
+        final props = _propsInPlacedFrame(object.props, entry.placedAs);
         final placed = await _sendOp(
           (_) => client.placeCanvasObject(
             channelId,
@@ -69,11 +73,12 @@ extension CanvasOpsControllerPurge on CanvasOpsController {
             y: object.y,
             w: object.w,
             h: object.h,
-            props: object.props,
+            props: props,
           ),
         );
         entry.objects.remove(object);
         entry.placedIds.add(id);
+        entry.placedAs[object.id] = id;
         final input = canvasStrokeInputFrom(placed);
         if (input == null) continue;
         document
@@ -86,6 +91,33 @@ extension CanvasOpsControllerPurge on CanvasOpsController {
       return null;
     }
     return _RedoPurge(entry.placedIds);
+  }
+
+  /// [rows] with every frame before what it holds, which is the order the server can take them in.
+  List<api.CanvasObject> _frameFirst(List<api.CanvasObject> rows) {
+    final byId = {for (final row in rows) row.id: row};
+    int depth(api.CanvasObject row) {
+      var levels = 0;
+      var parent = byId[row.props[canvasFrameKey]];
+      while (parent != null && levels <= maxFrameDepth) {
+        levels++;
+        parent = byId[parent.props[canvasFrameKey]];
+      }
+      return levels;
+    }
+
+    return [...rows]..sort((a, b) => depth(a).compareTo(depth(b)));
+  }
+
+  /// [props] with its `frame_id` following the frame it was placed again as, kept when that frame is still live and dropped when it is not.
+  Map<String, dynamic> _propsInPlacedFrame(
+    Map<String, dynamic> props,
+    Map<String, String> placedAs,
+  ) {
+    final frame = props[canvasFrameKey];
+    if (frame is! String) return props;
+    final next = placedAs[frame] ?? (document.isAlive(frame) ? frame : null);
+    return {...props, canvasFrameKey: next}..removeWhere((_, v) => v == null);
   }
 
   Future<_UndoEntry?> _redoPurge(List<String> ids) async {

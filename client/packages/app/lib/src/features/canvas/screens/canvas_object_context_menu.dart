@@ -295,6 +295,18 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
     if (id != null) widget.onStyleNote?.call(id);
   }
 
+  void _renameFrame() {
+    final id = _target;
+    _close();
+    if (id != null) widget.document.frameTitleEdit.value = id;
+  }
+
+  void _removeFrame() {
+    final id = _target;
+    _close();
+    if (id != null) CanvasGroupActionsScope.maybeOf(context)?.onRemoveFrame(id);
+  }
+
   void _delete() {
     final id = _target;
     _close();
@@ -410,9 +422,23 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
     final locked = id != null && (locks?.isLocked(id) ?? false);
     final mayLock = locks != null && id != null && _mayLock(id);
     final isNote = _isNote(id);
+    final isFrame =
+        id != null && widget.document.kindOf(id) == CanvasObjectKind.frame;
     return AppMenu(
       width: 200,
       children: [
+        if (isFrame) ...[
+          AppMenuItem(
+            label: 'Rename frame',
+            leading: AppIcons.edit,
+            onTap: locked || !widget.canDraw ? null : _renameFrame,
+          ),
+          AppMenuItem(
+            label: 'Remove frame',
+            leading: AppIcons.frame,
+            onTap: locked || !widget.canDraw ? null : _removeFrame,
+          ),
+        ],
         if (isNote)
           AppMenuItem(
             label: widget.document.kindOf(id!) == CanvasObjectKind.text
@@ -454,7 +480,7 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
             },
           ),
         AppMenuItem(
-          label: 'Delete',
+          label: isFrame ? 'Delete with contents' : 'Delete',
           leading: AppIcons.delete,
           tone: AppMenuItemTone.danger,
           // A moderator's delete outranks a lock; an author unlocks their own first.

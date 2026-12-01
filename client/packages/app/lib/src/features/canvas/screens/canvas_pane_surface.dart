@@ -10,6 +10,7 @@ import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import 'canvas_edge_layer.dart';
+import 'canvas_frame_layer.dart';
 import 'canvas_focused_fit.dart';
 import 'canvas_forbidden_message.dart';
 import 'canvas_board_keys.dart';
@@ -108,6 +109,9 @@ class CanvasPaneSurface extends StatelessWidget {
     onOpenToolWheel: readOnly ? () {} : toolWheel.requestOpen,
     onPlaceNote: actions.onNotePlace,
     onPlaceText: actions.onTextPlace,
+    onPlaceFrame: actions.onFramePlace == null
+        ? null
+        : (world) => actions.onFramePlace!(world),
     onPlaceShape: (world) => actions.onShapePlace(world, null),
     onShowActivityLog: actions.onShowActivityLog,
     focusNode: boardFocusNode,
@@ -175,6 +179,7 @@ class CanvasPaneSurface extends StatelessWidget {
           grabsHandleAt: actions.grabsHandleAt,
           onNotePlace: actions.onNotePlace,
           onTextPlace: actions.onTextPlace,
+          onFramePlace: actions.onFramePlace,
           onSelectLongPress: actions.onSelectLongPress,
           onShapePlace: actions.onShapePlace,
           onStampPlace: actions.stamping?.place,
@@ -213,6 +218,14 @@ class CanvasPaneSurface extends StatelessWidget {
         ),
         if (!readOnly)
           CanvasEdgeLayer(
+            channelId: channelId,
+            document: document,
+            canManage: canManage,
+            selfId: selfId,
+            boardFocus: boardFocusNode,
+          ),
+        if (!readOnly)
+          CanvasFrameLayer(
             channelId: channelId,
             document: document,
             canManage: canManage,

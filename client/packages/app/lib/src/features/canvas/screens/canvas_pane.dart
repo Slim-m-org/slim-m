@@ -411,6 +411,9 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           ),
           onNotePlace: (world, [size]) => _notes.placeDraft(world, size),
           onTextPlace: _text.place,
+          onFramePlace: ref.watch(canvasFramesSupportedProvider)
+              ? (world, [size]) => unawaited(_onFramePlace(world, size))
+              : null,
           onSelectLongPress: _text.longPress,
           onShapePlace: (world, size, {flipX = false, flipY = false}) =>
               unawaited(_onShapePlace(world, size, flipX: flipX, flipY: flipY)),

@@ -111,8 +111,12 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
     if (selectOnly && id != before) return;
     final bounds = document.objectBounds(id);
     if (bounds == null) return;
+    if (document.kindOf(id) == CanvasObjectKind.frame) {
+      return _beginFrameDrag(id, world, manageCanvas, selfId);
+    }
     _drag = _DragState(id, bounds.x, bounds.y, bounds.w, bounds.h, world);
     document.elevatedObjectId.value = id;
+    frames.beginDrag([id]);
   }
 
   bool _beginResize(
@@ -195,6 +199,9 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
     bool snap = false,
     bool lockAxis = false,
   }) {
+    if (_frameDrag case final held? when held.refused) {
+      return _reportRefusedFrameDrag(held);
+    }
     if (_groupDrag != null) return _dragGroup(world, lockAxis: lockAxis);
     final resize = _resize;
     if (resize != null) {
@@ -248,6 +255,7 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
     drag.h = box.h;
     document.moveObject(drag.objectId, drag.x, drag.y, drag.w, drag.h);
     document.refresh();
+    frames.moveDrag();
   }
 
   /// The object this device is dragging or resizing and the box it now
@@ -255,6 +263,10 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
   ({String id, ObjectBox box})? get activeMove {
     final resize = _resize;
     if (resize != null) return (id: resize.objectId, box: resize.current);
+    if (_frameDrag case final held?) {
+      final box = document.objectBounds(held.frameId);
+      return box == null ? null : (id: held.frameId, box: box);
+    }
     final drag = _drag;
     if (drag == null) return null;
     return (
@@ -311,6 +323,11 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
   Future<void> endSelect() async {
     document.elevatedObjectId.value = null;
     document.snapGuides.value = const [];
+    frames.endDrag();
+    if (_frameDrag?.refused ?? false) {
+      _frameDrag = null;
+      return;
+    }
     if (_groupDrag != null) return _commitGroupDrag();
     final resize = _resize;
     _resize = null;
@@ -332,12 +349,18 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
         drag.h == drag.fromH) {
       return;
     }
-    await _commitBounds(
-      drag.objectId,
-      (x: drag.fromX, y: drag.fromY, w: drag.fromW, h: drag.fromH),
-      (x: drag.x, y: drag.y, w: drag.w, h: drag.h),
-      'That could not be moved.',
-    );
+    final from = (x: drag.fromX, y: drag.fromY, w: drag.fromW, h: drag.fromH);
+    final dropped = frames.changesFor({drag.objectId: from});
+    if (dropped.any((change) => change.reframes)) {
+      await frames.commit(dropped);
+      return;
+    }
+    await _commitBounds(drag.objectId, from, (
+      x: drag.x,
+      y: drag.y,
+      w: drag.w,
+      h: drag.h,
+    ), 'That could not be moved.');
   }
 
   /// Puts a cancelled drag or resize back where it began, and returns what
@@ -345,6 +368,11 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
   ({String id, ObjectBox box})? cancelSelect() {
     document.elevatedObjectId.value = null;
     document.snapGuides.value = const [];
+    frames.endDrag();
+    if (_frameDrag?.refused ?? false) {
+      _frameDrag = null;
+      return null;
+    }
     if (_groupDrag != null) {
       _cancelGroupDrag();
       return null;

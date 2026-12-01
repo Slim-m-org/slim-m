@@ -245,6 +245,17 @@ class CanvasToolButtons extends ConsumerWidget {
             : null,
       ),
     );
+    final frame = AppIconButton(
+      icon: AppIcons.frame,
+      semanticLabel: 'Frame',
+      tooltip: canDraw
+          ? 'Frame (F) \u00b7 drag out a titled box that holds what you drop in it'
+          : _cannotDrawTooltip,
+      active: tool == CanvasTool.frame,
+      onPressed: CanvasTool.frame.isAvailable(canDraw: canDraw)
+          ? () => _pick(CanvasTool.frame)
+          : null,
+    );
     final connect = _withOptions(
       context,
       ref,
@@ -270,6 +281,7 @@ class CanvasToolButtons extends ConsumerWidget {
           note,
           text,
           shape,
+          if (ref.watch(canvasFramesSupportedProvider)) frame,
           if (ref.watch(canvasEdgesSupportedProvider)) connect,
           if (ref.watch(canvasStampsSupportedProvider)) _stampWithCaret(ref),
         ],

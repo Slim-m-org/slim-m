@@ -128,6 +128,7 @@ class _CanvasBoardObjectSemanticsState
         CanvasObjectKind.emoji => 'Emoji stamp',
         CanvasObjectKind.tile => 'Module tile',
         CanvasObjectKind.shape => 'Shape',
+        CanvasObjectKind.frame => 'Frame: ${document.textOf(id) ?? ''}',
         CanvasObjectKind.text => 'Text: ${document.textOf(id) ?? ''}',
         CanvasObjectKind.edge => edgeSemanticLabel(document, id),
         CanvasObjectKind.stroke || null => 'Drawing',

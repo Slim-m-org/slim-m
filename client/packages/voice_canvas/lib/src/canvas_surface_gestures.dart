@@ -29,6 +29,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
     return switch (tool) {
       CanvasTool.pen ||
       CanvasTool.shape ||
+      CanvasTool.frame ||
       CanvasTool.stamp =>
         SystemMouseCursors.precise,
       CanvasTool.note || CanvasTool.text => SystemMouseCursors.text,
@@ -148,6 +149,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
         _ownCamera(() => widget.onSelectStart?.call(world));
       case CanvasTool.text:
       case CanvasTool.note:
+      case CanvasTool.frame:
       case CanvasTool.shape:
       case CanvasTool.stamp:
         _placement.arm(tool, world, screen);
@@ -226,6 +228,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
       case CanvasTool.text:
         break;
       case CanvasTool.note:
+      case CanvasTool.frame:
       case CanvasTool.shape:
         _placement.dragShape(screen);
       case CanvasTool.stamp:
@@ -308,6 +311,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
           }
         }
       case CanvasTool.note:
+      case CanvasTool.frame:
       case CanvasTool.text:
       case CanvasTool.shape:
       case CanvasTool.stamp:
@@ -339,6 +343,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
       case CanvasTool.pen:
         _dropDraft();
       case CanvasTool.note:
+      case CanvasTool.frame:
       case CanvasTool.text:
       case CanvasTool.shape:
       case CanvasTool.stamp:
@@ -364,6 +369,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
       case CanvasTool.pen:
         _dropDraft();
       case CanvasTool.note:
+      case CanvasTool.frame:
       case CanvasTool.text:
       case CanvasTool.shape:
       case CanvasTool.stamp:
@@ -376,6 +382,7 @@ extension _CanvasSurfaceGestures on _CanvasSurfaceState {
     final tool = _gesture?.tool;
     if (tool != CanvasTool.pen &&
         tool != CanvasTool.shape &&
+        tool != CanvasTool.frame &&
         tool != CanvasTool.note) {
       return false;
     }

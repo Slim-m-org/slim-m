@@ -218,10 +218,12 @@ class CanvasImagePaste {
     final box = document.placeOnBoard(
       ui.Rect.fromCenter(center: center, width: w, height: h),
     );
+    final id = newCanvasObjectId();
+    final inFrame = CanvasFrames(document).dropTarget(id, box);
     try {
       return await client.placeCanvasObject(
         channelId,
-        id: newCanvasObjectId(),
+        id: id,
         kind: 'image',
         x: box.left,
         y: box.top,
@@ -232,6 +234,7 @@ class CanvasImagePaste {
           'content_type': attachment.contentType,
           'width': decoded.width,
           'height': decoded.height,
+          canvasFrameKey: ?inFrame,
         },
       );
     } on api.ApiException catch (error) {
