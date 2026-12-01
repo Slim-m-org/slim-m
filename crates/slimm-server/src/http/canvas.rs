@@ -37,6 +37,7 @@ use crate::ids::{ChannelId, UserId};
 use crate::store::{CanvasObject, Rect, ViewportQuery, WORLD_LIMIT};
 
 pub(super) mod canvas_batch;
+mod canvas_cursor;
 pub(super) mod canvas_export;
 pub(super) mod canvas_media_slots;
 pub(super) mod canvas_module_tiles;
@@ -79,6 +80,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/channels/{channel_id}/canvas/summary",
             get(canvas_reads::summary),
+        )
+        .route(
+            "/channels/{channel_id}/canvas/cursor",
+            axum::routing::put(canvas_cursor::put_cursor).delete(canvas_cursor::delete_cursor),
         )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .merge(

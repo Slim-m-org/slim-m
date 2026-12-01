@@ -276,6 +276,8 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         let op =
             json!({"id": Uuid::now_v7().to_string(), "kind": "remove", "object_ids": [message]});
         json!({"ops": [op]})
+    } else if template.ends_with("/canvas/cursor") {
+        json!({"x": 0.0, "y": 0.0})
     } else if template.ends_with("/ephemeral-messages") {
         json!({"in_reply_to_id": message})
     } else {

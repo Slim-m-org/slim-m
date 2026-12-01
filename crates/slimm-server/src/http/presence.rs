@@ -29,7 +29,7 @@ use crate::presence_activity::Activity;
 use crate::ratelimit::Class;
 
 mod canvas_viewers;
-mod heartbeat;
+pub(super) mod heartbeat;
 
 const BODY_LIMIT: usize = 1024;
 

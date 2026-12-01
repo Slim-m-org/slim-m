@@ -85,7 +85,7 @@ pub(super) fn end(state: &AppState, user_id: UserId) {
 }
 
 /// Whether `event` takes the heartbeat's session, or its member, away, as it would close a socket.
-fn ends_beat(event: &Event, user_id: UserId, session: SessionId) -> bool {
+pub(in crate::http) fn ends_beat(event: &Event, user_id: UserId, session: SessionId) -> bool {
     match event {
         Event::Stamped { event, .. } => ends_beat(event, user_id, session),
         Event::SessionRevoked(revoked) => *revoked == session,
