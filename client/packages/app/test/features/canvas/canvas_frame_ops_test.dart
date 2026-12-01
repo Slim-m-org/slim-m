@@ -463,4 +463,60 @@ void main() {
       expect(rig.calls.last.$3['ops'][0]['props'], {'title': 'f'});
     },
   );
+
+  test(
+    'a finger first press on an unselected frame only selects it, and the next one picks it up',
+    () {
+      final rig = _Rig()
+        ..put(_frame('f', outer))
+        ..put(_note('n', inInner, inFrame: 'f'));
+      const onTitle = Offset(300, 6);
+
+      rig.ops.beginSelect(
+        onTitle,
+        manageCanvas: false,
+        selfId: 'me',
+        touch: true,
+        selectOnly: true,
+      );
+      expect(rig.document.selectedObjectId.value, 'f');
+      expect(rig.ops.activeMove, isNull, reason: 'a touch drag pans first');
+
+      rig.ops.beginSelect(
+        onTitle,
+        manageCanvas: false,
+        selfId: 'me',
+        touch: true,
+        selectOnly: true,
+      );
+      expect(rig.ops.activeMove?.id, 'f');
+    },
+  );
+
+  test(
+    'undoing a delete that listed a member before its frame still places the frame first',
+    () async {
+      final rig = _Rig()
+        ..put(_frame('outer', outer))
+        ..put(_frame('inner', inner, inFrame: 'outer'))
+        ..put(_note('a', inInner, inFrame: 'inner'));
+
+      await rig.ops.deleteObjects(['a', 'inner'], selfId: 'me');
+      rig.calls.clear();
+      await rig.ops.undo();
+
+      final placed = [
+        for (final call in rig.calls)
+          if (call.$1 == 'POST') call.$3,
+      ];
+      expect(placed.map((p) => p['kind']), ['frame', 'note']);
+      final props = placed.last['props'] as Map;
+      expect(props['frame_id'], placed.first['id']);
+      expect(
+        (placed.first['props'] as Map)['frame_id'],
+        'outer',
+        reason: 'a frame that was never deleted is still the one around it',
+      );
+    },
+  );
 }
