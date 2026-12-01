@@ -15,11 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 USES = re.compile(r"uses:\s*\./(\.github/actions/[\w-]+)")
+SCRIPT = re.compile(r"(?<![\w.-])((?:scripts|docker)/[\w.-]+\.(?:sh|py))\b")
 EVENTS = ("push", "pull_request")
 
 
 def code_only(text: str) -> str:
-    return "\n".join(re.sub(r"\s#.*$", "", line) for line in text.splitlines())
+    return "\n".join(re.sub(r"(^|\s)#.*$", "", line) for line in text.splitlines())
 
 
 def used_actions(text: str) -> set[str]:
@@ -39,6 +40,16 @@ def reachable_actions(text: str, root: Path = ROOT) -> set[str]:
         if manifest.exists():
             pending |= used_actions(manifest.read_text())
     return seen
+
+
+def action_scripts(text: str, root: Path = ROOT) -> set[str]:
+    """Repo scripts the reachable actions run, which live outside the action directory."""
+    found: set[str] = set()
+    for action in reachable_actions(text, root):
+        manifest = root / action / "action.yml"
+        if manifest.exists():
+            found |= set(SCRIPT.findall(code_only(manifest.read_text())))
+    return found
 
 
 def event_paths(text: str) -> dict[str, list[str]]:
@@ -66,6 +77,17 @@ def uncovered(text: str, root: Path = ROOT) -> list[str]:
         for event, paths in sorted(event_paths(text).items())
         for action in sorted(actions)
         if not covers(paths, action)
+    ]
+
+
+def unwatched_scripts(text: str, root: Path = ROOT) -> list[str]:
+    """Scripts an action runs that a filtered trigger does not list."""
+    scripts = action_scripts(text, root)
+    return [
+        f"{event}: {script}"
+        for event, paths in sorted(event_paths(text).items())
+        for script in sorted(scripts)
+        if script not in paths
     ]
 
 
@@ -101,6 +123,28 @@ class PathFilteredWorkflowsTriggerOnTheirActionsTest(unittest.TestCase):
             if gaps:
                 missing[path.name] = gaps
         self.assertEqual(missing, {})
+
+    def test_every_filtered_workflow_triggers_on_the_scripts_its_actions_run(self):
+        missing = {}
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            gaps = unwatched_scripts(path.read_text())
+            if gaps:
+                missing[path.name] = gaps
+        self.assertEqual(missing, {})
+
+    def test_a_script_an_action_runs_must_trigger_the_workflow(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            outer = root / ".github/actions/outer"
+            outer.mkdir(parents=True)
+            (outer / "action.yml").write_text(
+                "# see scripts/ignored.sh\nruns:\n  steps:\n    - run: \"$GITHUB_WORKSPACE/scripts/tool.sh\" a\n"
+            )
+            text = EXAMPLE.replace("native-hooks-cache", "outer")
+            self.assertEqual(
+                unwatched_scripts(text, root),
+                ["pull_request: scripts/tool.sh", "push: scripts/tool.sh"],
+            )
 
     def test_no_filtered_workflow_triggers_on_an_action_it_never_calls(self):
         extra = {}
