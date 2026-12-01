@@ -98,6 +98,31 @@ extension SlimmApiCanvas on SlimmApi {
     );
   }
 
+  /// Shows the caller's cursor at [x], [y] on a board for [ttlSeconds] (1 to
+  /// 60, 15 when absent) without a socket; put again to move or keep it.
+  Future<CanvasCursor> holdCanvasCursor(
+    String channelId, {
+    required double x,
+    required double y,
+    int? ttlSeconds,
+  }) async {
+    final json = await send(
+      'PUT',
+      '/channels/$channelId/canvas/cursor',
+      body: {'x': x, 'y': y, if (ttlSeconds != null) 'ttl_seconds': ttlSeconds},
+    );
+    return decodeShape(
+      json,
+      'PUT /channels/$channelId/canvas/cursor',
+      CanvasCursor.fromJson,
+    );
+  }
+
+  /// Clears the caller's cursor on a board. Idempotent.
+  Future<void> clearCanvasCursor(String channelId) async {
+    await send('DELETE', '/channels/$channelId/canvas/cursor');
+  }
+
   /// Places one object, idempotent by [id].
   ///
   /// [id] is a client-generated UUIDv7 and is the idempotency key, exactly as

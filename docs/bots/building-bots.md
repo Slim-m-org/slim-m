@@ -230,6 +230,15 @@ Read `board` from the summary rather than hard-coding the numbers.
 An object an older server left outside can still be moved onto the board; a `move` that leaves it outside is refused, and an `edit`, `reorder` or `remove` never checks where it lies.
 A stroke too large for the board is refused on place, and one already that large may only move toward the middle of the board or to its near edge.
 
+### Showing a cursor
+
+A bot with no WebSocket can still show where it is working.
+`PUT /channels/{channelId}/canvas/cursor` with `{ "x": 300, "y": 200, "ttl_seconds": 15 }` holds a cursor at that point, and everyone watching the board sees it move like a person's pointer, under your name.
+`ttl_seconds` runs 1 to 60 and is 15 when left out; put again to move the cursor or keep it, and `DELETE` on the same path clears it.
+When the ttl lapses the cursor leaves on its own, and it also ends when your session signs out, your member is removed or you lose the board.
+The point must lie inside the board (a `400` otherwise), you need `VIEW_CHANNEL` and `USE_CANVAS`, and you may hold a cursor on 4 boards at once while a board carries 16.
+While it is held you count as viewing the board, shown the way a socket viewer is, as long as your presence is live (a heartbeat, above).
+
 ### Changing many objects at once
 
 `POST /channels/{channelId}/canvas/ops/batch` with `{ "ops": [ ... ] }` takes 1 to 200 ops, each exactly what `POST /channels/{channelId}/canvas/ops` takes for `move`, `edit`, `remove` or `reorder`.
