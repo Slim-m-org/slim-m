@@ -6,6 +6,8 @@ DELETE /categories/$categoryId
 DELETE /channels/$channelId
 DELETE /channels/$channelId/canvas/cursor
 DELETE /channels/$channelId/canvas/objects/$objectId
+DELETE /channels/$channelId/canvas/objects/$objectId/comments/$commentId
+DELETE /channels/$channelId/canvas/objects/$objectId/comment-resolution
 DELETE /channels/$channelId/canvas/objects/$objectId/lock
 DELETE /channels/$channelId/messages/$messageId
 DELETE /channels/$channelId/messages/$messageId/link-previews
@@ -57,6 +59,7 @@ PUT /categories/$categoryId/overwrites
 PUT /categories/order
 PUT /channels/$channelId/canvas/cursor
 PUT /channels/$channelId/canvas/media-slots/$kind/$userId
+PUT /channels/$channelId/canvas/objects/$objectId/comment-resolution
 PUT /channels/$channelId/canvas/objects/$objectId/lock
 PUT /channels/$channelId/messages/$messageId/pin
 PUT /channels/$channelId/overwrites
