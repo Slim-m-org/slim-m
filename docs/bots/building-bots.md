@@ -221,6 +221,34 @@ All of them need only `VIEW_CHANNEL`, the same as the viewport read, and answer 
   `bounds` is the box around every live object and is `null` on an empty board, so a bot can pick empty space without paging the world.
   It also carries `"board": { "min_x": -960, "min_y": -540, "max_x": 2880, "max_y": 1620 }`, the board every object must lie inside.
 
+### Seeing the board
+
+`GET /channels/{channelId}/canvas/render` answers a picture of the board, so a bot can check a layout instead of guessing it from coordinates.
+It needs only `VIEW_CHANNEL`, and answers `403` with `{"code": "canvas_off"}` on a channel with no board.
+
+```
+GET /channels/{channelId}/canvas/render?min_x=0&min_y=0&max_x=1200&max_y=800&scale=1&format=png
+```
+
+- With no region it draws the whole board.
+  A region is all four of `min_x`, `min_y`, `max_x` and `max_y`, at most 8192 units a side, and is clamped to the board.
+- `scale` is output pixels per world unit, 0.1 to 4.
+  Left out it is 1, lowered so the picture is at most 4 million pixels; a `scale` you give that would be larger is a `400`.
+- `format` is `png` (the default) or `svg`.
+  In the SVG every object is a `<g data-id="..." data-kind="note">`, so you can tie a spot in the picture to an object id.
+- The headers say what was drawn: `X-Canvas-Region` (`min_x,min_y,max_x,max_y` after clamping), `X-Canvas-Scale` and `X-Canvas-Seq`.
+  `X-Canvas-Seq` is a valid `after_seq` for the op feed.
+  `X-Canvas-Truncated: true` means the region held more than 5000 objects and the lowest in the stack were left out.
+- `ETag` follows the board's `seq`, so send it back as `If-None-Match` and an unchanged board answers `304` with no body.
+
+It is a layout aid, not a screenshot.
+Notes show their markdown as plain text, custom emoji and glyphs the font lacks are not drawn, and a module tile, a stamp or a kind the server does not know is a labelled box.
+Pictures are drawn only from attachments you could fetch yourself.
+Positions, overlaps, labels and connections are right; do not rely on anti-aliasing or the exact place a line wraps.
+
+A render has two seconds, and the server draws two at a time, so a `503` with `code` `canvas_render_timeout` means ask for a smaller region or a lower scale, and `canvas_render_busy` means retry in a second.
+It is limited to twenty a minute per account.
+
 ### Staying on the board
 
 Every client hides what lies outside the board, so the server refuses a write that would put it there.

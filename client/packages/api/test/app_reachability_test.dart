@@ -50,6 +50,9 @@ const Map<String, String> _allowlist = {
       'own pointer over the socket (2026-12-01)',
   'clearCanvasCursor': 'the other half of holdCanvasCursor, with the same '
       'API-client-only audience (2026-12-01)',
+  'renderCanvas':
+      'a picture of a board region for HTTP-only agents that cannot '
+          'see it; the app paints the board itself (2026-12-01)',
   'placeCanvasObjects': 'the batch place for bots that draw hundreds of marks; '
       'the app commits one gesture at a time through placeCanvasObject '
       '(2026-11-03)',

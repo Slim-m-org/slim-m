@@ -33,6 +33,7 @@ impl Class {
             Class::GroupDmCreate => "group_dm_create",
             Class::CanvasWatch => "canvas_watch",
             Class::CanvasExport => "canvas_export",
+            Class::CanvasRender => "canvas_render",
             Class::AuthedRead => "authed_read",
             Class::Module => "module",
             Class::CodeRunner => "code_runner",

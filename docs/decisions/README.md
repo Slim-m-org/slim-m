@@ -153,3 +153,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0144](0144-change-nickname.md) | `CHANGE_NICKNAME`: set your own space nickname, on for `@everyone` | accepted |
 | [0145](0145-canvas-frames.md) | Canvas frames: a titled box that holds other objects, with membership stored on the member | accepted |
 | [0146](0146-canvas-comments.md) | Comment threads on canvas objects | accepted |
+| [0147](0147-canvas-render.md) | A server-side picture of a board: SVG drawn in Rust from the stored objects, PNG through resvg, as a layout aid for HTTP agents | accepted |

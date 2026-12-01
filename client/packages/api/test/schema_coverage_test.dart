@@ -66,6 +66,8 @@ const Map<String, String> _allowlist = {
   'POST /diagnostics/upload': 'sends a raw generated body through the '
       'connection test\'s probe on a pinned client, the same shape as PUT '
       '/attachments/uploads/{}',
+  'GET /channels/{}/canvas/render': 'reads a picture as raw bytes through '
+      'SlimmApi._fetchBytes, the same as GET /attachments/{}',
   'GET /users/{}/avatar': 'reads raw bytes through SlimmApi._fetchBytes, the '
       'same as GET /attachments/{}',
   'GET /users/{}/banner': 'reads raw bytes through SlimmApi._fetchBytes, the '
