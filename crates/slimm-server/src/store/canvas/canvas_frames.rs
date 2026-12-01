@@ -199,7 +199,7 @@ pub(in crate::store) fn refusal(err: &FrameError) -> &'static str {
         FrameError::NotMember => "a connection cannot sit in a frame",
         FrameError::Cycle => "a frame cannot sit inside itself",
         FrameError::TooDeep => "frames nest at most 8 deep",
-        FrameError::TooMany => "a frame holds at most 199 objects, nested ones included",
+        FrameError::TooMany => "a frame holds at most 198 objects, nested ones included",
         FrameError::FrameMissing | FrameError::Db(_) => "props.frame_id must name a frame",
     }
 }

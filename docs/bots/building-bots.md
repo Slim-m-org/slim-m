@@ -249,7 +249,7 @@ Its props are `title` (one line, up to 120 characters), and an optional `fill` a
 Every object but an edge can sit in one: put its frame's id in `props.frame_id`, on place or with an `edit`, and `null` takes it out again.
 Read membership from `props.frame_id`; an id that names an erased or missing frame means no frame.
 Frames nest, so a frame can carry a `frame_id` too.
-The server refuses a frame inside itself or inside one of its own members, a chain deeper than 8 frames, and an outermost frame with more than 199 objects below it, nested ones included.
+The server refuses a frame inside itself or inside one of its own members, a chain deeper than 8 frames, and an outermost frame with more than 198 objects below it, nested ones included.
 A `frame_id` that names a note or any non-frame is a `400`, and one that names no live object of the channel is a `404`.
 Editing a stroke, a stamp or a module tile accepts only `frame_id`.
 

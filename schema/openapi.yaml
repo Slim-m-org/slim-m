@@ -8225,7 +8225,7 @@ paths:
         means none. A `frame_id` that is not a UUID, or names a note, is a 400,
         one that names no live object of this channel is a 404, and one that
         would put a frame inside itself, nest frames more than 8 deep, or give
-        the outermost frame more than 199 objects below it is a 400. A frame is
+        the outermost frame more than 198 objects below it is a 400. A frame is
         drawn below every other object. Moving a frame does not move its
         members on the server: send the frame's `move` and one `move` per member
         in one `ops/batch`.

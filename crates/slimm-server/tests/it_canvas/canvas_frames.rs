@@ -253,7 +253,7 @@ async fn moving_a_frame_into_another_counts_the_frames_it_holds() {
 async fn a_frame_holds_one_batch_worth_of_objects_nested_ones_included() {
     let rig = rig().await;
     let frame = rig.frame((-900.0, -500.0, 3700.0, 2000.0)).await;
-    for slot in 0..199u32 {
+    for slot in 0..198u32 {
         let (col, row) = (slot % 24, slot / 24);
         let at = (
             -890.0 + f64::from(col) * 120.0,
@@ -266,11 +266,11 @@ async fn a_frame_holds_one_batch_worth_of_objects_nested_ones_included() {
         )
         .await;
     }
-    assert_eq!(rig.members_of(&frame).await, 199);
+    assert_eq!(rig.members_of(&frame).await, 198);
     let extra = rig.note(&rig.root, 0.0, 1400.0).await;
     let (status, body) = rig.set_frame(&extra, json!(frame)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(body["error"].as_str().unwrap().contains("199"), "{body}");
+    assert!(body["error"].as_str().unwrap().contains("198"), "{body}");
 }
 
 #[tokio::test]

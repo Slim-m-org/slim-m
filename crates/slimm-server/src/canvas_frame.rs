@@ -14,9 +14,9 @@ pub const MAX_TITLE_CHARS: usize = 120;
 /// Frames nested in each other, outermost included, so one move walks a bounded tree.
 pub const MAX_FRAME_DEPTH: usize = 8;
 
-/// Objects one frame may hold, nested ones included: one `ops/batch` carries 200 ops and a frame
-/// move is the frame's own move plus one per member.
-pub const MAX_FRAME_SUBTREE: usize = 199;
+/// Objects one frame may hold, nested ones included: one `ops/batch` carries 200 ops, and moving a
+/// frame into another is its own move and its own `edit` plus one move per object below it.
+pub const MAX_FRAME_SUBTREE: usize = 198;
 
 /// The props key that names the frame an object sits in; absent or `null` means none.
 pub const FRAME_KEY: &str = "frame_id";
