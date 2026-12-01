@@ -68,6 +68,7 @@ class CanvasObjectContextMenu extends StatefulWidget {
     required this.onToolChanged,
     this.onEditNote,
     this.onStyleNote,
+    this.onComment,
     this.canDraw = true,
     this.readOnly = false,
     this.wheel,
@@ -120,6 +121,9 @@ class CanvasObjectContextMenu extends StatefulWidget {
 
   /// The object menu's "Style" item over a note: puts the keyboard on its style bar.
   final ValueChanged<String>? onStyleNote;
+
+  /// The object menu's "Comment" item: opens the object's thread. Null when the server keeps no comments.
+  final ValueChanged<String>? onComment;
 
   @override
   State<CanvasObjectContextMenu> createState() =>
@@ -432,6 +436,15 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
             label: 'Style',
             leading: AppIcons.appearance,
             onTap: locked || !widget.canDraw ? null : _style,
+          ),
+        if (widget.onComment != null && id != null && widget.canDraw)
+          AppMenuItem(
+            label: 'Comment',
+            leading: AppIcons.chat,
+            onTap: () {
+              _close();
+              widget.onComment!(id);
+            },
           ),
         // A locked object refuses a restack or an erase, so those wait for Unlock.
         AppMenuItem(

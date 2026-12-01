@@ -281,6 +281,21 @@ ServerEvent? _canvasEditFrame(Map<String, dynamic> decoded) {
         locked: decoded['locked'] as bool,
         version: (decoded['version'] as num?)?.toInt() ?? 0,
       ),
+    'canvas.comment.changed'
+        when decoded['channel_id'] is String &&
+            decoded['object_id'] is String &&
+            _commentAction(decoded['action']) != null =>
+      CanvasCommentChanged(
+        channelId: decoded['channel_id'] as String,
+        objectId: decoded['object_id'] as String,
+        action: _commentAction(decoded['action'])!,
+        comment: decoded['comment'] is Map<String, dynamic>
+            ? CanvasComment.fromJson(decoded['comment'] as Map<String, dynamic>)
+            : null,
+        commentId: decoded['comment_id'] as String?,
+        reopened: decoded['reopened'] == true,
+        version: (decoded['version'] as num?)?.toInt() ?? 0,
+      ),
     'canvas.tile.scene_changed'
         when decoded['channel_id'] is String &&
             decoded['object_id'] is String &&
@@ -304,3 +319,12 @@ ServerEvent? _canvasEditFrame(Map<String, dynamic> decoded) {
     _ => null,
   };
 }
+
+CanvasCommentAction? _commentAction(Object? wire) => switch (wire) {
+      'created' => CanvasCommentAction.created,
+      'edited' => CanvasCommentAction.edited,
+      'deleted' => CanvasCommentAction.deleted,
+      'resolved' => CanvasCommentAction.resolved,
+      'reopened' => CanvasCommentAction.reopened,
+      _ => null,
+    };
