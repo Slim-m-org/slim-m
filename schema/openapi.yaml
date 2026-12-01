@@ -21695,13 +21695,13 @@ components:
 
     CanvasCursorRequest:
       type: object
-      required: [x, y]
+      required: [x, "y"]
       properties:
         x:
           type: number
           format: double
           description: World x of the cursor; inside the board.
-        y:
+        "y":
           type: number
           format: double
           description: World y of the cursor; inside the board.
