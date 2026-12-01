@@ -42,6 +42,7 @@ import '../providers/voice_flags.dart';
 import '../../../widgets/floating_dock_card.dart';
 import '../../canvas/screens/canvas_pane.dart';
 import '../widgets/call_audio_start.dart';
+import '../widgets/call_dock_hint.dart' show DockHintLine;
 import '../widgets/call_leave_button.dart';
 import '../widgets/dock_item.dart';
 import '../../canvas/screens/canvas_dock_toggle.dart';
@@ -172,7 +173,11 @@ class _VoiceCallDockState extends State<VoiceCallDock>
     return SlideTransition(
       key: VoiceCallDock.slideKey,
       position: _slide,
-      child: card,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [const DockHintLine(), card],
+      ),
     );
   }
 }

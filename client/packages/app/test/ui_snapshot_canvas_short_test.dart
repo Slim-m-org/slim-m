@@ -6,7 +6,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_pane.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -16,6 +15,7 @@ import 'features/canvas/canvas_pane_harness.dart';
 import 'features/voice/voice_controller_harness.dart';
 import 'support/mid_flight_capture.dart';
 import 'ui_snapshot_support.dart';
+import 'support/quiet_first_call_hints.dart';
 
 /// The call every capture here is taken in.
 const _call = VoiceState(
@@ -70,7 +70,7 @@ Future<void> _capture(WidgetTester tester, Size size, String name) async {
 
 void main() {
   setUpAll(loadRealFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() => quietFirstCallHints(false));
 
   for (final (label, size) in [
     ('phone-landscape', const Size(844, 390)),

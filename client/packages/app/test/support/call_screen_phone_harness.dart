@@ -116,12 +116,12 @@ Future<CallScreen> pumpCallScreen(
   bool bots = true,
   bool share = true,
   Brightness brightness = Brightness.dark,
+  bool firstCall = false,
 }) async {
-  // The first-call tips are a one-off overlay; this harness measures the call screen after them.
-  SharedPreferences.setMockInitialValues({
-    shareHintSeenKey: true,
-    micCueSeenKey: '',
-  });
+  // The first-call tips are a one-off line above the dock; [firstCall] keeps them, the rest of this harness measures the screen after them.
+  SharedPreferences.setMockInitialValues(
+    firstCall ? {} : {shareHintSeenKey: true, micCueSeenKey: ''},
+  );
   final session = FakeSession(supportsAudioOutputSelection: false);
   final fixture = setup(
     signedIn: true,

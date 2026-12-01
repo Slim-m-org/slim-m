@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A short bubble over a dock control, shown once: which microphone a call
+/// A short bubble above the dock, shown once: which microphone a call
 /// opened, and that the share button holds options on a phone.
 ///
-/// The bubble floats in the overlay and ignores pointers, so it never changes
-/// the dock's size, what its hairlines measure, or who gets a tap. It names what it is
-/// about in words, so it carries no information a tooltip would have held
-/// (docs/design/desktop-vs-mobile.md, never a tooltip on touch).
+/// The anchor on the control publishes the hint and [DockHintLine] draws it as a row above the dock card, inside
+/// the height the dock reports, so the call stage and the canvas leave room for it and it never covers a tile's label.
+/// It ignores pointers, never changes the card's own size, and names what it is about in words, so it carries no
+/// information a tooltip would have held (docs/design/desktop-vs-mobile.md, never a tooltip on touch).
 library;
 
 import 'dart:async';
@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
-import '../../../widgets/floating_dock_card.dart';
 import '../providers/call_dock_hint.dart';
 
 /// How long a hint stays before it is remembered as seen.
@@ -43,14 +42,17 @@ class DockHintAnchor extends ConsumerStatefulWidget {
 }
 
 class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
-  final _link = LayerLink();
-  final _portal = OverlayPortalController();
   Timer? _timer;
   DockHint? _hint;
   DockHint? _shown;
   bool _touch = false;
   bool _started = false;
+  bool _published = false;
   int _generation = 0;
+
+  /// Captured now: a disposed state cannot read `ref` again, and what this anchor published must still be cleared.
+  late final StateController<({DockHintTarget target, String text})?> _active =
+      ref.read(activeDockHintProvider.notifier);
 
   @override
   void didChangeDependencies() {
@@ -65,6 +67,12 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
   @override
   void dispose() {
     _timer?.cancel();
+    if (_published) {
+      final active = _active;
+      Future.microtask(() {
+        if (active.mounted) active.state = null;
+      });
+    }
     super.dispose();
   }
 
@@ -84,11 +92,14 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     _shown = wanted;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_shown == null) {
-        if (_portal.isShowing) _portal.hide();
+      final shown = _shown;
+      if (shown == null) {
+        if (_published) _active.state = null;
+        _published = false;
         return;
       }
-      if (!_portal.isShowing) _portal.show();
+      _published = true;
+      _active.state = (target: shown.target, text: shown.text);
     });
     if (wanted != null) {
       _timer = Timer(dockHintDuration, () => unawaited(_dismiss(wanted)));
@@ -102,35 +113,26 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     ref.read(dockHintEpochProvider.notifier).state++;
   }
 
-  /// How far the dock card's top edge sits above this control: the rows above
-  /// it (a bot's controls, a folded canvas toggle) that the bubble must clear.
-  double _lift() {
-    final control = context.findRenderObject();
-    if (control is! RenderBox || !control.hasSize) return 0;
-    final cardTop = FloatingDockCard.topEdgeOf(context, null);
-    if (cardTop == null) return 0;
-    return control.localToGlobal(Offset.zero).dy - cardTop;
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen(dockHintEpochProvider, (_, _) => unawaited(_resolve()));
     final hint = widget.enabled ? _hint : null;
     _sync(hint?.target == widget.target ? hint : null);
-    final left = widget.target == DockHintTarget.mic;
-    return OverlayPortal(
-      controller: _portal,
-      overlayChildBuilder: (context) => CompositedTransformFollower(
-        link: _link,
-        targetAnchor: left ? Alignment.topLeft : Alignment.topRight,
-        followerAnchor: left ? Alignment.bottomLeft : Alignment.bottomRight,
-        offset: Offset(0, -(_lift() + AppSpacing.s8)),
-        child: Align(
-          alignment: left ? Alignment.bottomLeft : Alignment.bottomRight,
-          child: _Bubble(text: _shown?.text ?? ''),
-        ),
-      ),
-      child: CompositedTransformTarget(link: _link, child: widget.child),
+    return widget.child;
+  }
+}
+
+/// The active hint as a row above the dock card, nothing while there is none.
+class DockHintLine extends ConsumerWidget {
+  const DockHintLine({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hint = ref.watch(activeDockHintProvider);
+    if (hint == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+      child: Center(child: _Bubble(text: hint.text)),
     );
   }
 }

@@ -19,12 +19,14 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'features/settings/home_shell_harness.dart';
+import 'support/quiet_first_call_hints.dart';
 import 'features/voice/voice_controller_harness.dart' show FixedVoiceController;
 
 Future<({ProviderContainer container, SlimmDatabase db})> _pumpCallAndCanvas(
   WidgetTester tester, {
   required double width,
 }) async {
+  quietFirstCallHints(false);
   final s = setup(
     httpClient: quietClient(),
     signedIn: true,

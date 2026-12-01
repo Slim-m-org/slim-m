@@ -18,6 +18,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../voice/widgets/bot_call_controls.dart';
+import '../../voice/widgets/call_dock_hint.dart' show DockHintLine;
 import '../../voice/widgets/call_leave_button.dart';
 import '../../voice/screens/dock_solo_controls.dart';
 import '../../voice/providers/voice_controller.dart';
@@ -188,22 +189,28 @@ class CanvasCallDock extends ConsumerWidget {
     }
     if (call == null) return const SizedBox.shrink();
     final bots = botCallControlsFor(ref, call.channelId);
-    return LayoutBuilder(
-      builder: (context, constraints) => FloatingDockCard(
-        trailing: CallLeaveButton(controller: call.controller),
-        rows: [
-          ?bots,
-          ...callRowsWithExtras(
-            context,
-            ref,
-            CallRowOptions(
-              width: constraints.maxWidth,
-              controller: call.controller,
-              voice: call.voice,
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const DockHintLine(),
+        LayoutBuilder(
+          builder: (context, constraints) => FloatingDockCard(
+            trailing: CallLeaveButton(controller: call.controller),
+            rows: [
+              ?bots,
+              ...callRowsWithExtras(
+                context,
+                ref,
+                CallRowOptions(
+                  width: constraints.maxWidth,
+                  controller: call.controller,
+                  voice: call.voice,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

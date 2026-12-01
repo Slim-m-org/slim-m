@@ -123,6 +123,10 @@ void _expectClear(
 }
 
 Future<void> _expectBelowStageAboveDock(WidgetTester tester) async {
+  // The first-call hint resolves after the settle and the stage reserves its row a few frames later.
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   final captions = tester.getRect(find.byKey(callCaptionsKey));
   expect(find.textContaining('after this'), findsOneWidget);
   expect(

@@ -50,6 +50,10 @@ class DockHint {
   }
 }
 
+/// What the anchor on the dock is showing now, drawn by [DockHintLine] above the dock so it takes room instead of covering content.
+final activeDockHintProvider =
+    StateProvider<({DockHintTarget target, String text})?>((ref) => null);
+
 /// Bumped when a hint is remembered, so the other anchors choose again.
 final dockHintEpochProvider = StateProvider<int>((ref) => 0);
 

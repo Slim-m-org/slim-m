@@ -12,6 +12,7 @@ import '../../../widgets/dock_collapse.dart';
 import '../../../widgets/floating_dock_card.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
+import 'call_dock_hint.dart' show DockHintLine;
 import 'call_leave_button.dart';
 import 'voice_call_controls.dart';
 
@@ -33,15 +34,21 @@ class FullscreenVideoDock extends ConsumerWidget {
           AppSpacing.s12,
           AppSpacing.s12,
         ),
-        child: FloatingDockCard(
-          key: dockKey,
-          trailing: CallLeaveButton(controller: controller),
-          hugsWidth: true,
-          rows: [
-            CallControls(
-              controller: controller,
-              voice: voice,
-              ownsShortcuts: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const DockHintLine(),
+            FloatingDockCard(
+              key: dockKey,
+              trailing: CallLeaveButton(controller: controller),
+              hugsWidth: true,
+              rows: [
+                CallControls(
+                  controller: controller,
+                  voice: voice,
+                  ownsShortcuts: false,
+                ),
+              ],
             ),
           ],
         ),

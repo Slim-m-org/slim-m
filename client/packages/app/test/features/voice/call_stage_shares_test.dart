@@ -19,6 +19,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/menu_gestures.dart';
+import '../../support/quiet_first_call_hints.dart';
 import 'voice_controller_harness.dart';
 
 VoiceParticipant _p(String id, {bool sharing = true, bool local = false}) =>
@@ -50,6 +51,7 @@ Future<_Call> _connected(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  quietFirstCallHints(false);
   final harness = VoiceHarness();
   final session = FakeSession();
   final controller = harness.controllerWith(

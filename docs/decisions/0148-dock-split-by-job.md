@@ -28,6 +28,13 @@ Leave stays last after its divider with the 2px danger outline (0047 point 2, am
 Carets on controls with options stay visible at pointer width, and the canvas toggle is no longer in the pill, so the pill holds the nine call targets and nothing that edits.
 On the call stage the canvas toggle stays an optional item in More until pinned, as 0047 point 4 has it.
 
+The pill on the canvas and the pill on the stage hold the same controls, More and its pins included: soundboard, transcript, the lounge music button, switch camera and every pinned item, inline or in More as the person chose.
+More exists whenever it has an item, so with none of those it is absent, and on the stage the canvas toggle alone keeps it there.
+The canvas toggle is the one exception: while the canvas is open it lives in the header, so a toggle pinned inline on the stage is not drawn in the canvas pill.
+`canvas_pill_matches_stage_test.dart` holds this.
+
+The first-call hints (which microphone opened, how to reach share options on a phone) take a row above the dock card instead of floating over it, so the call stage and the canvas reserve the room and the bubble never covers a tile or its name label.
+
 ### The tool card
 
 The card floats over the board's left edge, `AppSpacing.s12` in, centred in the room between the top-left chips and the pill.

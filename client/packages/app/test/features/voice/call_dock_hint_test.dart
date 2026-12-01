@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The dock's one-time hints: the share button's long press on a phone, and
-/// the microphone a call opened. Each shows once, floats over the dock without
+/// the microphone a call opened. Each shows once, takes a row above the dock without
 /// resizing it, and comes back only when it says something new.
 library;
 
@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/call_dock_hint.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
-import 'package:slimm_app/src/features/voice/screens/voice_call_dock.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_dock_hint.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -47,6 +46,7 @@ Future<ProviderContainer> _pump(
     width: width,
     touch: touch,
     session: session,
+    firstCallHints: true,
   );
   for (var i = 0; i < 4; i++) {
     await tester.pump();
@@ -74,16 +74,23 @@ Future<void> _pumpTwoRowCard(WidgetTester tester) async {
         home: const Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
-            child: FloatingDockCard(
-              key: _cardKey,
-              rows: [
-                SizedBox(width: 200, height: 40),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DockHintAnchor(
-                      target: DockHintTarget.mic,
-                      child: SizedBox(width: 48, height: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DockHintLine(),
+                FloatingDockCard(
+                  key: _cardKey,
+                  rows: [
+                    SizedBox(width: 200, height: 40),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DockHintAnchor(
+                          target: DockHintTarget.mic,
+                          child: SizedBox(width: 48, height: 48),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -171,6 +178,7 @@ void main() {
         width: 900,
         scoped: false,
         session: _withInputs(),
+        firstCallHints: true,
       );
       await _resize(tester, 900);
       expect(find.text(shareHintText), findsNothing);
@@ -216,14 +224,21 @@ void main() {
       expect(hit.path.any((entry) => entry.target == text), isFalse);
     });
 
-    testWidgets('floats over the dock without resizing it', (tester) async {
+    testWidgets('takes its own row above the card without resizing it', (
+      tester,
+    ) async {
       await _pump(tester, prefs: {shareHintSeenKey: true});
-      final quiet = tester.getSize(find.byKey(VoiceCallDock.slideKey));
+      final quiet = tester.getSize(find.bySubtype<FloatingDockCard>().first);
 
       await tester.pumpWidget(const SizedBox());
       await _pump(tester);
       expect(find.text(shareHintText), findsOneWidget);
-      expect(tester.getSize(find.byKey(VoiceCallDock.slideKey)), quiet);
+      final card = find.bySubtype<FloatingDockCard>().first;
+      expect(tester.getSize(card), quiet);
+      expect(
+        tester.getBottomLeft(find.byKey(DockHintAnchor.bubbleKey)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(card).dy),
+      );
     });
   });
 

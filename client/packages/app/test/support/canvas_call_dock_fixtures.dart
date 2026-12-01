@@ -26,6 +26,7 @@ import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../features/voice/voice_controller_harness.dart';
+import 'quiet_first_call_hints.dart';
 import 'canvas_tools_row_fixtures.dart';
 
 /// A connected [VoiceFlags] with sensible defaults, matching what
@@ -61,7 +62,9 @@ pumpCanvasCallDock(
   List<VoiceParticipant>? participants,
   Set<String> poorConnections = const {},
   List<Override> overrides = const [],
+  bool firstCallHints = false,
 }) async {
+  await quietFirstCallHintsKeepingPrefs(firstCallHints);
   final session = withCall ? FakeSession(canFlipCamera: canFlipCamera) : null;
   final container = ProviderContainer(
     overrides: [

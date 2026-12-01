@@ -7,7 +7,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/audio/hold_music_player.dart';
 import 'package:slimm_app/src/audio/lounge_tracks.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_call_dock.dart';
@@ -26,6 +25,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/canvas_call_dock_fixtures.dart';
 import '../../support/hold_playback_fake.dart';
+import '../../support/quiet_first_call_hints.dart';
 import 'fake_voice_session.dart';
 
 class _Player with HoldPlaybackFake implements HoldMusicPlayer {
@@ -49,7 +49,7 @@ const _me = VoiceParticipant(
 );
 
 ProviderContainer _container({double dockWidth = 0}) {
-  SharedPreferences.setMockInitialValues({});
+  quietFirstCallHints(false);
   final session = FakeSession();
   final container = ProviderContainer(
     overrides: [

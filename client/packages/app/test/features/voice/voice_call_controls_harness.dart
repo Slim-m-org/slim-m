@@ -29,6 +29,7 @@ import 'package:slimm_platform/testing.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/dead_voice_session.dart';
+import '../../support/quiet_first_call_hints.dart';
 
 /// Mirrors `voice_settings_controller.dart`'s own private key: that file's
 /// `VoiceSettingsController` is the real one under test here too, loaded from
@@ -356,7 +357,9 @@ Future<ProviderContainer> pumpVoiceCallDock(
   bool scoped = true,
   InertSession? session,
   List<Override> extraOverrides = const [],
+  bool firstCallHints = false,
 }) async {
+  await quietFirstCallHintsKeepingPrefs(firstCallHints);
   final container = ProviderContainer(
     overrides: [
       ...extraOverrides,
