@@ -43,10 +43,12 @@ pub(super) mod canvas_audit;
 pub(super) mod canvas_batch;
 use self::canvas_batch::{ensure_room, existing_placement, insert_object};
 pub(super) mod canvas_clear;
+pub(super) mod canvas_comments;
 pub(super) mod canvas_edges;
 pub(super) mod canvas_edit;
 pub(super) mod canvas_export;
 mod canvas_export_copy;
+pub(super) mod canvas_frames;
 pub(super) mod canvas_geometry;
 pub(super) mod canvas_media_slots;
 pub(super) mod canvas_move;
@@ -140,6 +142,10 @@ pub enum PlaceError {
     EdgeEndNotAttachable,
     /// An `edge` object would be the sixty-fifth on one object.
     EdgeLimit,
+    /// An object names a frame that is not a live frame of this channel.
+    FrameMissing,
+    /// An object may not sit in the frame it names; the reason is the message.
+    FrameRefused(&'static str),
     Internal(anyhow::Error),
 }
 
@@ -151,6 +157,16 @@ impl From<canvas_edges::EdgeError> for PlaceError {
             EdgeError::EndNotAttachable => PlaceError::EdgeEndNotAttachable,
             EdgeError::TooManyEdges => PlaceError::EdgeLimit,
             EdgeError::Db(err) => err.into(),
+        }
+    }
+}
+
+impl From<canvas_frames::FrameError> for PlaceError {
+    fn from(err: canvas_frames::FrameError) -> Self {
+        match err {
+            canvas_frames::FrameError::Db(err) => err.into(),
+            canvas_frames::FrameError::FrameMissing => PlaceError::FrameMissing,
+            other => PlaceError::FrameRefused(canvas_frames::refusal(&other)),
         }
     }
 }

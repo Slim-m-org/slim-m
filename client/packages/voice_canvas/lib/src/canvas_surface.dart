@@ -68,6 +68,7 @@ class CanvasSurface extends StatefulWidget {
     this.onSelectEnd,
     this.onSelectCancel,
     this.onNotePlace,
+    this.onFramePlace,
     this.onTextPlace,
     this.onSelectLongPress,
     this.onShapePlace,
@@ -231,6 +232,9 @@ class CanvasSurface extends StatefulWidget {
   /// Fires once while [tool] is [CanvasTool.note]: a tap reports where the pointer went down, a drag the box it sized.
   /// Resolved on pointer-up so a second pointer (a pinch starting) can still cancel it - see [CanvasPendingPlacement].
   final NotePlaced? onNotePlace;
+
+  /// Fires like [onNotePlace] while [tool] is [CanvasTool.frame]: a tap places the default size, a drag the box it sized.
+  final NotePlaced? onFramePlace;
 
   /// Fires like [onNotePlace] while [tool] is [CanvasTool.text]: a tap names where the text box goes.
   final ValueChanged<Offset>? onTextPlace;

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM canvas_comment_resolutions WHERE object_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a300d4124910dc7cb0efc9a80a1612220cc206dd164fa7d4017a6debd79ec09c"
+}

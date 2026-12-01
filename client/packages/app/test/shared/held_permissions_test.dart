@@ -64,7 +64,7 @@ Future<ProviderContainer> _signedInAs(api.Me me) async {
 
 void main() {
   test('every named bit is one the server defines, and all of them', () {
-    expect(Perm.all, (1 << 22) - 1);
+    expect(Perm.all, (1 << 23) - 1);
     for (final (bit, _) in Perm.editable) {
       expect(Perm.all.hasPermission(bit), isTrue, reason: '$bit');
     }

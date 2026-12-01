@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Which object a pointer landed on.
-/// A stroke is nearest-segment-within-tolerance, never its bounding box, so an eraser cannot take a neighbour the line never crossed; images and notes are their whole box and a shape answers only on its outline.
+/// A stroke is nearest-segment-within-tolerance, never its bounding box, so an eraser cannot take a neighbour the line never crossed; images and notes are their whole box, a shape answers only on its outline and a frame only on its title strip and border.
 library;
 
 import 'dart:math' as math;
@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 
 import 'canvas_document.dart';
+import 'canvas_frames.dart';
 import 'spatial_grid.dart';
 
 /// A stroke's bounding box holds only its path extent, not its stroke width,
@@ -103,7 +104,7 @@ String? _topmost(
     if (best != null && document.comparePaintOrder(slot, best) <= 0) continue;
     if (accepts != null && !accepts(stroke)) continue;
     if (allowed != null && !allowed(stroke)) continue;
-    if (_hits(stroke, world, strokeSlopPx / zoom, boxSlopPx / zoom)) {
+    if (_hits(stroke, world, strokeSlopPx / zoom, boxSlopPx / zoom, zoom)) {
       best = slot;
     }
   }
@@ -113,7 +114,13 @@ String? _topmost(
   return stroke.id;
 }
 
-bool _hits(CanvasStroke stroke, Offset world, double lineSlop, double boxSlop) {
+bool _hits(
+  CanvasStroke stroke,
+  Offset world,
+  double lineSlop,
+  double boxSlop,
+  double zoom,
+) {
   switch (stroke.kind) {
     case CanvasObjectKind.stroke:
       final reach = stroke.width / 2 + lineSlop;
@@ -129,6 +136,8 @@ bool _hits(CanvasStroke stroke, Offset world, double lineSlop, double boxSlop) {
           math.max(stroke.width, 1) / 2 + lineSlop;
     case CanvasObjectKind.edge:
       return false;
+    case CanvasObjectKind.frame:
+      return frameGrabbedAt(stroke, world, zoom, math.max(lineSlop, boxSlop));
     case CanvasObjectKind.image:
     case CanvasObjectKind.emoji:
     case CanvasObjectKind.tile:

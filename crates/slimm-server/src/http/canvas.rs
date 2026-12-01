@@ -37,6 +37,9 @@ use crate::ids::{ChannelId, UserId};
 use crate::store::{CanvasObject, Rect, ViewportQuery, WORLD_LIMIT};
 
 pub(super) mod canvas_batch;
+pub(super) mod canvas_comments;
+mod canvas_cursor;
+pub(in crate::http) use canvas_comments::CanvasCommentDto;
 pub(super) mod canvas_export;
 pub(super) mod canvas_media_slots;
 pub(super) mod canvas_module_tiles;
@@ -47,6 +50,7 @@ pub(super) mod canvas_ops_wait;
 pub(super) mod canvas_ops_write;
 pub(super) mod canvas_purge;
 pub(super) mod canvas_reads;
+pub(super) mod canvas_render;
 pub(super) mod canvas_tile_scene;
 pub(super) mod canvas_write;
 
@@ -80,6 +84,10 @@ pub fn routes() -> Router<AppState> {
             "/channels/{channel_id}/canvas/summary",
             get(canvas_reads::summary),
         )
+        .route(
+            "/channels/{channel_id}/canvas/cursor",
+            axum::routing::put(canvas_cursor::put_cursor).delete(canvas_cursor::delete_cursor),
+        )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .merge(
             Router::new()
@@ -93,7 +101,9 @@ pub fn routes() -> Router<AppState> {
                 )
                 .layer(DefaultBodyLimit::max(MAX_BATCH_BODY_BYTES)),
         )
+        .merge(canvas_comments::routes())
         .merge(canvas_export::routes())
+        .merge(canvas_render::routes())
         .merge(canvas_module_tiles::routes())
         .merge(canvas_tile_scene::routes())
 }

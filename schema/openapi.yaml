@@ -1236,7 +1236,8 @@ paths:
         `ban_members`, `create_invite`, `add_reactions`, `attach_files`,
         `connect`, `speak`, `use_canvas`, `manage_canvas`, `manage_server`,
         `mention_everyone`, `run_code`, `view_moderation_history`,
-        `move_members`, `view_transcripts`, `use_soundboard`. A timeout is
+        `move_members`, `view_transcripts`, `use_soundboard`,
+        `change_nickname`. A timeout is
         already subtracted.
 
         With `channel_id`, resolves them in that channel instead, the bits
@@ -4412,12 +4413,13 @@ paths:
     put:
       operationId: setMemberNickname
       tags: [moderation]
-      summary: Give a member or bot a space-local name. Requires KICK_MEMBERS.
+      summary: Give a member or bot a space-local name. Requires KICK_MEMBERS, or CHANGE_NICKNAME for your own id.
       description: >
         Every reader then sees the nickname as the account's `display_name`;
         the account keeps its own name (`account_display_name`) and still sees
-        it in its own profile. Replaces any nickname already set. Refused on
-        yourself, on an account whose granted permissions the caller's own do
+        it in its own profile. Replaces any nickname already set. Your own id
+        is the same as `PUT /me/nickname` and is not audited. Refused, for
+        someone else, on an account whose granted permissions the caller's own do
         not contain, and for a blank, hidden-character or over-64-character
         name. Role ladder: the target's highest role must also sit strictly below the caller's own, and nobody but the Space owner acts on the owner; refused as a 403 with `code` `role_hierarchy`, the equal-rank case with the reason `you cannot act on someone of equal rank`. Audited as nickname_set.
       requestBody:
@@ -4448,7 +4450,7 @@ paths:
     delete:
       operationId: clearMemberNickname
       tags: [moderation]
-      summary: Remove a space-local name. Requires KICK_MEMBERS.
+      summary: Remove a space-local name. Requires KICK_MEMBERS, or CHANGE_NICKNAME for your own id.
       description: >
         Idempotent. The account's own name shows again. Audited as
         nickname_clear when there was one to remove.
@@ -4457,6 +4459,55 @@ paths:
           description: No nickname is in force.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/nickname:
+    put:
+      operationId: setMyNickname
+      tags: [users]
+      summary: Set your own space-local name. Requires CHANGE_NICKNAME.
+      description: >
+        Granted to `@everyone` by default. Every reader then sees the nickname
+        as your `display_name`; your account name stays in
+        `account_display_name`. Replaces any nickname already set. Refused for
+        a blank, hidden-character or over-64-character name. A change to your
+        own name is not a moderation act and is not audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname:
+                  type: string
+      responses:
+        "204":
+          description: The nickname is in force.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: clearMyNickname
+      tags: [users]
+      summary: Remove your own space-local name. Requires CHANGE_NICKNAME.
+      description: Idempotent. Your account name shows again.
+      responses:
+        "204":
+          description: No nickname is in force.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -8208,7 +8259,7 @@ paths:
         board could hold is refused too.
 
 
-        `kind` is `stroke`, `image`, `note`, `shape`, `text`, `emoji`, `module` or `edge`. It is an allowlist
+        `kind` is `stroke`, `image`, `note`, `shape`, `text`, `emoji`, `module`, `edge` or `frame`. It is an allowlist
         rather than free text, because the kind decides how every client
         renders a row and an unknown one is a row nobody can draw and nobody
         can remove. There is no `window` kind: a window is a behaviour of an
@@ -8216,6 +8267,19 @@ paths:
         the tool dock's other two tools that decision names; neither needs a
         validation exception, since neither carries a field this route
         authorizes against the way an image's attachment does.
+
+
+        A `frame` is a titled box that holds other objects (decision 0145). Its
+        props are `title` (one line, at most 120 characters), and an optional
+        `fill` and `fill_opacity`. Any object but an `edge` may carry
+        `props.frame_id`, the id of the live frame it sits in; `null` or no key
+        means none. A `frame_id` that is not a UUID, or names a note, is a 400,
+        one that names no live object of this channel is a 404, and one that
+        would put a frame inside itself, nest frames more than 8 deep, or give
+        the outermost frame more than 198 objects below it is a 400. A frame is
+        drawn below every other object. Moving a frame does not move its
+        members on the server: send the frame's `move` and one `move` per member
+        in one `ops/batch`.
 
 
         `props` is kind-specific and opaque to the server, capped at 4 KiB
@@ -8366,6 +8430,199 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/cursor:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    put:
+      operationId: holdCanvasCursor
+      tags: [canvas]
+      summary: Show a cursor on a board without a socket.
+      description: >
+        For a bot or agent that speaks only HTTP. The server holds the cursor for
+        `ttl_seconds` and sends it to every client as the cursor a socket client
+        relays (`canvas.cursor.moved`), repeating it so it stays drawn, then sends
+        the leave when the ttl lapses. Put again before then to move it or keep it;
+        the latest call replaces the position and ttl. While it is held the caller
+        also counts as viewing the board, shown the way a socket viewer is
+        (the caller's presence must itself be live, by a socket or
+        `PUT /presence/heartbeat`). Needs `VIEW_CHANNEL` and `USE_CANVAS` on an
+        open board; a timeout does not stop it, as it does not stop a socket
+        cursor. The cursor ends at once when the session signs out, the member is
+        removed, or the caller loses the board. A caller holds at most 4 boards
+        and a board carries at most 16 cursors. Held in memory only; rate limited
+        like other canvas writes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CanvasCursorRequest"
+      responses:
+        "200":
+          description: The cursor is held.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasCursor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: clearCanvasCursor
+      tags: [canvas]
+      summary: Clear the caller's cursor on a board.
+      description: Idempotent; clearing nothing is still a 204.
+      responses:
+        "204":
+          description: Cleared.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/render:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: renderCanvas
+      tags: [canvas]
+      summary: Draw a board region as a PNG or SVG picture.
+      description: >
+        For clients that cannot see the board, such as an HTTP-only bot: a layout picture of where
+        objects are and how they overlap, drawn by the server from the stored objects with the
+        app's colours, note sizing and font (IBM Plex Sans). It is not a screenshot: markdown in a
+        note is shown as plain text, custom emoji and glyphs the font lacks are not drawn, a module
+        tile, a board stamp and any kind the server does not know are labelled boxes, and the app's
+        grid and cursors are left out. Each drawn object is a `g` element with `data-id` and
+        `data-kind` in the SVG.
+
+
+        Requires `VIEW_CHANNEL`, evaluated for this channel, the same gate as the viewport read, and
+        answers a channel with no board `403 canvas_off`. Pictures are only attachments the caller may
+        fetch, by id from this server; anything else on a board is a box.
+
+
+        With no region the whole board is drawn. A region is all four of `min_x`, `min_y`, `max_x`
+        and `max_y`, at most 8192 world units a side; it is clamped to the board, and a region that
+        does not overlap the board is a 400. `scale` is output pixels per world unit, 0.1 to 4; left
+        out it is 1, lowered so the output is at most 4 million pixels, and given it is a 400 when the
+        output would be larger. At most 5000 objects are drawn, the topmost first when a region holds
+        more, and `X-Canvas-Truncated: true` says so.
+
+
+        The answer carries `ETag`, built from the board's canvas `seq` and the request, so a repeat
+        with `If-None-Match` is a `304` until the board changes, and `Cache-Control: private,
+        max-age=0, must-revalidate`. `X-Canvas-Region` (`min_x,min_y,max_x,max_y` as drawn),
+        `X-Canvas-Scale` and `X-Canvas-Seq` say what was drawn. A render that takes more than two
+        seconds, or one more than two other renders in the whole server, is a 503 with a `code`:
+        `canvas_render_timeout` or `canvas_render_busy`; retry, with a smaller region for the first.
+      parameters:
+        - name: min_x
+          in: query
+          description: The region's left edge in world units; all four bounds or none.
+          schema:
+            type: number
+            format: double
+        - name: min_y
+          in: query
+          description: The region's top edge in world units.
+          schema:
+            type: number
+            format: double
+        - name: max_x
+          in: query
+          description: The region's right edge in world units.
+          schema:
+            type: number
+            format: double
+        - name: max_y
+          in: query
+          description: The region's bottom edge in world units.
+          schema:
+            type: number
+            format: double
+        - name: scale
+          in: query
+          description: Output pixels per world unit, 0.1 to 4.
+          schema:
+            type: number
+            format: double
+            minimum: 0.1
+            maximum: 4
+        - name: format
+          in: query
+          description: The picture's type; `png` when left out.
+          schema:
+            type: string
+            enum: [png, svg]
+        - name: If-None-Match
+          in: header
+          description: The `ETag` of a picture already held.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The picture.
+          headers:
+            ETag:
+              description: The board's canvas `seq` and the request, to send back as `If-None-Match`.
+              schema:
+                type: string
+            X-Canvas-Region:
+              description: The region drawn as `min_x,min_y,max_x,max_y`, after clamping to the board.
+              schema:
+                type: string
+            X-Canvas-Scale:
+              description: The scale drawn, as asked or as chosen.
+              schema:
+                type: string
+            X-Canvas-Seq:
+              description: The channel's canvas high-water mark the picture reflects, a valid `after_seq` for `listCanvasOps`.
+              schema:
+                type: string
+            X-Canvas-Truncated:
+              description: Present, `true`, when the region held more than 5000 objects or more work than one render may spend (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG); the rest is a box or left out.
+              schema:
+                type: string
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: The picture the `If-None-Match` names is still current.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The render was too slow (`code: canvas_render_timeout`) or the server was drawing other
+            boards at its limit (`code: canvas_render_busy`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /channels/{channelId}/canvas/ops/batch:
     parameters:
@@ -8577,6 +8834,10 @@ paths:
         edited, since the upload ownership check ran only at placement.
         Only the keys an edit carries are checked, so a note stored with an odd key can still be edited, and what the op, the response and `canvas.object.edited` carry is the merged result.
         A connection's props merge the same way and are checked as `CanvasEdgeProps` says.
+        A frame's props merge too, and `title`, `fill` and `fill_opacity` are checked as a placement checks them.
+        Any edit may carry `frame_id`, which puts the object in a frame or, as `null`, takes it out;
+        an ink stroke, a stamp and a module tile accept an edit of `frame_id` alone, and any other key is a 400.
+        A text box's wholesale replace keeps the frame it sits in unless the edit names one.
         A note's known props are `text` (a string), `fill` and `color` (a palette key or `#rrggbb`; `color` may also be `auto`), `fill_opacity` (0 to 1), `size` (`small`, `medium` or `large`) and `font_size` (a number from 8 to 96);
         any other key is stored as sent.
         `font_size` is the text size in logical px at zoom 1, and the same range applies on place, batch place and edit.
@@ -8755,6 +9016,228 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/comment-counts:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listCanvasCommentCounts
+      tags: [canvas]
+      summary: Read how many comments each canvas object in a channel holds.
+      description: >
+        Requires `VIEW_CHANNEL`, the same gate as the viewport read. Lists
+        live objects that have at least one live comment, so a client can draw
+        a badge without reading every thread. No pagination: it is bounded by
+        the board's object cap.
+      responses:
+        "200":
+          description: One entry per commented object.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasCommentCounts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/objects/{objectId}/comments:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: objectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listCanvasComments
+      tags: [canvas]
+      summary: Read the comment thread pinned to a canvas object.
+      description: >
+        Requires `VIEW_CHANNEL`. One flat thread per object, oldest first, at
+        most 500 comments. 404 for an object that is not live in this channel.
+      responses:
+        "200":
+          description: The thread and whether it is resolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasCommentThread"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCanvasComment
+      tags: [canvas]
+      summary: Comment on a canvas object.
+      description: >
+        Requires `VIEW_CHANNEL` and `USE_CANVAS` and no active timeout.
+        Idempotent by the client-minted `id`: a replay answers with the stored
+        comment and publishes nothing, and an `id` that belongs to another
+        comment is a 409. A new comment reopens a resolved thread. `@name`
+        mentions resolve the way a message's do, narrowed to members who can
+        see the channel and have not blocked the author. Publishes
+        `canvas.comment.changed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCanvasCommentRequest"
+      responses:
+        "201":
+          description: The stored comment, fresh or replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/objects/{objectId}/comments/{commentId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: objectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: editCanvasComment
+      tags: [canvas]
+      summary: Edit your own canvas comment.
+      description: >
+        The draw gate, and only the comment's author. An identical body
+        changes and publishes nothing. Mentions are resolved again from the
+        new body. Publishes `canvas.comment.changed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditCanvasCommentRequest"
+      responses:
+        "200":
+          description: The comment as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: deleteCanvasComment
+      tags: [canvas]
+      summary: Delete a canvas comment.
+      description: >
+        The draw gate, and the comment's author or a holder of
+        `MANAGE_CANVAS`. Idempotent: deleting a deleted comment changes and
+        publishes nothing. Publishes `canvas.comment.changed`.
+      responses:
+        "204":
+          description: The comment is gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/objects/{objectId}/comment-resolution:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: objectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: resolveCanvasComments
+      tags: [canvas]
+      summary: Mark an object's comment thread resolved.
+      description: >
+        The draw gate. 404 when the thread has no live comment. Idempotent:
+        resolving a resolved thread changes and publishes nothing. Publishes
+        `canvas.comment.changed`.
+      responses:
+        "204":
+          description: The thread is resolved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: reopenCanvasComments
+      tags: [canvas]
+      summary: Reopen an object's comment thread.
+      description: >
+        The same gate as `resolveCanvasComments`. Idempotent. Publishes
+        `canvas.comment.changed`.
+      responses:
+        "204":
+          description: The thread is open.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -15638,6 +16121,12 @@ components:
             Whether the canvas accepts `edge` objects, the connections
             between objects. A client hides the Connect tool when it is false
             or absent, as it is on servers older than this field.
+        canvas_frames:
+          type: boolean
+          description: >
+            Whether the canvas accepts `frame` objects and `props.frame_id`
+            (decision 0145). A client hides the Frame tool when it is false or
+            absent, as it is on servers older than this field.
         canvas_note_style:
           type: boolean
           description: >
@@ -15680,7 +16169,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -15694,7 +16183,8 @@ components:
             `canvas_viewers` and `canvas_export` mean the route that lists who
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
-            exists.
+            exists. `canvas_comments` means canvas objects take comment
+            threads (`listCanvasComments`).
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -21149,7 +21639,7 @@ components:
           type: string
           description: >-
             What the object is. `stroke`, `image`, `note`, `shape`, `text`,
-            `emoji`, `module` or `edge`. An unknown kind is skipped, never an
+            `emoji`, `module`, `edge` or `frame`. An unknown kind is skipped, never an
             error. An `edge`'s `x`, `y`, `w` and `h` are the hull the server
             derives from its ends, which clients never paint from; see
             `CanvasEdgeProps`.
@@ -21266,7 +21756,7 @@ components:
           description: Client-generated UUIDv7; also the idempotency key.
         kind:
           type: string
-          enum: [stroke, image, note, shape, text, emoji, module, edge]
+          enum: [stroke, image, note, shape, text, emoji, module, edge, frame]
           description: >
             `edge` is a connection between objects (decision 0137): see
             `CanvasEdgeProps`. Its `x`, `y`, `w` and `h` are ignored and
@@ -21335,6 +21825,34 @@ components:
             as the cursor into `listCanvasOps` to learn what has changed
             since, removals included.
 
+    CanvasCursorRequest:
+      type: object
+      required: [x, "y"]
+      properties:
+        x:
+          type: number
+          format: double
+          description: World x of the cursor; inside the board.
+        "y":
+          type: number
+          format: double
+          description: World y of the cursor; inside the board.
+        ttl_seconds:
+          type: integer
+          format: int32
+          description: How long the cursor is held, 1 to 60; 15 when absent.
+    CanvasCursor:
+      type: object
+      required: [ttl_seconds, expires_at]
+      properties:
+        ttl_seconds:
+          type: integer
+          format: int32
+          description: The ttl in force.
+        expires_at:
+          type: integer
+          format: int64
+          description: When the cursor lapses unless put again, unix milliseconds.
     CanvasSummary:
       type: object
       required: [count, bounds, latest_seq, board]
@@ -21534,7 +22052,7 @@ components:
             canvas `seq` is removed.
         kinds:
           type: array
-          items: { type: string, enum: [stroke, image, note, shape, text, emoji, module, edge] }
+          items: { type: string, enum: [stroke, image, note, shape, text, emoji, module, edge, frame] }
           description: >-
             `clear_scoped` only. Removes only objects of these kinds; omit
             for every kind.
@@ -21586,7 +22104,8 @@ components:
             Required for `edit`. A text box's props replace the old ones; a note's, a
             connection's (`CanvasEdgeProps`), a shape's and an image's are merged over them, a key
             left out keeping its value and a `null` deleting it.
-            Only those five kinds can be edited (400 otherwise); the same 4 KiB
+            Only those five kinds, a frame, and `frame_id` on any other object but
+            an edge can be edited (400 otherwise); the same 4 KiB
             limit as a placement applies, to the merged props, and a locked object answers 409.
             An image's `attachment` can never change: an edit naming a different one, or
             `null`, is a 400.
@@ -24231,6 +24750,7 @@ components:
         - $ref: "#/components/schemas/CanvasObjectEdited"
         - $ref: "#/components/schemas/CanvasMediaSlotChanged"
         - $ref: "#/components/schemas/CanvasObjectLockChanged"
+        - $ref: "#/components/schemas/CanvasCommentChanged"
         - $ref: "#/components/schemas/CanvasTileSceneChanged"
         - $ref: "#/components/schemas/CanvasViewerChanged"
         - $ref: "#/components/schemas/ReportsChanged"
@@ -24771,6 +25291,130 @@ components:
           format: int64
           description: >-
             The canvas state version the list was read at: a lock or slot frame with a version at or below it is already in the list, one above it is newer. Absent on servers older than this field.
+    CanvasComment:
+      type: object
+      required: [id, channel_id, object_id, author_id, body, created_at, edited_at, mentions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel_id:
+          type: string
+          format: uuid
+        object_id:
+          type: string
+          format: uuid
+        author_id:
+          type: [string, "null"]
+          format: uuid
+          description: Null once the author's account is gone.
+        body:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+        edited_at:
+          type: [integer, "null"]
+          format: int64
+          description: Null until the body is edited.
+        mentions:
+          type: array
+          description: Members the body mentions, after the view and block rules.
+          items:
+            type: string
+            format: uuid
+    CanvasCommentThread:
+      type: object
+      required: [comments, resolved, version]
+      properties:
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/CanvasComment"
+        resolved:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          description: >-
+            The canvas state version the thread was read at: a `canvas.comment.changed` frame with a version at or below it is already in the thread.
+    CanvasCommentCount:
+      type: object
+      required: [object_id, count, resolved]
+      properties:
+        object_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+          format: int64
+        resolved:
+          type: boolean
+    CanvasCommentCounts:
+      type: object
+      required: [objects, version]
+      properties:
+        objects:
+          type: array
+          items:
+            $ref: "#/components/schemas/CanvasCommentCount"
+        version:
+          type: integer
+          format: int64
+          description: >-
+            The canvas state version the counts were read at.
+    CreateCanvasCommentRequest:
+      type: object
+      required: [id, body]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: A client-minted UUIDv7 that keys the write.
+        body:
+          type: string
+          maxLength: 4000
+    EditCanvasCommentRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 4000
+    CanvasCommentChanged:
+      type: object
+      required: [type, channel_id, object_id, action, version]
+      description: >-
+        A comment thread on a canvas object changed, gated the same way
+        `canvas.object.placed` is. Carries no `seq`: a thread is current state
+        beside the op stream, so a reconnecting client rereads
+        `listCanvasCommentCounts` and any open thread. `created` and `edited`
+        carry the whole comment, `deleted` its id. `reopened` on a `created`
+        frame means the comment reopened a resolved thread. A viewer named in
+        `comment.mentions` has been mentioned.
+      properties:
+        type:
+          type: string
+          enum: [canvas.comment.changed]
+        channel_id:
+          type: string
+          format: uuid
+        object_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [created, edited, deleted, resolved, reopened]
+        comment:
+          $ref: "#/components/schemas/CanvasComment"
+        comment_id:
+          type: string
+          format: uuid
+        reopened:
+          type: boolean
+        version:
+          type: integer
+          format: int64
     CanvasObjectLockChanged:
       type: object
       required: [type, channel_id, object_id, locked]

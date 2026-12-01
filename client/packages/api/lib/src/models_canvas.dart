@@ -266,3 +266,19 @@ class CanvasSummary {
     );
   }
 }
+
+/// A cursor held on a board: how long it lasts, and until when.
+class CanvasCursor {
+  const CanvasCursor({required this.ttlSeconds, required this.expiresAt});
+
+  factory CanvasCursor.fromJson(Map<String, dynamic> json) => CanvasCursor(
+        ttlSeconds: json['ttl_seconds'] as int,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(
+          json['expires_at'] as int,
+          isUtc: true,
+        ),
+      );
+
+  final int ttlSeconds;
+  final DateTime expiresAt;
+}

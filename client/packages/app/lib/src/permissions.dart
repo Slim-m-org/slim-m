@@ -52,6 +52,9 @@ abstract final class Perm {
   /// Play a soundboard clip into a voice call (decision 0118).
   static const int useSoundboard = 1 << 21;
 
+  /// Set or clear your own space nickname (decision 0144).
+  static const int changeNickname = 1 << 22;
+
   /// Every bit that has a name, in the fixed order the editor lists them.
   static const List<(int bit, String label)> editable = [
     (administrator, 'Administrator'),
@@ -76,6 +79,7 @@ abstract final class Perm {
     (moveMembers, 'Move members between calls'),
     (viewTranscripts, 'View transcripts'),
     (useSoundboard, 'Use the soundboard'),
+    (changeNickname, 'Change nickname'),
   ];
 
   /// Every named bit, which the server's evaluator resolves an administrator and the Space owner to.
@@ -196,6 +200,11 @@ abstract final class Perm {
         'Mention @everyone and @here',
         'Wake every member with a mention.',
         elevated: true,
+      ),
+      PermSpec(
+        changeNickname,
+        'Change nickname',
+        'Set their own name in this Space.',
       ),
     ]),
     PermGroup('Extensions', [

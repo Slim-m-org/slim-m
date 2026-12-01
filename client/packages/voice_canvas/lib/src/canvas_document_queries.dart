@@ -19,6 +19,13 @@ extension CanvasDocumentQueries on CanvasDocument {
   int comparePaintOrder(int a, int b) {
     final sa = _strokes[a]!;
     final sb = _strokes[b]!;
+    final aFrame = sa.kind == CanvasObjectKind.frame;
+    // Every frame sits below everything that is not one, and an inner frame above the one it sits in.
+    if (aFrame != (sb.kind == CanvasObjectKind.frame)) return aFrame ? -1 : 1;
+    if (aFrame) {
+      final byDepth = _frameDepth(sa).compareTo(_frameDepth(sb));
+      if (byDepth != 0) return byDepth;
+    }
     final byZ = sa.zIndex.compareTo(sb.zIndex);
     if (byZ != 0) return byZ;
     final bySeq = sa.seq.compareTo(sb.seq);
@@ -239,6 +246,7 @@ extension CanvasDocumentQueries on CanvasDocument {
         case CanvasObjectKind.stroke:
           strokes++;
         case CanvasObjectKind.edge:
+        case CanvasObjectKind.frame:
           break;
       }
     }
@@ -310,6 +318,19 @@ extension CanvasDocumentQueries on CanvasDocument {
         ..text = input.text
         ..textSize = input.textSize
         ..colorKey = input.colorKey;
+      restyled = true;
+    }
+    if (existing.kind == CanvasObjectKind.frame &&
+        (existing.text != input.text ||
+            existing.noteStyle != input.noteStyle)) {
+      existing
+        ..text = input.text
+        ..noteStyle = input.noteStyle;
+      restyled = true;
+    }
+    if (existing.frameId != input.frameId) {
+      if (existing.kind == CanvasObjectKind.frame) _paintOrder.markDirty();
+      existing.frameId = input.frameId;
       restyled = true;
     }
     return restyled || existing.paintVersion != version;

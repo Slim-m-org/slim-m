@@ -8,6 +8,9 @@ part of 'canvas_document.dart';
 /// it; an `extension` rather than a second class, since these still need
 /// `CanvasDocument`'s own private slot table, and a `part of` file shares
 /// that access without exposing it beyond this library.
+/// Frames nest at most 8 deep on the server; this is the walk's own ceiling for a chain it cannot trust.
+const int _maxFrameChain = 16;
+
 extension CanvasDocumentSelection on CanvasDocument {
   /// A dying object must not stay offered a resize, reorder or delete.
   void _releaseSelection(String id) {
@@ -220,5 +223,102 @@ extension CanvasDocumentSelection on CanvasDocument {
       hi = hi == null ? stroke.zIndex : math.max(hi, stroke.zIndex);
     }
     return lo == null ? null : (lo, hi!);
+  }
+
+  /// The live frame [id] names, or null when it names none or that frame is gone or not a frame.
+  CanvasStroke? _liveFrame(String? id) {
+    final stroke =
+        id == null || !_frameIds.contains(id) ? null : _strokeById(id);
+    return stroke != null && stroke.alive ? stroke : null;
+  }
+
+  /// How many live frames [frame] sits in, which orders an inner frame above the one around it.
+  /// Capped, so a malformed chain on the wire cannot loop.
+  int _frameDepth(CanvasStroke frame) {
+    var depth = 0;
+    var current = frame;
+    while (depth < _maxFrameChain) {
+      final parent = _liveFrame(current.frameId);
+      if (parent == null || identical(parent, frame)) break;
+      depth++;
+      current = parent;
+    }
+    return depth;
+  }
+
+  /// The frame a live object sits in, or null for none; an id naming a removed or missing frame counts as none.
+  String? frameOf(String id) {
+    final stroke = _strokeById(id);
+    if (stroke == null || !stroke.alive) return null;
+    return _liveFrame(stroke.frameId)?.id;
+  }
+
+  /// Puts a live object in [frameId] or, with null, out of any frame; false when [id] is unknown or removed.
+  /// A frame's own nesting reorders it against the other frames. The caller repaints with [CanvasDocument.refresh].
+  bool setFrameOf(String id, String? frameId) {
+    final slot = _slotById[id];
+    final stroke = slot == null ? null : _strokes[slot];
+    if (stroke == null || !stroke.alive) return false;
+    if (stroke.frameId == frameId) return true;
+    stroke.frameId = frameId;
+    if (stroke.kind == CanvasObjectKind.frame) _paintOrder.markDirty();
+    _changed(stroke);
+    return true;
+  }
+
+  /// How many frames deep a live frame sits, the outermost being 1; 0 for anything that is not a live frame.
+  int frameLevelOf(String id) =>
+      _liveFrame(id) == null ? 0 : _frameDepth(_liveFrame(id)!) + 1;
+
+  /// Every live frame's id, in no particular order.
+  List<String> get liveFrameIds => [
+        for (final id in _frameIds)
+          if (_strokeById(id) case final stroke? when stroke.alive) id,
+      ];
+
+  /// The live frames' members, by frame id: each object under the frame it names.
+  /// A plain scan, asked for once per drag or delete and never per frame.
+  Map<String, List<String>> frameMembers() {
+    final members = <String, List<String>>{};
+    for (final stroke in _strokes) {
+      if (stroke == null || !stroke.alive) continue;
+      final frame = _liveFrame(stroke.frameId);
+      if (frame != null) (members[frame.id] ??= <String>[]).add(stroke.id);
+    }
+    return members;
+  }
+
+  /// A live frame's title, or null when [id] is not a live frame.
+  String? frameTitleOf(String id) {
+    final stroke = _strokeById(id);
+    final live = stroke != null && stroke.alive;
+    return live && stroke.kind == CanvasObjectKind.frame
+        ? stroke.text ?? ''
+        : null;
+  }
+
+  /// A live frame's fill, or null when [id] is not a live frame.
+  CanvasNoteStyle? frameStyleOf(String id) {
+    final stroke = _strokeById(id);
+    final live = stroke != null && stroke.alive;
+    return live && stroke.kind == CanvasObjectKind.frame
+        ? stroke.noteStyle
+        : null;
+  }
+
+  /// Retitles and refills a live frame in place; false if [id] is not one.
+  bool setFrameLook(String id,
+      {required String title, required CanvasNoteStyle style}) {
+    final stroke = _strokeById(id);
+    if (stroke == null ||
+        !stroke.alive ||
+        stroke.kind != CanvasObjectKind.frame) {
+      return false;
+    }
+    stroke
+      ..text = title
+      ..noteStyle = style;
+    _changed(stroke);
+    return true;
   }
 }

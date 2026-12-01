@@ -41,6 +41,7 @@ class SelectionPainter extends CustomPainter {
           document.snapGuides,
           document.multiSelection.ids,
           document.multiSelection.marquee,
+          document.dropTargetFrameId,
         ]));
 
   final CanvasDocument document;
@@ -53,6 +54,7 @@ class SelectionPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    _paintDropTarget(canvas);
     _paintGuides(canvas);
     _paintPicked(canvas);
     _paintMarquee(canvas);
@@ -104,6 +106,23 @@ class SelectionPainter extends CustomPainter {
       (world.top - camera.y) * camera.zoom,
       world.width * camera.zoom,
       world.height * camera.zoom,
+    );
+  }
+
+  /// The frame a dragged object would land in: tinted and outlined heavily, so the drop is not a surprise.
+  void _paintDropTarget(Canvas canvas) {
+    final id = document.dropTargetFrameId.value;
+    final bounds = id == null ? null : document.objectBounds(id);
+    if (bounds == null) return;
+    final screen =
+        _screenRect(Rect.fromLTWH(bounds.x, bounds.y, bounds.w, bounds.h));
+    canvas.drawRect(screen, Paint()..color = outline.withValues(alpha: 0.1));
+    canvas.drawRect(
+      screen,
+      Paint()
+        ..color = outline
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
     );
   }
 

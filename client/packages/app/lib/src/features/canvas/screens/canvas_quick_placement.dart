@@ -39,6 +39,10 @@ const double defaultNoteHeight = noteReferenceHeight;
 const double defaultShapeWidth = 180;
 const double defaultShapeHeight = 120;
 
+/// A frame's default box: room for a few notes side by side.
+const double defaultFrameWidth = 480;
+const double defaultFrameHeight = 320;
+
 /// A module tile's default box: a third of the shared area wide, 4:3, room for a board and its controls.
 const double defaultModuleTileWidth = 640;
 const double defaultModuleTileHeight = 480;
@@ -115,6 +119,20 @@ class CanvasQuickPlacement {
       onError: onError,
     );
   }
+
+  /// Places an untitled frame centred at [world], sized to [draggedSize] when the gesture was a drag.
+  Future<api.CanvasObject?> placeFrame(
+    Offset world, {
+    Size? draggedSize,
+    required void Function(String message) onError,
+  }) => _place(
+    kind: 'frame',
+    world: world,
+    w: draggedSize?.width ?? defaultFrameWidth,
+    h: draggedSize?.height ?? defaultFrameHeight,
+    props: const {},
+    onError: onError,
+  );
 
   /// Places a text box carrying [props] with its top left at [world], sized to the text.
   Future<api.CanvasObject?> placeText(
@@ -207,6 +225,11 @@ class CanvasQuickPlacement {
       Rect.fromCenter(center: world, width: w, height: h),
     );
     final id = newCanvasObjectId();
+    // A new object lands inside the frame its centre is over, the way a drop does.
+    final inFrame = CanvasFrames(
+      document,
+    ).dropTarget(id, box, isFrame: kind == 'frame');
+    props = {...props, canvasFrameKey: ?inFrame};
     _show(id, kind, box, props);
     try {
       final placed = await retryCanvasRequest(

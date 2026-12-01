@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT channel_id AS \"channel_id: ChannelId\", object_id AS \"object_id: CanvasObjectId\",\n                  author_id AS \"author_id: UserId\", body, created_at, edited_at\n           FROM canvas_comments WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "channel_id: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "object_id: CanvasObjectId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "object_id"
+          }
+        }
+      },
+      {
+        "name": "author_id: UserId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "edited_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "edited_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "90b26378644ee42a7f744d518ae0f33369bd9b5afa7a7d0a92b9aa65898fc1e2"
+}

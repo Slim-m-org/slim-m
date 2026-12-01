@@ -98,6 +98,55 @@ extension SlimmApiCanvas on SlimmApi {
     );
   }
 
+  /// Shows the caller's cursor at [x], [y] on a board for [ttlSeconds] (1 to
+  /// 60, 15 when absent) without a socket; put again to move or keep it.
+  Future<CanvasCursor> holdCanvasCursor(
+    String channelId, {
+    required double x,
+    required double y,
+    int? ttlSeconds,
+  }) async {
+    final json = await send(
+      'PUT',
+      '/channels/$channelId/canvas/cursor',
+      body: {'x': x, 'y': y, if (ttlSeconds != null) 'ttl_seconds': ttlSeconds},
+    );
+    return decodeShape(
+      json,
+      'PUT /channels/$channelId/canvas/cursor',
+      CanvasCursor.fromJson,
+    );
+  }
+
+  /// Clears the caller's cursor on a board. Idempotent.
+  Future<void> clearCanvasCursor(String channelId) async {
+    await send('DELETE', '/channels/$channelId/canvas/cursor');
+  }
+
+  /// A picture of a board region as a PNG, or an SVG with [svg], for agents that cannot see the board.
+  ///
+  /// With no [region] it draws the whole board. The server clamps a region to the board and picks a
+  /// scale that fits its pixel cap when [scale] is null; the answer's `x-canvas-*` headers say what was drawn.
+  Future<FetchedBytes> renderCanvas(
+    String channelId, {
+    CanvasRect? region,
+    double? scale,
+    bool svg = false,
+  }) =>
+      fetchBytes(
+        '/channels/$channelId/canvas/render',
+        query: {
+          if (region != null) ...{
+            'min_x': '${region.minX}',
+            'min_y': '${region.minY}',
+            'max_x': '${region.maxX}',
+            'max_y': '${region.maxY}',
+          },
+          if (scale != null) 'scale': '$scale',
+          'format': svg ? 'svg' : 'png',
+        },
+      );
+
   /// Places one object, idempotent by [id].
   ///
   /// [id] is a client-generated UUIDv7 and is the idempotency key, exactly as

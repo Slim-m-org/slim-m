@@ -394,6 +394,39 @@ class CanvasObjectLockChanged extends ServerEvent {
   final int version;
 }
 
+/// How a comment thread changed in a [CanvasCommentChanged] frame.
+enum CanvasCommentAction { created, edited, deleted, resolved, reopened }
+
+/// A comment thread on a canvas object changed. Carries no seq: a thread is
+/// current state beside the op stream, ordered by [version].
+class CanvasCommentChanged extends ServerEvent {
+  const CanvasCommentChanged({
+    required this.channelId,
+    required this.objectId,
+    required this.action,
+    this.comment,
+    this.commentId,
+    this.reopened = false,
+    this.version = 0,
+  });
+
+  final String channelId;
+  final String objectId;
+  final CanvasCommentAction action;
+
+  /// Set on [CanvasCommentAction.created] and [CanvasCommentAction.edited].
+  final CanvasComment? comment;
+
+  /// Set on [CanvasCommentAction.deleted].
+  final String? commentId;
+
+  /// A created comment that reopened a resolved thread.
+  final bool reopened;
+
+  /// Orders this against every lock, slot and comment change in the channel; 0 from a server that sends none.
+  final int version;
+}
+
 /// A module tile's shared frame changed; [output] is the whole scene every viewer draws.
 /// Carries no seq: a frame is current state beside the op stream.
 class CanvasTileSceneChanged extends ServerEvent {

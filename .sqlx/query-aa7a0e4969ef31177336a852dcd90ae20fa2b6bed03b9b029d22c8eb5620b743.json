@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.object_id AS \"object_id!: CanvasObjectId\",\n                      COUNT(*) AS \"count!: i64\",\n                      EXISTS(SELECT 1 FROM canvas_comment_resolutions r\n                             WHERE r.object_id = c.object_id) AS \"resolved!: bool\"\n               FROM canvas_comments c\n               JOIN canvas_objects o ON o.id = c.object_id\n               WHERE c.channel_id = ? AND c.deleted_at IS NULL AND o.deleted_at IS NULL\n               GROUP BY c.object_id ORDER BY MIN(c.id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "object_id!: CanvasObjectId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "object_id"
+          }
+        }
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "resolved!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "aa7a0e4969ef31177336a852dcd90ae20fa2b6bed03b9b029d22c8eb5620b743"
+}

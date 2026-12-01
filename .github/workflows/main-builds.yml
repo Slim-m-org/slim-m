@@ -30,6 +30,7 @@ on:
       - ".github/workflows/web-image.yml"
       - ".github/workflows/copr-publish.yml"
       - ".github/actions/apt-install/**"
+      - "scripts/apt-install.sh"
       - ".github/actions/linux-build-deps/**"
       - ".github/actions/linux-tarball/**"
       - ".github/actions/native-hooks-cache/**"
@@ -111,6 +112,7 @@ jobs:
               - 'docker/web*'
               - '.github/workflows/web-image.yml'
               - '.github/actions/apt-install/**'
+              - 'scripts/apt-install.sh'
               - '.github/actions/linux-build-deps/**'
               - '.github/actions/linux-tarball/**'
               - '.github/actions/native-hooks-cache/**'

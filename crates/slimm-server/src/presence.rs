@@ -43,6 +43,7 @@ pub use heartbeat::{
 };
 
 pub mod canvas_viewers;
+pub mod held_cursors;
 pub mod presence_activity;
 pub mod typing;
 pub mod viewing;

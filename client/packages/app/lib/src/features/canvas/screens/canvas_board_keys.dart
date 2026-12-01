@@ -42,6 +42,7 @@ class CanvasBoardKeys extends StatefulWidget {
     required this.onOpenToolWheel,
     required this.onPlaceNote,
     this.onPlaceText,
+    this.onPlaceFrame,
     required this.onPlaceShape,
     this.onShowActivityLog,
     this.focusNode,
@@ -65,6 +66,9 @@ class CanvasBoardKeys extends StatefulWidget {
   /// Places with the note or shape tool at a world point.
   final ValueChanged<Offset> onPlaceNote;
   final ValueChanged<Offset>? onPlaceText;
+
+  /// Enter with the Frame tool armed places a default frame at the middle of the view.
+  final ValueChanged<Offset>? onPlaceFrame;
   final ValueChanged<Offset> onPlaceShape;
 
   /// Opens the text activity log: a screen reader's fallback for the drawing,
@@ -255,6 +259,9 @@ class _CanvasBoardKeysState extends State<CanvasBoardKeys> {
       case CanvasTool.shape:
         widget.onPlaceShape(centre);
         return true;
+      case CanvasTool.frame:
+        widget.onPlaceFrame?.call(centre);
+        return true;
       case CanvasTool.pen ||
           CanvasTool.eraser ||
           CanvasTool.pan ||
@@ -270,7 +277,9 @@ class _CanvasBoardKeysState extends State<CanvasBoardKeys> {
         final kind = _document.kindOf(selected);
         final typable =
             kind == CanvasObjectKind.note || kind == CanvasObjectKind.text;
-        if (typable && widget.onEditObject != null) {
+        if (kind == CanvasObjectKind.frame) {
+          _document.frameTitleEdit.value = selected;
+        } else if (typable && widget.onEditObject != null) {
           widget.onEditObject!(selected);
         } else {
           widget.onOpenActions(selected);

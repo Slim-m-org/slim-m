@@ -41,6 +41,20 @@ void main() {
     ]);
   });
 
+  test('setMyNickname and clearMyNickname use the /me route', () async {
+    final seen = <String>[];
+    final api = _api((request) async {
+      seen.add('${request.method} ${request.url.path} ${request.body}');
+      return http.Response('', 204);
+    });
+    await api.setMyNickname('House DJ');
+    await api.clearMyNickname();
+    expect(seen, [
+      'PUT /me/nickname ${jsonEncode({'nickname': 'House DJ'})}',
+      'DELETE /me/nickname ',
+    ]);
+  });
+
   test('a profile reads its nickname and the account name beside it', () {
     final profile = UserProfile.fromJson({
       'id': 'u2',

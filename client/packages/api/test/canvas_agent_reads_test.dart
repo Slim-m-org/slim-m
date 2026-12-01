@@ -106,4 +106,48 @@ void main() {
     expect(empty.bounds, isNull);
     expect(empty.board, isNull);
   });
+
+  test('renderCanvas asks for the region and format and returns the bytes',
+      () async {
+    late http.Request sent;
+    final api = SlimmApi(
+      baseUrl: Uri.parse('http://localhost:8080'),
+      session: SessionStore(
+        tokens: const TokenPair(
+          userId: 'u1',
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: 0,
+        ),
+      ),
+      httpClient: MockClient((request) async {
+        sent = request;
+        return http.Response.bytes(
+          [1, 2, 3],
+          200,
+          headers: {'content-type': 'image/svg+xml'},
+        );
+      }),
+    );
+    final picture = await api.renderCanvas(
+      'c1',
+      region: const CanvasRect(minX: 0, minY: 1, maxX: 400, maxY: 300),
+      scale: 2,
+      svg: true,
+    );
+    expect(sent.url.path, '/channels/c1/canvas/render');
+    expect(sent.url.queryParameters, {
+      'min_x': '0.0',
+      'min_y': '1.0',
+      'max_x': '400.0',
+      'max_y': '300.0',
+      'scale': '2.0',
+      'format': 'svg',
+    });
+    expect(picture.bytes, [1, 2, 3]);
+    expect(picture.contentType, 'image/svg+xml');
+
+    await api.renderCanvas('c1');
+    expect(sent.url.queryParameters, {'format': 'png'});
+  });
 }

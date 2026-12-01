@@ -204,6 +204,18 @@ extension SlimmApiMemberModeration on SlimmApi {
         expectNoContent: true,
       );
 
+  /// Sets your own space-local name. Requires CHANGE_NICKNAME. Decision 0144.
+  Future<void> setMyNickname(String nickname) => send(
+        'PUT',
+        '/me/nickname',
+        body: {'nickname': nickname},
+        expectNoContent: true,
+      );
+
+  /// Removes your own space-local name. Requires CHANGE_NICKNAME. Idempotent.
+  Future<void> clearMyNickname() =>
+      send('DELETE', '/me/nickname', expectNoContent: true);
+
   /// Removes a member from the Space. Requires BAN_MEMBERS.
   ///
   /// Revokes their sessions, stops them signing in, revokes invites they

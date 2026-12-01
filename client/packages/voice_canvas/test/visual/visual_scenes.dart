@@ -286,3 +286,49 @@ CanvasDocument buildZoomStressScene() {
   document.refresh();
   return document;
 }
+
+CanvasStrokeInput _frame(
+  String id,
+  double x,
+  double y,
+  double w,
+  double h,
+  String title, {
+  String? inFrame,
+}) =>
+    CanvasStrokeInput(
+      id: id,
+      seq: 1,
+      zIndex: 1,
+      x: x,
+      y: y,
+      w: w,
+      h: h,
+      points: const [],
+      width: 0,
+      colorKey: 'note',
+      kind: CanvasObjectKind.frame,
+      text: title,
+      frameId: inFrame,
+    );
+
+/// Two frames side by side, one holding a nested frame and notes, a note being dragged over the other, for the frame sign-off render.
+CanvasDocument buildFrames() {
+  final document = CanvasDocument();
+  document
+    ..applyPlaced(_frame('todo', 40, 40, 400, 360, 'To do'))
+    ..applyPlaced(_frame('inner', 60, 150, 360, 220, 'Urgent', inFrame: 'todo'))
+    ..applyPlaced(
+        _note('a', 10, 70, 60, 140, 70, 'Write the brief').inFrame('todo'))
+    ..applyPlaced(
+        _note('b', 11, 80, 180, 150, 80, 'Fix the build').inFrame('inner'))
+    ..applyPlaced(_frame('doing', 480, 40, 380, 360, ''))
+    ..applyPlaced(_note('c', 12, 500, 90, 150, 80, 'Review'))
+    ..applyPlaced(
+        _shape('s', 13, 700, 230, 120, 80, CanvasShapeKind.rectangle));
+  document
+    ..selectedObjectId.value = 'todo'
+    ..dropTargetFrameId.value = 'doing'
+    ..refresh();
+  return document;
+}

@@ -12,6 +12,15 @@ import 'canvas_text_props.dart';
 
 /// Converts a wire object into what the document paints, or null for a kind this client does not draw; shared by viewport pages, live placements and the catch-up feed.
 CanvasStrokeInput? canvasStrokeInputFrom(api.CanvasObject object) {
+  final input = _kindInputFrom(object);
+  final frame = object.props[canvasFrameKey];
+  return input == null || frame is! String ? input : input.inFrame(frame);
+}
+
+/// The props key naming the frame an object sits in (decision 0145).
+const canvasFrameKey = 'frame_id';
+
+CanvasStrokeInput? _kindInputFrom(api.CanvasObject object) {
   return switch (object.kind) {
     'stroke' => _strokeInputFrom(object),
     'image' => _imageInputFrom(object),
@@ -19,9 +28,31 @@ CanvasStrokeInput? canvasStrokeInputFrom(api.CanvasObject object) {
     'shape' => _shapeInputFrom(object),
     'text' => _textInputFrom(object),
     'emoji' => _emojiInputFrom(object),
+    'frame' => _frameInputFrom(object),
     api.canvasModuleTileKind => _moduleTileInputFrom(object),
     _ => null,
   };
+}
+
+/// A frame carries a title and, like a note, a fill and its opacity.
+CanvasStrokeInput _frameInputFrom(api.CanvasObject object) {
+  final title = object.props['title'];
+  return CanvasStrokeInput(
+    id: object.id,
+    seq: object.seq,
+    zIndex: object.zIndex,
+    x: object.x,
+    y: object.y,
+    w: object.w,
+    h: object.h,
+    points: const [],
+    width: 0,
+    colorKey: 'note',
+    authorId: object.authorId,
+    kind: CanvasObjectKind.frame,
+    text: title is String ? title : '',
+    noteStyle: CanvasNoteStyle.fromWire(object.props),
+  );
 }
 
 /// A module's tile: a plain rectangle to the document, which the app fills with the module's shared scene.
@@ -214,7 +245,7 @@ String canvasShapeKindToWire(CanvasShapeKind kind) => switch (kind) {
   CanvasShapeKind.arrow => 'arrow',
 };
 
-/// Applies the props an `edit` wrote: a note takes its text, a text box its text, font step and colour, a shape its primitive and flips.
+/// Applies the props an `edit` wrote: any object takes its frame, a frame its title and fill, a note takes its text, a text box its text, font step and colour, a shape its primitive and flips.
 void applyEditedProps(
   CanvasDocument document,
   String objectId,
@@ -223,6 +254,18 @@ void applyEditedProps(
   if (document.edges.knows(objectId)) {
     // The frame carries the whole merged props, so a key it lacks was deleted.
     document.edges.replaceProps(objectId, props);
+    return;
+  }
+  // Every edit carries the whole merged props, so a missing frame_id means the object left its frame.
+  final frame = props[canvasFrameKey];
+  document.setFrameOf(objectId, frame is String ? frame : null);
+  if (document.kindOf(objectId) == CanvasObjectKind.frame) {
+    final title = props['title'];
+    document.setFrameLook(
+      objectId,
+      title: title is String ? title : '',
+      style: CanvasNoteStyle.fromWire(props),
+    );
     return;
   }
   if (document.kindOf(objectId) == CanvasObjectKind.shape) {

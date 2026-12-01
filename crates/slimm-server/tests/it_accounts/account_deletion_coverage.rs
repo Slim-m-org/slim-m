@@ -96,6 +96,8 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("call_transcript_marks", "author_id", OnDelete::Purge),
     ("call_transcripts", "started_by", OnDelete::Anonymize),
     ("canvas_audit_log", "actor_id", OnDelete::Anonymize),
+    ("canvas_comment_mentions", "user_id", OnDelete::Purge),
+    ("canvas_comments", "author_id", OnDelete::Anonymize),
     ("canvas_media_slots", "user_id", OnDelete::Purge),
     ("canvas_object_locks", "locked_by", OnDelete::Anonymize),
     ("canvas_objects", "author_id", OnDelete::Anonymize),

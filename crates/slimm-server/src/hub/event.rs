@@ -18,7 +18,7 @@ mod notification_reason;
 mod presence_change;
 mod role_change;
 
-pub use canvas::CanvasEvent;
+pub use canvas::{CanvasEvent, CommentChange};
 pub use connector_run::ConnectorRunRequest;
 pub use message::MessageEvent;
 pub use module_room::{ModuleRoomChange, RoomJson};

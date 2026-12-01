@@ -64,6 +64,7 @@ pumpCanvasCallDock(
   final container = ProviderContainer(
     overrides: [
       canvasEdgesSupportedProvider.overrideWithValue(false),
+      canvasFramesSupportedProvider.overrideWithValue(false),
       ...overrides,
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       channelBotUiProvider.overrideWith((ref, _) async => bots),

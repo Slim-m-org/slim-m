@@ -171,7 +171,10 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     CanvasTool.shape => ScreenAnnotateTool.ellipse,
     CanvasTool.note || CanvasTool.text => ScreenAnnotateTool.note,
     CanvasTool.stamp => ScreenAnnotateTool.stamp,
-    CanvasTool.pan || CanvasTool.eraser || CanvasTool.connect => null,
+    CanvasTool.pan ||
+    CanvasTool.eraser ||
+    CanvasTool.connect ||
+    CanvasTool.frame => null,
   };
 
   late final _stamps = ScreenStampTools(

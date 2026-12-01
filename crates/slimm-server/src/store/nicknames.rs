@@ -15,7 +15,7 @@ use crate::ids::UserId;
 impl Store {
     /// Sets or replaces `subject`'s nickname. `Ok(None)` means the account is
     /// gone; `Ok(Some(false))` means it already had exactly this name, which
-    /// writes and audits nothing.
+    /// writes and audits nothing. Only a change by someone else is audited.
     pub async fn set_nickname(
         &self,
         subject: UserId,
@@ -56,18 +56,20 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
-        record_moderation_audit(
-            &mut tx,
-            ModerationAudit {
-                actor_id: actor,
-                subject_id: subject,
-                action: ModerationAction::NicknameSet,
-                reason: Some(nickname),
-                until: None,
-                created_at: now,
-            },
-        )
-        .await?;
+        if actor != subject {
+            record_moderation_audit(
+                &mut tx,
+                ModerationAudit {
+                    actor_id: actor,
+                    subject_id: subject,
+                    action: ModerationAction::NicknameSet,
+                    reason: Some(nickname),
+                    until: None,
+                    created_at: now,
+                },
+            )
+            .await?;
+        }
         tx.commit().await?;
         Ok(Some(true))
     }
@@ -81,7 +83,7 @@ impl Store {
             .await?
             .rows_affected()
             > 0;
-        if removed {
+        if removed && actor != subject {
             record_moderation_audit(
                 &mut tx,
                 ModerationAudit {

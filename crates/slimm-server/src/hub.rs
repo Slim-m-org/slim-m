@@ -40,6 +40,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 use crate::ephemeral::EphemeralBudget;
 use crate::presence::PresenceTracker;
 use crate::presence::canvas_viewers::CanvasViewers;
+use crate::presence::held_cursors::HeldCursors;
 use crate::typing::TypingTracker;
 
 mod created_lookups;
@@ -54,7 +55,7 @@ mod screen_consent;
 mod voice_nudge;
 pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
-    AccountNotificationScope, CanvasEvent, ConnectorRunRequest, Event, MessageEvent,
+    AccountNotificationScope, CanvasEvent, CommentChange, ConnectorRunRequest, Event, MessageEvent,
     ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, VoiceRemovalReason,
 };
 use event_class::is_ephemeral;
@@ -113,6 +114,7 @@ pub struct Hub {
     presence: PresenceTracker,
     typing: TypingTracker,
     canvas_viewers: CanvasViewers,
+    held_cursors: HeldCursors,
     ephemeral_budget: EphemeralBudget,
     permissions_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
@@ -150,6 +152,7 @@ impl Hub {
             presence: PresenceTracker::new(),
             typing: TypingTracker::new(),
             canvas_viewers: CanvasViewers::default(),
+            held_cursors: HeldCursors::default(),
             ephemeral_budget: EphemeralBudget::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
@@ -371,6 +374,11 @@ impl Hub {
     /// Who has a board open, for the viewer roster (a cheap `Arc` clone).
     pub fn canvas_viewers(&self) -> CanvasViewers {
         self.canvas_viewers.clone()
+    }
+
+    /// Cursors held for clients with no socket (a cheap `Arc` clone).
+    pub fn held_cursors(&self) -> HeldCursors {
+        self.held_cursors.clone()
     }
 
     /// The shared, cloneable typing tracker (a cheap `Arc` clone).

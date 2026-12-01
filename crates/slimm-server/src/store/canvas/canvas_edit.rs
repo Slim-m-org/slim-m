@@ -2,13 +2,16 @@
 //! A note's, text box's, edge's, shape's or image's props changed after placement (decision 0072),
 //! authorized like a move: your own object needs nothing more, anyone else's needs
 //! `MANAGE_CANVAS`, and a locked object stays as it is. A text box is replaced wholesale; the
-//! rest merge (decision 0137).
+//! rest merge (decision 0137). Any object may also be put in a frame or taken out of one by
+//! editing `props.frame_id` (decision 0145).
 
 use super::canvas_edges::{EdgeError, resolve_edge, set_hull, write_ends};
+use super::canvas_frames::{FrameError, refusal, set_membership};
 use super::canvas_object_locks::locked_among;
 use super::canvas_ops_write::SubmitOpError;
 use serde_json::Value;
 
+use crate::canvas_frame::{FRAME_KEY, frame_of};
 use crate::ids::{CanvasObjectId, ChannelId, UserId};
 
 fn parse(props: &str) -> Result<Value, SubmitOpError> {
@@ -16,10 +19,39 @@ fn parse(props: &str) -> Result<Value, SubmitOpError> {
         .map_err(|_| SubmitOpError::BadProps("canvas props must be an object"))
 }
 
-/// A text box is replaced wholesale, so its props are what the edit says.
-fn edit_text(_stored: &str, props: &str) -> Result<String, SubmitOpError> {
-    crate::canvas_text::check_text_props(&parse(props)?).map_err(SubmitOpError::BadProps)?;
-    Ok(props.to_owned())
+/// A text box is replaced wholesale, so its props are what the edit says, except that the frame it sits in is kept unless the edit names one.
+fn edit_text(stored: &str, props: &str) -> Result<String, SubmitOpError> {
+    let edit = parse(props)?;
+    crate::canvas_text::check_text_props(&edit).map_err(SubmitOpError::BadProps)?;
+    let kept = parse(stored)?.get(FRAME_KEY).cloned();
+    match (edit.get(FRAME_KEY), kept) {
+        (None, Some(frame)) => {
+            let mut next = edit;
+            next[FRAME_KEY] = frame;
+            serde_json::to_string(&next)
+                .map_err(|_| SubmitOpError::BadProps("canvas props must be an object"))
+        }
+        _ => Ok(props.to_owned()),
+    }
+}
+
+/// A frame merges over what it stores, like a note.
+fn edit_frame(stored: &str, props: &str) -> Result<String, SubmitOpError> {
+    let edit = parse(props)?;
+    crate::canvas_frame::check_frame_props(&edit).map_err(SubmitOpError::BadProps)?;
+    merge_edit(stored, &edit)
+}
+
+/// An ink stroke, a stamp or a module tile has no props to edit; the frame it sits in is the one thing that changes.
+fn edit_membership_only(stored: &str, props: &str) -> Result<String, SubmitOpError> {
+    let edit = parse(props)?;
+    if edit
+        .as_object()
+        .is_none_or(|keys| keys.keys().any(|key| key != FRAME_KEY))
+    {
+        return Err(SubmitOpError::NotEditable);
+    }
+    merge_edit(stored, &edit)
 }
 
 /// The edit laid over what is stored, so a client that knows fewer props leaves the rest alone.
@@ -100,8 +132,11 @@ pub(in crate::store) async fn apply_edit(
         "edge" => edit_edge(&found.props, props)?,
         "shape" => edit_shape(&found.props, props)?,
         "image" => edit_image(&found.props, props)?,
+        "frame" => edit_frame(&found.props, props)?,
+        "stroke" | "emoji" | "module" => edit_membership_only(&found.props, props)?,
         _ => return Err(SubmitOpError::NotEditable),
     };
+    let frame_of_next = frame_of(&parse(&next)?).map_err(SubmitOpError::BadProps)?;
     if !locked_among(tx, &[object_id]).await?.is_empty() {
         return Err(SubmitOpError::Locked);
     }
@@ -123,6 +158,9 @@ pub(in crate::store) async fn apply_edit(
             (&parse(&found.props)?, &parse(&next)?),
         )
         .await?;
+    }
+    if frame_of(&parse(&found.props)?).ok().flatten() != frame_of_next {
+        set_membership(tx, channel_id, (object_id, &found.kind), frame_of_next).await?;
     }
     sqlx::query!(
         "UPDATE canvas_object_props SET props = ? WHERE object_id = ?",
@@ -166,6 +204,16 @@ async fn write_edge(
     write_ends(tx, edge_id, &resolved).await?;
     set_hull(tx, edge_id, resolved.hull).await?;
     Ok(text)
+}
+
+impl From<FrameError> for SubmitOpError {
+    fn from(err: FrameError) -> Self {
+        match err {
+            FrameError::Db(err) => err.into(),
+            FrameError::FrameMissing => SubmitOpError::NotFound,
+            other => SubmitOpError::BadProps(refusal(&other)),
+        }
+    }
 }
 
 #[cfg(test)]

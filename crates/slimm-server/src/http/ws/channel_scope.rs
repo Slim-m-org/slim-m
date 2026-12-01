@@ -59,6 +59,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::Canvas(CanvasEvent::ObjectEdited { .. })
         | Event::Canvas(CanvasEvent::MediaSlotChanged { .. })
         | Event::Canvas(CanvasEvent::ObjectLockChanged { .. })
+        | Event::Canvas(CanvasEvent::CommentChanged { .. })
         | Event::Canvas(CanvasEvent::TileSceneChanged { .. })
         | Event::Canvas(CanvasEvent::ViewerChanged { .. }) => {
             unreachable!("canvas_frames::channel_id")

@@ -32,8 +32,8 @@ mod calls;
 mod canvas;
 mod debug_logs;
 use canvas::{
-    canvas_media_slots, canvas_object_locks, canvas_op_clock, canvas_ops, canvas_ops_sweep,
-    canvas_ops_write, canvas_purge,
+    canvas_comments, canvas_media_slots, canvas_object_locks, canvas_op_clock, canvas_ops,
+    canvas_ops_sweep, canvas_ops_write, canvas_purge,
 };
 mod categories;
 mod category_delete;
@@ -196,6 +196,9 @@ pub use canvas::{
     OUTSIDE_BOARD, PlaceError, PlaceRequest, Placement, Rect, ViewportQuery, WORLD_LIMIT,
 };
 pub(crate) use canvas::{board_holds_point, valid_bounds};
+pub use canvas_comments::{
+    CanvasComment, CanvasCommentThread, CommentError, CommentSummary, MAX_COMMENTS_PER_OBJECT,
+};
 pub use canvas_media_slots::{CanvasMediaSlot, MediaSlotError, MediaSlotKind};
 pub use canvas_object_locks::LockError;
 pub use canvas_ops::{

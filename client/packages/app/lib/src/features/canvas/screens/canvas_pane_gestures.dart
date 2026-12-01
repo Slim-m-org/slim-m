@@ -91,6 +91,10 @@ extension _CanvasPaneGestures on _CanvasPaneState {
           !ref.read(canvasEdgesSupportedProvider)) {
         return KeyEventResult.ignored;
       }
+      if (tool == CanvasTool.frame &&
+          !ref.read(canvasFramesSupportedProvider)) {
+        return KeyEventResult.ignored;
+      }
       _onToolChanged(tool);
       return KeyEventResult.handled;
     }
@@ -118,6 +122,20 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     if (placed != null) {
       _selectPlaced(placed.id, startedWith: startedWith, keepTool: true);
     }
+  }
+
+  /// Places a frame at once, selects it and opens its title for typing; the tool is put down, as a note's is.
+  Future<void> _onFramePlace(Offset world, Size? draggedSize) async {
+    if (_spectating) return;
+    final startedWith = _tool;
+    final placed = await _quickPlacement.placeFrame(
+      world,
+      draggedSize: draggedSize,
+      onError: _engine.reportError,
+    );
+    if (placed == null) return;
+    _selectPlaced(placed.id, startedWith: startedWith);
+    if (_mounted) _document.frameTitleEdit.value = placed.id;
   }
 
   /// After placing a new object the thing just made is the thing selected,
@@ -286,7 +304,11 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     final manageCanvas = ref
         .read(myChannelPermissionsProvider(widget.channelId))
         .hasPermission(Perm.manageCanvas);
-    await _ops.deleteSelected(objectId, manageCanvas: manageCanvas);
+    await _ops.deleteSelected(
+      objectId,
+      manageCanvas: manageCanvas,
+      selfId: ref.read(meProvider).valueOrNull?.id,
+    );
     _refresh();
   }
 
@@ -386,7 +408,13 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     onAlign: (mode) => unawaited(_onAlignPicked(mode)),
     onDelete: () => unawaited(_onDeletePicked()),
     mayDelete: () => _groupMayDelete(manageCanvas),
+    onRemoveFrame: (id) => unawaited(_onRemoveFrame(id)),
   );
+
+  Future<void> _onRemoveFrame(String frameId) async {
+    await _ops.frames.removeFrame(frameId);
+    _refresh();
+  }
 
   bool _groupMayDelete(bool manageCanvas) =>
       !_spectating &&
@@ -401,7 +429,11 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     final manageCanvas = ref
         .read(myChannelPermissionsProvider(widget.channelId))
         .hasPermission(Perm.manageCanvas);
-    await _ops.deleteObjects(picked, manageCanvas: manageCanvas);
+    await _ops.deleteObjects(
+      picked,
+      manageCanvas: manageCanvas,
+      selfId: ref.read(meProvider).valueOrNull?.id,
+    );
     _refresh();
   }
 
@@ -422,9 +454,14 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     final segments = splitStroke(worldPoints);
     // The pieces of one long stroke share a group, so erasing one takes the whole mark.
     final group = segments.length > 1 ? newCanvasObjectId() : null;
+    final frames = CanvasFrames(_document);
     for (final segment in segments) {
       final id = newCanvasObjectId();
       ids.add(id);
+      final inFrame = frames.dropTarget(
+        id,
+        Rect.fromLTWH(segment.x, segment.y, segment.w, segment.h),
+      );
       _document.applyPlaced(
         CanvasStrokeInput(
           id: id,
@@ -439,6 +476,7 @@ extension _CanvasPaneGestures on _CanvasPaneState {
           colorKey: _pen.colorKey,
           authorId: selfId,
           groupId: group,
+          frameId: inFrame,
         ),
       );
       _commits.add(
@@ -453,6 +491,7 @@ extension _CanvasPaneGestures on _CanvasPaneState {
             'width': width,
             'color': _pen.colorKey,
             'group': ?group,
+            canvasFrameKey: ?inFrame,
           },
         ),
       );

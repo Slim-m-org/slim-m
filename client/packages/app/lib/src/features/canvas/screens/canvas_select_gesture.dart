@@ -124,7 +124,8 @@ class CanvasSelectGesture {
   CanvasOpsController get _ops => engine.ops;
 
   /// A finished select gesture that never became a drag: a double click with
-  /// a mouse, or a single tap with a finger or a pen, on the selected note.
+  /// a mouse, or a single tap with a finger or a pen, on the selected note
+  /// or on the title strip of the selected frame.
   void tap(Offset world, PointerDeviceKind kind) {
     if (_collapseGroupTap(world)) return;
     final id = _document.selectedObjectId.value;
@@ -135,12 +136,28 @@ class CanvasSelectGesture {
     if (id == null && _followCursorAt(world)) return;
     if (_noteContentTapped(world)) return;
     final bounds = id == null ? null : _document.objectBounds(id);
-    final onNote =
+    final onFrameTitle =
         id != null &&
         bounds != null &&
-        (_document.kindOf(id) == CanvasObjectKind.note ||
-            _document.kindOf(id) == CanvasObjectKind.text) &&
-        Rect.fromLTWH(bounds.x, bounds.y, bounds.w, bounds.h).contains(world);
+        _document.kindOf(id) == CanvasObjectKind.frame &&
+        Rect.fromLTWH(
+          bounds.x,
+          bounds.y,
+          bounds.w,
+          frameTitleBandHeight(bounds.h, _document.camera.zoom),
+        ).contains(world);
+    final onNote =
+        onFrameTitle ||
+        id != null &&
+            bounds != null &&
+            (_document.kindOf(id) == CanvasObjectKind.note ||
+                _document.kindOf(id) == CanvasObjectKind.text) &&
+            Rect.fromLTWH(
+              bounds.x,
+              bounds.y,
+              bounds.w,
+              bounds.h,
+            ).contains(world);
     if (!onNote) {
       _lastNoteClick = null;
       if (id == null) _emptyClick(world, kind);
@@ -160,7 +177,7 @@ class CanvasSelectGesture {
       }
       _lastNoteClick = null;
     }
-    editNote(id);
+    onFrameTitle ? _document.frameTitleEdit.value = id : editNote(id);
   }
 
   /// A second mouse click close to the first on empty board starts a text box there.

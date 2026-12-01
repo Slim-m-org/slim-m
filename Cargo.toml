@@ -74,6 +74,8 @@ jpeg-decoder = { version = "0.3", default-features = false }
 fast_image_resize = "6"
 zune-heic = "0.5"
 oxipng = { version = "10", default-features = false }
+# Canvas region render (decision 0147): SVG text laid out and rasterised in-process. `text` bundles usvg's font stack, `raster-images` the decoders for the pictures a board embeds; system fonts and memory-mapped fonts stay off, since the one font used is bundled.
+resvg = { version = "=0.50.0", default-features = false, features = ["text", "raster-images"] }
 
 [profile.dev]
 # Line tables, not full DWARF. Each integration test binary statically links

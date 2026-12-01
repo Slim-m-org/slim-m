@@ -52,6 +52,7 @@ class CanvasPendingPlacement {
     _world = world;
     switch (tool) {
       case CanvasTool.note:
+      case CanvasTool.frame:
         shapeDraft.begin(screen, CanvasShapeKind.rectangle);
       case CanvasTool.shape:
         shapeDraft.begin(screen, surface().shapeKind);
@@ -107,6 +108,9 @@ class CanvasPendingPlacement {
           minWidth: _noteDragMinWidth,
         );
         widget.onNotePlace?.call(center, size);
+      case CanvasTool.frame:
+        final (center, size) = _shapeDragAt(world, minWidth: _noteDragMinWidth);
+        widget.onFramePlace?.call(center, size);
       case CanvasTool.text:
         widget.onTextPlace?.call(world);
       case CanvasTool.shape:

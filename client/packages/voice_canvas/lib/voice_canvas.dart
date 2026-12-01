@@ -19,6 +19,7 @@ export 'src/canvas_edge_route.dart';
 export 'src/canvas_edge_spec.dart';
 export 'src/canvas_edges.dart';
 export 'src/canvas_external_pointers.dart';
+export 'src/canvas_frames.dart';
 export 'src/canvas_grid_layer.dart';
 export 'src/canvas_ink.dart';
 export 'src/canvas_hit_test.dart';

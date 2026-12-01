@@ -35,6 +35,17 @@ class _GroupDragState {
   Offset delta = Offset.zero;
 }
 
+/// A frame pressed to be dragged: refused when something in it is locked or not the person's to move.
+class _FrameDrag {
+  const _FrameDrag(this.frameId, {this.refused = false, this.said = false});
+
+  final String frameId;
+  final bool refused;
+
+  /// Whether the refusal has been explained, so one drag says it once.
+  final bool said;
+}
+
 /// Pause between bring-in requests, so a big batch does not trip the rate limit.
 const Duration _bringInPace = Duration(milliseconds: 60);
 
@@ -143,9 +154,11 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
   }
 
   /// Deletes [ids] for good, a whole mark at a time, as one undo step; a locked one is passed over unless [manageCanvas].
+  /// A frame takes everything it holds with it, except what is someone else's when [manageCanvas] is not held.
   Future<void> deleteObjects(
     Iterable<String> ids, {
     bool manageCanvas = false,
+    String? selfId,
   }) async {
     bool pinned(String id) => !manageCanvas && isLocked(id);
     final members = <String>{};
@@ -153,6 +166,13 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
       final mark = document.groupOf(id);
       members.addAll(mark.length > 1 ? mark : [id]);
     }
+    final held = CanvasFrames(document).descendantsOf([
+      for (final id in members)
+        if (document.kindOf(id) == CanvasObjectKind.frame) id,
+    ]);
+    members.addAll(
+      held.where((id) => manageCanvas || document.authorIdOf(id) == selfId),
+    );
     final immediate = <String>[];
     for (final member in members.where((id) => !pinned(id))) {
       switch (commits.undoPlacement(member)) {
@@ -178,10 +198,68 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
     required bool manageCanvas,
     required String? selfId,
   }) {
-    final from = _movableBoxes(ids, manageCanvas, selfId);
+    final from = {
+      ..._movableBoxes(ids, manageCanvas, selfId),
+      ..._frameContents(ids, manageCanvas, selfId),
+    };
     if (from.isEmpty) return false;
     _groupDrag = _GroupDragState(from, world);
+    frames.beginDrag(from.keys);
     return true;
+  }
+
+  /// Every frame among [ids] together with all it holds, or nothing for a frame with a member this person cannot move.
+  /// Ink counts: a frame carries what was drawn in it, though a stroke is never dragged on its own.
+  Map<String, ObjectBox> _frameContents(
+    Iterable<String> ids,
+    bool manageCanvas,
+    String? selfId,
+  ) {
+    final held = CanvasFrames(document);
+    final boxes = <String, ObjectBox>{};
+    for (final id in ids) {
+      if (document.kindOf(id) != CanvasObjectKind.frame) continue;
+      final all = held.withDescendants([id]);
+      final each = {
+        for (final member in all)
+          if (_frameMemberBox(member, manageCanvas, selfId) case final box?)
+            member: box,
+      };
+      if (each.length == all.length) boxes.addAll(each);
+    }
+    return boxes;
+  }
+
+  /// [id]'s box when this person may move it, else null.
+  ObjectBox? _frameMemberBox(String id, bool manageCanvas, String? selfId) {
+    final mine = manageCanvas || document.authorIdOf(id) == selfId;
+    return !mine || isLocked(id) ? null : document.objectBounds(id);
+  }
+
+  /// Picks the frame [id] up with everything it holds, to be dragged by [dragSelect].
+  /// When something in it is locked or someone else's the press still selects the frame, and a drag says why it will not move.
+  void _beginFrameDrag(
+    String id,
+    Offset world,
+    bool manageCanvas,
+    String? selfId,
+  ) {
+    final from = _frameContents([id], manageCanvas, selfId);
+    if (from.isEmpty) {
+      _frameDrag = _FrameDrag(id, refused: true);
+      return;
+    }
+    _groupDrag = _GroupDragState(from, world);
+    _frameDrag = _FrameDrag(id);
+    document.elevatedObjectId.value = id;
+    frames.beginDrag(from.keys);
+  }
+
+  void _reportRefusedFrameDrag(_FrameDrag held) {
+    _frameDrag = _FrameDrag(held.frameId, refused: true, said: true);
+    if (!held.said) {
+      onError('Part of this frame is locked or not yours, so it stays put.');
+    }
   }
 
   /// The boxes of those of [ids] this person may move: not locked, not ink, and theirs unless [manageCanvas].
@@ -236,6 +314,7 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
       );
     }
     document.refresh();
+    frames.moveDrag();
   }
 
   /// The drag [delta], held so the group's joint box stays inside [board] and the members keep their places relative to each other.
@@ -254,6 +333,7 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
   void _cancelGroupDrag() {
     final drag = _groupDrag!;
     _groupDrag = null;
+    _frameDrag = null;
     for (final MapEntry(:key, :value) in drag.from.entries) {
       document.moveObject(key, value.x, value.y, value.w, value.h);
     }
@@ -263,7 +343,16 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
   Future<void> _commitGroupDrag() async {
     final drag = _groupDrag!;
     _groupDrag = null;
+    _frameDrag = null;
     if (drag.delta == Offset.zero) return;
+    final changes = frames.changesFor(drag.from);
+    final carriesFrame = drag.from.keys.any(
+      (id) => document.kindOf(id) == CanvasObjectKind.frame,
+    );
+    if (carriesFrame || changes.any((change) => change.reframes)) {
+      await frames.commit(changes);
+      return;
+    }
     await _commitMoves(drag.from);
   }
 

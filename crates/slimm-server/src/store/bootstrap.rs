@@ -24,7 +24,8 @@ const EVERYONE_DEFAULTS: Permissions = Permissions::VIEW_CHANNEL
     .union(Permissions::SPEAK)
     .union(Permissions::USE_CANVAS)
     .union(Permissions::VIEW_TRANSCRIPTS)
-    .union(Permissions::USE_SOUNDBOARD);
+    .union(Permissions::USE_SOUNDBOARD)
+    .union(Permissions::CHANGE_NICKNAME);
 
 /// The outcome of a bootstrap attempt.
 #[derive(Debug, PartialEq, Eq)]

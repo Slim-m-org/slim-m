@@ -44,6 +44,8 @@ Call `GET /me` first. It returns the bot's own id and its effective base permiss
 `GET /me` also lists the bot's roles (`roles`, `role_ids`, `role_colors`), the same fields `GET /users/{userId}` gives for anyone.
 `GET /members/{userId}` is an alias of `GET /users/{userId}`.
 `GET /me/permissions` returns the bitmask plus `names`, the name of every set bit, so a client needs no bit table; add `?channel_id=` to resolve them in one channel (a channel you cannot view reads as zero).
+`PUT /me/nickname` with `{"nickname": "..."}` sets the bot's own space-local name and `DELETE /me/nickname` clears it; both need the `change_nickname` permission, which `@everyone` holds by default.
+The account's own name stays in `account_display_name`.
 
 **Send a real `User-Agent`.** A deployment behind a CDN may refuse a default library user-agent before the request ever reaches slim-m, and what you get back is that CDN's 403 rather than anything from the API.
 Python's `urllib` is the common case: `Python-urllib/3.x` is blocked by Cloudflare's defaults, and the same call with any named user-agent succeeds.
@@ -219,6 +221,34 @@ All of them need only `VIEW_CHANNEL`, the same as the viewport read, and answer 
   `bounds` is the box around every live object and is `null` on an empty board, so a bot can pick empty space without paging the world.
   It also carries `"board": { "min_x": -960, "min_y": -540, "max_x": 2880, "max_y": 1620 }`, the board every object must lie inside.
 
+### Seeing the board
+
+`GET /channels/{channelId}/canvas/render` answers a picture of the board, so a bot can check a layout instead of guessing it from coordinates.
+It needs only `VIEW_CHANNEL`, and answers `403` with `{"code": "canvas_off"}` on a channel with no board.
+
+```
+GET /channels/{channelId}/canvas/render?min_x=0&min_y=0&max_x=1200&max_y=800&scale=1&format=png
+```
+
+- With no region it draws the whole board.
+  A region is all four of `min_x`, `min_y`, `max_x` and `max_y`, at most 8192 units a side, and is clamped to the board.
+- `scale` is output pixels per world unit, 0.1 to 4.
+  Left out it is 1, lowered so the picture is at most 4 million pixels; a `scale` you give that would be larger is a `400`.
+- `format` is `png` (the default) or `svg`.
+  In the SVG every object is a `<g data-id="..." data-kind="note">`, so you can tie a spot in the picture to an object id.
+- The headers say what was drawn: `X-Canvas-Region` (`min_x,min_y,max_x,max_y` after clamping), `X-Canvas-Scale` and `X-Canvas-Seq`.
+  `X-Canvas-Seq` is a valid `after_seq` for the op feed.
+  `X-Canvas-Truncated: true` means the region held more than 5000 objects, or more text, strokes or pictures than one render may draw (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG), so some objects are boxes or are left out; ask for a smaller region to see them.
+- `ETag` follows the board's `seq`, so send it back as `If-None-Match` and an unchanged board answers `304` with no body.
+
+It is a layout aid, not a screenshot.
+Notes show their markdown as plain text, custom emoji and glyphs the font lacks are not drawn, and a module tile, a stamp or a kind the server does not know is a labelled box.
+Pictures are drawn only from attachments you could fetch yourself.
+Positions, overlaps, labels and connections are right; do not rely on anti-aliasing or the exact place a line wraps.
+
+A render has two seconds, and the server draws two at a time, so a `503` with `code` `canvas_render_timeout` means ask for a smaller region or a lower scale, and `canvas_render_busy` means retry in a second.
+It is limited to twenty a minute per account.
+
 ### Staying on the board
 
 Every client hides what lies outside the board, so the server refuses a write that would put it there.
@@ -227,6 +257,15 @@ In an ops batch the refusal has `item_code` `outside_board`, and in an object ba
 Read `board` from the summary rather than hard-coding the numbers.
 An object an older server left outside can still be moved onto the board; a `move` that leaves it outside is refused, and an `edit`, `reorder` or `remove` never checks where it lies.
 A stroke too large for the board is refused on place, and one already that large may only move toward the middle of the board or to its near edge.
+
+### Showing a cursor
+
+A bot with no WebSocket can still show where it is working.
+`PUT /channels/{channelId}/canvas/cursor` with `{ "x": 300, "y": 200, "ttl_seconds": 15 }` holds a cursor at that point, and everyone watching the board sees it move like a person's pointer, under your name.
+`ttl_seconds` runs 1 to 60 and is 15 when left out; put again to move the cursor or keep it, and `DELETE` on the same path clears it.
+When the ttl lapses the cursor leaves on its own, and it also ends when your session signs out, your member is removed or you lose the board.
+The point must lie inside the board (a `400` otherwise), you need `VIEW_CHANNEL` and `USE_CANVAS`, and you may hold a cursor on 4 boards at once while a board carries 16.
+While it is held you count as viewing the board, shown the way a socket viewer is, as long as your presence is live (a heartbeat, above).
 
 ### Changing many objects at once
 
@@ -242,6 +281,23 @@ A shape's and an image's props merge: a key you leave out keeps its value and `n
 The app draws a shape from `shape`, `flip_x` and `flip_y`, so a colour or a label you add is stored and sent on, and other clients may use it.
 An image's `attachment` cannot be edited; place a new image for a different picture.
 
+### Frames
+
+A `frame` is a titled box that holds other objects.
+Its props are `title` (one line, up to 120 characters), and an optional `fill` and `fill_opacity`.
+Every object but an edge can sit in one: put its frame's id in `props.frame_id`, on place or with an `edit`, and `null` takes it out again.
+Read membership from `props.frame_id`; an id that names an erased or missing frame means no frame.
+Frames nest, so a frame can carry a `frame_id` too.
+The server refuses a frame inside itself or inside one of its own members, a chain deeper than 8 frames, and an outermost frame with more than 198 objects below it, nested ones included.
+A `frame_id` that names a note or any non-frame is a `400`, and one that names no live object of the channel is a `404`.
+Editing a stroke, a stamp or a module tile accepts only `frame_id`.
+
+A frame is always drawn below every object that is not a frame, whatever its `z_index`, and below the frames nested in it.
+The server does not move members with their frame.
+To move a frame, send its `move` and one `move` for each object below it in a single `ops/batch`: one transaction, one undo step in the app, and a member that cannot move (locked, off the board after the move, or someone else's without `manage_canvas`) refuses the whole batch.
+To delete a frame with its contents, `remove` the frame and everything below it; a restore of that remove brings the frame back with its membership.
+To remove only the frame, `edit` each direct member to `frame_id: null` (or to the frame's own parent) in the same batch as the `remove`.
+
 ### Connections in a place batch
 
 `POST /channels/{channelId}/canvas/objects/batch` takes `kind: "edge"` objects.
@@ -256,6 +312,25 @@ A canvas `403` for a missing permission carries `"missing": ["manage_canvas"]` n
 It names `manage_canvas` for moving, editing, removing or clearing someone else's object (or clearing at all), and `use_canvas` for any canvas write by a member without it.
 In a batch it sits beside `item_index` and `item_code`.
 A channel you cannot view, a timeout and a locked object answer as before, with no `missing`.
+
+### Comments on an object
+
+Every object can carry one flat comment thread.
+Reading needs `VIEW_CHANNEL`, writing needs the draw bits, and either answers `403` with `{"code": "canvas_off"}` on a channel with no board.
+
+- `GET /channels/{channelId}/canvas/objects/{objectId}/comments` answers `{ "comments": [...], "resolved": false, "version": 12 }`, oldest first, at most 500. An object that is not on the board is a `404`.
+- `POST` the same path with `{ "id": "<uuid v7 you mint>", "body": "..." }` adds one. `id` keys the write: send it again after a lost answer and you get the stored comment back and nobody is told twice. An `id` that belongs to another comment is a `409`, and so is a thread already at 500.
+- `PATCH .../comments/{commentId}` with `{ "body": "..." }` edits your own comment. `DELETE` removes your own, or anyone's with `MANAGE_CANVAS`, and repeating it is quiet.
+- `PUT .../comment-resolution` marks the thread resolved and `DELETE` reopens it. A new comment reopens a resolved thread.
+- `GET /channels/{channelId}/canvas/comment-counts` answers `{ "objects": [{ "object_id": "...", "count": 2, "resolved": false }], "version": 12 }` for every object with a comment, so a board can draw its badges in one read.
+
+A comment is a comment, not a message: it has no reactions, attachments or threads, and the body is plain text up to 4000 characters.
+`@name` mentions resolve the way a message's do, and `mentions` on the comment lists the members it reached: those who can see the channel and have not blocked the author.
+
+Everyone watching the board receives `{ "type": "canvas.comment.changed", "channel_id": "...", "object_id": "...", "action": "created", "comment": {...}, "version": 13 }`.
+`action` is `created`, `edited`, `deleted` (with `comment_id`), `resolved` or `reopened`, and `reopened: true` on a `created` frame means that comment reopened a resolved thread.
+`version` orders these against every lock and media-slot change in the channel, and the thread and counts reads carry the version they were read at: drop a frame at or below it.
+`/version` lists `canvas_comments` in `capabilities` on a server that has them.
 
 ### Note text size
 

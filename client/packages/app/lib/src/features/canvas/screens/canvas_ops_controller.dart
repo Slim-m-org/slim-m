@@ -17,7 +17,9 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../../ids.dart';
 import 'canvas_commit_queue.dart';
+import 'canvas_frame_ops.dart';
 import 'canvas_history.dart';
+import 'canvas_history_step.dart';
 import '../widgets/canvas_note_sizing.dart';
 import 'canvas_object_op_chain.dart';
 import '../providers/canvas_object_inputs.dart';
@@ -110,6 +112,19 @@ class _Skipped extends _RedoEntry {
 
 class _NoUndo extends _UndoEntry {
   const _NoUndo();
+}
+
+/// A step a feature outside this library defined, which reverses and re-applies itself.
+class _StepEntry extends _UndoEntry {
+  const _StepEntry(this.step);
+
+  final CanvasHistoryStep step;
+}
+
+class _RedoStep extends _RedoEntry {
+  const _RedoStep(this.step);
+
+  final CanvasHistoryStep step;
 }
 
 /// Reconciles the undo stack, the erase tool, and the clear control against
@@ -212,6 +227,38 @@ class CanvasOpsController {
   _DragState? _drag;
   _ResizeState? _resize;
   _GroupDragState? _groupDrag;
+  _FrameDrag? _frameDrag;
+
+  /// Frames (decision 0145): drops, a frame's drag, its title and removing only the frame.
+  late final CanvasFrameOps frames = CanvasFrameOps(
+    CanvasFrameHost(
+      channelId: channelId,
+      client: client,
+      document: document,
+      isLocked: isLocked,
+      sendChained: _sendChained,
+      pushStep: (step) => _pushUndo(_StepEntry(step)),
+      onError: onError,
+      reportHistoryFailure: (error, message) {
+        final gone = error is api.NotFoundException && _history.isBusy;
+        _reportHistoryFailure(error, message);
+        return gone;
+      },
+      settleUnknownOutcome: _settleUnknownOutcome,
+      rereadRegion: _rereadRegion,
+    ),
+  );
+
+  /// One request that changes several objects, sent after earlier changes to each have settled.
+  /// The ids are chained in order, so two batches over the same objects never wait on each other crosswise.
+  Future<T> _sendChained<T>(Iterable<String> ids, Future<T> Function() send) {
+    var chained = () => retryCanvasRequest(send, giveUp: () => _disposed);
+    for (final id in ids.toSet().toList()..sort()) {
+      final inner = chained;
+      chained = () => _objectOps.run(id, inner);
+    }
+    return chained();
+  }
 
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
@@ -237,6 +284,7 @@ class CanvasOpsController {
   Future<void> deleteSelected(
     String objectId, {
     bool manageCanvas = false,
+    String? selfId,
   }) async {
     bool pinned(String id) => !manageCanvas && isLocked(id);
     if (pinned(objectId)) return;
@@ -244,7 +292,7 @@ class CanvasOpsController {
       await eraseEdge(objectId);
       return;
     }
-    await deleteObjects([objectId], manageCanvas: manageCanvas);
+    await deleteObjects([objectId], manageCanvas: manageCanvas, selfId: selfId);
   }
 
   /// Reverses the most recent drawn or erased gesture and makes it available to [redo]; an entry leaves the stack only once its reversal succeeded.
@@ -280,6 +328,7 @@ class CanvasOpsController {
       inverse,
     ),
     _StyleEntry(:final objectId, :final from) => _undoStyle(objectId, from),
+    _StepEntry(:final step) => _runStep(step.undo, () => _RedoStep(step)),
     _NoUndo() => Future.value(const _NoRedo()),
   };
 
@@ -307,7 +356,18 @@ class CanvasOpsController {
       change,
     ),
     _RedoStyle(:final objectId, :final to) => _redoStyle(objectId, to),
+    _RedoStep(:final step) => _runStep(step.redo, () => _StepEntry(step)),
     _NoRedo() || _Skipped() => Future.value(const _NoUndo()),
+  };
+
+  /// Runs a feature's own history step: its opposite on success, nothing to retry when its objects are gone.
+  Future<R?> _runStep<R>(
+    Future<StepOutcome> Function() run,
+    R Function() opposite,
+  ) async => switch (await run()) {
+    StepOutcome.done => opposite(),
+    StepOutcome.failed => null,
+    StepOutcome.gone => _gone(),
   };
 
   Future<_UndoEntry?> _redoRestore(List<String> opIds, List<String> ids) async {

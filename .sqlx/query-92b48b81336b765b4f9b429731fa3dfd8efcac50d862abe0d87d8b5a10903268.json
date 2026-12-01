@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id: CanvasCommentId\" FROM canvas_comments\n               WHERE object_id = ? AND deleted_at IS NULL ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: CanvasCommentId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "92b48b81336b765b4f9b429731fa3dfd8efcac50d862abe0d87d8b5a10903268"
+}

@@ -34,7 +34,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use super::AppState;
 use super::PROTOCOL_VERSION;
-use super::canvas::CanvasObjectDto;
+use super::canvas::{CanvasCommentDto, CanvasObjectDto};
 use super::channels::ChannelDto;
 use super::messages::{AttachmentDto, MessageDto};
 use crate::hub::{Event, PendingGuard, UserSocketGuard};

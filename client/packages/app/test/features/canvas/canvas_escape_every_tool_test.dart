@@ -34,6 +34,7 @@ void main() {
         phone: false,
         overrides: [
           canvasEdgesSupportedProvider.overrideWithValue(true),
+          canvasFramesSupportedProvider.overrideWithValue(true),
           canvasStampsSupportedProvider.overrideWithValue(true),
         ],
       );
@@ -130,6 +131,7 @@ Future<FuzzRig> _arm(WidgetTester tester, CanvasTool tool) async {
     phone: false,
     overrides: [
       canvasEdgesSupportedProvider.overrideWithValue(true),
+      canvasFramesSupportedProvider.overrideWithValue(true),
       canvasStampsSupportedProvider.overrideWithValue(true),
     ],
   );
