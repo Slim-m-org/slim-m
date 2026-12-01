@@ -98,6 +98,30 @@ extension SlimmApiCanvas on SlimmApi {
     );
   }
 
+  /// A picture of a board region as a PNG, or an SVG with [svg], for agents that cannot see the board.
+  ///
+  /// With no [region] it draws the whole board. The server clamps a region to the board and picks a
+  /// scale that fits its pixel cap when [scale] is null; the answer's `x-canvas-*` headers say what was drawn.
+  Future<FetchedBytes> renderCanvas(
+    String channelId, {
+    CanvasRect? region,
+    double? scale,
+    bool svg = false,
+  }) =>
+      fetchBytes(
+        '/channels/$channelId/canvas/render',
+        query: {
+          if (region != null) ...{
+            'min_x': '${region.minX}',
+            'min_y': '${region.minY}',
+            'max_x': '${region.maxX}',
+            'max_y': '${region.maxY}',
+          },
+          if (scale != null) 'scale': '$scale',
+          'format': svg ? 'svg' : 'png',
+        },
+      );
+
   /// Places one object, idempotent by [id].
   ///
   /// [id] is a client-generated UUIDv7 and is the idempotency key, exactly as

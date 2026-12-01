@@ -14,6 +14,14 @@ pub struct CanvasSummary {
 }
 
 impl Store {
+    /// The channel's canvas high-water mark, 0 for a board that has had no op.
+    pub async fn canvas_latest_seq(&self, channel_id: ChannelId) -> anyhow::Result<i64> {
+        let mut tx = self.begin_read().await?;
+        let seq = latest_canvas_seq_query(&mut *tx, channel_id).await?;
+        tx.commit().await?;
+        Ok(seq)
+    }
+
     /// The live objects among `ids` in this channel, in paint order, with the canvas head read in the same snapshot.
     ///
     /// Ids that are unknown, removed or another channel's are simply absent.

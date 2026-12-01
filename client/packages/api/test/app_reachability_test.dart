@@ -46,6 +46,9 @@ const Map<String, String> _allowlist = {
   'canvasBoardSummary':
       'board count and bounds for HTTP-only agents looking for '
           'empty space; the app paints from the viewport (2026-11-27)',
+  'renderCanvas':
+      'a picture of a board region for HTTP-only agents that cannot '
+          'see it; the app paints the board itself (2026-12-01)',
   'placeCanvasObjects': 'the batch place for bots that draw hundreds of marks; '
       'the app commits one gesture at a time through placeCanvasObject '
       '(2026-11-03)',

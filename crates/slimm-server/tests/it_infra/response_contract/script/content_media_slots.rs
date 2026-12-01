@@ -147,7 +147,7 @@ pub(super) async fn canvas_export_call(c: &mut Contract, root: &str, channel: &s
     .await;
 }
 
-/// The reads an HTTP-only client uses: a waiting op read, one object, objects by id, and the summary.
+/// The reads an HTTP-only client uses: a waiting op read, one object, objects by id, the summary and a picture of the board.
 pub(super) async fn canvas_read_calls(c: &mut Contract, root: &str, channel: &str, object: &str) {
     let base = format!("/channels/{channel}/canvas");
     c.get(
@@ -166,4 +166,12 @@ pub(super) async fn canvas_read_calls(c: &mut Contract, root: &str, channel: &st
     .await;
     c.get("getCanvasSummary", &format!("{base}/summary"), root)
         .await;
+    for format in ["png", "svg"] {
+        c.get(
+            "renderCanvas",
+            &format!("{base}/render?min_x=0&min_y=0&max_x=200&max_y=100&format={format}"),
+            root,
+        )
+        .await;
+    }
 }

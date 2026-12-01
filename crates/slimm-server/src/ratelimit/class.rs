@@ -423,6 +423,11 @@ classes! {
     /// One export copies up to 20,000 objects under the writer lock, so five at once and
     /// then five an hour is far above anyone organising a workspace and well below a loop.
     CanvasExport,
+    /// Drawing a picture of a board (decision 0147), charged per account.
+    ///
+    /// A render costs tens of milliseconds to a couple of seconds of CPU, so twenty at once and then
+    /// twenty a minute is far above an agent checking its layout and well below a loop.
+    CanvasRender,
 }
 
 impl Class {
@@ -458,6 +463,8 @@ impl Class {
             Class::CanvasWatch => (20.0, 2.0),
             // See this variant's own doc comment for how these were sized.
             Class::CanvasExport => (5.0, 5.0 / 3600.0),
+            // See this variant's own doc comment for how these were sized.
+            Class::CanvasRender => (20.0, 1.0 / 3.0),
             // See this variant's own doc comment for how these were sized.
             Class::Ring => (5.0, 1.0 / 5.0),
             // See this variant's own doc comment for the roster and reconnect math.

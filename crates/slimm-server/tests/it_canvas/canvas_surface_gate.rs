@@ -45,6 +45,11 @@ fn board_routes(channel: ChannelId, object: CanvasObjectId, user: &str) -> Vec<R
         route("GET", format!("{base}/objects/{object}"), None),
         route("GET", format!("{base}/summary"), None),
         route(
+            "GET",
+            format!("{base}/render?min_x=0&min_y=0&max_x=10&max_y=10&format=svg"),
+            None,
+        ),
+        route(
             "POST",
             format!("{base}/ops"),
             Some(

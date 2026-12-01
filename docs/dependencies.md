@@ -102,6 +102,15 @@ Decoding holds a whole raster in memory, so previews are generated one at a time
 An upload starts deriving every size bucket from one decode as soon as it is stored, so the first viewer usually finds the preview waiting.
 A whole-pixel box average (`media/preview_scale.rs`) runs ahead of the exact resize, because the exact filter alone cost more than the JPEG decode on a 24 megapixel photo.
 
+## resvg and ttf-parser
+
+Draw a picture of a canvas board for `GET /channels/{id}/canvas/render` (`docs/decisions/0147-canvas-render.md`): the server writes an SVG from the stored objects and resvg rasterises it to PNG on request.
+Built with `default-features = false` plus `text` (usvg's text layout and font database) and `raster-images` (decoders for the pictures a board embeds), pinned to an exact version.
+System fonts and memory-mapped fonts stay off: the one font used, IBM Plex Sans Regular under the SIL Open Font License, is compiled in from `src/canvas_render/fonts/` with its licence beside it.
+The tree is pure Rust, so the static musl build and the distroless image need nothing new; `cargo deny check licenses` needs no new allowance.
+`ttf-parser` was already in the tree; it is named directly to read glyph advances when wrapping note text.
+The SVG parser is configured so a file path in an `href` is never read.
+
 ## lopdf, libc and tokio `process`
 
 lopdf extracts the text layer of an uploaded PDF for search (`crates/slimm-server/src/attachment_text/`).

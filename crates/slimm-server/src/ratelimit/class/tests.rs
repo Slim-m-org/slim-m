@@ -89,6 +89,14 @@ fn text_to_speech_is_two_at_once_then_one_every_five_seconds() {
     assert!((1.0 / refill - 5.0).abs() < 1e-9, "refill {refill}");
 }
 
+/// Twenty pictures at once, then one every three seconds.
+#[test]
+fn a_canvas_render_is_twenty_at_once_then_twenty_a_minute() {
+    let (burst, refill) = Class::CanvasRender.budget();
+    assert_eq!(burst, 20.0);
+    assert!((1.0 / refill - 3.0).abs() < 1e-9, "refill {refill}");
+}
+
 /// Three live stamps per person on a screen, so the burst is three and the refill one per 2 s.
 #[test]
 fn a_screen_stamp_is_three_at_once_then_one_every_two_seconds() {

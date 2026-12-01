@@ -47,6 +47,7 @@ pub(super) mod canvas_ops_wait;
 pub(super) mod canvas_ops_write;
 pub(super) mod canvas_purge;
 pub(super) mod canvas_reads;
+pub(super) mod canvas_render;
 pub(super) mod canvas_tile_scene;
 pub(super) mod canvas_write;
 
@@ -94,6 +95,7 @@ pub fn routes() -> Router<AppState> {
                 .layer(DefaultBodyLimit::max(MAX_BATCH_BODY_BYTES)),
         )
         .merge(canvas_export::routes())
+        .merge(canvas_render::routes())
         .merge(canvas_module_tiles::routes())
         .merge(canvas_tile_scene::routes())
 }

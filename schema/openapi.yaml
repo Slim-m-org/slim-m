@@ -8367,6 +8367,138 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/canvas/render:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: renderCanvas
+      tags: [canvas]
+      summary: Draw a board region as a PNG or SVG picture.
+      description: >
+        For clients that cannot see the board, such as an HTTP-only bot: a layout picture of where
+        objects are and how they overlap, drawn by the server from the stored objects with the
+        app's colours, note sizing and font (IBM Plex Sans). It is not a screenshot: markdown in a
+        note is shown as plain text, custom emoji and glyphs the font lacks are not drawn, a module
+        tile, a board stamp and any kind the server does not know are labelled boxes, and the app's
+        grid and cursors are left out. Each drawn object is a `g` element with `data-id` and
+        `data-kind` in the SVG.
+
+
+        Requires `VIEW_CHANNEL`, evaluated for this channel, the same gate as the viewport read, and
+        answers a channel with no board `403 canvas_off`. Pictures are only attachments the caller may
+        fetch, by id from this server; anything else on a board is a box.
+
+
+        With no region the whole board is drawn. A region is all four of `min_x`, `min_y`, `max_x`
+        and `max_y`, at most 8192 world units a side; it is clamped to the board, and a region that
+        does not overlap the board is a 400. `scale` is output pixels per world unit, 0.1 to 4; left
+        out it is 1, lowered so the output is at most 4 million pixels, and given it is a 400 when the
+        output would be larger. At most 5000 objects are drawn, the topmost first when a region holds
+        more, and `X-Canvas-Truncated: true` says so.
+
+
+        The answer carries `ETag`, built from the board's canvas `seq` and the request, so a repeat
+        with `If-None-Match` is a `304` until the board changes, and `Cache-Control: private,
+        max-age=0, must-revalidate`. `X-Canvas-Region` (`min_x,min_y,max_x,max_y` as drawn),
+        `X-Canvas-Scale` and `X-Canvas-Seq` say what was drawn. A render that takes more than two
+        seconds, or one more than two other renders in the whole server, is a 503 with a `code`:
+        `canvas_render_timeout` or `canvas_render_busy`; retry, with a smaller region for the first.
+      parameters:
+        - name: min_x
+          in: query
+          description: The region's left edge in world units; all four bounds or none.
+          schema:
+            type: number
+            format: double
+        - name: min_y
+          in: query
+          description: The region's top edge in world units.
+          schema:
+            type: number
+            format: double
+        - name: max_x
+          in: query
+          description: The region's right edge in world units.
+          schema:
+            type: number
+            format: double
+        - name: max_y
+          in: query
+          description: The region's bottom edge in world units.
+          schema:
+            type: number
+            format: double
+        - name: scale
+          in: query
+          description: Output pixels per world unit, 0.1 to 4.
+          schema:
+            type: number
+            format: double
+            minimum: 0.1
+            maximum: 4
+        - name: format
+          in: query
+          description: The picture's type; `png` when left out.
+          schema:
+            type: string
+            enum: [png, svg]
+        - name: If-None-Match
+          in: header
+          description: The `ETag` of a picture already held.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The picture.
+          headers:
+            ETag:
+              description: The board's canvas `seq` and the request, to send back as `If-None-Match`.
+              schema:
+                type: string
+            X-Canvas-Region:
+              description: The region drawn as `min_x,min_y,max_x,max_y`, after clamping to the board.
+              schema:
+                type: string
+            X-Canvas-Scale:
+              description: The scale drawn, as asked or as chosen.
+              schema:
+                type: string
+            X-Canvas-Seq:
+              description: The channel's canvas high-water mark the picture reflects, a valid `after_seq` for `listCanvasOps`.
+              schema:
+                type: string
+            X-Canvas-Truncated:
+              description: Present, `true`, when the region held more objects than were drawn.
+              schema:
+                type: string
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: The picture the `If-None-Match` names is still current.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: >
+            The render was too slow (`code: canvas_render_timeout`) or the server was drawing other
+            boards at its limit (`code: canvas_render_busy`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /channels/{channelId}/canvas/ops/batch:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
