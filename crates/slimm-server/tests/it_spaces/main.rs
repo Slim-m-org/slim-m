@@ -20,6 +20,7 @@ mod category_manage_hidden;
 mod category_overwrite_cleanup;
 mod category_overwrites_hidden;
 mod category_permissions;
+mod change_nickname_migration;
 mod channel_create_idempotency;
 mod channel_create_private;
 mod channel_join_muted;

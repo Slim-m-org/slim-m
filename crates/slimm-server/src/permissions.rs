@@ -93,6 +93,9 @@ impl Permissions {
     /// Play a soundboard clip into a voice call. Granted to `@everyone`; see
     /// decision 0118.
     pub const USE_SOUNDBOARD: Self = Self(1 << 21);
+    /// Set or clear your own space nickname. Granted to `@everyone`; see
+    /// decision 0144.
+    pub const CHANGE_NICKNAME: Self = Self(1 << 22);
 
     /// The union of every defined permission. What administrator resolves to.
     pub const ALL: Self = Self(
@@ -117,7 +120,8 @@ impl Permissions {
             | Self::VIEW_MODERATION_HISTORY.0
             | Self::MOVE_MEMBERS.0
             | Self::VIEW_TRANSCRIPTS.0
-            | Self::USE_SOUNDBOARD.0,
+            | Self::USE_SOUNDBOARD.0
+            | Self::CHANGE_NICKNAME.0,
     );
 
     /// Wraps a raw bitmask, for example one loaded from the database.
@@ -374,6 +378,7 @@ mod tests {
             Permissions::MOVE_MEMBERS,
             Permissions::VIEW_TRANSCRIPTS,
             Permissions::USE_SOUNDBOARD,
+            Permissions::CHANGE_NICKNAME,
         ];
         let union = named
             .into_iter()

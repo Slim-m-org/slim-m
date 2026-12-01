@@ -214,3 +214,164 @@ async fn a_direct_message_list_shows_the_nickname() {
     let (_, dms) = w.call("GET", "/dms", &w.other.0, None).await;
     assert_eq!(dms[0]["user"]["display_name"], "Renamed");
 }
+
+impl World {
+    async fn as_member(
+        &self,
+        method: &str,
+        uri: &str,
+        who: &(String, String),
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        self.call(method, uri, &who.0, body).await
+    }
+
+    async fn profile_name(&self, who: &str) -> Value {
+        let (_, profile) = self
+            .call("GET", &format!("/users/{who}"), &self.admin.0, None)
+            .await;
+        profile["display_name"].clone()
+    }
+
+    async fn everyone_without_change_nickname(&self) {
+        let (_, roles) = self.call("GET", "/roles", &self.admin.0, None).await;
+        let everyone = roles
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["is_everyone"] == json!(true))
+            .unwrap()
+            .clone();
+        let held = everyone["permissions"].as_i64().unwrap();
+        let without = held & !slimm_server::permissions::Permissions::CHANGE_NICKNAME.bits();
+        let (status, _) = self
+            .call(
+                "PATCH",
+                &format!("/roles/{}", everyone["id"].as_str().unwrap()),
+                &self.admin.0,
+                Some(json!({ "permissions": without })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn a_member_sets_and_clears_their_own_nickname_by_default() {
+    let w = world().await;
+    let (status, _) = w
+        .as_member(
+            "PUT",
+            "/me/nickname",
+            &w.member,
+            Some(json!({ "nickname": "  Nia of the Hill " })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(w.profile_name(&w.member.1).await, "Nia of the Hill");
+
+    let (status, _) = w.as_member("DELETE", "/me/nickname", &w.member, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(w.profile_name(&w.member.1).await, "nia");
+}
+
+#[tokio::test]
+async fn the_member_route_accepts_the_callers_own_id_under_the_same_rule() {
+    let w = world().await;
+    let uri = format!("/members/{}/nickname", w.member.1);
+    let (status, _) = w
+        .as_member("PUT", &uri, &w.member, Some(json!({ "nickname": "Mine" })))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(w.profile_name(&w.member.1).await, "Mine");
+    let (status, _) = w.as_member("DELETE", &uri, &w.member, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(w.profile_name(&w.member.1).await, "nia");
+}
+
+#[tokio::test]
+async fn without_change_nickname_a_member_cannot_name_themselves() {
+    let w = world().await;
+    w.everyone_without_change_nickname().await;
+    let own = format!("/members/{}/nickname", w.member.1);
+    for (method, uri, body) in [
+        ("PUT", "/me/nickname", Some(json!({ "nickname": "Nope" }))),
+        ("DELETE", "/me/nickname", None),
+        ("PUT", own.as_str(), Some(json!({ "nickname": "Nope" }))),
+        ("DELETE", own.as_str(), None),
+    ] {
+        let (status, _) = w.as_member(method, uri, &w.member, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+    }
+    assert_eq!(w.profile_name(&w.member.1).await, "nia");
+}
+
+#[tokio::test]
+async fn an_administrator_still_names_themselves_without_the_everyone_bit() {
+    let w = world().await;
+    w.everyone_without_change_nickname().await;
+    let (status, _) = w
+        .as_member(
+            "PUT",
+            "/me/nickname",
+            &w.admin,
+            Some(json!({ "nickname": "Root" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn naming_someone_else_still_needs_kick_members_not_change_nickname() {
+    let w = world().await;
+    let uri = format!("/members/{}/nickname", w.other.1);
+    let (status, _) = w
+        .as_member("PUT", &uri, &w.member, Some(json!({ "nickname": "Nope" })))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = w.as_member("DELETE", &uri, &w.member, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn own_nickname_changes_are_validated_like_any_other() {
+    let w = world().await;
+    for bad in ["", "   ", "a\u{202E}b", &"x".repeat(65)] {
+        let (status, _) = w
+            .as_member(
+                "PUT",
+                "/me/nickname",
+                &w.member,
+                Some(json!({ "nickname": bad })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_self_rename_is_not_a_moderation_act() {
+    let w = world().await;
+    w.as_member(
+        "PUT",
+        "/me/nickname",
+        &w.member,
+        Some(json!({ "nickname": "Mine" })),
+    )
+    .await;
+    w.as_member("DELETE", "/me/nickname", &w.member, None).await;
+    let (_, history) = w
+        .call("GET", "/reports/history?limit=60", &w.admin.0, None)
+        .await;
+    let nickname_rows = history
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["action"]
+                .as_str()
+                .is_some_and(|a| a.starts_with("nickname"))
+        })
+        .count();
+    assert_eq!(nickname_rows, 0);
+}
