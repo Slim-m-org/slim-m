@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::http::canvas::CanvasObjectDto;
+use crate::http::canvas::{CanvasCommentDto, CanvasObjectDto};
 
 fn is_zero(n: &i64) -> bool {
     *n == 0
@@ -197,6 +197,22 @@ pub(super) struct ObjectLockChanged {
     pub(super) channel_id: String,
     pub(super) object_id: String,
     pub(super) locked: bool,
+    pub(super) version: i64,
+}
+
+#[derive(Serialize)]
+pub(super) struct CommentChanged {
+    pub(super) channel_id: String,
+    pub(super) object_id: String,
+    /// `created`, `edited`, `deleted`, `resolved` or `reopened`.
+    pub(super) action: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) comment: Option<CanvasCommentDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) comment_id: Option<String>,
+    /// Set on a `created` frame that reopened a resolved thread.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) reopened: bool,
     pub(super) version: i64,
 }
 

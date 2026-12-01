@@ -47,6 +47,7 @@ async fn the_real_router_serves_every_capability() {
             Capability::UsernameCheck,
             Capability::CanvasViewers,
             Capability::CanvasExport,
+            Capability::CanvasComments,
         ],
     );
 }
@@ -79,7 +80,8 @@ async fn version_advertises_what_the_router_serves() {
             "screen_stamps",
             "username_check",
             "canvas_viewers",
-            "canvas_export"
+            "canvas_export",
+            "canvas_comments"
         ])
     );
 }

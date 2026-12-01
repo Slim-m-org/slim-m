@@ -12,11 +12,11 @@
 
 use std::sync::Arc;
 
-use super::CanvasObjectDto;
 use super::canvas_wire;
 use super::frames::ServerFrame;
-use crate::hub::{CanvasEvent, Event, ScreenAnnotationEvent, StampContent};
-use crate::ids::ChannelId;
+use super::{CanvasCommentDto, CanvasObjectDto};
+use crate::hub::{CanvasEvent, CommentChange, Event, ScreenAnnotationEvent, StampContent};
+use crate::ids::{CanvasObjectId, ChannelId};
 
 /// The channel a canvas event concerns, or `None` for anything else.
 pub(super) fn channel_id(event: &Event) -> Option<ChannelId> {
@@ -36,6 +36,7 @@ pub(super) fn channel_id(event: &Event) -> Option<ChannelId> {
         Event::Canvas(CanvasEvent::ObjectEdited { channel_id, .. }) => *channel_id,
         Event::Canvas(CanvasEvent::MediaSlotChanged { channel_id, .. }) => *channel_id,
         Event::Canvas(CanvasEvent::ObjectLockChanged { channel_id, .. }) => *channel_id,
+        Event::Canvas(CanvasEvent::CommentChanged { channel_id, .. }) => *channel_id,
         Event::Canvas(CanvasEvent::TileSceneChanged { channel_id, .. }) => *channel_id,
         Event::Canvas(CanvasEvent::ViewerChanged { channel_id, .. }) => *channel_id,
         _ => return None,
@@ -286,6 +287,14 @@ pub(super) fn to_frame(event: Event) -> Result<ServerFrame, Box<Event>> {
             locked,
             version,
         }),
+        Event::Canvas(CanvasEvent::CommentChanged {
+            channel_id,
+            object_id,
+            change,
+            version,
+        }) => {
+            ServerFrame::CanvasCommentChanged(comment_frame(channel_id, object_id, change, version))
+        }
         Event::Canvas(CanvasEvent::TileSceneChanged {
             channel_id,
             object_id,
@@ -340,4 +349,40 @@ fn annotation_frame(a: ScreenAnnotationEvent) -> ServerFrame {
         animated,
         stamps: a.stamps,
     })
+}
+
+fn comment_frame(
+    channel_id: ChannelId,
+    object_id: CanvasObjectId,
+    change: CommentChange,
+    version: i64,
+) -> canvas_wire::CommentChanged {
+    let mut frame = canvas_wire::CommentChanged {
+        channel_id: channel_id.to_string(),
+        object_id: object_id.to_string(),
+        action: "resolved",
+        comment: None,
+        comment_id: None,
+        reopened: false,
+        version,
+    };
+    match change {
+        CommentChange::Created { comment, reopened } => {
+            frame.action = "created";
+            frame.comment = Some(CanvasCommentDto::from(&*comment));
+            frame.reopened = reopened;
+        }
+        CommentChange::Edited(comment) => {
+            frame.action = "edited";
+            frame.comment = Some(CanvasCommentDto::from(&*comment));
+        }
+        CommentChange::Deleted(id) => {
+            frame.action = "deleted";
+            frame.comment_id = Some(id.to_string());
+        }
+        CommentChange::Resolved(resolved) => {
+            frame.action = if resolved { "resolved" } else { "reopened" };
+        }
+    }
+    frame
 }

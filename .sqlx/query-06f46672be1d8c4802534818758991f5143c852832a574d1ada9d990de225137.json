@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO canvas_comment_resolutions (object_id, channel_id, resolved_at)\n                 VALUES (?, ?, ?) ON CONFLICT (object_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "06f46672be1d8c4802534818758991f5143c852832a574d1ada9d990de225137"
+}

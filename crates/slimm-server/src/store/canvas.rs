@@ -43,6 +43,7 @@ pub(super) mod canvas_audit;
 pub(super) mod canvas_batch;
 use self::canvas_batch::{ensure_room, existing_placement, insert_object};
 pub(super) mod canvas_clear;
+pub(super) mod canvas_comments;
 pub(super) mod canvas_edges;
 pub(super) mod canvas_edit;
 pub(super) mod canvas_export;

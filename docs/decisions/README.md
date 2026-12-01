@@ -150,3 +150,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0139](0139-canvas-channels.md) | Canvas channels, and the canvas as a setting on voice channels | accepted |
 | [0141](0141-web-session-storage.md) | Where the web client keeps its sign-in (A) | accepted, implemented |
 | [0142](0142-text-to-speech-command.md) | `/tts`: the listener speaks a line into the call with Piper as a labelled participant, and the text goes to the chat | accepted |
+| [0146](0146-canvas-comments.md) | Comment threads on canvas objects | accepted |

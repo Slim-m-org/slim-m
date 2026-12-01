@@ -57,6 +57,43 @@ pub(super) async fn object_lock_calls(c: &mut Contract, root: &str, channel: &st
     )
     .await;
     c.bare("unlockCanvasObject", "DELETE", &lock, root).await;
+    comment_calls(c, root, channel, &object).await;
+}
+
+/// A comment, a read, an edit, the counts, a resolve and reopen, then a delete.
+async fn comment_calls(c: &mut Contract, root: &str, channel: &str, object: &str) {
+    let comments = format!("/channels/{channel}/canvas/objects/{object}/comments");
+    let comment = c
+        .json(
+            "createCanvasComment",
+            "POST",
+            &comments,
+            root,
+            json!({ "id": Uuid::now_v7().to_string(), "body": "check this @root" }),
+        )
+        .await;
+    let one = format!("{comments}/{}", text(&comment, "id"));
+    c.get("listCanvasComments", &comments, root).await;
+    c.get(
+        "listCanvasCommentCounts",
+        &format!("/channels/{channel}/canvas/comment-counts"),
+        root,
+    )
+    .await;
+    c.json(
+        "editCanvasComment",
+        "PATCH",
+        &one,
+        root,
+        json!({ "body": "checked" }),
+    )
+    .await;
+    let resolution = format!("/channels/{channel}/canvas/objects/{object}/comment-resolution");
+    c.bare("resolveCanvasComments", "PUT", &resolution, root)
+        .await;
+    c.bare("reopenCanvasComments", "DELETE", &resolution, root)
+        .await;
+    c.bare("deleteCanvasComment", "DELETE", &one, root).await;
 }
 
 /// An edit, a locked-object clear (served as `clear_scoped`), a paged viewport read and a purge.

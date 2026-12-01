@@ -39,6 +39,10 @@ uuid_id!(SessionId, "A login-session identity.");
 uuid_id!(RoleId, "A role identity.");
 uuid_id!(CanvasObjectId, "A canvas object identity.");
 uuid_id!(
+    CanvasCommentId,
+    "A canvas comment identity, minted by the client."
+);
+uuid_id!(
     CanvasOpId,
     "A canvas op identity: client-minted for a mutation, server-minted for a place."
 );

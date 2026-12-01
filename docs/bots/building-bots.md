@@ -257,6 +257,25 @@ It names `manage_canvas` for moving, editing, removing or clearing someone else'
 In a batch it sits beside `item_index` and `item_code`.
 A channel you cannot view, a timeout and a locked object answer as before, with no `missing`.
 
+### Comments on an object
+
+Every object can carry one flat comment thread.
+Reading needs `VIEW_CHANNEL`, writing needs the draw bits, and either answers `403` with `{"code": "canvas_off"}` on a channel with no board.
+
+- `GET /channels/{channelId}/canvas/objects/{objectId}/comments` answers `{ "comments": [...], "resolved": false, "version": 12 }`, oldest first, at most 500. An object that is not on the board is a `404`.
+- `POST` the same path with `{ "id": "<uuid v7 you mint>", "body": "..." }` adds one. `id` keys the write: send it again after a lost answer and you get the stored comment back and nobody is told twice. An `id` that belongs to another comment is a `409`, and so is a thread already at 500.
+- `PATCH .../comments/{commentId}` with `{ "body": "..." }` edits your own comment. `DELETE` removes your own, or anyone's with `MANAGE_CANVAS`, and repeating it is quiet.
+- `PUT .../comment-resolution` marks the thread resolved and `DELETE` reopens it. A new comment reopens a resolved thread.
+- `GET /channels/{channelId}/canvas/comment-counts` answers `{ "objects": [{ "object_id": "...", "count": 2, "resolved": false }], "version": 12 }` for every object with a comment, so a board can draw its badges in one read.
+
+A comment is a comment, not a message: it has no reactions, attachments or threads, and the body is plain text up to 4000 characters.
+`@name` mentions resolve the way a message's do, and `mentions` on the comment lists the members it reached: those who can see the channel and have not blocked the author.
+
+Everyone watching the board receives `{ "type": "canvas.comment.changed", "channel_id": "...", "object_id": "...", "action": "created", "comment": {...}, "version": 13 }`.
+`action` is `created`, `edited`, `deleted` (with `comment_id`), `resolved` or `reopened`, and `reopened: true` on a `created` frame means that comment reopened a resolved thread.
+`version` orders these against every lock and media-slot change in the channel, and the thread and counts reads carry the version they were read at: drop a frame at or below it.
+`/version` lists `canvas_comments` in `capabilities` on a server that has them.
+
 ### Note text size
 
 A note's props are `text`, `fill`, `color`, `fill_opacity`, `size` (`small`, `medium` or `large`) and an optional `font_size`.

@@ -79,6 +79,47 @@ fn board_routes(channel: ChannelId, object: CanvasObjectId, user: &str) -> Vec<R
     ]
 }
 
+/// The comment routes, in their own burst so the matrix above never spends the rate limit.
+fn comment_routes(channel: ChannelId, object: CanvasObjectId) -> Vec<Route> {
+    let base = format!("/channels/{channel}/canvas");
+    let route = |method, path: String, body| Route { method, path, body };
+    vec![
+        route("GET", format!("{base}/comment-counts"), None),
+        route("GET", format!("{base}/objects/{object}/comments"), None),
+        route(
+            "POST",
+            format!("{base}/objects/{object}/comments"),
+            Some(json!({ "id": CanvasObjectId::generate().to_string(), "body": "hi" })),
+        ),
+        route(
+            "PATCH",
+            format!(
+                "{base}/objects/{object}/comments/{}",
+                CanvasObjectId::generate()
+            ),
+            Some(json!({ "body": "hi" })),
+        ),
+        route(
+            "DELETE",
+            format!(
+                "{base}/objects/{object}/comments/{}",
+                CanvasObjectId::generate()
+            ),
+            None,
+        ),
+        route(
+            "PUT",
+            format!("{base}/objects/{object}/comment-resolution"),
+            None,
+        ),
+        route(
+            "DELETE",
+            format!("{base}/objects/{object}/comment-resolution"),
+            None,
+        ),
+    ]
+}
+
 fn refused_as_off(status: StatusCode, body: &Value) -> bool {
     status == StatusCode::FORBIDDEN && body["code"] == "canvas_off"
 }
@@ -162,6 +203,40 @@ async fn every_board_route_answers_a_closed_board_canvas_off_and_an_open_one_as_
                 off, !open,
                 "{label}: {} {} answered {status} {body}",
                 route.method, route.path
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn every_comment_route_answers_a_closed_board_canvas_off_and_an_open_one_as_before() {
+    let app = TestApp::start("slimm-canvas-gate-comments").await;
+    let c = channels(&app).await;
+    let object = CanvasObjectId::generate();
+    let cases = [
+        ("text", c.text, false),
+        ("thread", c.thread, false),
+        ("voice off", c.voice_off, false),
+        ("voice on", c.voice_on, true),
+        ("canvas", c.canvas, true),
+        ("dm", c.dm, true),
+    ];
+    for (label, channel, open) in cases {
+        for route in comment_routes(channel, object) {
+            let (status, body) = app
+                .call(
+                    route.method,
+                    &route.path,
+                    &app.admin.token,
+                    route.body.clone(),
+                )
+                .await;
+            assert_eq!(
+                refused_as_off(status, &body),
+                !open,
+                "{label}: {} {} answered {status} {body}",
+                route.method,
+                route.path
             );
         }
     }

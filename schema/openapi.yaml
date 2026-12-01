@@ -8758,6 +8758,228 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/canvas/comment-counts:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listCanvasCommentCounts
+      tags: [canvas]
+      summary: Read how many comments each canvas object in a channel holds.
+      description: >
+        Requires `VIEW_CHANNEL`, the same gate as the viewport read. Lists
+        live objects that have at least one live comment, so a client can draw
+        a badge without reading every thread. No pagination: it is bounded by
+        the board's object cap.
+      responses:
+        "200":
+          description: One entry per commented object.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasCommentCounts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/objects/{objectId}/comments:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: objectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listCanvasComments
+      tags: [canvas]
+      summary: Read the comment thread pinned to a canvas object.
+      description: >
+        Requires `VIEW_CHANNEL`. One flat thread per object, oldest first, at
+        most 500 comments. 404 for an object that is not live in this channel.
+      responses:
+        "200":
+          description: The thread and whether it is resolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasCommentThread"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCanvasComment
+      tags: [canvas]
+      summary: Comment on a canvas object.
+      description: >
+        Requires `VIEW_CHANNEL` and `USE_CANVAS` and no active timeout.
+        Idempotent by the client-minted `id`: a replay answers with the stored
+        comment and publishes nothing, and an `id` that belongs to another
+        comment is a 409. A new comment reopens a resolved thread. `@name`
+        mentions resolve the way a message's do, narrowed to members who can
+        see the channel and have not blocked the author. Publishes
+        `canvas.comment.changed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCanvasCommentRequest"
+      responses:
+        "201":
+          description: The stored comment, fresh or replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/objects/{objectId}/comments/{commentId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: objectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: editCanvasComment
+      tags: [canvas]
+      summary: Edit your own canvas comment.
+      description: >
+        The draw gate, and only the comment's author. An identical body
+        changes and publishes nothing. Mentions are resolved again from the
+        new body. Publishes `canvas.comment.changed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditCanvasCommentRequest"
+      responses:
+        "200":
+          description: The comment as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: deleteCanvasComment
+      tags: [canvas]
+      summary: Delete a canvas comment.
+      description: >
+        The draw gate, and the comment's author or a holder of
+        `MANAGE_CANVAS`. Idempotent: deleting a deleted comment changes and
+        publishes nothing. Publishes `canvas.comment.changed`.
+      responses:
+        "204":
+          description: The comment is gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/canvas/objects/{objectId}/comment-resolution:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: objectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: resolveCanvasComments
+      tags: [canvas]
+      summary: Mark an object's comment thread resolved.
+      description: >
+        The draw gate. 404 when the thread has no live comment. Idempotent:
+        resolving a resolved thread changes and publishes nothing. Publishes
+        `canvas.comment.changed`.
+      responses:
+        "204":
+          description: The thread is resolved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: reopenCanvasComments
+      tags: [canvas]
+      summary: Reopen an object's comment thread.
+      description: >
+        The same gate as `resolveCanvasComments`. Idempotent. Publishes
+        `canvas.comment.changed`.
+      responses:
+        "204":
+          description: The thread is open.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels/{channelId}/canvas/export:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
@@ -15680,7 +15902,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -15694,7 +15916,8 @@ components:
             `canvas_viewers` and `canvas_export` mean the route that lists who
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
-            exists.
+            exists. `canvas_comments` means canvas objects take comment
+            threads (`listCanvasComments`).
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -24231,6 +24454,7 @@ components:
         - $ref: "#/components/schemas/CanvasObjectEdited"
         - $ref: "#/components/schemas/CanvasMediaSlotChanged"
         - $ref: "#/components/schemas/CanvasObjectLockChanged"
+        - $ref: "#/components/schemas/CanvasCommentChanged"
         - $ref: "#/components/schemas/CanvasTileSceneChanged"
         - $ref: "#/components/schemas/CanvasViewerChanged"
         - $ref: "#/components/schemas/ReportsChanged"
@@ -24771,6 +24995,130 @@ components:
           format: int64
           description: >-
             The canvas state version the list was read at: a lock or slot frame with a version at or below it is already in the list, one above it is newer. Absent on servers older than this field.
+    CanvasComment:
+      type: object
+      required: [id, channel_id, object_id, author_id, body, created_at, edited_at, mentions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel_id:
+          type: string
+          format: uuid
+        object_id:
+          type: string
+          format: uuid
+        author_id:
+          type: [string, "null"]
+          format: uuid
+          description: Null once the author's account is gone.
+        body:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+        edited_at:
+          type: [integer, "null"]
+          format: int64
+          description: Null until the body is edited.
+        mentions:
+          type: array
+          description: Members the body mentions, after the view and block rules.
+          items:
+            type: string
+            format: uuid
+    CanvasCommentThread:
+      type: object
+      required: [comments, resolved, version]
+      properties:
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/CanvasComment"
+        resolved:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          description: >-
+            The canvas state version the thread was read at: a `canvas.comment.changed` frame with a version at or below it is already in the thread.
+    CanvasCommentCount:
+      type: object
+      required: [object_id, count, resolved]
+      properties:
+        object_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+          format: int64
+        resolved:
+          type: boolean
+    CanvasCommentCounts:
+      type: object
+      required: [objects, version]
+      properties:
+        objects:
+          type: array
+          items:
+            $ref: "#/components/schemas/CanvasCommentCount"
+        version:
+          type: integer
+          format: int64
+          description: >-
+            The canvas state version the counts were read at.
+    CreateCanvasCommentRequest:
+      type: object
+      required: [id, body]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: A client-minted UUIDv7 that keys the write.
+        body:
+          type: string
+          maxLength: 4000
+    EditCanvasCommentRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 4000
+    CanvasCommentChanged:
+      type: object
+      required: [type, channel_id, object_id, action, version]
+      description: >-
+        A comment thread on a canvas object changed, gated the same way
+        `canvas.object.placed` is. Carries no `seq`: a thread is current state
+        beside the op stream, so a reconnecting client rereads
+        `listCanvasCommentCounts` and any open thread. `created` and `edited`
+        carry the whole comment, `deleted` its id. `reopened` on a `created`
+        frame means the comment reopened a resolved thread. A viewer named in
+        `comment.mentions` has been mentioned.
+      properties:
+        type:
+          type: string
+          enum: [canvas.comment.changed]
+        channel_id:
+          type: string
+          format: uuid
+        object_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [created, edited, deleted, resolved, reopened]
+        comment:
+          $ref: "#/components/schemas/CanvasComment"
+        comment_id:
+          type: string
+          format: uuid
+        reopened:
+          type: boolean
+        version:
+          type: integer
+          format: int64
     CanvasObjectLockChanged:
       type: object
       required: [type, channel_id, object_id, locked]
