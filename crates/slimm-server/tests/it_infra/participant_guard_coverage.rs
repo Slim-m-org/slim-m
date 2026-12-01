@@ -206,8 +206,6 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /emoji",
             "DELETE /emoji/{emoji_id}",
             "POST /emoji/bulk",
-            "PUT /members/{user_id}/nickname",
-            "DELETE /members/{user_id}/nickname",
             "POST /members/bulk-removal",
             "POST /members/bulk-timeout",
             "PUT /members/{user_id}/timeout",

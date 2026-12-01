@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Giving another member or bot a space-local display name (decision 0055).
+//! A space-local display name (decisions 0055 and 0144).
 //!
-//! Gated on KICK_MEMBERS and the same no-escalation rule as a timeout, since
-//! this is the same tier of act: changing how somebody else appears. The
-//! account's own `display_name` is never written, so a clear restores it.
+//! Naming another member or bot is gated on KICK_MEMBERS and the same
+//! no-escalation rule as a timeout, since it is the same tier of act. Naming
+//! yourself, by `/me/nickname` or your own id, needs only CHANGE_NICKNAME and
+//! is not a moderation act. The account's own `display_name` is never
+//! written, so a clear restores it.
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -17,7 +19,8 @@ use super::super::auth::validate_label;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
-use super::authorize;
+use super::super::participant::{Participant, require_participant};
+use super::{authorize, require};
 use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
@@ -31,6 +34,10 @@ pub fn routes() -> Router<AppState> {
             "/members/{user_id}/nickname",
             put(set_nickname).delete(clear_nickname),
         )
+        .route(
+            "/me/nickname",
+            put(set_my_nickname).delete(clear_my_nickname),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -39,23 +46,28 @@ struct NicknameRequest {
     nickname: String,
 }
 
-/// Sets the nickname, replacing any already on this member. Requires KICK_MEMBERS.
-async fn set_nickname(
-    AuthedLimited(ctx): AuthedLimited<WRITE>,
-    Path(user_id): Path<String>,
-    State(state): State<AppState>,
-    Json(req): Json<NicknameRequest>,
-) -> Result<StatusCode, ApiError> {
-    let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
+/// Who may act: yourself with CHANGE_NICKNAME, anyone else with KICK_MEMBERS.
+async fn authorize_nickname(
+    state: &AppState,
+    caller: UserId,
+    target: UserId,
+) -> Result<(), ApiError> {
+    if caller == target {
+        return require(state, caller, Permissions::CHANGE_NICKNAME).await;
+    }
+    authorize(state, caller, target, Permissions::KICK_MEMBERS).await
+}
 
-    let nickname = req.nickname.trim();
+async fn apply_set(
+    state: &AppState,
+    caller: UserId,
+    target: UserId,
+    raw: &str,
+) -> Result<StatusCode, ApiError> {
+    authorize_nickname(state, caller, target).await?;
+    let nickname = raw.trim();
     validate_label(nickname, "nickname must be 1 to 64 characters")?;
-    match state
-        .store
-        .set_nickname(target, nickname, ctx.user_id)
-        .await?
-    {
+    match state.store.set_nickname(target, nickname, caller).await? {
         None => return Err(ApiError::NotFound("no such member")),
         Some(true) => state.hub.publish(Event::ProfileChanged(target)),
         Some(false) => {}
@@ -63,7 +75,34 @@ async fn set_nickname(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Clears the nickname. Requires KICK_MEMBERS. Idempotent.
+async fn apply_clear(
+    state: &AppState,
+    caller: UserId,
+    target: UserId,
+) -> Result<StatusCode, ApiError> {
+    authorize_nickname(state, caller, target).await?;
+    if state.store.clear_nickname(target, caller).await? {
+        state.hub.publish(Event::ProfileChanged(target));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sets the nickname, replacing any already on this member. Requires
+/// KICK_MEMBERS, or CHANGE_NICKNAME for your own id.
+async fn set_nickname(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    Path(user_id): Path<String>,
+    State(state): State<AppState>,
+    Json(req): Json<NicknameRequest>,
+) -> Result<StatusCode, ApiError> {
+    let target = UserId(parse_uuid(&user_id)?);
+    if target == ctx.user_id {
+        require_participant(&state, ctx.user_id).await?;
+    }
+    apply_set(&state, ctx.user_id, target, &req.nickname).await
+}
+
+/// Clears the nickname. Same rule as [`set_nickname`]. Idempotent.
 async fn clear_nickname(
     Authed(ctx): Authed,
     parts: Parts,
@@ -72,10 +111,28 @@ async fn clear_nickname(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
-
-    if state.store.clear_nickname(target, ctx.user_id).await? {
-        state.hub.publish(Event::ProfileChanged(target));
+    if target == ctx.user_id {
+        require_participant(&state, ctx.user_id).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    apply_clear(&state, ctx.user_id, target).await
+}
+
+/// Sets your own nickname. Requires CHANGE_NICKNAME.
+async fn set_my_nickname(
+    Participant(ctx): Participant<WRITE>,
+    State(state): State<AppState>,
+    Json(req): Json<NicknameRequest>,
+) -> Result<StatusCode, ApiError> {
+    apply_set(&state, ctx.user_id, ctx.user_id, &req.nickname).await
+}
+
+/// Clears your own nickname. Requires CHANGE_NICKNAME. Idempotent.
+async fn clear_my_nickname(
+    Authed(ctx): Authed,
+    parts: Parts,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    require_participant(&state, ctx.user_id).await?;
+    apply_clear(&state, ctx.user_id, ctx.user_id).await
 }
