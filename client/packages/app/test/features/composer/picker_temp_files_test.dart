@@ -124,29 +124,19 @@ void main() {
     expect(clears, greaterThan(before));
   });
 
-  test('a large upload on a phone asks to keep the app open', () async {
-    await controller.stageFile(
-      clip(length: kInMemoryAttachmentBytes + 1).source,
-    );
+  test(
+    'a large upload still names the wait for Send, and nothing more',
+    () async {
+      await controller.stageFile(
+        clip(length: kInMemoryAttachmentBytes + 1).source,
+      );
 
-    expect(
-      attachmentSendBlockReason(controller, onPhone: true),
-      'Send waits for the upload to finish. Keep slim-m open until then.',
-    );
-    expect(
-      attachmentSendBlockReason(controller),
-      'Send waits for the upload to finish.',
-    );
-  });
-
-  test('a small upload does not ask to keep the app open', () async {
-    await controller.stageFile(clip().source);
-
-    expect(
-      attachmentSendBlockReason(controller, onPhone: true),
-      'Send waits for the upload to finish.',
-    );
-  });
+      expect(
+        attachmentSendBlockReason(controller),
+        'Send waits for the upload to finish.',
+      );
+    },
+  );
 
   test(
     'where the clear empties the shared temp folder, only launch clears',
