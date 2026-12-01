@@ -5,13 +5,14 @@ library;
 import 'package:flutter/services.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
-/// Left to right in the tool strip; decision 0047 point 5, amended by 0137 with Connect after Shape.
+/// Left to right in the tool strip; decision 0047 point 5, amended by 0137 with Connect after Shape and by 0145 with Frame before it.
 const canvasToolOrder = [
   CanvasTool.pan,
   CanvasTool.pen,
   CanvasTool.note,
   CanvasTool.text,
   CanvasTool.shape,
+  CanvasTool.frame,
   CanvasTool.connect,
   CanvasTool.stamp,
   CanvasTool.eraser,
@@ -27,6 +28,7 @@ extension CanvasToolInput on CanvasTool {
     CanvasTool.note => LogicalKeyboardKey.keyN,
     CanvasTool.text => LogicalKeyboardKey.keyT,
     CanvasTool.shape => LogicalKeyboardKey.keyS,
+    CanvasTool.frame => LogicalKeyboardKey.keyF,
     CanvasTool.connect => LogicalKeyboardKey.keyC,
     CanvasTool.stamp => LogicalKeyboardKey.keyM,
     CanvasTool.eraser => LogicalKeyboardKey.keyE,
@@ -38,6 +40,7 @@ extension CanvasToolInput on CanvasTool {
       this == CanvasTool.note ||
       this == CanvasTool.text ||
       this == CanvasTool.shape ||
+      this == CanvasTool.frame ||
       this == CanvasTool.connect ||
       this == CanvasTool.stamp;
 

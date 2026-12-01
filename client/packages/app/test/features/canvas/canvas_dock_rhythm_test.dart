@@ -20,6 +20,7 @@ Future<void> _pump(WidgetTester tester, {required bool touch}) =>
       ProviderScope(
         overrides: [
           canvasEdgesSupportedProvider.overrideWithValue(true),
+          canvasFramesSupportedProvider.overrideWithValue(true),
           canvasStampsSupportedProvider.overrideWithValue(true),
         ],
         child: MaterialApp(
@@ -58,7 +59,7 @@ void main() {
       final groups = [
         for (final labels in [
           ['Pan', 'Pen', 'Eraser'],
-          ['Note', 'Text', 'Shape', 'Connect', 'Stamp'],
+          ['Note', 'Text', 'Shape', 'Frame', 'Connect', 'Stamp'],
           ['Undo', 'Redo'],
         ])
           [for (final l in labels) _button(tester, l)],

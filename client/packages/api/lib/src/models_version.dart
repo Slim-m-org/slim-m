@@ -44,6 +44,7 @@ class Version {
     this.debugLogging = ServerLogMode.off,
     this.canvasScopedClear,
     this.canvasEdges = false,
+    this.canvasFrames = false,
     this.canvasNoteStyle = false,
     this.canvasChannels = false,
     this.maxAttachmentBytes,
@@ -141,6 +142,9 @@ class Version {
 
   /// Whether the canvas accepts `edge` objects; false on a server older than this field, so the Connect tool stays hidden.
   final bool canvasEdges;
+
+  /// Whether the canvas accepts `frame` objects; false on a server older than this field, so the Frame tool stays hidden.
+  final bool canvasFrames;
 
   /// Whether a note edit merges its props, so the note style bar can send one key; false on an older server, which replaces them.
   final bool canvasNoteStyle;
@@ -252,6 +256,7 @@ class Version {
         debugLogging: ServerLogMode.parse(json['debug_logging'] as String?),
         canvasScopedClear: json['canvas_scoped_clear'] as bool?,
         canvasEdges: json['canvas_edges'] as bool? ?? false,
+        canvasFrames: json['canvas_frames'] as bool? ?? false,
         canvasNoteStyle: json['canvas_note_style'] as bool? ?? false,
         canvasChannels: json['canvas_channels'] as bool? ?? false,
         // A non-list here is a foreign or broken server, which is unknown

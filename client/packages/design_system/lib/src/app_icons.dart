@@ -260,6 +260,9 @@ abstract final class AppIcons {
   static const IconData pen = LucideIcons.pencil300;
   static const IconData eraser = LucideIcons.eraser300;
 
+  /// The Frame tool (decision 0145): a titled box that holds other objects.
+  static const IconData frame = LucideIcons.frame300;
+
   /// The Connect tool (decision 0137): a curve drawn between two objects.
   static const IconData connect = LucideIcons.spline300;
 

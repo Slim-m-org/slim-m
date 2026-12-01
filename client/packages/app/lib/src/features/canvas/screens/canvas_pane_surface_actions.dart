@@ -25,6 +25,7 @@ class CanvasPaneSurfaceActions {
     this.stamping,
     required this.onNotePlace,
     this.onTextPlace,
+    this.onFramePlace,
     this.onSelectLongPress,
     this.onSelectTap,
     this.grabsHandleAt,
@@ -65,6 +66,9 @@ class CanvasPaneSurfaceActions {
   final CanvasStampPlacement? stamping;
   final NotePlaced onNotePlace;
   final ValueChanged<Offset>? onTextPlace;
+
+  /// The Frame tool's placement: a tap names where a default frame goes, a drag the box it sized.
+  final NotePlaced? onFramePlace;
   final ValueChanged<Offset>? onSelectLongPress;
   final void Function(Offset world, PointerDeviceKind kind)? onSelectTap;
   final bool Function(Offset world, PointerDeviceKind kind)? grabsHandleAt;

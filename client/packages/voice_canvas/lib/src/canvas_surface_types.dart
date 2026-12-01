@@ -40,12 +40,16 @@ enum CanvasTool {
   stamp,
 
   /// Draws an edge between objects (decision 0137). The surface runs it as the select gesture and the app decides what that press means.
-  connect;
+  connect,
+
+  /// Drags out a titled box that holds other objects (decision 0145).
+  frame;
 
   /// Whether a press starts a new mark, as opposed to selecting or erasing.
   bool get placesInk =>
       this == pen ||
       this == note ||
+      this == frame ||
       this == text ||
       this == shape ||
       this == stamp;

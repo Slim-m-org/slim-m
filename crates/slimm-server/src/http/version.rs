@@ -89,6 +89,9 @@ pub(super) struct Version {
     /// Whether the canvas accepts `edge` objects, the connections between objects. A client hides
     /// the Connect tool when it is absent or false.
     canvas_edges: bool,
+    /// Whether the canvas accepts `frame` objects and `props.frame_id`. A client hides the Frame
+    /// tool when it is absent or false.
+    canvas_frames: bool,
     /// Whether an edit of a note merges its props, so a restyle sends only what changed. A client
     /// hides the note style bar when it is absent or false.
     canvas_note_style: bool,
@@ -213,6 +216,7 @@ pub(super) async fn version(
         debug_logging: state.store.log_mode().await?.as_str(),
         canvas_scoped_clear: true,
         canvas_edges: true,
+        canvas_frames: true,
         canvas_note_style: true,
         canvas_channels: true,
         max_attachment_bytes: super::attachments::effective_attachment_max(&state).await?,

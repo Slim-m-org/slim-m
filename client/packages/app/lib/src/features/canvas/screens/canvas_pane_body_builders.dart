@@ -77,6 +77,7 @@ extension _CanvasPaneBodyBuilders on _CanvasPaneBodyState {
         stamping: widget.stamping,
         onNotePlace: widget.onNotePlace,
         onTextPlace: widget.onTextPlace,
+        onFramePlace: widget.onFramePlace,
         onSelectLongPress: widget.onSelectLongPress,
         onSelectTap: widget.onSelectTap,
         grabsHandleAt: widget.grabsHandleAt,

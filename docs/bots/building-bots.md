@@ -253,6 +253,23 @@ A shape's and an image's props merge: a key you leave out keeps its value and `n
 The app draws a shape from `shape`, `flip_x` and `flip_y`, so a colour or a label you add is stored and sent on, and other clients may use it.
 An image's `attachment` cannot be edited; place a new image for a different picture.
 
+### Frames
+
+A `frame` is a titled box that holds other objects.
+Its props are `title` (one line, up to 120 characters), and an optional `fill` and `fill_opacity`.
+Every object but an edge can sit in one: put its frame's id in `props.frame_id`, on place or with an `edit`, and `null` takes it out again.
+Read membership from `props.frame_id`; an id that names an erased or missing frame means no frame.
+Frames nest, so a frame can carry a `frame_id` too.
+The server refuses a frame inside itself or inside one of its own members, a chain deeper than 8 frames, and an outermost frame with more than 198 objects below it, nested ones included.
+A `frame_id` that names a note or any non-frame is a `400`, and one that names no live object of the channel is a `404`.
+Editing a stroke, a stamp or a module tile accepts only `frame_id`.
+
+A frame is always drawn below every object that is not a frame, whatever its `z_index`, and below the frames nested in it.
+The server does not move members with their frame.
+To move a frame, send its `move` and one `move` for each object below it in a single `ops/batch`: one transaction, one undo step in the app, and a member that cannot move (locked, off the board after the move, or someone else's without `manage_canvas`) refuses the whole batch.
+To delete a frame with its contents, `remove` the frame and everything below it; a restore of that remove brings the frame back with its membership.
+To remove only the frame, `edit` each direct member to `frame_id: null` (or to the frame's own parent) in the same batch as the `remove`.
+
 ### Connections in a place batch
 
 `POST /channels/{channelId}/canvas/objects/batch` takes `kind: "edge"` objects.

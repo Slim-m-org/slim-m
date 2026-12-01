@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Placing many objects in one transaction, and the steps the single place shares with it.
 
+use super::canvas_frames::set_membership;
 use super::{
     CanvasObject, PlaceError, PlaceRequest, Placement, Store, board_holds, channel_key,
     fetch_object, insert_place_op, next_canvas_seq, now_ms, place_edge, valid_bounds,
@@ -196,6 +197,7 @@ pub(super) async fn insert_object(
         .execute(&mut **tx)
         .await?;
     }
+    place_in_frame(tx, channel_id, (id, kind), props).await?;
     // Same transaction, same seq, or the op stream stops being dense.
     insert_place_op(tx, channel_id, seq, author_id, id, now).await?;
     Ok(Placement {
@@ -214,4 +216,21 @@ pub(super) async fn insert_object(
         },
         fresh: true,
     })
+}
+
+/// Records the frame a placed object's props name, refusing the placement when it may not sit there.
+async fn place_in_frame(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    channel_id: ChannelId,
+    object: (CanvasObjectId, &str),
+    props: &str,
+) -> Result<(), PlaceError> {
+    if !props.contains(crate::canvas_frame::FRAME_KEY) {
+        return Ok(());
+    }
+    let frame = serde_json::from_str::<serde_json::Value>(props)
+        .ok()
+        .and_then(|props| crate::canvas_frame::frame_of(&props).ok().flatten());
+    set_membership(tx, channel_id, object, frame).await?;
+    Ok(())
 }

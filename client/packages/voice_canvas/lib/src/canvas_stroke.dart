@@ -36,6 +36,9 @@ enum CanvasObjectKind {
 
   /// A connection between objects (decision 0137). It is never a [CanvasStroke]: `CanvasEdges` holds it, routed from its ends.
   edge,
+
+  /// A titled box that holds other objects (decision 0145): [CanvasStrokeInput.text] is its title and the note style is its fill. It always paints below every other kind.
+  frame,
 }
 
 /// Which primitive a [CanvasObjectKind.shape] object draws. A line and an
@@ -158,6 +161,7 @@ class CanvasStrokeInput {
     this.fontSize,
     this.tileKey,
     this.noteStyle = const CanvasNoteStyle(),
+    this.frameId,
   });
 
   final String id;
@@ -220,6 +224,36 @@ class CanvasStrokeInput {
 
   /// A [CanvasObjectKind.note]'s fill, text colour and text step; the default for every other kind.
   final CanvasNoteStyle noteStyle;
+
+  /// The frame this object sits in as the wire names it, or null; it counts only while that frame is live.
+  final String? frameId;
+
+  /// This input naming [frame], so one wire reader can add the frame to whatever kind it read.
+  CanvasStrokeInput inFrame(String? frame) => CanvasStrokeInput(
+        id: id,
+        seq: seq,
+        zIndex: zIndex,
+        x: x,
+        y: y,
+        w: w,
+        h: h,
+        points: points,
+        width: width,
+        colorKey: colorKey,
+        authorId: authorId,
+        kind: kind,
+        attachmentId: attachmentId,
+        text: text,
+        textSize: textSize,
+        shapeKind: shapeKind,
+        groupId: groupId,
+        flipX: flipX,
+        flipY: flipY,
+        fontSize: fontSize,
+        tileKey: tileKey,
+        noteStyle: noteStyle,
+        frameId: frame,
+      );
 }
 
 /// The endpoints of a line or arrow inside a `w` by `h` box, from its tail to
@@ -265,6 +299,7 @@ class CanvasStroke {
     this.fontSize,
     this.tileKey,
     this.noteStyle = const CanvasNoteStyle(),
+    this.frameId,
   });
 
   final String id;
@@ -340,6 +375,9 @@ class CanvasStroke {
 
   /// See [CanvasStrokeInput.noteStyle]. Mutable since a note can be restyled.
   CanvasNoteStyle noteStyle;
+
+  /// See [CanvasStrokeInput.frameId]. Mutable since a drop puts an object in a frame or takes it out.
+  String? frameId;
 
   /// Every point in absolute world coordinates, for hit testing against a
   /// world-space pointer with no per-call offset arithmetic.

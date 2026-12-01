@@ -362,6 +362,16 @@ class StrokePainter extends CustomPainter {
             editing: stroke.id == document.editingObjectId.value,
           );
           continue;
+        case CanvasObjectKind.frame:
+          noteIds.add(stroke.id);
+          _objects.paintFrame(
+            canvas,
+            stroke,
+            camera,
+            elevated: isElevated,
+            editing: stroke.id == document.frameTitleEdit.value,
+          );
+          continue;
         case CanvasObjectKind.tile:
           _paintTile(canvas, stroke, camera, elevated: isElevated);
           continue;

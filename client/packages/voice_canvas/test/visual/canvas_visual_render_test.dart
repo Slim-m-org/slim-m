@@ -56,6 +56,19 @@ void main() {
       });
     }
 
+    test('frames with nested frames, notes and a drop target, ${theme.name}',
+        () async {
+      final document = buildFrames()..setViewport(const Size(900, 440));
+      addTearDown(document.dispose);
+      await renderVisualScene(
+        'frames_${theme.name}',
+        900,
+        440,
+        (canvas) =>
+            paintCanvasComposite(canvas, document, theme, const Size(900, 440)),
+      );
+    });
+
     test('live in-flight ink beside committed ink, ${theme.name}', () async {
       final document = CanvasDocument()..setViewport(const Size(700, 260));
       document.applyPlaced(

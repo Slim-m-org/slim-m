@@ -34,7 +34,10 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 /// not a real one - production never renders this row anywhere but there.
 Widget wrapCanvasToolsRow(Widget child, {double width = 800, bool? touch}) =>
     ProviderScope(
-      overrides: [canvasEdgesSupportedProvider.overrideWithValue(false)],
+      overrides: [
+        canvasEdgesSupportedProvider.overrideWithValue(false),
+        canvasFramesSupportedProvider.overrideWithValue(false),
+      ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         home: Scaffold(

@@ -343,6 +343,7 @@ const _clearedKindNames = {
   'shape': 'shapes',
   'text': 'text boxes',
   'edge': 'connections',
+  'frame': 'frames',
 };
 
 String _describeCleared(api.CanvasClearScope? scope, String? who) {
@@ -366,6 +367,7 @@ String _describePlaced(CanvasActivityEntry entry, String? who) {
     'shape' => 'a shape',
     'text' => 'a text box',
     'edge' => 'a connection',
+    'frame' => 'a frame',
     _ => 'a stroke',
   };
   final detail = entry.detail == null ? '' : ': ${entry.detail}';

@@ -53,9 +53,6 @@ const Map<String, String> _allowlist = {
   'placeCanvasObjects': 'the batch place for bots that draw hundreds of marks; '
       'the app commits one gesture at a time through placeCanvasObject '
       '(2026-11-03)',
-  'submitCanvasOpBatch': 'the batch move, edit, remove and reorder for bots that '
-      'tidy a board; the app sends one gesture at a time through submitCanvasOp '
-      '(2026-11-27)',
   'heartbeatPresence': 'REST-only presence for bots and agents: the app holds '
       'a WebSocket, which is its presence (2026-11-27)',
   'endPresenceHeartbeat': 'the other half of heartbeatPresence, with the same '
