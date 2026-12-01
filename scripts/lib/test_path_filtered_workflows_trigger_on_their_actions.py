@@ -7,6 +7,7 @@ The other direction matters as much: `.github/actions/**` made an edit to a
 release-only action run the macOS build, a TestFlight upload and a web redeploy.
 Nested calls count, because a composite action runs the actions it uses.
 """
+import fnmatch
 import re
 import tempfile
 import unittest
@@ -87,7 +88,7 @@ def unwatched_scripts(text: str, root: Path = ROOT) -> list[str]:
         f"{event}: {script}"
         for event, paths in sorted(event_paths(text).items())
         for script in sorted(scripts)
-        if script not in paths
+        if not any(fnmatch.fnmatch(script, p.replace("**", "*")) for p in paths)
     ]
 
 
