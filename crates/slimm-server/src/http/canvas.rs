@@ -37,7 +37,9 @@ use crate::ids::{ChannelId, UserId};
 use crate::store::{CanvasObject, Rect, ViewportQuery, WORLD_LIMIT};
 
 pub(super) mod canvas_batch;
+pub(super) mod canvas_comments;
 mod canvas_cursor;
+pub(in crate::http) use canvas_comments::CanvasCommentDto;
 pub(super) mod canvas_export;
 pub(super) mod canvas_media_slots;
 pub(super) mod canvas_module_tiles;
@@ -98,6 +100,7 @@ pub fn routes() -> Router<AppState> {
                 )
                 .layer(DefaultBodyLimit::max(MAX_BATCH_BODY_BYTES)),
         )
+        .merge(canvas_comments::routes())
         .merge(canvas_export::routes())
         .merge(canvas_module_tiles::routes())
         .merge(canvas_tile_scene::routes())

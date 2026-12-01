@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS(SELECT 1 FROM canvas_comment_resolutions WHERE object_id = ?) AS \"hit!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "hit!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c33771ea936b6319ed7ebcba3f899038cf4655643536fd78f9787bda7d4ac7b8"
+}

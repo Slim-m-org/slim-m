@@ -303,6 +303,7 @@ pub(super) fn to_frame(
         | Event::Canvas(CanvasEvent::ObjectEdited { .. })
         | Event::Canvas(CanvasEvent::MediaSlotChanged { .. })
         | Event::Canvas(CanvasEvent::ObjectLockChanged { .. })
+        | Event::Canvas(CanvasEvent::CommentChanged { .. })
         | Event::Canvas(CanvasEvent::TileSceneChanged { .. })
         | Event::Canvas(CanvasEvent::ViewerChanged { .. }) => {
             unreachable!("canvas_frames::to_frame")

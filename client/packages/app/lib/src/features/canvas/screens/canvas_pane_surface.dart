@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import 'canvas_comment_badges.dart';
 import 'canvas_edge_layer.dart';
 import 'canvas_focused_fit.dart';
 import 'canvas_forbidden_message.dart';
@@ -17,7 +18,9 @@ import 'canvas_board_object_semantics.dart';
 import 'canvas_module_tile_layer.dart';
 import 'canvas_object_context_menu.dart';
 import 'canvas_pane_surface_actions.dart';
+import '../providers/canvas_comments.dart';
 import '../providers/canvas_note_style.dart';
+import '../widgets/canvas_comments_sheet.dart';
 import '../providers/canvas_pen_style.dart';
 import 'canvas_presence_frame.dart';
 import 'canvas_presence_layer.dart';
@@ -98,6 +101,15 @@ class CanvasPaneSurface extends StatelessWidget {
 
   /// A spectator: no object menu, no tool wheel, and call tiles arranged only in the personal view.
   final bool readOnly;
+
+  void _openComments(BuildContext context, String objectId) =>
+      showCanvasComments(
+        context,
+        channelId: channelId,
+        objectId: objectId,
+        canWrite: !readOnly,
+        canModerate: canManage,
+      );
 
   @override
   Widget build(BuildContext context) => CanvasBoardKeys(
@@ -193,23 +205,28 @@ class CanvasPaneSurface extends StatelessWidget {
           onDraftCancel: actions.onDraftCancel,
           gestureController: actions.gestureController,
         ),
-        CanvasObjectContextMenu(
-          document: document,
-          canManage: canManage,
-          selfId: selfId,
-          requests: menuRequests,
-          tool: tool,
-          onBringToFront: actions.onBringToFront,
-          onSendToBack: actions.onSendToBack,
-          onDeleteSelected: actions.onDeleteSelected,
-          onAddNoteAt: actions.onNotePlace,
-          onEditNote: actions.onEditNote,
-          onStyleNote: actions.onStyleNote,
-          canDraw: !readOnly && !canvasErrorBlocksDrawing(error),
-          readOnly: readOnly,
-          onRecenter: actions.onRecenter,
-          onToolChanged: actions.onToolChanged,
-          wheel: toolWheel,
+        Consumer(
+          builder: (context, ref, _) => CanvasObjectContextMenu(
+            document: document,
+            canManage: canManage,
+            selfId: selfId,
+            requests: menuRequests,
+            tool: tool,
+            onBringToFront: actions.onBringToFront,
+            onSendToBack: actions.onSendToBack,
+            onDeleteSelected: actions.onDeleteSelected,
+            onAddNoteAt: actions.onNotePlace,
+            onEditNote: actions.onEditNote,
+            onStyleNote: actions.onStyleNote,
+            canDraw: !readOnly && !canvasErrorBlocksDrawing(error),
+            readOnly: readOnly,
+            onRecenter: actions.onRecenter,
+            onToolChanged: actions.onToolChanged,
+            wheel: toolWheel,
+            onComment: ref.watch(canvasCommentsEnabledProvider)
+                ? (id) => _openComments(context, id)
+                : null,
+          ),
         ),
         if (!readOnly)
           CanvasEdgeLayer(
@@ -221,6 +238,13 @@ class CanvasPaneSurface extends StatelessWidget {
           ),
         // Above the menu's hit catcher, so a tile's scene takes its own taps; its header lets them through to the board.
         CanvasModuleTileLayer(document: document),
+        Builder(
+          builder: (context) => CanvasCommentBadges(
+            channelId: channelId,
+            document: document,
+            onOpen: (id) => _openComments(context, id),
+          ),
+        ),
         if (actions.stamping case final stamping?)
           Positioned.fill(
             child: CanvasStampGhost(document: document, placement: stamping),

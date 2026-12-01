@@ -151,3 +151,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0141](0141-web-session-storage.md) | Where the web client keeps its sign-in (A) | accepted, implemented |
 | [0142](0142-text-to-speech-command.md) | `/tts`: the listener speaks a line into the call with Piper as a labelled participant, and the text goes to the chat | accepted |
 | [0144](0144-change-nickname.md) | `CHANGE_NICKNAME`: set your own space nickname, on for `@everyone` | accepted |
+| [0146](0146-canvas-comments.md) | Comment threads on canvas objects | accepted |

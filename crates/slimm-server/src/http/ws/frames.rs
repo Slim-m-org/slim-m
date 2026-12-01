@@ -375,6 +375,9 @@ pub(super) enum ServerFrame {
     /// A canvas object was locked in place or unlocked.
     #[serde(rename = "canvas.object.lock_changed")]
     CanvasObjectLockChanged(canvas_wire::ObjectLockChanged),
+    /// A comment thread on a canvas object changed; `action` says how.
+    #[serde(rename = "canvas.comment.changed")]
+    CanvasCommentChanged(canvas_wire::CommentChanged),
     /// A module tile's shared frame changed; `output` is the scene every viewer draws.
     #[serde(rename = "canvas.tile.scene_changed")]
     CanvasTileSceneChanged(canvas_wire::TileSceneChanged),

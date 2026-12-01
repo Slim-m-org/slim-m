@@ -55,7 +55,7 @@ mod screen_consent;
 mod voice_nudge;
 pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
-    AccountNotificationScope, CanvasEvent, ConnectorRunRequest, Event, MessageEvent,
+    AccountNotificationScope, CanvasEvent, CommentChange, ConnectorRunRequest, Event, MessageEvent,
     ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, VoiceRemovalReason,
 };
 use event_class::is_ephemeral;

@@ -159,6 +159,16 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ),
     (
         "DELETE",
+        "/channels/{channel_id}/canvas/objects/{object_id}/comment-resolution",
+        OWN_DATA,
+    ),
+    (
+        "DELETE",
+        "/channels/{channel_id}/canvas/objects/{object_id}/comments/{comment_id}",
+        OWN_DATA,
+    ),
+    (
+        "DELETE",
         "/channels/{channel_id}/voice/call-audio",
         OWN_DATA,
     ),
@@ -204,6 +214,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}",
         OWN_DATA,
     ),
+    (
+        "PATCH",
+        "/channels/{channel_id}/canvas/objects/{object_id}/comments/{comment_id}",
+        OWN_DATA,
+    ),
     ("PATCH", "/dms/groups/{channel_id}", OWN_DATA),
     ("PATCH", "/presence", OWN_DATA),
     ("POST", "/attachments", OWN_DATA),
@@ -220,6 +235,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         OWN_DATA,
     ),
     ("POST", "/channels/{channel_id}/canvas/objects", OWN_DATA),
+    (
+        "POST",
+        "/channels/{channel_id}/canvas/objects/{object_id}/comments",
+        OWN_DATA,
+    ),
     (
         "POST",
         "/channels/{channel_id}/canvas/objects/batch",
@@ -316,6 +336,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     (
         "PUT",
         "/channels/{channel_id}/canvas/objects/{object_id}/lock",
+        OWN_DATA,
+    ),
+    (
+        "PUT",
+        "/channels/{channel_id}/canvas/objects/{object_id}/comment-resolution",
         OWN_DATA,
     ),
     (

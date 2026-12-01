@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE canvas_comments SET body = ?, edited_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d0b2c0bcd22d5c900ba3705ef7899c927b4eccc12ee7d46a97d422bb59fc7e60"
+}

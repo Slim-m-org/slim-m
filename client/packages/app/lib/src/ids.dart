@@ -24,6 +24,9 @@ String newReportId() => _uuidV7();
 /// belongs to.
 String newCanvasObjectId() => _uuidV7();
 
+/// The same generator for a canvas comment, idempotent by id the same way a message send is.
+String newCanvasCommentId() => _uuidV7();
+
 /// The same generator for a canvas op (`remove`, `clear`, `restore`, `move`),
 /// which is idempotent by id the same way a placement is.
 String newCanvasOpId() => _uuidV7();

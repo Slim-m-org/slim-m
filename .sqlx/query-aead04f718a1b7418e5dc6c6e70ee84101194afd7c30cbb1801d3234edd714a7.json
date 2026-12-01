@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO canvas_comment_mentions (comment_id, user_id) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "aead04f718a1b7418e5dc6c6e70ee84101194afd7c30cbb1801d3234edd714a7"
+}

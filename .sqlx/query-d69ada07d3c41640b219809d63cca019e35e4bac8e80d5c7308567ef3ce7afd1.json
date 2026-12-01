@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO canvas_comments (id, channel_id, object_id, author_id, body, created_at)\n             VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "d69ada07d3c41640b219809d63cca019e35e4bac8e80d5c7308567ef3ce7afd1"
+}

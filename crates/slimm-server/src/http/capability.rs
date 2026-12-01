@@ -39,11 +39,13 @@ pub enum Capability {
     CanvasViewers,
     /// Whether `POST /channels/{id}/canvas/export` exists, so a canvas can be copied into a canvas channel (decision 0139).
     CanvasExport,
+    /// Whether canvas objects take comment threads (decision 0146).
+    CanvasComments,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 8] = [
+    pub const ALL: [Capability; 9] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -52,6 +54,7 @@ impl Capability {
         Capability::UsernameCheck,
         Capability::CanvasViewers,
         Capability::CanvasExport,
+        Capability::CanvasComments,
     ];
 
     /// The name this goes over the wire under.
@@ -65,6 +68,7 @@ impl Capability {
             Capability::UsernameCheck => "username_check",
             Capability::CanvasViewers => "canvas_viewers",
             Capability::CanvasExport => "canvas_export",
+            Capability::CanvasComments => "canvas_comments",
         }
     }
 
@@ -93,6 +97,10 @@ impl Capability {
             Capability::CanvasExport => (
                 Method::POST,
                 "/channels/00000000-0000-0000-0000-000000000000/canvas/export",
+            ),
+            Capability::CanvasComments => (
+                Method::GET,
+                "/channels/00000000-0000-0000-0000-000000000000/canvas/comment-counts",
             ),
         }
     }

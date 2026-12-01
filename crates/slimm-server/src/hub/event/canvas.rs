@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use crate::hub::screen_annotation::ScreenAnnotationEvent;
-use crate::ids::{CanvasObjectId, CanvasOpId, ChannelId, Seq, UserId};
-use crate::store::{CanvasObject, MediaSlotKind};
+use crate::ids::{CanvasCommentId, CanvasObjectId, CanvasOpId, ChannelId, Seq, UserId};
+use crate::store::{CanvasComment, CanvasObject, MediaSlotKind};
 
 /// Something that happened on a channel's canvas; wrapped by [`crate::hub::Event::Canvas`].
 #[derive(Debug, Clone)]
@@ -267,6 +267,14 @@ pub enum CanvasEvent {
         /// Orders this against every other lock or slot change in the channel.
         version: i64,
     },
+    /// A comment thread on a canvas object changed; current state, not op history.
+    CommentChanged {
+        channel_id: ChannelId,
+        object_id: CanvasObjectId,
+        change: CommentChange,
+        /// Orders this against every other lock, slot or comment change in the channel.
+        version: i64,
+    },
     /// A module tile's shared frame changed: a press, a launch or a host redraw stored a new scene.
     /// `ran_by` is whoever's press produced it, so a client can tell its own work from another viewer's.
     TileSceneChanged {
@@ -285,4 +293,18 @@ pub enum CanvasEvent {
         user_id: UserId,
         viewing: bool,
     },
+}
+
+/// What changed in a comment thread, as [`CanvasEvent::CommentChanged`] carries it.
+#[derive(Debug, Clone)]
+pub enum CommentChange {
+    /// `reopened` when the new comment reopened a resolved thread.
+    Created {
+        comment: Arc<CanvasComment>,
+        reopened: bool,
+    },
+    Edited(Arc<CanvasComment>),
+    Deleted(CanvasCommentId),
+    /// The thread was resolved (`true`) or reopened (`false`).
+    Resolved(bool),
 }

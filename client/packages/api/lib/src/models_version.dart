@@ -204,6 +204,10 @@ class Version {
   bool get supportsCanvasExport =>
       capabilities?.contains('canvas_export') ?? false;
 
+  /// Whether canvas objects take comment threads. False on older servers.
+  bool get supportsCanvasComments =>
+      capabilities?.contains('canvas_comments') ?? false;
+
   /// Whether `POST /auth/username/check` exists. False on older servers.
   bool get usernameCheck => capabilities?.contains('username_check') ?? false;
 
