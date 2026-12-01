@@ -24,6 +24,7 @@ DELETE /me/avatar
 DELETE /me/banner
 DELETE /me/links/discord
 DELETE /me/links/steam
+DELETE /me/nickname
 DELETE /members/$userId/account
 DELETE /members/$userId/nickname
 DELETE /members/$userId/removal
@@ -68,6 +69,7 @@ PUT /channels/order
 PUT /favorites/order
 PUT /me/hold-music
 PUT /me/links/steam/sharing
+PUT /me/nickname
 PUT /members/$userId/nickname
 PUT /members/$userId/removal
 PUT /members/$userId/roles/$roleId

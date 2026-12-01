@@ -56,6 +56,40 @@ Future<void> showRenameMemberSheet(
   );
 }
 
+/// Your own nickname in this Space (`PUT`/`DELETE /me/nickname`, decision 0144).
+Future<void> showChangeNicknameSheet(
+  BuildContext context, {
+  required api.UserProfile profile,
+}) {
+  final accountName = profile.accountDisplayName ?? profile.displayName;
+  return showNameSheet(
+    context,
+    title: 'Change nickname',
+    caption:
+        'Everyone in this Space sees this name. Your own name, '
+        '$accountName, stays in your profile and is not changed.',
+    fieldLabel: 'Nickname',
+    placeholder: accountName,
+    initial: profile.nickname ?? '',
+    maxChars: api.InputLimits.name,
+    whatFailed: 'change your nickname',
+    onSave: (container, name) async {
+      await container.read(memberActionsProvider).setMyNickname(name);
+      container.invalidate(membersProvider);
+    },
+    secondary: profile.nickname == null
+        ? null
+        : NameSheetAction(
+            label: 'Remove nickname',
+            whatFailed: 'remove your nickname',
+            run: (container) async {
+              await container.read(memberActionsProvider).clearMyNickname();
+              container.invalidate(membersProvider);
+            },
+          ),
+  );
+}
+
 /// The Moderate sub-view's row for [showRenameMemberSheet].
 class RenameMemberMenuItem extends StatelessWidget {
   const RenameMemberMenuItem({
