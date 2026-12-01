@@ -60,4 +60,19 @@ pub(super) async fn nickname_calls(c: &mut Contract, root: &str, member_id: &str
         root,
     )
     .await;
+    my_nickname_calls(c, root).await;
+}
+
+/// Your own space-local name, set and cleared through `/me/nickname`.
+async fn my_nickname_calls(c: &mut Contract, token: &str) {
+    c.json(
+        "setMyNickname",
+        "PUT",
+        "/me/nickname",
+        token,
+        serde_json::json!({ "nickname": "Contract Me" }),
+    )
+    .await;
+    c.bare("clearMyNickname", "DELETE", "/me/nickname", token)
+        .await;
 }

@@ -27,7 +27,7 @@ A host-run connector, started by the host in a sandbox, is decision [0134](../de
 - `provider` is `"connector"`; leaving it out means a WASM module, as before.
 - `addon_api` must be 7 or higher, so a level 6 host refuses the manifest instead of installing it as a module with no artifact.
 - `connector.permissions` lists the core permissions the token asks for, by name.
-  The names are `administrator`, `view_channel`, `send_messages`, `manage_messages`, `manage_channels`, `manage_roles`, `kick_members`, `ban_members`, `create_invite`, `add_reactions`, `attach_files`, `connect`, `speak`, `use_canvas`, `manage_canvas`, `manage_server`, `mention_everyone`, `run_code`, `view_moderation_history`, `move_members`, `view_transcripts` and `use_soundboard`.
+  The names are `administrator`, `view_channel`, `send_messages`, `manage_messages`, `manage_channels`, `manage_roles`, `kick_members`, `ban_members`, `create_invite`, `add_reactions`, `attach_files`, `connect`, `speak`, `use_canvas`, `manage_canvas`, `manage_server`, `mention_everyone`, `run_code`, `view_moderation_history`, `move_members`, `view_transcripts`, `use_soundboard` and `change_nickname`.
 - `settings` is the same schema a WASM module uses, and the app renders it the same way.
   A secret takes no `hosts`, since the host sends a connector the value itself.
 - `permissions` and `extension_points` of kind `command`, `slash-command` and `panel` are the same as a WASM module's (see [Commands and panels](#commands-and-panels)).

@@ -1236,7 +1236,8 @@ paths:
         `ban_members`, `create_invite`, `add_reactions`, `attach_files`,
         `connect`, `speak`, `use_canvas`, `manage_canvas`, `manage_server`,
         `mention_everyone`, `run_code`, `view_moderation_history`,
-        `move_members`, `view_transcripts`, `use_soundboard`. A timeout is
+        `move_members`, `view_transcripts`, `use_soundboard`,
+        `change_nickname`. A timeout is
         already subtracted.
 
         With `channel_id`, resolves them in that channel instead, the bits
@@ -4412,12 +4413,13 @@ paths:
     put:
       operationId: setMemberNickname
       tags: [moderation]
-      summary: Give a member or bot a space-local name. Requires KICK_MEMBERS.
+      summary: Give a member or bot a space-local name. Requires KICK_MEMBERS, or CHANGE_NICKNAME for your own id.
       description: >
         Every reader then sees the nickname as the account's `display_name`;
         the account keeps its own name (`account_display_name`) and still sees
-        it in its own profile. Replaces any nickname already set. Refused on
-        yourself, on an account whose granted permissions the caller's own do
+        it in its own profile. Replaces any nickname already set. Your own id
+        is the same as `PUT /me/nickname` and is not audited. Refused, for
+        someone else, on an account whose granted permissions the caller's own do
         not contain, and for a blank, hidden-character or over-64-character
         name. Role ladder: the target's highest role must also sit strictly below the caller's own, and nobody but the Space owner acts on the owner; refused as a 403 with `code` `role_hierarchy`, the equal-rank case with the reason `you cannot act on someone of equal rank`. Audited as nickname_set.
       requestBody:
@@ -4448,7 +4450,7 @@ paths:
     delete:
       operationId: clearMemberNickname
       tags: [moderation]
-      summary: Remove a space-local name. Requires KICK_MEMBERS.
+      summary: Remove a space-local name. Requires KICK_MEMBERS, or CHANGE_NICKNAME for your own id.
       description: >
         Idempotent. The account's own name shows again. Audited as
         nickname_clear when there was one to remove.
@@ -4457,6 +4459,55 @@ paths:
           description: No nickname is in force.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/nickname:
+    put:
+      operationId: setMyNickname
+      tags: [users]
+      summary: Set your own space-local name. Requires CHANGE_NICKNAME.
+      description: >
+        Granted to `@everyone` by default. Every reader then sees the nickname
+        as your `display_name`; your account name stays in
+        `account_display_name`. Replaces any nickname already set. Refused for
+        a blank, hidden-character or over-64-character name. A change to your
+        own name is not a moderation act and is not audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname:
+                  type: string
+      responses:
+        "204":
+          description: The nickname is in force.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: clearMyNickname
+      tags: [users]
+      summary: Remove your own space-local name. Requires CHANGE_NICKNAME.
+      description: Idempotent. Your account name shows again.
+      responses:
+        "204":
+          description: No nickname is in force.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

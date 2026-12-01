@@ -56,4 +56,15 @@ void main() {
       containsAll([Perm.manageRoles, Perm.kickMembers, Perm.banMembers]),
     );
   });
+
+  test('Change nickname is a named, listed bit the server also knows', () {
+    expect(Perm.changeNickname, 1 << 22);
+    expect(Perm.editable, contains((Perm.changeNickname, 'Change nickname')));
+    final spec = [
+      for (final group in Perm.groups) ...group.permissions,
+    ].singleWhere((s) => s.bit == Perm.changeNickname);
+    expect(spec.label, 'Change nickname');
+    expect(spec.elevated, isFalse);
+    expect(Perm.all & Perm.changeNickname, Perm.changeNickname);
+  });
 }

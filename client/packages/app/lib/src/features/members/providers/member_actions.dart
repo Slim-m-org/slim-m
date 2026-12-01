@@ -101,6 +101,10 @@ class MemberActions {
   Future<void> clearMemberNickname(String userId) =>
       _api.clearMemberNickname(userId);
 
+  Future<void> setMyNickname(String nickname) => _api.setMyNickname(nickname);
+
+  Future<void> clearMyNickname() => _api.clearMyNickname();
+
   Future<PresenceVisibility> setPresenceVisibility(
     PresenceVisibility visibility,
   ) => _api.setPresenceVisibility(visibility);

@@ -15,6 +15,8 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../permissions.dart';
+import '../../../providers/admin_providers.dart';
 import '../providers/blocks_controller.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../providers/member_presence.dart';
@@ -32,6 +34,7 @@ import 'member_profile_sections.dart';
 import 'module_profile_slots.dart';
 import 'profile_banner.dart';
 import 'member_remove_from_channel.dart';
+import 'member_rename_sheet.dart';
 import '../../voice/widgets/participant_actions.dart';
 import '../../../widgets/run_guarded.dart';
 import 'member_voice_chip.dart';
@@ -115,6 +118,17 @@ class SelfMemberCard extends ConsumerWidget {
         ModuleProfileSlots(profile.id),
         const _Rule(),
         _Section([
+          if (ref
+              .watch(myPermissionsProvider)
+              .hasPermission(Perm.changeNickname))
+            AppMenuItem(
+              label: 'Change nickname',
+              leading: AppIcons.edit,
+              onTap: () {
+                onDone();
+                unawaited(showChangeNicknameSheet(host, profile: profile));
+              },
+            ),
           AppMenuItem(
             label: 'Profile settings',
             leading: AppIcons.settings,
