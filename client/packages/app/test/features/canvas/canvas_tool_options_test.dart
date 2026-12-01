@@ -19,7 +19,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../support/canvas_call_dock_fixtures.dart';
 import '../../support/canvas_tools_row_fixtures.dart';
 
-Finder get _caret => find.byIcon(AppIcons.chevronDown);
+Finder get _caret => find.byIcon(AppIcons.chevronRight);
 
 class _Recent extends CanvasRecentColours {
   _Recent(this.colours);
@@ -242,9 +242,9 @@ void main() {
     );
     await tester.longPress(_tool('Pen'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Coral'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
-    expect(haptics, contains('HapticFeedbackType.selectionClick'));
+    expect(find.byTooltip('Coral'), findsOneWidget);
+    expect(haptics, contains('HapticFeedbackType.lightImpact'));
   });
 
   testWidgets('on a phone the options are a bottom sheet', (tester) async {
@@ -360,18 +360,14 @@ void main() {
     });
   }
 
-  testWidgets('the caret sits flush against the pen, with no gap', (
+  testWidgets('the tab sits on the card edge, level with the pen', (
     tester,
   ) async {
     await pumpCanvasCallDock(tester, canvas: buildCanvasDockData());
-    final pen = tester.getRect(
-      find.descendant(of: _tool('Pen'), matching: find.byType(Container)).first,
-    );
-    final caret = tester.getRect(
-      find.descendant(of: _caretInk, matching: find.byType(Container)).first,
-    );
-    expect(caret.left, closeTo(pen.right, 0.5));
-    expect(caret.height, pen.height);
+    final pen = tester.getRect(_tool('Pen'));
+    final tab = tester.getCenter(_caret);
+    expect(tab.dx, closeTo(pen.right + AppSpacing.s4 + 8, 0.5));
+    expect(tab.dy, closeTo(pen.center.dy, 0.5));
   });
 }
 

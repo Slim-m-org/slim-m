@@ -56,7 +56,7 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0044](0044-rich-presence.md) | Rich presence: what someone is listening to or playing | accepted |
 | [0045](0045-bot-contributed-ui.md) | Menu entries and call controls a bot contributes | accepted, implemented |
 | [0046](0046-more-than-one-module-source.md) | More than one module source | accepted |
-| [0047](0047-call-dock.md) | The call dock | accepted; partly built |
+| [0047](0047-call-dock.md) | The call dock | accepted; partly built; points 1 and 2 amended by 0148 |
 | [0048](0048-totp-two-factor.md) | TOTP two-factor authentication | accepted |
 | [0049](0049-per-channel-notification-behaviour.md) | a per-channel notification override decides the badge too | accepted |
 | [0050](0050-watch-party-sync-authority-and-direct-play.md) | The watch party keeps its shared track and gains per-viewer direct play | accepted; stage 1 built |
@@ -154,3 +154,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0145](0145-canvas-frames.md) | Canvas frames: a titled box that holds other objects, with membership stored on the member | accepted |
 | [0146](0146-canvas-comments.md) | Comment threads on canvas objects | accepted |
 | [0147](0147-canvas-render.md) | A server-side picture of a board: SVG drawn in Rust from the stored objects, PNG through resvg, as a layout aid for HTTP agents | accepted |
+| [0148](0148-dock-split-by-job.md) | Split the desktop dock by job: call pill, vertical tool card, header actions | accepted |

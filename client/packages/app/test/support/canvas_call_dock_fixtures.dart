@@ -17,6 +17,8 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_call_dock.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_header_actions.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_tool_card.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_pen_style.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -108,17 +110,31 @@ pumpCanvasCallDock(
             brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
           ),
           home: Scaffold(
-            // Bottom-aligned: see `canvas_tools_row_fixtures.dart`'s own doc for why this dock needs to sit there.
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: hug
-                    ? BoxConstraints(maxWidth: width)
-                    : BoxConstraints.tightFor(width: width),
-                // A bare SizedBox does not force touch density; see the same doc.
-                child: touch == null
-                    ? dock
-                    : AppTouchTargets(enabled: touch, child: dock),
+            body: _withTouch(
+              touch,
+              Stack(
+                children: [
+                  // The tool card (above phone width) and the header's actions are not in the dock; mounted where the pane puts them.
+                  if (!compact && canvas != null)
+                    Positioned.fill(
+                      child: CanvasToolCardOverlay(canvas: canvas),
+                    ),
+                  if (canvas != null && !canvas.fullscreen)
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: CanvasHeaderEditGroup(canvas: canvas),
+                    ),
+                  // Bottom-aligned: see `canvas_tools_row_fixtures.dart`'s own doc for why this dock needs to sit there.
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: hug
+                          ? BoxConstraints(maxWidth: width)
+                          : BoxConstraints.tightFor(width: width),
+                      child: dock,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -129,6 +145,10 @@ pumpCanvasCallDock(
   await tester.pump();
   return (container: container, controller: controller, session: session);
 }
+
+// A bare SizedBox does not force touch density; see `canvas_tools_row_fixtures.dart`.
+Widget _withTouch(bool? touch, Widget child) =>
+    touch == null ? child : AppTouchTargets(enabled: touch, child: child);
 
 /// A [CanvasDockData] with every callback filled in with a no-op, exactly
 /// `buildCanvasToolsRow`'s own defaults, plus a real [VoiceState] and the

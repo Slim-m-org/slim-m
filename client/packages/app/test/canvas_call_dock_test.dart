@@ -1,36 +1,44 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The dock's own composition: which sections it draws for which inputs,
-/// and the one, two or three row switch at the measured widths. Real hit
-/// testing at phone width, with both sections present, is
-/// `canvas_call_dock_touch_reach_test.dart` - this file covers what is
-/// drawn, that file covers what a thumb can actually reach.
+/// The dock's own composition (decision 0148): above phone width it is the call pill and nothing else,
+/// whatever the canvas holds; the tools, undo and the overflow are drawn elsewhere.
+/// Real hit testing at phone width is `canvas_call_dock_touch_reach_test.dart`.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_call_dock.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_tool_card.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_tools_row.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_call_controls.dart';
 import 'package:slimm_app/src/widgets/floating_dock_card.dart';
 
 import 'support/canvas_call_dock_fixtures.dart';
 
+final _inDock = find.descendant(
+  of: find.bySubtype<CanvasCallDock>(),
+  matching: find.bySubtype<FloatingDockCard>(),
+);
+
 void main() {
   testWidgets('with only a call, the dock draws call controls and no '
       'canvas tools', (tester) async {
     await pumpCanvasCallDock(tester, withCall: true);
 
-    expect(find.byType(CallControls), findsOneWidget);
-    expect(find.byType(CanvasToolsRow), findsNothing);
+    expect(find.bySubtype<CallControls>(), findsOneWidget);
+    expect(find.bySubtype<CanvasToolsRow>(), findsNothing);
+    expect(find.bySubtype<CanvasToolCard>(), findsNothing);
   });
 
-  testWidgets('with only a canvas open, the dock draws canvas tools and no '
-      'call controls', (tester) async {
+  testWidgets('with only a canvas open there is no dock at all', (
+    tester,
+  ) async {
     await pumpCanvasCallDock(tester, canvas: buildCanvasDockData());
 
-    expect(find.byType(CanvasToolsRow), findsOneWidget);
-    expect(find.byType(CallControls), findsNothing);
+    expect(_inDock, findsNothing);
+    expect(find.bySubtype<CallControls>(), findsNothing);
+    expect(find.bySubtype<CanvasToolCard>(), findsOneWidget);
   });
 
-  testWidgets('with both, the dock draws both sections in one card', (
+  testWidgets('with both, the dock is the call pill and the tools are a card', (
     tester,
   ) async {
     await pumpCanvasCallDock(
@@ -39,20 +47,21 @@ void main() {
       canvas: buildCanvasDockData(),
     );
 
-    expect(find.byType(CallControls), findsOneWidget);
-    expect(find.byType(CanvasToolsRow), findsOneWidget);
-    expect(find.byType(FloatingDockCard), findsOneWidget);
+    expect(find.bySubtype<CallControls>(), findsOneWidget);
+    expect(_inDock, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.bySubtype<CanvasCallDock>(),
+        matching: find.bySubtype<CanvasToolsRow>(),
+      ),
+      findsNothing,
+      reason: 'no canvas tool sits in the dock',
+    );
+    expect(find.bySubtype<CanvasToolCard>(), findsOneWidget);
   });
 
-  for (final (width, rows) in [
-    (789.0, 2),
-    (790.0, 1),
-    (409.0, 3),
-    (410.0, 2),
-  ]) {
-    testWidgets('a $width wide pane draws the dock as $rows row(s)', (
-      tester,
-    ) async {
+  for (final width in [800.0, 1280.0, 1920.0]) {
+    testWidgets('a $width wide pane draws the pill as one row', (tester) async {
       await pumpCanvasCallDock(
         tester,
         withCall: true,
@@ -60,20 +69,20 @@ void main() {
         width: width,
       );
 
-      final card = tester.widget<FloatingDockCard>(
-        find.byType(FloatingDockCard),
-      );
-      expect(card.rows, hasLength(rows));
+      expect(tester.widget<FloatingDockCard>(_inDock).rows, hasLength(1));
     });
   }
 
-  testWidgets('while the activity panel is open the tool cluster folds '
-      'away but undo, the overflow and close stay', (tester) async {
+  testWidgets('while the activity panel is open the tool card folds '
+      'away but undo, the overflow and close stay in the header', (
+    tester,
+  ) async {
     await pumpCanvasCallDock(
       tester,
       canvas: buildCanvasDockData(activityLogOpen: true),
     );
 
+    expect(find.bySubtype<CanvasToolCard>(), findsNothing);
     expect(find.bySemanticsLabel('Pen'), findsNothing);
     expect(find.bySemanticsLabel('Undo'), findsOneWidget);
     expect(find.bySemanticsLabel('More canvas actions'), findsOneWidget);

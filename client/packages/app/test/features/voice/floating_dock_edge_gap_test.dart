@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/canvas/screens/canvas_tool_card.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/widgets/floating_dock_card.dart';
@@ -36,9 +37,9 @@ Widget _voiceHarness(Widget child, ProviderContainer container) =>
 
 void main() {
   testWidgets(
-    "the canvas dock's real position clears the viewport by AppSpacing.s12 "
-    'on every side the Align+Padding touches, not merely against a hard '
-    'shadow edge a PNG cannot be trusted about',
+    "the canvas tool card's real position clears the viewport's left edge by "
+    'AppSpacing.s12, not merely against a hard shadow edge a PNG cannot be '
+    'trusted about',
     (tester) async {
       final fixture = CanvasPaneFixture();
       final container = fixture.container();
@@ -47,15 +48,13 @@ void main() {
       await pumpCanvasPane(tester, container);
       await tester.pump();
 
-      final dock = find.byType(FloatingDockCard);
       expectEdgeGap(
         tester,
-        dock,
-        GeometryEdge.bottom,
+        find.byKey(canvasToolCardKey),
+        GeometryEdge.left,
         AppSpacing.s12,
-        reason: 'canvas_pane_body.dart wraps the dock in Padding.all(s12)',
+        reason: 'canvas_tool_card.dart pads the card by s12 from the pane edge',
       );
-      // Left and right are not checked here: the dock hugs its content and is centred (decision 0047), so only the bottom gap is fixed.
     },
   );
 

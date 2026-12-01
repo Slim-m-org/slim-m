@@ -4,7 +4,7 @@
 /// on each side, wherever the dock draws them.
 library;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/floating_dock_card.dart';
@@ -16,6 +16,10 @@ double canvasDockGroupPadding(BuildContext context) =>
 /// Space between two buttons of one group; touch targets already carry their own room.
 double canvasDockButtonGap(BuildContext context) =>
     AppTouchTargets.of(context) ? 0 : AppSpacing.s4;
+
+/// The width of one tool's hit box, which a vertical card's rules and padding are measured against.
+double canvasDockCellWidth(BuildContext context) =>
+    AppTouchTargets.of(context) ? AppSizes.rowTouch : AppSizes.rowPointer;
 
 /// A thin vertical rule with the same room either side, between two groups.
 class CanvasDockGroupDivider extends StatelessWidget {
@@ -52,6 +56,46 @@ List<Widget> canvasDockGroups(BuildContext context, List<List<Widget>> groups) {
   final out = <Widget>[];
   for (final group in groups.where((g) => g.isNotEmpty)) {
     if (out.isNotEmpty) out.add(const CanvasDockGroupDivider());
+    for (var i = 0; i < group.length; i++) {
+      if (i > 0) out.add(gap);
+      out.add(group[i]);
+    }
+  }
+  return out;
+}
+
+/// A thin horizontal rule with room above and below, between two groups of a vertical card.
+class CanvasDockGroupRule extends StatelessWidget {
+  const CanvasDockGroupRule({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(vertical: canvasDockGroupPadding(context)),
+    child: SizedBox(
+      width: canvasDockCellWidth(context),
+      child: Center(
+        child: SizedBox(
+          width: AppSpacing.s24,
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: Theme.of(context).extension<AppTokens>()!.borderSubtle,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// [groups] as a column's children: the button gap inside a group, a rule between groups.
+List<Widget> canvasDockColumnGroups(
+  BuildContext context,
+  List<List<Widget>> groups,
+) {
+  final gap = SizedBox(height: canvasDockButtonGap(context));
+  final out = <Widget>[];
+  for (final group in groups.where((g) => g.isNotEmpty)) {
+    if (out.isNotEmpty) out.add(const CanvasDockGroupRule());
     for (var i = 0; i < group.length; i++) {
       if (i > 0) out.add(gap);
       out.add(group[i]);

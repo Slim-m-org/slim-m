@@ -83,13 +83,10 @@ void main() {
   });
 
   a11yTest(
-    'closing the canvas from the More menu by keyboard keeps focus in the dock',
+    'closing the canvas from its header button by keyboard keeps focus in the dock',
     (tester) async {
       final s = await _openCanvasInShell(tester);
-      expect(await tabTo(tester, RegExp(r'^More$')), isTrue);
-      await pressKey(tester, LogicalKeyboardKey.enter);
-      await settle(tester);
-      expect(await arrowTo(tester, 'Close canvas'), isTrue);
+      expect(await tabTo(tester, RegExp(r'^Close canvas$')), isTrue);
 
       await pressKey(tester, LogicalKeyboardKey.enter);
       await settle(tester);

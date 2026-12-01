@@ -118,6 +118,9 @@ const _tileKeyValue = ValueKey(_tileKey);
 // Collapsed, the dock is still in the tree but neither visible nor reachable.
 final _pen = find.bySemanticsLabel('Pen').hitTestable();
 
+// Above phone width only the call pill folds; the tool card and the corner actions stay.
+final _leave = find.bySemanticsLabel(RegExp('^Leave call')).hitTestable();
+
 Rect _surface(WidgetTester tester) =>
     tester.getRect(find.byType(CanvasSurface));
 
@@ -140,11 +143,12 @@ void main() {
   });
 
   testWidgets('the dock folds behind a handle on screen, and tapping it '
-      'brings the tools and the call back', (tester) async {
+      'brings the call back', (tester) async {
     await _pump(tester);
     await _focusTheShare(tester);
 
-    expect(_pen, findsNothing);
+    expect(_leave, findsNothing);
+    expect(_pen, findsOneWidget, reason: 'the tool card stays in fullscreen');
     final handle = find.byTooltip('Show controls');
     expect(handle, findsOneWidget);
     final pane = _surface(tester);
@@ -155,14 +159,14 @@ void main() {
     await tester.tap(handle);
     await tester.pumpAndSettle();
 
-    final pen = tester.getRect(_pen);
-    expect(pane.contains(pen.center), isTrue, reason: 'reachable on screen');
+    final leave = tester.getRect(_leave);
+    expect(pane.contains(leave.center), isTrue, reason: 'reachable on screen');
     expect(find.bySemanticsLabel('Exit fullscreen'), findsOneWidget);
     expect(find.byTooltip('Hide controls'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Hide controls'));
     await tester.pumpAndSettle();
-    expect(_pen, findsNothing);
+    expect(_leave, findsNothing);
   });
 
   testWidgets('moving the mouse toward the bottom edge reveals the dock and '
@@ -171,16 +175,16 @@ void main() {
     final mouse = await _focusTheShare(tester);
     await mouse.moveTo(const Offset(640, 300));
     await tester.pumpAndSettle();
-    expect(_pen, findsNothing);
+    expect(_leave, findsNothing);
 
     await mouse.moveTo(const Offset(640, 790));
     await tester.pumpAndSettle();
-    expect(_pen, findsOneWidget);
+    expect(_leave, findsOneWidget);
 
     await mouse.moveTo(const Offset(640, 300));
     await tester.pump(dockHideDelay + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
-    expect(_pen, findsNothing);
+    expect(_leave, findsNothing);
   });
 
   testWidgets('exiting restores the chrome and drops the feed', (tester) async {

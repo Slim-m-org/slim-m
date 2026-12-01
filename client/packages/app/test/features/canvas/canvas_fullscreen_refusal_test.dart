@@ -48,8 +48,10 @@ Future<void> _enterFullscreen(WidgetTester tester) async {
 }
 
 Future<void> _exitFullscreen(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Show controls'));
-  await pumpFrames(tester, frames: 30);
+  if (find.byTooltip('Show controls').evaluate().isNotEmpty) {
+    await tester.tap(find.byTooltip('Show controls'));
+    await pumpFrames(tester, frames: 30);
+  }
   await tester.tap(find.bySemanticsLabel('Exit fullscreen'));
   await pumpFrames(tester, frames: 30);
 }

@@ -1,43 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The one floating dock a voice call and the canvas share, so opening the
-/// canvas during a call no longer costs the call its own controls.
+/// The floating dock of the canvas pane: the call's controls, and at phone width the canvas tools too.
 ///
-/// Before this, a call's controls (`CallControls`) lived in a full-width bar
-/// at the bottom of `VoiceScreen`, and the canvas's own controls
-/// (`CanvasBar`, now `CanvasToolsRow`) lived in a full-width bar at the top
-/// of `CanvasPane` - and opening the canvas swapped `VoiceScreen` out
-/// entirely (`ConversationPane`'s stage ternary), taking the call's controls
-/// with it. The owner reported this directly: "we should still have call
-/// controls while in the canvas."
+/// Above [kCompactWidth] the dock is the call pill and nothing else (decision 0148): the same
+/// pill the call stage shows, so opening the canvas changes nothing about it. The tools are a
+/// vertical card at the board's left edge (`CanvasToolCardOverlay`) and undo, redo, the overflow and
+/// the canvas toggle are in the header (`CanvasHeaderEditGroup`). A canvas with no call has no dock.
 ///
-/// [CanvasCallDock] is the fix: one [FloatingDockCard], built with whichever
-/// of [call] and [canvas] apply right now, so the exact same card renders a
-/// call alone, a canvas alone, or both together. Nothing here decides
-/// *whether* a call is active in this channel - `canvas_pane.dart` already
-/// reads that off `voiceControllerProvider` for the presence layer, and
-/// passes the same answer here.
-///
-/// **One order, always (decision 0047): tools, edit, call, leave.** The call
-/// controls never scroll - a call nobody can mute or leave is the one failure
-/// this dock must never produce - and leave sits alone after a divider at the
-/// far edge. The canvas toggle sits after share in the call group, so it is in
-/// the same slot whether the canvas is open or not. The canvas's five tools
-/// keep their own scroll-and-fade strip (decision 0004), which only scrolls
-/// when even the hugged width does not fit.
-///
-/// **A narrow pane stacks rows in one card; a wide one draws one.** One row
-/// needs [_oneRowMinWidth]; from [_twoRowMinWidth] the canvas (tools, undo,
-/// redo, more) takes one row and the call group the other; only below that do
-/// the five tools get a row of their own, so the eraser never scrolls out of
-/// reach. The thresholds are measured, not [kCompactWidth]: between them the
-/// combined row would overflow and scroll.
-///
-/// **The gaps either side of the divider shrank from [AppSpacing.s12] to
-/// [AppSpacing.s8], the same compaction pass as `FloatingDockCard`'s own
-/// inset and `voice_call_controls.dart`'s control size.** Nothing here
-/// bounds a touch target - the row stays two rows below [kCompactWidth]
-/// regardless, so a phone never sees this branch at all - so there was
-/// nothing stopping the gap from tightening alongside everything else.
+/// Below it the dock is [CanvasCompactDock]: the tools and the call get a card each (decisions
+/// 0047 point 11, 0004). Layout follows width, never platform (docs/design/desktop-vs-mobile.md).
 library;
 
 import '../widgets/canvas_clear_scope.dart' show CanvasScopedClear;
@@ -47,21 +17,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
-import '../providers/armed_stamp.dart' show canvasStampsSupportedProvider;
 import '../../voice/widgets/bot_call_controls.dart';
-import '../../voice/widgets/dock_item.dart';
 import '../../voice/widgets/call_leave_button.dart';
 import '../../voice/screens/dock_solo_controls.dart';
-import '../../voice/widgets/voice_call_controls.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../../widgets/floating_dock_card.dart';
-import '../providers/canvas_edge_style.dart';
-import '../providers/canvas_toggle_refocus.dart';
 import 'canvas_compact_dock.dart';
-import 'canvas_dock_toggle.dart';
-import 'canvas_dock_group.dart';
-import 'canvas_dock_tools.dart';
 import '../providers/canvas_pen_style.dart';
 import 'canvas_tools_row.dart';
 
@@ -198,22 +160,7 @@ CallDockData? callDockDataFor(
   );
 }
 
-/// Measured at desktop density (every pane the non-compact dock draws is in a
-/// window of at least [kCompactWidth], so never touch density): the one-row
-/// card is at most 789dp, with the widest case being one armed options caret.
-/// Anything narrower takes two rows.
-const _oneRowMinWidth = 790.0;
-
-/// Measured the same way: one tool button and the gap before it, for each of the stamp and connect tools the server offers.
-const _optionalToolExtent = 34.0;
-
-/// Measured the same way: tools and undo, redo and more on one row; the call
-/// group beside it must also pass [callRowFitsFor]. Anything narrower gives
-/// the five tools a row of their own.
-const _twoRowMinWidth = 410.0;
-
-enum _DockLayout { oneRow, twoRows, stacked }
-
+/// The call's pill at pointer width: bots' controls above the call row, Leave last. Nothing without a call.
 class CanvasCallDock extends ConsumerWidget {
   const CanvasCallDock({
     super.key,
@@ -229,7 +176,7 @@ class CanvasCallDock extends ConsumerWidget {
   final CanvasDockData? canvas;
 
   /// A phone-width pane: the tools and the call get a card each, and undo,
-  /// the overflow and close move to the header (`CanvasCompactEditGroup`).
+  /// the overflow and close move to the header (`CanvasHeaderEditGroup`).
   final bool compact;
 
   @override
@@ -239,219 +186,24 @@ class CanvasCallDock extends ConsumerWidget {
     if (compact && canvas != null) {
       return CanvasCompactDock(call: call, canvas: canvas);
     }
-    if (call == null) {
-      return LayoutBuilder(
-        builder: (context, constraints) => FloatingDockCard(
-          rows: constraints.maxWidth >= kCompactWidth
-              ? [_inlineCanvasRow(canvas!)]
-              : _stackedCanvasRows(canvas!),
-        ),
-      );
-    }
-    final leave = CallLeaveButton(controller: call.controller);
+    if (call == null) return const SizedBox.shrink();
     final bots = botCallControlsFor(ref, call.channelId);
-    if (canvas == null) {
-      return LayoutBuilder(
-        // Distinct from the canvas branch below, or the open/close swap reuses a stale layout.
-        key: const ValueKey('call-only'),
-        builder: (context, constraints) => FloatingDockCard(
-          trailing: leave,
-          rows: [
-            ?bots,
-            ...callRowsWithExtras(
-              context,
-              ref,
-              CallRowOptions(
-                width: constraints.maxWidth,
-                controller: call.controller,
-                voice: call.voice,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    final stamp =
-        (ref.watch(canvasStampsSupportedProvider) ? _optionalToolExtent : 0) +
-        (ref.watch(canvasEdgesSupportedProvider) ? _optionalToolExtent : 0);
-    final toggle = _toggle(
-      canvas,
-      ref.read(canvasToggleRefocusProvider.notifier),
-    );
-    final inline = dockInlineCount(
-      context,
-      ref,
-      CallRowOptions(
-        width: 0,
-        controller: call.controller,
-        voice: call.voice,
-        toggle: toggle,
-      ),
-    );
-    // The baseline row holds one optional button, More; each pinned one widens it.
-    final extra =
-        (inline.count > 1 ? inline.count - 1 : 0) * dockButtonExtent(context) +
-        (inline.musicCaret
-            ? dockExtraExtent(context) - dockButtonExtent(context)
-            : 0.0) +
-        stamp;
     return LayoutBuilder(
-      key: const ValueKey('call-and-canvas'),
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final callFits =
-            callRowFitFor(
-              context,
-              ref,
-              CallRowOptions(
-                width: width,
-                controller: call.controller,
-                voice: call.voice,
-                toggle: toggle,
-              ),
-              extras: dockExtras(
-                ref,
-                alone: soloMusicInDock(context, ref),
-                toggle: toggle,
-              ),
-            ) !=
-            DockFit.tight;
-        final layout = width >= _oneRowMinWidth + extra
-            ? _DockLayout.oneRow
-            : width >= _twoRowMinWidth + stamp && callFits
-            ? _DockLayout.twoRows
-            : _DockLayout.stacked;
-        return FloatingDockCard(
-          trailing: leave,
-          rows: [
-            ?bots,
-            ..._dockRows(context, ref, canvas, call, layout, width),
-          ],
-        );
-      },
-    );
-  }
-
-  static Widget _inlineCanvasRow(CanvasDockData canvas) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Flexible(child: CanvasDockToolsRow(canvas: canvas)),
-      ..._toggleAfterGap(canvas),
-    ],
-  );
-
-  /// Tools on their own row so the eraser never scrolls out of reach; undo,
-  /// the overflow and the canvas toggle share the row beneath.
-  /// Tools and call controls in one row, two rows, or stacked, by available width.
-  List<Widget> _dockRows(
-    BuildContext context,
-    WidgetRef ref,
-    CanvasDockData canvas,
-    CallDockData call,
-    _DockLayout layout,
-    double width,
-  ) {
-    if (layout == _DockLayout.oneRow) {
-      return [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(child: CanvasDockToolsRow(canvas: canvas)),
-            const CanvasDockSectionDivider(),
-            _callRow(
-              context,
-              ref,
-              call,
-              toggle: _toggle(
-                canvas,
-                ref.read(canvasToggleRefocusProvider.notifier),
-              ),
+      builder: (context, constraints) => FloatingDockCard(
+        trailing: CallLeaveButton(controller: call.controller),
+        rows: [
+          ?bots,
+          ...callRowsWithExtras(
+            context,
+            ref,
+            CallRowOptions(
+              width: constraints.maxWidth,
+              controller: call.controller,
+              voice: call.voice,
             ),
-          ],
-        ),
-      ];
-    }
-    if (layout == _DockLayout.twoRows) {
-      return [
-        CanvasDockToolsRow(canvas: canvas),
-        ...callRowsWithExtras(
-          context,
-          ref,
-          CallRowOptions(
-            width: width,
-            controller: call.controller,
-            voice: call.voice,
-            toggle: _toggle(
-              canvas,
-              ref.read(canvasToggleRefocusProvider.notifier),
-            ),
-            hints: false,
           ),
-        ),
-      ];
-    }
-    return [
-      ..._stackedCanvasRows(canvas),
-      ...callRowsWithExtras(
-        context,
-        ref,
-        CallRowOptions(
-          width: width,
-          controller: call.controller,
-          voice: call.voice,
-          hints: false,
-        ),
-      ),
-    ];
-  }
-
-  static List<Widget> _stackedCanvasRows(CanvasDockData canvas) {
-    return [
-      if (canvas.showsTools)
-        CanvasDockToolsRow(canvas: canvas, part: CanvasToolsRowPart.toolsOnly),
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CanvasDockToolsRow(canvas: canvas, part: CanvasToolsRowPart.editOnly),
-          ..._toggleAfterGap(canvas),
         ],
       ),
-    ];
+    );
   }
-
-  static Widget _callRow(
-    BuildContext context,
-    WidgetRef ref,
-    CallDockData call, {
-    DockItem? toggle,
-  }) => CallControls(
-    controller: call.controller,
-    voice: call.voice,
-    hints: false,
-    extras: dockExtras(
-      ref,
-      alone: soloMusicInDock(context, ref),
-      toggle: toggle,
-    ),
-  );
-
-  static DockItem? _toggle(
-    CanvasDockData canvas, [
-    StateController<bool>? refocus,
-  ]) {
-    if (canvas.fullscreen) {
-      return exitFullscreenItem(canvas.onToggleFullscreen);
-    }
-    final close = canvas.onClose;
-    return close == null
-        ? null
-        : canvasToggleItem(open: true, onPressed: close, refocus: refocus);
-  }
-
-  static List<Widget> _toggleAfterGap(CanvasDockData canvas) => [
-    if (_toggle(canvas) case final toggle?) ...[
-      const CanvasDockGroupDivider(),
-      toggle.inline,
-    ],
-  ];
 }

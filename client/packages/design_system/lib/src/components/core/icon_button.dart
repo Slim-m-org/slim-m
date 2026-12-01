@@ -68,6 +68,7 @@ class AppIconButton extends StatefulWidget {
     this.iconSize = AppSizes.icon20,
     this.tooltip,
     this.excludeTooltipFromSemantics,
+    this.tooltipOnHold = true,
     this.focusNode,
     this.suppressOwnHoverFill = false,
     this.busy = false,
@@ -95,6 +96,9 @@ class AppIconButton extends StatefulWidget {
   /// already says it. Null keeps it out when it repeats [semanticLabel], and
   /// when it only adds to the label's end the addition becomes the hint.
   final bool? excludeTooltipFromSemantics;
+
+  /// False leaves a held press to an enclosing options menu; hover still shows the tooltip.
+  final bool tooltipOnHold;
 
   final FocusNode? focusNode;
 
@@ -191,8 +195,9 @@ class _AppIconButtonState extends State<AppIconButton> with PressTracking {
         message: tooltip,
         showDuration: const Duration(seconds: 3),
         // A held press belongs to the options; hover still shows the tooltip.
-        triggerMode:
-            joined ? TooltipTriggerMode.manual : TooltipTriggerMode.longPress,
+        triggerMode: joined || !widget.tooltipOnHold
+            ? TooltipTriggerMode.manual
+            : TooltipTriggerMode.longPress,
         excludeFromSemantics: widget.excludeTooltipFromSemantics ??
             (extended || widget.semanticLabel.contains(tooltip)),
         child: control,

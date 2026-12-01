@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// At phone width the overflow menu lives in the header's
-/// `CanvasCompactEditGroup`, which was handed a one-time `CanvasDockData`
+/// `CanvasHeaderEditGroup`, which was handed a one-time `CanvasDockData`
 /// snapshot, so a tile hidden afterwards never got its "Show" restore row.
 library;
 
@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_activity_log.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_pane_body.dart';
-import 'package:slimm_app/src/features/canvas/screens/canvas_compact_dock.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_header_actions.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_pen_style.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_presence_geometry.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -101,7 +101,7 @@ void main() {
 
       overrides.setHidden(presenceTileKeyForSlot(cameraTrackKind, 'bob'), true);
       await tester.pump();
-      expect(find.byType(CanvasCompactEditGroup), findsOneWidget);
+      expect(find.byType(CanvasHeaderEditGroup), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('More canvas actions'));
       await tester.pumpAndSettle();
 

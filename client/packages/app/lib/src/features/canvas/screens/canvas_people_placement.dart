@@ -22,3 +22,26 @@ class CanvasPeopleInBar extends InheritedWidget {
   bool updateShouldNotify(CanvasPeopleInBar oldWidget) =>
       inBar != oldWidget.inBar;
 }
+
+/// The pane width from which the header holds the facepile beside its actions.
+const canvasBarFacepileMinWidth = 640.0;
+
+/// [CanvasPeopleInBar] for a header that is [barShown] and wide enough; a narrow pane gives the facepile back to the board's readout.
+class CanvasPeopleInBarFor extends StatelessWidget {
+  const CanvasPeopleInBarFor({
+    super.key,
+    required this.barShown,
+    required this.child,
+  });
+
+  final bool barShown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => CanvasPeopleInBar(
+      inBar: barShown && room.maxWidth >= canvasBarFacepileMinWidth,
+      child: child,
+    ),
+  );
+}

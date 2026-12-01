@@ -11,6 +11,7 @@ import '../widgets/canvas_join_call.dart';
 import '../providers/canvas_open.dart';
 import 'canvas_chat_toggle.dart';
 import 'canvas_people_cluster.dart';
+import 'canvas_people_placement.dart';
 
 class CanvasBarActions extends ConsumerWidget {
   const CanvasBarActions({
@@ -48,7 +49,7 @@ class CanvasBarActions extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: AppSpacing.s8,
       children: [
-        const CanvasPeopleCluster(),
+        if (CanvasPeopleInBar.of(context)) const CanvasPeopleCluster(),
         if (chat) CanvasChatToggle(channelId: channelId),
         CanvasJoinCall(channelId: channelId),
         if (members) _membersToggle(context, ref),

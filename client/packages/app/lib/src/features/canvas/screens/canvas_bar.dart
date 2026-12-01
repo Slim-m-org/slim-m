@@ -28,20 +28,36 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/routes.dart';
+import '../../../widgets/floating_dock_card.dart' show DockVerticalDivider;
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../voice/widgets/call_header_facts.dart';
 import 'canvas_bar_actions.dart';
 
+/// Below this the header keeps its actions and drops the call's count and timer.
+const _tightWidth = 520.0;
+
 class CanvasBar extends ConsumerWidget {
-  const CanvasBar({super.key, required this.channelId, this.trailing});
+  const CanvasBar({
+    super.key,
+    required this.channelId,
+    this.trailing,
+    this.edit,
+  });
 
   final String channelId;
 
   /// Join call, undo, the overflow and close at phone width; null where the dock has them.
   final Widget? trailing;
 
+  /// Undo, redo, the overflow and the canvas toggle ahead of the pointer-width actions; null where [trailing] holds them.
+  final Widget? edit;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
+    builder: (context, box) => _bar(context, ref, box.maxWidth < _tightWidth),
+  );
+
+  Widget _bar(BuildContext context, WidgetRef ref, bool tight) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final channel = ref.watch(channelByIdProvider(channelId)).valueOrNull;
     final isDm = channel?.kind == 'dm';
@@ -53,6 +69,7 @@ class CanvasBar extends ConsumerWidget {
       // A canvas channel is its board, so its name needs no mode beside it.
       mode: board ? null : 'Canvas',
       stacked: compact,
+      showFacts: !tight,
       // A phone gives the glyph's width to the title; the back arrow and the board already say what this is.
       leading: compact
           ? Semantics(
@@ -68,8 +85,17 @@ class CanvasBar extends ConsumerWidget {
               ),
             ),
     );
+    final edit = this.edit;
     final actions =
-        phoneControls ?? CanvasBarActions(channelId: channelId, isDm: isDm);
+        phoneControls ??
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.s8,
+          children: [
+            if (edit != null) ...[edit, const DockVerticalDivider()],
+            CanvasBarActions(channelId: channelId, isDm: isDm),
+          ],
+        );
     return Container(
       height: compact ? AppSizes.rowTouch + AppSpacing.s8 : AppSizes.headerBar,
       padding: EdgeInsets.symmetric(

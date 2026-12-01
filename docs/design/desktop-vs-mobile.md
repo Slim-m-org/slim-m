@@ -100,6 +100,7 @@ Every desktop affordance must state its compact equivalent, or it is not done.
 | a conversation's search: the command palette's floating card with an `in:` chip for that conversation (docs/search.md) | the same palette as its pull-down panel: field with Cancel, the chips under it, palette rows; back closes it and the transcript is never left | a second search UI of its own, or a bar stacked under the app bar |
 | a video playing in its message; once the message leaves, a docked panel beside the chat (decision 0128) | in its message; the panel is a strip above the conversation where no pane fits | a native view laid over Flutter content |
 | a sub-page inside a settings pane | the same sub-page under the pane's app bar, back returns to the pane | a route that drops the nav |
+| canvas tools as a vertical card on the board's left edge, undo and the canvas toggle in the header, options as a flyout beside the card (rule 2, decision 0148) | the tools in a bottom card above the call's own, undo and the toggle in the header, options as a bottom sheet | a flyout under a thumb, or a canvas tool inside the call pill |
 
 ## The review question
 

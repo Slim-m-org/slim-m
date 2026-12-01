@@ -26,6 +26,7 @@ void main() {
       canvas: buildCanvasDockData(),
       width: 320,
       touch: true,
+      compact: true,
     );
 
     // Scrolled first, so this checks a control outside the strip while the strip itself is mid-scroll.
@@ -68,6 +69,7 @@ void main() {
         ),
         width: 320,
         touch: true,
+        compact: true,
       );
 
       await tester.tap(find.bySemanticsLabel('Undo'), warnIfMissed: false);
@@ -94,6 +96,7 @@ void main() {
         canvas: buildCanvasDockData(onToolChanged: (_) => placed++),
         width: 240,
         touch: true,
+        compact: true,
       );
 
       await tester.tap(find.bySemanticsLabel('Shape'), warnIfMissed: false);

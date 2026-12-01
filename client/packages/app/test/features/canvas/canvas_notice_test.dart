@@ -11,21 +11,38 @@ import 'package:slimm_app/src/features/canvas/screens/canvas_engine.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_forbidden_message.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_zoom_indicator.dart';
 import 'package:slimm_app/src/features/canvas/widgets/canvas_pill_surface.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/widgets/status_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../support/async_wait.dart';
+import '../voice/voice_controller_harness.dart';
 import 'canvas_pane_harness.dart';
 
 const _failure = 'That could not be redone.';
 
-Future<CanvasEngine> _pane(WidgetTester tester) async {
+/// With [call], the bottom pill the notice floats above exists; above phone width a canvas alone has none.
+Future<CanvasEngine> _pane(WidgetTester tester, {bool call = false}) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final fixture = CanvasPaneFixture();
-  final container = fixture.container();
+  final container = fixture.container(
+    extraOverrides: [
+      if (call)
+        voiceControllerProvider.overrideWith(
+          (ref) => FixedVoiceController(
+            ref,
+            const VoiceState(
+              channelId: 'c1',
+              state: VoiceSessionState.connected,
+            ),
+          ),
+        ),
+    ],
+  );
   addTearDown(container.dispose);
   addTearDown(fixture.events.close);
   await pumpCanvasPane(tester, container, board: true, tool: null);
@@ -103,7 +120,7 @@ void main() {
   testWidgets('a notice floats just above the dock, not across the top', (
     tester,
   ) async {
-    final engine = await _pane(tester);
+    final engine = await _pane(tester, call: true);
     engine.reportError(_failure);
     await pumpFrames(tester, frames: 20);
 
@@ -133,7 +150,7 @@ void main() {
   testWidgets('a notice coming and going moves none of the board controls', (
     tester,
   ) async {
-    final engine = await _pane(tester);
+    final engine = await _pane(tester, call: true);
     final dock = tester.getRect(_dock());
     final zoom = tester.getRect(find.text('100%'));
 

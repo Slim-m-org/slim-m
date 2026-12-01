@@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_tool_card.dart';
 import 'package:slimm_app/src/widgets/floating_dock_card.dart';
 
 import '../../../support/semantics_audit.dart';
@@ -44,14 +45,22 @@ void main() {
       a11yTest('the dock controls have distinct names', (tester) async {
         await pumpA11yCanvas(tester, size: entry.value);
         // The dock's own top, not a fixed band: the roster row makes a phone dock taller than 160.
-        final dockTop = find
+        final dockTops = find
             .byType(FloatingDockCard)
             .evaluate()
-            .map((e) => tester.getRect(find.byWidget(e.widget)).top)
-            .reduce((a, b) => a < b ? a : b);
+            .map((e) => tester.getRect(find.byWidget(e.widget)).top);
+        final dockTop = dockTops.isEmpty
+            ? double.infinity
+            : dockTops.reduce((a, b) => a < b ? a : b);
+        // Above phone width the tools are a card of their own at the board's edge.
+        final toolCard = find.byKey(canvasToolCardKey).evaluate().isEmpty
+            ? ui.Rect.zero
+            : tester.getRect(find.byKey(canvasToolCardKey));
         final names = [
           for (final row in semanticsRows(tester, onlyControls: true))
-            if (row.rect.top >= dockTop - 1) row.name,
+            if (row.rect.top >= dockTop - 1 ||
+                toolCard.inflate(1).contains(row.rect.center))
+              row.name,
         ];
         expect(names.toSet().length, names.length, reason: names.join('\n'));
         expect(names, containsAll(['Pan', 'Pen', 'Note', 'Shape', 'Eraser']));

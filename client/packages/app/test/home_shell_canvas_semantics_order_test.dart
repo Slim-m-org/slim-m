@@ -45,9 +45,9 @@ void main() {
     int at(String label) => order.indexWhere((l) => l.startsWith(label));
     final steps = [
       'Space menu',
+      'Close canvas',
       'Toggle member list',
       'Canvas board',
-      'Close canvas',
       'MEMBERS',
     ];
     for (final step in steps) {

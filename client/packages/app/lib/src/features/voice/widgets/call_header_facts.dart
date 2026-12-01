@@ -30,6 +30,7 @@ class CallHeaderLine extends ConsumerWidget {
     this.mode,
     this.leading,
     this.stacked = false,
+    this.showFacts = true,
     this.showTitle = true,
   });
 
@@ -39,6 +40,9 @@ class CallHeaderLine extends ConsumerWidget {
   /// The facts under the title rather than beside it, where a row of
   /// controls leaves the title too little width for both.
   final bool stacked;
+
+  /// False drops the count and timer beside the title, for a header with no room for both.
+  final bool showFacts;
 
   final String channelId;
   final String? mode;
@@ -143,7 +147,10 @@ class CallHeaderLine extends ConsumerWidget {
       children: [
         ?leading,
         Flexible(child: titleText),
-        if (live) ...[const SizedBox(width: AppSpacing.s12), factsRow],
+        if (live && showFacts) ...[
+          const SizedBox(width: AppSpacing.s12),
+          factsRow,
+        ],
       ],
     );
   }

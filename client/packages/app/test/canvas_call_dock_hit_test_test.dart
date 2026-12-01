@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Whether the floating dock's own hit test actually matches its two
+/// Whether the floating tool card's own hit test actually matches its two
 /// stated guarantees: a right-click anywhere on the card is absorbed, and a
 /// primary-button gesture on the card's own background (padding, the
 /// inter-row divider, any strip slack - never an actual button) still
@@ -11,13 +11,13 @@ library;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/widgets/floating_dock_card.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_tool_card.dart';
 
 import 'features/canvas/canvas_pane_harness.dart';
 
 void main() {
   testWidgets(
-    'a pen drag started on the dock\'s own padding draws, same as one just above it',
+    'a pen drag started on the tool card\'s own padding draws, same as one just above it',
     (tester) async {
       final fixture = CanvasPaneFixture();
       final container = fixture.container();
@@ -25,7 +25,7 @@ void main() {
       addTearDown(fixture.events.close);
       await pumpCanvasPane(tester, container);
 
-      final cardRect = tester.getRect(find.byType(FloatingDockCard));
+      final cardRect = tester.getRect(find.byKey(canvasToolCardKey));
       // A few pixels inside the card's top-left corner: its own padding, not a button.
       final onPadding = cardRect.topLeft + const Offset(3, 3);
 
@@ -39,14 +39,14 @@ void main() {
         fixture.posted,
         hasLength(1),
         reason:
-            'the dock only absorbs a right-click, never a primary drag '
+            'the card only absorbs a right-click, never a primary drag '
             'that starts on its own background',
       );
     },
   );
 
   testWidgets(
-    'a right-click on the dock\'s own padding is absorbed, never reaching a canvas object underneath it',
+    'a right-click on the tool card\'s own padding is absorbed, never reaching a canvas object underneath it',
     (tester) async {
       final fixture = CanvasPaneFixture()
         // A huge note spanning the whole visible world, so the click below always lands on it.
@@ -71,7 +71,7 @@ void main() {
       await pumpCanvasPane(tester, container);
       await tester.pumpAndSettle();
 
-      final cardRect = tester.getRect(find.byType(FloatingDockCard));
+      final cardRect = tester.getRect(find.byKey(canvasToolCardKey));
       final onPadding = cardRect.topLeft + const Offset(3, 3);
       await tester.tapAt(onPadding, buttons: kSecondaryButton);
       await tester.pumpAndSettle();

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'context_menu_region.dart';
+import 'control_flyout_tab.dart';
 import 'control_menu_entries.dart';
 import 'control_slider_row.dart';
 import 'control_swatch_row.dart';
@@ -70,7 +71,11 @@ class ControlOptionsMenu extends StatefulWidget {
     this.showCaret = true,
     this.reserveCaretSlot = false,
     this.menuWidth = 200,
+    this.opensBeside = false,
   });
+
+  /// Draws a [ControlFlyoutTab] after [child] and opens the menu to the right, for a control in a vertical card.
+  final bool opensBeside;
 
   /// False opens the options by long press or right-click alone, for a row
   /// with no width to spare for a caret.
@@ -119,6 +124,7 @@ class _ControlOptionsMenuState extends State<ControlOptionsMenu> {
     );
     // Looked up now: the menu reports closing from dispose, when this context can no longer be asked.
     final reveal = HoverRevealScope.maybeOf(context);
+    if (widget.opensBeside) return _beside(child, reveal);
     if (widget.options.isEmpty) {
       return widget.showCaret && widget.reserveCaretSlot
           ? AppControlWithOptions(
@@ -138,10 +144,7 @@ class _ControlOptionsMenuState extends State<ControlOptionsMenu> {
       menuWidth: widget.menuWidth,
       tapRegionGroupId: _group,
       onOpenChanged: (open) => reveal?.pin(open),
-      itemsBuilder: (context, close) => [
-        for (final entry in widget.options)
-          ...controlOptionRows(context, entry, close, widget.menuWidth),
-      ],
+      itemsBuilder: _items,
       child: widget.showCaret
           ? TapRegion(
               groupId: _group,
@@ -157,6 +160,47 @@ class _ControlOptionsMenuState extends State<ControlOptionsMenu> {
           : child,
     );
   }
+
+  Widget _beside(Widget child, HoverRevealScope? reveal) {
+    if (widget.options.isEmpty) {
+      return _sideRow(
+        child,
+        const ControlFlyoutTab(label: '', onPressed: null),
+      );
+    }
+    return ContextMenuRegion(
+      key: _region,
+      ownsFocusNode: false,
+      opensBeside: true,
+      // The tab's hit box runs past its drawn chip; the menu sits a gap off the chip.
+      besideGap:
+          AppSpacing.s4 -
+          (flyoutTabWidth(context) - AppSpacing.s4 - kFlyoutTabChip),
+      menuWidth: widget.menuWidth,
+      tapRegionGroupId: _group,
+      onOpenChanged: (open) => reveal?.pin(open),
+      itemsBuilder: _items,
+      child: _sideRow(
+        child,
+        TapRegion(
+          groupId: _group,
+          child: ControlFlyoutTab(
+            label: widget.optionsLabel,
+            active: widget.active,
+            onPressed: () => _region.currentState?.toggle(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sideRow(Widget child, Widget tab) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [child, tab]);
+
+  List<Widget> _items(BuildContext context, VoidCallback close) => [
+    for (final entry in widget.options)
+      ...controlOptionRows(context, entry, close, widget.menuWidth),
+  ];
 }
 
 /// The menu rows [entry] draws, shared by every menu that lists control options.

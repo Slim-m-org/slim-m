@@ -34,19 +34,19 @@ _NOTE_POINT = (0.15, 0.5)
 _SHAPE_POINT = (0.55, 0.5)
 _FIRST_SHAPE_POINT = (0.85, 0.15)
 _SECOND_SHAPE_POINT = (0.55, 0.15)
-_DOCK_TOP_MARGIN = 40  # half the tools row plus the card's padding and a gap
+_TOOL_CARD_CLEARANCE = 60  # from the eraser's centre: half the card, its tab and a gap
 
 
 def assert_clear_of_dock(client, point):
-    """Points stay in the top half: the dock stacks to three rows at this window's pane width.
-    A tap under the floating dock lands on the dock, not the canvas, and
+    """Points stay right of the tool card at the board's left edge and in the top half, above the call pill.
+    A tap under the card lands on the card, not the canvas, and
     reads later as a note field or a shape that never appeared.
     """
     tools = next((n for n in client.nodes() if n["t"].startswith(L.ERASER_TOOL)), None)
-    if tools and point[1] >= tools["y"] - _DOCK_TOP_MARGIN:
+    if tools and point[0] <= tools["x"] + _TOOL_CARD_CLEARANCE:
         raise AssertionError(
-            f"{client.name}: the tap at y={point[1]:.0f} is under the dock "
-            f"(its tools row is at y={tools['y']:.0f})")
+            f"{client.name}: the tap at x={point[0]:.0f} is under the tool card "
+            f"(its eraser is at x={tools['x']:.0f})")
 
 
 def place_note_and_see_it_live(a, b, admin_api, channel_id):

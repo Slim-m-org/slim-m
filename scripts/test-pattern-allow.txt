@@ -3,12 +3,10 @@
 # Ceilings for scripts/check-test-patterns.py: <path> <find.byType> <pumpAndSettle>.
 # Counts only go down; `python3 scripts/check-test-patterns.py --update` lowers them.
 client/packages/app/test/app_surface_card_support.dart 0 1
-client/packages/app/test/canvas_call_dock_e2e_pane_test.dart 1 0
-client/packages/app/test/canvas_call_dock_hit_test_test.dart 2 3
-client/packages/app/test/canvas_call_dock_test.dart 8 0
+client/packages/app/test/canvas_call_dock_hit_test_test.dart 0 3
 client/packages/app/test/canvas_call_dock_tool_reach_test.dart 2 0
 client/packages/app/test/canvas_call_dock_touch_reach_test.dart 2 5
-client/packages/app/test/canvas_call_dock_width_sweep_test.dart 4 2
+client/packages/app/test/canvas_call_dock_width_sweep_test.dart 0 1
 client/packages/app/test/canvas_clear_sheet_sort_test.dart 0 1
 client/packages/app/test/canvas_compact_dock_width_sweep_test.dart 1 2
 client/packages/app/test/canvas_docked_thread_escape_test.dart 0 2
@@ -191,8 +189,8 @@ client/packages/app/test/features/canvas/canvas_screen_share_badge_test.dart 5 0
 client/packages/app/test/features/canvas/canvas_selection_semantics_test.dart 3 0
 client/packages/app/test/features/canvas/canvas_short_window_test.dart 6 0
 client/packages/app/test/features/canvas/canvas_text_pane_test.dart 0 11
-client/packages/app/test/features/canvas/canvas_tool_options_clearance_test.dart 3 1
-client/packages/app/test/features/canvas/canvas_tool_options_test.dart 12 16
+client/packages/app/test/features/canvas/canvas_tool_options_clearance_test.dart 1 1
+client/packages/app/test/features/canvas/canvas_tool_options_test.dart 10 16
 client/packages/app/test/features/canvas/canvas_tool_wheel_test.dart 3 15
 client/packages/app/test/features/canvas/canvas_tools_row_hidden_tiles_test.dart 0 2
 client/packages/app/test/features/canvas/canvas_tools_row_shape_kind_test.dart 2 2
@@ -361,7 +359,7 @@ client/packages/app/test/features/composer/thread_link_composer_send_test.dart 3
 client/packages/app/test/features/emoji/composer_emoji_browse_test.dart 20 3
 client/packages/app/test/features/emoji/composer_emoji_keyboard_test.dart 3 0
 client/packages/app/test/features/emoji/composer_emoji_test.dart 8 9
-client/packages/app/test/features/emoji/composer_shortcode_test.dart 16 0
+client/packages/app/test/features/emoji/composer_shortcode_test.dart 14 0
 client/packages/app/test/features/emoji/custom_emoji_image_test.dart 6 8
 client/packages/app/test/features/emoji/emoji_name_hover_test.dart 2 0
 client/packages/app/test/features/emoji/emoji_picker_accessibility_test.dart 1 0
@@ -554,7 +552,6 @@ client/packages/app/test/features/messages/reaction_chip_cursor_test.dart 2 3
 client/packages/app/test/features/messages/reaction_chip_gap_test.dart 2 3
 client/packages/app/test/features/messages/reaction_who_test.dart 14 16
 client/packages/app/test/features/messages/reactions_no_resting_add_test.dart 6 3
-client/packages/app/test/features/messages/reactions_row_spacing_test.dart 2 2
 client/packages/app/test/features/messages/reply_banner_test.dart 5 0
 client/packages/app/test/features/messages/reply_mention_test.dart 1 0
 client/packages/app/test/features/messages/reply_quote_hit_area_test.dart 1 0
@@ -767,7 +764,6 @@ client/packages/app/test/features/voice/call_tile_backdrop_test.dart 4 3
 client/packages/app/test/features/voice/call_tile_gestures_test.dart 8 7
 client/packages/app/test/features/voice/call_tile_left_click_card_test.dart 2 2
 client/packages/app/test/features/voice/call_tiles_keyboard_test.dart 2 3
-client/packages/app/test/features/voice/canvas_call_dock_layout_test.dart 5 0
 client/packages/app/test/features/voice/canvas_empty_hint_test.dart 1 3
 client/packages/app/test/features/voice/canvas_pane_call_dock_test.dart 4 0
 client/packages/app/test/features/voice/channel_row_menu_voice_open_test.dart 0 2
@@ -776,7 +772,7 @@ client/packages/app/test/features/voice/deafened_indicator_test.dart 1 0
 client/packages/app/test/features/voice/dm_pane_closed_hangup_toast_test.dart 1 3
 client/packages/app/test/features/voice/dm_ring_accept_loads_channel_test.dart 0 1
 client/packages/app/test/features/voice/first_run_device_outline_test.dart 0 2
-client/packages/app/test/features/voice/floating_dock_edge_gap_test.dart 2 1
+client/packages/app/test/features/voice/floating_dock_edge_gap_test.dart 1 1
 client/packages/app/test/features/voice/fullscreen_video_chrome_test.dart 2 4
 client/packages/app/test/features/voice/fullscreen_video_landscape_test.dart 5 9
 client/packages/app/test/features/voice/global_hotkeys_test.dart 1 6

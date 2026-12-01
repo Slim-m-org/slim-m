@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// With the canvas open beside a call, the dock's row choice counts the
-/// soundboard button, so no width draws the canvas toggle under leave.
+/// With the canvas open beside a call, the pill's row choice counts the
+/// soundboard button, so no width draws one control under another.
 library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_call_dock.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_dock_button.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -43,7 +44,13 @@ Future<void> _expectNoOverlap(
   expect(tester.takeException(), isNull, reason: reason);
   expect(find.bySemanticsLabel('More'), findsOneWidget, reason: reason);
   final rects = [
-    for (final e in find.bySubtype<CallDockButton>().evaluate())
+    for (final e
+        in find
+            .descendant(
+              of: find.bySubtype<CanvasCallDock>(),
+              matching: find.bySubtype<CallDockButton>(),
+            )
+            .evaluate())
       tester.getRect(find.byElementPredicate((x) => x == e)),
   ];
   final left = (_window - width) / 2;

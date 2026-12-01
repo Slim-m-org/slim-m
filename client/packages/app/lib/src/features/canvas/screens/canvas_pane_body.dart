@@ -24,7 +24,8 @@ import 'canvas_activity_log.dart';
 import 'canvas_activity_panel.dart';
 import 'canvas_bar.dart';
 import 'canvas_call_dock.dart';
-import 'canvas_compact_dock.dart';
+import 'canvas_header_actions.dart';
+import 'canvas_tool_card.dart';
 import 'canvas_forbidden_message.dart';
 import 'canvas_hidden_tiles.dart';
 import 'canvas_people_placement.dart';
@@ -413,25 +414,16 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
           onBringEveryone: () => widget.viewRelay?.summonEveryone(
             widget.document.visibleBoard ?? canvasSharedArea,
           ),
-          child: CanvasPeopleInBar(
-            inBar: barShown && !compact,
+          child: CanvasPeopleInBarFor(
+            barShown: barShown && !compact,
             child: Column(
               children: [
-                // Fullscreen can drop the header whole without taking an action with it: its controls are the dock's, repeated.
+                // Fullscreen and a short window drop the header whole; its actions float at the top right instead.
                 if (barShown)
                   CanvasBar(
                     channelId: widget.channelId,
-                    // Rebuilt when the hidden set changes, so a tile hidden later gets its Show row here too.
-                    trailing: compact
-                        ? ListenableBuilder(
-                            listenable: _hiddenTiles,
-                            builder: (context, _) => CanvasCompactEditGroup(
-                              canvas: _dockData(),
-                              chatChannelId: widget.channelId,
-                              joinChannelId: widget.channelId,
-                            ),
-                          )
-                        : null,
+                    trailing: compact ? _headerActions(phone: true) : null,
+                    edit: compact ? null : _headerActions(),
                   ),
                 Expanded(child: _board(tokens, compact, shortWindow)),
                 // Mounted regardless of the panel's own open state: browsing history is optional, hearing about it is not.
@@ -443,6 +435,25 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
       ),
     );
   }
+
+  /// Rebuilt when the hidden set changes, so a tile hidden later gets its Show row here too.
+  Widget _headerActions({bool phone = false}) => ListenableBuilder(
+    listenable: _hiddenTiles,
+    builder: (context, _) => CanvasHeaderEditGroup(
+      canvas: _dockData(),
+      chatChannelId: widget.channelId,
+      joinChannelId: phone ? widget.channelId : null,
+    ),
+  );
+
+  Widget _cornerActions() => ListenableBuilder(
+    listenable: _hiddenTiles,
+    builder: (context, _) => CanvasCornerActions(
+      canvas: _dockData(),
+      channelId: widget.channelId,
+      withMembers: !widget.fullscreen,
+    ),
+  );
 
   // Canvas content panned past the top edge must never paint over the header above it.
   Widget _board(AppTokens tokens, bool compact, bool shortWindow) =>
@@ -469,7 +480,10 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
           dockData: _dockData,
           tileOverrides: widget.tileOverrides,
           compact: compact,
-          showShortToggle: shortWindow && !widget.fullscreen,
+          toolCard: compact ? null : CanvasToolCardOverlay(canvas: _dockData()),
+          cornerActions: compact || !(widget.fullscreen || shortWindow)
+              ? null
+              : _cornerActions(),
           showPeerControls: !_activityLogOpen,
         ),
       );

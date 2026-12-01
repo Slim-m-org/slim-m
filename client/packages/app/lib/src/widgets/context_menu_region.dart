@@ -62,6 +62,8 @@ class ContextMenuRegion extends StatefulWidget {
     this.ownsFocusNode = true,
     this.enableLongPress = true,
     this.opensAbove = false,
+    this.opensBeside = false,
+    this.besideGap = AppSpacing.s4,
     this.focusNode,
     this.menuWidth = 200,
     this.tapRegionGroupId,
@@ -120,6 +122,12 @@ class ContextMenuRegion extends StatefulWidget {
   /// Opens the anchored menu above [child]'s top-left instead of at the
   /// pointer, for a control docked near the bottom edge that it would cover.
   final bool opensAbove;
+
+  /// Opens the anchored menu to the right of [child], level with its top, for a control in a vertical card at the left edge.
+  final bool opensBeside;
+
+  /// The space between [child]'s right edge and a menu that [opensBeside]; negative where the child's edge is clear space.
+  final double besideGap;
 
   /// The row's own tab stop, for a caller that drives focus itself; see
   /// [ContextMenuFocus.focusNode].
@@ -317,6 +325,15 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
         final dockTop = FloatingDockCard.topEdgeOf(context, overlay);
         if (dockTop != null) return Offset(left, dockTop - AppSpacing.s8);
         return box.localToGlobal(const Offset(0, -4), ancestor: overlay);
+      }
+    }
+    if (widget.opensBeside) {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        return box.localToGlobal(
+          Offset(box.size.width + widget.besideGap, 0),
+          ancestor: overlay,
+        );
       }
     }
     if (pointerGlobal != null) {

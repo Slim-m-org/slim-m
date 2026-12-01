@@ -1,6 +1,6 @@
 # 0047 - The call dock
 
-Status: accepted (a design review); points 1, 2, 4 and 11 are built (#1517), the rest is not built yet except where a section says so
+Status: accepted (a design review); points 1, 2, 4 and 11 are built (#1517), the rest is not built yet except where a section says so; points 1 and 2 are amended for desktop by 0148 (the dock is split by job)
 Date: 2026-09-30
 Extends: 0004 (canvas tools are same-level, one-tap buttons), 0040 (mini-player and pop-out)
 
@@ -18,6 +18,8 @@ Two points are left open on purpose, at the end.
 ## Decision
 
 ### 1. The dock hugs its content and stays centred
+
+Amended 2026-12-01 by 0148, at and above `kCompactWidth`: the canvas tools, undo, redo and the overflow leave the dock, so opening the canvas no longer grows the pill; what follows holds below it.
 
 Today: in a call the dock is a centred pill.
 With the canvas open, `CanvasCallDock` puts `CanvasToolsRow` in a `Flexible`, and the row is a `Row` with an `Expanded` tool strip, so the card stretches to the pane.
@@ -61,6 +63,8 @@ The canvas dock's own stacked rows are unchanged.
 The channel's text chat on a phone is an app bar action beside members, not a floating button over the call (desktop-vs-mobile.md rule 2).
 
 ### 2. Leave is always last, after a divider
+
+Amended 2026-12-01 by 0148, at and above `kCompactWidth`: the pill holds only the call, so the order there is call, then Leave; the tools-first order below holds on a phone.
 
 Today: `CallControls` already ends with leave, but in the combined dock the call row comes first and the tools after it, so leave is fourth of twelve.
 Change: order is always tools, edit, call, leave, where tools and edit only exist while the canvas is open.

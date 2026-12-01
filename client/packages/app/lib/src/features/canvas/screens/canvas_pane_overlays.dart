@@ -127,7 +127,13 @@ class CanvasDockOverlay extends StatefulWidget {
 }
 
 class _CanvasDockOverlayState extends State<CanvasDockOverlay> {
-  late HiddenTileKeys _hidden = HiddenTileKeys(widget.tileOverrides);
+  late HiddenTileKeys _hidden;
+
+  @override
+  void initState() {
+    super.initState();
+    _hidden = HiddenTileKeys(widget.tileOverrides);
+  }
 
   @override
   void didUpdateWidget(covariant CanvasDockOverlay oldWidget) {
@@ -147,6 +153,8 @@ class _CanvasDockOverlayState extends State<CanvasDockOverlay> {
   @override
   Widget build(BuildContext context) {
     final canvas = widget.canvas;
+    // Above phone width the dock is the call's pill alone, so a canvas with no call has none.
+    if (!widget.compact && widget.call == null) return const SizedBox.shrink();
     return Align(
       alignment: Alignment.bottomCenter,
       // The margin lives inside the collapse region, so a pointer at the very edge still reaches it.

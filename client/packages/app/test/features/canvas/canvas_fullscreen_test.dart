@@ -35,8 +35,9 @@ Future<void> _enterFullscreen(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Fullscreen tucks the dock behind a handle; this brings it back.
+/// Fullscreen tucks the call pill behind a handle, when there is a call; this brings it back.
 Future<void> _revealDock(WidgetTester tester) async {
+  if (find.byTooltip('Show controls').evaluate().isEmpty) return;
   await tester.tap(find.byTooltip('Show controls'));
   await tester.pumpAndSettle();
 }
@@ -105,30 +106,33 @@ void main() {
     },
   );
 
-  testWidgets('the dock keeps its tools in fullscreen, and the way back takes '
-      'the close button\'s place', (tester) async {
-    final fixture = CanvasPaneFixture();
-    final container = fixture.container();
-    addTearDown(container.dispose);
-    addTearDown(fixture.events.close);
-    await pumpCanvasPane(tester, container);
+  testWidgets(
+    'the tool card and the header actions stay in fullscreen, and the '
+    'way back takes the close button\'s place',
+    (tester) async {
+      final fixture = CanvasPaneFixture();
+      final container = fixture.container();
+      addTearDown(container.dispose);
+      addTearDown(fixture.events.close);
+      await pumpCanvasPane(tester, container);
 
-    expect(find.bySemanticsLabel('Pen'), findsOneWidget);
-    expect(find.bySemanticsLabel('Exit fullscreen'), findsNothing);
+      expect(find.bySemanticsLabel('Pen'), findsOneWidget);
+      expect(find.bySemanticsLabel('Exit fullscreen'), findsNothing);
 
-    await _enterFullscreen(tester);
-    await _revealDock(tester);
+      await _enterFullscreen(tester);
+      await _revealDock(tester);
 
-    for (final kept in const ['Pen', 'Note', 'Eraser', 'Undo']) {
-      expect(
-        find.bySemanticsLabel(kept).hitTestable(),
-        findsOneWidget,
-        reason: '$kept is a canvas control fullscreen must not take away',
-      );
-    }
-    expect(find.bySemanticsLabel('Close canvas'), findsNothing);
-    expect(find.bySemanticsLabel('Exit fullscreen'), findsOneWidget);
-  });
+      for (final kept in const ['Pen', 'Note', 'Eraser', 'Undo']) {
+        expect(
+          find.bySemanticsLabel(kept).hitTestable(),
+          findsOneWidget,
+          reason: '$kept is a canvas control fullscreen must not take away',
+        );
+      }
+      expect(find.bySemanticsLabel('Close canvas'), findsNothing);
+      expect(find.bySemanticsLabel('Exit fullscreen'), findsOneWidget);
+    },
+  );
 
   testWidgets('Escape leaves fullscreen, and is not bound outside it', (
     tester,

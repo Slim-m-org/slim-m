@@ -145,7 +145,7 @@ void main() {
       tester,
       container,
       window: 960,
-      pane: 680,
+      pane: 560,
       children: _canvasDockAndBadge,
     );
 
@@ -180,7 +180,7 @@ void main() {
       tester,
       container,
       window: 960,
-      pane: 680,
+      pane: 560,
       children: _canvasDockAndBadge,
     );
     expect(container.read(holdMusicBadgeAsideProvider), isTrue);
@@ -204,7 +204,7 @@ void main() {
       tester,
       container,
       window: 960,
-      pane: 680,
+      pane: 560,
       children: (_) =>
           const HoldMusicBadgeOverlay(fallbackBottom: 88, dockHeight: 64),
     );
@@ -214,7 +214,7 @@ void main() {
       tester,
       container,
       window: 960,
-      pane: 680,
+      pane: 560,
       children: (_) => const SizedBox.shrink(),
     );
     expect(container.read(holdMusicBadgeAsideProvider), isFalse);

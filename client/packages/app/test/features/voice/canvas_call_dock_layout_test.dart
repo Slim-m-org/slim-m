@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Decision 0047's layout rules, asserted as geometry: the dock hugs its
-/// content, leave is the last control after a divider, the canvas button is
-/// one toggle, and the phone stack keeps its order and 44dp targets.
+/// Decisions 0047 and 0148's layout rules, asserted as geometry: the pill is the same with or without the canvas,
+/// leave is the last control after a divider, the canvas button is one toggle in the header,
+/// and the phone stack keeps its order and 44dp targets.
 library;
 
 import 'package:flutter/material.dart';
@@ -21,22 +21,30 @@ void _sizeWindow(WidgetTester tester) {
 }
 
 Rect _card(WidgetTester tester) =>
-    tester.getRect(find.byType(FloatingDockCard));
+    tester.getRect(find.bySubtype<FloatingDockCard>());
 
 Finder _leave() => find.byWidgetPredicate(
   (w) => w is CallDockButton && w.tooltip.startsWith('Leave call'),
 );
 
+final _inPill = find.bySubtype<FloatingDockCard>();
+
 List<Rect> _controlRects(WidgetTester tester) => [
-  for (final e in find.byType(CallDockButton).evaluate())
+  for (final e
+      in find
+          .descendant(of: _inPill, matching: find.bySubtype<CallDockButton>())
+          .evaluate())
     tester.getRect(find.byWidget(e.widget)),
-  for (final e in find.byType(AppIconButton).evaluate())
+  for (final e
+      in find
+          .descendant(of: _inPill, matching: find.bySubtype<AppIconButton>())
+          .evaluate())
     tester.getRect(find.byWidget(e.widget)),
 ];
 
 void main() {
-  testWidgets('with the canvas open the dock hugs its content and stays '
-      'centred, instead of stretching to a wide pane', (tester) async {
+  testWidgets('opening the canvas leaves the pill exactly as it was, hugging '
+      'its content and centred', (tester) async {
     _sizeWindow(tester);
     await pumpCanvasCallDock(tester, withCall: true, width: 1500, hug: true);
     final callOnly = _card(tester).width;
@@ -50,7 +58,7 @@ void main() {
     );
     final card = _card(tester);
 
-    expect(card.width, greaterThan(callOnly));
+    expect(card.width, callOnly);
     expect(card.width, lessThan(900), reason: 'a pane is 1500 wide');
     expect(card.center.dx, closeTo(_windowWidth / 2, 1));
     expect(
@@ -79,12 +87,14 @@ void main() {
           if (other == leave) continue;
           expect(other.center.dx, lessThan(leave.center.dx));
         }
-        final divider = tester.getRect(find.byType(DockVerticalDivider).last);
+        final divider = tester.getRect(
+          find.bySubtype<DockVerticalDivider>().last,
+        );
         expect(divider.width, 1);
         expect(divider.height, AppSpacing.s24);
         expect(divider.right, lessThanOrEqualTo(leave.left));
         final destructive = tester
-            .widgetList<CallDockButton>(find.byType(CallDockButton))
+            .widgetList<CallDockButton>(find.bySubtype<CallDockButton>())
             .where((b) => b.destructive);
         expect(destructive, hasLength(1));
         expect(destructive.single.tooltip, startsWith('Leave call'));
@@ -92,8 +102,8 @@ void main() {
     );
   }
 
-  testWidgets('with the canvas open More lists Close canvas, '
-      'closes it, and there is no separate close X', (tester) async {
+  testWidgets('with the canvas open Close canvas is one header button '
+      'and there is no separate close X', (tester) async {
     var closed = 0;
     await pumpCanvasCallDock(
       tester,
@@ -103,11 +113,8 @@ void main() {
 
     expect(find.bySemanticsLabel('Open canvas'), findsNothing);
     expect(find.byIcon(AppIcons.dismiss), findsNothing);
-    expect(find.bySemanticsLabel('Close canvas'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('More'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Close canvas'));
+    expect(find.bySemanticsLabel('Close canvas'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Close canvas'));
     expect(closed, 1);
   });
 
@@ -119,6 +126,7 @@ void main() {
       canvas: buildCanvasDockData(),
       width: 390,
       touch: true,
+      compact: true,
     );
 
     final undo = tester.getRect(find.bySemanticsLabel('Undo'));

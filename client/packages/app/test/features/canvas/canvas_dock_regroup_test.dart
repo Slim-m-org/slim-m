@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The canvas dock with a call: drawing tools on the left, the call group on the
-/// right with clear space between, and only the primary call controls plus More.
+/// The canvas with a call (decision 0148): the drawing tools are a card at the left edge, undo, redo, the overflow and
+/// close are in the header, and the pill holds only the primary call controls plus More.
 library;
 
 import 'package:flutter/material.dart';
@@ -11,7 +11,10 @@ import 'package:slimm_app/src/features/voice/providers/live_call_transcript.dart
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_dock_button.dart';
 import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_call_dock.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_tool_card.dart';
 import 'package:slimm_app/src/widgets/floating_dock_card.dart';
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/canvas_call_dock_fixtures.dart';
@@ -54,23 +57,50 @@ Rect _label(WidgetTester tester, String label) =>
     tester.getRect(find.bySemanticsLabel(RegExp('^$label\$')).first);
 
 void main() {
-  for (final window in [1280.0, 1024.0, 800.0]) {
-    testWidgets('at $window the tools sit left and the call group right with '
-        'clear space between', (tester) async {
+  for (final window in [1280.0, 1024.0, 800.0, 640.0]) {
+    testWidgets('at $window the tools are a card at the left edge, undo is in '
+        'the header and the pill holds the call alone', (tester) async {
       await _pump(tester, window);
       expect(tester.takeException(), isNull);
-      final card = tester.getRect(find.bySubtype<FloatingDockCard>());
-      final redo = _label(tester, 'Redo');
-      final overflow = _label(tester, 'More canvas actions');
-      final mute = _label(tester, 'Mute');
+      final pill = tester.getRect(
+        find.descendant(
+          of: find.bySubtype<CanvasCallDock>(),
+          matching: find.bySubtype<FloatingDockCard>(),
+        ),
+      );
+      final toolCard = tester.getRect(find.byKey(canvasToolCardKey));
       final leave = _label(tester, 'Leave call');
-      final toolsEnd = overflow.right > redo.right
-          ? overflow.right
-          : redo.right;
-      expect(mute.left - toolsEnd, greaterThanOrEqualTo(24));
-      expect(leave.right, lessThanOrEqualTo(card.right));
-      expect(card.right, lessThanOrEqualTo(window));
-      expect(card.left, greaterThanOrEqualTo(0));
+      expect(toolCard.left, AppSpacing.s12);
+      for (final tool in ['Pan', 'Pen', 'Note', 'Shape', 'Eraser']) {
+        expect(
+          toolCard.contains(_label(tester, tool).center),
+          isTrue,
+          reason: tool,
+        );
+        expect(
+          pill.contains(_label(tester, tool).center),
+          isFalse,
+          reason: tool,
+        );
+      }
+      for (final edit in [
+        'Undo',
+        'Redo',
+        'More canvas actions',
+        'Close canvas',
+      ]) {
+        expect(
+          _label(tester, edit).bottom,
+          lessThan(toolCard.top),
+          reason: edit,
+        );
+      }
+      expect(find.bySemanticsLabel('Close canvas'), findsOneWidget);
+      expect(find.bySemanticsLabel('More canvas actions'), findsOneWidget);
+      expect(toolCard.overlaps(pill), isFalse);
+      expect(leave.right, lessThanOrEqualTo(pill.right));
+      expect(pill.right, lessThanOrEqualTo(window));
+      expect(pill.left, greaterThanOrEqualTo(0));
       final more = _label(tester, 'More');
       expect(more.left, greaterThan(_label(tester, 'Share a screen').right));
       expect(more.right, lessThanOrEqualTo(leave.left));
@@ -81,24 +111,6 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
     });
   }
-
-  testWidgets('narrow, tools and call share one card, the tools row above the '
-      'call row', (tester) async {
-    await _pump(tester, 640);
-    expect(tester.takeException(), isNull);
-    expect(find.bySubtype<FloatingDockCard>(), findsOneWidget);
-    expect(
-      _label(tester, 'Pen').bottom,
-      lessThanOrEqualTo(_label(tester, 'Mute').top),
-    );
-    final card = tester.getRect(find.bySubtype<FloatingDockCard>());
-    for (final e in find.bySubtype<CallDockButton>().evaluate()) {
-      final r = tester.getRect(find.byElementPredicate((x) => x == e));
-      expect(r.right, lessThanOrEqualTo(card.right));
-    }
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 10));
-  });
 
   testWidgets(
     'folding the tools away leaves the call group alone in the card',

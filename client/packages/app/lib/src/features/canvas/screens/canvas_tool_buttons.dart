@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../../../widgets/control_flyout_tab.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart';
 import '../providers/armed_stamp.dart';
@@ -37,7 +38,12 @@ class CanvasToolButtons extends ConsumerWidget {
     required this.onShapeKindChanged,
     required this.pen,
     required this.onPenChanged,
+    this.axis = Axis.horizontal,
   });
+
+  /// Vertical lays the groups in a column whose options open as flyouts to the right.
+  final Axis axis;
+  bool get _vertical => axis == Axis.vertical;
 
   final CanvasTool tool;
   final ValueChanged<CanvasTool> onToolChanged;
@@ -46,6 +52,10 @@ class CanvasToolButtons extends ConsumerWidget {
   final ValueChanged<CanvasShapeKind> onShapeKindChanged;
   final CanvasPenStyle pen;
   final ValueChanged<CanvasPenStyle> onPenChanged;
+
+  /// In the vertical card a held press on the selected tool belongs to its flyout, not to its tooltip.
+  bool _holdsOptions(CanvasTool forTool) =>
+      _vertical && tool == forTool && forTool.isAvailable(canDraw: canDraw);
 
   /// A second press on the armed tool puts it down, like every other dock toggle.
   void _pick(CanvasTool picked) =>
@@ -70,15 +80,26 @@ class CanvasToolButtons extends ConsumerWidget {
 
   /// The picker's caret only exists while the tool is down, like the pen's and the shape's.
   Widget _stampWithCaret(WidgetRef ref) => Builder(
-    builder: (anchor) => AppControlWithOptions(
-      active: true,
-      visualHeight: AppSizes.icon28,
-      optionsLabel: 'Choose a stamp',
-      onOpenOptions: tool == CanvasTool.stamp
-          ? () => showStampPicker(anchor, onPicked: (_) {})
-          : null,
-      child: _stampButton(ref),
-    ),
+    builder: (anchor) => _vertical
+        ? _beside(
+            _stampButton(ref),
+            ControlFlyoutTab(
+              label: 'Choose a stamp',
+              active: true,
+              onPressed: tool == CanvasTool.stamp
+                  ? () => showStampPicker(anchor, onPicked: (_) {})
+                  : null,
+            ),
+          )
+        : AppControlWithOptions(
+            active: true,
+            visualHeight: AppSizes.icon28,
+            optionsLabel: 'Choose a stamp',
+            onOpenOptions: tool == CanvasTool.stamp
+                ? () => showStampPicker(anchor, onPicked: (_) {})
+                : null,
+            child: _stampButton(ref),
+          ),
   );
 
   /// Options belong to the selected tool only, and only while it can be used.
@@ -163,6 +184,7 @@ class CanvasToolButtons extends ConsumerWidget {
     menuWidth: _toolMenuWidth,
     caretHeight: AppSizes.icon28,
     opensAbove: true,
+    opensBeside: _vertical,
     optionsLabel: label,
     options: _optionsFor(context, ref, forTool),
     child: child,
@@ -189,6 +211,7 @@ class CanvasToolButtons extends ConsumerWidget {
         pen: pen,
         active: tool == CanvasTool.pen,
         canDraw: canDraw,
+        optionsOnHold: _holdsOptions(CanvasTool.pen),
         onPressed: CanvasTool.pen.isAvailable(canDraw: canDraw)
             ? () => _pick(CanvasTool.pen)
             : null,
@@ -210,6 +233,7 @@ class CanvasToolButtons extends ConsumerWidget {
       'Note options',
       AppIconButton(
         icon: AppIcons.note,
+        tooltipOnHold: !_holdsOptions(CanvasTool.note),
         semanticLabel: 'Note',
         tooltip: canDraw ? 'Note (N)' : _cannotDrawTooltip,
         active: tool == CanvasTool.note,
@@ -237,6 +261,7 @@ class CanvasToolButtons extends ConsumerWidget {
       AppIconButton(
         // The armed kind's own glyph, not a generic one - state must be visible, not just remembered.
         icon: canvasShapeKindIcon(shapeKind),
+        tooltipOnHold: !_holdsOptions(CanvasTool.shape),
         semanticLabel: 'Shape',
         tooltip: canDraw ? _shapeHint : _cannotDrawTooltip,
         active: tool == CanvasTool.shape,
@@ -263,6 +288,7 @@ class CanvasToolButtons extends ConsumerWidget {
       'Connection options',
       AppIconButton(
         icon: AppIcons.connect,
+        tooltipOnHold: !_holdsOptions(CanvasTool.connect),
         semanticLabel: 'Connect',
         tooltip: canDraw
             ? 'Connect (C) \u00b7 drag from one object to another'
@@ -273,6 +299,26 @@ class CanvasToolButtons extends ConsumerWidget {
             : null,
       ),
     );
+    final frames = ref.watch(canvasFramesSupportedProvider);
+    final edges = ref.watch(canvasEdgesSupportedProvider);
+    final stamps = ref.watch(canvasStampsSupportedProvider);
+    if (_vertical) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: canvasDockColumnGroups(context, [
+          [_slot(pan), penButton, _slot(eraser)],
+          [
+            note,
+            _slot(text),
+            shape,
+            if (frames) _slot(frame),
+            if (edges) connect,
+            if (stamps) _stampWithCaret(ref),
+          ],
+        ]),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: canvasDockGroups(context, [
@@ -281,13 +327,20 @@ class CanvasToolButtons extends ConsumerWidget {
           note,
           text,
           shape,
-          if (ref.watch(canvasFramesSupportedProvider)) frame,
-          if (ref.watch(canvasEdgesSupportedProvider)) connect,
-          if (ref.watch(canvasStampsSupportedProvider)) _stampWithCaret(ref),
+          if (frames) frame,
+          if (edges) connect,
+          if (stamps) _stampWithCaret(ref),
         ],
       ]),
     );
   }
+
+  static Widget _beside(Widget button, Widget tab) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [button, tab]);
+
+  /// A tool with no options keeps the tab's room, so the column's buttons line up.
+  static Widget _slot(Widget button) =>
+      _beside(button, const ControlFlyoutTab(label: '', onPressed: null));
 }
 
 /// Room for the six pen colours and the picker at the 30dp pointer target.
@@ -300,8 +353,10 @@ class _PenButton extends StatelessWidget {
     required this.active,
     required this.canDraw,
     required this.onPressed,
+    required this.optionsOnHold,
   });
 
+  final bool optionsOnHold;
   final CanvasPenStyle pen;
   final bool active;
   final bool canDraw;
@@ -325,6 +380,7 @@ class _PenButton extends StatelessWidget {
           icon: AppIcons.pen,
           semanticLabel: 'Pen',
           tooltip: canDraw ? 'Pen (P)' : _cannotDrawTooltip,
+          tooltipOnHold: !optionsOnHold,
           active: active,
           onPressed: onPressed,
         ),

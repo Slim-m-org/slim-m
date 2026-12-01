@@ -11,7 +11,6 @@ import 'canvas_call_dock.dart';
 import 'canvas_notice.dart';
 import 'canvas_pane_overlays.dart';
 import 'canvas_paging_indicator.dart';
-import 'canvas_short_toggle.dart';
 import 'canvas_speaking_sync.dart';
 import 'canvas_view_relay.dart';
 
@@ -32,7 +31,8 @@ class CanvasBoardStack extends StatelessWidget {
     required this.dockData,
     required this.tileOverrides,
     required this.compact,
-    required this.showShortToggle,
+    this.toolCard,
+    this.cornerActions,
     required this.showPeerControls,
   });
 
@@ -49,7 +49,12 @@ class CanvasBoardStack extends StatelessWidget {
   final CanvasDockData Function() dockData;
   final CanvasPresenceTileOverrides tileOverrides;
   final bool compact;
-  final bool showShortToggle;
+
+  /// The vertical tool card at pointer width; null at phone width, whose dock holds the tools.
+  final Widget? toolCard;
+
+  /// The header's actions where the window has no header; null while it has one.
+  final Widget? cornerActions;
   final bool showPeerControls;
 
   @override
@@ -85,6 +90,12 @@ class CanvasBoardStack extends StatelessWidget {
               order: const NumericFocusOrder(0),
               child: notice,
             ),
+            if (toolCard case final card?)
+              FocusTraversalOrder(
+                key: const ValueKey('canvas-tool-card'),
+                order: const NumericFocusOrder(1.5),
+                child: card,
+              ),
             FocusTraversalOrder(
               key: const ValueKey('canvas-dock'),
               order: const NumericFocusOrder(2),
@@ -95,11 +106,11 @@ class CanvasBoardStack extends StatelessWidget {
                 compact: compact,
               ),
             ),
-            if (showShortToggle)
+            if (cornerActions case final actions?)
               FocusTraversalOrder(
-                key: const ValueKey('canvas-short-toggle'),
+                key: const ValueKey('canvas-corner-actions'),
                 order: const NumericFocusOrder(3),
-                child: CanvasShortToggle(channelId: channelId),
+                child: actions,
               ),
             const FocusTraversalOrder(
               key: ValueKey('canvas-music-badge'),
