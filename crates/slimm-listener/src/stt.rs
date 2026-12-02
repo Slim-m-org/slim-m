@@ -162,10 +162,29 @@ mod whisper {
     use super::{Transcriber, Transcript};
 
     /// Decoder settings per language, built once: whisper-rs never frees the language string it is handed.
-    #[derive(Default)]
-    struct ParamsCache(Mutex<HashMap<Option<String>, FullParams<'static, 'static>>>);
+    struct ParamsCache {
+        built: Mutex<HashMap<Option<String>, FullParams<'static, 'static>>>,
+        threads: usize,
+    }
+
+    impl Default for ParamsCache {
+        fn default() -> Self {
+            Self::with_threads(1)
+        }
+    }
 
     impl ParamsCache {
+        fn with_threads(threads: usize) -> Self {
+            Self {
+                built: Mutex::default(),
+                threads: threads.max(1),
+            }
+        }
+
+        fn n_threads(&self) -> i32 {
+            i32::try_from(self.threads).unwrap_or(i32::MAX)
+        }
+
         /// A fresh copy of the settings for `language`; `None` and "auto" detect it.
         fn get(&self, language: Option<&str>) -> anyhow::Result<FullParams<'static, 'static>> {
             let language = language.filter(|l| !l.is_empty() && *l != "auto");
@@ -175,7 +194,7 @@ mod whisper {
                 anyhow::bail!("unknown language {code:?}");
             }
             let mut built = self
-                .0
+                .built
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let key = language.map(str::to_owned);
@@ -183,7 +202,7 @@ mod whisper {
                 return Ok(found.clone());
             }
             let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-            params.set_n_threads(1);
+            params.set_n_threads(self.n_threads());
             if let Some(code) = &key {
                 params.set_language(Some(Box::leak(code.clone().into_boxed_str())));
             } else {
@@ -200,7 +219,7 @@ mod whisper {
 
         #[cfg(test)]
         fn len(&self) -> usize {
-            self.0.lock().unwrap().len()
+            self.built.lock().unwrap().len()
         }
     }
 
@@ -228,6 +247,13 @@ mod whisper {
                 model: name,
                 params: ParamsCache::default(),
             })
+        }
+
+        /// Runs each utterance on `threads` cores instead of one.
+        #[must_use]
+        pub fn with_threads(mut self, threads: usize) -> Self {
+            self.params = ParamsCache::with_threads(threads);
+            self
         }
     }
 
@@ -299,6 +325,13 @@ mod whisper {
                 assert!(cache.get(Some(code)).is_err(), "{code:?}");
             }
             assert_eq!(cache.len(), 0);
+        }
+
+        #[test]
+        fn the_configured_thread_count_reaches_whisper() {
+            assert_eq!(ParamsCache::with_threads(4).n_threads(), 4);
+            assert_eq!(ParamsCache::with_threads(0).n_threads(), 1);
+            assert_eq!(ParamsCache::default().n_threads(), 1);
         }
     }
 }

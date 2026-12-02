@@ -198,6 +198,20 @@ That download is the only traffic the listener makes of its own, and it carries 
 To avoid it, put the file at `/models/ggml-base.bin` in that volume first.
 `WHISPER_LANGUAGE` sets a language (`en`, `de`, ...); the default detects each utterance.
 
+A community that speaks only English gets about half the word errors from `ggml-small.en.bin` with four cores per utterance, at the same speed as the default (docs/research/transcription-models-2026-12-02.md).
+Set these in an override of the listener service:
+
+```yaml
+WHISPER_MODEL: /models/ggml-small.en.bin
+WHISPER_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en.bin
+WHISPER_MODEL_SHA256: c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d
+WHISPER_LANGUAGE: en
+WHISPER_THREADS: 4
+LISTENER_THREADS: 2
+```
+
+and raise its limits to eight cores and 3 GB.
+
 ### Text to speech
 
 The same listener speaks the `/tts` command (decision 0142).
@@ -211,7 +225,7 @@ Each line is a short burst of CPU, a few core-seconds, and the listener makes at
 
 ### CPU and memory
 
-Transcription runs on the CPU, on `LISTENER_THREADS` worker threads (default 4), one utterance at a time each.
+Transcription runs on the CPU, on `LISTENER_THREADS` workers (default 4), one utterance at a time each, and each utterance uses `WHISPER_THREADS` cores (default 1).
 It uses no CPU while no call is being heard.
 Plan for four cores and 1.5 GB of memory with the base model.
 Four people talking at once peaked at 964 MiB, so the compose limit is 1536M.

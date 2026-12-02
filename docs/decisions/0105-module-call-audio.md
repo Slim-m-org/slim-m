@@ -89,6 +89,7 @@ There is no cloud engine and no setting for one; an operator who wants one is ou
   Downloading weights is the only outbound traffic, and it carries no audio.
 - Language is auto-detected unless `WHISPER_LANGUAGE` sets one.
 - Transcription runs on a fixed pool of `LISTENER_THREADS` (default 4), one utterance at a time per worker, so a busy call queues rather than spreading over every core of a home server.
+  `WHISPER_THREADS` (default 1) gives each utterance more cores, which a larger model needs to keep up; measured in docs/research/transcription-models-2026-12-02.md.
 - Estimates to be measured in phase 1, not yet measured: the base model on 4 x86 cores with AVX2 should transcribe a 10 s utterance in well under a second, and keep the listener under 1 GB resident.
   Phase 1 is accepted only with a measurement on the owner's server class of machine: segment latency p95 under 5 s after the speaker stops, with four people talking in turn.
 

@@ -171,6 +171,7 @@ mod tests {
             model: "m".into(),
             language: Some("en".into()),
             threads: 1,
+            whisper_threads: 1,
             max_sessions: 1,
             piper: None,
         });
