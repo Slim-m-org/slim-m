@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The mini-player keeps clear of the newest messages and remembers where it
+/// The floating mini-player on a phone keeps clear of the newest messages and remembers where it
 /// was put across calls on this device.
 library;
 
@@ -18,24 +18,21 @@ void main() {
   setUpAll(loadRealFonts);
   final player = find.byKey(miniPlayerKey);
 
-  for (final (name, size) in [('wide', desktopSize), ('phone', phoneSize)]) {
-    testWidgets('the newest message ends above a bottom-corner card, $name', (
+  testWidgets('the newest message ends above a bottom-corner card', (
+    tester,
+  ) async {
+    final ctx = await pumpMini(
       tester,
-    ) async {
-      final ctx = await pumpMini(
-        tester,
-        location: '/channels/c-general',
-        voice: miniCall([remoteShare]),
-        size: size,
-      );
-      await settleMini(tester);
+      location: '/channels/c-general',
+      voice: miniCall([remoteShare]),
+    );
+    await settleMini(tester);
 
-      final card = tester.getRect(player);
-      final newest = tester.getRect(find.text(_newest));
-      expect(newest.bottom, lessThanOrEqualTo(card.top));
-      await ctx.done();
-    });
-  }
+    final card = tester.getRect(player);
+    final newest = tester.getRect(find.text(_newest));
+    expect(newest.bottom, lessThanOrEqualTo(card.top));
+    await ctx.done();
+  });
 
   testWidgets('a card in a top corner leaves the messages where they were', (
     tester,
@@ -44,7 +41,6 @@ void main() {
       tester,
       location: '/channels/c-general',
       voice: miniCall([remoteShare]),
-      size: desktopSize,
     );
     final low = tester.getRect(find.text(_newest)).bottom;
     ctx.container.read(miniPlayerCornerProvider.notifier).state =
@@ -62,7 +58,6 @@ void main() {
       tester,
       location: '/channels/c-general',
       voice: miniCall([remoteShare]),
-      size: desktopSize,
     );
     final start = tester.getRect(player);
     await tester.timedDragFrom(
@@ -83,7 +78,6 @@ void main() {
       tester,
       location: '/channels/c-general',
       voice: miniCall([remoteShare]),
-      size: desktopSize,
       extraOverrides: [
         preferencesProvider.overrideWith((ref) {
           SharedPreferences.setMockInitialValues({
@@ -97,8 +91,8 @@ void main() {
     await settleMini(tester);
 
     final card = tester.getRect(player);
-    expect(card.left, lessThan(desktopSize.width / 2));
-    expect(card.top, lessThan(desktopSize.height / 2));
+    expect(card.left, lessThan(phoneSize.width / 2));
+    expect(card.top, lessThan(phoneSize.height / 2));
     await ctx.done();
   });
 }

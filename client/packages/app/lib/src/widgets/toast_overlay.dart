@@ -9,8 +9,6 @@
 /// and a bottom toast would sit under the composer.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -30,13 +28,8 @@ class ToastOverlay extends ConsumerWidget {
     final alignment = compact ? Alignment.topCenter : Alignment.bottomRight;
     // Newest nearest its edge: last in a bottom column, first in a top one.
     final ordered = compact ? toasts.reversed.toList() : toasts;
-    // A bottom toast rises over a call dock or a resting mini-player rather than covering their controls.
-    final lift = compact
-        ? 0.0
-        : math.max(
-            ref.watch(bottomDockReservationProvider),
-            ref.watch(miniPlayerReachProvider),
-          );
+    // A bottom toast rises over a call dock rather than covering its controls.
+    final lift = compact ? 0.0 : ref.watch(bottomDockReservationProvider);
 
     return SafeArea(
       child: Align(

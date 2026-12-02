@@ -245,10 +245,7 @@ class HomeShell extends ConsumerWidget {
               child: Semantics(
                 container: true,
                 sortKey: const OrdinalSortKey(1),
-                child: videoStripAbove(
-                  CallMiniPlayerHost(child: child),
-                  show: facts.videoStrip,
-                ),
+                child: videoStripAbove(child, show: facts.videoStrip),
               ),
             ),
           ),

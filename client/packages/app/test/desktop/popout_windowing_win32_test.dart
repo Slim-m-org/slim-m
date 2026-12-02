@@ -123,8 +123,31 @@ void main() {
     },
   );
 
-  test('the OS draws the frame, so the app draws none', () {
-    expect(_popOut().window.drawsOwnFrame, isFalse);
+  test('the window has no OS title bar, so the app draws the frame', () {
+    expect(_popOut().window.drawsOwnFrame, isTrue);
+  });
+
+  test('once the window exists, it is asked to measure its frame again', () {
+    final rig = _popOut();
+    rig.window.claimFrame();
+    expect(rig.calls, isEmpty);
+    rig.deferred.single();
+    expect(rig.calls, [
+      (window: 0x1234, insertAfter: 0, flags: swpFrameChanged),
+    ]);
+  });
+
+  test('dragging the video or an edge starts the OS move or resize', () {
+    final commands = <(int, int)>[];
+    final window = Win32PopOutWindow(
+      _FakeController(),
+      windowHandle: () => ffi.Pointer<ffi.Void>.fromAddress(0x1234),
+      sysCommand: (window, command) => commands.add((window.address, command)),
+    );
+    window.beginMove();
+    window.beginResize(ResizeEdge.bottomRight);
+    window.beginResize(ResizeEdge.left);
+    expect(commands, [(0x1234, 0xF012), (0x1234, 0xF008), (0x1234, 0xF001)]);
   });
 
   test('destroy closes the native window', () {
