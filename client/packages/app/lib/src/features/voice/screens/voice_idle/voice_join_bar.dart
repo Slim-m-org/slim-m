@@ -55,15 +55,26 @@ class VoiceJoinBar extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final roster = ref.watch(currentVoiceRosterProvider(channelId));
     final here = roster.valueOrNull ?? const [];
+    final elsewhere = ref.watch(voiceSelfElsewhereProvider(channelId)) != null;
+    final inRoom = here.length + (elsewhere ? 1 : 0);
     final online = _online(ref, {for (final p in here) p.userId});
-    final title = voiceRosterTitle(roster, compact: compact);
+    final title = voiceRosterTitle(
+      roster,
+      compact: compact,
+      selfElsewhere: elsewhere,
+    );
     final joinsMuted =
         ref.watch(channelByIdProvider(channelId)).valueOrNull?.joinMuted ??
         false;
     final withMic = errorMessage == null && !joinsMuted ? onJoinWithMic : null;
-    final subtitle = _subtitle(here, online, mutedOnly: withMic == null);
+    final subtitle = _subtitle(
+      here,
+      online,
+      mutedOnly: withMic == null,
+      elsewhere: elsewhere,
+    );
     final buttons = errorMessage == null || canRetry
-        ? _buttons(here, withMic)
+        ? _buttons(inRoom, withMic)
         : null;
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,33 +155,32 @@ class VoiceJoinBar extends ConsumerWidget {
     List<api.VoiceRosterParticipant> here,
     List<String> online, {
     required bool mutedOnly,
+    required bool elsewhere,
   }) {
     return [
       // An empty room is already said by the title; who is online adds nothing there.
       if (here.isNotEmpty && online.isNotEmpty)
         _joinNames(online, 'is online', 'are online'),
+      if (here.isNotEmpty && elsewhere) voiceSelfElsewhereLine,
       if (!compact && mutedOnly) 'joining starts you muted',
     ].join(' · ');
   }
 
-  String _joinLabel(List<api.VoiceRosterParticipant> here) {
+  String _joinLabel(int inRoom) {
     final verb = rejoin ? 'Rejoin' : 'Join';
     if (compact) return verb;
-    return here.isEmpty ? '$verb muted' : '$verb · ${here.length} here';
+    return inRoom == 0 ? '$verb muted' : '$verb · $inRoom here';
   }
 
   /// Join muted alone, or after a plain Join when [withMic] is offered.
-  Widget _buttons(
-    List<api.VoiceRosterParticipant> here,
-    VoidCallback? withMic,
-  ) {
+  Widget _buttons(int inRoom, VoidCallback? withMic) {
     final verb = rejoin ? 'Rejoin' : 'Join';
-    final count = [if (here.isNotEmpty) '${here.length} here'];
+    final count = [if (inRoom > 0) '$inRoom here'];
     final muted = AppButton(
       label: errorMessage != null
           ? 'Try again'
           : withMic == null
-          ? _joinLabel(here)
+          ? _joinLabel(inRoom)
           : '$verb muted',
       semanticLabel: [
         rejoin ? 'Rejoin the call muted' : 'Join the call muted',
@@ -217,16 +227,26 @@ class VoiceJoinBar extends ConsumerWidget {
   }
 }
 
+/// The title while this account is the only one in the call, from another device.
+const voiceSelfElsewhereTitle = "You're in this call on another device";
+
+/// The note beside the others' names while this account is also in the call from another device.
+const voiceSelfElsewhereLine = "you're in on another device";
+
 /// Who is in the call now. Not checked and checked-empty read differently: an empty room is a claim.
+///
+/// [roster] never lists this account; [selfElsewhere] says it is in the room from another device.
 String voiceRosterTitle(
   AsyncValue<List<api.VoiceRosterParticipant>> roster, {
   bool compact = false,
+  bool selfElsewhere = false,
 }) => switch (roster) {
   AsyncData(value: final people) when people.isNotEmpty => _joinNames(
     [for (final p in people) p.displayName],
     'is here',
     'are here',
   ),
+  AsyncData() when selfElsewhere => voiceSelfElsewhereTitle,
   AsyncData() => compact ? "Nobody's here" : "Nobody's here right now",
   _ => voiceRosterUnknownLine,
 };
