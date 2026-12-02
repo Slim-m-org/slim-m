@@ -100,11 +100,6 @@ class AttachmentStagingController extends ChangeNotifier {
 
   int get uploadingCount => _items.whereType<UploadingAttachment>().length;
 
-  /// A streamed upload is long enough that a phone suspending the app can end it.
-  bool get hasLargeUpload => _items.any(
-    (a) => a is UploadingAttachment && a.body.length > kInMemoryAttachmentBytes,
-  );
-
   int get failedCount => _items.whereType<FailedAttachment>().length;
 
   /// Whether another file would take this message past what the server takes.

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// A burst of pasted files never pushes the composer off screen: the tray
 /// stops at the files one message carries, scrolls past a few rows, and says
-/// why Send is waiting, with one control to clear every failed file.
+/// why Send is waiting only when a file failed, with one control to clear them.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -34,6 +35,12 @@ api.SlimmApi _rateLimitedApi(Ref ref) => testApi(
   session: ref.watch(sessionProvider),
 );
 
+/// Every upload hangs, so a staged file stays uploading for the whole test.
+api.SlimmApi _hangingApi(Ref ref) => testApi(
+  (request) => Completer<http.Response>().future,
+  session: ref.watch(sessionProvider),
+);
+
 void main() {
   late TextEditingController controller;
   late FakeClipboardPaste paste;
@@ -46,7 +53,10 @@ void main() {
 
   tearDown(() => controller.dispose());
 
-  Future<void> pumpPhone(WidgetTester tester) async {
+  Future<void> pumpPhone(
+    WidgetTester tester, {
+    api.SlimmApi Function(Ref) apiBuilder = _rateLimitedApi,
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -56,7 +66,7 @@ void main() {
         sends: Sends(),
         platform: TargetPlatform.linux,
         clipboardPaste: paste,
-        apiBuilder: _rateLimitedApi,
+        apiBuilder: apiBuilder,
       ),
     );
     await tester.tap(find.byKey(const Key('composer-action-bar')));
@@ -117,5 +127,20 @@ void main() {
 
     expect(find.textContaining('did not upload'), findsNothing);
     expect(find.text('shot-0.png'), findsNothing);
+  });
+
+  testWidgets('a running upload shows its tile and no line under the tray', (
+    tester,
+  ) async {
+    await pumpPhone(tester, apiBuilder: _hangingApi);
+    await pasteMany(tester, 1);
+
+    expect(find.text('shot-0.png'), findsOneWidget);
+    expect(find.textContaining('Send waits'), findsNothing);
+    expect(find.textContaining('Keep slim-m open'), findsNothing);
+    expect(tester.widget<AppIconButton>(sendButton).onPressed, isNull);
+
+    // Let the hung request reach its deadline so no timer outlives the test.
+    await tester.pump(const Duration(seconds: 46));
   });
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The staged-attachment tiles above the action bar, capped in height and
-/// scrolled past it, with a line saying why Send is waiting when it is.
+/// scrolled past it, with a line under it when an upload failed.
 library;
 
 import 'dart:math' as math;
@@ -14,10 +14,7 @@ import 'staged_attachment_tile.dart';
 /// Why a send would be refused by what is staged, or null when nothing
 /// staged is in the way. The failed case wins: retrying is the one step
 /// that is the sender's to take.
-String? attachmentSendBlockReason(
-  AttachmentStagingController attachments, {
-  bool onPhone = false,
-}) {
+String? attachmentSendBlockReason(AttachmentStagingController attachments) {
   final failed = attachments.failedCount;
   if (failed > 0) {
     return failed == 1
@@ -26,12 +23,9 @@ String? attachmentSendBlockReason(
   }
   final uploading = attachments.uploadingCount;
   if (uploading > 0) {
-    final wait = uploading == 1
+    return uploading == 1
         ? 'Send waits for the upload to finish.'
         : 'Send waits for $uploading uploads to finish.';
-    return onPhone && attachments.hasLargeUpload
-        ? '$wait Keep slim-m open until then.'
-        : wait;
   }
   return null;
 }
@@ -94,12 +88,10 @@ class _ComposerAttachmentTrayState extends State<ComposerAttachmentTray> {
     final staging = widget.attachments;
     final items = staging.items;
     _followNewest(items.length);
-    final platform = Theme.of(context).platform;
-    final reason = attachmentSendBlockReason(
-      staging,
-      onPhone:
-          platform == TargetPlatform.android || platform == TargetPlatform.iOS,
-    );
+    // A running upload already shows its progress on its tile, so only a failure, which needs the sender, gets a line.
+    final reason = staging.failedCount > 0
+        ? attachmentSendBlockReason(staging)
+        : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s8),
       child: Column(
@@ -124,11 +116,7 @@ class _ComposerAttachmentTrayState extends State<ComposerAttachmentTray> {
             ),
           ),
           if (reason != null)
-            _BlockedLine(
-              reason: reason,
-              failed: staging.failedCount > 0,
-              onRemoveFailed: staging.removeFailed,
-            ),
+            _BlockedLine(reason: reason, onRemoveFailed: staging.removeFailed),
         ],
       ),
     );
@@ -147,16 +135,11 @@ class _ComposerAttachmentTrayState extends State<ComposerAttachmentTray> {
   }
 }
 
-/// The reason under the tray, plus one control to clear every failed file.
+/// Why Send is refused, plus one control to clear every failed file.
 class _BlockedLine extends StatelessWidget {
-  const _BlockedLine({
-    required this.reason,
-    required this.failed,
-    required this.onRemoveFailed,
-  });
+  const _BlockedLine({required this.reason, required this.onRemoveFailed});
 
   final String reason;
-  final bool failed;
   final VoidCallback onRemoveFailed;
 
   @override
@@ -171,21 +154,17 @@ class _BlockedLine extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 reason,
-                style: AppText.caption.copyWith(
-                  color: failed ? tokens.dangerText : tokens.textSecondary,
-                ),
+                style: AppText.caption.copyWith(color: tokens.dangerText),
               ),
             ),
           ),
-          if (failed) ...[
-            const SizedBox(width: AppSpacing.s8),
-            AppButton(
-              label: 'Remove failed',
-              variant: AppButtonVariant.ghost,
-              size: AppButtonSize.sm,
-              onPressed: onRemoveFailed,
-            ),
-          ],
+          const SizedBox(width: AppSpacing.s8),
+          AppButton(
+            label: 'Remove failed',
+            variant: AppButtonVariant.ghost,
+            size: AppButtonSize.sm,
+            onPressed: onRemoveFailed,
+          ),
         ],
       ),
     );
