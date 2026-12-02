@@ -197,4 +197,40 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.142.0',
+    headline:
+        'Canvas frames and comments, your own nickname, and the iPhone share sheet',
+    points: [
+      WhatsNewPoint(
+        'On the canvas, a frame holds a group of things under a title. Drop '
+        'things in and they move with it.',
+      ),
+      WhatsNewPoint(
+        'Comment on anything on the canvas, @mention people, and resolve the '
+        'thread when it is done.',
+      ),
+      WhatsNewPoint('Change your own nickname from your member card.'),
+      WhatsNewPoint(
+        'On iPhone, share photos, files and links to slim-m from the share '
+        'sheet.',
+      ),
+      WhatsNewPoint(
+        'On a touch screen, tap a canvas object to select it before dragging '
+        'it, so moving around a busy board no longer moves things by accident.',
+      ),
+      WhatsNewPoint(
+        'Link previews stay put when you reopen the app instead of loading '
+        'again.',
+      ),
+      WhatsNewPoint(
+        'Who is in a call is shown correctly on phones, including you when '
+        'you are in it on another device.',
+      ),
+      WhatsNewPoint(
+        'On phones, the message box sits closer to the bottom of the screen, '
+        'most of all in threads.',
+      ),
+    ],
+  ),
 ];
