@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../members/providers/bot_commands.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../../modules/providers/module_panels.dart';
@@ -410,10 +411,8 @@ class _ComposerState extends ConsumerState<Composer> {
       slowModeRemainingSecondsProvider(widget.channelId),
     );
 
-    // top: false because the composer only ever touches the bottom edge; the
-    // padding self-cancels when the keyboard covers the home indicator.
-    return SafeArea(
-      top: false,
+    // The padding self-cancels when the keyboard covers the home indicator.
+    return BottomEdgeSafeArea(
       child: Padding(
         // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
         padding: EdgeInsets.fromLTRB(

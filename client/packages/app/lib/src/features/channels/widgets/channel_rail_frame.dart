@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/account_switcher.dart';
 import '../../composer/widgets/voice_recording_marker.dart';
@@ -305,6 +306,12 @@ class _FooterRow extends StatelessWidget {
   /// Only the lowest row lifts its content off the home indicator.
   final bool safeBottom;
 
+  Widget _bottomInset(BuildContext context, {required Widget child}) {
+    final right = !_railHasNeighbour(context);
+    if (safeBottom) return BottomEdgeSafeArea(right: right, child: child);
+    return SafeArea(top: false, bottom: false, right: right, child: child);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -313,10 +320,8 @@ class _FooterRow extends StatelessWidget {
         color: tokens.surfaceRaised,
         border: Border(top: BorderSide(color: tokens.borderSubtle)),
       ),
-      child: SafeArea(
-        top: false,
-        bottom: safeBottom,
-        right: !_railHasNeighbour(context),
+      child: _bottomInset(
+        context,
         child: Padding(
           key: paddingKey,
           // Slimmed from fromLTRB(12, 8, 10, 8) on the owner's own request:
