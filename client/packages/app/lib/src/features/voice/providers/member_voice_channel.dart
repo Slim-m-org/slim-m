@@ -39,7 +39,8 @@ final _channelByMemberProvider = Provider.autoDispose<Map<String, Channel>>((
       final roster = ref
           .watch(currentVoiceRosterProvider(channel.id))
           .valueOrNull;
-      members = (roster ?? const []).map((p) => p.userId);
+      final self = ref.watch(voiceSelfElsewhereProvider(channel.id));
+      members = [?self?.userId, ...(roster ?? const []).map((p) => p.userId)];
     }
     for (final id in members) {
       byMember.putIfAbsent(id, () => channel);

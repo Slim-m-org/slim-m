@@ -13,7 +13,7 @@ import '../../../channels/widgets/channel_settings_rooms_section.dart'
     show lobbyDescription;
 import '../../providers/voice_roster.dart';
 import '../../widgets/join_muted_note.dart';
-import 'voice_join_bar.dart' show voiceRosterTitle;
+import 'voice_join_bar.dart' show voiceRosterTitle, voiceSelfElsewhereLine;
 
 class VoiceChannelEmpty extends ConsumerWidget {
   const VoiceChannelEmpty({
@@ -50,6 +50,12 @@ class VoiceChannelEmpty extends ConsumerWidget {
     final restricted = channel?.restricted ?? false;
     final joinsMuted = channel?.joinMuted ?? false;
     final roster = ref.watch(currentVoiceRosterProvider(channelId));
+    final elsewhere = ref.watch(voiceSelfElsewhereProvider(channelId)) != null;
+    final title = [
+      voiceRosterTitle(roster, selfElsewhere: elsewhere),
+      if (elsewhere && (roster.valueOrNull?.isNotEmpty ?? false))
+        voiceSelfElsewhereLine,
+    ].join(' · ');
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         child: ConstrainedBox(
@@ -76,7 +82,7 @@ class VoiceChannelEmpty extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.s4),
                     Text(
-                      voiceRosterTitle(roster),
+                      title,
                       textAlign: TextAlign.center,
                       style: AppText.body.copyWith(color: tokens.textSecondary),
                     ),
