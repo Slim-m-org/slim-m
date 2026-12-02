@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Tests that the composer lifts its content off the home indicator.
-///
-/// This is the bottom edge of the compact conversation screen, and it had no
-/// test at all: the inset could be removed with the whole suite still green.
-/// The send button alone does not prove it, measured at 796 against a safe
-/// bottom of 810 with the inset gone, so this asserts on the composer's whole
-/// content box, whose last row is the typing and newline hints.
+/// Tests that the composer lifts its message box off the home indicator, and
+/// only once: its own padding tucks into the indicator strip instead of
+/// stacking on it, which the owner found left too much empty space below.
 library;
 
 import 'package:flutter/material.dart';
@@ -32,11 +28,8 @@ class _NoopTyping extends StateNotifier<Set<String>>
   void notifyTyping() {}
 }
 
-/// Everything the composer lays out, bounded by its own outermost [Column].
-/// The card is not enough on its own: the hint row sits below it.
-Finder _composerContent() => find
-    .descendant(of: find.byType(Composer), matching: find.byType(Column))
-    .first;
+/// The message box, the composer's lowest interactive row.
+final _box = find.byKey(const Key('composer-action-bar'));
 
 Future<void> _pumpComposer(
   WidgetTester tester,
@@ -93,31 +86,29 @@ void main() {
 
   tearDown(() => controller.dispose());
 
-  testWidgets('the composer keeps its content clear of the home indicator', (
+  testWidgets('the message box stays clear of the home indicator', (
     tester,
   ) async {
     await _pumpComposer(tester, controller);
 
     expect(
-      tester.getRect(_composerContent()).bottom,
+      tester.getRect(_box).bottom,
       lessThanOrEqualTo(_viewHeight - _bottomInset),
       reason: 'the send row painted under the home indicator before this',
     );
   });
 
-  testWidgets(
-    'the composer reserves the inset rather than merely fitting in it',
-    (tester) async {
-      await _pumpComposer(tester, controller);
+  testWidgets('the space under the message box is the safe area, not more', (
+    tester,
+  ) async {
+    await _pumpComposer(tester, controller);
 
-      final composer = tester.getRect(find.byType(Composer));
-      expect(
-        composer.bottom - tester.getRect(_composerContent()).bottom,
-        greaterThanOrEqualTo(_bottomInset),
-        reason:
-            'the gap below the content is what the inset buys; without it '
-            'the composer would only be as clear as its own 12pt padding',
-      );
-    },
-  );
+    expect(
+      _viewHeight - tester.getRect(_box).bottom,
+      _bottomInset,
+      reason:
+          'the composer\'s own padding tucks into the home indicator strip '
+          'rather than stacking on top of it',
+    );
+  });
 }

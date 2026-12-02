@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../features/voice/widgets/voice_strip_indicator.dart';
+import '../widgets/bottom_edge_safe_area.dart';
 import '../widgets/rise_fade_transition.dart';
 
 /// How large the floating panel is allowed to get.
@@ -154,9 +155,18 @@ class _ModalSurfaceState extends State<_ModalSurface> {
               bottom: false,
               child: VoiceStripIndicator(atTop: true),
             ),
-          Expanded(child: content),
+          // The strip below holds the bottom inset, so the content must not add it a second time.
+          Expanded(
+            child: keyboardUp
+                ? content
+                : MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: true,
+                    child: content,
+                  ),
+          ),
           if (!keyboardUp)
-            const SafeArea(top: false, child: VoiceStripIndicator()),
+            const BottomEdgeSafeArea(child: VoiceStripIndicator()),
         ],
       ),
     );
