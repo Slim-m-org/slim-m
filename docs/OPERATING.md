@@ -346,6 +346,9 @@ A restore returns the database to the snapshot, so re-run any account deletions 
 Run as a non-root user it warns with the `chown -R 65532:65532` command the server user needs.
 Neither script backs up `.env`, which holds your LiveKit and Litestream secrets, or the data key (`slimm-data.key`, `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`), which opens the stored two-factor secrets and the sealed server identity (see [The data key](#the-data-key)).
 The commands, the container invocation and the sensitivity of a snapshot are in [deploy/README.md](../deploy/README.md#backups-optional).
+With an age recipient file (`SLIMM_BACKUP_AGE_RECIPIENTS`) the database snapshot and the module data files are written encrypted, and the nightly drill, which holds no identity, checks structure and each file's SHA-256 against the one recorded when it was written.
+Once in a while run the manual drill with the offline identity (`restore-drill.py --age-identity`), which checks authentication tags and restores the data for real; `restore.py --age-identity` does the same for a restore.
+Media mirrors are still plain, and old plain snapshots stay until you delete them; [Encrypted backups](../deploy/README.md#encrypted-backups-age-optional) has the setup, the drill and the Litestream move (a new `-age` replica path, a sidecar that refuses to mix plain and encrypted, and a replica identity that has to live on the host).
 Take a backup immediately before upgrading, because migrations only go forward.
 
 ## The web client image

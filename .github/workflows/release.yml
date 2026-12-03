@@ -245,6 +245,16 @@ jobs:
       ref: ${{ needs.release-please.outputs.server_ref }}
       version: ${{ needs.release-please.outputs.server_version }}
 
+  # The backup and restore services' image under the server's version, so SLIMM_VERSION pins it too; never moves latest.
+  backup-image:
+    needs: [release-please, server-image-merge, verify-web-ci]
+    if: needs.server-image-merge.result == 'success' && needs.verify-web-ci.result == 'success'
+    uses: ./.github/workflows/backup-image.yml
+    permissions: {contents: read, packages: write, id-token: write}
+    with:
+      ref: ${{ needs.release-please.outputs.server_ref }}
+      version: ${{ needs.release-please.outputs.server_version }}
+
   # Static musl binaries for direct download, built per arch into artifacts and
   # aggregated by server-release-assets.
   server-binaries:

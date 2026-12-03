@@ -19,6 +19,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import backup_age
 import restore_drill_lib
 import restore_key
 import restore_plan
@@ -67,6 +68,8 @@ def parse_args(argv):
                         help="a command that runs `slimm-server check-data-key`, with {db} and "
                         "{key} standing for the snapshot and the key file; for hosts where "
                         "docker is not the way")
+    parser.add_argument("--age-identity", default=None,
+                        help="the offline age identity file; needed when the backup is encrypted")
     parser.add_argument("--owner", type=_owner, default=_owner(SERVER_OWNER),
                         help=f"who owns the restored files when run as root (default {SERVER_OWNER}, "
                         "the user the server image runs as)")
@@ -257,7 +260,20 @@ def _report_sessions(revoked, dead_bots):
 
 
 def run(args):
-    backup_root, data_dir = Path(args.backup_root), Path(args.data_dir)
+    backup_root = Path(args.backup_root)
+    if not backup_age.is_encrypted(backup_root) or args.list:
+        return _run(args, backup_root)
+    which = Path(args.db_snapshot) if args.db_snapshot else "all" if args.before_migration else "newest"
+    try:
+        with backup_age.plain_view(backup_root, args.age_identity, Path(args.data_dir), which) as view:
+            return _run(backup_age.redirect(args, view), view)
+    except backup_age.AgeError as error:
+        print(f"{error}, so nothing was restored", file=sys.stderr)
+        return 1
+
+
+def _run(args, backup_root):
+    data_dir = Path(args.data_dir)
     if args.list:
         _list(backup_root)
         return 0
