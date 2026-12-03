@@ -42,6 +42,7 @@ mod admin_alert;
 mod attention;
 mod call_end;
 mod call_ring;
+mod channel_label;
 mod debounce;
 mod deliver;
 mod dispatch;
