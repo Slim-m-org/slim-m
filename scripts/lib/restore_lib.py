@@ -263,13 +263,21 @@ def run(args):
     backup_root = Path(args.backup_root)
     if not backup_age.is_encrypted(backup_root) or args.list:
         return _run(args, backup_root)
-    which = Path(args.db_snapshot) if args.db_snapshot else "all" if args.before_migration else "newest"
     try:
+        which = _snapshots_to_open(args)
         with backup_age.plain_view(backup_root, args.age_identity, Path(args.data_dir), which) as view:
             return _run(backup_age.redirect(args, view), view)
     except backup_age.AgeError as error:
         print(f"{error}, so nothing was restored", file=sys.stderr)
         return 1
+
+
+def _snapshots_to_open(args):
+    if args.db_snapshot:
+        return Path(args.db_snapshot)
+    if args.before_migration:
+        return "all"
+    return "newest"
 
 
 def _run(args, backup_root):

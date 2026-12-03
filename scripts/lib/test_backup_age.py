@@ -69,7 +69,7 @@ class AgeBackupCase(unittest.TestCase):
             argv += ["--age-recipients", str(self.recipients)]
         return quiet(backup_lib.take_backup, backup_lib.parse_args(argv + list(extra)))
 
-    def snapshot(self):
+    def _newest_snapshot(self):
         return backup_age.encrypted_snapshots(self.backup_root)[-1]
 
 
@@ -97,16 +97,16 @@ class AgeBranchTest(AgeBackupCase):
         self.assertEqual(code, 0)
         self.assertFalse(list((self.backup_root / "db").glob("slimm-*.db")), "a plain snapshot was left behind")
         self.assertFalse((self.backup_root / "modules" / "notes.db").exists())
-        for path in (self.snapshot(), self.backup_root / "modules" / "notes.db.age"):
+        for path in (self._newest_snapshot(), self.backup_root / "modules" / "notes.db.age"):
             self.assertTrue(path.read_bytes().startswith(backup_age.HEADER))
             self.assertIsNone(backup_age.problem_with(path))
         self.assertFalse((self.backup_root / backup_age.STAGING).exists(), "the plain staging copy was left behind")
 
     def test_the_manifest_records_the_ciphertext_digest(self):
         self.back_up()
-        manifest = json.loads(Path(str(self.snapshot()) + ".manifest.json").read_text())
+        manifest = json.loads(Path(str(self._newest_snapshot()) + ".manifest.json").read_text())
 
-        self.assertEqual(manifest["encryption"]["snapshot_sha256"], backup_age.recorded_digest(self.snapshot()))
+        self.assertEqual(manifest["encryption"]["snapshot_sha256"], backup_age.recorded_digest(self._newest_snapshot()))
         self.assertEqual(manifest["encryption"]["modules"], ["notes.db"])
 
     def test_a_missing_recipient_file_fails_and_says_so(self):
@@ -180,13 +180,13 @@ class NightlyDrillTest(AgeBackupCase):
 
     def test_a_missing_digest_file_fails(self):
         self._nightly()
-        backup_age.digest_path(self.snapshot()).unlink()
+        backup_age.digest_path(self._newest_snapshot()).unlink()
 
         self.assertEqual(quiet(backup_age.drill, self.backup_root)[0], 1)
 
     def test_a_file_that_is_not_age_fails(self):
         self._nightly()
-        self.snapshot().write_bytes(b"SQLite format 3\x00 plain")
+        self._newest_snapshot().write_bytes(b"SQLite format 3\x00 plain")
 
         code, out = quiet(backup_age.drill, self.backup_root)
 
@@ -198,7 +198,7 @@ class NightlyDrillTest(AgeBackupCase):
 
     def test_the_nightly_drill_reports_the_broken_file(self):
         self._nightly()
-        self.snapshot().write_bytes(b"junk")
+        self._newest_snapshot().write_bytes(b"junk")
         args = backup_nightly.parse_args([
             "--backup-root", str(self.backup_root), "--status-dir", str(self.root / "status"),
             "--age-recipients", str(self.recipients)])
@@ -261,9 +261,9 @@ class ManualDrillAndRestoreTest(AgeBackupCase):
         self.assertFalse((self.data_dir / "slimm.db").exists())
 
     def test_a_damaged_ciphertext_is_refused_before_anything_is_restored(self):
-        data = bytearray(self.snapshot().read_bytes())
+        data = bytearray(self._newest_snapshot().read_bytes())
         data[-3] ^= 1
-        self.snapshot().write_bytes(bytes(data))
+        self._newest_snapshot().write_bytes(bytes(data))
         code, out = self._restore("--age-identity", str(self.identity))
 
         self.assertEqual(code, 1)
@@ -271,9 +271,9 @@ class ManualDrillAndRestoreTest(AgeBackupCase):
         self.assertIn("digest recorded", out)
 
     def test_a_migration_limit_no_encrypted_snapshot_meets_restores_nothing(self):
-        older = self.snapshot().with_name("slimm-20200101T000000Z.db.age")
-        shutil.copy(self.snapshot(), older)
-        backup_age.digest_path(older).write_text(backup_age.digest_path(self.snapshot()).read_text())
+        older = self._newest_snapshot().with_name("slimm-20200101T000000Z.db.age")
+        shutil.copy(self._newest_snapshot(), older)
+        backup_age.digest_path(older).write_text(backup_age.digest_path(self._newest_snapshot()).read_text())
         code, out = self._restore("--age-identity", str(self.identity), "--before-migration", "1")
 
         self.assertEqual(code, 1)

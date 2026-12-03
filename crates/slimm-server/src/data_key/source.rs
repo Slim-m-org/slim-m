@@ -97,7 +97,7 @@ async fn refuse_a_swapped_pair(
     volume_path: &Path,
     probe: &impl AsyncFn(&DataKey) -> anyhow::Result<Probe>,
 ) -> anyhow::Result<()> {
-    let Ok(text) = std::fs::read_to_string(volume_path) else {
+    let Ok(text) = tokio::fs::read_to_string(volume_path).await else {
         return Ok(());
     };
     let Ok(volume_key) = parse_key(text.trim()) else {
@@ -218,11 +218,11 @@ pub fn read_existing(
     if let Some(found) = explicit_source(&inputs, &volume_path)? {
         return Ok(found);
     }
-    let (key, path) = read_key_file(&volume_path).map_err(|err| {
-        err.context(format!(
+    let (key, path) = read_key_file(&volume_path).with_context(|| {
+        format!(
             "no data key: SLIMM_DATA_KEY and SLIMM_DATA_KEY_FILE are unset and {} is unreadable",
             volume_path.display()
-        ))
+        )
     })?;
     Ok((key, KeySource::VolumeFile(path)))
 }

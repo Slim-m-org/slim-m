@@ -17,7 +17,7 @@ DEFAULT_IMAGE = "ghcr.io/slim-m-org/slim-m-server"
 def is_sealed(database):
     """Whether the identity seed in `database` is sealed, so a copy of it needs the data key."""
     try:
-        conn = sqlite3.connect(f"file:{database}?mode=ro&immutable=1", uri=True)
+        conn = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
     except sqlite3.Error:
         return False
     try:

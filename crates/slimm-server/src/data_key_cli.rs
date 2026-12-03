@@ -31,7 +31,9 @@ pub async fn export_data_key() -> anyhow::Result<()> {
 /// Succeeds when the key in `key_file` opens every sealed row of the database at `db`, or when
 /// the database holds none. The database is opened read-only and is never changed.
 pub async fn check_data_key(db: &str, key_file: &str) -> anyhow::Result<()> {
-    let text = std::fs::read_to_string(key_file).with_context(|| format!("reading {key_file}"))?;
+    let text = tokio::fs::read_to_string(key_file)
+        .await
+        .with_context(|| format!("reading {key_file}"))?;
     let key: DataKey = parse_key(text.trim()).with_context(|| key_file.to_owned())?;
     let options = SqliteConnectOptions::new()
         .filename(Path::new(db))

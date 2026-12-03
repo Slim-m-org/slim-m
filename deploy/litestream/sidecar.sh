@@ -14,9 +14,10 @@ die() {
 
 # Only age1 recipients are read: litestream takes them as a flow list, which an ssh recipient's spaces would break.
 read_lines() {
-    [ -r "$2" ] || die "$1 is not readable: $2"
-    out="$(grep -E "^$3" "$2" | paste -sd, -)"
-    [ -n "$out" ] || die "$2 holds no $4"
+    what=$1 file=$2 prefix=$3 noun=$4
+    [ -r "$file" ] || die "$what is not readable: $file"
+    out="$(grep -E "^$prefix" "$file" | paste -sd, -)"
+    [ -n "$out" ] || die "$file holds no $noun"
     printf '%s' "$out"
 }
 
