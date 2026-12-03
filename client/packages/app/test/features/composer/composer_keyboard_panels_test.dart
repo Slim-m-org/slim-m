@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_panel_dock.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 
 import '../../composer_picker_api.dart';
 import 'composer_harness.dart';
@@ -51,7 +52,7 @@ void main() {
 
     expect(find.byKey(_frameKey), findsOneWidget);
     expect(find.text('Search emoji'), findsNothing);
-    expect(find.text('GIFs'), findsOneWidget);
+    expect(find.byKey(ComposerPickerSwitch.gifKey), findsOneWidget);
     expect(
       tester.getBottomLeft(find.byKey(_frameKey)).dy,
       closeTo(844, 0.5),
@@ -66,12 +67,12 @@ void main() {
     await tester.tap(emojiButton);
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('GIFs'));
+    await tester.tap(find.byKey(ComposerPickerSwitch.gifKey));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Search GIFs'), findsOneWidget);
     expect(find.byKey(_frameKey), findsOneWidget);
 
-    await tester.tap(find.text('Emoji'));
+    await tester.tap(find.byKey(ComposerPickerSwitch.emojiKey));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Search GIFs'), findsNothing);
   });

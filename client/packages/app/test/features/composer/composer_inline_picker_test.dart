@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/composer/providers/composer_panel.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_inline_picker.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
@@ -99,8 +100,8 @@ void main() {
   testWidgets('a phone gets both tabs, not emoji alone', (tester) async {
     await _open(tester);
 
-    expect(find.text('Emoji'), findsOneWidget);
-    expect(find.text('GIFs'), findsOneWidget);
+    expect(find.byKey(ComposerPickerSwitch.emojiKey), findsOneWidget);
+    expect(find.byKey(ComposerPickerSwitch.gifKey), findsOneWidget);
   });
 
   testWidgets('a deployment with no gif provider gets no GIFs tab', (
@@ -108,7 +109,7 @@ void main() {
   ) async {
     await _open(tester, showGifTab: false);
 
-    expect(find.text('GIFs'), findsNothing);
+    expect(find.byKey(ComposerPickerSwitch.gifKey), findsNothing);
   });
 
   testWidgets('the emoji grid scrolls under the home indicator', (
@@ -139,6 +140,71 @@ void main() {
       greaterThan(844 - 34),
       reason: 'the grid reaches into the strip under the home indicator',
     );
+  });
+
+  testWidgets('the panel is full width and a compact top row leads its grid', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      extra: [
+        customEmojiProvider.overrideWith(
+          (ref) async => [
+            for (var i = 0; i < 80; i++)
+              api.CustomEmoji(
+                id: 'e$i',
+                name: 'e$i',
+                uploaderId: 'u1',
+                createdAt: 1,
+              ),
+          ],
+        ),
+      ],
+    );
+
+    final frame = tester.getRect(find.byKey(const Key('composer-panel-frame')));
+    final field = tester.getRect(
+      find.descendant(
+        of: find.byKey(const Key('composer-panel-frame')),
+        matching: find.byWidgetPredicate((w) => w is AppInput),
+      ),
+    );
+    final switcher = tester.getRect(find.byKey(ComposerPickerSwitch.gifKey));
+    final grid = tester.getRect(find.byWidgetPredicate((w) => w is GridView));
+    expect(frame.left, 0);
+    expect(frame.right, 390);
+    expect(
+      field.top - frame.top,
+      lessThanOrEqualTo(AppSpacing.s12),
+      reason: 'no grab handle or padding above the search',
+    );
+    expect(
+      (field.center.dy - switcher.center.dy).abs(),
+      lessThan(1),
+      reason: 'search and the switch share one row',
+    );
+    expect(switcher.right, lessThanOrEqualTo(frame.right));
+    expect(field.right, lessThanOrEqualTo(switcher.left));
+    expect(
+      grid.top - frame.top,
+      lessThanOrEqualTo(AppSizes.rowTouch + AppSpacing.s8),
+      reason: 'the first grid row starts right under the one top row',
+    );
+  });
+
+  testWidgets('the GIF tab keeps search, favorites and the switch in one row', (
+    tester,
+  ) async {
+    await _open(tester, request: const ComposerPanelRequest(ComposerPanel.gif));
+
+    final input = tester.getRect(find.byWidgetPredicate((w) => w is AppInput));
+    final gif = tester.getRect(find.byKey(ComposerPickerSwitch.gifKey));
+    final emoji = tester.getRect(find.byKey(ComposerPickerSwitch.emojiKey));
+    expect((input.center.dy - gif.center.dy).abs(), lessThan(1));
+    expect((gif.center.dy - emoji.center.dy).abs(), lessThan(1));
+    expect(input.right, lessThanOrEqualTo(emoji.left));
+    expect(gif.right, lessThanOrEqualTo(390 - AppSpacing.s4 + 0.5));
+    expect(input.left, greaterThanOrEqualTo(AppSpacing.s4 - 0.5));
   });
 
   testWidgets('browsing GIFs leaves the keyboard down', (tester) async {

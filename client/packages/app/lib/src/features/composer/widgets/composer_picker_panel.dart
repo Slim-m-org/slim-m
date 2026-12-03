@@ -117,12 +117,9 @@ class _ComposerPickerPanelState extends State<ComposerPickerPanel> {
 
 /// The tabs and whichever half they select, with no card around them.
 ///
-/// Shared so the pointer-anchored panel and the phone's keyboard-space panel
-/// show the same two tabs over the same two bodies: the panel wraps this in
-/// [AppMenu]'s floating card, the phone in `ComposerInlinePicker`'s frame.
-/// Duplicating the switch would let one surface grow a tab the other never got.
-///
-/// [fillHeight] stretches the body to the room the caller gives, for a panel of fixed height.
+/// The pointer-anchored panel wraps this in [AppMenu]'s floating card; the
+/// phone's keyboard-space panel has its own one-row layout in
+/// `ComposerInlinePicker`, over the same two bodies.
 List<Widget> composerPickerBody({
   required ComposerPickerTab tab,
   required ValueChanged<int> onSelectTab,
@@ -130,11 +127,10 @@ List<Widget> composerPickerBody({
   required Widget emojiBody,
   required ValueChanged<api.Attachment> onPickedGif,
   required bool focusGifSearch,
-  bool fillHeight = false,
   String? channelId,
   String gifQuery = '',
 }) => [
-  if (showGifTab) _WarmTrendingGifs(channelId: channelId),
+  if (showGifTab) WarmTrendingGifs(channelId: channelId),
   if (showGifTab)
     Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -154,40 +150,31 @@ List<Widget> composerPickerBody({
       ),
     ),
   switch (tab) {
-    ComposerPickerTab.emoji =>
-      fillHeight
-          ? Expanded(child: SingleChildScrollView(child: emojiBody))
-          : emojiBody,
-    ComposerPickerTab.gif => _fitted(
-      fillHeight,
-      GifPickerBody(
-        channelId: channelId,
-        onPicked: onPickedGif,
-        initialQuery: gifQuery,
-        focusSearch: focusGifSearch,
-        fill: fillHeight,
-      ),
+    ComposerPickerTab.emoji => emojiBody,
+    ComposerPickerTab.gif => GifPickerBody(
+      channelId: channelId,
+      onPicked: onPickedGif,
+      initialQuery: gifQuery,
+      focusSearch: focusGifSearch,
     ),
   },
 ];
-
-Widget _fitted(bool fill, Widget body) => fill ? Expanded(child: body) : body;
 
 /// How many trending thumbnails to fetch before the GIFs tab opens: about one row.
 const _warmThumbnails = 6;
 
 /// Starts the trending fetch and its first thumbnails as the picker opens, so
 /// switching to GIFs shows tiles at once; draws nothing.
-class _WarmTrendingGifs extends ConsumerStatefulWidget {
-  const _WarmTrendingGifs({required this.channelId});
+class WarmTrendingGifs extends ConsumerStatefulWidget {
+  const WarmTrendingGifs({super.key, required this.channelId});
 
   final String? channelId;
 
   @override
-  ConsumerState<_WarmTrendingGifs> createState() => _WarmTrendingGifsState();
+  ConsumerState<WarmTrendingGifs> createState() => _WarmTrendingGifsState();
 }
 
-class _WarmTrendingGifsState extends ConsumerState<_WarmTrendingGifs> {
+class _WarmTrendingGifsState extends ConsumerState<WarmTrendingGifs> {
   @override
   void initState() {
     super.initState();

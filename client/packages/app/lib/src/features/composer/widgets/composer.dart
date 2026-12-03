@@ -428,72 +428,16 @@ class _ComposerState extends ConsumerState<Composer> {
       MediaQuery.sizeOf(context).width,
     );
     final body = Padding(
-      // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
-      padding: EdgeInsets.fromLTRB(
-        paneGutterOf(context),
-        0,
-        paneGutterOf(context),
-        panelOpen ? 0 : 8,
-      ),
+      padding: EdgeInsets.only(bottom: panelOpen ? 0 : 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ComposerBotMentionHelpList(
-            visibleUsernames: _mentionHelp.visible,
-            allBotCommands: _botCommands,
-            onDismiss: _dismissMentionHelp,
-          ),
-          ComposerBanners(
-            attachmentError: _attachmentError,
-            onDismissAttachmentError: () =>
-                setState(() => _attachmentError = null),
-            commandError: _commandError,
-            onDismissCommandError: () => setState(() => _commandError = null),
-            overLimitBy: _stats.overBy,
-            slowModeRemainingSeconds: _slowModeRemaining,
-            attachments: _attachments,
-          ),
-          ComposerCodePasteOffer(paste: _codePaste),
-          // Above the field, never below: that is the send row and keyboard.
-          ComposerAutocomplete(
-            suggestions: _autocomplete.suggestions,
-            selected: _autocomplete.selected,
-            onPick: _accept,
-            onHover: _autocomplete.select,
-          ),
           Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 2),
-            child: TypingIndicator(channelId: widget.channelId),
+            // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
+            padding: EdgeInsets.symmetric(horizontal: paneGutterOf(context)),
+            child: _fields(touch),
           ),
-          ComposerActionBar(
-            touch: touch,
-            controller: widget.controller,
-            focusNode: _focus,
-            channelId: widget.channelId,
-            channelName: widget.channelName,
-            hasText: _stats.hasText,
-            canSend: _gate.canSend,
-            sendBlockedReason: attachmentSendBlockReason(_attachments),
-            canRecord: _gate.canRecord,
-            onVoiceSent: _sendVoice,
-            onSend: _send,
-            onTyping: _onTyping,
-            onOpenActions: _openActions,
-            onLaunchApps: _apps.isEmpty && !_hasPanels
-                ? null
-                : () => _actions.launchApps(
-                    widget.channelId,
-                    _reportCommandError,
-                  ),
-            onPickFile: _actions.pickFileFromButton,
-            onSendPressed: _sendFromButton,
-            onInsertCode: _insertCodeFence,
-            onPickEmoji: _pickEmoji,
-            gifSearchEnabled: _gifSearchEnabled,
-            onInsertEmoji: _insertPickedEmoji,
-            onStageGif: _actions.stageGif,
-            pickerController: _pickerController,
-          ),
+          // Outside the gutter, so an open panel runs the full screen width.
           ComposerFooter(
             channelId: widget.channelId,
             charCount: _stats.charCount,
@@ -512,4 +456,63 @@ class _ComposerState extends ConsumerState<Composer> {
     // The padding self-cancels when the keyboard covers the home indicator.
     return BottomEdgeSafeArea(bottom: !panelOpen, child: body);
   }
+
+  /// Everything above the footer: mention help, banners, autocomplete and the action bar.
+  Widget _fields(bool touch) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ComposerBotMentionHelpList(
+        visibleUsernames: _mentionHelp.visible,
+        allBotCommands: _botCommands,
+        onDismiss: _dismissMentionHelp,
+      ),
+      ComposerBanners(
+        attachmentError: _attachmentError,
+        onDismissAttachmentError: () => setState(() => _attachmentError = null),
+        commandError: _commandError,
+        onDismissCommandError: () => setState(() => _commandError = null),
+        overLimitBy: _stats.overBy,
+        slowModeRemainingSeconds: _slowModeRemaining,
+        attachments: _attachments,
+      ),
+      ComposerCodePasteOffer(paste: _codePaste),
+      // Above the field, never below: that is the send row and keyboard.
+      ComposerAutocomplete(
+        suggestions: _autocomplete.suggestions,
+        selected: _autocomplete.selected,
+        onPick: _accept,
+        onHover: _autocomplete.select,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 2),
+        child: TypingIndicator(channelId: widget.channelId),
+      ),
+      ComposerActionBar(
+        touch: touch,
+        controller: widget.controller,
+        focusNode: _focus,
+        channelId: widget.channelId,
+        channelName: widget.channelName,
+        hasText: _stats.hasText,
+        canSend: _gate.canSend,
+        sendBlockedReason: attachmentSendBlockReason(_attachments),
+        canRecord: _gate.canRecord,
+        onVoiceSent: _sendVoice,
+        onSend: _send,
+        onTyping: _onTyping,
+        onOpenActions: _openActions,
+        onLaunchApps: _apps.isEmpty && !_hasPanels
+            ? null
+            : () => _actions.launchApps(widget.channelId, _reportCommandError),
+        onPickFile: _actions.pickFileFromButton,
+        onSendPressed: _sendFromButton,
+        onInsertCode: _insertCodeFence,
+        onPickEmoji: _pickEmoji,
+        gifSearchEnabled: _gifSearchEnabled,
+        onInsertEmoji: _insertPickedEmoji,
+        onStageGif: _actions.stageGif,
+        pickerController: _pickerController,
+      ),
+    ],
+  );
 }

@@ -4,8 +4,9 @@
 /// Rule 3 of `docs/design/desktop-vs-mobile.md` puts an anchored popover on a
 /// pointer and something at the bottom of the screen on touch; this is the
 /// bottom-of-the-screen half, docked under the composer like the photo strip
-/// so the thread stays visible and the composer does not move. The tabs and
-/// bodies are the ones the pointer popover shows, from `composer_picker_panel.dart`.
+/// so the thread stays visible and the composer does not move. The bodies are
+/// the ones the pointer popover shows; here each folds its search and the
+/// Emoji/GIF switch into one top row, which is also the swipe-down zone.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,9 @@ import 'package:slimm_api/api.dart' as api;
 import '../../emoji/widgets/emoji_picker_sheets.dart' show SpaceEmojiSheetBody;
 import '../providers/composer_panel.dart';
 import 'composer_panel_frame.dart';
-import 'composer_picker_panel.dart' show ComposerPickerTab, composerPickerBody;
+import 'composer_picker_panel.dart' show ComposerPickerTab, WarmTrendingGifs;
+import 'composer_picker_switch.dart';
+import 'gif_picker.dart' show GifPickerBody;
 
 class ComposerInlinePicker extends StatefulWidget {
   const ComposerInlinePicker({
@@ -46,27 +49,44 @@ class _ComposerInlinePickerState extends State<ComposerInlinePicker> {
       ? ComposerPickerTab.gif
       : ComposerPickerTab.emoji;
 
+  void _select(ComposerPickerTab tab) => setState(() => _tab = tab);
+
   @override
   Widget build(BuildContext context) {
+    final switcher = widget.showGifTab
+        ? ComposerPickerSwitch(tab: _tab, onSelect: _select)
+        : null;
+    Widget topRow(Widget row) => ComposerPanelTopRow(child: row);
     return ComposerPanelFrame(
       height: widget.height,
       closeLabel: 'Close emoji and GIF picker',
       onClose: widget.onClose,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: composerPickerBody(
-          tab: _tab,
-          onSelectTab: (i) =>
-              setState(() => _tab = ComposerPickerTab.values[i]),
-          showGifTab: widget.showGifTab,
-          // Space list only: a phone's keyboard already has every native emoji.
-          emojiBody: SpaceEmojiSheetBody(onSelect: widget.onSelectEmoji),
-          onPickedGif: widget.onPickedGif,
-          focusGifSearch: widget.request.focusesSearch,
-          fillHeight: true,
-          channelId: widget.channelId,
-          gifQuery: widget.request.gifQuery,
-        ),
+        children: [
+          if (widget.showGifTab) WarmTrendingGifs(channelId: widget.channelId),
+          Expanded(
+            child: switch (_tab) {
+              // Space list only: a phone's keyboard already has every native emoji.
+              ComposerPickerTab.emoji => SpaceEmojiSheetBody(
+                compact: true,
+                trailing: switcher,
+                rowWrapper: topRow,
+                onSelect: widget.onSelectEmoji,
+              ),
+              ComposerPickerTab.gif => GifPickerBody(
+                compact: true,
+                fill: true,
+                trailing: switcher,
+                rowWrapper: topRow,
+                channelId: widget.channelId,
+                onPicked: widget.onPickedGif,
+                initialQuery: widget.request.gifQuery,
+                focusSearch: widget.request.focusesSearch,
+              ),
+            },
+          ),
+        ],
       ),
     );
   }

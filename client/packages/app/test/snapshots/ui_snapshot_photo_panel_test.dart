@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The phone composer's recent-photos panel: a grab handle, then a three
+/// The phone composer's recent-photos panel: a one-line header, then a three
 /// column grid led by All photos, in both themes. PNGs are written only under
 /// SLIMM_UI_SNAPSHOTS=1; otherwise this asserts a clean layout.
 library;
@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_photo_strip.dart';
 import 'package:slimm_app/src/features/composer/widgets/photo_library.dart';
 import 'package:slimm_app/src/features/composer/widgets/staged_attachment_model.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import '../ui_snapshot_support.dart';
 
@@ -77,13 +76,11 @@ void main() {
           home: Scaffold(
             body: Align(
               alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                child: ComposerPhotoStrip(
-                  onAttach: (_) async {},
-                  onBrowse: () {},
-                  onClose: () {},
-                ),
+              child: ComposerPhotoStrip(
+                height: 380,
+                onAttach: (_) async {},
+                onBrowse: () {},
+                onClose: () {},
               ),
             ),
           ),

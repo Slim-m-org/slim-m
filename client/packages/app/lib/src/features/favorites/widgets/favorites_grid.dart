@@ -23,6 +23,7 @@ class FavoritesGrid extends ConsumerStatefulWidget {
     required this.onPicked,
     this.channelId,
     this.forStamp = false,
+    this.compact = false,
   });
 
   final ValueChanged<api.Attachment> onPicked;
@@ -32,6 +33,9 @@ class FavoritesGrid extends ConsumerStatefulWidget {
 
   /// For a screen stamp, which takes a rendition small enough to animate.
   final bool forStamp;
+
+  /// The phone panel's dense grid: small gutters, and room under the home indicator.
+  final bool compact;
 
   @override
   ConsumerState<FavoritesGrid> createState() => _FavoritesGridState();
@@ -131,12 +135,21 @@ class _FavoritesGridState extends ConsumerState<FavoritesGrid> {
   Widget _grid(List<api.Favorite> items) {
     final controller = ref.read(favoritesProvider.notifier);
     final touch = AppTouchTargets.of(context);
+    final gutter = widget.compact ? AppSpacing.s4 : AppSpacing.s8;
     return GridView.builder(
       shrinkWrap: true,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      padding: widget.compact
+          ? EdgeInsets.fromLTRB(
+              AppSpacing.s4,
+              0,
+              AppSpacing.s4,
+              AppSpacing.s4 + MediaQuery.viewPaddingOf(context).bottom,
+            )
+          : null,
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 160,
-        crossAxisSpacing: AppSpacing.s8,
-        mainAxisSpacing: AppSpacing.s8,
+        crossAxisSpacing: gutter,
+        mainAxisSpacing: gutter,
         childAspectRatio: 1.3,
       ),
       itemCount: items.length,

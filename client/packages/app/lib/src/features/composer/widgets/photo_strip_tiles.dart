@@ -13,22 +13,6 @@ import 'photo_library.dart';
 /// The widest a tile gets, so a phone shows three columns and a narrow one two.
 const double photoStripMaxTileExtent = 140;
 
-/// The sheet-style handle that says the panel can be swiped down.
-class PhotoStripGrabHandle extends StatelessWidget {
-  const PhotoStripGrabHandle({super.key, required this.color});
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 32,
-    height: 4,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(2),
-    ),
-  );
-}
-
 class PhotoStripTile extends ConsumerStatefulWidget {
   const PhotoStripTile({
     super.key,

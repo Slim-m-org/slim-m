@@ -26,6 +26,7 @@ import '../providers/gif_trending.dart';
 import 'composer_attachments.dart';
 import 'gif_tile.dart';
 import '../providers/composer_actions.dart';
+import 'composer_panel_frame.dart' show ComposerPanelRowWrapper;
 
 /// How long a pause in typing must last before a search actually fires, so a
 /// fast typist does not spend a request per keystroke.
@@ -145,6 +146,9 @@ class GifPickerBody extends ConsumerStatefulWidget {
     this.focusSearch = true,
     this.fill = false,
     this.forStamp = false,
+    this.compact = false,
+    this.trailing,
+    this.rowWrapper,
   });
 
   static const favoritesToggleKey = Key('gif-picker-favorites');
@@ -165,6 +169,15 @@ class GifPickerBody extends ConsumerStatefulWidget {
 
   /// For a screen stamp, which takes a rendition small enough to animate (decision 0121).
   final bool forStamp;
+
+  /// The phone panel's dense layout: one top row, small gutters, a grid that scrolls to the screen edge.
+  final bool compact;
+
+  /// Ends the top row, after the favorites star; the panel puts its tab switch here.
+  final Widget? trailing;
+
+  /// Wraps the top row, so the panel can make it a swipe-down zone.
+  final ComposerPanelRowWrapper? rowWrapper;
 
   @override
   ConsumerState<GifPickerBody> createState() => _GifPickerBodyState();
@@ -332,62 +345,81 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
                       favorites.requireValue.isNotEmpty
                   ? _PickerTab.favorites
                   : _PickerTab.gifs);
+    final row = Row(
+      children: [
+        Expanded(
+          child: AppInput(
+            maxLength: api.InputLimits.searchQuery,
+            controller: _queryController,
+            focusNode: _queryFocus,
+            autofocus: widget.focusSearch,
+            placeholder: 'Search GIFs',
+            icon: Icon(
+              AppIcons.search,
+              size: AppSizes.icon16,
+              color: tokens.textSecondary,
+            ),
+            onChanged: (value) {
+              if (tab == _PickerTab.favorites && value.trim().isNotEmpty) {
+                setState(() => _chosenTab = _PickerTab.gifs);
+              }
+              _onQueryChanged(value);
+            },
+            semanticLabel: 'Search GIFs',
+          ),
+        ),
+        if (hasTabs) ...[
+          SizedBox(width: widget.compact ? AppSpacing.s4 : AppSpacing.s8),
+          AppIconButton(
+            key: GifPickerBody.favoritesToggleKey,
+            icon: AppIcons.favorite,
+            size: AppIconButtonSize.touch,
+            active: tab == _PickerTab.favorites,
+            tooltip: tab == _PickerTab.favorites
+                ? 'Show search results'
+                : 'Show favorites',
+            semanticLabel: 'Favorites',
+            onPressed: () => setState(
+              () => _chosenTab = tab == _PickerTab.favorites
+                  ? _PickerTab.gifs
+                  : _PickerTab.favorites,
+            ),
+          ),
+        ],
+        if (widget.trailing != null) ...[
+          const SizedBox(width: AppSpacing.s4),
+          widget.trailing!,
+        ],
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s12),
+      padding: widget.compact
+          ? EdgeInsets.zero
+          : const EdgeInsets.all(AppSpacing.s12),
       child: Column(
         mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: AppInput(
-                  maxLength: api.InputLimits.searchQuery,
-                  controller: _queryController,
-                  focusNode: _queryFocus,
-                  autofocus: widget.focusSearch,
-                  placeholder: 'Search GIFs',
-                  icon: Icon(
-                    AppIcons.search,
-                    size: AppSizes.icon16,
-                    color: tokens.textSecondary,
-                  ),
-                  onChanged: (value) {
-                    if (tab == _PickerTab.favorites &&
-                        value.trim().isNotEmpty) {
-                      setState(() => _chosenTab = _PickerTab.gifs);
-                    }
-                    _onQueryChanged(value);
-                  },
-                  semanticLabel: 'Search GIFs',
+          if (widget.compact)
+            (widget.rowWrapper ?? (r) => r)(
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s4,
+                  vertical: AppSpacing.s4,
                 ),
+                child: row,
               ),
-              if (hasTabs) ...[
-                const SizedBox(width: AppSpacing.s8),
-                AppIconButton(
-                  key: GifPickerBody.favoritesToggleKey,
-                  icon: AppIcons.favorite,
-                  size: AppIconButtonSize.touch,
-                  active: tab == _PickerTab.favorites,
-                  tooltip: tab == _PickerTab.favorites
-                      ? 'Show search results'
-                      : 'Show favorites',
-                  semanticLabel: 'Favorites',
-                  onPressed: () => setState(
-                    () => _chosenTab = tab == _PickerTab.favorites
-                        ? _PickerTab.gifs
-                        : _PickerTab.favorites,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s12),
+            )
+          else ...[
+            row,
+            const SizedBox(height: AppSpacing.s12),
+          ],
           if (tab == _PickerTab.favorites)
             _grid(
               FavoritesGrid(
                 channelId: widget.channelId,
                 forStamp: widget.forStamp,
+                compact: widget.compact,
                 onPicked: widget.onPicked,
               ),
             )
@@ -447,12 +479,21 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
         ),
       );
     }
+    final gutter = widget.compact ? AppSpacing.s4 : AppSpacing.s8;
     return GridView.builder(
       shrinkWrap: true,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      padding: widget.compact
+          ? EdgeInsets.fromLTRB(
+              AppSpacing.s4,
+              0,
+              AppSpacing.s4,
+              AppSpacing.s4 + MediaQuery.viewPaddingOf(context).bottom,
+            )
+          : null,
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 160,
-        crossAxisSpacing: AppSpacing.s8,
-        mainAxisSpacing: AppSpacing.s8,
+        crossAxisSpacing: gutter,
+        mainAxisSpacing: gutter,
         childAspectRatio: 1.3,
       ),
       itemCount: results.length,

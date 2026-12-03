@@ -191,6 +191,7 @@ class EmojiGrid extends StatefulWidget {
     this.navigator,
     this.shrinkWrap = false,
     this.padBottomEdge = false,
+    this.edgeFromView = false,
     this.onHoverChange,
     this.onPressChange,
   });
@@ -210,6 +211,9 @@ class EmojiGrid extends StatefulWidget {
 
   /// Set where the grid ends at the screen's bottom edge, so its last row scrolls clear of the home indicator.
   final bool padBottomEdge;
+
+  /// Reads the edge from the view's padding, for a panel whose ancestors' SafeArea has already taken the ordinary padding.
+  final bool edgeFromView;
 
   /// Null everywhere this grid does not feed a preview footer - only the
   /// composer's browse view (`composer_emoji_browse.dart`) does, for its
@@ -260,7 +264,9 @@ class _EmojiGridState extends State<EmojiGrid> {
             bottom:
                 EmojiGridNavigator.padding +
                 (widget.padBottomEdge
-                    ? MediaQuery.paddingOf(context).bottom
+                    ? (widget.edgeFromView
+                          ? MediaQuery.viewPaddingOf(context).bottom
+                          : MediaQuery.paddingOf(context).bottom)
                     : 0),
           ),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

@@ -235,7 +235,10 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
               alignment: Alignment.topCenter,
               minHeight: composerPanelGap + laidOut,
               maxHeight: composerPanelGap + laidOut,
-              child: _panel(shown, laidOut),
+              child: Padding(
+                padding: const EdgeInsets.only(top: composerPanelGap),
+                child: _panel(shown, laidOut),
+              ),
             ),
           ),
         ),
