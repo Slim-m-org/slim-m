@@ -99,11 +99,10 @@ void main() {
       expect(recap.others.single.leftAt, isNull);
     });
 
-    test('screen sharing and camera use are cumulative, not a snapshot', () {
+    test('screen sharing is cumulative, not a snapshot', () {
       final tracker = CallActivityTracker(now: DateTime.now);
       tracker.observe([_p('me', 'Me', isLocal: true, isScreenSharing: true)]);
       tracker.observe([_p('me', 'Me', isLocal: true, isScreenSharing: false)]);
-      tracker.observe([_p('me', 'Me', isLocal: true, isCameraOn: true)]);
 
       final recap = tracker.summary(
         channelId: 'channel-1',
@@ -116,10 +115,9 @@ void main() {
         isTrue,
         reason: 'shared at any point, even if stopped before hang-up',
       );
-      expect(recap.usedCamera, isTrue);
     });
 
-    test('reset clears every span, screen share and camera flag', () {
+    test('reset clears every span, screen share flag', () {
       final tracker = CallActivityTracker(now: DateTime.now);
       tracker.observe([
         _p('me', 'Me', isLocal: true, isScreenSharing: true, isCameraOn: true),
@@ -135,7 +133,6 @@ void main() {
       );
       expect(recap.others, isEmpty);
       expect(recap.sharedScreen, isFalse);
-      expect(recap.usedCamera, isFalse);
     });
   });
 
@@ -156,7 +153,6 @@ void main() {
                 ),
               ],
         sharedScreen: false,
-        usedCamera: false,
       );
     }
 

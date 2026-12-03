@@ -44,8 +44,11 @@ void listenForHangUpRecap(
     ref
         .read(toastsProvider.notifier)
         .show(
-          'Call ended - ${formatCallDuration(recap.duration)}'
-          '${company.isEmpty ? '' : ' with $company'}.',
+          recap.callEnded
+              ? 'Call ended - ${formatCallDuration(recap.duration)}'
+                    '${company.isEmpty ? '' : ' with $company'}.'
+              : 'You left the call - in for '
+                    '${formatCallDuration(recap.yourDuration)}.',
           severity: AppToastSeverity.success,
         );
   });

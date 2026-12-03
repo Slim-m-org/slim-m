@@ -166,7 +166,6 @@ void main() {
                 ),
               ],
               sharedScreen: false,
-              usedCamera: false,
             ),
           ),
         ),

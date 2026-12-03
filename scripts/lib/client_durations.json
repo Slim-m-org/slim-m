@@ -2081,6 +2081,7 @@
 "test/features/voice/voice_join_preview_roster_test.dart": 1.0,
 "test/features/voice/voice_join_sound_release_test.dart": 0.6,
 "test/features/voice/voice_join_timings_test.dart": 0.5,
+"test/features/voice/voice_left_call_recap_test.dart": 0.6,
 "test/features/voice/voice_mic_fallback_setting_test.dart": 1.0,
 "test/features/voice/voice_noise_suppression_test.dart": 2.6,
 "test/features/voice/voice_notification_arrival_test.dart": 1.9,

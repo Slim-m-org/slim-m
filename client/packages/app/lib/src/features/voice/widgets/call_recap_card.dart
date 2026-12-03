@@ -40,6 +40,9 @@ class CallRecapCard extends StatelessWidget {
   final CallRecap recap;
   final String title;
 
+  bool get _callLonger =>
+      recap.duration - recap.yourDuration >= const Duration(seconds: 5);
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -58,9 +61,17 @@ class CallRecapCard extends StatelessWidget {
             children: [
               _RecapStat(
                 icon: AppIcons.clock,
-                value: formatCallDuration(recap.duration),
-                label: 'in the call',
+                value: formatCallDuration(recap.yourDuration),
+                label: 'you were in',
               ),
+              if (recap.callEnded && _callLonger) ...[
+                const SizedBox(width: AppSpacing.s24),
+                _RecapStat(
+                  icon: AppIcons.voice,
+                  value: formatCallDuration(recap.duration),
+                  label: 'call length',
+                ),
+              ],
               if (recap.others.isNotEmpty) ...[
                 const SizedBox(width: AppSpacing.s24),
                 _RecapStat(
@@ -81,9 +92,9 @@ class CallRecapCard extends StatelessWidget {
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ],
-          if (recap.sharedScreen || recap.usedCamera) ...[
+          if (recap.sharedScreen) ...[
             const SizedBox(height: AppSpacing.s12),
-            _ActivityLine(recap: recap),
+            const _ActivityLine(),
           ],
           if (recap.others.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.s16),
@@ -136,34 +147,22 @@ class _RecapStat extends StatelessWidget {
   }
 }
 
-/// Whether a screen or camera was shared at any point, not only at the
-/// moment of hang-up - both flags are cumulative across the whole call.
+/// Whether a screen was shared at any point, not only at the moment of hang-up.
 class _ActivityLine extends StatelessWidget {
-  const _ActivityLine({required this.recap});
-
-  final CallRecap recap;
+  const _ActivityLine();
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final parts = <String>[
-      if (recap.sharedScreen) 'shared your screen',
-      if (recap.usedCamera) 'had your camera on',
-    ];
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (recap.sharedScreen)
-          Icon(AppIcons.screenShare, size: 14, color: tokens.accent),
-        if (recap.sharedScreen && recap.usedCamera)
-          const SizedBox(width: AppSpacing.s8),
-        if (recap.usedCamera)
-          Icon(AppIcons.camera, size: 14, color: tokens.accent),
+        Icon(AppIcons.screenShare, size: 14, color: tokens.accent),
         const SizedBox(width: AppSpacing.s8),
         Flexible(
           child: Text(
-            'You ${parts.join(' and ')}',
+            'You shared your screen',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),

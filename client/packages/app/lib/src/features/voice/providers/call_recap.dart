@@ -34,8 +34,8 @@ class CallRecap {
     required this.endedAt,
     required this.others,
     required this.sharedScreen,
-    required this.usedCamera,
-  });
+    DateTime? joinedAt,
+  }) : joinedAt = joinedAt ?? startedAt;
 
   /// Which channel this recap belongs to. `VoiceController` is one instance
   /// for the whole app, so a screen must check this against its own channel
@@ -43,16 +43,29 @@ class CallRecap {
   /// once leaking across channels.
   final String channelId;
 
+  /// When the call began, which is older than this device when others were already in it.
   final DateTime startedAt;
+
+  /// When this device joined; never before [startedAt].
+  final DateTime joinedAt;
   final DateTime endedAt;
 
   /// Every other participant seen at any point during the call, oldest join
   /// first.
   final List<CallParticipantActivity> others;
   final bool sharedScreen;
-  final bool usedCamera;
 
+  /// How long the call has run, from its start to this device's hang-up.
   Duration get duration => endedAt.difference(startedAt);
+
+  /// How long this device was in the call.
+  Duration get yourDuration => endedAt.difference(joinedAt);
+
+  /// Everyone else had already left when this device hung up.
+  bool get callEnded => others.every((o) => o.leftAt != null);
+
+  /// What the card calls this hang-up: the call is only over when nobody stayed.
+  String get title => callEnded ? 'Call ended' : 'You left the call';
 
   /// Nobody else was ever in the call with you.
   bool get wasAlone => others.isEmpty;
@@ -64,7 +77,7 @@ class CallRecap {
   /// re-derived at every render site. A solo call past the floor still
   /// counts: testing a screen share or a camera alone is a real use of the
   /// call, and its own duration and activity are worth reporting.
-  bool get isWorthShowing => duration >= minWorthwhileDuration;
+  bool get isWorthShowing => yourDuration >= minWorthwhileDuration;
 }
 
 /// `Kiki`, `Kiki and Ann`, `Kiki and 2 others`; empty when nobody else was there.
@@ -111,14 +124,12 @@ class CallActivityTracker {
   final DateTime Function() _now;
   final Map<String, _Span> _spans = {};
   bool _sharedScreen = false;
-  bool _usedCamera = false;
 
   /// Called at the start of every `VoiceController.join`, so one call's
   /// activity never bleeds into the next.
   void reset() {
     _spans.clear();
     _sharedScreen = false;
-    _usedCamera = false;
   }
 
   void observe(List<VoiceParticipant> participants) {
@@ -128,7 +139,6 @@ class CallActivityTracker {
       present.add(p.identity);
       _spans[p.identity] = _spanFor(p, now);
       if (p.isLocal && p.isScreenSharing) _sharedScreen = true;
-      if (p.isLocal && p.isCameraOn) _usedCamera = true;
     }
     for (final entry in _spans.entries) {
       if (!present.contains(entry.key) && entry.value.leftAt == null) {
@@ -160,13 +170,14 @@ class CallActivityTracker {
             leftAt: entry.value.leftAt,
           ),
     ]..sort((a, b) => a.joinedAt.compareTo(b.joinedAt));
+    final joined = _spans.values.where((s) => s.isLocal).firstOrNull?.joinedAt;
     return CallRecap(
       channelId: channelId,
       startedAt: startedAt,
+      joinedAt: joined != null && joined.isAfter(startedAt) ? joined : null,
       endedAt: endedAt,
       others: others,
       sharedScreen: _sharedScreen,
-      usedCamera: _usedCamera,
     );
   }
 }

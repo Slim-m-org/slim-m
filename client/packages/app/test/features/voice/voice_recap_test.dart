@@ -43,7 +43,6 @@ CallRecap _recap({
           ]
         : const [],
     sharedScreen: false,
-    usedCamera: false,
   );
 }
 

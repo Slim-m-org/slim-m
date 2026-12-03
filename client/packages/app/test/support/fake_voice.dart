@@ -23,6 +23,8 @@ class FakeVoiceController extends VoiceController {
     this.clearsOnLeave = true,
     this.joinOutcome,
     this.callLength,
+    this.yourLength,
+    this.othersStay = false,
   }) : super(session: session ?? DeadVoiceSession()) {
     if (initial != null) state = initial;
   }
@@ -37,6 +39,12 @@ class FakeVoiceController extends VoiceController {
 
   /// When set, a recorded leave ends in a recap of a call this long.
   Duration? callLength;
+
+  /// With [callLength], how much of it this device was in; all of it when null.
+  Duration? yourLength;
+
+  /// With [callLength], whether someone is still in the call at hang-up.
+  bool othersStay;
 
   /// Every recorded call, in order: `mute`, `deafen`, `leave` or `join:<id>`.
   final calls = <String>[];
@@ -92,10 +100,17 @@ class FakeVoiceController extends VoiceController {
         recap: CallRecap(
           channelId: channelId,
           startedAt: now.subtract(length),
+          joinedAt: yourLength == null ? null : now.subtract(yourLength!),
           endedAt: now,
-          others: const <CallParticipantActivity>[],
+          others: [
+            if (othersStay)
+              CallParticipantActivity(
+                identity: 'kiki',
+                name: 'Kiki',
+                joinedAt: now.subtract(length),
+              ),
+          ],
           sharedScreen: false,
-          usedCamera: false,
         ),
         justLeftChannelId: channelId,
         justLeftAt: now,

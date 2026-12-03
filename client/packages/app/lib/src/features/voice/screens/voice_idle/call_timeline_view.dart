@@ -87,10 +87,12 @@ class _TimeAxis extends StatelessWidget {
   final bool use24Hour;
   final TextStyle style;
 
-  String _label(int at) => formatClock(
-    DateTime.fromMillisecondsSinceEpoch(at),
-    use24Hour: use24Hour,
-  );
+  String _label(int at) => model.ongoing && at == model.endedAt
+      ? 'now'
+      : formatClock(
+          DateTime.fromMillisecondsSinceEpoch(at),
+          use24Hour: use24Hour,
+        );
 
   double _widest(BuildContext context, List<int> ticks) {
     final painter = TextPainter(

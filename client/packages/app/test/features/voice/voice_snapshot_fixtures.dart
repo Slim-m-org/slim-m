@@ -253,7 +253,6 @@ final recapCallState = VoiceState(
       ),
     ],
     sharedScreen: false,
-    usedCamera: false,
   ),
 );
 
@@ -268,7 +267,6 @@ final soloRecapCallState = VoiceState(
     endedAt: DateTime(2026, 8, 6, 12, 4),
     others: const [],
     sharedScreen: true,
-    usedCamera: false,
   ),
 );
 

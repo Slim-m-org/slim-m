@@ -399,22 +399,29 @@ void main() {
   });
 
   group('after a hang-up (decision 0077)', () {
-    CallRecap recapOf(Duration length, {bool withKiki = true}) {
+    CallRecap recapOf(
+      Duration length, {
+      bool withKiki = true,
+      bool kikiLeft = false,
+      Duration? yours,
+    }) {
       final start = DateTime(2026, 10, 14, 9);
+      final end = start.add(length);
       return CallRecap(
         channelId: 'voice-1',
         startedAt: start,
-        endedAt: start.add(length),
+        joinedAt: yours == null ? null : end.subtract(yours),
+        endedAt: end,
         others: [
           if (withKiki)
             CallParticipantActivity(
               identity: 'kiki',
               name: 'Kiki',
               joinedAt: start,
+              leftAt: kikiLeft ? end : null,
             ),
         ],
         sharedScreen: false,
-        usedCamera: false,
       );
     }
 
@@ -427,7 +434,8 @@ void main() {
         onJoin: () => joins++,
         recap: recapOf(const Duration(minutes: 23)),
       );
-      expect(find.text('Call ended'), findsOneWidget);
+      expect(find.text('You left the call'), findsOneWidget);
+      expect(find.text('Call ended'), findsNothing);
       expect(find.text('23 min'), findsOneWidget);
       expect(find.text('Kiki'), findsOneWidget);
       expect(find.text('Join muted'), findsNothing);
@@ -471,7 +479,45 @@ void main() {
         width: 390,
       );
       expect(find.text('Rejoin'), findsOneWidget);
+      expect(find.text('You left the call'), findsOneWidget);
+    });
+
+    testWidgets('a 30 second visit to a long live call counts only yours', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        onJoin: () {},
+        recap: recapOf(
+          const Duration(hours: 5, minutes: 45),
+          yours: const Duration(seconds: 30),
+        ),
+      );
+      expect(find.text('You left the call'), findsOneWidget);
+      expect(find.text('Call ended'), findsNothing);
+      expect(find.text('30 sec'), findsOneWidget);
+      expect(find.text('you were in'), findsOneWidget);
+      expect(find.text('5 hr 45 min'), findsNothing);
+      expect(find.textContaining('camera'), findsNothing);
+    });
+
+    testWidgets('a call everyone left shows its length beside yours', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        onJoin: () {},
+        recap: recapOf(
+          const Duration(hours: 2),
+          kikiLeft: true,
+          yours: const Duration(minutes: 20),
+        ),
+      );
       expect(find.text('Call ended'), findsOneWidget);
+      expect(find.text('20 min'), findsOneWidget);
+      expect(find.text('you were in'), findsOneWidget);
+      expect(find.text('2 hrs 0 min'), findsOneWidget);
+      expect(find.text('call length'), findsOneWidget);
     });
   });
 }
