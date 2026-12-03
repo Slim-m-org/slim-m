@@ -277,7 +277,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     ],
   ),
   WhatsNewEntry(
-    version: '0.145.0',
+    version: '0.144.1',
     headline: 'A tighter picker panel and an honest call recap',
     points: [
       WhatsNewPoint(
