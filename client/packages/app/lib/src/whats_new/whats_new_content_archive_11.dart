@@ -233,4 +233,27 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.143.0',
+    headline: 'A cleaner pop-out on Windows and a mini player out of the way',
+    points: [
+      WhatsNewPoint(
+        'On Windows, a popped-out stream has no title bar. Drag the video to '
+        'move it and its edges to resize it.',
+      ),
+      WhatsNewPoint(
+        'On a wider window, the call mini player sits in the channel list '
+        'above the call bar instead of floating over your messages, and it '
+        'steps aside while that stream is popped out.',
+      ),
+      WhatsNewPoint(
+        'On phones, the photo strip and the emoji and GIF picker scroll all '
+        'the way to the bottom of the screen.',
+      ),
+      WhatsNewPoint(
+        'On a touch screen, panning the canvas from on top of an object no '
+        'longer flashes it as selected.',
+      ),
+    ],
+  ),
 ];
