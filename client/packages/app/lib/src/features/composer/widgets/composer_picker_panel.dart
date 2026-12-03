@@ -180,6 +180,7 @@ Future<void> showComposerPickerSheet(
 }) {
   return showAppSheet<void>(
     context,
+    toBottomEdge: true,
     builder: (context) => _ComposerPickerSheet(
       showGifTab: showGifTab,
       initialTab: initialTab,
@@ -217,9 +218,10 @@ class _ComposerPickerSheetState extends State<_ComposerPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // showAppSheet already lifts the sheet above the keyboard.
+    // showAppSheet already lifts the sheet above the keyboard; the grids pad past the home indicator themselves.
     return SafeArea(
       top: false,
+      bottom: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: _pickerBody(

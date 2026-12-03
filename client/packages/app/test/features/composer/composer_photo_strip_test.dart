@@ -355,4 +355,22 @@ void main() {
 
     expect(find.byType(ComposerPhotoStrip), findsNothing);
   });
+
+  testWidgets('the open strip runs to the bottom edge of the screen', (
+    tester,
+  ) async {
+    await pump(tester, _FakeLibrary(PhotoAccess.full));
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    await tester.pump();
+    await _openStrip(tester);
+
+    final grid = tester.getRect(find.byWidgetPredicate((w) => w is GridView));
+    expect(
+      grid.bottom,
+      greaterThan(844 - 34),
+      reason:
+          'photos scroll under the home indicator, not above an empty strip',
+    );
+  });
 }

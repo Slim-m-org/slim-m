@@ -20,6 +20,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_picker_panel.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
@@ -31,31 +32,34 @@ const _tokens = api.TokenPair(
   accessExpiresAt: 0,
 );
 
-ProviderContainer _container() => ProviderContainer(
-  overrides: [
-    keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-    sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
-    databaseProvider.overrideWith((ref) async {
-      final db = SlimmDatabase(NativeDatabase.memory());
-      ref.onDispose(db.close);
-      return db;
-    }),
-    mockApiOverride(
-      (request) async => http.Response(
-        jsonEncode({'results': <Object?>[]}),
-        200,
-        headers: {'content-type': 'application/json'},
-      ),
-    ),
-  ],
-);
+ProviderContainer _container([List<Override> extra = const []]) =>
+    ProviderContainer(
+      overrides: [
+        ...extra,
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        databaseProvider.overrideWith((ref) async {
+          final db = SlimmDatabase(NativeDatabase.memory());
+          ref.onDispose(db.close);
+          return db;
+        }),
+        mockApiOverride(
+          (request) async => http.Response(
+            jsonEncode({'results': <Object?>[]}),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ],
+    );
 
 Future<void> _open(
   WidgetTester tester, {
   bool showGifTab = true,
   ValueChanged<String>? onSelectEmoji,
+  List<Override> extra = const [],
 }) async {
-  final container = _container();
+  final container = _container(extra);
   addTearDown(container.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -119,5 +123,38 @@ void main() {
     // The grid renders emoji as plain text; take whatever the first one is.
     expect(find.text('Emoji'), findsOneWidget);
     expect(picked, isEmpty);
+  });
+
+  testWidgets('on a phone the emoji grid scrolls under the home indicator', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      extra: [
+        customEmojiProvider.overrideWith(
+          (ref) async => [
+            for (var i = 0; i < 80; i++)
+              api.CustomEmoji(
+                id: 'e$i',
+                name: 'e$i',
+                uploaderId: 'u1',
+                createdAt: 1,
+              ),
+          ],
+        ),
+      ],
+    );
+
+    final grid = tester.getRect(find.byWidgetPredicate((w) => w is GridView));
+    expect(
+      grid.bottom,
+      greaterThan(844 - 34),
+      reason: 'the grid reaches into the strip under the home indicator',
+    );
   });
 }

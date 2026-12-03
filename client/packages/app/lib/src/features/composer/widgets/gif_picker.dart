@@ -412,16 +412,22 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
   Widget _grid(Widget grid) => widget.fill
       ? Expanded(child: grid)
       : ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: gifGridCeiling(context)),
+          // The grid pads its last row past the home indicator, so the ceiling makes room for it.
+          constraints: BoxConstraints(
+            maxHeight:
+                gifGridCeiling(context) + MediaQuery.paddingOf(context).bottom,
+          ),
           child: grid,
         );
 
   Widget _content(AppTokens tokens, AsyncValue<List<api.GifResult>> trending) {
     if (_loading || (_results == null && trending.isLoading)) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(AppSpacing.s24),
-          child: AppSpinner(size: AppSpinnerSize.lg),
+          padding: const EdgeInsets.all(AppSpacing.s24).copyWith(
+            bottom: AppSpacing.s24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: const AppSpinner(size: AppSpinnerSize.lg),
         ),
       );
     }
@@ -431,10 +437,13 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
       return const SizedBox.shrink();
     }
     if (results.isEmpty) {
-      return Center(
-        child: Text(
-          'No matches.',
-          style: AppText.body.copyWith(color: tokens.textSecondary),
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: Center(
+          child: Text(
+            'No matches.',
+            style: AppText.body.copyWith(color: tokens.textSecondary),
+          ),
         ),
       );
     }
