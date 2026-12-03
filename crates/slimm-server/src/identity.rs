@@ -31,11 +31,31 @@
 //! onboarding design surfaces it as something to compare rather than
 //! something to trust silently.
 
+pub mod seed;
+
 use anyhow::Context;
 use ed25519_dalek::SigningKey;
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
+
+use crate::data_key::DataKey;
+
+/// Every purpose a key is derived for; `derived_key` is called with nothing else, which a source
+/// gate checks, so the sealing test can compare every derived key before and after.
+pub mod purpose {
+    pub const CONNECTOR_DEPLOYMENT: &[u8] = b"slim-connector-deployment-v1";
+    pub const MODULE_CALLER: &[u8] = b"slim-module-caller-key-v2";
+    pub const LINK_PREVIEW_IMAGE: &[u8] = b"slim-link-preview-image-v1";
+    pub const DOWNLOAD_LINK: &[u8] = b"slim-download-link-v1";
+
+    pub const ALL: [&[u8]; 4] = [
+        CONNECTOR_DEPLOYMENT,
+        MODULE_CALLER,
+        LINK_PREVIEW_IMAGE,
+        DOWNLOAD_LINK,
+    ];
+}
 
 /// Ed25519 public keys are exactly 32 bytes.
 const PUBLIC_KEY_BYTES: usize = 32;
@@ -70,10 +90,10 @@ const COLOR_STRIP_LEN: usize = 4;
 ///
 /// Deliberately does not carry the secret key: [`sign_proof`] reads it back
 /// for the one signature it makes, so it is never held in memory. The
-/// persisted seed is read back to re-derive this public key and, through
-/// [`derived_key`], to root the module caller-id and link-preview token keys.
-/// It is stored raw, outside the [`DataKey`](crate::data_key::DataKey) seal,
-/// so a copy of the database alone can recompute those two keys.
+/// persisted seed is read back, through [`seed::read_seed`] only, for [`sign_proof`] and, through
+/// [`derived_key`], to root the module caller-id, link-preview, download-link and connector keys.
+/// Once the data key is recoverable the seed is sealed under it (see [`seed`]), so a copy of the
+/// database alone can do neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerIdentity {
     public_key: [u8; PUBLIC_KEY_BYTES],
@@ -193,13 +213,15 @@ pub async fn load_or_create(pool: &SqlitePool) -> anyhow::Result<ServerIdentity>
 ///
 /// Derived rather than the seed itself, so the signing key is never also a
 /// MAC key and two purposes never share one. It never leaves the server.
-pub async fn derived_key(pool: &SqlitePool, purpose: &[u8]) -> anyhow::Result<[u8; 32]> {
+pub async fn derived_key(
+    pool: &SqlitePool,
+    key: &DataKey,
+    purpose: &[u8],
+) -> anyhow::Result<[u8; 32]> {
     use hmac::{Hmac, Mac};
 
     load_or_create(pool).await?;
-    let seed: Vec<u8> = sqlx::query_scalar("SELECT secret_key FROM server_identity WHERE id = 1")
-        .fetch_one(pool)
-        .await?;
+    let seed = seed::read_seed(pool, key).await?;
     let mut mac = <Hmac<Sha256>>::new_from_slice(&seed).context("keying the derivation")?;
     mac.update(purpose);
     Ok(mac.finalize().into_bytes().into())
@@ -213,17 +235,13 @@ pub const PROOF_CONTEXT: &[u8] = b"slim-m identity proof v1\n";
 /// returning the identity it proves and the 64-byte Ed25519 signature.
 pub async fn sign_proof(
     pool: &SqlitePool,
+    data_key: &DataKey,
     challenge: &[u8],
 ) -> anyhow::Result<(ServerIdentity, [u8; 64])> {
     use ed25519_dalek::Signer as _;
 
     let identity = load_or_create(pool).await?;
-    let seed: Vec<u8> = sqlx::query_scalar("SELECT secret_key FROM server_identity WHERE id = 1")
-        .fetch_one(pool)
-        .await?;
-    let seed: [u8; 32] = seed
-        .try_into()
-        .map_err(|_| anyhow::anyhow!("stored server identity secret is not 32 bytes"))?;
+    let seed = seed::read_seed(pool, data_key).await?;
     let key = SigningKey::from_bytes(&seed);
     let message = [PROOF_CONTEXT, challenge].concat();
     Ok((identity, key.sign(&message).to_bytes()))

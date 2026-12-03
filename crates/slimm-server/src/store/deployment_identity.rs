@@ -9,6 +9,7 @@ pub const MAX_SPACE_NAME_CHARS: usize = crate::limits::MAX_NAME_CHARS;
 use tokio::sync::OnceCell;
 
 use super::Store;
+use crate::identity::purpose;
 
 /// Keys derived from the identity secret, read once: the secret never changes after first boot.
 #[derive(Default)]
@@ -19,6 +20,10 @@ pub(in crate::store) struct DerivedKeys {
 }
 
 impl Store {
+    async fn derive(&self, purpose: &[u8]) -> anyhow::Result<[u8; 32]> {
+        crate::identity::derived_key(&self.pool, &self.data_key, purpose).await
+    }
+
     /// The server's long-lived identity keypair, generating and persisting
     /// one on the first call a fresh deployment ever makes. See
     /// [`crate::identity`] for what a client may and may not conclude from it.
@@ -31,13 +36,13 @@ impl Store {
         &self,
         challenge: &[u8],
     ) -> anyhow::Result<(crate::identity::ServerIdentity, [u8; 64])> {
-        crate::identity::sign_proof(&self.pool, challenge).await
+        crate::identity::sign_proof(&self.pool, &self.data_key, challenge).await
     }
 
     /// The id this deployment names itself with to the connector supervisor, which binds to
     /// the first one it hears; derived, so it survives a restart and names nothing secret.
     pub async fn connector_deployment_id(&self) -> anyhow::Result<String> {
-        let key = crate::identity::derived_key(&self.pool, b"slim-connector-deployment-v1").await?;
+        let key = self.derive(purpose::CONNECTOR_DEPLOYMENT).await?;
         Ok(key[..16].iter().map(|b| format!("{b:02x}")).collect())
     }
 
@@ -46,9 +51,7 @@ impl Store {
     pub async fn module_caller_key(&self) -> anyhow::Result<[u8; 32]> {
         self.derived_keys
             .module_caller
-            .get_or_try_init(|| {
-                crate::identity::derived_key(&self.pool, b"slim-module-caller-key-v2")
-            })
+            .get_or_try_init(|| self.derive(purpose::MODULE_CALLER))
             .await
             .copied()
     }
@@ -58,9 +61,7 @@ impl Store {
     pub async fn link_preview_image_key(&self) -> anyhow::Result<[u8; 32]> {
         self.derived_keys
             .link_preview_image
-            .get_or_try_init(|| {
-                crate::identity::derived_key(&self.pool, b"slim-link-preview-image-v1")
-            })
+            .get_or_try_init(|| self.derive(purpose::LINK_PREVIEW_IMAGE))
             .await
             .copied()
     }
@@ -69,7 +70,7 @@ impl Store {
     pub async fn download_link_key(&self) -> anyhow::Result<[u8; 32]> {
         self.derived_keys
             .download_link
-            .get_or_try_init(|| crate::identity::derived_key(&self.pool, b"slim-download-link-v1"))
+            .get_or_try_init(|| self.derive(purpose::DOWNLOAD_LINK))
             .await
             .copied()
     }

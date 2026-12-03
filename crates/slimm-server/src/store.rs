@@ -48,6 +48,7 @@ use channels::{
 };
 mod code_runs;
 mod credentials;
+mod data_key_state;
 mod deployment_identity;
 mod dms;
 mod dock_sources;
@@ -223,6 +224,7 @@ pub use code_runs::{CodeRunRecord, CodeRunSummary, MAX_SHARED_OUTPUT_BYTES, clam
 pub use data_exports::{
     CreateExportError, DataExport, EXPORT_RETENTION_MS, ExportKind, ExportStatus,
 };
+pub use data_key_state::{DATA_KEY_ALERT_SUBJECTS, DataKeyStatus, KeyOrigin, SealOutcome};
 pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
 };
@@ -386,6 +388,8 @@ pub struct Store {
     /// Seals the secrets read back later (two-factor). A bare [`Store::new`] holds a throwaway
     /// key, so a process that should keep them must call [`Store::with_data_key`].
     data_key: Arc<crate::data_key::DataKey>,
+    /// Where that key came from; absent on a store that never loaded one.
+    key_origin: Option<Arc<KeyOrigin>>,
     /// Where module data files live; see [`Store::modules_dir`].
     modules_dir: Option<Arc<std::path::PathBuf>>,
     /// Bumped by every change to what modules are installed or hooked; see [`Store::module_epoch`].
@@ -402,6 +406,7 @@ impl Store {
             write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
+            key_origin: None,
             modules_dir: None,
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),

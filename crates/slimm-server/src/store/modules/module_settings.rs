@@ -50,6 +50,30 @@ impl Store {
         Ok(found)
     }
 
+    /// Whether `key` opens every sealed module secret.
+    pub(in crate::store) async fn probe_module_secrets(
+        &self,
+        key: &crate::data_key::DataKey,
+    ) -> anyhow::Result<crate::data_key::source::Probe> {
+        use crate::data_key::source::Probe;
+        let rows = sqlx::query!(
+            "SELECT module_id, key, value FROM module_settings WHERE value LIKE 'msec1:%'"
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(if rows.is_empty() {
+            Probe::NoRows
+        } else if rows.iter().all(|row| {
+            let context = setting_context(&row.module_id, &row.key);
+            key.open_prefixed(SEALED_SETTING, &context, &row.value)
+                .is_ok()
+        }) {
+            Probe::Opens
+        } else {
+            Probe::Fails
+        })
+    }
+
     /// The keys that have a stored value, secrets included; never the values.
     pub async fn module_setting_keys_set(
         &self,

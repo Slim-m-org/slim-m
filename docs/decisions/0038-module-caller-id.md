@@ -47,7 +47,7 @@ The request a module receives gains one additive field: `caller: { "id": "<hex>"
 
 - The id is keyed by a secret derived from the server identity, so it changes if that identity is ever regenerated.
   Nothing regenerates it today, and a client that pinned the old fingerprint would refuse the deployment long before a module noticed.
-- The identity seed is stored raw in the database, not sealed with the data key, so a copy of the database alone can recompute every caller id.
+- The identity seed is stored raw in the database, not sealed with the data key, so a copy of the database alone can recompute every caller id. Since migration 0228 the seed is sealed under the data key once that key is recoverable (docs/OPERATING.md, The data key), and a copy of the database alone no longer can.
   The threat this record guards against is a module author, who never holds a database copy.
 - Deleting and recreating an account gives a new user id and so a new caller id.
 - Existing modules are unaffected.

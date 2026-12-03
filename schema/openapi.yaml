@@ -12543,6 +12543,64 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /space/data-key:
+    get:
+      operationId: getDataKeyStatus
+      tags: [space]
+      summary: Where the data key lives and whether it can be recovered.
+      description: >
+        Gated on MANAGE_SERVER. The data key seals two-factor secrets, module
+        secrets and the server identity seed. It is never returned: an
+        operator exports it on the host with `slimm-server export-data-key`.
+        `recoverable` is true once the key is held outside the data volume
+        (`SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`) or an admin confirmed an
+        export.
+      responses:
+        "200":
+          description: The key's source and recoverability.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataKeyStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /space/data-key/confirm:
+    post:
+      operationId: confirmDataKeyExport
+      tags: [space]
+      summary: Confirm that the data key was exported and stored off the server.
+      description: >
+        Gated on MANAGE_SERVER. The caller types back the checksum
+        `slimm-server export-data-key` printed; a match records the
+        confirmation, which makes the key recoverable and seals the server
+        identity seed. Confirming again changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmDataKeyRequest"
+      responses:
+        "200":
+          description: The key's status after the confirmation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataKeyStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /space/retention:
     get:
       operationId: getSpaceRetention
@@ -17468,6 +17526,38 @@ components:
         stale:
           type: boolean
           description: The last verified backup is older than 48 hours.
+    DataKeyStatus:
+      type: object
+      required: [source, recoverable, confirmed, identity_sealed, stale_file]
+      properties:
+        source:
+          type: string
+          enum: [environment, file, volume, unknown]
+          description: >
+            `environment` is `SLIMM_DATA_KEY`, `file` is `SLIMM_DATA_KEY_FILE`
+            outside the data directory, `volume` is a file in the data volume.
+        recoverable:
+          type: boolean
+          description: The key is held outside the data volume, or an export was confirmed.
+        confirmed:
+          type: boolean
+          description: An admin typed the checksum of the current key back.
+        identity_sealed:
+          type: boolean
+          description: The server identity seed is sealed under the key.
+        stale_file:
+          type: boolean
+          description: A copy of the key sits in the data volume beside the one in use.
+    ConfirmDataKeyRequest:
+      type: object
+      required: [checksum]
+      properties:
+        checksum:
+          type: string
+          maxLength: 32
+          description: >
+            The checksum `slimm-server export-data-key` printed, like `a1b2-c3d4`;
+            case, spaces and the dash do not matter.
     AdminAlert:
       type: object
       required: [kind, subject, detail, raised_at, resolved_at]
@@ -17476,7 +17566,7 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker` or `push_relay`. A client shows an unknown kind
+            `module_breaker`, `push_relay` or `data_key`. A client shows an unknown kind
             by its `detail`.
         subject:
           type: string

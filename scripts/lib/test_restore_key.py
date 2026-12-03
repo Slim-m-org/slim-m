@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""A database with a sealed identity restores only with a key that opens it."""
+import sqlite3
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import restore_key  # noqa: E402
+import restore_lib  # noqa: E402
+from test_restore_lib import RestoreTestCase  # noqa: E402
+
+
+class Completed:
+    def __init__(self, code, stderr=""):
+        self.returncode, self.stderr, self.stdout = code, stderr, ""
+
+
+class SealedRestoreTest(RestoreTestCase):
+    def _seal_the_snapshot(self, sealed=True):
+        snapshot = sorted((self.backup_root / "db").glob("*.db"))[-1]
+        conn = sqlite3.connect(str(snapshot))
+        conn.execute("INSERT INTO server_identity VALUES (1, zeroblob(32), zeroblob(32), 0, ?)",
+                     ("enc1:abc" if sealed else None,))
+        conn.commit()
+        conn.close()
+        return snapshot
+
+    def _key(self):
+        key = self.root / "key-copy"
+        key.write_text("c2VjcmV0")
+        return key
+
+    def _setup(self, sealed=True):
+        self._back_up()
+        self._seal_the_snapshot(sealed)
+
+    def test_a_sealed_database_is_refused_without_a_key_file(self):
+        self._setup()
+
+        code, output = self._restore()
+
+        self.assertEqual(code, 1)
+        self.assertIn("sealed", output)
+        self.assertFalse((self.data_dir / "slimm.db").exists())
+
+    def test_an_unsealed_identity_restores_without_a_key_as_before(self):
+        self._setup(sealed=False)
+
+        code, _ = self._restore()
+
+        self.assertEqual(code, 0)
+
+    def test_a_key_that_does_not_open_the_rows_restores_nothing(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(1, "does not open"))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 1)
+        self.assertIn("does not open", output)
+        self.assertFalse((self.data_dir / "slimm.db").exists())
+
+    def test_a_key_that_opens_the_rows_is_checked_by_the_server_image_and_placed(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, _ = self._restore("--data-key-file", str(self._key()),
+                                    "--server-image", "registry.example/server:1")
+
+        self.assertEqual(code, 0)
+        argv = runner.call_args.args[0]
+        self.assertEqual(argv[0], "docker")
+        self.assertIn("registry.example/server:1", argv)
+        self.assertEqual(argv[argv.index("registry.example/server:1") + 1], "check-data-key")
+        self.assertTrue((self.data_dir / "slimm-data.key").is_file())
+
+    def test_a_deployment_that_keeps_the_key_in_a_variable_gets_no_key_file(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(self._key()),
+                                         "--key-in-environment")
+
+        self.assertEqual(code, 0)
+        self.assertFalse((self.data_dir / "slimm-data.key").exists())
+        self.assertNotIn("no slimm-data.key was restored", output)
+        runner.assert_called_once()
+
+    def test_without_docker_the_check_is_named_for_the_operator_to_run(self):
+        self._setup()
+
+        with mock.patch.object(restore_key, "_which", return_value=None):
+            code, output = self._restore("--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 0)
+        self.assertIn("was not checked", output)
+        self.assertIn("check-data-key", output)
+
+    def test_a_check_command_template_is_filled_in_and_run(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner):
+            code, _ = self._restore("--data-key-file", str(self._key()),
+                                    "--check-data-key-with", "ssh box check {db} {key}")
+
+        self.assertEqual(code, 0)
+        argv = runner.call_args.args[0]
+        self.assertEqual(argv[:3], ["ssh", "box", "check"])
+        self.assertTrue(argv[3].endswith(".db") or "slimm" in argv[3])
+        self.assertTrue(argv[4].endswith("key-copy"))
+
+    def test_the_moved_aside_database_is_warned_about_after_a_sealed_restore(self):
+        self._setup()
+        self.data_dir.mkdir()
+        (self.data_dir / "slimm.db").write_bytes(b"older database")
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--force", "--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 0)
+        self.assertIn("may hold the raw server identity seed", output)
+
+    def test_the_sealed_check_reads_a_database_without_the_column_as_unsealed(self):
+        plain = self.root / "plain.db"
+        conn = sqlite3.connect(str(plain))
+        conn.execute("CREATE TABLE server_identity (id INTEGER PRIMARY KEY, secret_key BLOB)")
+        conn.commit()
+        conn.close()
+
+        self.assertFalse(restore_key.is_sealed(plain))
+        self.assertFalse(restore_key.is_sealed(self.root / "absent.db"))
+
+
+if __name__ == "__main__":
+    unittest.main()

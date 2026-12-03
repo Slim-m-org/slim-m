@@ -253,7 +253,7 @@ Once it runs, it reports its own health: `docker compose ps` shows `unhealthy` w
 The check runs every ten minutes, because each run lists the replica in the bucket, and it needs a first generation to exist, so a large database can show `starting` for a while after the first start.
 Nothing sends an alert on its own: point whatever already watches your containers at the health status.
 
-**Litestream replicates only the SQLite database file. Attachment and avatar bytes are not covered, neither are the module data files in `SLIMM_MODULES_DIR` (default `/data/modules`), and neither is `slimm-data.key`, the key that opens the stored two-factor secrets (docs/OPERATING.md, The data key).**
+**Litestream replicates only the SQLite database file. Attachment and avatar bytes are not covered, neither are the module data files in `SLIMM_MODULES_DIR` (default `/data/modules`), and neither is the data key (`slimm-data.key`), which opens the stored two-factor secrets and the sealed server identity (docs/OPERATING.md, The data key).**
 Back that key up apart from the replica: a restore without it leaves two-factor members unable to sign in until an administrator clears their factor.
 They live on disk beside the database, at `SLIMM_ATTACHMENTS_DIR` (default `/data/media` inside the container, so the same `slimm_data` volume as the database), specifically because multi-megabyte blobs in the SQLite file would bloat what Litestream streams for no benefit.
 That means restoring from a Litestream replica brings back every message and its attachment references, but not the attachment files themselves; a client would render broken images and failed downloads for anything uploaded since the last time `/data/media` was backed up some other way.
@@ -270,7 +270,7 @@ A backup that finishes but finds database rows whose file is gone from the live 
 Those findings are listed under `warnings` in `status.json`.
 The server never runs a backup itself.
 A failed run or a verified backup older than 48 hours alerts everyone with the Manage server permission; see docs/OPERATING.md, Admin alerts.
-The same volume keeps `slimm-data.key` out: back that up apart, as above.
+The same volume keeps `slimm-data.key` out: back that up apart, as above, and move it off the volume (`SLIMM_DATA_KEY_FILE`) so the server can seal its identity.
 
 ### `scripts/backup.py` and `scripts/restore-drill.py`
 
@@ -350,19 +350,22 @@ A backup taken by a checkout from before 2026-11-19 has no space banner or icon,
 Rolling back in place with `--force` keeps the ones in the volume.
 Restoring such a backup into an empty volume needs `--allow-missing-files`, and those pictures are gone.
 
-The two-factor key is not in the backup, on purpose.
-Copy it out of a running deployment with `docker compose cp server:/data/slimm-data.key ./slimm-data.key` and keep it with your other secrets.
-Put it back during a restore with:
+The data key is not in the backup, on purpose.
+It opens the stored two-factor secrets and, once sealed, the server's identity, so a database restored without it cannot sign as this server.
+Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints into the admin prompt.
+`restore.py` refuses a sealed database without `--data-key-file`, and checks the key against the restored database by running `slimm-server check-data-key` from the server image (`--server-image`, or `--check-data-key-with` for another way to run it).
+Put the key back during a restore with:
 
 ```bash
-docker compose run --rm -v "$(pwd)/slimm-data.key:/key:ro" restore --data-key-file /key
+docker compose run --rm -v "$(pwd)/data-key.b64:/key:ro" restore --data-key-file /key
 ```
 
-or set `SLIMM_DATA_KEY` in `.env` instead.
-A restore without the key works for everyone except members with two-factor on; see [The data key](../docs/OPERATING.md#the-data-key).
+If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, add `--key-in-environment`: the file is then only checked and never copied into the data directory.
+The restore container has no docker, so it prints the `check-data-key` command to run before you start the server; run the restore from a host with docker to have it checked first.
+A restore without the key works for everyone except members with two-factor on, and only while the identity is not sealed; see [The data key](../docs/OPERATING.md#the-data-key).
 
 **The database snapshot is exactly as sensitive as the live database, not merely business data.**
-The server's own Ed25519 identity secret (the key a client's trust-on-first-use fingerprint is derived from) lives in that same database as an ordinary row - there is no separate identity file these scripts have to think about excluding, because there is no separate identity file at all.
+The server's own Ed25519 identity secret (the key a client's trust-on-first-use fingerprint is derived from) lives in that same database - there is no separate identity file these scripts have to think about excluding. Until the data key is kept off the data volume it is an ordinary row; after that it is sealed under the key, so a snapshot alone cannot sign as the server, but snapshots taken before the key moved still hold it raw.
 Treat every snapshot `backup.py` writes with the same care as the running deployment: not a public bucket with no access control, not attached to a bug report.
 None of the scripts touches `.env` (LiveKit keys, Litestream credentials, ACME email) - those are operator secrets that never reach the database or the media volume, and are yours to back up by whatever means you already use for secrets.
 
@@ -895,7 +898,7 @@ Nothing is damaged by that; do the restore, or go forward again.
 
 **Two-factor secrets are sealed on the first start of this version.**
 An older server image cannot read them, so rolling the image back breaks two-factor sign-in for every member who has it on, until you either restore a backup taken before the upgrade or clear each factor with `slimm-server clear-totp <username>` so the member enrols again.
-The data key (`slimm-data.key` in the data volume, or `SLIMM_DATA_KEY`) must go with the database on a restore; see [The data key](../docs/OPERATING.md#the-data-key).
+The data key (`slimm-data.key` in the data volume, `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`) must go with the database on a restore; see [The data key](../docs/OPERATING.md#the-data-key).
 
 Which means the useful moment to take a backup is immediately *before* bumping `SLIMM_VERSION`, not on whatever schedule you otherwise run.
 A backup taken after the upgrade restores you to the state you are trying to leave.
