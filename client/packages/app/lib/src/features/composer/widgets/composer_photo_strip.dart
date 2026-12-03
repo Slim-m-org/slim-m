@@ -289,7 +289,9 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
     if (size.width >= kCompactWidth) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final access = _access;
-    final height = (size.height * 0.42).clamp(240.0, 400.0);
+    // The strip runs to the screen edge, so the home indicator's strip is added under the grid rather than left empty.
+    final edge = MediaQuery.paddingOf(context).bottom;
+    final height = (size.height * 0.42).clamp(240.0, 400.0) + edge;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s8),
       child: Transform.translate(
@@ -298,7 +300,11 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
           height: height,
           decoration: BoxDecoration(
             color: tokens.surfaceSunken,
-            borderRadius: BorderRadius.circular(AppRadii.card),
+            borderRadius: edge > 0
+                ? const BorderRadius.vertical(
+                    top: Radius.circular(AppRadii.card),
+                  )
+                : BorderRadius.circular(AppRadii.card),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -396,7 +402,9 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
   Widget _grid() => NotificationListener<ScrollNotification>(
     onNotification: _onScroll,
     child: GridView.builder(
-      padding: const EdgeInsets.all(AppSpacing.s8),
+      padding: const EdgeInsets.all(
+        AppSpacing.s8,
+      ).copyWith(bottom: AppSpacing.s8 + MediaQuery.paddingOf(context).bottom),
       physics: const ClampingScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: photoStripMaxTileExtent,

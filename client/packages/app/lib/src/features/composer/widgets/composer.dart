@@ -411,86 +411,87 @@ class _ComposerState extends ConsumerState<Composer> {
       slowModeRemainingSecondsProvider(widget.channelId),
     );
 
-    // The padding self-cancels when the keyboard covers the home indicator.
-    return BottomEdgeSafeArea(
-      child: Padding(
-        // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
-        padding: EdgeInsets.fromLTRB(
-          paneGutterOf(context),
-          0,
-          paneGutterOf(context),
-          8,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ComposerBotMentionHelpList(
-              visibleUsernames: _mentionHelp.visible,
-              allBotCommands: _botCommands,
-              onDismiss: _dismissMentionHelp,
+    // The open photo strip reaches the screen edge and pads its own last row past the home indicator.
+    final stripOpen = ref.watch(photoStripOpenProvider(widget.channelId));
+    final body = Padding(
+      // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
+      padding: EdgeInsets.fromLTRB(
+        paneGutterOf(context),
+        0,
+        paneGutterOf(context),
+        stripOpen ? 0 : 8,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ComposerBotMentionHelpList(
+            visibleUsernames: _mentionHelp.visible,
+            allBotCommands: _botCommands,
+            onDismiss: _dismissMentionHelp,
+          ),
+          ComposerBanners(
+            attachmentError: _attachmentError,
+            onDismissAttachmentError: () =>
+                setState(() => _attachmentError = null),
+            commandError: _commandError,
+            onDismissCommandError: () => setState(() => _commandError = null),
+            overLimitBy: _stats.overBy,
+            slowModeRemainingSeconds: _slowModeRemaining,
+            attachments: _attachments,
+          ),
+          ComposerCodePasteOffer(paste: _codePaste),
+          // Above the field, never below: that is the send row and keyboard.
+          ComposerAutocomplete(
+            suggestions: _autocomplete.suggestions,
+            selected: _autocomplete.selected,
+            onPick: _accept,
+            onHover: _autocomplete.select,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 2),
+            child: TypingIndicator(channelId: widget.channelId),
+          ),
+          ComposerActionBar(
+            touch: touch,
+            controller: widget.controller,
+            focusNode: _focus,
+            channelId: widget.channelId,
+            channelName: widget.channelName,
+            hasText: _stats.hasText,
+            canSend: _gate.canSend,
+            sendBlockedReason: attachmentSendBlockReason(_attachments),
+            canRecord: _gate.canRecord,
+            onVoiceSent: _sendVoice,
+            onSend: _send,
+            onTyping: _onTyping,
+            onOpenActions: _openActions,
+            onLaunchApps: _apps.isEmpty && !_hasPanels
+                ? null
+                : () => _actions.launchApps(
+                    widget.channelId,
+                    _reportCommandError,
+                  ),
+            onPickFile: _actions.pickFileFromButton,
+            onSendPressed: _sendFromButton,
+            onInsertCode: _insertCodeFence,
+            onPickEmoji: _pickEmoji,
+            gifSearchEnabled: _gifSearchEnabled,
+            onInsertEmoji: _insertPickedEmoji,
+            onStageGif: _actions.stageGif,
+            pickerController: _pickerController,
+          ),
+          ComposerFooter(
+            channelId: widget.channelId,
+            charCount: _stats.charCount,
+            stageFile: _actions.stageFile,
+            onBrowse: () => unawaited(
+              _actions.pickAttachment(AttachmentSource.mediaLibrary),
             ),
-            ComposerBanners(
-              attachmentError: _attachmentError,
-              onDismissAttachmentError: () =>
-                  setState(() => _attachmentError = null),
-              commandError: _commandError,
-              onDismissCommandError: () => setState(() => _commandError = null),
-              overLimitBy: _stats.overBy,
-              slowModeRemainingSeconds: _slowModeRemaining,
-              attachments: _attachments,
-            ),
-            ComposerCodePasteOffer(paste: _codePaste),
-            // Above the field, never below: that is the send row and keyboard.
-            ComposerAutocomplete(
-              suggestions: _autocomplete.suggestions,
-              selected: _autocomplete.selected,
-              onPick: _accept,
-              onHover: _autocomplete.select,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 2),
-              child: TypingIndicator(channelId: widget.channelId),
-            ),
-            ComposerActionBar(
-              touch: touch,
-              controller: widget.controller,
-              focusNode: _focus,
-              channelId: widget.channelId,
-              channelName: widget.channelName,
-              hasText: _stats.hasText,
-              canSend: _gate.canSend,
-              sendBlockedReason: attachmentSendBlockReason(_attachments),
-              canRecord: _gate.canRecord,
-              onVoiceSent: _sendVoice,
-              onSend: _send,
-              onTyping: _onTyping,
-              onOpenActions: _openActions,
-              onLaunchApps: _apps.isEmpty && !_hasPanels
-                  ? null
-                  : () => _actions.launchApps(
-                      widget.channelId,
-                      _reportCommandError,
-                    ),
-              onPickFile: _actions.pickFileFromButton,
-              onSendPressed: _sendFromButton,
-              onInsertCode: _insertCodeFence,
-              onPickEmoji: _pickEmoji,
-              gifSearchEnabled: _gifSearchEnabled,
-              onInsertEmoji: _insertPickedEmoji,
-              onStageGif: _actions.stageGif,
-              pickerController: _pickerController,
-            ),
-            ComposerFooter(
-              channelId: widget.channelId,
-              charCount: _stats.charCount,
-              stageFile: _actions.stageFile,
-              onBrowse: () => unawaited(
-                _actions.pickAttachment(AttachmentSource.mediaLibrary),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    // The padding self-cancels when the keyboard covers the home indicator.
+    return BottomEdgeSafeArea(bottom: !stripOpen, child: body);
   }
 }

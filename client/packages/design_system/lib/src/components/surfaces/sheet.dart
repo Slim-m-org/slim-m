@@ -99,6 +99,7 @@ Future<T?> showAppSheet<T>(
   bool bare = false,
   bool handleOverContent = false,
   bool enableDrag = true,
+  bool toBottomEdge = false,
   String? semanticLabel,
 }) {
   // Focus moves into the sheet, so keys stop reaching the page behind it; the label names it for a screen reader.
@@ -134,6 +135,8 @@ Future<T?> showAppSheet<T>(
         final body = _KeyboardInset(scrolls: scrolls, child: content(context));
         return SafeArea(
           top: false,
+          // A scrolling body reaches the screen edge and pads its own last row past the home indicator.
+          bottom: !toBottomEdge,
           child: handleOverContent
               ? Stack(
                   children: [

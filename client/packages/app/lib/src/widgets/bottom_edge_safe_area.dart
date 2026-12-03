@@ -21,26 +21,30 @@ class BottomEdgeSafeArea extends StatelessWidget {
     required this.child,
     this.left = true,
     this.right = true,
+    this.bottom = true,
   });
 
   final Widget child;
+
+  /// Off for a child that reaches the edge itself; the tree keeps its shape, so a focused field inside survives the switch.
+  final bool bottom;
 
   final bool left;
   final bool right;
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
+    final safeBottom = bottom ? MediaQuery.paddingOf(context).bottom : 0.0;
     return SafeArea(
       top: false,
       bottom: false,
       left: left,
       right: right,
       child: Padding(
-        padding: EdgeInsets.only(bottom: bottomEdgeInset(bottom)),
+        padding: EdgeInsets.only(bottom: bottomEdgeInset(safeBottom)),
         child: MediaQuery.removePadding(
           context: context,
-          removeBottom: true,
+          removeBottom: bottom,
           child: child,
         ),
       ),

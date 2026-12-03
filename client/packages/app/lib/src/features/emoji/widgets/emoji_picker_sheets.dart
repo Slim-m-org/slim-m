@@ -206,9 +206,12 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
         _SheetMessage('No emoji match "${_search.text.trim()}".')
       else
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: _maxGridHeight),
+          constraints: BoxConstraints(
+            maxHeight: _maxGridHeight + MediaQuery.paddingOf(context).bottom,
+          ),
           child: EmojiGrid(
             shrinkWrap: true,
+            padBottomEdge: true,
             emoji: [for (final e in shown) DeploymentEmoji(e)],
             // No keyboard navigation in a sheet, so nothing is on deck.
             highlighted: -1,
@@ -229,11 +232,11 @@ class _SheetMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.s16,
         0,
         AppSpacing.s16,
-        AppSpacing.s24,
+        AppSpacing.s24 + MediaQuery.paddingOf(context).bottom,
       ),
       child: Text(
         text,
