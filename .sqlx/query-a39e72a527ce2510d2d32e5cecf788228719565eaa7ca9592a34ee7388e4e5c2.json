@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!: UserId\", secret FROM user_totp_factors WHERE secret LIKE 'enc1:%'",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "user_totp_factors",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "secret",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_totp_factors",
+            "name": "secret"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a39e72a527ce2510d2d32e5cecf788228719565eaa7ca9592a34ee7388e4e5c2"
+}

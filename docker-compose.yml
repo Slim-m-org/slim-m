@@ -65,6 +65,10 @@ services:
       SLIMM_TRUSTED_PROXIES: ${SLIMM_TRUSTED_PROXIES:-}
       # Empty means the key lives in /data/slimm-data.key; docs/OPERATING.md, The data key.
       SLIMM_DATA_KEY: ${SLIMM_DATA_KEY:-}
+      # A file holding the key, for Docker secrets; the file must be mounted into the container.
+      SLIMM_DATA_KEY_FILE: ${SLIMM_DATA_KEY_FILE:-}
+      # Seal the server identity although old slimm.db.* copies sit in /data; docs/OPERATING.md, The data key.
+      SLIMM_KEEP_DB_COPIES: ${SLIMM_KEEP_DB_COPIES:-}
       SLIMM_MAX_TOTAL_ATTACHMENT_BYTES: ${SLIMM_MAX_TOTAL_ATTACHMENT_BYTES:-}
       # Empty means no floor; the server reads an empty value as unset.
       SLIMM_MIN_CLIENT_VERSION: ${SLIMM_MIN_CLIENT_VERSION:-}

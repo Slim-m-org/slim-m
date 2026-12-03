@@ -108,5 +108,6 @@ String adminAlertTitle(String kind) => switch (kind) {
   'module_breaker' => 'Module',
   'push_relay' => 'Push relay',
   'plain_http' => 'Plain http',
+  'data_key' => 'Data key',
   _ => kind,
 };

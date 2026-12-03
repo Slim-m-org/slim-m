@@ -193,10 +193,12 @@ impl Store {
         Ok(found)
     }
 
-    /// Whether any value in the database needs the data key to open: a sealed
-    /// two-factor secret or a sealed module secret.
+    /// Whether any value in the database needs the data key to open: a sealed two-factor secret,
+    /// a sealed module secret or the sealed identity seed.
     pub async fn has_sealed_secrets(&self) -> anyhow::Result<bool> {
-        Ok(self.has_sealed_totp_secrets().await? || self.has_sealed_module_secrets().await?)
+        Ok(self.has_sealed_totp_secrets().await?
+            || self.has_sealed_module_secrets().await?
+            || self.has_sealed_identity_seed().await?)
     }
 
     /// Seals every two-factor secret still stored in the clear, from before the data key

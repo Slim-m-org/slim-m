@@ -12,7 +12,7 @@ use super::{AlertKind, Notifier};
 use crate::http::FAILURE_LIMIT;
 use crate::push::PushSender;
 use crate::state::AppState;
-use crate::store::{Store, now_ms};
+use crate::store::{DATA_KEY_ALERT_SUBJECTS, SealOutcome, Store, now_ms};
 use crate::sweeps::RECORDED_SWEEPS;
 use crate::voice::VoiceService;
 
@@ -94,6 +94,26 @@ impl Monitor {
         .await;
 
         self.settle_modules().await;
+        self.settle_data_key().await;
+    }
+
+    /// Opens the data key alerts while their conditions last, and seals what the key now allows.
+    async fn settle_data_key(&mut self) {
+        match self.store.seal_identity_seed_if_recoverable().await {
+            Ok(SealOutcome::Sealed) => tracing::info!("the server identity is now sealed"),
+            Ok(_) => {}
+            Err(err) => tracing::warn!(error = %err, "could not seal the server identity"),
+        }
+        let Ok(problems) = self.store.data_key_problems().await else {
+            return;
+        };
+        for subject in DATA_KEY_ALERT_SUBJECTS {
+            let problem = problems
+                .iter()
+                .find(|(open, _)| *open == subject)
+                .map(|(_, detail)| detail.clone());
+            self.settle(AlertKind::DataKey, subject, problem).await;
+        }
     }
 
     async fn settle_sweeps(&mut self, now: i64, uptime: Duration) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Operator alerts for holders of `MANAGE_SERVER`: LiveKit down, a full disk, a failing sweep,
-//! a stale backup, a tripped module breaker, a push relay that stopped answering and plain-http callers from outside
-//! the local network.
+//! a stale backup, a tripped module breaker, a push relay that stopped answering, plain-http callers from
+//! outside the local network and a data key that is not safely stored.
 //!
 //! Each condition is one row (kind plus subject) that opens, stays one row while it lasts, and
 //! recovers. Opening tells the in-app clients over the hub and pushes at most once per kind per
@@ -35,6 +35,7 @@ pub enum AlertKind {
     ModuleBreaker,
     PushRelay,
     PlainHttp,
+    DataKey,
 }
 
 impl AlertKind {
@@ -47,6 +48,7 @@ impl AlertKind {
             Self::ModuleBreaker => "module_breaker",
             Self::PushRelay => "push_relay",
             Self::PlainHttp => "plain_http",
+            Self::DataKey => "data_key",
         }
     }
 
@@ -59,6 +61,7 @@ impl AlertKind {
             Self::ModuleBreaker => "A module was turned off",
             Self::PushRelay => "Push relay is failing",
             Self::PlainHttp => "Plain http from the internet",
+            Self::DataKey => "The data key needs attention",
         }
     }
 }

@@ -38,6 +38,7 @@ mod channel_slow_mode;
 mod channel_slow_mode_bypass;
 mod channel_topic;
 mod channels;
+mod data_key_confirm;
 mod hide_bots_in_member_list;
 mod member_account_deletion;
 mod member_activity;

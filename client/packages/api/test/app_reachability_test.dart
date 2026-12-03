@@ -73,6 +73,11 @@ const Map<String, String> _allowlist = {
       'app reads the bitmask from Me and the channel route (2026-11-27)',
   'getMember': 'the member-route alias of getUser, for REST-only clients; the '
       'app resolves profiles through getUser (2026-11-27)',
+  'fetchDataKeyStatus':
+      'the confirm screen for the data key export is a client '
+          'follow-up; the server side shipped first (2026-12-03)',
+  'confirmDataKeyExport': 'the other half of fetchDataKeyStatus, with the same '
+      'follow-up (2026-12-03)',
   'getConnectorSelf': 'a connector\'s own token only: the server answers '
       '403 to a person, so the app has no use for it (2026-11-22)',
   'answerConnectorRun': 'a connector\'s own token only: it answers runs '

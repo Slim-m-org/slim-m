@@ -25,6 +25,7 @@ impl fmt::Debug for Config {
             bind_address,
             database_path,
             data_key,
+            data_key_file,
             hash_concurrency,
             push_relay_url,
             push_relay_key,
@@ -68,6 +69,7 @@ impl fmt::Debug for Config {
             .field("bind_address", bind_address)
             .field("database_path", database_path)
             .field("data_key", &Redacted(data_key))
+            .field("data_key_file", data_key_file)
             .field("hash_concurrency", hash_concurrency)
             .field("push_relay_url", push_relay_url)
             .field("push_relay_key", &Redacted(push_relay_key))

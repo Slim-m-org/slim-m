@@ -6,6 +6,8 @@ const LIVEKIT: &str = "LiveKit's signed callback";
 const BOT_OWN: &str = "a bot registering its own commands, not an admin change";
 const OWN_REPORT: &str = "a member's own report";
 const WEBHOOK_TOKEN: &str = "delivery by a webhook token, not an admin change";
+const KEY_EXPORT: &str =
+    "records that an operator exported the data key; it changes no setting or member";
 const MEMBER_OWN: &str = "member-own action";
 const MOD_LOG: &str = "moderation_audit_log row";
 const MOD_DELETED: &str = "moderation_audit_log row (messages_deleted)";
@@ -35,6 +37,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/space/rules/accept", MEMBER_OWN),
     ("POST", "/space/themes", MEMBER_OWN),
     ("PUT", "/space/alerts/mute", MEMBER_OWN),
+    ("POST", "/space/data-key/confirm", KEY_EXPORT),
     ("DELETE", "/admin/users/{user_id}/totp", MOD_LOG),
     ("PATCH", "/bots/{bot_id}/permissions", MOD_LOG),
     ("PATCH", "/webhooks/{webhook_id}", MOD_LOG),

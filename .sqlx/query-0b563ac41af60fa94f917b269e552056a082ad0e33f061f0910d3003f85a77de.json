@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT module_id, key, value FROM module_settings WHERE value LIKE 'msec1:%'",
+  "describe": {
+    "columns": [
+      {
+        "name": "module_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_settings",
+            "name": "module_id"
+          }
+        }
+      },
+      {
+        "name": "key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_settings",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "name": "value",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_settings",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0b563ac41af60fa94f917b269e552056a082ad0e33f061f0910d3003f85a77de"
+}
