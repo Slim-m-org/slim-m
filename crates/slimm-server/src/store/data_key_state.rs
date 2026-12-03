@@ -223,10 +223,9 @@ impl Store {
             found.push((
                 "volume",
                 format!(
-                    "The data key is only in the data volume ({}), so a lost volume loses every \
-                     secret sealed with it. Run `slimm-server export-data-key`, keep the output \
-                     off this server, then type its checksum back here, or move it to \
-                     SLIMM_DATA_KEY_FILE.",
+                    "The data key is stored only in {}, so losing the volume loses every secret \
+                     sealed with it. Keep a copy outside the volume and point \
+                     SLIMM_DATA_KEY_FILE at it (docs/OPERATING.md, The data key).",
                     origin.source.describe()
                 ),
             ));
