@@ -274,7 +274,7 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
   Widget _header(AppTokens tokens, {required bool limited}) =>
       ComposerPanelTopRow(
         child: Container(
-          constraints: const BoxConstraints(minHeight: AppSizes.controlLg),
+          constraints: const BoxConstraints(minHeight: AppSizes.controlMd),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
           alignment: Alignment.centerLeft,
           child: Row(
@@ -321,6 +321,7 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
       onNotification: (n) => _onScroll(n, ComposerPanelDrag.maybeOf(context)),
       child: GridView.builder(
         padding: const EdgeInsets.all(AppSpacing.s4).copyWith(
+          top: 0,
           bottom: AppSpacing.s4 + MediaQuery.viewPaddingOf(context).bottom,
         ),
         physics: const ClampingScrollPhysics(),

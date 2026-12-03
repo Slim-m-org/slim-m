@@ -137,7 +137,16 @@ void main() {
       const ComposerPanelRequest(ComposerPanel.photos),
       () async {
         final gap = tester.getTopLeft(_grid).dy - tester.getTopLeft(_frame).dy;
-        expect(gap, lessThanOrEqualTo(AppSizes.rowTouch));
+        expect(
+          gap,
+          lessThanOrEqualTo(AppSizes.controlLg + 2 * AppSpacing.s4),
+          reason: 'no lower than the GIF grid under its search row',
+        );
+        expect(
+          gap,
+          lessThanOrEqualTo(AppSizes.controlMd + 1.5),
+          reason: "header plus the hairline",
+        );
       },
     );
   });
