@@ -64,7 +64,6 @@ void main() {
                 endedAt: DateTime(2026, 1, 1, 12, 5),
                 others: const [],
                 sharedScreen: false,
-                usedCamera: false,
               ),
             ),
           ),

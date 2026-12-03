@@ -22,6 +22,7 @@ import 'voice_controller_harness.dart' show FakeSession;
 Future<List<String>> _hangUp(
   WidgetTester tester, {
   required bool paneOpen,
+  bool othersStay = false,
 }) async {
   late FakeVoiceController voice;
   final s = setup(
@@ -34,7 +35,11 @@ Future<List<String>> _hangUp(
           ref,
           session: FakeSession(),
           recording: true,
-          callLength: const Duration(minutes: 6),
+          callLength: othersStay
+              ? const Duration(hours: 6)
+              : const Duration(minutes: 6),
+          yourLength: othersStay ? const Duration(seconds: 40) : null,
+          othersStay: othersStay,
         ),
       ),
     ],
@@ -68,6 +73,15 @@ void main() {
 
       expect(find.byType(CallRecapCard), findsNothing);
       expect(toasts, ['Call ended - 6 min.']);
+    },
+  );
+
+  testWidgets(
+    'wide: leaving a call others stay in says you left and your own time',
+    (tester) async {
+      final toasts = await _hangUp(tester, paneOpen: false, othersStay: true);
+
+      expect(toasts, ['You left the call - in for 40 sec.']);
     },
   );
 

@@ -73,6 +73,32 @@ Future<void> _pump(
 final _times = find.textContaining(RegExp(r'^\d+:\d\d'));
 
 void main() {
+  testWidgets('a call still going ends its axis on now, not the clock', (
+    tester,
+  ) async {
+    final start = DateTime(2026, 12, 3, 7, 30).millisecondsSinceEpoch;
+    final now = start + 345 * _min;
+    final model = CallTimelineModel.from(
+      api.VoiceCall(
+        startedAt: start,
+        endedAt: null,
+        canvas: const [],
+        events: [
+          api.VoiceCallEvent(
+            at: start,
+            userId: 'nick',
+            kind: api.VoiceCallEventKind.joined,
+          ),
+        ],
+      ),
+      now: now,
+    );
+    await _pump(tester, model, compact: false, width: 640);
+    expect(find.text('now'), findsOneWidget);
+    expect(find.textContaining('1:15'), findsNothing);
+    expect(find.textContaining('7:30'), findsOneWidget);
+  });
+
   for (final (compact, textScale) in [(true, 1.0), (true, 2.0), (false, 1.0)]) {
     testWidgets('a call from 10 to 12 o\'clock keeps its times on the axis '
         '(compact: $compact, text x$textScale)', (tester) async {

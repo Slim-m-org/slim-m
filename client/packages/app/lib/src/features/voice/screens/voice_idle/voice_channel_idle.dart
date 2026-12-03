@@ -104,8 +104,7 @@ class VoiceChannelIdle extends ConsumerWidget {
               onFocus: () =>
                   ref.read(voiceChatPaneVisibleProvider.notifier).state = false,
               lead: [
-                if (recapShown)
-                  CallRecapCard(recap: ended, title: 'Call ended'),
+                if (recapShown) CallRecapCard(recap: ended, title: ended.title),
                 VoiceJoinBar(
                   rejoin: ended != null,
                   channelId: channelId,
