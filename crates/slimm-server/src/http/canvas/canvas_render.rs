@@ -42,6 +42,13 @@ const MAX_PICTURE_SIDE: u32 = 4_096;
 static SLOTS: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(CONCURRENT_RENDERS)));
 static DEADLINE_MS: AtomicU64 = AtomicU64::new(DEFAULT_DEADLINE.as_millis() as u64);
+static PICTURE_BUDGET_MS: AtomicU64 = AtomicU64::new(PICTURE_BUDGET.as_millis() as u64);
+
+/// Sets how long fetching pictures may take, so a test of what is drawn does not race a loaded CI runner.
+#[doc(hidden)]
+pub fn set_picture_budget(budget: Duration) {
+    PICTURE_BUDGET_MS.store(budget.as_millis() as u64, Ordering::Relaxed);
+}
 
 /// Sets how long a render may take, so a test can meet the timeout without a slow board.
 #[doc(hidden)]
@@ -266,7 +273,8 @@ async fn pictures(
             }
         }
     };
-    let _ = tokio::time::timeout(PICTURE_BUDGET, work).await;
+    let budget = Duration::from_millis(PICTURE_BUDGET_MS.load(Ordering::Relaxed));
+    let _ = tokio::time::timeout(budget, work).await;
     found
 }
 
