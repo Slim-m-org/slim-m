@@ -260,6 +260,19 @@ extension SlimmApiSpace on SlimmApi {
     return AdminAlerts.fromJson(json as Map<String, dynamic>);
   }
 
+  /// Where the data key lives and whether it can be recovered.
+  Future<DataKeyStatus> fetchDataKeyStatus() async {
+    final json = await send('GET', '/space/data-key');
+    return DataKeyStatus.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Confirms the key was exported, by the checksum the export tool printed.
+  Future<DataKeyStatus> confirmDataKeyExport(String checksum) async {
+    final json = await send('POST', '/space/data-key/confirm',
+        body: {'checksum': checksum});
+    return DataKeyStatus.fromJson(json as Map<String, dynamic>);
+  }
+
   /// The kept uplink measurements, newest first.
   Future<List<UplinkTest>> fetchUplinkTests() async {
     final json = await send('GET', '/space/uplink-test');

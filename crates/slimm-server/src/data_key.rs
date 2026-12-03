@@ -2,10 +2,12 @@
 //! The key that seals secrets the server must read back, kept out of the database.
 //!
 //! A TOTP secret cannot be hashed, so it is encrypted instead; with the key beside it in the
-//! database that would buy nothing. The key comes from `SLIMM_DATA_KEY`, or from a file next to
-//! the database that is created on first start with mode 0600. A copy of the database alone, a
-//! Litestream replica included, therefore cannot read the secrets sealed with it.
-//! The identity seed is not one of them: it is stored raw and roots two MAC keys, see `identity`.
+//! database that would buy nothing. The key comes from `SLIMM_DATA_KEY`, `SLIMM_DATA_KEY_FILE` or
+//! a file next to the database (see [`source`]). A copy of the database alone, a Litestream
+//! replica included, therefore cannot read the secrets sealed with it. The identity seed is one of
+//! them once the key is recoverable, see `identity::seed`.
+
+pub mod source;
 
 use std::path::{Path, PathBuf};
 
@@ -15,10 +17,12 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use crypto_secretbox::aead::{Aead, KeyInit};
 use crypto_secretbox::{Key, Nonce, XSalsa20Poly1305};
 use rand_core::{OsRng, RngCore};
+use sha2::{Digest, Sha256};
 
-const KEY_BYTES: usize = 32;
+pub(crate) const KEY_BYTES: usize = 32;
 const NONCE_BYTES: usize = 24;
 const SEALED_PREFIX: &str = "enc1:";
+const CHECKSUM_CONTEXT: &[u8] = b"slim-m data key checksum v1\n";
 /// The file name next to the database; backups must carry it, see docs/OPERATING.md.
 pub const KEY_FILE_NAME: &str = "slimm-data.key";
 
@@ -26,59 +30,46 @@ pub const KEY_FILE_NAME: &str = "slimm-data.key";
 #[derive(Clone)]
 pub struct DataKey {
     cipher: XSalsa20Poly1305,
+    raw: [u8; KEY_BYTES],
 }
 
 impl DataKey {
     pub fn from_bytes(bytes: [u8; KEY_BYTES]) -> Self {
         Self {
             cipher: XSalsa20Poly1305::new(&Key::from(bytes)),
+            raw: bytes,
         }
+    }
+
+    /// The key as it is stored and exported: base64 of the 32 bytes.
+    pub fn to_base64(&self) -> String {
+        BASE64.encode(self.raw)
+    }
+
+    /// Four hex digits, a dash and four more, that an operator types back to confirm the exported
+    /// copy is the right key. It reveals nothing of the key a 32-bit hash could not.
+    pub fn checksum(&self) -> String {
+        let digest = Sha256::new_with_prefix(CHECKSUM_CONTEXT)
+            .chain_update(self.raw)
+            .finalize();
+        let hex = crate::media::to_hex(&digest[..4]);
+        format!("{}-{}", &hex[..4], &hex[4..])
+    }
+
+    /// Whether `typed` is this key's [`Self::checksum`], ignoring case, spaces and the dash.
+    pub fn checksum_matches(&self, typed: &str) -> bool {
+        let squash = |text: &str| {
+            text.chars()
+                .filter(char::is_ascii_alphanumeric)
+                .collect::<String>()
+                .to_ascii_lowercase()
+        };
+        squash(typed) == squash(&self.checksum())
     }
 
     /// A key that lives only in this process: for tests and for tools that never touch a secret.
     pub fn ephemeral() -> Self {
         Self::from_bytes(random_bytes())
-    }
-
-    /// `SLIMM_DATA_KEY` (base64 of 32 bytes) when set, else the key file beside the database,
-    /// created if this is the first start.
-    pub fn load(env_key: Option<&str>, database_path: &str) -> anyhow::Result<Self> {
-        if let Some(raw) = env_key.map(str::trim).filter(|raw| !raw.is_empty()) {
-            return parse_key(raw).context("SLIMM_DATA_KEY");
-        }
-        let path = key_file_path(database_path);
-        match std::fs::read_to_string(&path) {
-            Ok(text) if text.trim().is_empty() => {
-                std::fs::remove_file(&path).with_context(|| path.display().to_string())?;
-                create_key_file(&path)
-            }
-            Ok(text) => parse_key(text.trim()).with_context(|| path.display().to_string()),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => create_key_file(&path),
-            Err(err) => Err(err).with_context(|| path.display().to_string()),
-        }
-    }
-
-    /// As [`Self::load`], but refuses to invent a key when `sealed_rows_exist` and none was
-    /// supplied: a fresh key would silently lock out every member with two-factor on.
-    /// `allow_new` is the operator's explicit opt-out, for after the factors were cleared.
-    pub fn load_guarded(
-        env_key: Option<&str>,
-        database_path: &str,
-        sealed_rows_exist: bool,
-        allow_new: bool,
-    ) -> anyhow::Result<Self> {
-        let has_env = env_key.is_some_and(|raw| !raw.trim().is_empty());
-        let path = key_file_path(database_path);
-        if sealed_rows_exist && !allow_new && !has_env && !key_file_present(&path) {
-            bail!(
-                "two-factor or module secrets are sealed in the database but neither SLIMM_DATA_KEY nor {} \
-                 exists; restore the key that was backed up with this database. If it is gone, \
-                 clear every factor with `slimm-server clear-totp <username>`, re-enter module secrets, and start once with \
-                 SLIMM_DATA_KEY_ALLOW_NEW=1",
-                path.display()
-            );
-        }
-        Self::load(env_key, database_path)
     }
 
     /// Seals `plaintext` for the row `context` names; opening it for any other row fails.
@@ -149,7 +140,7 @@ impl DataKey {
     }
 }
 
-fn random_bytes<const N: usize>() -> [u8; N] {
+pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
     OsRng
         .try_fill_bytes(&mut bytes)
@@ -157,7 +148,7 @@ fn random_bytes<const N: usize>() -> [u8; N] {
     bytes
 }
 
-fn key_file_path(database_path: &str) -> PathBuf {
+pub(crate) fn key_file_path(database_path: &str) -> PathBuf {
     Path::new(database_path)
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
@@ -165,7 +156,7 @@ fn key_file_path(database_path: &str) -> PathBuf {
         .join(KEY_FILE_NAME)
 }
 
-fn parse_key(text: &str) -> anyhow::Result<DataKey> {
+pub(crate) fn parse_key(text: &str) -> anyhow::Result<DataKey> {
     let bytes = BASE64.decode(text).context("not base64")?;
     let bytes: [u8; KEY_BYTES] = bytes
         .try_into()
@@ -174,7 +165,7 @@ fn parse_key(text: &str) -> anyhow::Result<DataKey> {
 }
 
 /// An empty file is what a failed write by an earlier version left, and holds no key.
-fn key_file_present(path: &Path) -> bool {
+pub(crate) fn key_file_present(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|meta| meta.len() > 0)
 }
 
@@ -182,7 +173,7 @@ fn key_file_present(path: &Path) -> bool {
 ///
 /// The key is written and synced to a temp file first and then linked into place, so the key
 /// file is never visible half written and a failed write leaves nothing behind.
-fn create_key_file(path: &Path) -> anyhow::Result<DataKey> {
+pub(crate) fn create_key_file(path: &Path) -> anyhow::Result<DataKey> {
     let bytes: [u8; KEY_BYTES] = random_bytes();
     let temp = path.with_file_name(format!(".{KEY_FILE_NAME}.tmp-{}", uuid::Uuid::now_v7()));
     let placed = write_private_synced(&temp, &BASE64.encode(bytes))
@@ -263,45 +254,6 @@ mod tests {
     }
 
     #[test]
-    fn the_key_file_is_created_private_and_reused() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("slimm-data-key-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = dir.join("slimm.db");
-        let db = db.to_str().unwrap();
-
-        let first = DataKey::load(None, db).unwrap();
-        let file = dir.join(KEY_FILE_NAME);
-        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
-
-        let sealed = first.seal("u", "secret").unwrap();
-        let second = DataKey::load(None, db).unwrap();
-        assert_eq!(second.open("u", &sealed).unwrap(), "secret");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_key_file_left_empty_by_an_earlier_failed_write_is_replaced() {
-        let dir = std::env::temp_dir().join(format!("slimm-data-key-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = dir.join("slimm.db");
-        let db = db.to_str().unwrap();
-        std::fs::write(dir.join(KEY_FILE_NAME), b"").unwrap();
-
-        let refused = DataKey::load_guarded(None, db, true, false).err().unwrap();
-        assert!(refused.to_string().contains("SLIMM_DATA_KEY"), "{refused}");
-
-        let key = DataKey::load(None, db).expect("an empty key file does not block the start");
-        let sealed = key.seal("u", "secret").unwrap();
-        assert_eq!(
-            DataKey::load(None, db).unwrap().open("u", &sealed).unwrap(),
-            "secret"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
     fn a_failed_key_write_leaves_no_key_file_and_no_temp_file() {
         let dir = std::env::temp_dir().join(format!("slimm-data-key-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -312,52 +264,5 @@ mod tests {
         assert!(!path.exists());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_environment_key_wins_over_the_file() {
-        let env = BASE64.encode([7u8; KEY_BYTES]);
-        let a = DataKey::load(Some(&env), "/nonexistent/dir/slimm.db").unwrap();
-        let b = DataKey::load(Some(&env), "/other/slimm.db").unwrap();
-        let sealed = a.seal("u", "secret").unwrap();
-        assert_eq!(b.open("u", &sealed).unwrap(), "secret");
-    }
-
-    #[test]
-    fn a_missing_key_with_sealed_rows_refuses_to_start_unless_opted_out() {
-        let dir = std::env::temp_dir().join(format!("slimm-data-key-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = dir.join("slimm.db");
-        let db = db.to_str().unwrap();
-
-        let refused = DataKey::load_guarded(None, db, true, false).err().unwrap();
-        assert!(refused.to_string().contains("SLIMM_DATA_KEY"), "{refused}");
-        assert!(!dir.join(KEY_FILE_NAME).exists(), "no key was invented");
-
-        DataKey::load_guarded(None, db, false, false).unwrap();
-        assert!(
-            DataKey::load_guarded(None, db, true, false).is_ok(),
-            "the file exists now"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-
-        let env = BASE64.encode([7u8; KEY_BYTES]);
-        assert!(DataKey::load_guarded(Some(&env), "/nonexistent/x.db", true, false).is_ok());
-    }
-
-    #[test]
-    fn the_opt_out_creates_a_fresh_key() {
-        let dir = std::env::temp_dir().join(format!("slimm-data-key-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = dir.join("slimm.db");
-        DataKey::load_guarded(None, db.to_str().unwrap(), true, true).unwrap();
-        assert!(dir.join(KEY_FILE_NAME).exists());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_malformed_environment_key_is_an_error() {
-        assert!(DataKey::load(Some("not-a-key"), "x/slimm.db").is_err());
-        assert!(DataKey::load(Some(&BASE64.encode([1u8; 16])), "x/slimm.db").is_err());
     }
 }

@@ -26,6 +26,8 @@ on:
       - "docker/server.Dockerfile"
       - "docker/supervisor.Dockerfile"
       - "docker/listener*"
+      - "docker/backup.Dockerfile"
+      - ".github/workflows/backup-image.yml"
       - "docker/web*"
       - ".github/workflows/web-image.yml"
       - ".github/workflows/copr-publish.yml"
@@ -92,6 +94,7 @@ jobs:
       packaging: ${{ steps.filter.outputs.packaging == 'true' || inputs.packaging }}
       listener: ${{ steps.filter.outputs.listener == 'true' || inputs.server }}
       web: ${{ steps.filter.outputs.client == 'true' || steps.undeployed.outputs.web == 'true' || inputs.client }}
+      backup: ${{ steps.filter.outputs.backup == 'true' || inputs.server }}
     steps:
       # Full history, so the diff below can reach the last published commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -135,6 +138,9 @@ jobs:
             listener:
               - 'crates/slimm-listener/**'
               - 'docker/listener*'
+            backup:
+              - 'docker/backup.Dockerfile'
+              - '.github/workflows/backup-image.yml'
             packaging:
               - 'packaging/**'
               - '.github/workflows/copr-publish.yml'
@@ -500,3 +506,18 @@ jobs:
         sha-${{ github.sha }}
         ${{ needs.web-latest.outputs.allowed == 'true' && 'main' || '' }}
         ${{ needs.web-latest.outputs.allowed == 'true' && 'latest' || '' }}
+
+  # The backup and restore services' image, ghcr.io/<owner>/slim-m-backup; a release tags it with the server version (backup-image.yml).
+  backup-image:
+    needs: [changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.backup == 'true'
+    uses: ./.github/workflows/backup-image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      tags: |
+        sha-${{ github.sha }}
+        main
+        latest

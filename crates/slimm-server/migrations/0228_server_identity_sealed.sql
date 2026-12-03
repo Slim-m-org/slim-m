@@ -1,0 +1,11 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Room for the identity seed sealed under the data key (docs/research/sealed-transport-plan-2026-12.md 3.9).
+--
+-- Sealing copies the seed into `secret_key_sealed` and overwrites `secret_key` with 32 zero bytes,
+-- only once the data key is recoverable (src/identity/seed.rs). The column stays NOT NULL with its
+-- length check, so the table is not rebuilt and no freed page keeps the raw seed.
+--
+-- This is a rollback floor: a binary from before this migration refuses to start on a database
+-- that has applied it ("migration 228 was previously applied but is missing"), so it can never
+-- read the zeroed column and derive keys that differ from the ones in use.
+ALTER TABLE server_identity ADD COLUMN secret_key_sealed TEXT;

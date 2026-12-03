@@ -25,7 +25,7 @@ The owner approved a nightly verified backup that the admin Storage screen repor
 
 ## Alerts
 
-Six conditions, each one row keyed by kind and subject in `admin_alerts` (migration 0177):
+Seven conditions, each one row keyed by kind and subject in `admin_alerts` (migration 0177):
 
 | Kind | Raised when |
 | --- | --- |
@@ -35,6 +35,7 @@ Six conditions, each one row keyed by kind and subject in `admin_alerts` (migrat
 | `backup` | the newest run failed, the status is unreadable, or the last verified backup is over 48 hours old |
 | `module_breaker` | the circuit breaker turns a module off (raised where it trips) |
 | `push_relay` | 3 sends in a row never reached the relay |
+| `plain_http` | a caller outside the local network reached the server over plain http in the last 15 minutes (decided from `X-Forwarded-Proto` behind a trusted proxy) |
 
 - A sweep records a run only when it succeeds, so a missed run is a failed pass.
   This needed no change to the sweeps themselves.

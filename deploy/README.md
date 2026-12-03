@@ -187,7 +187,7 @@ The listener is for a server that already has voice.
 To turn it on:
 
 1. Generate a secret: `openssl rand -hex 32`. Put it in `.env` as `SLIMM_LISTENER_SECRET`.
-2. Set `SLIMM_LISTENER_URL=ws://listener:9400` in `.env`.
+2. Set `SLIMM_LISTENER_URL=ws://listener-api:9400` in `.env`.
 3. Set `COMPOSE_PROFILES=listener` and run `docker compose up -d`.
 4. In Settings, Modules, install a module that asks for call audio, then pick the voice channels it may hear.
 
@@ -238,7 +238,7 @@ The listener dials LiveKit itself, with a token the server mints.
 If the public LiveKit address goes through a proxy, send the listener to the LAN address instead:
 
 ```
-SLIMM_LISTENER_LIVEKIT_URL=ws://livekit:7880
+SLIMM_LISTENER_LIVEKIT_URL=ws://livekit-api:7880
 ```
 
 When this is unset the listener uses the address clients use.
@@ -253,7 +253,7 @@ Once it runs, it reports its own health: `docker compose ps` shows `unhealthy` w
 The check runs every ten minutes, because each run lists the replica in the bucket, and it needs a first generation to exist, so a large database can show `starting` for a while after the first start.
 Nothing sends an alert on its own: point whatever already watches your containers at the health status.
 
-**Litestream replicates only the SQLite database file. Attachment and avatar bytes are not covered, neither are the module data files in `SLIMM_MODULES_DIR` (default `/data/modules`), and neither is `slimm-data.key`, the key that opens the stored two-factor secrets (docs/OPERATING.md, The data key).**
+**Litestream replicates only the SQLite database file. Attachment and avatar bytes are not covered, neither are the module data files in `SLIMM_MODULES_DIR` (default `/data/modules`), and neither is the data key (`slimm-data.key`), which opens the stored two-factor secrets and the sealed server identity (docs/OPERATING.md, The data key).**
 Back that key up apart from the replica: a restore without it leaves two-factor members unable to sign in until an administrator clears their factor.
 They live on disk beside the database, at `SLIMM_ATTACHMENTS_DIR` (default `/data/media` inside the container, so the same `slimm_data` volume as the database), specifically because multi-megabyte blobs in the SQLite file would bloat what Litestream streams for no benefit.
 That means restoring from a Litestream replica brings back every message and its attachment references, but not the attachment files themselves; a client would render broken images and failed downloads for anything uploaded since the last time `/data/media` was backed up some other way.
@@ -270,7 +270,79 @@ A backup that finishes but finds database rows whose file is gone from the live 
 Those findings are listed under `warnings` in `status.json`.
 The server never runs a backup itself.
 A failed run or a verified backup older than 48 hours alerts everyone with the Manage server permission; see docs/OPERATING.md, Admin alerts.
-The same volume keeps `slimm-data.key` out: back that up apart, as above.
+The same volume keeps `slimm-data.key` out: back that up apart, as above, and move it off the volume (`SLIMM_DATA_KEY_FILE`) so the server can seal its identity.
+
+### Encrypted backups (age, optional)
+
+The `backup`, `restore` and `litestream` services read operator-owned [age](https://age-encryption.org) files from `deploy/age/` (`SLIMM_AGE_DIR`), mounted read-only at `/age`.
+The directory ignores everything in it, so a key never lands in a commit.
+The `backup` and `restore` services run `ghcr.io/slim-m-org/slim-m-backup`, tagged with the same `SLIMM_VERSION` as the server.
+It is python plus a checksum-pinned `age` and `age-keygen` (built natively per architecture and cosign-signed, like the server image), and the scripts themselves still come from `./scripts`.
+
+Make a key pair on a machine that is not the server, keep the identity there (offline, in your password manager), and copy only the recipient file over:
+
+```bash
+age-keygen -o backup-identity.txt          # prints the public key; keep this file off the server
+age-keygen -y backup-identity.txt > deploy/age/backup-recipients.txt
+```
+
+Then set `SLIMM_BACKUP_AGE_RECIPIENTS=/age/backup-recipients.txt` in `.env` and run `docker compose up -d`.
+From the next run the database snapshot and each module data file are written as `*.age` beside a `*.age.sha256` that holds the ciphertext's digest at the moment it was written, and no plain copy of either stays on the backup disk.
+The snapshot is first built in a private `.staging/` directory under the backup directory and removed when the run ends.
+Old plain snapshots are not touched: the run warns about them, and you delete them once an encrypted one has been restored.
+Attachments, avatars and the other media mirrors stay plain for now; they follow when stored media is sealed, and the backup is only as private as the disk it sits on until then.
+`--prune-mirror` is skipped while encryption is on, because pruning has to read the snapshots.
+
+The nightly drill holds no identity, so it cannot restore.
+It checks that the newest snapshot exists, that every retained `*.age` file is an age file, and that its SHA-256 still equals the digest recorded when it was written, which catches bit rot and truncation.
+It does not check authentication tags.
+Do that by hand, with the identity, now and then and after every change to the setup:
+
+```bash
+cp backup-identity.txt deploy/age/            # only for the length of the drill
+docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
+  --backup-root /backup --age-identity /age/backup-identity.txt
+rm deploy/age/backup-identity.txt
+```
+
+The drill decrypts the newest snapshot and module files into a scratch directory under the backup directory, runs the usual checks, and removes the scratch.
+A real restore is the same flag on the restore service, with the server stopped:
+
+```bash
+cp backup-identity.txt deploy/age/
+docker compose run --rm restore --age-identity /age/backup-identity.txt   # add --force over an existing database
+rm deploy/age/backup-identity.txt
+```
+
+`--before-migration N` works too; it decrypts every retained snapshot to read its migration, so give it time.
+`--list` shows plain snapshots only.
+
+The identity never has to stay on the server for the backup service: it only encrypts.
+
+#### Litestream with age
+
+Litestream is held on 0.3.x, the last line with age (0.5 dropped it), and the pin has a note beside it in `docker-compose.yml`; `scripts/lib/test_litestream_age.py` fails if the tag leaves 0.3.x or loses its digest.
+Unlike the backup service, the sidecar must be able to decrypt: it reads its last segment at every start, so its identity file lives on the host, and encryption protects a bucket holder but not someone who holds the host.
+Use a key pair of its own, not the offline backup identity:
+
+```bash
+age-keygen -o deploy/age/litestream-identity.txt
+age-keygen -y deploy/age/litestream-identity.txt > deploy/age/litestream-recipients.txt
+```
+
+Turning it on starts a new replica, because Litestream cannot encrypt an existing generation in place and a plain generation would never open with the identity.
+In `.env`, give the replica a new path that ends in `-age` and name both files:
+
+```text
+LITESTREAM_S3_PATH=slimm-age
+LITESTREAM_AGE_RECIPIENTS_FILE=/age/litestream-recipients.txt
+LITESTREAM_AGE_IDENTITY_FILE=/age/litestream-identity.txt
+```
+
+The sidecar refuses to start when age is on and the path does not end in `-age`, when the path ends in `-age` and age is off, and when the newest generation under the path cannot be opened with the identity (it is plain, or encrypted to another key).
+That last check restores the replica once into a scratch file on the data volume, so a first start against an existing `-age` replica takes as long as a restore.
+The old plain path stays in the bucket until you delete it, so keep it until the new replica has a healthy generation (`docker compose ps` shows `healthy`) and you have restored from it once with `litestream restore` and the identity.
+`.env` itself is not encrypted: the identity file protects the bucket, not the host.
 
 ### `scripts/backup.py` and `scripts/restore-drill.py`
 
@@ -350,19 +422,22 @@ A backup taken by a checkout from before 2026-11-19 has no space banner or icon,
 Rolling back in place with `--force` keeps the ones in the volume.
 Restoring such a backup into an empty volume needs `--allow-missing-files`, and those pictures are gone.
 
-The two-factor key is not in the backup, on purpose.
-Copy it out of a running deployment with `docker compose cp server:/data/slimm-data.key ./slimm-data.key` and keep it with your other secrets.
-Put it back during a restore with:
+The data key is not in the backup, on purpose.
+It opens the stored two-factor secrets and, once sealed, the server's identity, so a database restored without it cannot sign as this server.
+Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints into the admin prompt.
+`restore.py` refuses a sealed database without `--data-key-file`, and checks the key against the restored database by running `slimm-server check-data-key` from the server image (`--server-image`, or `--check-data-key-with` for another way to run it).
+Put the key back during a restore with:
 
 ```bash
-docker compose run --rm -v "$(pwd)/slimm-data.key:/key:ro" restore --data-key-file /key
+docker compose run --rm -v "$(pwd)/data-key.b64:/key:ro" restore --data-key-file /key
 ```
 
-or set `SLIMM_DATA_KEY` in `.env` instead.
-A restore without the key works for everyone except members with two-factor on; see [The data key](../docs/OPERATING.md#the-data-key).
+If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, add `--key-in-environment`: the file is then only checked and never copied into the data directory.
+The restore container has no docker, so it prints the `check-data-key` command to run before you start the server; run the restore from a host with docker to have it checked first.
+A restore without the key works for everyone except members with two-factor on, and only while the identity is not sealed; see [The data key](../docs/OPERATING.md#the-data-key).
 
 **The database snapshot is exactly as sensitive as the live database, not merely business data.**
-The server's own Ed25519 identity secret (the key a client's trust-on-first-use fingerprint is derived from) lives in that same database as an ordinary row - there is no separate identity file these scripts have to think about excluding, because there is no separate identity file at all.
+The server's own Ed25519 identity secret (the key a client's trust-on-first-use fingerprint is derived from) lives in that same database - there is no separate identity file these scripts have to think about excluding. Until the data key is kept off the data volume it is an ordinary row; after that it is sealed under the key, so a snapshot alone cannot sign as the server, but snapshots taken before the key moved still hold it raw.
 Treat every snapshot `backup.py` writes with the same care as the running deployment: not a public bucket with no access control, not attached to a bug report.
 None of the scripts touches `.env` (LiveKit keys, Litestream credentials, ACME email) - those are operator secrets that never reach the database or the media volume, and are yours to back up by whatever means you already use for secrets.
 
@@ -474,10 +549,10 @@ Nothing else in the container uses them: that one STUN lookup is all they serve,
 
 ### Voice events for bots
 
-`docker-compose.voice.yml` points LiveKit's own webhook at `http://server:8080/voice/webhook`, the server's compose-internal address, using the same `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` pair voice already needs.
+`docker-compose.voice.yml` points LiveKit's own webhook at `http://server-api:8080/voice/webhook`, the server's address on the internal network, using the same `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` pair voice already needs.
 This is what lets a bot see a join, a leave or a screen share the instant it happens instead of polling the roster; see `docs/decisions/0032-voice-participant-webhooks.md`.
 
-Nothing to generate and nothing to open at your firewall: the whole exchange stays on the compose network.
+Nothing to generate and nothing to open at your firewall: the whole exchange stays on the internal compose network.
 The one thing to know is that LiveKit only reads `LIVEKIT_CONFIG` when its container starts, not on a signal or a hot reload.
 Upgrading past the release that added this line needs `docker compose up -d` to actually recreate the `livekit` service, not merely the `server` one - `docker compose up -d` after a `git pull` does this on its own, but a deploy script that only restarts `server` will not pick it up until `livekit` is next recreated some other way.
 
@@ -817,6 +892,41 @@ Its config and health script are the two files in `deploy/litestream/`, mounted 
 If you add a service or an overlay of your own, merge the same block in (`<<: *hardened`) and give it the volume or tmpfs it writes to.
 `docker inspect <container>` shows `ReadonlyRootfs` and `CapDrop` for each.
 
+## Networks
+
+Compose creates two networks.
+`default` is the ordinary bridge with a route out.
+`internal` is marked `internal: true`, so it has no route out of the project at all.
+The server, the listener and LiveKit all join `internal` and use it for the hops between them: the server's room and roster calls to LiveKit (`livekit-api`), LiveKit's webhook back to the server (`server-api`) and the server's call to the listener (`listener-api`).
+Those names exist only on `internal`, so that traffic never crosses `default`.
+
+Each of the three also stays on `default`, because each needs something outside:
+
+- The server reaches link previews, GIF search and the push relay.
+- LiveKit publishes its media ports and looks up its public address over STUN.
+- The listener downloads its speech model once.
+
+Caddy is on `default` only: it publishes 80 and 443 and reaches the server and LiveKit's signalling port there.
+The connectors overlay adds its own egress network to the server and leaves `internal` alone.
+Once the listener has its models you can take it off `default` in your own override, so it has no route out.
+
+A deployment that already set `SLIMM_LISTENER_URL=ws://listener:9400` or `SLIMM_LISTENER_LIVEKIT_URL=ws://livekit:7880` keeps working, because the service names still resolve on `default`.
+Move them to `listener-api` and `livekit-api` to put those hops on `internal`.
+
+## Plain http and HSTS
+
+The server itself only speaks plain http, so it takes the word of your reverse proxy about whether a request arrived over https: the `X-Forwarded-Proto` header, believed only from a peer in `SLIMM_TRUSTED_PROXIES` and only when `SLIMM_TRUST_PROXY_HOPS` is above zero.
+Caddy, Traefik and Cloudflare all set it.
+A response to an https request carries `Strict-Transport-Security: max-age=15552000` (six months, no `includeSubDomains`, no `preload`).
+
+A request that reaches the server over plain http from outside your local network logs a warning (at most every ten minutes) and opens a "Plain http" alert for administrators in Storage.
+Loopback, private LAN ranges, link-local, unique-local IPv6 and `100.64.0.0/10` count as local, and so does a request addressed to a local name such as `nas.lan` or a private IP.
+The server does not refuse these requests yet.
+If you see the alert behind a proxy, check that `SLIMM_TRUST_PROXY_HOPS` matches the number of proxies and that the proxy forwards `X-Forwarded-Proto`.
+
+If `SLIMM_LIVEKIT_URL` or `SLIMM_LISTENER_LIVEKIT_URL` is a cleartext address to a public host (`ws://` or `http://`), startup logs a warning that names the variable.
+A later release will refuse to start on it.
+
 ## Verifying the images
 
 Release images (`slim-m-server` and `slim-m-web`) are signed with cosign in keyless mode, so there is no key to download.
@@ -895,7 +1005,7 @@ Nothing is damaged by that; do the restore, or go forward again.
 
 **Two-factor secrets are sealed on the first start of this version.**
 An older server image cannot read them, so rolling the image back breaks two-factor sign-in for every member who has it on, until you either restore a backup taken before the upgrade or clear each factor with `slimm-server clear-totp <username>` so the member enrols again.
-The data key (`slimm-data.key` in the data volume, or `SLIMM_DATA_KEY`) must go with the database on a restore; see [The data key](../docs/OPERATING.md#the-data-key).
+The data key (`slimm-data.key` in the data volume, `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`) must go with the database on a restore; see [The data key](../docs/OPERATING.md#the-data-key).
 
 Which means the useful moment to take a backup is immediately *before* bumping `SLIMM_VERSION`, not on whatever schedule you otherwise run.
 A backup taken after the upgrade restores you to the state you are trying to leave.
@@ -903,8 +1013,8 @@ A backup taken after the upgrade restores you to the state you are trying to lea
 Practising this once on a copy, with `scripts/restore-drill.py`, is worth more than reading it: an untested backup is a hope rather than a plan.
 
 Litestream is deliberately held on the 0.3.x line rather than 0.5.x.
-0.5 replaced the replica format (WAL segments became LTX), and this example targets the longer-documented, more stable 0.3 config and CLI surface.
-Moving to 0.5 is a replica-format migration, not a tag bump.
+0.5 replaced the replica format (WAL segments became LTX) and dropped age encryption, so 0.3.x is the last line that can encrypt a replica, on top of being the longer-documented, more stable config and CLI surface.
+Moving to 0.5 is a replica-format migration and gives up encrypted replicas, not a tag bump.
 
 ## Logging (`SLIMM_LOG`)
 

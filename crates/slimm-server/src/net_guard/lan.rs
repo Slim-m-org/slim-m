@@ -209,7 +209,7 @@ fn in_docker_range(ip: Ipv4Addr) -> bool {
     a == 172 && (16..32).contains(&b)
 }
 
-fn is_lan(ip: IpAddr) -> bool {
+pub(super) fn is_lan(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_lan_v4(v4),
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
@@ -224,7 +224,7 @@ fn is_lan_v4(ip: Ipv4Addr) -> bool {
     a == 10 || in_docker_range(ip) || (a == 192 && b == 168)
 }
 
-fn unmapped(ip: IpAddr) -> IpAddr {
+pub(super) fn unmapped(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
         IpAddr::V4(_) => ip,

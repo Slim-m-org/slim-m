@@ -395,7 +395,7 @@ Objective: finalize compliance, deployment simplicity, and the 1.0 release acros
 Deliverables:
 
 - App Store and Play compliance closeout: 18+ rating plus Play IARC and target-audience declaration, always-visible account deletion, report, and block, terms-of-use gate, VoIP entitlement with the CallKit invariant test, screen-share permissions, privacy nutrition labels with the self-hosted-server publisher-visibility disclaimer, App Review notes, and a standing demo self-hosted deployment.
-- Finalized production docker-compose (server with embedded SQLite, Caddy, LiveKit) with a well-documented one-command deployment, a backup story (VACUUM INTO hot copy plus attachment tarball with the server encryption key stored and backed up separately, and restore-and-checksum drills), and a documented reverse-proxy fallback.
+- Finalized production docker-compose (server with embedded SQLite, Caddy, LiveKit) with a well-documented one-command deployment, a backup story (VACUUM INTO hot copy plus attachment tarball, and restore-and-checksum drills; the server encryption key described here was never built, see the note under this phase), and a documented reverse-proxy fallback.
 - Linux artifacts (Flatpak primary, rpm alongside) and the iOS TestFlight-to-production path, all signed with cosign, SLSA provenance, GPG, and SHA256SUMS, and the official-instance explicit deploy-on-release-merge step.
 - Flathub and OARS noted as tracked future scope; the final project name chosen to replace the "slim-m" working name (owner decision 9, the one deliberately deferred item).
 

@@ -1,7 +1,7 @@
 # Sealed transport and encryption at rest
 
 Date: 2026-12-02.
-Status: final, after 22 review rounds by six independent reviewers (adversarial, cryptography, server architecture, client, operations, performance); round 22 had no material issues from any of them. Resolutions for every round are in section 10. Section 9 lists the owner decisions this plan needs before work starts.
+Status: final plan, scoped down on 2026-12-03 (section 9: Cloudflare is trusted, so phases 1 and 3 come first and phase 2 is deferred); written after 22 review rounds by six independent reviewers (adversarial, cryptography, server architecture, client, operations, performance); round 22 had no material issues from any of them. Resolutions for every round are in section 10. Section 9 lists the owner decisions this plan needs before work starts.
 Owner's ask: "plan encryption work so our calls and chats and everything in between is safely communicated between client and server".
 Owner's constraints (2026-12-02): the server must still read and use everything ("I'm the server, I have to decode the traffic anyway"), it ships as one switch for everyone, "nobody ever notices a difference throughout the entire app", and Cloudflare stays in front of the main hostname.
 
@@ -404,13 +404,19 @@ Decided by the owner on 2026-12-03:
 - Credentials seen before the switch: admin view only (section 5 step 8); dormant devices are not signed out automatically.
 - Web sessions: the bound IndexedDB token replaces decision 0141's HttpOnly cookie (3.3), accepting that Safari forgets a web sign-in after 7 days of non-use instead of 30.
 
-Still open (the plan follows the recommendation in brackets unless the owner says otherwise):
+Later on 2026-12-03 the owner changed the threat model: "Do not worry about the scenario where cloudflare is hacked we are treating cloudflare as a better option of safety", and "stop worrying about cloudflare". Cloudflare is a trusted layer, not an adversary. That settles the open items and the scope:
 
-- The LiveKit DNS record going DNS-only (1c); the origin IP is already public through `turn`. [do it]
-- New invite links losing the space name in other apps' link previews (3.2). [accept]
-- Identity changes for a sealed server requiring the operator's full fingerprint on a dedicated screen, instead of one tap or a pasted link (3.2). [accept]
-- Accepting that copies of the database made before 1e keep the raw seed until destroyed, rather than rotating the server identity, which every member would see (1, 3.9). [accept, with the 1e purge]
-- Accepting the transition residual (3.2), now limited to first-ever contacts and never-proven pins, and the held-delivery residual (1). [accept]
+- `livekit.npc-server.top` stays proxied (1c is dropped).
+- Invite links keep today's `/invite/{code}` form; the fragment form in 3.2 and its landing page are dropped.
+- A changed identity for a sealed server needs the operator's full 64-hex fingerprint on a dedicated screen (3.2).
+- Database copies made before 1e are purged rather than rotating the server identity (3.9).
+
+Scope on this branch (`feat/encryption`): the work that does not depend on distrusting Cloudflare comes first:
+
+- Phase 1 without 1c: every slim-m container off the shared `traefik_proxy` network (server, LiveKit, listener, web client, site, beta, review), the push relay on its own network, beta and review on their own LiveKit, the output-path rule and pinned subnets, the data key out of the data volume with the recoverability gate and seed sealing, encrypted backups and Litestream.
+- Phase 3: encrypted attachments, previews and exports at rest, the database encryption spike.
+- Phase 2 (the sealed-session layer) is deferred: with Cloudflare trusted, what it still adds is protection against networks that inspect https with their own root certificate and against mis-issued certificates. It stays specified here in case that changes; the owner decisions above that only make sense with it (required update, Safari 7-day sessions, the web cookie change) apply if and when it is built.
+- Phase 4 (sealed calls) stays a spike for later.
 
 ## 10. Resolutions
 

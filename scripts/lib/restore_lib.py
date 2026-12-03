@@ -19,7 +19,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import backup_age
 import restore_drill_lib
+import restore_key
 import restore_plan
 import restore_sessions
 import snapshot_info
@@ -56,6 +58,18 @@ def parse_args(argv):
     parser.add_argument("--data-key-file", default=None,
                         help=f"your copy of {KEY_FILE}, placed beside the database; "
                         "leave it out when the key is in SLIMM_DATA_KEY")
+    parser.add_argument("--key-in-environment", action="store_true",
+                        help="the deployment holds the key in SLIMM_DATA_KEY or SLIMM_DATA_KEY_FILE: "
+                        "--data-key-file is then only checked, never copied into the data directory")
+    parser.add_argument("--server-image", default=None,
+                        help="the server image that runs `slimm-server check-data-key` "
+                        f"(default {restore_key.default_image()})")
+    parser.add_argument("--check-data-key-with", default=None, metavar="COMMAND",
+                        help="a command that runs `slimm-server check-data-key`, with {db} and "
+                        "{key} standing for the snapshot and the key file; for hosts where "
+                        "docker is not the way")
+    parser.add_argument("--age-identity", default=None,
+                        help="the offline age identity file; needed when the backup is encrypted")
     parser.add_argument("--owner", type=_owner, default=_owner(SERVER_OWNER),
                         help=f"who owns the restored files when run as root (default {SERVER_OWNER}, "
                         "the user the server image runs as)")
@@ -246,7 +260,28 @@ def _report_sessions(revoked, dead_bots):
 
 
 def run(args):
-    backup_root, data_dir = Path(args.backup_root), Path(args.data_dir)
+    backup_root = Path(args.backup_root)
+    if not backup_age.is_encrypted(backup_root) or args.list:
+        return _run(args, backup_root)
+    try:
+        which = _snapshots_to_open(args)
+        with backup_age.plain_view(backup_root, args.age_identity, Path(args.data_dir), which) as view:
+            return _run(backup_age.redirect(args, view), view)
+    except backup_age.AgeError as error:
+        print(f"{error}, so nothing was restored", file=sys.stderr)
+        return 1
+
+
+def _snapshots_to_open(args):
+    if args.db_snapshot:
+        return Path(args.db_snapshot)
+    if args.before_migration:
+        return "all"
+    return "newest"
+
+
+def _run(args, backup_root):
+    data_dir = Path(args.data_dir)
     if args.list:
         _list(backup_root)
         return 0
@@ -257,6 +292,11 @@ def run(args):
         return 1
     database = data_dir / "slimm.db"
     refusal = _refusal(args, snapshot, database)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 1
+
+    refusal, key_note = restore_key.vet(snapshot, args)
     if refusal:
         print(refusal, file=sys.stderr)
         return 1
@@ -274,7 +314,7 @@ def run(args):
     _copy_into_place(snapshot, database, data_dir / ".slimm.db.restoring")
     media = _copy_media(plan)
     modules, moved_modules = _copy_modules(plan, data_dir / "modules", stamp)
-    if args.data_key_file:
+    if args.data_key_file and not args.key_in_environment:
         _place_key(args.data_key_file, data_dir)
     revoke = args.force if args.revoke_sessions is None else args.revoke_sessions
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
@@ -287,13 +327,19 @@ def run(args):
     _report_kept_and_gaps(plan)
     if moved:
         print(f"the database that was here is kept as {', '.join(moved)}")
+        if restore_key.is_sealed(database):
+            print("warning: that moved copy may hold the raw server identity seed from before it "
+                  "was sealed, readable by anyone who can read the data volume. Delete it once "
+                  "you no longer need it.", file=sys.stderr)
     if moved_modules:
         print(f"module data files that were here are kept in modules/ as {', '.join(moved_modules)}")
     _report_owner(args.owner, owned, data_dir)
     _report_sessions(revoke, dead_bots)
     print("the database is as of the snapshot: re-run any account deletions and password "
           "changes made since it was taken")
-    if not args.data_key_file and not (data_dir / KEY_FILE).is_file():
+    if key_note:
+        print(key_note)
+    if not (args.data_key_file or args.key_in_environment or (data_dir / KEY_FILE).is_file()):
         print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or members with two-factor on "
               "cannot sign in until an administrator clears their factor")
     return 0

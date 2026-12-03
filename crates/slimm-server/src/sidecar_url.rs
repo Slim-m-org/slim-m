@@ -38,6 +38,23 @@ pub(crate) fn validate(raw: &str, var_name: &str) -> anyhow::Result<()> {
     }
 }
 
+/// What is wrong with the LiveKit addresses this deployment hands out or dials, one line each.
+///
+/// Warning only for now: a deployment that works today must not stop starting on upgrade.
+pub(crate) fn livekit_warnings(config: &crate::config::Config) -> Vec<String> {
+    [
+        (&config.livekit_url, "SLIMM_LIVEKIT_URL"),
+        (&config.listener_livekit_url, "SLIMM_LISTENER_LIVEKIT_URL"),
+    ]
+    .into_iter()
+    .filter_map(|(value, name)| {
+        let raw = value.as_deref()?.trim();
+        (!raw.is_empty()).then_some((raw, name))
+    })
+    .filter_map(|(raw, name)| validate(raw, name).err().map(|err| format!("{err:#}")))
+    .collect()
+}
+
 /// Whether a sidecar host is loopback or private-range: the cases where an
 /// unencrypted, operator-local connection is legitimate rather than a leak.
 /// Matches the boundaries RFC 1918 and RFC 4193 define (so, for example,
@@ -54,7 +71,7 @@ fn is_local(host: Option<Host<&str>>) -> bool {
     }
 }
 
-fn is_local_name(domain: &str) -> bool {
+pub(crate) fn is_local_name(domain: &str) -> bool {
     let domain = domain.trim_end_matches('.').to_ascii_lowercase();
     !domain.contains('.')
         || [".localhost", ".local", ".internal", ".lan", ".home.arpa"]
@@ -114,6 +131,36 @@ mod tests {
         assert!(validate("ws://10.0.0.5:9400", "TEST").is_ok());
         let err = validate("ws://listener.example.com", "TEST").unwrap_err();
         assert!(err.to_string().contains("wss://"), "{err}");
+    }
+
+    fn config_with(livekit: Option<&str>, listener: Option<&str>) -> crate::config::Config {
+        crate::config::Config {
+            livekit_url: livekit.map(str::to_owned),
+            listener_livekit_url: listener.map(str::to_owned),
+            ..crate::config::Config::default()
+        }
+    }
+
+    #[test]
+    fn a_public_wss_livekit_url_does_not_warn() {
+        let config = config_with(Some("wss://livekit.example.com"), Some("ws://livekit:7880"));
+        assert!(livekit_warnings(&config).is_empty());
+        assert!(livekit_warnings(&config_with(Some(" "), None)).is_empty());
+    }
+
+    #[test]
+    fn a_cleartext_public_livekit_url_warns_and_names_its_variable() {
+        let config = config_with(
+            Some("ws://livekit.example.com"),
+            Some("http://livekit.example.com"),
+        );
+        let warnings = livekit_warnings(&config);
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(warnings[0].contains("SLIMM_LIVEKIT_URL"), "{warnings:?}");
+        assert!(
+            warnings[1].contains("SLIMM_LISTENER_LIVEKIT_URL"),
+            "{warnings:?}"
+        );
     }
 
     #[test]

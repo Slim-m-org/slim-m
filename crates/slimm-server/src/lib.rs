@@ -23,6 +23,7 @@ pub mod components;
 pub mod config;
 pub mod cors;
 pub mod data_key;
+mod data_key_cli;
 pub mod db;
 pub mod emoji;
 pub mod ephemeral;
@@ -70,6 +71,7 @@ mod voice_session_sweeps;
 
 pub use attachment_text::WORKER_ARG as PDF_WORKER_ARG;
 pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_worker};
+pub use data_key_cli::{check_data_key, export_data_key};
 pub mod voice_transcripts;
 pub use sweeps::{
     flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
@@ -147,27 +149,49 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     // Before the database is touched, so a misconfigured origin list is a
     // startup error and not a half-initialized deployment.
     let cors = cors::CorsPolicy::new(&config)?;
+    for warning in sidecar_url::livekit_warnings(&config) {
+        tracing::warn!("{warning}; a later release will refuse to start");
+    }
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
     let pool = db::connect(&config).await?;
 
     let store = store::Store::new(pool);
     let allow_new_key = std::env::var("SLIMM_DATA_KEY_ALLOW_NEW").is_ok_and(|v| v == "1");
-    let data_key = data_key::DataKey::load_guarded(
-        config.data_key.as_deref(),
-        &config.database_path,
-        store.has_sealed_secrets().await?,
-        allow_new_key,
-    )?;
-    let store = store.with_data_key(data_key);
+    let inputs = data_key::source::KeyInputs {
+        env_key: config.data_key.as_deref(),
+        key_file: config.data_key_file.as_deref(),
+        database_path: &config.database_path,
+        sealed_rows_exist: store.has_sealed_secrets().await?,
+        allow_new: allow_new_key,
+    };
+    let loaded =
+        data_key::source::resolve(&inputs, async |key| store.probe_sealed_rows(key).await).await?;
+    tracing::info!(source = %loaded.source.describe(), "data key loaded");
+    let store = store
+        .with_data_key(loaded.key)
+        .with_key_origin(store::KeyOrigin {
+            source: loaded.source,
+            stale_file: loaded.stale_file,
+            database_path: config.database_path.clone().into(),
+            keep_db_copies: std::env::var("SLIMM_KEEP_DB_COPIES").is_ok_and(|v| v == "1"),
+        });
     let store = match &config.modules_dir {
         Some(dir) => store.with_modules_dir(dir.into()),
         None => store,
     };
     store.seal_totp_secrets().await?;
+    if let Some(identity) = store.reconcile_identity_seed(allow_new_key).await? {
+        tracing::warn!(
+            fingerprint = %identity.fingerprint_hex(),
+            "the data key could not open the sealed server identity, so the server has a new one; \
+             members must re-pin this fingerprint"
+        );
+    }
     logging.set_mode(store.log_mode().await?);
     tracing::info!(mode = logging.mode().as_str(), dir = ?logging.dir(), "server logging");
     log_server_identity(&store).await?;
+    store.seal_identity_seed_if_recoverable().await?;
     warn_if_unclaimed(&store).await?;
     if let Err(error) = http::rekey_stored_reactions(&store).await {
         tracing::warn!(

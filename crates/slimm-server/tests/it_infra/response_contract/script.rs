@@ -252,6 +252,8 @@ pub async fn run(c: &mut Contract) {
         json!({"muted": false}),
     )
     .await;
+    c.bare("getDataKeyStatus", "GET", "/space/data-key", root)
+        .await;
     c.bare("listAdminAuditLog", "GET", "/space/audit-log", root)
         .await;
     debug_log_calls(c, root, bob_token).await;

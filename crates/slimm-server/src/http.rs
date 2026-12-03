@@ -35,6 +35,7 @@ mod bot_ui;
 mod bots;
 pub mod build_id;
 mod canvas;
+mod data_key;
 mod download_slots;
 mod proxy_hint;
 mod storage_room;
@@ -190,6 +191,7 @@ mod sync;
 mod sync_ops;
 mod threads;
 mod totp;
+mod transport_check;
 mod user_avatars;
 mod user_banners;
 mod user_notes;
@@ -353,6 +355,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(totp::routes())
         .merge(storage::routes())
         .merge(admin_alerts::routes())
+        .merge(data_key::routes())
         .merge(uplink_test::routes())
         .merge(sync::routes())
         .merge(read_states::routes())
@@ -414,5 +417,9 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
                 .on_request(request_trace::QuietOnRequest::default())
                 .on_response(request_trace::QuietOnResponse::default()),
         )
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            transport_check::observe,
+        ))
         .with_state(state)
 }

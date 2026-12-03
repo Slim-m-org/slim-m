@@ -142,7 +142,7 @@ jobs:
           fi
           # The image ships no shell, so ask from the host through a throwaway
           # container on the same network rather than exec-ing into it.
-          net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(docker compose ps -q server)")
+          net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$(docker compose ps -q server)" | grep '_default$')
           version=$(docker run --rm --network "$net" curlimages/curl:8.11.1 -fsS http://server:8080/version)
           echo "$version"
           echo "$version" | grep -q '"name":"slim-m"'
@@ -208,7 +208,7 @@ jobs:
           )
           # Plain HTTP on purpose: a container-to-container call on a private
           # network, to the port LiveKit serves unencrypted. See docs/ci.md.
-          net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(docker compose ps -q livekit)")
+          net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$(docker compose ps -q livekit)" | grep '_default$')
           curl_in() { docker run --rm --network "$net" curlimages/curl:8.11.1 "$@"; }
           curl_in -fsS "http://livekit:7880/rtc/validate?access_token=$token" | grep -q success || {
             echo "::error::the SFU rejected a token signed with the configured key"

@@ -154,6 +154,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
         "Administration and moderation on a MANAGE_*, KICK, BAN or ADMINISTRATOR bit: the gate subtracts it, and a timeout leaves administration alone by design",
         &[
             "PUT /space/alerts/mute",
+            "POST /space/data-key/confirm",
             "PATCH /space/analytics",
             "PATCH /space/retention",
             "PATCH /space/canvas-cap",

@@ -107,4 +107,33 @@ void main() {
       expect(backup.verifiedBytes, 20);
     }
   });
+
+  test('the data key status and its confirmation use the data-key routes',
+      () async {
+    final seen = <String>[];
+    Object? sent;
+    final api = _api(
+      MockClient((request) async {
+        seen.add('${request.method} ${request.url.path}');
+        if (request.body.isNotEmpty) sent = jsonDecode(request.body);
+        return _json({
+          'source': 'volume',
+          'recoverable': request.method == 'POST',
+          'confirmed': request.method == 'POST',
+          'identity_sealed': false,
+          'stale_file': true,
+        });
+      }),
+    );
+
+    final before = await api.fetchDataKeyStatus();
+    final after = await api.confirmDataKeyExport('a1b2-c3d4');
+
+    expect(seen, ['GET /space/data-key', 'POST /space/data-key/confirm']);
+    expect(sent, {'checksum': 'a1b2-c3d4'});
+    expect(before.source, 'volume');
+    expect(before.recoverable, isFalse);
+    expect(before.staleFile, isTrue);
+    expect(after.recoverable && after.confirmed, isTrue);
+  });
 }

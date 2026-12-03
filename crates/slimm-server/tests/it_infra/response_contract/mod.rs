@@ -56,6 +56,11 @@ use world::Contract;
 /// this list must be called.
 const UNCOVERED: &[(&str, &str)] = &[
     (
+        "confirmDataKeyExport",
+        "needs the checksum of the running server's own data key, which this script's store does not expose; \
+         tests/it_spaces/data_key_confirm.rs covers its 200 and 400.",
+    ),
+    (
         "answerConnectorRun",
         "needs a member's run waiting on the connector's live socket; only its 404 can be \
          driven here. tests/it_modules/connectors/runs.rs covers its 204, 400, 403, 404 and 413.",

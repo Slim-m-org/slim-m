@@ -21,8 +21,10 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_PORT` | `8080` | TCP port for HTTP and WebSocket. | no, the image sets 8080 |
 | `SLIMM_BIND_ADDRESS` | `0.0.0.0` | Address HTTP and WebSocket bind to. Narrow it to `127.0.0.1` for a server only a local process should reach. | no |
 | `SLIMM_DATABASE_PATH` | `data/slimm.db` | The SQLite file. | no, the image sets `/data/slimm.db` |
-| `SLIMM_DATA_KEY_ALLOW_NEW` | unset | Set to `1` to let a server with sealed two-factor secrets and no key start with a fresh one. Only after every factor was cleared; see [The data key](#the-data-key). | yes |
-| `SLIMM_DATA_KEY` | unset | Base64 of 32 random bytes: the key that seals two-factor secrets. Unset, the server keeps the key in `slimm-data.key` beside the database, created on first start with mode 0600. See [The data key](#the-data-key). | yes |
+| `SLIMM_DATA_KEY_ALLOW_NEW` | unset | Set to `1` to let a server with sealed secrets and a key that cannot open them start with a fresh key and a new identity. Only after every factor was cleared; see [The data key](#the-data-key). | yes |
+| `SLIMM_DATA_KEY` | unset | Base64 of 32 random bytes: the data key. Unset, the server reads `SLIMM_DATA_KEY_FILE`, then `slimm-data.key` beside the database, created on first start with mode 0600. See [The data key](#the-data-key). | yes |
+| `SLIMM_DATA_KEY_FILE` | unset | Path of a file holding that key, for Docker secrets under `/run/secrets`. A path that cannot be read stops the start. See [The data key](#the-data-key). | yes |
+| `SLIMM_KEEP_DB_COPIES` | unset | Set to `1` to seal the server identity although old `slimm.db.*` copies sit in the data directory. See [The data key](#the-data-key). | yes |
 | `SLIMM_ATTACHMENTS_DIR` | `data/media` | Where attachment and avatar bytes live, beside the database. | no, the image sets `/data/media` |
 | `SLIMM_MODULES_DIR` | a `modules` directory beside the database | One small SQLite file per installed module that keeps structured data, named `<module id>.db`. Created on first use, owner-only. Uninstalling keeps a module's file unless you ask to delete its data. | no, the image keeps it in `/data/modules` |
 | `SLIMM_ATTACHMENT_MAX_BYTES` | `1073741824` (1 GiB) | Largest single upload. Over it is a 413. | yes |
@@ -51,7 +53,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LIVEKIT_URL` | unset | The address clients can reach LiveKit on, for example `wss://livekit.example.com`. | voice overlay only |
 | `SLIMM_LIVEKIT_API_KEY` | unset | The key LiveKit knows this deployment by. | voice overlay only |
 | `SLIMM_LIVEKIT_API_SECRET` | unset | The matching secret. Set all three LiveKit variables or none; with none, every voice route answers 501. | voice overlay only |
-| `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit:7880` on the compose network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
+| `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit-api:7880` on the compose `internal` network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
 | `SLIMM_PUSH_RELAY_URL` | unset | Base URL of the push relay. `http://` is refused unless it is loopback or private-range. | yes |
 | `SLIMM_PUSH_RELAY_KEY` | unset | Bearer key sent to the relay. Set both push variables or neither; with neither, push is off and the server says so once at startup. | yes |
 | `SLIMM_ADDONS_REPO` | `Slim-m-org/slim-addons` | The `owner/repo` the Dock reads as the official module source, always from `raw.githubusercontent.com`. The older `NC1107/slim-addons` is tried too. | yes |
@@ -90,10 +92,26 @@ No mode writes passwords, tokens or message text.
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, a module is turned off by its circuit breaker, or the push relay stops answering.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
+
+## What is encrypted, and what is not
+
+This is what protects your members' data today, stated plainly.
+
+- In transit: TLS between a client and your reverse proxy (Caddy, or Cloudflare and your proxy).
+  Behind that, the proxy talks plain http to the server over the compose network, and the server talks plain to LiveKit and the listener over the internal compose network.
+  Call media is encrypted hop by hop with DTLS-SRTP, and the LiveKit server decrypts it; calls are not end-to-end encrypted.
+- Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
+- At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
+- At rest, not encrypted: everything else.
+  Messages, direct messages, attachments, avatars, canvas content, transcripts and the database file itself are plaintext on disk, and so are backups and a Litestream replica.
+  Anyone who can read the data volume or a backup can read them.
+  Use full-disk or volume encryption on the host if that matters to you.
+- Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
+  Operators and anyone with access to the host can read it.
 
 ## Ports and voice off the LAN
 
@@ -133,24 +151,62 @@ A copy of the database file alone, a Litestream replica included, cannot generat
 
 ### The data key
 
-The key is read from `SLIMM_DATA_KEY` when that is set, otherwise from `slimm-data.key` next to the database file.
-The file is created the first time the server starts, with mode 0600, and holds 32 random bytes as base64.
+The data key protects what the server must read back and cannot hash: two-factor secrets, module secrets and, once the key is recoverable, the server's identity seed (the secret behind the fingerprint members pin).
+Attachments will join them in a later release.
+A copy of the database alone, a Litestream replica included, therefore cannot generate two-factor codes or sign as this server.
+
+The key is read from `SLIMM_DATA_KEY` when that is set, then from the file `SLIMM_DATA_KEY_FILE` names, then from `slimm-data.key` next to the database file.
+The last is created the first time the server starts, with mode 0600, and holds 32 random bytes as base64.
+A variable that is set but unusable stops the start and never falls through to the next source.
+An unreadable `SLIMM_DATA_KEY_FILE` names the path and uid 65532, the user the server image runs as, which must be able to read it.
+The server logs which source it used when it starts.
 Secrets stored in the clear by an earlier version are encrypted the next time the server starts, with no action on your side.
-The server refuses to start when sealed secrets exist and neither `SLIMM_DATA_KEY` nor the key file is present, because a fresh key would silently lock out every member with two-factor on.
+The server refuses to start when sealed secrets exist and none of the three sources has a key, because a fresh key would silently lock out every member with two-factor on.
 Restore the key, or clear the factors (`slimm-server clear-totp <username>`) and start once with `SLIMM_DATA_KEY_ALLOW_NEW=1`.
 
-**Rolling back.**
-After the first start on this version every two-factor secret is sealed, so an older server image cannot read them and two-factor sign-in fails for those members.
+**Keeping the key off the data volume.**
+While the key lives only in the data volume, losing the volume loses it, so the server keeps an alert open for administrators until you do one of these:
+
+1. Run `docker compose exec server slimm-server export-data-key > data-key.b64`.
+   The key goes to the file and its checksum goes to your terminal.
+   Store the file somewhere that is not this server, and type the checksum into the confirmation prompt (`POST /space/data-key/confirm`).
+2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
+   Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
+   Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file>` from the server image, and only afterwards delete `/data/slimm-data.key`.
+
+If a `slimm-data.key` stays in the volume beside a key from a variable, the variable's key is used when it opens the sealed rows, the file is ignored, and an alert names it as safe to delete.
+The server refuses to start only when the variable's key cannot open the sealed rows and the file's key can; the message says to swap them.
+
+**What sealing the identity changes.**
+The server seals its identity seed as soon as the key is recoverable (outside the volume, or an export confirmed) and no older database copy could still hold the raw seed.
+Until then the seed stays raw and a database-only restore keeps the server identity.
+Once sealed:
+
+- A database restored without the key cannot sign as this server and, for the same reason, derives none of the keys rooted in it (connector, module caller, link preview and download link keys).
+  `scripts/restore.py` therefore refuses a sealed database without `--data-key-file`, and checks the key against the restored database with `slimm-server check-data-key` run from the server image.
+- Every `slimm.db*` file in the data directory other than the live database, its WAL and its shared memory (`.before-restore-*` copies, `.bak-*` copies) may hold the raw seed from before it was sealed.
+  Sealing waits and raises an alert naming them until you delete them, or set `SLIMM_KEEP_DB_COPIES=1` to keep them knowingly.
+  Backup snapshots, Litestream generations and volume snapshots taken before sealing keep the raw seed until you expire them.
+  The same goes for what a restore moves aside: it warns.
+- The release that adds this is a rollback floor.
+  An older server image refuses to start on the database ("migration 228 was previously applied but is missing"), which is deliberate: it would otherwise derive keys that differ from the ones in use.
+  Roll back by restoring a database from before the upgrade.
+- If the key is lost, the identity and everything derived from it are lost with it.
+  Start once with `SLIMM_DATA_KEY_ALLOW_NEW=1` and the server mints a new identity and keeps an alert open for a week with its new fingerprint.
+  Members must re-pin with the fresh fingerprint (or a fingerprinted invite), and connector and module credentials stop working until they are reissued.
+
+**Rolling back to a version without the data key.**
+After the first start on a version with the data key every two-factor secret is sealed, so an older server image cannot read them and two-factor sign-in fails for those members.
 To go back, either clear the factor for each affected member with `slimm-server clear-totp <username>` and let them enrol again, or restore a database backup taken before the upgrade (which holds the secrets in the clear).
 
 **Back the key up, and back it up apart from the database.**
 Litestream and `scripts/backup.py` carry the database, not this file, which is the point of keeping them separate.
-A database restored without its key cannot open the stored two-factor secrets, so those members cannot complete a two-factor sign-in.
+A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in.
 The server logs an error at start-up when that is the case.
 Recovery is the same as for a lost authenticator: an administrator or `slimm-server clear-totp <username>` clears the factor and the member enrols again.
-With the compose deployment the file lives in the `slimm_data` volume at `/data/slimm-data.key`; set `SLIMM_DATA_KEY` in `.env` instead if you would rather keep the key with your other secrets.
-Copy the file out with `docker compose cp server:/data/slimm-data.key ./slimm-data.key`.
-Generate one with `openssl rand -base64 32`.
+With the compose deployment the file lives in the `slimm_data` volume at `/data/slimm-data.key`.
+`slimm-server export-data-key` prints the key the server would load without ever creating one; `docker compose cp server:/data/slimm-data.key ./slimm-data.key` also works while it is in the volume.
+Generate a key of your own with `openssl rand -base64 32`.
 
 ## Signing in
 
@@ -288,8 +344,11 @@ The nightly container takes the same flag, copies each file through a `.partial`
 With `--force` it also revokes every session and refresh token in the restored database (`--no-revoke-sessions` skips that), so members sign in again and a login revoked since the snapshot stays revoked; bot sessions end too and a bot cannot sign back in, so the restore lists the bots that need a new token in their environment.
 A restore returns the database to the snapshot, so re-run any account deletions and password changes made since it was taken.
 Run as a non-root user it warns with the `chown -R 65532:65532` command the server user needs.
-Neither script backs up `.env`, which holds your LiveKit and Litestream secrets, or `slimm-data.key`, the key that opens the stored two-factor secrets (see [The data key](#the-data-key)).
+Neither script backs up `.env`, which holds your LiveKit and Litestream secrets, or the data key (`slimm-data.key`, `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`), which opens the stored two-factor secrets and the sealed server identity (see [The data key](#the-data-key)).
 The commands, the container invocation and the sensitivity of a snapshot are in [deploy/README.md](../deploy/README.md#backups-optional).
+With an age recipient file (`SLIMM_BACKUP_AGE_RECIPIENTS`) the database snapshot and the module data files are written encrypted, and the nightly drill, which holds no identity, checks structure and each file's SHA-256 against the one recorded when it was written.
+Once in a while run the manual drill with the offline identity (`restore-drill.py --age-identity`), which checks authentication tags and restores the data for real; `restore.py --age-identity` does the same for a restore.
+Media mirrors are still plain, and old plain snapshots stay until you delete them; [Encrypted backups](../deploy/README.md#encrypted-backups-age-optional) has the setup, the drill and the Litestream move (a new `-age` replica path, a sidecar that refuses to mix plain and encrypted, and a replica identity that has to live on the host).
 Take a backup immediately before upgrading, because migrations only go forward.
 
 ## The web client image

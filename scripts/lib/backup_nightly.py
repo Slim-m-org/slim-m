@@ -19,6 +19,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import backup_age
 import backup_lib
 import restore_drill_lib
 
@@ -38,6 +39,9 @@ def parse_args(argv):
     parser.add_argument("--at-hour", type=int, default=3, help="UTC hour of the nightly run")
     parser.add_argument("--prune-mirror", action="store_true",
                         help="forget mirror files no retained snapshot references")
+    parser.add_argument("--age-recipients", default=os.environ.get("SLIMM_BACKUP_AGE_RECIPIENTS") or None,
+                        help="an age recipient file; with it the snapshot is encrypted and the drill "
+                        "checks ciphertext digests instead of restoring")
     parser.add_argument("--once", action="store_true", help="run one backup and exit")
     return parser.parse_args(argv)
 
@@ -66,6 +70,8 @@ def _backup_argv(args):
         argv += ["--modules-dir", args.modules_dir]
     if args.prune_mirror:
         argv.append("--prune-mirror")
+    if args.age_recipients:
+        argv += ["--age-recipients", args.age_recipients]
     return argv
 
 
@@ -79,8 +85,12 @@ def _backup(args):
 
 
 def _drill(args):
-    code, out, err = _captured(lambda argv: restore_drill_lib.run(restore_drill_lib.parse_args(argv)),
-                               ["--backup-root", args.backup_root])
+    if args.age_recipients:
+        drill = backup_age.drill
+        code, out, err = _captured(lambda argv: drill(argv[0]), [args.backup_root])
+    else:
+        code, out, err = _captured(lambda argv: restore_drill_lib.run(restore_drill_lib.parse_args(argv)),
+                                   ["--backup-root", args.backup_root])
     if code == 0:
         return True, ""
     problems = [line.strip() for line in (out + err).splitlines()
@@ -89,7 +99,7 @@ def _drill(args):
 
 
 def _newest_snapshot_bytes(backup_root):
-    snapshots = sorted(Path(backup_root, "db").glob("slimm-*.db"))
+    snapshots = sorted([*Path(backup_root, "db").glob("slimm-*.db"), *backup_age.encrypted_snapshots(backup_root)])
     return snapshots[-1].stat().st_size if snapshots else None
 
 

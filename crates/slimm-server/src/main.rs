@@ -13,8 +13,8 @@ static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 pub static MALLOC_CONF: &[u8; 63] =
     b"background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:1000\0";
 
-const USAGE: &str =
-    "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username>]";
+const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
+     export-data-key | check-data-key --db <path> --key-file <path>]";
 
 fn main() -> anyhow::Result<()> {
     // Before any runtime exists: the PDF worker lives under a tight address-space limit.
@@ -43,8 +43,31 @@ async fn serve() -> anyhow::Result<()> {
             Some(username) => slimm_server::clear_totp(&username).await,
             None => anyhow::bail!("clear-totp needs a username\n{USAGE}"),
         },
+        Some("export-data-key") => slimm_server::export_data_key().await,
+        Some("check-data-key") => {
+            let (db, key_file) = check_data_key_flags(args)?;
+            slimm_server::check_data_key(&db, &key_file).await
+        }
         // Refused rather than ignored: an unrecognised argument silently
         // starting a server is how a typo becomes a no-op nobody notices.
         Some(other) => anyhow::bail!("unknown argument {other:?}\n{USAGE}"),
+    }
+}
+
+fn check_data_key_flags(
+    mut args: impl Iterator<Item = String>,
+) -> anyhow::Result<(String, String)> {
+    let (mut db, mut key_file) = (None, None);
+    while let Some(flag) = args.next() {
+        let slot = match flag.as_str() {
+            "--db" => &mut db,
+            "--key-file" => &mut key_file,
+            other => anyhow::bail!("unknown flag {other:?}\n{USAGE}"),
+        };
+        *slot = args.next();
+    }
+    match (db, key_file) {
+        (Some(db), Some(key_file)) => Ok((db, key_file)),
+        _ => anyhow::bail!("check-data-key needs --db and --key-file\n{USAGE}"),
     }
 }
