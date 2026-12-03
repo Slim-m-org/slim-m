@@ -92,6 +92,7 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
     required String? selfId,
     bool touch = false,
     bool selectOnly = false,
+    ValueChanged<String?>? deferSelect,
   }) {
     final before = document.selectedObjectId.value;
     if (_beginResize(world, manageCanvas, selfId, touch)) return;
@@ -105,6 +106,10 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
         (manageCanvas ||
             (stroke.authorId != null && stroke.authorId == selfId));
     final id = hitTestTopmost(document, world, touch: touch, allowed: allowed);
+    // A finger may be starting a pan, so the caller applies a new selection only once it lifts without moving.
+    if (selectOnly && id != before && deferSelect != null) {
+      return deferSelect(id);
+    }
     document.selectedObjectId.value = id;
     if (id == null || document.kindOf(id) == CanvasObjectKind.stroke) return;
     // A finger's first press on an unselected object only selects it, so the drag can pan.
