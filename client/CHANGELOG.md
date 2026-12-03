@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.143.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.142.0...client-v0.143.0) (2026-12-03)
+
+
+### Features
+
+* **client:** borderless pop-out on Windows, mini-player docked in the rail ([#2524](https://github.com/Slim-m-org/slim-m/issues/2524)) ([c170de6](https://github.com/Slim-m-org/slim-m/commit/c170de649a85618b9d5bb9ddbd2dd6f75afd2b15))
+
+
+### Bug Fixes
+
+* **client:** a finger pan that starts on a canvas object no longer flashes its selection ([#2528](https://github.com/Slim-m-org/slim-m/issues/2528)) ([1266bc9](https://github.com/Slim-m-org/slim-m/commit/1266bc941d886df31d90e71105cc933ca44ac998))
+* **client:** photo strip and emoji/GIF sheet scroll to the bottom edge on phones ([#2525](https://github.com/Slim-m-org/slim-m/issues/2525)) ([275cec5](https://github.com/Slim-m-org/slim-m/commit/275cec5af92909e365bc6ac6ee30c40dca7e7d8e))
+
 ## [0.142.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.141.0...client-v0.142.0) (2026-12-03)
 
 
