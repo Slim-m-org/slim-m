@@ -14,6 +14,7 @@ import 'package:slimm_platform/platform.dart';
 
 import '../../accounts/providers/account_slot.dart';
 import '../../accounts/providers/notification_target.dart';
+import '../../channels/providers/channel_notification_name.dart';
 import '../../members/providers/member_presence.dart';
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/live_events.dart';
@@ -81,10 +82,9 @@ class VoiceNoticeController extends Notifier<VoiceNoticeItem?> {
       final members = await ref.read(membersProvider.future);
       final match = members.where((m) => m.id == notice.actorId);
       if (match.isNotEmpty) actor = match.first.displayName;
-      final row = await (await ref.read(
-        storeProvider.future,
-      )).channelRow(notice.channelId);
-      if (row != null) channel = row.name;
+      final store = await ref.read(storeProvider.future);
+      final row = await store.channelRow(notice.channelId);
+      if (row != null) channel = await notificationChannelName(store, row);
     } catch (error, stack) {
       api.AppLog.swallowed(
         api.LogTag.ui,

@@ -109,8 +109,8 @@ async fn names(store: &Store, notice: &VoiceNotice) -> (Option<String>, Option<S
             None
         }
     };
-    let channel = match store.channel(notice.channel_id).await {
-        Ok(channel) => channel.map(|c| truncate(&c.name, MAX_PREVIEW_NAME_CHARS, false)),
+    let channel = match super::channel_label::resolve(store, notice.channel_id).await {
+        Ok(label) => label,
         Err(err) => {
             tracing::warn!(error = %err, "push: failed to resolve a voice notice's channel");
             None

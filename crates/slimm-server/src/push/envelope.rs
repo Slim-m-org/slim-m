@@ -87,6 +87,13 @@ const MAX_PREVIEW_BODY_CHARS: usize = 160;
 /// How much of a display name or channel name a preview carries.
 pub(super) const MAX_PREVIEW_NAME_CHARS: usize = 48;
 
+/// How much of a channel's category a preview carries after the channel name.
+pub(super) const MAX_PREVIEW_CATEGORY_CHARS: usize = 24;
+
+/// The longest channel label: name, ` · ` and category (see `channel_label`).
+pub(super) const MAX_PREVIEW_CHANNEL_LABEL_CHARS: usize =
+    MAX_PREVIEW_NAME_CHARS + 3 + MAX_PREVIEW_CATEGORY_CHARS;
+
 /// Marks a body that was cut short, so a preview ending mid-word reads as
 /// elided rather than as a truncation bug.
 const ELISION: char = '\u{2026}';
@@ -148,7 +155,7 @@ impl MessagePreview {
             sender: truncate(sender, MAX_PREVIEW_NAME_CHARS, false),
             channel: match channel.trim() {
                 "" => None,
-                name => Some(truncate(name, MAX_PREVIEW_NAME_CHARS, false)),
+                name => Some(truncate(name, MAX_PREVIEW_CHANNEL_LABEL_CHARS, false)),
             },
             body: truncate(body.trim(), MAX_PREVIEW_BODY_CHARS, true),
         }
@@ -422,7 +429,7 @@ mod tests {
         let worst = |n: usize| "\u{1f}".repeat(n);
         let preview = MessagePreview {
             sender: worst(MAX_PREVIEW_NAME_CHARS),
-            channel: Some(worst(MAX_PREVIEW_NAME_CHARS)),
+            channel: Some(worst(MAX_PREVIEW_CHANNEL_LABEL_CHARS)),
             // One over the cap: the elision is appended past it.
             body: format!("{}{ELISION}", worst(MAX_PREVIEW_BODY_CHARS)),
         };

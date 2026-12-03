@@ -50,6 +50,7 @@ import 'desktop_message_text_settings.dart';
 import 'desktop_notification_text.dart';
 import '../../providers/app_lifecycle.dart';
 import '../../providers/live_events.dart';
+import '../../features/channels/providers/channel_notification_name.dart';
 import '../../features/channels/providers/mounted_channels.dart';
 import '../../features/members/providers/member_presence.dart'
     show memberProfileOverridesProvider, membersProvider;
@@ -189,10 +190,8 @@ class _DesktopMessageNotifier {
     // Read from storage, not the controller: the controller loads asynchronously and may still hold its default.
     final prefs = await _ref.read(preferencesProvider.future);
     final showText = prefs.getBool(desktopMessageTextKey) ?? true;
-    final channel = showText && !isDm
-        ? await (await _ref.read(
-            storeProvider.future,
-          )).channelRow(message.channelId)
+    final channelName = showText && !isDm
+        ? await _channelName(message.channelId)
         : null;
     final live = _ref.read(memberProfileOverridesProvider);
     final members = [
@@ -203,10 +202,16 @@ class _DesktopMessageNotifier {
       message,
       showText: showText,
       isDm: isDm,
-      channelName: channel?.name,
+      channelName: channelName,
       mentionNames: mentionNamesFrom(AsyncData(members)),
       authorName: _authorName(members, message),
     );
+  }
+
+  Future<String?> _channelName(String channelId) async {
+    final store = await _ref.read(storeProvider.future);
+    final row = await store.channelRow(channelId);
+    return row == null ? null : notificationChannelName(store, row);
   }
 
   void _present(

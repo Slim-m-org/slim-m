@@ -289,8 +289,8 @@ async fn message_preview(
         }
     };
     // A DM's and a thread's channel row both carry an empty name by design.
-    let channel_name = match store.channel(channel_id).await {
-        Ok(channel) => channel.map(|c| c.name).unwrap_or_default(),
+    let channel_name = match super::channel_label::resolve(store, channel_id).await {
+        Ok(label) => label.unwrap_or_default(),
         Err(err) => {
             tracing::warn!(error = %err, "push: failed to resolve the channel for a preview");
             return None;

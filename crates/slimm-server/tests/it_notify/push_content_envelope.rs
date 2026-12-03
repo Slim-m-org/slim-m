@@ -22,6 +22,10 @@
 
 use crate::push_envelope_harness;
 use push_envelope_harness::*;
+use serde_json::json;
+use slimm_server::ids::ChannelId;
+use slimm_server::store::ChannelDefaults;
+use tower::ServiceExt;
 
 /// The property that makes a shared relay acceptable: nothing it is handed
 /// carries the message, the sender, or the channel, in any field, at any
@@ -231,4 +235,52 @@ async fn the_preview_names_nicknamed_members_and_falls_back_for_the_rest() {
 
     assert_eq!(envelope["sender"], "Captain Author");
     assert_eq!(envelope["body"], "hi @Countess Ada and @Grace Hopper");
+}
+
+/// Two channels both named "chat" are told apart by the category the second sits in; the
+/// top-level one stays bare.
+#[tokio::test]
+async fn a_categorised_channel_names_its_category_and_a_top_level_one_does_not() {
+    let world = world().await;
+    let recipient = account(&world.store, "reader", "Reader").await;
+    let secret = register_push(&world.app, &recipient, "reader-token", true).await;
+    let category = world.store.create_category("Gaming").await.unwrap();
+    let created = world
+        .store
+        .create_channel_with_id(
+            ChannelId::generate(),
+            SENTINEL_CHANNEL,
+            "text",
+            Some(category.id),
+            None,
+            ChannelDefaults::default(),
+        )
+        .await
+        .unwrap()
+        .channel;
+
+    let response = world
+        .app
+        .clone()
+        .oneshot(request(
+            "POST",
+            &format!("/channels/{}/messages", created.id),
+            Some(&world.author_token),
+            Some(json!({ "id": uuid::Uuid::now_v7().to_string(), "content": "hi" })),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let body = wait_for_capture(&world.captured).await;
+    let envelope = unseal(entry_for(&body, "reader-token"), &secret);
+    assert_eq!(
+        envelope["channel"],
+        format!("{SENTINEL_CHANNEL} \u{b7} Gaming")
+    );
+
+    *world.captured.lock().await = None;
+    send(&world, "hi").await;
+    let body = wait_for_capture(&world.captured).await;
+    let envelope = unseal(entry_for(&body, "reader-token"), &secret);
+    assert_eq!(envelope["channel"], SENTINEL_CHANNEL);
 }
