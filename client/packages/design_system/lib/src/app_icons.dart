@@ -120,6 +120,7 @@ abstract final class AppIcons {
   static const IconData codeBlock = LucideIcons.squareCode300;
   static const IconData webhook = LucideIcons.webhook300;
   static const IconData smile = LucideIcons.smile300;
+  static const IconData keyboard = LucideIcons.keyboard300;
 
   /// The emoji picker's category tabs. `smileysEmotion` reuses [smile] above
   /// and `recent` reuses [clock] below; these eight cover the rest of the

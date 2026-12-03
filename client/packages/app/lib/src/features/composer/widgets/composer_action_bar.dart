@@ -23,7 +23,7 @@ import '../providers/voice_recording.dart';
 import 'composer_extras.dart';
 import 'composer_picker_button.dart';
 import 'composer_gif_command.dart';
-import 'composer_picker_panel.dart' show showComposerPickerSheet;
+import '../providers/composer_panel.dart';
 import 'composer_scrollbar.dart';
 import 'composer_shortcodes.dart';
 import 'composer_voice_bar.dart';
@@ -180,7 +180,7 @@ class ComposerActionBar extends ConsumerWidget {
                       const SizedBox(width: AppSpacing.s8),
                       // Behind the add button at touch density; see `showComposerActionsSheet`.
                       if (touch)
-                        _touchEmojiButton(context)
+                        _touchEmojiButton(ref)
                       else ...[
                         if (!folded) ..._extraButtons(context),
                         _pickerButton(),
@@ -262,23 +262,29 @@ class ComposerActionBar extends ConsumerWidget {
     channelId: channelId,
   );
 
-  Widget _touchEmojiButton(BuildContext context) {
+  Widget _touchEmojiButton(WidgetRef ref) {
+    final inPicker = switch (ref.watch(composerPanelProvider(channelId))) {
+      ComposerPanelRequest(:final panel) =>
+        panel == ComposerPanel.emoji || panel == ComposerPanel.gif,
+      null => false,
+    };
     // Says what it opens: the GIFs tab is absent without a provider.
-    final label = gifSearchEnabled ? 'Insert emoji or a GIF' : 'Insert emoji';
+    final label = inPicker
+        ? 'Show keyboard'
+        : gifSearchEnabled
+        ? 'Insert emoji or a GIF'
+        : 'Insert emoji';
     return AppIconButton(
-      icon: AppIcons.smile,
+      icon: inPicker ? AppIcons.keyboard : AppIcons.smile,
       semanticLabel: label,
       tooltip: label,
-      // Same two tabs the pointer panel has; see its own sheet doc.
-      onPressed: () => unawaited(
-        showComposerPickerSheet(
-          context,
-          onSelectEmoji: onInsertEmoji,
-          onPickedGif: onStageGif,
-          channelId: channelId,
-          showGifTab: gifSearchEnabled,
-        ),
-      ),
+      onPressed: inPicker
+          ? focusNode.requestFocus
+          : () => openComposerPanel(
+              ref,
+              channelId,
+              const ComposerPanelRequest(ComposerPanel.emoji),
+            ),
     );
   }
 }

@@ -24,7 +24,6 @@ import 'package:slimm_platform/platform.dart';
 
 import 'composer_emoji_browse.dart';
 import '../../emoji/widgets/emoji_picker_panel.dart' show pickerWidth;
-import '../../emoji/widgets/emoji_picker_sheets.dart' show SpaceEmojiSheetBody;
 import 'gif_picker.dart' show GifPickerBody;
 import '../providers/gif_preview_bytes.dart';
 import '../providers/gif_trending.dart';
@@ -95,11 +94,11 @@ class _ComposerPickerPanelState extends State<ComposerPickerPanel> {
           bindings: {if (close != null) close: widget.onClose},
           child: AppMenu(
             width: widget.width,
-            children: _pickerBody(
+            children: composerPickerBody(
               tab: _tab,
               onSelectTab: _selectTab,
               showGifTab: widget.showGifTab,
-              // The richer pointer view; touch hosts SpaceEmojiSheetBody instead.
+              // The richer pointer view; the phone's inline panel hosts SpaceEmojiSheetBody instead.
               emojiBody: ComposerEmojiPicker(
                 onSelect: widget.onSelectEmoji,
                 onClose: widget.onClose,
@@ -118,17 +117,20 @@ class _ComposerPickerPanelState extends State<ComposerPickerPanel> {
 
 /// The tabs and whichever half they select, with no card around them.
 ///
-/// Shared so the touch sheet and the pointer-anchored panel show the same
-/// two tabs over the same two bodies: the panel wraps this in [AppMenu]'s
-/// floating card, the sheet in [showAppSheet]'s. Duplicating the switch
-/// would let one surface grow a tab the other never got.
-List<Widget> _pickerBody({
+/// Shared so the pointer-anchored panel and the phone's keyboard-space panel
+/// show the same two tabs over the same two bodies: the panel wraps this in
+/// [AppMenu]'s floating card, the phone in `ComposerInlinePicker`'s frame.
+/// Duplicating the switch would let one surface grow a tab the other never got.
+///
+/// [fillHeight] stretches the body to the room the caller gives, for a panel of fixed height.
+List<Widget> composerPickerBody({
   required ComposerPickerTab tab,
   required ValueChanged<int> onSelectTab,
   required bool showGifTab,
   required Widget emojiBody,
   required ValueChanged<api.Attachment> onPickedGif,
   required bool focusGifSearch,
+  bool fillHeight = false,
   String? channelId,
   String gifQuery = '',
 }) => [
@@ -152,102 +154,24 @@ List<Widget> _pickerBody({
       ),
     ),
   switch (tab) {
-    ComposerPickerTab.emoji => emojiBody,
-    ComposerPickerTab.gif => GifPickerBody(
-      channelId: channelId,
-      onPicked: onPickedGif,
-      initialQuery: gifQuery,
-      focusSearch: focusGifSearch,
+    ComposerPickerTab.emoji =>
+      fillHeight
+          ? Expanded(child: SingleChildScrollView(child: emojiBody))
+          : emojiBody,
+    ComposerPickerTab.gif => _fitted(
+      fillHeight,
+      GifPickerBody(
+        channelId: channelId,
+        onPicked: onPickedGif,
+        initialQuery: gifQuery,
+        focusSearch: focusGifSearch,
+        fill: fillHeight,
+      ),
     ),
   },
 ];
 
-/// The same two tabs as a bottom sheet, for touch.
-///
-/// The composer used to offer only a Space-emoji sheet here, on the grounds
-/// that the OS keyboard already carries every native emoji - true, but it
-/// left GIFs with no entry point on a phone at all, which is what the owner
-/// hit. Same tabs, same bodies, the surface `desktop-vs-mobile.md` rule 3
-/// prescribes for touch.
-Future<void> showComposerPickerSheet(
-  BuildContext context, {
-  required ValueChanged<String> onSelectEmoji,
-  required ValueChanged<api.Attachment> onPickedGif,
-  String? channelId,
-  bool showGifTab = true,
-  ComposerPickerTab initialTab = ComposerPickerTab.emoji,
-  String gifQuery = '',
-}) {
-  return showAppSheet<void>(
-    context,
-    toBottomEdge: true,
-    builder: (context) => _ComposerPickerSheet(
-      showGifTab: showGifTab,
-      initialTab: initialTab,
-      channelId: channelId,
-      gifQuery: gifQuery,
-      onSelectEmoji: onSelectEmoji,
-      onPickedGif: onPickedGif,
-    ),
-  );
-}
-
-class _ComposerPickerSheet extends StatefulWidget {
-  const _ComposerPickerSheet({
-    required this.showGifTab,
-    required this.initialTab,
-    required this.channelId,
-    required this.gifQuery,
-    required this.onSelectEmoji,
-    required this.onPickedGif,
-  });
-
-  final bool showGifTab;
-  final ComposerPickerTab initialTab;
-  final String? channelId;
-  final String gifQuery;
-  final ValueChanged<String> onSelectEmoji;
-  final ValueChanged<api.Attachment> onPickedGif;
-
-  @override
-  State<_ComposerPickerSheet> createState() => _ComposerPickerSheetState();
-}
-
-class _ComposerPickerSheetState extends State<_ComposerPickerSheet> {
-  late ComposerPickerTab _tab = widget.initialTab;
-
-  @override
-  Widget build(BuildContext context) {
-    // showAppSheet already lifts the sheet above the keyboard; the grids pad past the home indicator themselves.
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: _pickerBody(
-          tab: _tab,
-          onSelectTab: (i) =>
-              setState(() => _tab = ComposerPickerTab.values[i]),
-          showGifTab: widget.showGifTab,
-          // Space list only: a phone's keyboard already has every native emoji.
-          emojiBody: SpaceEmojiSheetBody(
-            onSelect: (emoji) {
-              Navigator.of(context).pop();
-              widget.onSelectEmoji(emoji);
-            },
-          ),
-          onPickedGif: (attachment) {
-            Navigator.of(context).pop();
-            widget.onPickedGif(attachment);
-          },
-          focusGifSearch: widget.gifQuery.isNotEmpty,
-          channelId: widget.channelId,
-          gifQuery: widget.gifQuery,
-        ),
-      ),
-    );
-  }
-}
+Widget _fitted(bool fill, Widget body) => fill ? Expanded(child: body) : body;
 
 /// How many trending thumbnails to fetch before the GIFs tab opens: about one row.
 const _warmThumbnails = 6;

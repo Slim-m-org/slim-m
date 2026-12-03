@@ -152,18 +152,11 @@ void main() {
     );
   });
 
-  /// The sheet exists because the keyboard under the field already carries
-  /// every native emoji, which only holds if the field has the caret when the
-  /// sheet closes.
-  ///
-  /// Deliberately without touching the field first. Dismissing a route
-  /// restores whatever the scope below it had focused, so a test that focuses
-  /// the field on the way in gets its focus back either way and proves
-  /// nothing. Reaching the emoji button first is the ordinary way to use this
-  /// (open the app, pick an emoji, then type), and it is the case the
-  /// framework's own restoration does not cover.
-  testWidgets('the caret lands in the field after a pick, even if it was '
-      'never there', (tester) async {
+  /// The panel stays open so several can be picked in a row, which only works
+  /// if a pick does not hand the field focus and so does not raise the keyboard.
+  testWidgets('a pick leaves the panel open and the keyboard down', (
+    tester,
+  ) async {
     _useCompactWindow(tester);
     await tester.pumpWidget(
       composerHarness(
@@ -174,20 +167,15 @@ void main() {
       ),
     );
 
-    expect(fieldHasFocus(tester), isFalse);
-
     await tester.tap(emojiButton);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(_firstEmojiCell);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(_firstEmojiCell);
+    await tester.pump(const Duration(milliseconds: 300));
 
-    expect(controller.text, ':party_parrot:');
-    expect(
-      fieldHasFocus(tester),
-      isTrue,
-      reason:
-          'the emoji went into a field with no caret in it, so the '
-          'keyboard the sheet exists to defer to never came up',
-    );
+    expect(controller.text, ':party_parrot::party_parrot:');
+    expect(gridTokens(tester), [':party_parrot:']);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 }
