@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.144.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.143.0...client-v0.144.0) (2026-12-03)
+
+
+### Features
+
+* **server:** encryption phase 1, plain http warning, HSTS, sealed identity seed, encrypted backups ([#2532](https://github.com/Slim-m-org/slim-m/issues/2532)) ([4867eea](https://github.com/Slim-m-org/slim-m/commit/4867eeafeab0a841a2ada8ffe08470612a82a549))
+
+
+### Bug Fixes
+
+* **client:** photo strip reaches the screen edge; emoji and gifs open in the keyboard space ([#2533](https://github.com/Slim-m-org/slim-m/issues/2533)) ([63f837f](https://github.com/Slim-m-org/slim-m/commit/63f837f0b61b5e2d834dc8d8a95747df95b93508))
+
 ## [0.143.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.142.0...client-v0.143.0) (2026-12-03)
 
 
