@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/composer/providers/composer_panel.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_panel_dock.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../ui_snapshot_support.dart';
@@ -22,7 +23,14 @@ const _keyboard = 336.0;
 
 Finder get _frame => find.byKey(const Key('composer-panel-frame'));
 Finder get _bar => find.byKey(const Key('composer-action-bar'));
-Finder get _field => find.byWidgetPredicate((w) => w is EditableText);
+Finder get _field => find.descendant(
+  of: _bar,
+  matching: find.byWidgetPredicate((w) => w is EditableText),
+);
+Finder get _panelInput => find.descendant(
+  of: _frame,
+  matching: find.byWidgetPredicate((w) => w is AppInput),
+);
 Finder get _grid => find.byWidgetPredicate((w) => w is GridView);
 
 Finder get _smile => find.byWidgetPredicate(
@@ -91,6 +99,50 @@ void main() {
     });
   }
 
+  for (final (name, request) in [
+    ('photo strip', const ComposerPanelRequest(ComposerPanel.photos)),
+    ('emoji picker', const ComposerPanelRequest(ComposerPanel.emoji)),
+    ('GIF picker', const ComposerPanelRequest(ComposerPanel.gif)),
+  ]) {
+    testWidgets('the $name is flush to both screen sides with no sheet look', (
+      tester,
+    ) async {
+      await _shell(tester, request, () async {
+        final frame = tester.getRect(_frame);
+        expect(frame.left, 0);
+        expect(frame.right, phoneSize.width);
+        final firstContent = tester.getTopLeft(
+          find
+              .descendant(
+                of: _frame,
+                matching: find.byWidgetPredicate(
+                  (w) => w is AppInput || w is Text || w is GridView,
+                ),
+              )
+              .first,
+        );
+        expect(
+          firstContent.dy - frame.top,
+          lessThanOrEqualTo(AppSpacing.s12),
+          reason: 'content starts under the hairline, not under a handle row',
+        );
+      });
+    });
+  }
+
+  testWidgets('the photo grid starts right under its one-line header', (
+    tester,
+  ) async {
+    await _shell(
+      tester,
+      const ComposerPanelRequest(ComposerPanel.photos),
+      () async {
+        final gap = tester.getTopLeft(_grid).dy - tester.getTopLeft(_frame).dy;
+        expect(gap, lessThanOrEqualTo(AppSizes.rowTouch));
+      },
+    );
+  });
+
   testWidgets('the photo grid scrolls its last row clear of the indicator', (
     tester,
   ) async {
@@ -104,7 +156,7 @@ void main() {
         final last = tester.getBottomLeft(find.byKey(const ValueKey('p59'))).dy;
         expect(
           last,
-          closeTo(phoneSize.height - homeIndicator - AppSpacing.s8, 2),
+          closeTo(phoneSize.height - homeIndicator - AppSpacing.s4, 2),
           reason: 'rows scroll under the indicator and rest above it',
         );
       },
@@ -223,16 +275,12 @@ void main() {
     );
   });
 
-  testWidgets('swiping the handle down closes the panel', (tester) async {
+  testWidgets('swiping the top row down closes the panel', (tester) async {
     await _shell(
       tester,
       const ComposerPanelRequest(ComposerPanel.emoji),
       () async {
-        await tester.fling(
-          find.bySemanticsLabel('Close emoji and GIF picker'),
-          const Offset(0, 300),
-          1500,
-        );
+        await tester.fling(_panelInput, const Offset(0, 300), 1500);
         await tester.pump(const Duration(milliseconds: 400));
 
         expect(_frame, findsNothing);

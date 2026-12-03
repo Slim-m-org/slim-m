@@ -127,10 +127,10 @@ void main() {
     expect(controller.text, 'hello');
   });
 
-  testWidgets('opens again after the handle closed it', (tester) async {
+  testWidgets('opens again after a swipe closed it', (tester) async {
     await pump(tester);
     await pick(tester, 'Photo library');
-    await tester.tap(find.bySemanticsLabel('Close photo strip'));
+    await tester.drag(find.text('Recent photos'), const Offset(0, 200));
     await settle(tester);
     expect(_photoTiles, findsNothing);
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The phone composer's recent-photos panel, shown where the keyboard sits: a
-/// vertical grid of the camera roll that swipes down to close.
+/// vertical grid of the camera roll under a one-line header; a swipe down on the header closes it.
 ///
 /// Rule 4 of `docs/design/desktop-vs-mobile.md` is the nearest surface (a short
 /// task under 600dp lives at the bottom of the screen), but it is docked in the
@@ -247,10 +247,10 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (access == PhotoAccess.limited) _limitedNote(tokens),
+          _header(tokens, limited: access == PhotoAccess.limited),
           if (_problem != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
               child: AppErrorState(
                 message: _problem!,
                 onDismiss: () => setState(() => _problem = null),
@@ -270,25 +270,31 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
     );
   }
 
-  /// Only a limited grant says anything above the grid: which photos these are, and how to widen it.
-  Widget _limitedNote(AppTokens tokens) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            'Showing the photos you allowed',
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
+  /// The panel's top row and swipe-down zone; a limited grant says here which photos these are and how to widen it.
+  Widget _header(AppTokens tokens, {required bool limited}) =>
+      ComposerPanelTopRow(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppSizes.controlLg),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+          alignment: Alignment.centerLeft,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  limited ? 'Showing the photos you allowed' : 'Recent photos',
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+              if (limited)
+                AppButton(
+                  label: 'Allow more',
+                  variant: AppButtonVariant.ghost,
+                  onPressed: () => unawaited(_manage()),
+                ),
+            ],
           ),
         ),
-        AppButton(
-          label: 'Allow more',
-          variant: AppButtonVariant.ghost,
-          onPressed: () => unawaited(_manage()),
-        ),
-      ],
-    ),
-  );
+      );
 
   Widget _denied(AppTokens tokens) => Padding(
     padding: const EdgeInsets.all(AppSpacing.s8),
@@ -314,8 +320,8 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
     builder: (context) => NotificationListener<ScrollNotification>(
       onNotification: (n) => _onScroll(n, ComposerPanelDrag.maybeOf(context)),
       child: GridView.builder(
-        padding: const EdgeInsets.all(AppSpacing.s8).copyWith(
-          bottom: AppSpacing.s8 + MediaQuery.viewPaddingOf(context).bottom,
+        padding: const EdgeInsets.all(AppSpacing.s4).copyWith(
+          bottom: AppSpacing.s4 + MediaQuery.viewPaddingOf(context).bottom,
         ),
         physics: const ClampingScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

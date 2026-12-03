@@ -8,6 +8,7 @@ import 'staged_attachment_model.dart';
 import 'composer_extras.dart';
 import 'package:slimm_api/api.dart' show Attachment;
 
+import '../../../routing/breakpoints.dart' show paneGutterOf;
 import 'composer_panel_dock.dart';
 
 class ComposerFooter extends StatelessWidget {
@@ -35,7 +36,12 @@ class ComposerFooter extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+        padding: EdgeInsets.fromLTRB(
+          paneGutterOf(context) + 4,
+          4,
+          paneGutterOf(context) + 4,
+          0,
+        ),
         child: Align(
           alignment: Alignment.centerLeft,
           child: MessageLengthCounter(length: charCount),

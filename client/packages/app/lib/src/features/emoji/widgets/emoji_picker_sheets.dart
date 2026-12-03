@@ -116,9 +116,24 @@ Future<void> _sheet(
 /// already has both under the field in its own keyboard. Combining the two
 /// pickers on touch was asked for; duplicating the keyboard was not.
 class SpaceEmojiSheetBody extends ConsumerStatefulWidget {
-  const SpaceEmojiSheetBody({super.key, required this.onSelect});
+  const SpaceEmojiSheetBody({
+    super.key,
+    required this.onSelect,
+    this.compact = false,
+    this.trailing,
+    this.rowWrapper,
+  });
 
   final ValueChanged<String> onSelect;
+
+  /// The phone panel's dense layout: the search and [trailing] share one top row and the grid fills the rest.
+  final bool compact;
+
+  /// Ends the compact top row; the panel puts its tab switch here.
+  final Widget? trailing;
+
+  /// Wraps the compact top row, so the panel can make it a swipe-down zone.
+  final Widget Function(Widget row)? rowWrapper;
 
   @override
   ConsumerState<SpaceEmojiSheetBody> createState() =>
@@ -146,6 +161,7 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final custom = ref.watch(customEmojiProvider);
+    if (widget.compact) return _compact(tokens, custom);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s8),
@@ -164,6 +180,66 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
         ]),
         _ => const _SheetMessage('Loading the emoji for this Space...'),
       },
+    );
+  }
+
+  Widget _compact(AppTokens tokens, AsyncValue<List<CustomEmoji>> custom) {
+    final row = Padding(
+      padding: const EdgeInsets.all(AppSpacing.s4),
+      child: Row(
+        children: [
+          Expanded(
+            child: AppInput(
+              controller: _search,
+              placeholder: 'Search Space emoji',
+              semanticLabel: 'Search Space emoji',
+              icon: Icon(
+                AppIcons.search,
+                size: AppSizes.icon16,
+                color: tokens.textSecondary,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          if (widget.trailing != null) ...[
+            const SizedBox(width: AppSpacing.s4),
+            widget.trailing!,
+          ],
+        ],
+      ),
+    );
+    final shown = [
+      for (final e in custom.valueOrNull ?? const <CustomEmoji>[])
+        if (emojiNameMatches(e.name, _search.text)) e,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        (widget.rowWrapper ?? (r) => r)(row),
+        Expanded(
+          child: switch (custom) {
+            AsyncError() => const _SheetMessage(
+              'Could not load the emoji for this Space.',
+            ),
+            AsyncData(value: final emoji) when emoji.isEmpty =>
+              const _SheetMessage(
+                'This Space has no custom emoji yet. Native emoji are on your '
+                'keyboard.',
+              ),
+            AsyncData() when shown.isEmpty => _SheetMessage(
+              'No emoji match "${_search.text.trim()}".',
+            ),
+            AsyncData() => EmojiGrid(
+              padBottomEdge: true,
+              edgeFromView: true,
+              emoji: [for (final e in shown) DeploymentEmoji(e)],
+              highlighted: -1,
+              onTap: _pick,
+            ),
+            _ => const _SheetMessage('Loading the emoji for this Space...'),
+          },
+        ),
+      ],
     );
   }
 

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The chrome every keyboard-space panel shares: a sunken card that reaches
-/// the screen's bottom edge, topped by a grab handle that closes it on a tap
-/// or a swipe down.
+/// The chrome every keyboard-space panel shares: a full-width sunken surface
+/// under a hairline that reaches the screen's bottom edge. Its top row, which
+/// each panel fills with its own controls, closes it on a swipe down.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
-
-import 'photo_strip_tiles.dart' show PhotoStripGrabHandle;
 
 /// The gap between the composer and a panel, where its bottom padding sits with no panel open.
 const double composerPanelGap = AppSpacing.s8;
@@ -39,6 +37,31 @@ class ComposerPanelDrag extends InheritedWidget {
   bool updateShouldNotify(ComposerPanelDrag oldWidget) => false;
 }
 
+/// Wraps a panel's top row so a swipe down on it closes the panel.
+typedef ComposerPanelRowWrapper = Widget Function(Widget row);
+
+/// The panel's top row: [child] with a swipe-down-to-close zone behind it.
+class ComposerPanelTopRow extends StatelessWidget {
+  const ComposerPanelTopRow({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final drag = ComposerPanelDrag.maybeOf(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: drag == null
+          ? null
+          : (d) => drag.dragBy(d.delta.dy),
+      onVerticalDragEnd: drag == null
+          ? null
+          : (d) => drag.dragEnd(d.primaryVelocity ?? 0),
+      child: child,
+    );
+  }
+}
+
 class ComposerPanelFrame extends StatefulWidget {
   const ComposerPanelFrame({
     super.key,
@@ -48,7 +71,7 @@ class ComposerPanelFrame extends StatefulWidget {
     required this.child,
   });
 
-  /// The card's height below its gap, home-indicator strip included.
+  /// The panel's height, home-indicator strip included.
   final double height;
   final String closeLabel;
   final VoidCallback onClose;
@@ -97,54 +120,25 @@ class _ComposerPanelFrameState extends State<ComposerPanelFrame>
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    // The panel runs to the screen edge, so the home indicator's strip is part of it rather than empty space under it.
-    final edge = MediaQuery.viewPaddingOf(context).bottom;
     return ComposerPanelDrag(
       dragBy: _dragBy,
       dragEnd: _dragEnd,
       dragging: () => _drag > 0,
-      child: Padding(
-        padding: const EdgeInsets.only(top: composerPanelGap),
-        child: Transform.translate(
-          offset: Offset(0, _drag),
-          child: Container(
-            key: ComposerPanelFrame.frameKey,
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: tokens.surfaceSunken,
-              borderRadius: edge > 0
-                  ? const BorderRadius.vertical(
-                      top: Radius.circular(AppRadii.card),
-                    )
-                  : BorderRadius.circular(AppRadii.card),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  button: true,
-                  label: widget.closeLabel,
-                  onTap: widget.onClose,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onClose,
-                    onVerticalDragUpdate: (d) => _dragBy(d.delta.dy),
-                    onVerticalDragEnd: (d) => _dragEnd(d.primaryVelocity ?? 0),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.s8,
-                      ),
-                      child: Center(
-                        child: PhotoStripGrabHandle(color: tokens.borderStrong),
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(child: widget.child),
-              ],
-            ),
+      child: Transform.translate(
+        offset: Offset(0, _drag),
+        child: Container(
+          key: ComposerPanelFrame.frameKey,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: tokens.surfaceSunken,
+            border: Border(top: BorderSide(color: tokens.borderSubtle)),
+          ),
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: widget.closeLabel,
+            onDismiss: widget.onClose,
+            child: widget.child,
           ),
         ),
       ),

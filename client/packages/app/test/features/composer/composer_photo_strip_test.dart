@@ -240,16 +240,6 @@ void main() {
     expect(tester.testTextInput.isVisible, isTrue);
   });
 
-  testWidgets('tapping the handle removes the strip', (tester) async {
-    await pump(tester, _FakeLibrary(PhotoAccess.full));
-    await _openStrip(tester);
-
-    await tester.tap(find.bySemanticsLabel('Close photo strip'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ComposerPhotoStrip), findsNothing);
-  });
-
   testWidgets('without a photo library the entry still opens the picker', (
     tester,
   ) async {
@@ -322,14 +312,11 @@ void main() {
     expect(find.byType(ComposerPhotoStrip), findsOneWidget);
   });
 
-  testWidgets('swiping the handle down closes the panel', (tester) async {
+  testWidgets('swiping the header down closes the panel', (tester) async {
     await pump(tester, _FakeLibrary(PhotoAccess.full));
     await _openStrip(tester);
 
-    await tester.drag(
-      find.bySemanticsLabel('Close photo strip'),
-      const Offset(0, 160),
-    );
+    await tester.drag(find.text('Recent photos'), const Offset(0, 160));
     await tester.pumpAndSettle();
 
     expect(find.byType(ComposerPhotoStrip), findsNothing);
@@ -338,17 +325,17 @@ void main() {
   testWidgets('a short pull springs back instead of closing', (tester) async {
     await pump(tester, _FakeLibrary(PhotoAccess.full));
     await _openStrip(tester);
-    final before = tester.getRect(find.bySemanticsLabel('Close photo strip'));
+    final before = tester.getRect(find.text('Recent photos'));
 
     await tester.timedDrag(
-      find.bySemanticsLabel('Close photo strip'),
+      find.text('Recent photos'),
       const Offset(0, 30),
       const Duration(milliseconds: 600),
     );
     await tester.pumpAndSettle();
 
     expect(find.byType(ComposerPhotoStrip), findsOneWidget);
-    expect(tester.getRect(find.bySemanticsLabel('Close photo strip')), before);
+    expect(tester.getRect(find.text('Recent photos')), before);
   });
 
   testWidgets('pulling down from the top of the grid closes the panel', (
