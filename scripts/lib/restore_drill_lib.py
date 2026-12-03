@@ -36,6 +36,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import backup_age
 import backup_modules
 import backup_side_files
 import file_digest
@@ -69,6 +70,12 @@ def parse_args(argv):
         help="keep the default scratch directory after the run; one given "
         "with --scratch-dir is always kept; a later run without this flag removes "
         f"default copies more than {STALE_SCRATCH_AGE_S // 3600} hours old",
+    )
+    parser.add_argument(
+        "--age-identity",
+        default=None,
+        help="the offline age identity file; needed when the backup is encrypted, and "
+        "decrypting with it checks every authentication tag",
     )
     return parser.parse_args(argv)
 
@@ -244,7 +251,8 @@ def sweep_stale_scratch(backup_root):
         return []
     removed = []
     for path in sorted(root.iterdir()):
-        if path.is_dir() and _SCRATCH_NAME.fullmatch(path.name) and path.stat().st_mtime < cutoff:
+        scratch = _SCRATCH_NAME.fullmatch(path.name) or path.name.startswith(".age-view-")
+        if path.is_dir() and scratch and path.stat().st_mtime < cutoff:
             shutil.rmtree(path, ignore_errors=True)
             removed.append(path.name)
     return removed
@@ -260,6 +268,18 @@ def _remove_default_scratch(scratch_dir):
 
 def run(args):
     backup_root = Path(args.backup_root)
+    if not backup_age.is_encrypted(backup_root):
+        return _run(args, backup_root)
+    try:
+        which = Path(args.db_snapshot) if args.db_snapshot else "newest"
+        with backup_age.plain_view(backup_root, args.age_identity, backup_root / "restore-drill", which) as view:
+            return _run(backup_age.redirect(args, view), view)
+    except backup_age.AgeError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+
+
+def _run(args, backup_root):
     snapshot = Path(args.db_snapshot) if args.db_snapshot else latest_snapshot(backup_root)
     if snapshot is None or not snapshot.is_file():
         print(f"no database snapshot found under {backup_root}/db/", file=sys.stderr)

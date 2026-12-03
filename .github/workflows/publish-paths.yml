@@ -11,6 +11,7 @@ on:
       - .github/workflows/main-builds.yml
       - .github/workflows/server-binaries.yml
       - .github/workflows/web-image.yml
+      - .github/workflows/backup-image.yml
       - docker/**
       - Cargo.toml
       - Cargo.lock
@@ -66,6 +67,16 @@ jobs:
   web-image:
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     uses: ./.github/workflows/web-image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      publish: false
+
+  backup-image:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    uses: ./.github/workflows/backup-image.yml
     permissions:
       contents: read
       packages: write

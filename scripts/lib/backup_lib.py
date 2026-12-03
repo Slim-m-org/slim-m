@@ -48,6 +48,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import atomic_copy
+import backup_age
 import backup_modules
 import backup_prune_mirror
 import backup_report
@@ -106,6 +107,12 @@ def parse_args(argv):
         action="store_true",
         help="after the newest snapshot verifies, remove mirror files no retained snapshot "
         "references; the snapshot window is how long an erased file survives in the backup",
+    )
+    parser.add_argument(
+        "--age-recipients",
+        default=_default("SLIMM_BACKUP_AGE_RECIPIENTS", "") or None,
+        help="an age recipient file: write the snapshot and module files encrypted to it "
+        "(default: $SLIMM_BACKUP_AGE_RECIPIENTS, else plain)",
     )
     return parser.parse_args(argv)
 
@@ -209,11 +216,12 @@ def prune_snapshots(db_dir, keep):
         return []
     if keep < 1:
         raise ValueError(f"keep must be at least 1, got {keep}")
-    snapshots = sorted(Path(db_dir).glob("slimm-*.db"))
+    snapshots = sorted([*Path(db_dir).glob("slimm-*.db"), *Path(db_dir).glob(f"slimm-*.db{backup_age.SUFFIX}")])
     stale = snapshots[:-keep]
     removed = []
     for snap in stale:
         snap.unlink(missing_ok=True)
+        backup_age.digest_path(snap).unlink(missing_ok=True)
         Path(str(snap) + ".manifest.json").unlink(missing_ok=True)
         removed.append(snap.name)
     return removed
@@ -222,11 +230,22 @@ def prune_snapshots(db_dir, keep):
 def _prune_mirror(args, backup_root, db_dir):
     if not getattr(args, "prune_mirror", False):
         return [], []
+    if getattr(args, "age_recipients", None):
+        return [], ["the mirror was not pruned: pruning needs plain snapshots to read, and "
+                    "this backup is encrypted"]
     pruned = backup_prune_mirror.prune(backup_root, db_dir.glob("slimm-*.db"))
     if pruned is None:
         return [], ["the mirror was not pruned: a snapshot failed its integrity check or could "
                     "not be read"]
     return pruned, []
+
+
+def _age_warnings(backup_root, age_recipients):
+    leftover = backup_age.plaintext_snapshots(backup_root) if age_recipients else []
+    if not leftover:
+        return []
+    return [f"{len(leftover)} plain snapshot(s) from before encryption was turned on are still in "
+            "db/ and are not encrypted; delete them once the encrypted ones are verified"]
 
 
 def take_backup(args):
@@ -251,8 +270,24 @@ def take_backup(args):
         return EXIT_FAILED, []
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    dest_db = db_dir / f"slimm-{timestamp}.db"
-    partial_db = db_dir / f".slimm-{timestamp}.db.partial"
+    age_recipients = getattr(args, "age_recipients", None)
+    try:
+        if age_recipients:
+            with backup_age.staging(backup_root, timestamp) as work_dir:
+                return _take(args, source_db, backup_root, work_dir, timestamp)
+        return _take(args, source_db, backup_root, None, timestamp)
+    except backup_age.AgeError as error:
+        print(f"encrypting the backup failed: {error}", file=sys.stderr)
+        return EXIT_FAILED, []
+
+
+def _take(args, source_db, backup_root, work_dir, timestamp):
+    """One backup; with a work_dir the snapshot and module files are staged there and sealed with age."""
+    db_dir = backup_root / "db"
+    age_recipients = getattr(args, "age_recipients", None)
+    snapshot_dir = work_dir or db_dir
+    dest_db = snapshot_dir / f"slimm-{timestamp}.db"
+    partial_db = snapshot_dir / f".slimm-{timestamp}.db.partial"
 
     t0 = time.time()
     try:
@@ -267,9 +302,15 @@ def take_backup(args):
     avatars = sync_avatars(dest_db, args.media_dir, backup_root)
     side_files = backup_side_files.sync(dest_db, args.media_dir, backup_root)
     modules_dir = getattr(args, "modules_dir", None) or str(source_db.parent / "modules")
-    modules = backup_modules.backup_modules(modules_dir, backup_root)
+    modules = backup_modules.backup_modules(modules_dir, work_dir or backup_root)
+    encryption = None
+    final_db = dest_db
+    if age_recipients:
+        encryption = _seal(dest_db, db_dir, work_dir, backup_root, age_recipients)
+        final_db = db_dir / f"{dest_db.name}{backup_age.SUFFIX}"
     removed = prune_snapshots(db_dir, args.keep)
     mirror_pruned, prune_warnings = _prune_mirror(args, backup_root, db_dir)
+    prune_warnings += _age_warnings(backup_root, age_recipients)
 
     manifest = {
         "created_at": timestamp,
@@ -282,14 +323,15 @@ def take_backup(args):
         "avatars": avatars,
         "side_files": side_files,
         "modules": modules,
+        "encryption": encryption,
         "pruned_snapshots": removed,
         "pruned_mirror_files": mirror_pruned,
         "not_covered": [
             "operator secrets in deploy/.env (LiveKit, Litestream, ACME)",
         ],
     }
-    Path(str(dest_db) + ".manifest.json").write_text(json.dumps(manifest, indent=2))
-    backup_report.print_report(dest_db, manifest, removed)
+    Path(str(final_db) + ".manifest.json").write_text(json.dumps(manifest, indent=2))
+    backup_report.print_report(final_db, manifest, removed)
 
     warnings = backup_report.warnings_for(attachments, avatars, side_files) + prune_warnings
     for warning in warnings:
@@ -298,6 +340,13 @@ def take_backup(args):
         print("backup completed, but a module data file could not be copied", file=sys.stderr)
         return EXIT_FAILED, warnings
     return (EXIT_WARNINGS if warnings else 0), warnings
+
+
+def _seal(dest_db, db_dir, work_dir, backup_root, recipients_file):
+    sealed = db_dir / f"{dest_db.name}{backup_age.SUFFIX}"
+    digest = backup_age.encrypt(dest_db, sealed, recipients_file)
+    modules = backup_age.seal_modules(work_dir, backup_root, recipients_file)
+    return {"age": True, "snapshot": sealed.name, "snapshot_sha256": digest, "modules": modules}
 
 
 def run(args):

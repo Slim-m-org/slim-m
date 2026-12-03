@@ -272,6 +272,78 @@ The server never runs a backup itself.
 A failed run or a verified backup older than 48 hours alerts everyone with the Manage server permission; see docs/OPERATING.md, Admin alerts.
 The same volume keeps `slimm-data.key` out: back that up apart, as above.
 
+### Encrypted backups (age, optional)
+
+The `backup`, `restore` and `litestream` services read operator-owned [age](https://age-encryption.org) files from `deploy/age/` (`SLIMM_AGE_DIR`), mounted read-only at `/age`.
+The directory ignores everything in it, so a key never lands in a commit.
+The `backup` and `restore` services run `ghcr.io/slim-m-org/slim-m-backup`, tagged with the same `SLIMM_VERSION` as the server.
+It is python plus a checksum-pinned `age` and `age-keygen` (built natively per architecture and cosign-signed, like the server image), and the scripts themselves still come from `./scripts`.
+
+Make a key pair on a machine that is not the server, keep the identity there (offline, in your password manager), and copy only the recipient file over:
+
+```bash
+age-keygen -o backup-identity.txt          # prints the public key; keep this file off the server
+age-keygen -y backup-identity.txt > deploy/age/backup-recipients.txt
+```
+
+Then set `SLIMM_BACKUP_AGE_RECIPIENTS=/age/backup-recipients.txt` in `.env` and run `docker compose up -d`.
+From the next run the database snapshot and each module data file are written as `*.age` beside a `*.age.sha256` that holds the ciphertext's digest at the moment it was written, and no plain copy of either stays on the backup disk.
+The snapshot is first built in a private `.staging/` directory under the backup directory and removed when the run ends.
+Old plain snapshots are not touched: the run warns about them, and you delete them once an encrypted one has been restored.
+Attachments, avatars and the other media mirrors stay plain for now; they follow when stored media is sealed, and the backup is only as private as the disk it sits on until then.
+`--prune-mirror` is skipped while encryption is on, because pruning has to read the snapshots.
+
+The nightly drill holds no identity, so it cannot restore.
+It checks that the newest snapshot exists, that every retained `*.age` file is an age file, and that its SHA-256 still equals the digest recorded when it was written, which catches bit rot and truncation.
+It does not check authentication tags.
+Do that by hand, with the identity, now and then and after every change to the setup:
+
+```bash
+cp backup-identity.txt deploy/age/            # only for the length of the drill
+docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
+  --backup-root /backup --age-identity /age/backup-identity.txt
+rm deploy/age/backup-identity.txt
+```
+
+The drill decrypts the newest snapshot and module files into a scratch directory under the backup directory, runs the usual checks, and removes the scratch.
+A real restore is the same flag on the restore service, with the server stopped:
+
+```bash
+cp backup-identity.txt deploy/age/
+docker compose run --rm restore --age-identity /age/backup-identity.txt   # add --force over an existing database
+rm deploy/age/backup-identity.txt
+```
+
+`--before-migration N` works too; it decrypts every retained snapshot to read its migration, so give it time.
+`--list` shows plain snapshots only.
+
+The identity never has to stay on the server for the backup service: it only encrypts.
+
+#### Litestream with age
+
+Litestream is held on 0.3.x, the last line with age (0.5 dropped it), and the pin has a note beside it in `docker-compose.yml`; `scripts/lib/test_litestream_age.py` fails if the tag leaves 0.3.x or loses its digest.
+Unlike the backup service, the sidecar must be able to decrypt: it reads its last segment at every start, so its identity file lives on the host, and encryption protects a bucket holder but not someone who holds the host.
+Use a key pair of its own, not the offline backup identity:
+
+```bash
+age-keygen -o deploy/age/litestream-identity.txt
+age-keygen -y deploy/age/litestream-identity.txt > deploy/age/litestream-recipients.txt
+```
+
+Turning it on starts a new replica, because Litestream cannot encrypt an existing generation in place and a plain generation would never open with the identity.
+In `.env`, give the replica a new path that ends in `-age` and name both files:
+
+```text
+LITESTREAM_S3_PATH=slimm-age
+LITESTREAM_AGE_RECIPIENTS_FILE=/age/litestream-recipients.txt
+LITESTREAM_AGE_IDENTITY_FILE=/age/litestream-identity.txt
+```
+
+The sidecar refuses to start when age is on and the path does not end in `-age`, when the path ends in `-age` and age is off, and when the newest generation under the path cannot be opened with the identity (it is plain, or encrypted to another key).
+That last check restores the replica once into a scratch file on the data volume, so a first start against an existing `-age` replica takes as long as a restore.
+The old plain path stays in the bucket until you delete it, so keep it until the new replica has a healthy generation (`docker compose ps` shows `healthy`) and you have restored from it once with `litestream restore` and the identity.
+`.env` itself is not encrypted: the identity file protects the bucket, not the host.
+
 ### `scripts/backup.py` and `scripts/restore-drill.py`
 
 These two scripts are the "some other way", and they complement Litestream rather than duplicate it: Litestream is continuous, off-host replication of the database file alone, while these are a periodic snapshot of the database *and* the attachment/avatar bytes together, plus a drill that actually restores and checks one.
@@ -903,8 +975,8 @@ A backup taken after the upgrade restores you to the state you are trying to lea
 Practising this once on a copy, with `scripts/restore-drill.py`, is worth more than reading it: an untested backup is a hope rather than a plan.
 
 Litestream is deliberately held on the 0.3.x line rather than 0.5.x.
-0.5 replaced the replica format (WAL segments became LTX), and this example targets the longer-documented, more stable 0.3 config and CLI surface.
-Moving to 0.5 is a replica-format migration, not a tag bump.
+0.5 replaced the replica format (WAL segments became LTX) and dropped age encryption, so 0.3.x is the last line that can encrypt a replica, on top of being the longer-documented, more stable config and CLI surface.
+Moving to 0.5 is a replica-format migration and gives up encrypted replicas, not a tag bump.
 
 ## Logging (`SLIMM_LOG`)
 
