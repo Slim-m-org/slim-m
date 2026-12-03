@@ -17,6 +17,8 @@ pub struct Config {
     /// `None` detects the language of each utterance.
     pub language: Option<String>,
     pub threads: usize,
+    /// Cores whisper uses for one utterance; a larger model needs more to keep up with speech.
+    pub whisper_threads: usize,
     pub max_sessions: u32,
     /// The Piper binary and voice for `/v1/speak`; `None` without a voice leaves speech off.
     pub piper: Option<PiperConfig>,
@@ -50,6 +52,7 @@ impl Config {
                 .into(),
             language,
             threads: number(get("LISTENER_THREADS"), 4)?.max(1) as usize,
+            whisper_threads: number(get("WHISPER_THREADS"), 1)?.max(1) as usize,
             max_sessions: number(get("LISTENER_MAX_SESSIONS"), 2)?.max(1),
             piper: get("PIPER_MODEL").map(|model| PiperConfig {
                 bin: get("PIPER_BIN").unwrap_or("piper").into(),
@@ -81,6 +84,7 @@ mod tests {
         let config = Config::from_map(&env(&[("LISTENER_SECRET", SECRET)])).unwrap();
         assert_eq!(config.max_sessions, 2);
         assert_eq!(config.threads, 4);
+        assert_eq!(config.whisper_threads, 1);
         assert_eq!(config.language, None);
         assert_eq!(config.model, PathBuf::from("/models/ggml-base.bin"));
     }
@@ -126,8 +130,12 @@ mod tests {
             ("LISTENER_SECRET", SECRET),
             ("LISTENER_THREADS", "8"),
             ("LISTENER_MAX_SESSIONS", "3"),
+            ("WHISPER_THREADS", "4"),
         ]))
         .unwrap();
-        assert_eq!((config.threads, config.max_sessions), (8, 3));
+        assert_eq!(
+            (config.threads, config.max_sessions, config.whisper_threads),
+            (8, 3, 4)
+        );
     }
 }

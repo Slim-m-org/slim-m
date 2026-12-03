@@ -37,9 +37,10 @@ async fn main() -> anyhow::Result<()> {
 
 #[cfg(feature = "whisper")]
 fn load_transcriber(config: &Config) -> anyhow::Result<Arc<dyn slimm_listener::stt::Transcriber>> {
-    Ok(Arc::new(slimm_listener::stt::WhisperTranscriber::load(
-        &config.model,
-    )?))
+    Ok(Arc::new(
+        slimm_listener::stt::WhisperTranscriber::load(&config.model)?
+            .with_threads(config.whisper_threads),
+    ))
 }
 
 #[cfg(not(feature = "whisper"))]

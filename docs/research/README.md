@@ -97,6 +97,7 @@ Everything below postdates the pre-build research above by weeks and reports on 
 | [screen-overlay-next-2026-11-02.md](screen-overlay-next-2026-11-02.md) | 2026-11-02 | Why viewers marks did not show on the sharer screen (a primary-monitor tie-break that always chose monitor 0 on Wayland) and a ranked proposal of further overlay features. |
 | [call-audio-real-speech-2026-11-02.md](call-audio-real-speech-2026-11-02.md) | 2026-11-02 | Decision 0105 run end to end with real speech, a real listener container and the transcript module: consent held on every path, segments attributed correctly, 2.4 s p95 latency, nothing written to disk, and the 1G listener limit was too tight (964 MiB with four at once). |
 | [voice-command-phrase-2026-11-22.md](voice-command-phrase-2026-11-22.md) | 2026-11-22 | How whisper base hears "hey space, mark that" in synthetic speech with noise and music: 94.7% of commands acted on, no false command in 62 minutes of confusing negatives; the parser gained one alias (pay, hay). |
+| [transcription-models-2026-12-02.md](transcription-models-2026-12-02.md) | 2026-12-02 | whisper base, base.en, small, small.en and medium on the prod CPU with clean and call-like noisy speech: small.en on four cores halves the word errors (10.2% to 5.3%) at the same 3.5 s per utterance; prod moved to it. |
 
 ## Why this corpus stays, unpruned
 

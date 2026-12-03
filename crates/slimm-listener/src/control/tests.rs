@@ -106,6 +106,7 @@ async fn start_with(max_sessions: u32, silence: Duration) -> (String, Arc<Fake>)
         model: "m".into(),
         language: None,
         threads: 1,
+        whisper_threads: 1,
         max_sessions,
         piper: None,
     });
