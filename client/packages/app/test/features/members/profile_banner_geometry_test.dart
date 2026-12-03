@@ -38,11 +38,9 @@ void main() {
     });
   }
 
-  testWidgets('the popover width still gets the old 56 high band', (
-    tester,
-  ) async {
+  testWidgets('the popover width gets a 100 high band', (tester) async {
     final size = await _bannerAt(tester, 300);
 
-    expect(size.height, closeTo(56, 0.5));
+    expect(size.height, closeTo(100, 0.5));
   });
 }

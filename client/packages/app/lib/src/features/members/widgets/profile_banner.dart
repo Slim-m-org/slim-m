@@ -16,7 +16,7 @@ import '../providers/member_presence.dart' show memberProfileOverridesProvider;
 import 'profile_colour.dart';
 
 /// Height of the band on the 300 wide desktop popover, the card the shape is drawn from.
-const double kProfileBannerHeight = 56;
+const double kProfileBannerHeight = 100;
 
 /// Width over height of the band on every surface, and of the crop a person frames for it.
 const double kProfileBannerAspect = 300 / kProfileBannerHeight;
