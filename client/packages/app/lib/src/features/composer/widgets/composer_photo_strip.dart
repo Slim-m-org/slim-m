@@ -17,15 +17,12 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/server_info.dart';
 import 'photo_library.dart';
+import '../providers/composer_panel.dart';
+import 'composer_panel_frame.dart';
 import 'photo_size_note.dart';
 import 'photo_strip_tiles.dart';
 import 'staged_attachment_model.dart';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
-
-/// Whether a channel's composer has its photo strip open.
-final photoStripOpenProvider = StateProvider.autoDispose.family<bool, String>(
-  (ref, channelId) => false,
-);
 
 /// Opens the strip on a phone with a photo library, else runs [fallback], the
 /// system picker, so the same menu entry works at every width and on web.
@@ -37,37 +34,13 @@ void openPhotoStripOr(
 }) {
   final onPhone = MediaQuery.sizeOf(context).width < kCompactWidth;
   if (onPhone && ref.read(photoLibraryProvider) != null) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    ref.read(photoStripOpenProvider(channelId).notifier).state = true;
+    openComposerPanel(
+      ref,
+      channelId,
+      const ComposerPanelRequest(ComposerPanel.photos),
+    );
   } else {
     fallback();
-  }
-}
-
-/// The strip while [photoStripOpenProvider] says so, otherwise nothing.
-class ComposerPhotoStripSlot extends ConsumerWidget {
-  const ComposerPhotoStripSlot({
-    super.key,
-    required this.channelId,
-    required this.stageFile,
-    required this.onBrowse,
-  });
-
-  final String channelId;
-  final Future<void> Function(FileSource file) stageFile;
-  final VoidCallback onBrowse;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(photoStripOpenProvider(channelId))) {
-      return const SizedBox.shrink();
-    }
-    return ComposerPhotoStrip(
-      onAttach: stageFile,
-      onBrowse: onBrowse,
-      onClose: () =>
-          ref.read(photoStripOpenProvider(channelId).notifier).state = false,
-    );
   }
 }
 
@@ -76,17 +49,17 @@ const _readFailure = 'Could not read that photo.';
 /// How many recent photos each page of the grid loads.
 const int _pageSize = 60;
 
-/// How far, or how fast, a downward drag must go to close the panel.
-const double _closeDistance = 80;
-const double _closeVelocity = 700;
-
 class ComposerPhotoStrip extends ConsumerStatefulWidget {
   const ComposerPhotoStrip({
     super.key,
     required this.onAttach,
     required this.onBrowse,
     required this.onClose,
+    this.height,
   });
+
+  /// The panel's height, or the default rule for a strip shown on its own.
+  final double? height;
 
   /// Hands one photo to the composer's own staging path.
   final Future<void> Function(FileSource photo) onAttach;
@@ -99,8 +72,7 @@ class ComposerPhotoStrip extends ConsumerStatefulWidget {
   ConsumerState<ComposerPhotoStrip> createState() => _ComposerPhotoStripState();
 }
 
-class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
-    with SingleTickerProviderStateMixin {
+class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
   PhotoAccess? _access;
   List<RecentPhoto> _photos = const [];
   String? _problem;
@@ -112,22 +84,6 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
   int _requested = _pageSize;
   bool _exhausted = false;
   bool _loadingMore = false;
-
-  /// How far a swipe-down has pulled the panel.
-  double _drag = 0;
-
-  /// Springs a short pull back to rest.
-  late final AnimationController _settle =
-      AnimationController(vsync: this, duration: AppMotion.base)..addListener(
-        () => setState(() => _drag = _settleFrom * (1 - _settle.value)),
-      );
-  double _settleFrom = 0;
-
-  @override
-  void dispose() {
-    _settle.dispose();
-    super.dispose();
-  }
 
   @override
   void initState() {
@@ -179,33 +135,23 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
     }
   }
 
-  void _dragBy(double dy) {
-    _settle.stop();
-    setState(() => _drag = (_drag + dy).clamp(0, double.infinity));
-  }
-
-  void _dragEnd(double velocity) {
-    if (_drag >= _closeDistance || velocity >= _closeVelocity) {
-      AppHaptics.selection();
-      widget.onClose();
-      return;
-    }
-    _settleFrom = _drag;
-    unawaited(_settle.forward(from: 0));
-  }
-
-  bool _onScroll(ScrollNotification n) {
+  bool _onScroll(ScrollNotification n, ComposerPanelDrag? drag) {
     final atTop = n.metrics.pixels <= n.metrics.minScrollExtent;
-    if (n is OverscrollNotification && n.dragDetails != null && atTop) {
-      if (n.overscroll < 0) _afterLayout(() => _dragBy(-n.overscroll));
-    } else if (n is ScrollUpdateNotification &&
+    final pulled = drag?.dragging() ?? false;
+    if (drag != null &&
+        n is OverscrollNotification &&
         n.dragDetails != null &&
-        _drag > 0 &&
+        atTop) {
+      if (n.overscroll < 0) _afterLayout(() => drag.dragBy(-n.overscroll));
+    } else if (drag != null &&
+        n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        pulled &&
         (n.scrollDelta ?? 0) > 0) {
-      _afterLayout(() => _dragBy(-(n.scrollDelta ?? 0)));
-    } else if (n is ScrollEndNotification && _drag > 0) {
+      _afterLayout(() => drag.dragBy(-(n.scrollDelta ?? 0)));
+    } else if (drag != null && n is ScrollEndNotification && pulled) {
       final velocity = n.dragDetails?.primaryVelocity ?? 0;
-      _afterLayout(() => _dragEnd(velocity));
+      _afterLayout(() => drag.dragEnd(velocity));
     }
     if (n.metrics.extentAfter < photoStripMaxTileExtent * 3) {
       _afterLayout(() => unawaited(_loadMore()));
@@ -289,72 +235,37 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
     if (size.width >= kCompactWidth) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final access = _access;
-    // The strip runs to the screen edge, so the home indicator's strip is added under the grid rather than left empty.
-    final edge = MediaQuery.paddingOf(context).bottom;
-    final height = (size.height * 0.42).clamp(240.0, 400.0) + edge;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.s8),
-      child: Transform.translate(
-        offset: Offset(0, _drag),
-        child: Container(
-          height: height,
-          decoration: BoxDecoration(
-            color: tokens.surfaceSunken,
-            borderRadius: edge > 0
-                ? const BorderRadius.vertical(
-                    top: Radius.circular(AppRadii.card),
-                  )
-                : BorderRadius.circular(AppRadii.card),
+    return ComposerPanelFrame(
+      height:
+          widget.height ??
+          fallbackPanelHeight(
+            size.height,
+            MediaQuery.viewPaddingOf(context).bottom,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                button: true,
-                label: 'Close photo strip',
-                onTap: widget.onClose,
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onClose,
-                  onVerticalDragUpdate: (d) => _dragBy(d.delta.dy),
-                  onVerticalDragEnd: (d) => _dragEnd(d.primaryVelocity ?? 0),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.s8,
-                    ),
-                    child: Center(
-                      child: PhotoStripGrabHandle(color: tokens.borderStrong),
-                    ),
-                  ),
-                ),
+      closeLabel: 'Close photo strip',
+      onClose: widget.onClose,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (access == PhotoAccess.limited) _limitedNote(tokens),
+          if (_problem != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+              child: AppErrorState(
+                message: _problem!,
+                onDismiss: () => setState(() => _problem = null),
               ),
-              if (access == PhotoAccess.limited) _limitedNote(tokens),
-              if (_problem != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s8,
-                  ),
-                  child: AppErrorState(
-                    message: _problem!,
-                    onDismiss: () => setState(() => _problem = null),
-                  ),
-                ),
-              Expanded(
-                child: switch (access) {
-                  null => const Center(
-                    child: AppSpinner(size: AppSpinnerSize.lg),
-                  ),
-                  PhotoAccess.denied => SingleChildScrollView(
-                    child: _denied(tokens),
-                  ),
-                  _ => _grid(),
-                },
+            ),
+          Expanded(
+            child: switch (access) {
+              null => const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
+              PhotoAccess.denied => SingleChildScrollView(
+                child: _denied(tokens),
               ),
-            ],
+              _ => _grid(),
+            },
           ),
-        ),
+        ],
       ),
     );
   }
@@ -399,27 +310,29 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip>
     ),
   );
 
-  Widget _grid() => NotificationListener<ScrollNotification>(
-    onNotification: _onScroll,
-    child: GridView.builder(
-      padding: const EdgeInsets.all(
-        AppSpacing.s8,
-      ).copyWith(bottom: AppSpacing.s8 + MediaQuery.paddingOf(context).bottom),
-      physics: const ClampingScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: photoStripMaxTileExtent,
-        mainAxisSpacing: AppSpacing.s4,
-        crossAxisSpacing: AppSpacing.s4,
+  Widget _grid() => Builder(
+    builder: (context) => NotificationListener<ScrollNotification>(
+      onNotification: (n) => _onScroll(n, ComposerPanelDrag.maybeOf(context)),
+      child: GridView.builder(
+        padding: const EdgeInsets.all(AppSpacing.s8).copyWith(
+          bottom: AppSpacing.s8 + MediaQuery.viewPaddingOf(context).bottom,
+        ),
+        physics: const ClampingScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: photoStripMaxTileExtent,
+          mainAxisSpacing: AppSpacing.s4,
+          crossAxisSpacing: AppSpacing.s4,
+        ),
+        itemCount: _photos.length + 1,
+        itemBuilder: (context, i) => i == 0
+            ? AllPhotosTile(onTap: widget.onBrowse)
+            : PhotoStripTile(
+                key: ValueKey(_photos[i - 1].id),
+                photo: _photos[i - 1],
+                busy: _fetching.contains(_photos[i - 1].id),
+                onTap: () => _attach(_photos[i - 1]),
+              ),
       ),
-      itemCount: _photos.length + 1,
-      itemBuilder: (context, i) => i == 0
-          ? AllPhotosTile(onTap: widget.onBrowse)
-          : PhotoStripTile(
-              key: ValueKey(_photos[i - 1].id),
-              photo: _photos[i - 1],
-              busy: _fetching.contains(_photos[i - 1].id),
-              onTap: () => _attach(_photos[i - 1]),
-            ),
     ),
   );
 }

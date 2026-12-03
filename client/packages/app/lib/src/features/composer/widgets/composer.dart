@@ -14,6 +14,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../members/providers/bot_commands.dart';
 import '../providers/composer_attachment_drop.dart';
+import '../providers/composer_panel.dart';
 import '../../modules/providers/module_panels.dart';
 import '../../modules/providers/app_launch.dart';
 import '../../../routing/breakpoints.dart';
@@ -46,7 +47,6 @@ import 'composer_edit_last.dart';
 import 'composer_key_handler.dart';
 import 'composer_focus_registration.dart';
 import 'composer_mention_help_state.dart';
-import 'composer_photo_strip.dart';
 import 'composer_text_stats.dart';
 import '../../emoji/widgets/emoji_picker.dart';
 import 'composer_gif_command.dart';
@@ -253,8 +253,8 @@ class _ComposerState extends ConsumerState<Composer> {
   /// life.
   void _handleFocusChange() {
     if (_focus.hasFocus) {
-      // Tapping the field is how a phone gets its keyboard back from the photo strip.
-      ref.read(photoStripOpenProvider(widget.channelId).notifier).state = false;
+      // Tapping the field is how a phone gets its keyboard back from a panel.
+      handComposerPanelToKeyboard(ref, widget.channelId);
       widget.clipboardPasteStart(_actions.handlePastedImage);
       widget.clipboardFilePasteStart(
         _actions.handlePastedImage,
@@ -340,13 +340,23 @@ class _ComposerState extends ConsumerState<Composer> {
     if (mounted) setState(() => _commandError = message);
   }
 
-  void _openGifSearch(String query) => _pickerController.openGifSearch(
-    context,
-    query,
-    onSelectEmoji: _insertPickedEmoji,
-    onPickedGif: _actions.stageGif,
-    channelId: widget.channelId,
-  );
+  void _openGifSearch(String query) {
+    if (MediaQuery.sizeOf(context).width < kCompactWidth) {
+      openComposerPanel(
+        ref,
+        widget.channelId,
+        ComposerPanelRequest(ComposerPanel.gif, gifQuery: query),
+      );
+    } else {
+      _pickerController.openGif(query);
+    }
+  }
+
+  /// The keyboard returns for the staged GIF, so the panel leaves as it fills the space.
+  void _pickedGifFromPanel(Attachment gif) {
+    handComposerPanelToKeyboard(ref, widget.channelId);
+    unawaited(_actions.stageGif(gif));
+  }
 
   Future<void> _send() async {
     if (!_gate.canSend) return;
@@ -411,15 +421,19 @@ class _ComposerState extends ConsumerState<Composer> {
       slowModeRemainingSecondsProvider(widget.channelId),
     );
 
-    // The open photo strip reaches the screen edge and pads its own last row past the home indicator.
-    final stripOpen = ref.watch(photoStripOpenProvider(widget.channelId));
+    // An open panel reaches the screen edge and pads its own last row past the home indicator.
+    final panelOpen = watchComposerPanelOpen(
+      ref,
+      widget.channelId,
+      MediaQuery.sizeOf(context).width,
+    );
     final body = Padding(
       // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
       padding: EdgeInsets.fromLTRB(
         paneGutterOf(context),
         0,
         paneGutterOf(context),
-        stripOpen ? 0 : 8,
+        panelOpen ? 0 : 8,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,11 +501,15 @@ class _ComposerState extends ConsumerState<Composer> {
             onBrowse: () => unawaited(
               _actions.pickAttachment(AttachmentSource.mediaLibrary),
             ),
+            showGifTab: _gifSearchEnabled,
+            // No focus request: the panel stays open for the next pick and the keyboard stays away.
+            onSelectEmoji: _insert,
+            onPickedGif: _pickedGifFromPanel,
           ),
         ],
       ),
     );
     // The padding self-cancels when the keyboard covers the home indicator.
-    return BottomEdgeSafeArea(bottom: !stripOpen, child: body);
+    return BottomEdgeSafeArea(bottom: !panelOpen, child: body);
   }
 }

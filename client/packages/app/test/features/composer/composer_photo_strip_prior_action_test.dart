@@ -8,6 +8,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_panel_dock.dart'
+    show composerPanelKeyboardWait;
 import 'package:slimm_app/src/features/composer/widgets/photo_library.dart';
 import 'package:slimm_app/src/features/composer/widgets/staged_attachment_model.dart';
 
@@ -59,7 +61,8 @@ void main() {
   /// Long enough for a sheet to finish opening or closing.
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    // Long enough for a panel leaving for the keyboard to give up its space.
+    await tester.pump(composerPanelKeyboardWait);
   }
 
   Future<void> pump(WidgetTester tester, {String channelId = 'c1'}) async {

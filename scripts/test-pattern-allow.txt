@@ -332,9 +332,7 @@ client/packages/app/test/features/composer/composer_layout_test.dart 1 0
 client/packages/app/test/features/composer/composer_list_tab_test.dart 3 0
 client/packages/app/test/features/composer/composer_paste_image_test.dart 2 3
 client/packages/app/test/features/composer/composer_photo_strip_test.dart 14 13
-client/packages/app/test/features/composer/composer_picker_sheet_keyboard_test.dart 1 1
-client/packages/app/test/features/composer/composer_picker_sheet_test.dart 0 1
-client/packages/app/test/features/composer/composer_safe_area_test.dart 3 1
+client/packages/app/test/features/composer/composer_safe_area_test.dart 0 1
 client/packages/app/test/features/composer/composer_send_focus_test.dart 1 0
 client/packages/app/test/features/composer/composer_send_key_test.dart 2 0
 client/packages/app/test/features/composer/composer_slash_in_flight_test.dart 2 2
@@ -360,8 +358,8 @@ client/packages/app/test/features/composer/staged_attachment_tile_test.dart 1 0
 client/packages/app/test/features/composer/thread_link_composer_send_test.dart 3 0
 client/packages/app/test/features/emoji/composer_emoji_browse_test.dart 20 3
 client/packages/app/test/features/emoji/composer_emoji_keyboard_test.dart 3 0
-client/packages/app/test/features/emoji/composer_emoji_test.dart 8 9
-client/packages/app/test/features/emoji/composer_shortcode_test.dart 16 0
+client/packages/app/test/features/emoji/composer_emoji_test.dart 8 7
+client/packages/app/test/features/emoji/composer_shortcode_test.dart 14 0
 client/packages/app/test/features/emoji/custom_emoji_image_test.dart 6 8
 client/packages/app/test/features/emoji/emoji_name_hover_test.dart 2 0
 client/packages/app/test/features/emoji/emoji_picker_accessibility_test.dart 1 0
@@ -554,7 +552,6 @@ client/packages/app/test/features/messages/reaction_chip_cursor_test.dart 2 3
 client/packages/app/test/features/messages/reaction_chip_gap_test.dart 2 3
 client/packages/app/test/features/messages/reaction_who_test.dart 14 16
 client/packages/app/test/features/messages/reactions_no_resting_add_test.dart 6 3
-client/packages/app/test/features/messages/reactions_row_spacing_test.dart 2 2
 client/packages/app/test/features/messages/reply_banner_test.dart 5 0
 client/packages/app/test/features/messages/reply_mention_test.dart 1 0
 client/packages/app/test/features/messages/reply_quote_hit_area_test.dart 1 0

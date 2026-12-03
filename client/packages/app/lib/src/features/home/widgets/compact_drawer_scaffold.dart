@@ -5,6 +5,7 @@
 /// steps aside for it.
 library;
 
+import '../../composer/providers/composer_panel.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,6 +75,11 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
       context,
       frameless: ref.watch(desktopWindowShellProvider).frameless,
     );
+    final panelOpen = watchComposerPanelOpen(
+      ref,
+      channelId,
+      MediaQuery.sizeOf(context).width,
+    );
     final chatOverCall = voiceChatOverCall(ref, channelId);
     final onBack = widget.onBack;
     final customBack = onBack != null || chatOverCall;
@@ -137,7 +143,8 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
           body: restore(
             PaneSurface(
               color: Theme.of(context).extension<AppTokens>()!.surfaceBase,
-              child: SafeArea(child: body),
+              // An open composer panel runs to the screen edge itself, so it takes the home indicator's inset.
+              child: SafeArea(bottom: !panelOpen, child: body),
             ),
           ),
         ),

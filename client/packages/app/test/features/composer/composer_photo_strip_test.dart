@@ -11,6 +11,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_panel_dock.dart'
+    show composerPanelKeyboardWait;
 import 'package:slimm_app/src/features/composer/widgets/composer_photo_strip.dart';
 import 'package:slimm_app/src/features/composer/widgets/photo_library.dart';
 import 'package:slimm_app/src/features/composer/widgets/staged_attachment_model.dart';
@@ -227,7 +229,12 @@ void main() {
 
     await tester.tap(find.byWidgetPredicate((w) => w is EditableText));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.bySemanticsLabel('Attach photo'),
+      findsWidgets,
+      reason: 'the strip holds the keyboard space until the keyboard arrives',
+    );
+    await tester.pump(composerPanelKeyboardWait);
 
     expect(find.bySemanticsLabel('Attach photo'), findsNothing);
     expect(tester.testTextInput.isVisible, isTrue);
