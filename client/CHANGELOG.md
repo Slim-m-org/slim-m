@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.144.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.144.0...client-v0.144.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **client:** compact the keyboard-space panel ([#2540](https://github.com/Slim-m-org/slim-m/issues/2540)) ([2a016c2](https://github.com/Slim-m-org/slim-m/commit/2a016c2dc89d3b6364a8ba8b6ec27b41854b44d4))
+* **client:** profile banners are taller, a 3:1 band instead of 300:56 ([#2541](https://github.com/Slim-m-org/slim-m/issues/2541)) ([8b31f14](https://github.com/Slim-m-org/slim-m/commit/8b31f1439379473d02e685d278d846faedc3151f))
+* **client:** the call recap says you left and shows your own time ([#2539](https://github.com/Slim-m-org/slim-m/issues/2539)) ([f181bfb](https://github.com/Slim-m-org/slim-m/commit/f181bfbf6164f842a38b44719a5c2b715f20e9cd))
+* notifications name the category when a channel is in one ([#2537](https://github.com/Slim-m-org/slim-m/issues/2537)) ([4e56a1d](https://github.com/Slim-m-org/slim-m/commit/4e56a1d295b5bda242f695d5853b1afe572185c6))
+
 ## [0.144.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.143.0...client-v0.144.0) (2026-12-03)
 
 
