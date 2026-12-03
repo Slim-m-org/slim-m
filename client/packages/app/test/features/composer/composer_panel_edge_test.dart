@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/composer/providers/composer_panel.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_panel_dock.dart';
-import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../ui_snapshot_support.dart';
