@@ -30,8 +30,8 @@ setup_age() {
         [ -z "$encrypted_path" ] || die "LITESTREAM_S3_PATH ends in -age, the path of an encrypted replica, but no age files are set; refusing to write plain data into it"
         return 0
     fi
-    : "${LITESTREAM_AGE_RECIPIENTS_FILE:?LITESTREAM_AGE_RECIPIENTS_FILE is empty; age needs both a recipient and an identity file}"
-    : "${LITESTREAM_AGE_IDENTITY_FILE:?LITESTREAM_AGE_IDENTITY_FILE is empty; age needs both a recipient and an identity file}"
+    [ -n "${LITESTREAM_AGE_RECIPIENTS_FILE:-}" ] || die "LITESTREAM_AGE_RECIPIENTS_FILE is empty; age needs both a recipient and an identity file"
+    [ -n "${LITESTREAM_AGE_IDENTITY_FILE:-}" ] || die "LITESTREAM_AGE_IDENTITY_FILE is empty; age needs both a recipient and an identity file"
     [ -n "$encrypted_path" ] || die "age is on, so LITESTREAM_S3_PATH must end in -age: an existing plain replica cannot be encrypted in place, and a new path starts a new generation"
     LITESTREAM_AGE_RECIPIENTS="$(read_lines recipients "$LITESTREAM_AGE_RECIPIENTS_FILE" age1 "age1 recipient")"
     LITESTREAM_AGE_IDENTITY="$(read_lines identity "$LITESTREAM_AGE_IDENTITY_FILE" AGE-SECRET-KEY- "AGE-SECRET-KEY- line")"
