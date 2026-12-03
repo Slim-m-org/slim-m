@@ -422,8 +422,10 @@ class _ComposerState extends ConsumerState<Composer> {
     );
 
     // An open panel reaches the screen edge and pads its own last row past the home indicator.
-    final panelOpen = ref.watch(
-      composerPanelOccupiedProvider(widget.channelId),
+    final panelOpen = watchComposerPanelOpen(
+      ref,
+      widget.channelId,
+      MediaQuery.sizeOf(context).width,
     );
     final body = Padding(
       // The same gutter the message rows and header use; a differently inset composer is visibly crooked.

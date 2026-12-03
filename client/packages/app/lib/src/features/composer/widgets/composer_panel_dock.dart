@@ -57,6 +57,7 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
     with WidgetsBindingObserver {
   Timer? _giveUp;
   Timer? _settled;
+  late ProviderContainer _container;
   double _keyboard = 0;
 
   /// Tells whether the panel's own search field has focus; takes none itself.
@@ -70,6 +71,30 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
+
+  @override
+  void didUpdateWidget(ComposerPanelDock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.channelId != widget.channelId) {
+      _clear(oldWidget.channelId);
+    }
+  }
+
+  /// The panel belongs to a mounted composer; whatever is left would hold the shell's inset and come back unasked.
+  void _clear(String channelId) {
+    final container = _container;
+    Future.microtask(() {
+      // A container torn down with the app has nothing left to clear.
+      try {
+        container.read(composerPanelProvider(channelId).notifier).state = null;
+        container.read(composerPanelLeavingProvider(channelId).notifier).state =
+            null;
+      } on StateError {
+        return;
+      }
+    });
   }
 
   @override
@@ -83,6 +108,7 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
     WidgetsBinding.instance.removeObserver(this);
     _giveUp?.cancel();
     _settled?.cancel();
+    _clear(widget.channelId);
     _inside.dispose();
     super.dispose();
   }
@@ -102,7 +128,14 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
         _settled = Timer(composerKeyboardSettle, _recordKeyboard);
       }
     }
-    setState(() => _keyboard = now);
+    final showing =
+        ref.read(composerPanelProvider(widget.channelId)) != null ||
+        ref.read(composerPanelLeavingProvider(widget.channelId)) != null;
+    if (showing) {
+      setState(() => _keyboard = now);
+    } else {
+      _keyboard = now;
+    }
     if (now >= _target(context)) _finishLeaving();
   }
 
@@ -152,12 +185,17 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
         ),
       };
 
+  /// A sheet or dialog on the root navigator, or a route over this page, is the one back should close.
+  bool _covered() =>
+      ModalRoute.of(context)?.isCurrent != true ||
+      Navigator.of(context, rootNavigator: true).canPop();
+
   /// The system back gesture closes the panel before it leaves the screen; a tree with no router has none to hand.
   Widget _closeOnBack({required bool enabled, required Widget child}) {
     if (Router.maybeOf(context) == null) return child;
     return BackButtonListener(
       onBackButtonPressed: () async {
-        if (!enabled) return false;
+        if (!enabled || _covered()) return false;
         _close();
         return true;
       },
@@ -179,6 +217,7 @@ class _ComposerPanelDockState extends ConsumerState<ComposerPanelDock>
     if (shown == null || MediaQuery.sizeOf(context).width >= kCompactWidth) {
       return const SizedBox.shrink();
     }
+    ref.watch(lastKeyboardHeightProvider);
     final target = _target(context);
     final searching = _inside.hasFocus && _keyboard > 0;
     final laidOut = searching ? math.min(target, _searchingHeight) : target;

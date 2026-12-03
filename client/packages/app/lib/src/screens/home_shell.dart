@@ -8,6 +8,7 @@ export '../features/channels/screens/conversation_pane.dart'
     show ConversationPane;
 export 'home_shell_empty_state.dart' show NoChannelPage, NoChannelSelected;
 
+import '../features/composer/providers/composer_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -302,6 +303,12 @@ class HomeShell extends ConsumerWidget {
     final chatOverCall = voiceChatOverCall(ref, channelId);
     // The composer area carries the slim call pill while typing, so the composer sits on the keyboard.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // A panel stands where the keyboard would, so it gets the same treatment: the composer sits on it.
+    final panelOpen = watchComposerPanelOpen(
+      ref,
+      channelId,
+      MediaQuery.sizeOf(context).width,
+    );
     return withChannelKind(ref, channelId, (isDm) {
       // Only a DM's call pane replaces the header; the call-return affordances also set the provider for voice channels.
       final replacesHeader = facts.canvasOpen || (facts.dmCallOpen && isDm);
@@ -341,9 +348,11 @@ class HomeShell extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (!keyboardUp) VoiceRecordingStrip(activeChannelId: channelId),
+              if (!keyboardUp && !panelOpen)
+                VoiceRecordingStrip(activeChannelId: channelId),
               // The strip decides if a call is live, here or in another community.
-              if (!callOnScreen && !keyboardUp) const VoiceStripIndicator(),
+              if (!callOnScreen && !keyboardUp && !panelOpen)
+                const VoiceStripIndicator(),
             ],
           ),
         ),

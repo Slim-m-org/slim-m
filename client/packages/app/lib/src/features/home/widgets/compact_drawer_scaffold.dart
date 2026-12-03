@@ -75,7 +75,11 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
       context,
       frameless: ref.watch(desktopWindowShellProvider).frameless,
     );
-    final panelOpen = ref.watch(composerPanelOccupiedProvider(channelId));
+    final panelOpen = watchComposerPanelOpen(
+      ref,
+      channelId,
+      MediaQuery.sizeOf(context).width,
+    );
     final chatOverCall = voiceChatOverCall(ref, channelId);
     final onBack = widget.onBack;
     final customBack = onBack != null || chatOverCall;

@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_design_system/design_system.dart' show kCompactWidth;
 
 enum ComposerPanel { photos, emoji, gif }
 
@@ -48,6 +49,11 @@ final composerPanelOccupiedProvider = Provider.autoDispose.family<bool, String>(
       ref.watch(composerPanelProvider(channelId)) != null ||
       ref.watch(composerPanelLeavingProvider(channelId)) != null,
 );
+
+/// Whether a panel owns the space under the composer at this [width]; a wide window draws none, so it reserves nothing.
+bool watchComposerPanelOpen(WidgetRef ref, String channelId, double width) =>
+    ref.watch(composerPanelOccupiedProvider(channelId)) &&
+    width < kCompactWidth;
 
 /// The height the soft keyboard last settled at, so a panel can take its place.
 final lastKeyboardHeightProvider = StateProvider<double>((ref) => 0);
