@@ -405,6 +405,8 @@ async fn a_picture_follows_the_rule_a_download_does() {
 #[tokio::test]
 async fn a_large_picture_is_drawn_from_a_small_preview_of_it() {
     let _turn = SERIAL.lock().await;
+    // What is drawn is under test, not how fast: deriving the preview can take seconds on a loaded runner.
+    slimm_server::http::set_picture_budget(std::time::Duration::from_secs(60));
     let rig = rig().await;
     let attachment = upload(&rig, &rig.root, solid_png(1500, [200, 30, 30])).await;
     rig.quick(
