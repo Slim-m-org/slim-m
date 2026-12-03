@@ -20,3 +20,5 @@ RUN mkdir /out && tar -xzf /age.tar.gz -C /out --strip-components=1 age/age age/
 FROM ${PYTHON}
 COPY --from=age /out/age /out/age-keygen /usr/local/bin/
 ENV PYTHONDONTWRITEBYTECODE=1
+# Unprivileged unless the compose service asks for root, as backup and restore do (with dropped capabilities).
+USER 65532:65532

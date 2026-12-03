@@ -261,6 +261,7 @@ services:
   backup:
     <<: *hardened
     # Root with one capability: reads the server's files whatever their owner, writes only its own volumes.
+    user: "0:0"
     cap_add:
       - DAC_READ_SEARCH
     profiles:
@@ -304,6 +305,7 @@ services:
   restore:
     <<: *hardened
     # Root with three capabilities: writes into the server's volume and hands the files to its user.
+    user: "0:0"
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
