@@ -120,6 +120,12 @@ class CanvasSelectGesture {
   /// What was selected when the current select press began, so a tap edits a note only on its second tap.
   String? _selectedBeforeDown;
 
+  /// A finger's press that would change the selection, held until it lifts without panning; null when none is pending.
+  ({String? id})? _deferredSelect;
+
+  /// This press was a finger's, with its pick deferred, so a pan leaves the selection as it was.
+  bool _deferredPress = false;
+
   CanvasDocument get _document => engine.document;
   CanvasOpsController get _ops => engine.ops;
 
@@ -269,6 +275,8 @@ class CanvasSelectGesture {
     _modifierPress = false;
     _keepPickOnTap = false;
     _pressedPickable = null;
+    _deferredSelect = null;
+    _deferredPress = false;
     if (edges.start(world)) {
       // A press that only selected a connection is still a pan if it moves.
       if (!edges.active) _dragPan.begin(world);
@@ -289,8 +297,14 @@ class CanvasSelectGesture {
       selectOnly:
           _tool() == CanvasTool.pan &&
           _document.lastPointerKind == PointerDeviceKind.touch,
+      deferSelect: (id) => _deferredSelect = (id: id),
     );
     if (_ops.activeMove != null) return;
+    if (_deferredSelect case (id: final id)) {
+      _deferredPress = true;
+      // Empty board can still become a held box; an object under the finger only pans until it lifts.
+      return id == null ? _armEmptyPress(world) : _dragPan.begin(world);
+    }
     // Nothing to move or resize under the pointer: a mouse draws a box, a finger pans or, held, draws one.
     if (_document.selectedObjectId.value == null) {
       _document.multiSelection.clear();
@@ -405,8 +419,14 @@ class CanvasSelectGesture {
     if (_marquee.armed) return _marquee.drag(world);
     if (_dragPan.active) {
       _dragPan.drag(world, _document);
-      // A stroke is selected by a tap; a drag across it is a pan.
-      if (_dragPan.moving) _document.selectedObjectId.value = null;
+      // A stroke is selected by a tap; a drag across it is a pan. A finger's deferred pick is dropped and what was selected stays.
+      if (_dragPan.moving) {
+        if (_deferredPress) {
+          _deferredSelect = null;
+        } else {
+          _document.selectedObjectId.value = null;
+        }
+      }
       return;
     }
     _ops.dragSelect(
@@ -429,6 +449,7 @@ class CanvasSelectGesture {
     if (at == null || from == null || _dragPan.moving) return;
     if (clock.now().difference(at) < kLongPressTimeout) return;
     _emptyPressAt = null;
+    _deferredSelect = null;
     _dragPan.end();
     _marquee.begin(from, additive: false);
   }
@@ -447,6 +468,7 @@ class CanvasSelectGesture {
   }
 
   Future<void> cancel() async {
+    _deferredSelect = null;
     _dragPan.end();
     _endBox();
     if (edges.active) {
@@ -460,6 +482,12 @@ class CanvasSelectGesture {
   }
 
   Future<void> end() async {
+    // Still pending at the lift means the finger never panned: it was a tap.
+    if (_deferredSelect case (id: final id)) {
+      _deferredSelect = null;
+      _document.selectedObjectId.value = id;
+      if (id == null) _document.multiSelection.clear();
+    }
     _dragPan.end();
     _endBox();
     if (edges.active) {

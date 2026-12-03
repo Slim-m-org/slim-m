@@ -100,4 +100,44 @@ void main() {
     expect(document.camera, camera);
     expect(document.objectBounds('n')!.x, lessThan(box.x));
   });
+
+  testWidgets('a finger pan that starts on an object never selects it, not '
+      'even for a frame', (tester) async {
+    final document = await _open(tester);
+    final seen = <String?>[];
+    void record() => seen.add(document.selectedObjectId.value);
+    document.selectedObjectId.addListener(record);
+    addTearDown(() => document.selectedObjectId.removeListener(record));
+
+    await _drag(tester, document, _onNote, PointerDeviceKind.touch);
+
+    expect(seen, isNot(contains('n')), reason: 'no selection frame flashes');
+    expect(document.selectedObjectId.value, isNull);
+  });
+
+  testWidgets('a finger pan keeps what was already selected', (tester) async {
+    final fixture = CanvasPaneFixture()
+      ..objects = [canvasNoteJson('n'), canvasNoteJson('m', x: 400)];
+    final container = fixture.container();
+    addTearDown(container.dispose);
+    addTearDown(fixture.events.close);
+    await pumpCanvasPane(tester, container, board: true, tool: null);
+    await pumpFrames(tester);
+    final document = surfaceDocument(tester);
+    final tap = await tester.startGesture(_at(tester, document, _onNote));
+    await tap.up();
+    await pumpFrames(tester);
+    expect(document.selectedObjectId.value, 'n');
+    final camera = document.camera;
+
+    await _drag(
+      tester,
+      document,
+      const Offset(150, 150),
+      PointerDeviceKind.touch,
+    );
+
+    expect(document.camera, isNot(camera), reason: 'the drag panned');
+    expect(document.selectedObjectId.value, 'n');
+  });
 }
