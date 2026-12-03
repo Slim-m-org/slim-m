@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.142.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.141.0...client-v0.142.0) (2026-12-03)
+
+
+### Features
+
+* canvas edges in a place batch, named missing permissions and a note font_size ([#2515](https://github.com/Slim-m-org/slim-m/issues/2515)) ([39d4646](https://github.com/Slim-m-org/slim-m/commit/39d46465c997ae2d254d8478633cd62e1e043eeb))
+* canvas frames, comments, agent cursor and render, and change your own nickname ([#2518](https://github.com/Slim-m-org/slim-m/issues/2518)) ([f4bff35](https://github.com/Slim-m-org/slim-m/commit/f4bff357a37920225b229abdb6685be3f6795d2d))
+* **client:** appear in the iOS share sheet ([#2514](https://github.com/Slim-m-org/slim-m/issues/2514)) ([5a030b9](https://github.com/Slim-m-org/slim-m/commit/5a030b97a818620bd7a3e2b30101c6bbb4af72e1))
+* **server:** canvas, auth and presence routes for plain http clients ([#2511](https://github.com/Slim-m-org/slim-m/issues/2511)) ([b0f26ea](https://github.com/Slim-m-org/slim-m/commit/b0f26ea6c5395d470e4689a72178c12b3e7d0131))
+* the canvas api stays on the board, and a touch drag pans first ([#2516](https://github.com/Slim-m-org/slim-m/issues/2516)) ([0441e52](https://github.com/Slim-m-org/slim-m/commit/0441e52717897d0087658983e49cf7f793605040))
+
+
+### Bug Fixes
+
+* **client:** a phone shows you in the call you are in on another device ([#2520](https://github.com/Slim-m-org/slim-m/issues/2520)) ([59b88c5](https://github.com/Slim-m-org/slim-m/commit/59b88c5fcf15ee1e3bf7ffecb0a8be9bdf110473))
+* **client:** keep link previews across app restarts, and a voice roster that never shows stale people as current ([#2517](https://github.com/Slim-m-org/slim-m/issues/2517)) ([6aa6db0](https://github.com/Slim-m-org/slim-m/commit/6aa6db0cb1bfc7db7145e5ed26cc2db661b66447))
+* **client:** less empty space under the composer and the rail's bottom bar on phones ([#2521](https://github.com/Slim-m-org/slim-m/issues/2521)) ([0655feb](https://github.com/Slim-m-org/slim-m/commit/0655febec113fe5526d0ff63db1ca7bc1f19bac9))
+* **client:** no line under the tray while an upload is only running ([#2519](https://github.com/Slim-m-org/slim-m/issues/2519)) ([f048e0a](https://github.com/Slim-m-org/slim-m/commit/f048e0a68a68d5ad074b5432b22c65b912e40491))
+
 ## [0.141.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.140.0...client-v0.141.0) (2026-11-26)
 
 
