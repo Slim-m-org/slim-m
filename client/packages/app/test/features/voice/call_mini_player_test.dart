@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/call_mini_player.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_mini_player.dart';
+import 'package:slimm_app/src/features/voice/providers/popout_window.dart';
+import 'package:slimm_app/src/features/voice/widgets/rail_mini_player.dart';
 import 'package:slimm_app/src/features/channels/widgets/compact_channel_app_bar.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer.dart';
 import 'package:slimm_app/src/features/channels/widgets/rail_call_summary.dart';
@@ -233,7 +235,6 @@ void main() {
         tester,
         location: '/channels/c-general',
         voice: miniCall([remoteShare]),
-        size: desktopSize,
       );
       ctx.container.read(miniPlayerCornerProvider.notifier).state =
           MiniPlayerCorner.topRight;
@@ -243,8 +244,8 @@ void main() {
       ctx.router.go('/channels/c-general');
       await settleMini(tester);
       final p = _rectOf(tester, player);
-      expect(p.right, greaterThan(desktopSize.width - 400));
-      expect(p.top, lessThan(desktopSize.height / 4));
+      expect(p.right, closeTo(phoneSize.width - 12, 0.5));
+      expect(p.top, lessThan(phoneSize.height / 4));
       await ctx.done();
     });
   });
@@ -268,24 +269,53 @@ void main() {
       await ctx.done();
     });
 
-    testWidgets('mute and leave act on the call, wide', (tester) async {
+    testWidgets('a wide window docks the card in the rail, off the messages', (
+      tester,
+    ) async {
       final ctx = await pumpMini(
         tester,
         location: '/channels/c-general',
         voice: miniCall([remoteShare]),
         size: desktopSize,
       );
-      await tester.tap(inPlayer('Mute'));
-      await tester.pump();
-      expect(
-        ctx.container.read(voiceControllerProvider).microphoneEnabled,
-        isFalse,
+      final card = _rectOf(tester, player);
+      final composer = _rectOf(
+        tester,
+        find.byKey(const Key('composer-action-bar')),
       );
-      await tester.tap(inPlayer('Leave call'));
-      await settleMini(tester);
-      expect(player, findsNothing);
+      expect(
+        find.descendant(of: find.byKey(railMiniPlayerKey), matching: player),
+        findsOneWidget,
+      );
+      expect(card.right, lessThan(composer.left));
+      expect(card.overlaps(composer), isFalse);
+      for (final action in ['Mute', 'Leave call']) {
+        expect(inPlayer(action), findsNothing, reason: '$action shows twice');
+      }
       await ctx.done();
     });
+
+    for (final (name, size) in [('phone', phoneSize), ('wide', desktopSize)]) {
+      testWidgets('a popped-out feed takes the card away, $name', (
+        tester,
+      ) async {
+        final ctx = await pumpMini(
+          tester,
+          location: '/channels/c-general',
+          voice: miniCall([remoteShare]),
+          size: size,
+        );
+        expect(player, findsOneWidget);
+        final feed = ctx.container.read(miniPlayerFeedProvider)!;
+        ctx.container.read(popOutFeedsProvider.notifier).open(feed);
+        await settleMini(tester);
+        expect(player, findsNothing);
+        ctx.container.read(popOutFeedsProvider.notifier).close(feed);
+        await settleMini(tester);
+        expect(player, findsOneWidget);
+        await ctx.done();
+      });
+    }
 
     testWidgets('on a phone the card leaves mute and leave to the strip', (
       tester,

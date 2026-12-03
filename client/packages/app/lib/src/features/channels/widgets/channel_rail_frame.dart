@@ -3,6 +3,7 @@
 /// and the signed-in user's footer.
 library;
 
+import '../../voice/widgets/rail_mini_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -274,6 +275,7 @@ class RailUserFooter extends ConsumerWidget {
         : const SizedBox.shrink();
     final recording = recordingElsewhere(context, ref, activeChannelId);
     return _FooterStack(
+      player: RailMiniPlayer(activeChannelId: activeChannelId),
       recordingRow: recording == null
           ? null
           : _FooterRow(child: VoiceRecordingRow(channelId: recording)),
@@ -430,11 +432,13 @@ class _UserBar extends ConsumerWidget {
 /// upward and the bar's lifted clear of the call row, so none covers its Leave.
 class _FooterStack extends StatefulWidget {
   const _FooterStack({
+    required this.player,
     required this.recordingRow,
     required this.callRow,
     required this.bar,
   });
 
+  final Widget player;
   final Widget? recordingRow;
   final Widget? callRow;
   final Widget bar;
@@ -467,6 +471,7 @@ class _FooterStackState extends State<_FooterStack> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          widget.player,
           ?widget.recordingRow,
           if (callRow != null) KeyedSubtree(key: _callRowKey, child: callRow),
           TooltipTheme(

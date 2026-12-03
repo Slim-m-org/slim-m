@@ -50,6 +50,44 @@ SetWindowPos _user32SetWindowPos() =>
       SetWindowPos
     >('SetWindowPos');
 
+/// Starts the OS's own move or resize loop on a window, as dragging its title
+/// bar or border would: user32's `ReleaseCapture` then a posted `WM_SYSCOMMAND`.
+typedef SysCommand = void Function(HWND window, int command);
+
+void _user32SysCommand(HWND window, int command) {
+  final user32 = ffi.DynamicLibrary.open('user32.dll');
+  user32.lookupFunction<ffi.Int32 Function(), int Function()>(
+    'ReleaseCapture',
+  )();
+  user32.lookupFunction<
+    ffi.Int32 Function(HWND, ffi.Uint32, ffi.UintPtr, ffi.IntPtr),
+    int Function(HWND, int, int, int)
+  >('PostMessageW')(window, _wmSysCommand, command, 0);
+}
+
+const _wmSysCommand = 0x0112;
+
+/// `SC_MOVE | HTCAPTION`: a move that follows the cursor from where it is.
+const scDragMove = 0xF012;
+
+/// `SC_SIZE | WMSZ_*` for each edge.
+int scDragSize(ResizeEdge edge) =>
+    0xF000 +
+    switch (edge) {
+      ResizeEdge.left => 1,
+      ResizeEdge.right => 2,
+      ResizeEdge.top => 3,
+      ResizeEdge.topLeft => 4,
+      ResizeEdge.topRight => 5,
+      ResizeEdge.bottom => 6,
+      ResizeEdge.bottomLeft => 7,
+      ResizeEdge.bottomRight => 8,
+    };
+
+/// SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED:
+/// asks the window to measure its frame again, which the runner reports as none.
+const swpFrameChanged = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020;
+
 /// `HWND_TOPMOST`, which is `(HWND)-1`.
 final hwndTopmost = HWND.fromAddress(-1);
 
@@ -117,8 +155,9 @@ class _Win32MainWindow
 }
 
 /// The [PopOutWindowFactory] for Windows. The Win32 controller has no
-/// undecorated window, so [decorated] is ignored and the OS draws the frame;
-/// the runner keeps its minimum size (`popout_window_proc.cpp`).
+/// undecorated window, so the runner takes the title bar away instead
+/// (`popout_window_proc.cpp`) and keeps the minimum size; the view draws the
+/// drag surface, edges and close, as on Linux. [decorated] is ignored.
 PopOutWindowHandle openWin32PopOutWindow({
   required String title,
   required Size size,
@@ -141,7 +180,7 @@ PopOutWindowHandle openWin32PopOutWindow({
   return Win32PopOutWindow(
     controller,
     windowHandle: () => controller.windowHandle,
-  );
+  )..claimFrame();
 }
 
 class _CloseDelegate with RegularWindowControllerDelegate {
@@ -160,15 +199,18 @@ class Win32PopOutWindow implements PopOutWindowHandle {
     this._controller, {
     required HWND Function() windowHandle,
     SetWindowPos? setWindowPos,
+    SysCommand sysCommand = _user32SysCommand,
     void Function(VoidCallback) defer = Timer.run,
   }) : _windowHandle = windowHandle,
        _setWindowPos = setWindowPos,
+       _sysCommand = sysCommand,
        _defer = defer;
 
   final RegularWindowController _controller;
   final HWND Function() _windowHandle;
   final void Function(VoidCallback) _defer;
   SetWindowPos? _setWindowPos;
+  final SysCommand _sysCommand;
   double? _aspect;
   bool _destroyed = false;
 
@@ -182,11 +224,28 @@ class Win32PopOutWindow implements PopOutWindowHandle {
     _controller.destroy();
   }
 
-  @override
-  void beginMove() {}
+  /// Has the runner drop the OS title bar the window was created with, once
+  /// the window exists.
+  void claimFrame() => _defer(() {
+    if (_destroyed) return;
+    final setWindowPos = _setWindowPos ??= _user32SetWindowPos();
+    setWindowPos(
+      _windowHandle(),
+      HWND.fromAddress(0),
+      0,
+      0,
+      0,
+      0,
+      swpFrameChanged,
+    );
+  });
 
   @override
-  void beginResize(ResizeEdge edge) {}
+  void beginMove() => _sysCommand(_windowHandle(), scDragMove);
+
+  @override
+  void beginResize(ResizeEdge edge) =>
+      _sysCommand(_windowHandle(), scDragSize(edge));
 
   /// Win32 has no aspect hint like GTK's, so the height is matched to the
   /// width once for each new shape; a user's own resize is left alone. The
@@ -209,7 +268,7 @@ class Win32PopOutWindow implements PopOutWindowHandle {
   }
 
   @override
-  bool get drawsOwnFrame => false;
+  bool get drawsOwnFrame => true;
 
   @override
   Future<void> keepAbove() async {

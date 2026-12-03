@@ -41,12 +41,17 @@ There is no per-user "watching" state today, so the pick is the first remote pub
 
 `CallMiniPlayerHost` wraps the routed pane and floats a card over it while a call is connected, has a feed, and the user is on a different channel than the call.
 
+Amended 2026-12-02 (owner: the floating card "honestly always gets in the way"): at or above `kCompactWidth` the card no longer floats.
+`RailMiniPlayer` docks it in the channel rail, above the call bar, at the rail's width and 16:9, where it covers no message or composer; the call bar beside it carries mute and leave, so the card keeps only pop out, stop watching and hide.
+Below `kCompactWidth` it floats as described here.
+Both read one rule, `miniPlayerShownFeedProvider`, which also hides the card while its feed is in a pop-out window, so the same picture is never drawn twice.
+
 - It renders `VoiceController.screenShareViewFor` and `cameraViewFor`, the same view the call screen and the fullscreen route render.
   Moving between inline, mini and fullscreen is a reparent, never a second subscription or a second LiveKit connection.
 - It is draggable and snaps to one of four corners, using the fling velocity so a flick throws it.
   The corner lives in `miniPlayerCornerProvider` and is remembered on the device (amended 2026-11-17: beta testers moved it out of the way of their messages every call).
 - Tapping the video returns to the call, the same navigation the voice strip's back button performs.
-  The card also has mute, leave, and a hide button.
+  The card also has pop out (desktop), stop watching (a share) and hide; mute and leave are on the call strip or call bar beside it.
   Hide keeps the call running and hides the card until the channel changes.
 - It hides while the keyboard is up.
 
@@ -54,13 +59,11 @@ There is no per-user "watching" state today, so the pick is the first remote pub
 The host floats over the routed pane only, not the shell.
 On compact widths the pane ends above the voice strip and the keyboard, so the card cannot reach either.
 The composer is inside the pane, so the bottom corners rest above a reserve (`miniPlayerComposerReserve`).
-On widths where the channel header is inside the pane, the top corners rest below `miniPlayerHeaderReserve`.
-Tests drive every corner at phone and desktop width and assert the card's rectangle does not overlap the composer's.
+Tests drive every corner at phone width and assert the card's rectangle does not overlap the composer's; at desktop width they assert the docked card sits inside the rail.
 It also stays off a voice channel's own page: that page offers "Switch to this call" in the middle of the pane, which no corner can clear at every width, so the card hides there and returns on the next other channel.
 
 **Size follows width.**
-The card is 192 wide below `kCompactWidth` and 272 wide above it.
-Its control row uses the shared touch-target rule (44 on touch, 30 on pointer), so it is 3 buttons wide at both.
+The floating card is 192 wide; the docked one is as wide as the rail.
 Nothing here reads the platform.
 
 **Phones: how it relates to the strip.**
@@ -100,7 +103,8 @@ There is no second subscription, no second decode and no server token route, whi
   So the runner now runs a bare `FlutterEngine`, as Flutter's `examples/multiple_windows` does, and `claimNativeMainWindow` creates the main window first thing in `main`.
   The runner registers the plugins and its own channels only when Dart reports that window (`windows/runner/main_window.cpp`), because window_manager, tray_manager and media_kit look the window up when they are registered.
   The engine's windowing hears `WM_CLOSE` before window_manager does, so the main window's delegate hands a close to `WindowManagerDesktopWindowPort.onNativeCloseRequested`.
-  The Win32 pop-out has no undecorated option, so it keeps the OS title bar; it is kept above with `SetWindowPos(HWND_TOPMOST)` (`popout_windowing_win32.dart`).
+  The Win32 controller has no undecorated option, so the runner takes the title bar away itself (amended 2026-12-02, owner: the frame "is ugly, it should be borderless"): the pop-out's `WM_NCCALCSIZE` makes the whole window client area while `WS_THICKFRAME` keeps snapping and the shadow (`popout_window_proc.cpp`), and the view draws the same drag surface, edges and close as on Linux, which start the OS move or resize through a posted `WM_SYSCOMMAND`.
+  It is kept above with `SetWindowPos(HWND_TOPMOST)` (`popout_windowing_win32.dart`).
   On Windows a pop-out opens between frames, never inside one: the engine sizes a new view by waiting on a frame of that size, which cannot come while a frame is being built.
   The engine shows a Dart-made window on its first frame, before window_manager has sized it and taken its title bar, so the runner holds the main window hidden until `lockSplashChrome` asks for it, then shows it with a plain `ShowWindow` on the next drawn frame, as the old runner did on its first frame.
   Cloaking it instead showed black on uncloak and, on the win11 VM, opened behind the focused app.

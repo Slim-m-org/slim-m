@@ -49,6 +49,26 @@ LRESULT KeepMinimumSize(HWND window, LPARAM lparam) {
   return 0;
 }
 
+/// Makes the whole window client area, so the OS draws no title bar or border
+/// while WS_THICKFRAME keeps snapping, the shadow and SC_SIZE. A maximized
+/// window overhangs the screen by its frame, so that overhang is kept out.
+LRESULT DropFrame(HWND window, WPARAM wparam, LPARAM lparam) {
+  if (wparam == FALSE) {
+    return ::DefWindowProcW(window, WM_NCCALCSIZE, wparam, lparam);
+  }
+  if (::IsZoomed(window)) {
+    auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+    const UINT dpi = ::GetDpiForWindow(window);
+    const int frame = ::GetSystemMetricsForDpi(SM_CXFRAME, dpi) +
+                      ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    params->rgrc[0].left += frame;
+    params->rgrc[0].top += frame;
+    params->rgrc[0].right -= frame;
+    params->rgrc[0].bottom -= frame;
+  }
+  return 0;
+}
+
 }  // namespace
 
 std::optional<LRESULT> HandlePopOutMessage(HWND window, UINT message,
@@ -61,6 +81,7 @@ std::optional<LRESULT> HandlePopOutMessage(HWND window, UINT message,
     case WM_GETMINMAXINFO:
       return KeepMinimumSize(window, lparam);
     case WM_NCCALCSIZE:
+      return DropFrame(window, wparam, lparam);
     case WM_NCHITTEST:
     case WM_NCACTIVATE:
     case WM_SIZING:
