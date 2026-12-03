@@ -251,6 +251,9 @@ void main() {
     // The live preview and the Identity row both name the account.
     expect(find.text('Self'), findsNWidgets(2));
 
+    // The taller banner pushes the card's edit control below the 600 high test view.
+    await tester.ensureVisible(find.bySemanticsLabel('Edit display name'));
+    await tester.pump();
     await tester.tap(find.bySemanticsLabel('Edit display name'));
     await tester.pumpAndSettle();
 
