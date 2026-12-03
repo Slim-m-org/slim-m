@@ -256,4 +256,24 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.144.0',
+    headline: 'Emoji and GIFs open where the keyboard was',
+    points: [
+      WhatsNewPoint(
+        'On phones, the emoji and GIF pickers open in the space the keyboard '
+        'used, like the photo strip. Tap the keyboard button or the message '
+        'box to get the keyboard back.',
+      ),
+      WhatsNewPoint(
+        'On phones, the photo strip and the pickers now really do reach the '
+        'bottom of the screen.',
+      ),
+      WhatsNewPoint(
+        'Admins see an alert when someone reaches the server over plain http '
+        'from outside the local network, or when the data key needs to be '
+        'stored somewhere safer.',
+      ),
+    ],
+  ),
 ];
