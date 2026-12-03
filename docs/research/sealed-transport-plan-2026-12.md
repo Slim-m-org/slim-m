@@ -399,7 +399,7 @@ Phase 1 one to two weeks; phase 2 about nine to thirteen weeks in one lane (the 
 
 Decided by the owner on 2026-12-03:
 
-- Web client: accepted as protected against passive observers only, with the spillover described below; the web client stays on the main hostname.
+- Web client: accepted as protected against passive observers only, with the spillover stated in section 1 (an active Cloudflare that serves altered web code reads whatever any web member can read and gains any web admin's powers); the web client stays on the main hostname.
 - Old clients: encryption becomes a required update. Once the first sealing client release is installable on every channel, the client floor is set and the server moves to `required` (section 5 steps 6 and 7); this is also the deliberate test of the update-required flow for a breaking change, so the step 6 runbook includes checking that screen on each platform before flipping.
 - Credentials seen before the switch: admin view only (section 5 step 8); dormant devices are not signed out automatically.
 - Web sessions: the bound IndexedDB token replaces decision 0141's HttpOnly cookie (3.3), accepting that Safari forgets a web sign-in after 7 days of non-use instead of 30.
