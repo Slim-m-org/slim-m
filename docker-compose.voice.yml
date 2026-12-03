@@ -41,7 +41,7 @@ services:
       SLIMM_LIVEKIT_URL: wss://${LIVEKIT_DOMAIN:?set LIVEKIT_DOMAIN in .env to enable voice}
       SLIMM_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in .env, see deploy/README.md}
       SLIMM_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in .env to a random value of at least 32 characters}
-      SLIMM_LIVEKIT_SERVICE_URL: http://livekit:7880
+      SLIMM_LIVEKIT_SERVICE_URL: http://livekit-api:7880
 
   caddy:
     # Caddy fronts LiveKit's WSS signaling, so it needs the domain and the
@@ -74,6 +74,11 @@ services:
       - 8.8.8.8
     expose:
       - "7880" # WebSocket signaling, reverse-proxied by Caddy - not published to the host
+    networks:
+      default: {}
+      internal:
+        aliases:
+          - livekit-api
     ports:
       # TCP fallback for clients that cannot do UDP at all. Configurable because
       # 7881 is popular and this may not be the only SFU on the host.
@@ -131,4 +136,4 @@ services:
         webhook:
           api_key: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in .env, see deploy/README.md}
           urls:
-            - http://server:8080/voice/webhook
+            - http://server-api:8080/voice/webhook

@@ -51,7 +51,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LIVEKIT_URL` | unset | The address clients can reach LiveKit on, for example `wss://livekit.example.com`. | voice overlay only |
 | `SLIMM_LIVEKIT_API_KEY` | unset | The key LiveKit knows this deployment by. | voice overlay only |
 | `SLIMM_LIVEKIT_API_SECRET` | unset | The matching secret. Set all three LiveKit variables or none; with none, every voice route answers 501. | voice overlay only |
-| `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit:7880` on the compose network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
+| `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit-api:7880` on the compose `internal` network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
 | `SLIMM_PUSH_RELAY_URL` | unset | Base URL of the push relay. `http://` is refused unless it is loopback or private-range. | yes |
 | `SLIMM_PUSH_RELAY_KEY` | unset | Bearer key sent to the relay. Set both push variables or neither; with neither, push is off and the server says so once at startup. | yes |
 | `SLIMM_ADDONS_REPO` | `Slim-m-org/slim-addons` | The `owner/repo` the Dock reads as the official module source, always from `raw.githubusercontent.com`. The older `NC1107/slim-addons` is tried too. | yes |
@@ -90,10 +90,26 @@ No mode writes passwords, tokens or message text.
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, a module is turned off by its circuit breaker, or the push relay stops answering.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
+
+## What is encrypted, and what is not
+
+This is what protects your members' data today, stated plainly.
+
+- In transit: TLS between a client and your reverse proxy (Caddy, or Cloudflare and your proxy).
+  Behind that, the proxy talks plain http to the server over the compose network, and the server talks plain to LiveKit and the listener over the internal compose network.
+  Call media is encrypted hop by hop with DTLS-SRTP, and the LiveKit server decrypts it; calls are not end-to-end encrypted.
+- Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
+- At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
+- At rest, not encrypted: everything else.
+  Messages, direct messages, attachments, avatars, canvas content, transcripts and the database file itself are plaintext on disk, and so are backups and a Litestream replica.
+  Anyone who can read the data volume or a backup can read them.
+  Use full-disk or volume encryption on the host if that matters to you.
+- Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
+  Operators and anyone with access to the host can read it.
 
 ## Ports and voice off the LAN
 

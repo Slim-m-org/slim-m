@@ -187,7 +187,7 @@ The listener is for a server that already has voice.
 To turn it on:
 
 1. Generate a secret: `openssl rand -hex 32`. Put it in `.env` as `SLIMM_LISTENER_SECRET`.
-2. Set `SLIMM_LISTENER_URL=ws://listener:9400` in `.env`.
+2. Set `SLIMM_LISTENER_URL=ws://listener-api:9400` in `.env`.
 3. Set `COMPOSE_PROFILES=listener` and run `docker compose up -d`.
 4. In Settings, Modules, install a module that asks for call audio, then pick the voice channels it may hear.
 
@@ -238,7 +238,7 @@ The listener dials LiveKit itself, with a token the server mints.
 If the public LiveKit address goes through a proxy, send the listener to the LAN address instead:
 
 ```
-SLIMM_LISTENER_LIVEKIT_URL=ws://livekit:7880
+SLIMM_LISTENER_LIVEKIT_URL=ws://livekit-api:7880
 ```
 
 When this is unset the listener uses the address clients use.
@@ -474,10 +474,10 @@ Nothing else in the container uses them: that one STUN lookup is all they serve,
 
 ### Voice events for bots
 
-`docker-compose.voice.yml` points LiveKit's own webhook at `http://server:8080/voice/webhook`, the server's compose-internal address, using the same `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` pair voice already needs.
+`docker-compose.voice.yml` points LiveKit's own webhook at `http://server-api:8080/voice/webhook`, the server's address on the internal network, using the same `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` pair voice already needs.
 This is what lets a bot see a join, a leave or a screen share the instant it happens instead of polling the roster; see `docs/decisions/0032-voice-participant-webhooks.md`.
 
-Nothing to generate and nothing to open at your firewall: the whole exchange stays on the compose network.
+Nothing to generate and nothing to open at your firewall: the whole exchange stays on the internal compose network.
 The one thing to know is that LiveKit only reads `LIVEKIT_CONFIG` when its container starts, not on a signal or a hot reload.
 Upgrading past the release that added this line needs `docker compose up -d` to actually recreate the `livekit` service, not merely the `server` one - `docker compose up -d` after a `git pull` does this on its own, but a deploy script that only restarts `server` will not pick it up until `livekit` is next recreated some other way.
 
@@ -816,6 +816,41 @@ Litestream runs as uid 65532, the user the server image runs as, because the dat
 Its config and health script are the two files in `deploy/litestream/`, mounted read-only.
 If you add a service or an overlay of your own, merge the same block in (`<<: *hardened`) and give it the volume or tmpfs it writes to.
 `docker inspect <container>` shows `ReadonlyRootfs` and `CapDrop` for each.
+
+## Networks
+
+Compose creates two networks.
+`default` is the ordinary bridge with a route out.
+`internal` is marked `internal: true`, so it has no route out of the project at all.
+The server, the listener and LiveKit all join `internal` and use it for the hops between them: the server's room and roster calls to LiveKit (`livekit-api`), LiveKit's webhook back to the server (`server-api`) and the server's call to the listener (`listener-api`).
+Those names exist only on `internal`, so that traffic never crosses `default`.
+
+Each of the three also stays on `default`, because each needs something outside:
+
+- The server reaches link previews, GIF search and the push relay.
+- LiveKit publishes its media ports and looks up its public address over STUN.
+- The listener downloads its speech model once.
+
+Caddy is on `default` only: it publishes 80 and 443 and reaches the server and LiveKit's signalling port there.
+The connectors overlay adds its own egress network to the server and leaves `internal` alone.
+Once the listener has its models you can take it off `default` in your own override, so it has no route out.
+
+A deployment that already set `SLIMM_LISTENER_URL=ws://listener:9400` or `SLIMM_LISTENER_LIVEKIT_URL=ws://livekit:7880` keeps working, because the service names still resolve on `default`.
+Move them to `listener-api` and `livekit-api` to put those hops on `internal`.
+
+## Plain http and HSTS
+
+The server itself only speaks plain http, so it takes the word of your reverse proxy about whether a request arrived over https: the `X-Forwarded-Proto` header, believed only from a peer in `SLIMM_TRUSTED_PROXIES` and only when `SLIMM_TRUST_PROXY_HOPS` is above zero.
+Caddy, Traefik and Cloudflare all set it.
+A response to an https request carries `Strict-Transport-Security: max-age=15552000` (six months, no `includeSubDomains`, no `preload`).
+
+A request that reaches the server over plain http from outside your local network logs a warning (at most every ten minutes) and opens a "Plain http" alert for administrators in Storage.
+Loopback, private LAN ranges, link-local, unique-local IPv6 and `100.64.0.0/10` count as local, and so does a request addressed to a local name such as `nas.lan` or a private IP.
+The server does not refuse these requests yet.
+If you see the alert behind a proxy, check that `SLIMM_TRUST_PROXY_HOPS` matches the number of proxies and that the proxy forwards `X-Forwarded-Proto`.
+
+If `SLIMM_LIVEKIT_URL` or `SLIMM_LISTENER_LIVEKIT_URL` is a cleartext address to a public host (`ws://` or `http://`), startup logs a warning that names the variable.
+A later release will refuse to start on it.
 
 ## Verifying the images
 

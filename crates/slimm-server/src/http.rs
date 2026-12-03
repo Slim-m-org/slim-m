@@ -190,6 +190,7 @@ mod sync;
 mod sync_ops;
 mod threads;
 mod totp;
+mod transport_check;
 mod user_avatars;
 mod user_banners;
 mod user_notes;
@@ -414,5 +415,9 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
                 .on_request(request_trace::QuietOnRequest::default())
                 .on_response(request_trace::QuietOnResponse::default()),
         )
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            transport_check::observe,
+        ))
         .with_state(state)
 }

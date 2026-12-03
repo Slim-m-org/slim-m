@@ -147,6 +147,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     // Before the database is touched, so a misconfigured origin list is a
     // startup error and not a half-initialized deployment.
     let cors = cors::CorsPolicy::new(&config)?;
+    for warning in sidecar_url::livekit_warnings(&config) {
+        tracing::warn!("{warning}; a later release will refuse to start");
+    }
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
     let pool = db::connect(&config).await?;

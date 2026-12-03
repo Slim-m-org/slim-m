@@ -56,6 +56,7 @@ mod panic_guard_contained;
 mod participant_guard_coverage;
 mod permissions_batch_cost;
 mod permissions_webhook_batch;
+mod plain_http_edge;
 mod post_commit_failures;
 mod private_surface;
 mod rate_limit_coverage;

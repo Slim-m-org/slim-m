@@ -21,10 +21,12 @@ use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tokio::net::lookup_host;
 
 mod lan;
+mod local_network;
 
 #[doc(hidden)]
 pub use lan::treat_loopback_as_lan_for_tests;
 pub use lan::{Cidr, LanGuardResolver, OwnAddresses, allowed_with_local_approval};
+pub use local_network::is_local_network;
 
 /// The reqwest DNS resolver that fails a whole request closed if any address
 /// the name resolves to is blocked. `allow_private` lets a test reach the

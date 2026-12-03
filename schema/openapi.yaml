@@ -17476,7 +17476,7 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker` or `push_relay`. A client shows an unknown kind
+            `module_breaker`, `push_relay` or `plain_http`. A client shows an unknown kind
             by its `detail`.
         subject:
           type: string

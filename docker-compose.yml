@@ -123,6 +123,11 @@ services:
     # `--healthcheck` subcommand; no need to redeclare it here.
     expose:
       - "8080"
+    networks:
+      default: {}
+      internal:
+        aliases:
+          - server-api
     # Measured, not guessed: see docs/sizing.md for the study these come from.
     # Two cores is the first quota that behaves rather than a capacity figure.
     # A quota is enforced by freezing the process for part of every scheduling
@@ -162,6 +167,11 @@ services:
       - listener_models:/models
     expose:
       - "9400"
+    networks:
+      default: {}
+      internal:
+        aliases:
+          - listener-api
     deploy:
       resources:
         limits:
@@ -315,6 +325,11 @@ services:
       com.centurylinklabs.watchtower.enable: "true"
     expose:
       - "8080"
+
+networks:
+  # Server, listener and LiveKit's API hop; no route out, see deploy/README.md "Networks".
+  internal:
+    internal: true
 
 volumes:
   slimm_data:   # the embedded SQLite database

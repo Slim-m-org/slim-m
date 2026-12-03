@@ -86,6 +86,13 @@ impl Monitor {
         let relay = watch::relay_problem(self.push.relay_consecutive_failures());
         self.settle(AlertKind::PushRelay, "", relay).await;
 
+        self.settle(
+            AlertKind::PlainHttp,
+            "",
+            super::plain_http::SIGHTING.problem(now),
+        )
+        .await;
+
         self.settle_modules().await;
     }
 
