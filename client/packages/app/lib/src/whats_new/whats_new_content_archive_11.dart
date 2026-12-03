@@ -276,4 +276,24 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.145.0',
+    headline: 'A tighter picker panel and an honest call recap',
+    points: [
+      WhatsNewPoint(
+        'On phones, the photo, emoji and GIF panel lost its handle and '
+        'padding. Search and the emoji and GIF switch share one row, so more '
+        'fits on screen.',
+      ),
+      WhatsNewPoint(
+        'Leaving a call that is still going says you left, not that the call '
+        'ended, and shows how long you were in, not how long the call has run.',
+      ),
+      WhatsNewPoint('Profile banners are taller.'),
+      WhatsNewPoint(
+        'A notification from a channel inside a category names the category '
+        'too, so two channels called chat are easy to tell apart.',
+      ),
+    ],
+  ),
 ];
