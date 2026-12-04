@@ -55,6 +55,7 @@ import backup_report
 import backup_side_files
 import file_digest
 import path_guard
+import sealed_names
 import sqlite_read_only
 import snapshot_info
 
@@ -132,14 +133,16 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
 
     conn = sqlite3.connect(str(snapshot_db))
     rows = conn.execute("SELECT sha256, size FROM attachments").fetchall()
+    sealed = sealed_names.SealedBlobs(conn)
     conn.close()
 
-    copied, already_present, missing_source, repaired, malformed = 0, 0, [], 0, []
+    copied, already_present, missing_source, repaired = 0, 0, [], 0
+    malformed = list(sealed.malformed)
     for blob, size in rows:
         try:
-            digest = path_guard.sha256_hex(blob)
-            dest = path_guard.contained_path(dest_dir, digest)
-            src = path_guard.contained_path(source_dir, digest)
+            name, size, digest = sealed.content_file(path_guard.sha256_hex(blob), "", size)
+            dest = path_guard.contained_path(dest_dir, name)
+            src = path_guard.contained_path(source_dir, name)
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
@@ -148,7 +151,7 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
             continue
         was_present = dest.is_file()
         if not src.is_file():
-            missing_source.append(digest)
+            missing_source.append(name)
             continue
         if was_present:
             repaired += 1
@@ -188,7 +191,7 @@ def sync_avatars(snapshot_db, source_media_dir, mirror_dir):
     copied, missing_source, malformed = 0, [], []
     for (blob,) in rows:
         try:
-            name = path_guard.avatar_uuid(blob)
+            name = sealed_names.fixed_on_disk(source_dir, path_guard.avatar_uuid(blob))
             src = path_guard.contained_path(source_dir, name)
             dest = path_guard.contained_path(dest_dir, name)
         except path_guard.PathValidationError as error:

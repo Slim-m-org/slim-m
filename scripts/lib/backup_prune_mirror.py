@@ -13,6 +13,7 @@ from pathlib import Path
 import backup_side_files
 import restore_drill_lib
 import restore_plan
+import sealed_names
 
 MIRRORED_DIRECTORIES = (backup_side_files.ATTACHMENTS, backup_side_files.AVATARS)
 
@@ -20,8 +21,9 @@ MIRRORED_DIRECTORIES = (backup_side_files.ATTACHMENTS, backup_side_files.AVATARS
 def _referenced(snapshots):
     names = set()
     for snapshot in snapshots:
-        for directory, name, _ in restore_plan._referenced_files(snapshot):
-            names.add((directory, name))
+        for directory, name, _, _ in restore_plan._referenced_files(snapshot):
+            forms = sealed_names.both_forms(name) if directory == backup_side_files.AVATARS else (name,)
+            names.update((directory, form) for form in forms)
     return names
 
 

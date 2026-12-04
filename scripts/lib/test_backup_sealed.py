@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""A backup taken while the server is sealing blobs restores with no gaps, and never needs the key.
+
+The database is caught mid-sweep: one attachment sealed with its plain copy gone, one sealed
+with its plain copy still there, one not reached yet, a sealed kept original and a sealed
+avatar. The backup, the drill and a full restore all run without --allow-missing-files and
+without any key, copying and checking ciphertext by the name, size and digest the server
+recorded in sealed_blobs.
+"""
+import hashlib
+import sqlite3
+import sys
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import backup_fixtures as fixtures  # noqa: E402
+import backup_lib  # noqa: E402
+import restore_drill_lib  # noqa: E402
+import restore_lib  # noqa: E402
+from test_restore_lib import quiet  # noqa: E402
+
+
+def _stored_name(label, suffix=""):
+    """Stands in for the server's HMAC name; the scripts never compute it."""
+    return hashlib.sha256(label.encode()).hexdigest() + suffix
+
+
+class SealedBackupTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.database = root / "live" / "slimm.db"
+        self.media = root / "live" / "media"
+        self.backup_root = root / "backup"
+        self.data_dir = root / "restored"
+        self.user = fixtures.new_user_id()
+        self.files = {}
+        self._build()
+
+    def _content(self, label):
+        plain = f"plain bytes of {label}".encode()
+        return fixtures.sha256_of(plain), plain
+
+    def _seal(self, conn, sha, suffix, label):
+        name = _stored_name(label, suffix)
+        ciphertext = f"ciphertext of {label}".encode() * 3
+        (self.media / "attachments" / name).write_bytes(ciphertext)
+        conn.execute(
+            "INSERT INTO sealed_blobs (sha256, suffix, stored_name, stored_size, stored_sha256) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (sha, suffix, name, len(ciphertext), hashlib.sha256(ciphertext).digest()),
+        )
+        self.files[f"attachments/{name}"] = ciphertext
+
+    def _build(self):
+        sealed_sha, sealed_plain = self._content("sealed")
+        both_sha, both_plain = self._content("sealed, plain copy not yet removed")
+        plain_sha, plain_plain = self._content("not reached by the sweep")
+        fixtures.build_database(
+            self.database,
+            attachments=[(sha, len(data), "image/png") for sha, data in (
+                (sealed_sha, sealed_plain), (both_sha, both_plain), (plain_sha, plain_plain))],
+            avatar_users=[(self.user, "someone")],
+        )
+        (self.media / "attachments").mkdir(parents=True)
+        fixtures.write_attachment_file(self.media, both_sha, both_plain)
+        fixtures.write_attachment_file(self.media, plain_sha, plain_plain)
+        self.files[f"attachments/{plain_sha.hex()}"] = plain_plain
+        conn = sqlite3.connect(str(self.database))
+        conn.execute("UPDATE attachments SET original_size = 99 WHERE sha256 = ?", (sealed_sha,))
+        self._seal(conn, sealed_sha, "", "sealed")
+        self._seal(conn, sealed_sha, ".orig", "sealed original")
+        self._seal(conn, both_sha, "", "both")
+        conn.commit()
+        conn.close()
+        avatars = self.media / "avatars"
+        avatars.mkdir(parents=True)
+        avatar = f"{uuid.UUID(bytes=self.user)}.sealed"
+        (avatars / avatar).write_bytes(b"sealed avatar")
+        self.files[f"avatars/{avatar}"] = b"sealed avatar"
+
+    def _back_up(self):
+        code, out = quiet(backup_lib.run, backup_lib.parse_args([
+            "--database-path", str(self.database), "--media-dir", str(self.media),
+            "--backup-root", str(self.backup_root),
+        ]))
+        self.assertEqual(code, 0, out)
+
+    def test_backup_drill_and_restore_carry_every_sealed_blob_without_the_key(self):
+        self._back_up()
+        for label, data in self.files.items():
+            self.assertEqual((self.backup_root / label).read_bytes(), data, label)
+
+        code, out = quiet(restore_drill_lib.run,
+                          restore_drill_lib.parse_args(["--backup-root", str(self.backup_root)]))
+        self.assertEqual(code, 0, out)
+
+        code, out = quiet(restore_lib.run, restore_lib.parse_args([
+            "--backup-root", str(self.backup_root), "--data-dir", str(self.data_dir)]))
+        self.assertEqual(code, 0, out)
+        for label, data in self.files.items():
+            self.assertEqual((self.data_dir / "media" / label).read_bytes(), data, label)
+
+    def test_the_drill_catches_a_sealed_blob_that_does_not_match_its_digest(self):
+        self._back_up()
+        damaged = next(label for label in self.files if label.startswith("attachments/")
+                       and label != f"attachments/{self._content('not reached by the sweep')[0].hex()}")
+        path = self.backup_root / damaged
+        path.write_bytes(bytes(len(path.read_bytes())))
+
+        code, _ = quiet(restore_drill_lib.run,
+                        restore_drill_lib.parse_args(["--backup-root", str(self.backup_root)]))
+        self.assertNotEqual(code, 0)
+
+    def test_a_stored_name_that_could_leave_the_directory_is_refused(self):
+        conn = sqlite3.connect(str(self.database))
+        conn.execute("PRAGMA ignore_check_constraints = ON")
+        conn.execute("UPDATE sealed_blobs SET stored_name = '../../etc/passwd' WHERE suffix = ''"
+                     " AND stored_name = ?", (_stored_name("both"),))
+        conn.commit()
+        conn.close()
+        code, out = quiet(backup_lib.run, backup_lib.parse_args([
+            "--database-path", str(self.database), "--media-dir", str(self.media),
+            "--backup-root", str(self.backup_root),
+        ]))
+        self.assertIn("sealed_blobs.stored_name is not a stored name", out)
+        self.assertFalse(Path(self.backup_root, "etc").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

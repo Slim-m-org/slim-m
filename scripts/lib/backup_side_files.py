@@ -15,6 +15,7 @@ from pathlib import Path
 
 import atomic_copy
 import path_guard
+import sealed_names
 import sqlite_read_only
 
 AVATARS = "avatars"
@@ -38,7 +39,7 @@ def _space_files(conn):
             continue
         row = conn.execute(f"SELECT {column} FROM space_settings WHERE id = 1").fetchone()
         if row and row[0] is not None:
-            yield AVATARS, lambda name=name: name, None
+            yield AVATARS, lambda name=name: (name, None, None)
 
 
 def _user_banners(conn):
@@ -48,7 +49,7 @@ def _user_banners(conn):
         "SELECT id FROM users WHERE banner_updated_at IS NOT NULL AND deleted_at IS NULL"
     )
     for (blob,) in rows.fetchall():
-        yield AVATARS, lambda blob=blob: USER_BANNER_PREFIX + path_guard.avatar_uuid(blob), None
+        yield AVATARS, lambda blob=blob: (USER_BANNER_PREFIX + path_guard.avatar_uuid(blob), None, None)
 
 
 def _linked_picture_name(provider, blob):
@@ -66,34 +67,47 @@ def _linked_pictures(conn):
         "SELECT provider, user_id FROM linked_accounts WHERE avatar_updated_at IS NOT NULL"
     )
     for provider, blob in rows.fetchall():
-        yield AVATARS, lambda p=provider, b=blob: _linked_picture_name(p, b), None
+        yield AVATARS, lambda p=provider, b=blob: (_linked_picture_name(p, b), None, None)
 
 
-def _kept_originals(conn):
+def _kept_originals(conn, sealed):
     if "original_size" not in _columns(conn, "attachments"):
         return
     rows = conn.execute("SELECT sha256, original_size FROM attachments WHERE original_size > 0")
     for blob, size in rows.fetchall():
-        yield ATTACHMENTS, lambda blob=blob: path_guard.sha256_hex(blob) + ORIGINAL_SUFFIX, size
+        yield ATTACHMENTS, lambda blob=blob, size=size: sealed.content_file(
+            path_guard.sha256_hex(blob), ORIGINAL_SUFFIX, size)
 
 
 def expected_files(db_path):
-    """Every side file the database says exists, as (directory, name, size or None).
+    """Every side file the database says exists, as (directory, name, size or None, sha256 or None).
 
-    Returns them with the reasons for any row that could not be turned into a file name.
+    A kept original that was sealed is named and sized as stored. A fixed name is given as the
+    server spells it; whether it is on disk sealed is read where it is copied or checked, with
+    sealed_names.fixed_on_disk. Returns them with the reasons for any row that could not be
+    turned into a file name.
     """
     conn = sqlite_read_only.connect(db_path)
     found, malformed = [], []
     try:
-        for kind in (_space_files, _user_banners, _linked_pictures, _kept_originals):
-            for directory, name, size in kind(conn):
+        sealed = sealed_names.SealedBlobs(conn)
+        malformed.extend(sealed.malformed)
+        kinds = (_space_files(conn), _user_banners(conn), _linked_pictures(conn),
+                 _kept_originals(conn, sealed))
+        for kind in kinds:
+            for directory, resolve in kind:
                 try:
-                    found.append((directory, name(), size))
+                    found.append((directory, *resolve()))
                 except path_guard.PathValidationError as error:
                     malformed.append(str(error))
     finally:
         conn.close()
     return found, malformed
+
+
+def on_disk(directory_path, directory, name):
+    """The name a side file has in `directory_path`, sealed or not."""
+    return sealed_names.fixed_on_disk(directory_path, name) if directory == AVATARS else name
 
 
 def is_present(path, size):
@@ -107,9 +121,10 @@ def sync(snapshot_db, source_media_dir, mirror_dir):
     """Copies each side file into the mirror; a kept original already there at its size is left."""
     expected, malformed = expected_files(snapshot_db)
     copied, already_present, missing_source = 0, 0, []
-    for directory, name, size in expected:
+    for directory, name, size, _ in expected:
         dest_dir = Path(mirror_dir, directory)
         dest_dir.mkdir(parents=True, exist_ok=True)
+        name = on_disk(Path(source_media_dir, directory), directory, name)
         try:
             src = path_guard.contained_path(Path(source_media_dir, directory), name)
             dest = path_guard.contained_path(dest_dir, name)
@@ -137,9 +152,10 @@ def check(restored_db, mirror_dir):
     """Which side files the mirror holds, by existence and, for a kept original, its size."""
     expected, malformed = expected_files(restored_db)
     missing, verified = [], 0
-    for directory, name, size in expected:
+    for directory, name, size, _ in expected:
         try:
-            path = path_guard.contained_path(Path(mirror_dir, directory), name)
+            stored = on_disk(Path(mirror_dir, directory), directory, name)
+            path = path_guard.contained_path(Path(mirror_dir, directory), stored)
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
