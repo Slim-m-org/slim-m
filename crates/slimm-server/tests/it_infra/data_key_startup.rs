@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 use sha2::{Digest, Sha256};
 use slimm_server::data_key::DataKey;
 use slimm_server::media::sealed_blob::BlobKeys;
-use slimm_server::media::{BlobLedger, Media, Sealing, to_hex};
+use slimm_server::media::{Media, Sealing, to_hex};
 
 use crate::identity_seed_sealing::{Rig, outside, rig};
 use crate::support;
@@ -21,15 +21,10 @@ async fn sealed_blobs_with_a_raw_seed() -> Rig {
     assert!(!rig.store.has_sealed_identity_seed().await.unwrap());
     let sealing = Sealing::with_keys(BlobKeys::derive(&rig.key));
     sealing.set_enabled(true);
-    let recorder = rig.store.clone();
-    let ledger = BlobLedger::new(move |change| {
-        let store = recorder.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    });
     let media = Media::new(rig.dir.join("media"), 1 << 20)
         .unwrap()
         .with_sealing(sealing)
-        .with_ledger(ledger);
+        .with_ledger(rig.store.blob_ledger());
     let bytes = b"an attachment only the old key opens".to_vec();
     let (sha, size) = (Sha256::digest(&bytes), bytes.len() as i64);
     media.write_attachment(&to_hex(&sha), bytes).await.unwrap();

@@ -8,19 +8,16 @@ use sha2::{Digest, Sha256};
 use slimm_server::blob_seal_sweep::{PassOutcome, SweepSettings, SweepState, run_blob_seal_pass};
 use slimm_server::data_key::DataKey;
 use slimm_server::media::sealed_blob::BlobKeys;
-use slimm_server::media::{BlobLedger, Media, Sealing, to_hex};
+use slimm_server::media::{Media, Sealing, to_hex};
 use slimm_server::store::{KeptOriginal, Store};
 
 use crate::support;
 
 fn media(store: &Store) -> Media {
     let sealing = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([3u8; 32])));
-    let recorder = store.clone();
-    let ledger = BlobLedger::new(move |change| {
-        let store = recorder.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    });
-    Media::for_tests().with_sealing(sealing).with_ledger(ledger)
+    Media::for_tests()
+        .with_sealing(sealing)
+        .with_ledger(store.blob_ledger())
 }
 
 fn settings(status_dir: Option<&Path>) -> SweepSettings {

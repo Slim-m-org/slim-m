@@ -75,6 +75,7 @@ mod resource_bounds;
 mod response_contract;
 mod role_hoist_backfill;
 mod safety;
+mod sealed_blob_dedupe;
 mod sealed_blob_ledger;
 mod slow_body_timeout;
 mod space_logging;

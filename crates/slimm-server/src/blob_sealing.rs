@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use crate::config::Config;
 use crate::data_key::source;
-use crate::media::{BlobLedger, Media, Sealing};
+use crate::media::{Media, Sealing};
 use crate::store::{KeyOrigin, Store};
 
 /// How often the recoverable check is re-read.
@@ -68,7 +68,7 @@ pub async fn media_for(
         .with_total_ceiling(config.max_total_attachment_bytes)
         .with_min_free_bytes(config.min_free_disk_bytes)
         .with_sealing(sealing)
-        .with_ledger(ledger(store));
+        .with_ledger(store.blob_ledger());
     Ok((media, state))
 }
 
@@ -99,15 +99,6 @@ pub async fn open_for_tool(config: &Config) -> anyhow::Result<(Store, Media)> {
     let (media, state) = media_for(config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
     Ok((store, media))
-}
-
-/// Records each sealed content blob in the store, for the backup that cannot compute its name.
-fn ledger(store: &Store) -> BlobLedger {
-    let store = store.clone();
-    BlobLedger::new(move |change| {
-        let store = store.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    })
 }
 
 /// The state a handle is in now, without asking the store.

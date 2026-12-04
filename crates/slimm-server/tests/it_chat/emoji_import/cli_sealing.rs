@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use slimm_server::config::Config;
 use slimm_server::data_key::DataKey;
 use slimm_server::media::sealed_blob::BlobKeys;
-use slimm_server::media::{BlobLedger, Media, Sealing, to_hex};
+use slimm_server::media::{Media, Sealing, to_hex};
 use slimm_server::store::Store;
 
 use super::fixtures::{pack_dir, png, write};
@@ -100,15 +100,10 @@ async fn with_sealing_on_the_import_writes_only_keyed_files_and_records_each() {
     let uploaded_sha: [u8; 32] = Sha256::digest(&uploaded).into();
     let sealing = Sealing::with_keys(BlobKeys::derive(&key));
     sealing.set_enabled(true);
-    let recorder = deployment.store.clone();
-    let ledger = BlobLedger::new(move |change| {
-        let store = recorder.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    });
     Media::new(deployment.dir.join("media"), 1 << 20)
         .unwrap()
         .with_sealing(sealing)
-        .with_ledger(ledger)
+        .with_ledger(deployment.store.blob_ledger())
         .write_attachment(&to_hex(&uploaded_sha), uploaded.clone())
         .await
         .unwrap();

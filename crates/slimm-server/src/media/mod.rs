@@ -55,6 +55,7 @@ mod preview_scale;
 mod profile_image;
 pub mod sealed_blob;
 mod stored_blobs;
+mod stored_copy;
 mod stream;
 mod upload_session;
 pub use admission::Reservation;

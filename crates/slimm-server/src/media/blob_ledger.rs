@@ -3,8 +3,10 @@
 //!
 //! A sealed attachment's name is an HMAC only the data key can compute, and the backup never
 //! holds the key, so the server records each sealed placement (name, ciphertext size and sha256)
-//! in `sealed_blobs`. A placement is recorded after the sealed file is in place and before any
-//! plain copy goes, so a backup taken at any moment finds every blob.
+//! in `sealed_blobs`. A first placement is recorded once its file is in place, and one that
+//! replaces a recorded file just before it does, so a crash never leaves a row that disagrees
+//! with a file that still opens. Either way it is recorded before any plain copy goes, so a backup
+//! taken at any moment finds every blob.
 
 use std::fmt;
 use std::io;
@@ -23,7 +25,8 @@ pub struct Placement {
 /// One change to the record of sealed blobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LedgerChange {
-    /// Content `sha256` with `suffix` is now stored sealed as `placement`.
+    /// Content `sha256` with `suffix` is now stored sealed as `placement`. A row naming another
+    /// file is never re-pointed: the file it names may be the only copy some key opens.
     Placed {
         sha256: Vec<u8>,
         suffix: String,
@@ -36,10 +39,17 @@ pub enum LedgerChange {
 }
 
 type Record = dyn Fn(LedgerChange) -> BoxFuture<'static, anyhow::Result<()>> + Send + Sync;
+type Lookup =
+    dyn Fn(Vec<u8>, String) -> BoxFuture<'static, anyhow::Result<Option<Placement>>> + Send + Sync;
+
+struct Ledger {
+    record: Box<Record>,
+    lookup: Box<Lookup>,
+}
 
 /// The store's record of sealed blobs, or nothing for a handle with no store behind it.
 #[derive(Clone, Default)]
-pub struct BlobLedger(Option<Arc<Record>>);
+pub struct BlobLedger(Option<Arc<Ledger>>);
 
 impl fmt::Debug for BlobLedger {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -52,16 +62,34 @@ impl fmt::Debug for BlobLedger {
 }
 
 impl BlobLedger {
+    /// A ledger that applies each change with `record` and reads a row back with `lookup`.
     pub fn new(
         record: impl Fn(LedgerChange) -> BoxFuture<'static, anyhow::Result<()>> + Send + Sync + 'static,
+        lookup: impl Fn(Vec<u8>, String) -> BoxFuture<'static, anyhow::Result<Option<Placement>>>
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
-        Self(Some(Arc::new(record)))
+        Self(Some(Arc::new(Ledger {
+            record: Box::new(record),
+            lookup: Box::new(lookup),
+        })))
     }
 
     pub async fn record(&self, change: LedgerChange) -> io::Result<()> {
         match &self.0 {
-            Some(record) => record(change).await.map_err(io::Error::other),
+            Some(ledger) => (ledger.record)(change).await.map_err(io::Error::other),
             None => Ok(()),
+        }
+    }
+
+    /// Where content `sha256` with `suffix` is recorded as stored sealed, if it is.
+    pub async fn recorded(&self, sha256: Vec<u8>, suffix: String) -> io::Result<Option<Placement>> {
+        match &self.0 {
+            Some(ledger) => (ledger.lookup)(sha256, suffix)
+                .await
+                .map_err(io::Error::other),
+            None => Ok(None),
         }
     }
 }
