@@ -160,3 +160,39 @@ async fn the_scan_keeps_sealed_blobs_with_a_row_and_removes_sealed_leaks() {
     assert_eq!(media.read_attachment(&kept).await.unwrap(), b"bytes");
     assert!(media.read_attachment(&leaked).await.is_err());
 }
+
+/// Review finding 2: under a different data key the recomputed names miss every sealed file, so
+/// liveness must come from the sealed_blobs ledger, or a key change deletes every attachment.
+#[tokio::test]
+async fn the_scan_keeps_sealed_blobs_the_ledger_names_even_under_another_key() {
+    let (store, _pool, media, _guard) = world("slimm-blob-scan-rekeyed").await;
+    let sealing = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([5u8; 32])));
+    sealing.set_enabled(true);
+    let recorder = store.clone();
+    let ledger = slimm_server::media::BlobLedger::new(move |change| {
+        let store = recorder.clone();
+        Box::pin(async move { store.apply_ledger_change(change).await })
+    });
+    let media = media.with_sealing(sealing).with_ledger(ledger);
+    stored(&store, &media, [0x21u8; 32]).await;
+    let before: Vec<String> = media
+        .attachment_files()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+
+    let rekeyed = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([6u8; 32])));
+    let media = media.with_sealing(rekeyed);
+    let later = SystemTime::now() + Duration::from_secs(2 * 24 * 60 * 60);
+    assert_eq!(collect_garbage(&store, &media, later).await.unwrap(), 0);
+    let after: Vec<String> = media
+        .attachment_files()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(after, before);
+}

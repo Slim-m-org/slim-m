@@ -214,4 +214,36 @@ mod through_uploads {
         }
         assert!(files(&media.uploads.dir).is_empty(), "the session is gone");
     }
+
+    /// Review finding 1: a part sent after the session finished must not cut its last chunk,
+    /// and placing must never replace a good sealed copy with a cut one.
+    #[tokio::test]
+    async fn a_part_sent_after_finish_cannot_cut_the_blob_or_the_copy_it_dedupes_onto() {
+        let media = sealed_media();
+        let plain = bytes(CHUNK_BYTES + 777);
+        let good = media
+            .stream_attachment(part(&plain), u64::MAX)
+            .await
+            .unwrap();
+        let hex = good.hex_id().to_owned();
+        good.commit().await.unwrap();
+
+        let meta = UploadMeta {
+            user_id: "u".into(),
+            filename: "same.bin".into(),
+            size: plain.len() as u64,
+            created_at: 1,
+        };
+        let id = media.uploads.create(meta).await.unwrap();
+        media.uploads.append(id, 0, part(&plain)).await.unwrap();
+        let done = media.uploads.finish(id).await.unwrap().unwrap();
+        let size = plain.len() as u64;
+        let late = media.uploads.append(id, size, part(b"")).await;
+        assert!(matches!(late, Ok(n) if n == size), "{late:?}");
+        assert!(media.uploads.append(id, size, part(b"x")).await.is_err());
+        assert_eq!(media.uploads.received(id).read().await.unwrap(), plain);
+        media.uploads.place(id, &done.hex_id).await.unwrap();
+
+        assert_eq!(media.read_attachment(&hex).await.unwrap(), plain);
+    }
 }

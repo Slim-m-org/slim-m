@@ -127,7 +127,7 @@ impl PendingAttachment {
             temp_path.clone(),
             target,
             keys.as_deref(),
-            kind,
+            (kind, self.size),
             &self.ledger,
         )
         .await;

@@ -69,7 +69,7 @@ pub async fn collect_garbage(
             continue;
         }
         let _guard = media.blob_guard().await;
-        if is_live(store, media, base).await? {
+        if is_live(store, media, base).await? || store.sealed_blob_is_live(&name).await? {
             continue;
         }
         media.remove_attachment_file(&name).await?;
@@ -78,13 +78,17 @@ pub async fn collect_garbage(
     Ok(removed)
 }
 
-/// Whether `name`, a plain or sealed content name, belongs to a row. Run under the blob guard,
-/// so the sealed names are recomputed: an identical upload may have revived one since the scan
-/// started, keeping the old file and its old write time.
+/// Whether `name`, a plain or sealed content name, belongs to a row. The ledger decides for a
+/// sealed one, so a data key that changed cannot make every sealed file look orphaned. Run under
+/// the blob guard, so the sealed names are recomputed too: an identical upload may have revived
+/// one since the scan started, keeping the old file and its old write time.
 async fn is_live(store: &Store, media: &Media, name: &str) -> anyhow::Result<bool> {
     let Some(sha256) = media::from_hex(name) else {
         return Ok(true);
     };
+    if store.sealed_blob_is_live(name).await? {
+        return Ok(true);
+    }
     if store.attachment_summary(&sha256).await?.is_some() {
         return Ok(true);
     }

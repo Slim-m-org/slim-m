@@ -413,6 +413,13 @@ impl Uploads {
     ) -> io::Result<()> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
+        let status_dir = dir.clone();
+        let (meta, held) = blocking(move || read_status(&status_dir))
+            .await?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        if held != meta.size {
+            return Err(io::Error::other("the upload session is not complete"));
+        }
         let (source, keys) = if sealed::is_sealed(&dir) {
             (dir.join(sealed::DATA_FILE), Some(self.keys()?))
         } else {
@@ -423,7 +430,14 @@ impl Uploads {
             sha256_hex,
             kind: content,
         };
-        place_temp(source, target, keys.as_deref(), kind, &self.ledger).await?;
+        place_temp(
+            source,
+            target,
+            keys.as_deref(),
+            (kind, meta.size),
+            &self.ledger,
+        )
+        .await?;
         blocking(move || remove_dir(&dir)).await
     }
 

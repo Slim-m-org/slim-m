@@ -128,3 +128,29 @@ async fn sealing_an_identical_upload_replaces_the_plain_copy() {
     assert_no_plaintext(&media, &plain);
     assert_eq!(media.read_attachment(&hex).await.unwrap(), plain);
 }
+
+/// Review finding 3: a kept original's name is shared, so with sealing on a later upload must
+/// not replace a plain original stored before sealing.
+#[tokio::test]
+async fn a_sealed_original_never_replaces_a_plain_one_already_kept() {
+    let media = sealed_media();
+    let compressed = "ab".repeat(32);
+    let kept = media.attachments_dir.join(format!(
+        "{compressed}{}",
+        crate::media::originals::ORIGINAL_SUFFIX
+    ));
+    std::fs::write(&kept, b"first original").unwrap();
+    let pending = media
+        .stream_attachment(pieces(&upload_bytes()), u64::MAX)
+        .await
+        .unwrap();
+    pending.commit_as_original_of(&compressed).await.unwrap();
+
+    assert_eq!(std::fs::read(&kept).unwrap(), b"first original");
+    let (_, len) = media.open_original(&compressed).await.unwrap();
+    assert_eq!(len, 14);
+    assert_eq!(
+        std::fs::read_dir(&media.attachments_dir).unwrap().count(),
+        1
+    );
+}

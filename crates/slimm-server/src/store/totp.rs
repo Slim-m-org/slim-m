@@ -198,7 +198,8 @@ impl Store {
     pub async fn has_sealed_secrets(&self) -> anyhow::Result<bool> {
         Ok(self.has_sealed_totp_secrets().await?
             || self.has_sealed_module_secrets().await?
-            || self.has_sealed_identity_seed().await?)
+            || self.has_sealed_identity_seed().await?
+            || self.has_sealed_blobs().await?)
     }
 
     /// Seals every two-factor secret still stored in the clear, from before the data key

@@ -11,7 +11,7 @@ use super::blob_store::{self, BlobName, OwnedName, Sealing, blocking, placement_
 use super::durable::{self, Name};
 use super::from_hex;
 use super::originals::ORIGINAL_SUFFIX;
-use super::sealed_blob::{BlobKeys, Sealer};
+use super::sealed_blob::{BlobKeys, Sealer, sealed_len};
 
 /// Which content blob of an attachment: the attachment itself, or the original kept beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,17 +50,43 @@ pub(super) async fn place_temp(
     temp: PathBuf,
     target: ContentTarget<'_>,
     keys: Option<&BlobKeys>,
-    kind: Name,
+    (kind, plain_len): (Name, u64),
     ledger: &BlobLedger,
 ) -> io::Result<()> {
     let name = target.name();
     let plain = target.dir.join(name.plain());
-    let Some(keys) = keys else {
+    let keyed = match keys {
+        Some(keys) => Some(
+            name.keyed(keys)
+                .ok_or_else(|| io::Error::other("a sealed upload needs a content name"))?,
+        ),
+        None => None,
+    };
+    let expected = if keyed.is_some() {
+        sealed_len(plain_len)
+    } else {
+        plain_len
+    };
+    let (checked, existing) = (temp.clone(), keyed.as_ref().map(|k| target.dir.join(k)));
+    let shared_kept = matches!(kind, Name::Shared)
+        && (plain.exists() || existing.as_ref().is_some_and(|k| k.exists()));
+    blocking(move || {
+        if std::fs::metadata(&checked)?.len() == expected {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "an upload is not the length its declared size seals to",
+            ))
+        }
+    })
+    .await?;
+    if shared_kept {
+        return blocking(move || remove_file(&temp)).await;
+    }
+    let Some(keyed) = keyed else {
         return blocking(move || durable::place(&temp, &plain, kind)).await;
     };
-    let keyed = name
-        .keyed(keys)
-        .ok_or_else(|| io::Error::other("a sealed upload needs a content name"))?;
     let (dir, stored) = (target.dir.clone(), keyed.clone());
     let placement = blocking(move || {
         durable::place(&temp, &dir.join(&stored), kind)?;

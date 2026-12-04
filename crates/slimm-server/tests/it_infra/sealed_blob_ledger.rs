@@ -98,3 +98,28 @@ async fn removing_a_leaked_sealed_file_by_name_drops_its_row() {
     media.remove_attachment_file(&name).await.unwrap();
     assert!(row(&pool, &[0x6B; 32], "").await.is_none());
 }
+
+/// Review finding 2: sealed blobs count as sealed secrets, so a missing or different key stops
+/// the start instead of a fresh key quietly stranding every sealed attachment.
+#[tokio::test]
+async fn a_different_key_fails_the_probe_once_a_blob_is_sealed() {
+    use slimm_server::data_key::source::Probe;
+    let (store, _pool, _guard) = support::new_store_with_pool("slimm-sealed-ledger-probe").await;
+    assert!(!store.has_sealed_secrets().await.unwrap());
+    let media = sealed(&store);
+    media
+        .write_attachment(&to_hex(&[0x7Cu8; 32]), b"x".to_vec())
+        .await
+        .unwrap();
+
+    assert!(store.has_sealed_secrets().await.unwrap());
+    let right = store
+        .probe_sealed_rows(&DataKey::from_bytes([4u8; 32]))
+        .await
+        .unwrap();
+    let wrong = store
+        .probe_sealed_rows(&DataKey::from_bytes([9u8; 32]))
+        .await
+        .unwrap();
+    assert_eq!((right, wrong), (Probe::Opens, Probe::Fails));
+}

@@ -156,6 +156,7 @@ impl Store {
             self.probe_totp_secrets(key).await?,
             self.probe_module_secrets(key).await?,
             seed::probe(&self.pool, key).await?,
+            self.probe_sealed_blobs(key).await?,
         ];
         Ok(if probes.contains(&Probe::Fails) {
             Probe::Fails

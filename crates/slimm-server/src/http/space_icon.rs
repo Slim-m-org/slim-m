@@ -62,6 +62,7 @@ async fn upload_icon(
         },
     )?;
     let body = crate::media::fit_profile_image(body.to_vec(), crate::media::AVATAR_SIDE).await?;
+    let _guard = state.media.profile_guard().await;
     state.media.write_space_icon(body).await.map_err(|err| {
         tracing::error!(error = %err, "failed to write the space icon");
         ApiError::Internal
@@ -81,6 +82,7 @@ async fn delete_icon(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_server(&state, ctx.user_id).await?;
+    let _guard = state.media.profile_guard().await;
     state.store.set_space_icon(None).await?;
     state.hub.publish(Event::SpaceSettingsChanged);
     if let Err(err) = state.media.delete_space_icon().await {

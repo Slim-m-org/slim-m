@@ -34,6 +34,11 @@ pub(super) fn is_sealed(dir: &Path) -> bool {
     dir.join(DATA_FILE).exists()
 }
 
+/// Whether the session was finished, after which its data is a complete blob no part may touch.
+fn is_final(dir: &Path) -> bool {
+    dir.join(FINAL_FILE).exists()
+}
+
 pub(super) fn create(dir: &Path) -> io::Result<()> {
     durable::write_atomic(&dir.join(DATA_FILE), &new_header())
 }
@@ -185,8 +190,9 @@ pub(super) fn finalize(dir: &Path, keys: &BlobKeys) -> io::Result<PathBuf> {
         (index, read_chunk(&data, &cipher, index)?)
     };
     let offset = HEADER_BYTES as u64 + index * SEALED_CHUNK_BYTES as u64;
-    data.set_len(offset)?;
-    data.write_all_at(&cipher.seal(index, true, &plain), offset)?;
+    let sealed = cipher.seal(index, true, &plain);
+    data.write_all_at(&sealed, offset)?;
+    data.set_len(offset + sealed.len() as u64)?;
     data.sync_data()?;
     durable::write_atomic(&dir.join(FINAL_FILE), &[])?;
     crate::media::blob_store::remove_file(&dir.join(PENDING_FILE))?;
@@ -208,6 +214,23 @@ fn read_chunk(data: &File, cipher: &ChunkCipher, index: u64) -> io::Result<Vec<u
 
 /// Appends `body` to a sealed session, up to `room` bytes. Returns how many arrived and why it
 /// stopped; the bytes that did arrive are kept, as on a plain session.
+/// A finished session holds every declared byte, so an empty part is a no-op and any byte is
+/// one too many, as on a plain session.
+async fn refuse_after_final<S, B, E>(body: &mut std::pin::Pin<&mut S>) -> Result<(), AppendError>
+where
+    S: Stream<Item = Result<B, E>>,
+    B: AsRef<[u8]>,
+{
+    while let Some(chunk) = body.next().await {
+        match chunk {
+            Ok(chunk) if chunk.as_ref().is_empty() => {}
+            Ok(_) => return Err(AppendError::TooLarge),
+            Err(_) => return Err(AppendError::Body),
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn append_stream<S, B, E>(
     dir: &Path,
     keys: Arc<BlobKeys>,
@@ -219,11 +242,14 @@ where
     S: Stream<Item = Result<B, E>>,
     B: AsRef<[u8]>,
 {
+    let mut body = std::pin::pin!(body);
+    if is_final(dir) {
+        return Ok((0, refuse_after_final(&mut body).await));
+    }
     let opened = dir.to_path_buf();
     let mut appender = blocking(move || Appender::open(&opened, keys))
         .await
         .map_err(AppendError::Io)?;
-    let mut body = std::pin::pin!(body);
     let mut written: u64 = 0;
     let mut outcome = Ok(());
     while let Some(chunk) = body.next().await {
