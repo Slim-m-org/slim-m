@@ -367,7 +367,11 @@ pub(super) async fn serve_for(
         .open_attachment(&attachment_id)
         .await
         .map_err(|err| {
-            tracing::error!(error = %err, "failed to open a stored attachment");
+            if err.kind() == std::io::ErrorKind::NotFound {
+                tracing::warn!(attachment = %attachment_id, "a stored attachment has no file");
+                return ApiError::NotFound("attachment file is missing");
+            }
+            tracing::error!(error = %err, attachment = %attachment_id, "failed to open a stored attachment");
             ApiError::Internal
         })?;
 
@@ -378,6 +382,7 @@ pub(super) async fn serve_for(
         range_header,
         &meta.content_type,
         &meta.filename,
+        &attachment_id,
     )
     .await
 }

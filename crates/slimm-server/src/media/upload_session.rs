@@ -356,7 +356,8 @@ impl Uploads {
         if held != meta.size {
             return Ok(None);
         }
-        let received = if sealed::is_sealed(&dir) {
+        let sealed_session = sealed::is_sealed(&dir);
+        let received = if sealed_session {
             let keys = self.keys().map_err(AppendError::Io)?;
             let finalized = dir.clone();
             let data = blocking(move || sealed::finalize(&finalized, &keys))
@@ -366,13 +367,19 @@ impl Uploads {
         } else {
             UploadedFile::new(dir.join(DATA_FILE), None)
         };
-        if let Some(running) = self.take_running(id, held).filter(|r| r.offset == held) {
-            return Ok(Some(running.finish()));
+        let running = self.take_running(id, held).filter(|r| r.offset == held);
+        if let (Some(running), false) = (running.as_ref(), sealed_session) {
+            return Ok(Some(running.clone().finish()));
         }
-        blocking(move || hash_file(received.open_sync()?))
+        // A sealed session is re-read whole, so a damaged chunk fails here and not after publishing.
+        let stored = blocking(move || hash_file(received.open_sync()?))
             .await
-            .map(Some)
-            .map_err(AppendError::Io)
+            .map_err(AppendError::Io)?;
+        let mismatch = running.is_some_and(|r| r.finish().hex_id != stored.hex_id);
+        if mismatch {
+            return Err(AppendError::Io(io::Error::from(io::ErrorKind::InvalidData)));
+        }
+        Ok(Some(stored))
     }
 
     /// The file whose write time is session `id`'s last activity.

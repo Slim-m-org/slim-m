@@ -226,7 +226,7 @@ pub(super) async fn serve_for(
         job.kind.as_str(),
         job.created_at / 1000
     );
-    let mut response = serve_ranged(file, len, range, ARCHIVE_TYPE, &filename).await?;
+    let mut response = serve_ranged(file, len, range, ARCHIVE_TYPE, &filename, export_id).await?;
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),

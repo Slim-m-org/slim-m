@@ -47,11 +47,17 @@ pub(super) async fn serve(
             return None;
         }
     };
-    let mut file = derived.open().await.ok()?;
+    let unreadable = |err: std::io::Error| {
+        tracing::warn!(%err, attachment = %attachment_id, "a derived preview could not be read");
+    };
+    let mut file = derived.open().await.map_err(unreadable).ok()?;
     let total_len = file.len();
     let mut prefix = [0u8; 16];
-    let read = file.read(&mut prefix).await.ok()?;
-    file.seek(std::io::SeekFrom::Start(0)).await.ok()?;
+    let read = file.read(&mut prefix).await.map_err(unreadable).ok()?;
+    file.seek(std::io::SeekFrom::Start(0))
+        .await
+        .map_err(unreadable)
+        .ok()?;
     let content_type = sniff_content_type(&prefix[..read])?;
     let range = headers
         .get(axum::http::header::RANGE)
@@ -62,6 +68,7 @@ pub(super) async fn serve(
         range,
         content_type,
         &preview_filename(&meta.filename, content_type),
+        attachment_id,
     )
     .await
     .ok()
