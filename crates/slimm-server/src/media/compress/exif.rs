@@ -197,6 +197,47 @@ pub fn location_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
     Some(out)
 }
 
+/// IFD0 tags that describe the camera, the author or the shoot rather than the pixels.
+const BLANK_IFD0: &[u16] = &[
+    0x010E, 0x010F, 0x0110, 0x0131, 0x0132, 0x013B, 0x013C, 0x8298,
+];
+
+/// The byte ranges of a TIFF file that hold any descriptive metadata, for a file that is blanked where it sits.
+///
+/// Orientation and every pixel-layout tag stay, so the picture still decodes the same.
+pub fn metadata_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
+    let tiff = Tiff::parse(file)?;
+    let ifd0_at = tiff.ifd0()?;
+    let mut out = location_ranges(file)?;
+    for (i, entry) in tiff.entries(ifd0_at)?.iter().enumerate() {
+        if BLANK_IFD0.contains(&entry.tag) {
+            let inline = value_range(&tiff, entry).is_none();
+            out.extend(value_range(&tiff, entry));
+            let field = ifd0_at + 2 + i * 12 + 8;
+            if inline {
+                out.push(field..field + 4);
+            }
+        } else if entry.tag == TAG_EXIF_IFD {
+            blank_ifd(&tiff, tiff.u32_of(&entry.field) as usize, &mut out)?;
+        }
+    }
+    out.retain(|r| r.end <= file.len());
+    Some(out)
+}
+
+/// An IFD with its entries, their out-of-line values and any IFD nested in it.
+fn blank_ifd(tiff: &Tiff, at: usize, out: &mut Vec<std::ops::Range<usize>>) -> Option<()> {
+    let entries = tiff.entries(at)?;
+    for entry in &entries {
+        out.extend(value_range(tiff, entry));
+        if entry.tag == 0xA005 {
+            blank_ifd(tiff, tiff.u32_of(&entry.field) as usize, out)?;
+        }
+    }
+    out.push(at..at.checked_add(2 + entries.len() * 12 + 4)?);
+    Some(())
+}
+
 /// Where an entry's value sits when it is too big to live in the entry itself.
 fn value_range(tiff: &Tiff, entry: &Entry) -> Option<std::ops::Range<usize>> {
     let len = Tiff::value_len(entry).filter(|len| *len > 4)?;

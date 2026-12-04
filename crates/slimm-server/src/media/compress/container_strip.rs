@@ -15,14 +15,17 @@ pub fn strip(kind: Kind, bytes: &[u8], policy: Metadata) -> Option<Vec<u8>> {
         Kind::Png => strip_png(bytes, policy),
         Kind::Webp => strip_webp(bytes, policy),
         Kind::Heic | Kind::Avif => heic_strip::strip(bytes, policy),
-        Kind::Tiff => strip_tiff(bytes),
+        Kind::Tiff => strip_tiff(bytes, policy),
         _ => None,
     }
 }
 
 /// A TIFF file with its position and embedded packets blanked in place, so no offset moves.
-fn strip_tiff(bytes: &[u8]) -> Option<Vec<u8>> {
-    let ranges = exif::location_ranges(bytes)?;
+fn strip_tiff(bytes: &[u8], policy: Metadata) -> Option<Vec<u8>> {
+    let ranges = match policy {
+        Metadata::RemoveAll => exif::metadata_ranges(bytes)?,
+        _ => exif::location_ranges(bytes)?,
+    };
     let mut out = bytes.to_vec();
     for range in &ranges {
         out.get_mut(range.clone())?.fill(0);
