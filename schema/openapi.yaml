@@ -17550,7 +17550,7 @@ components:
           description: A copy of the key sits in the data volume beside the one in use.
         blob_sealing:
           type: string
-          enum: [off, waiting_for_recoverable_key, on]
+          enum: ["off", waiting_for_recoverable_key, "on"]
           description: >
             Whether new attachments are sealed at rest. `waiting_for_recoverable_key` means
             `SLIMM_BLOB_SEALING` is on but the key is not recoverable yet, so they stay plain.
