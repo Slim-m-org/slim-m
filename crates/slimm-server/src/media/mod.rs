@@ -56,7 +56,7 @@ mod stream;
 mod upload_session;
 pub use admission::Reservation;
 pub use blob_io::{AsyncBlob, BlobFile};
-pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing};
+pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing, UploadedFile};
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
 pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,
@@ -351,7 +351,7 @@ impl Media {
         S: Stream<Item = Result<B, E>>,
         B: AsRef<[u8]>,
     {
-        stream::stream_attachment(&self.attachments_dir, body, max_bytes).await
+        stream::stream_attachment(&self.attachments_dir, &self.sealing, body, max_bytes).await
     }
 }
 

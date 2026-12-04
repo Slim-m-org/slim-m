@@ -274,7 +274,7 @@ async fn store_completed(
     let mut reservation = reserve_room(state, size, Some(id)).await?;
     if let Some(replacement) = super::attachment_compress::prepare(
         state,
-        &uploads.data_path(id),
+        &uploads.received(id),
         finished.size,
         &finished.sniff_prefix,
         &meta.filename,

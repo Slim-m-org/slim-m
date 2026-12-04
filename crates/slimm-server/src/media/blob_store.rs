@@ -67,6 +67,11 @@ impl Sealing {
     pub(super) fn sealing_keys(&self) -> Option<&BlobKeys> {
         self.enabled().then_some(()).and(self.keys())
     }
+
+    /// The keys a new upload seals under, when sealing is on.
+    pub(super) fn upload_keys(&self) -> Option<Arc<BlobKeys>> {
+        self.enabled().then(|| self.keys.clone()).flatten()
+    }
 }
 
 /// What a blob is called before either on-disk name is chosen.
@@ -287,6 +292,44 @@ impl BlobRef {
 
     pub(super) fn remove_sync(&self) -> io::Result<()> {
         remove_sync(&self.dir, self.name.borrow(), &self.sealing)
+    }
+}
+
+/// A received upload waiting in a temp file: plain, or sealed under its own header.
+#[derive(Clone)]
+pub struct UploadedFile {
+    path: PathBuf,
+    keys: Option<Arc<BlobKeys>>,
+}
+
+impl UploadedFile {
+    pub(super) fn new(path: PathBuf, keys: Option<Arc<BlobKeys>>) -> Self {
+        Self { path, keys }
+    }
+
+    /// Opens it for blocking reads; call it on the blocking pool.
+    pub fn open_sync(&self) -> io::Result<BlobFile> {
+        let file = File::open(&self.path)?;
+        match &self.keys {
+            Some(keys) => BlobFile::sealed(file, keys),
+            None => BlobFile::plain(file),
+        }
+    }
+
+    pub async fn read(&self) -> io::Result<Vec<u8>> {
+        let file = self.clone();
+        blocking(move || file.open_sync()?.read_all()).await
+    }
+
+    /// At most the first `limit` bytes.
+    pub async fn read_head(&self, limit: u64) -> io::Result<Vec<u8>> {
+        let file = self.clone();
+        blocking(move || {
+            let mut head = Vec::new();
+            io::Read::read_to_end(&mut io::Read::take(file.open_sync()?, limit), &mut head)?;
+            Ok(head)
+        })
+        .await
     }
 }
 

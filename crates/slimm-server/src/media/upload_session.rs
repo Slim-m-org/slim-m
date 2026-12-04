@@ -358,6 +358,11 @@ impl Uploads {
     }
 
     /// Where a session's assembled bytes are, for reading them before they are placed.
+    /// The bytes received so far, for compression to read before they are placed.
+    pub fn received(&self, id: Uuid) -> super::UploadedFile {
+        super::UploadedFile::new(self.data_path(id), None)
+    }
+
     pub fn data_path(&self, id: Uuid) -> PathBuf {
         self.session_dir(id).join(DATA_FILE)
     }
