@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.145.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.144.1...client-v0.145.0) (2026-12-04)
+
+
+### Features
+
+* **server:** seal media at rest behind SLIMM_BLOB_SEALING ([#2545](https://github.com/Slim-m-org/slim-m/issues/2545)) ([f6387c9](https://github.com/Slim-m-org/slim-m/commit/f6387c9cab1177af974624189ac97cc52e96d5cf))
+
 ## [0.144.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.144.0...client-v0.144.1) (2026-12-03)
 
 
