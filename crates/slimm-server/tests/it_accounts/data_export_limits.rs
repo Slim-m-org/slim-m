@@ -71,7 +71,7 @@ async fn a_cancelled_queued_job_never_runs() {
     };
     export::run(store.clone(), w.media.clone(), job).await;
 
-    assert!(!w.media.export_archive_path(&queued.id.to_string()).exists());
+    assert!(!w.media.has_export_archive(&queued.id.to_string()));
     assert!(!w.media.export_work_dir(&queued.id.to_string()).exists());
 }
 

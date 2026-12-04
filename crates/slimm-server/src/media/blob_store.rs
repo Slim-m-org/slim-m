@@ -222,6 +222,30 @@ pub async fn remove(dir: PathBuf, name: OwnedName, sealing: Sealing) -> io::Resu
     blocking(move || remove_sync(&dir, name.borrow(), &sealing)).await
 }
 
+/// Renames a blob in whichever format it is stored, leaving no copy of `to` in the other one.
+pub async fn rename(
+    dir: PathBuf,
+    from: OwnedName,
+    to: OwnedName,
+    sealing: Sealing,
+) -> io::Result<()> {
+    blocking(move || {
+        let (from, to) = (from.borrow(), to.borrow());
+        let keyed = sealing
+            .keys()
+            .and_then(|keys| Some((from.keyed(keys)?, to.keyed(keys)?)));
+        if let Some((keyed_from, keyed_to)) = &keyed
+            && dir.join(keyed_from).exists()
+        {
+            std::fs::rename(dir.join(keyed_from), dir.join(keyed_to))?;
+            return remove_file(&dir.join(to.plain()));
+        }
+        std::fs::rename(dir.join(from.plain()), dir.join(to.plain()))?;
+        keyed.map_or(Ok(()), |(_, keyed_to)| remove_file(&dir.join(keyed_to)))
+    })
+    .await
+}
+
 pub(super) fn remove_file(path: &Path) -> io::Result<()> {
     match std::fs::remove_file(path) {
         Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),

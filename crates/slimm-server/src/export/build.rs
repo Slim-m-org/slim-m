@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Collecting sections into a scratch directory and assembling the archive.
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use serde_json::{Value, json};
-use tokio::fs::File;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
 
 use super::tar::TarWriter;
 use super::{FORMAT_NAME, FORMAT_VERSION, Gone};
 use crate::ids::{ExportId, UserId};
-use crate::media::Media;
+use crate::media::{BlobWriter, Media};
 use crate::store::RowStream;
 use crate::store::{ExportKind, Store};
 
@@ -27,14 +25,14 @@ struct Entry {
     format: &'static str,
     rows: Option<u64>,
     description: &'static str,
-    source: PathBuf,
+    /// The scratch section's name in the job's work directory.
+    source: String,
 }
 
 pub(super) struct Builder<'a> {
     store: &'a Store,
     media: &'a Media,
     id: ExportId,
-    work: PathBuf,
     entries: Vec<Entry>,
     not_included: Vec<&'static str>,
     total: u64,
@@ -48,13 +46,11 @@ impl<'a> Builder<'a> {
         media: &'a Media,
         id: ExportId,
     ) -> anyhow::Result<Self> {
-        let work = media.export_work_dir(&id.to_string());
-        tokio::fs::create_dir_all(&work).await?;
+        tokio::fs::create_dir_all(media.export_work_dir(&id.to_string())).await?;
         Ok(Self {
             store,
             media,
             id,
-            work,
             entries: Vec::new(),
             not_included: Vec::new(),
             total: 0,
@@ -104,8 +100,8 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn scratch_path(&self) -> PathBuf {
-        self.work.join(format!("{:05}.part", self.entries.len()))
+    fn scratch_name(&self) -> String {
+        format!("{:05}.part", self.entries.len())
     }
 
     pub(super) async fn json(
@@ -114,8 +110,11 @@ impl<'a> Builder<'a> {
         description: &'static str,
         value: &Value,
     ) -> anyhow::Result<()> {
-        let source = self.scratch_path();
-        tokio::fs::write(&source, serde_json::to_vec_pretty(value)?).await?;
+        let source = self.scratch_name();
+        let bytes = serde_json::to_vec_pretty(value)?;
+        self.media
+            .write_export_section(&self.id.to_string(), &source, bytes)
+            .await?;
         self.entries.push(Entry {
             path: path.to_owned(),
             format: "json",
@@ -132,8 +131,10 @@ impl<'a> Builder<'a> {
         description: &'static str,
         bytes: &[u8],
     ) -> anyhow::Result<()> {
-        let source = self.scratch_path();
-        tokio::fs::write(&source, bytes).await?;
+        let source = self.scratch_name();
+        self.media
+            .write_export_section(&self.id.to_string(), &source, bytes.to_vec())
+            .await?;
         self.entries.push(Entry {
             path: path.to_owned(),
             format: "binary",
@@ -152,8 +153,11 @@ impl<'a> Builder<'a> {
         mut rows: RowStream,
         opts: Rows,
     ) -> anyhow::Result<u64> {
-        let source = self.scratch_path();
-        let mut out = BufWriter::new(File::create(&source).await?);
+        let source = self.scratch_name();
+        let section = self
+            .media
+            .create_export_section(&self.id.to_string(), &source)?;
+        let mut out = BufWriter::new(section);
         let mut count = 0u64;
         while let Some(item) = rows.recv().await {
             let mut line = serde_json::to_vec(&item?)?;
@@ -164,9 +168,11 @@ impl<'a> Builder<'a> {
                 self.advance(1).await?;
             }
         }
-        out.flush().await?;
+        out.shutdown().await?;
         if count == 0 && opts.skip_empty {
-            tokio::fs::remove_file(&source).await?;
+            self.media
+                .remove_export_section(&self.id.to_string(), &source)
+                .await?;
             return Ok(0);
         }
         self.entries.push(Entry {
@@ -186,8 +192,7 @@ impl<'a> Builder<'a> {
         subject: UserId,
     ) -> anyhow::Result<u64> {
         let id = self.id.to_string();
-        let part = self.media.export_part_path(&id);
-        let out = BufWriter::new(File::create(&part).await?);
+        let out = BufWriter::new(self.media.create_export_part(&id)?);
         let mut tar = TarWriter::new(out, crate::store::now_ms().unsigned_abs() / 1000);
         let manifest = self.manifest(kind, subject).await?;
         tar.append_bytes("manifest.json", &serde_json::to_vec_pretty(&manifest)?)
@@ -200,7 +205,9 @@ impl<'a> Builder<'a> {
             .find(|e| e.path == ATTACHMENT_INDEX)
             .map(|e| e.source.clone());
         for entry in std::mem::take(&mut self.entries) {
-            tar.append_file(&entry.path, &entry.source).await?;
+            let section = self.media.open_export_section(&id, &entry.source).await?;
+            let len = section.len();
+            tar.append_reader(&entry.path, section, len).await?;
         }
         let missing = self.append_attachments(&mut tar, index).await?;
         tar.append_bytes(
@@ -209,7 +216,7 @@ impl<'a> Builder<'a> {
         )
         .await?;
         let size = tar.finish().await?;
-        tokio::fs::rename(&part, self.media.export_archive_path(&id)).await?;
+        self.media.finish_export_part(&id).await?;
         self.report().await?;
         Ok(size)
     }
@@ -263,14 +270,18 @@ impl<'a> Builder<'a> {
     /// Streams every file the attachment index names; returns the ids that had vanished.
     async fn append_attachments(
         &mut self,
-        tar: &mut TarWriter<BufWriter<File>>,
-        index: Option<PathBuf>,
+        tar: &mut TarWriter<BufWriter<BlobWriter>>,
+        index: Option<String>,
     ) -> anyhow::Result<Vec<String>> {
         let mut missing = Vec::new();
         let Some(index) = index else {
             return Ok(missing);
         };
-        let mut lines = BufReader::new(File::open(index).await?).lines();
+        let section = self
+            .media
+            .open_export_section(&self.id.to_string(), &index)
+            .await?;
+        let mut lines = BufReader::new(section).lines();
         while let Some(line) = lines.next_line().await? {
             let row: Value = serde_json::from_str(&line)?;
             let sha = row["sha256"]

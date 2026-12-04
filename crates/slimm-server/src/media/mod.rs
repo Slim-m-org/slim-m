@@ -38,6 +38,7 @@ pub use memory_budget::MemoryBudget;
 mod admission;
 mod blob_io;
 pub mod blob_store;
+mod blob_writer;
 mod content_type;
 mod durable;
 mod exports;
@@ -57,6 +58,7 @@ mod upload_session;
 pub use admission::Reservation;
 pub use blob_io::{AsyncBlob, BlobFile};
 pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing, UploadedFile};
+pub use blob_writer::BlobWriter;
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
 pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,

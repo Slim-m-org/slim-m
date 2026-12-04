@@ -5,7 +5,8 @@
 use std::io;
 use std::path::PathBuf;
 
-use super::Media;
+use super::blob_store::{self, BlobName, OwnedName, SEALED_SUFFIX};
+use super::{AsyncBlob, BlobWriter, Media};
 
 /// A finished archive is `<id>.tar`, an unfinished one `<id>.tar.part`, and the
 /// scratch sections of a running job live in `<id>.work/`.
@@ -23,12 +24,65 @@ impl Media {
             })
     }
 
+    /// The plain path of job `id`'s finished archive.
     pub fn export_archive_path(&self, id: &str) -> PathBuf {
         self.exports_dir.join(format!("{id}{ARCHIVE_SUFFIX}"))
     }
 
-    pub fn export_part_path(&self, id: &str) -> PathBuf {
-        self.exports_dir.join(format!("{id}{PART_SUFFIX}"))
+    /// Whether job `id` has a finished archive, in either format.
+    pub fn has_export_archive(&self, id: &str) -> bool {
+        let path = self.export_archive_path(id);
+        path.exists() || PathBuf::from(format!("{}{SEALED_SUFFIX}", path.display())).exists()
+    }
+
+    /// Starts writing job `id`'s archive under its unfinished name.
+    pub fn create_export_part(&self, id: &str) -> io::Result<BlobWriter> {
+        let name = format!("{id}{PART_SUFFIX}");
+        BlobWriter::create(&self.exports_dir, BlobName::Named(&name), &self.sealing)
+    }
+
+    /// Gives job `id`'s written archive its finished name.
+    pub async fn finish_export_part(&self, id: &str) -> io::Result<()> {
+        let part = OwnedName::named(&format!("{id}{PART_SUFFIX}"));
+        let archive = OwnedName::named(&format!("{id}{ARCHIVE_SUFFIX}"));
+        blob_store::rename(
+            self.exports_dir.clone(),
+            part,
+            archive,
+            self.sealing.clone(),
+        )
+        .await
+    }
+
+    /// Starts writing a scratch section `name` in job `id`'s work directory.
+    pub fn create_export_section(&self, id: &str, name: &str) -> io::Result<BlobWriter> {
+        BlobWriter::create(
+            &self.export_work_dir(id),
+            BlobName::Named(name),
+            &self.sealing,
+        )
+    }
+
+    /// Writes a whole scratch section.
+    pub async fn write_export_section(
+        &self,
+        id: &str,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> io::Result<()> {
+        let dir = self.export_work_dir(id);
+        blob_store::write(dir, OwnedName::named(name), bytes, self.sealing.clone()).await
+    }
+
+    /// Opens a scratch section for reading back into the archive.
+    pub async fn open_export_section(&self, id: &str, name: &str) -> io::Result<AsyncBlob> {
+        let dir = self.export_work_dir(id);
+        blob_store::open(dir, OwnedName::named(name), self.sealing.clone()).await
+    }
+
+    pub async fn remove_export_section(&self, id: &str, name: &str) -> io::Result<()> {
+        let dir = self.export_work_dir(id);
+        blob_store::remove(dir, OwnedName::named(name), self.sealing.clone()).await
     }
 
     pub fn export_work_dir(&self, id: &str) -> PathBuf {
@@ -36,10 +90,11 @@ impl Media {
     }
 
     /// Opens a finished archive for streaming, with its length.
-    pub async fn open_export(&self, id: &str) -> io::Result<(tokio::fs::File, u64)> {
-        let file = tokio::fs::File::open(self.export_archive_path(id)).await?;
-        let len = file.metadata().await?.len();
-        Ok((file, len))
+    pub async fn open_export(&self, id: &str) -> io::Result<(AsyncBlob, u64)> {
+        let name = OwnedName::named(&format!("{id}{ARCHIVE_SUFFIX}"));
+        let blob = blob_store::open(self.exports_dir.clone(), name, self.sealing.clone()).await?;
+        let len = blob.len();
+        Ok((blob, len))
     }
 
     /// The job ids that have anything on disk, finished or not.
@@ -48,6 +103,7 @@ impl Media {
         let mut entries = tokio::fs::read_dir(&self.exports_dir).await?;
         while let Some(entry) = entries.next_entry().await? {
             let name = entry.file_name().to_string_lossy().into_owned();
+            let name = name.strip_suffix(SEALED_SUFFIX).unwrap_or(&name);
             let id = name
                 .strip_suffix(PART_SUFFIX)
                 .or_else(|| name.strip_suffix(ARCHIVE_SUFFIX))
@@ -63,11 +119,9 @@ impl Media {
 
     /// Removes every file a job left; a missing file is not an error.
     pub async fn remove_export(&self, id: &str) -> io::Result<()> {
-        for path in [self.export_archive_path(id), self.export_part_path(id)] {
-            match tokio::fs::remove_file(path).await {
-                Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
-                _ => {}
-            }
+        for suffix in [ARCHIVE_SUFFIX, PART_SUFFIX] {
+            let name = OwnedName::named(&format!("{id}{suffix}"));
+            blob_store::remove(self.exports_dir.clone(), name, self.sealing.clone()).await?;
         }
         self.remove_export_work(id).await
     }
