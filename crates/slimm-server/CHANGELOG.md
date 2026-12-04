@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.119.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.118.0...server-v0.119.0) (2026-12-04)
+
+
+### Features
+
+* **server:** encryption phase 1, plain http warning, HSTS, sealed identity seed, encrypted backups ([#2532](https://github.com/Slim-m-org/slim-m/issues/2532)) ([4867eea](https://github.com/Slim-m-org/slim-m/commit/4867eeafeab0a841a2ada8ffe08470612a82a549))
+* **server:** seal media at rest behind SLIMM_BLOB_SEALING ([#2545](https://github.com/Slim-m-org/slim-m/issues/2545)) ([f6387c9](https://github.com/Slim-m-org/slim-m/commit/f6387c9cab1177af974624189ac97cc52e96d5cf))
+
+
+### Bug Fixes
+
+* notifications name the category when a channel is in one ([#2537](https://github.com/Slim-m-org/slim-m/issues/2537)) ([4e56a1d](https://github.com/Slim-m-org/slim-m/commit/4e56a1d295b5bda242f695d5853b1afe572185c6))
+* **server:** data key alert names the volume once and points at SLIMM_DATA_KEY_FILE ([#2536](https://github.com/Slim-m-org/slim-m/issues/2536)) ([676663f](https://github.com/Slim-m-org/slim-m/commit/676663fe7087448f165e39438f5f53012fbb7c2b))
+
 ## [0.118.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.117.0...server-v0.118.0) (2026-12-03)
 
 
