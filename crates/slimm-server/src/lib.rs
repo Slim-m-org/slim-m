@@ -7,6 +7,7 @@
 pub mod admin_alerts;
 mod attachment_text;
 pub mod auth;
+pub mod blob_sealing;
 pub mod blobs;
 pub mod bot_ui;
 pub mod call_audio;
@@ -200,9 +201,14 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         );
     }
     sweeps::spawn_token_sweep(store.clone());
+    let sealing = media::Sealing::with_keys(store.blob_keys());
+    let state = blob_sealing::apply(&store, &sealing, config.blob_sealing).await?;
+    tracing::info!(state = state.as_str(), "blob sealing");
+    blob_sealing::spawn_blob_sealing_gate(store.clone(), sealing.clone(), config.blob_sealing);
     let media = media::Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
         .with_total_ceiling(config.max_total_attachment_bytes)
-        .with_min_free_bytes(config.min_free_disk_bytes);
+        .with_min_free_bytes(config.min_free_disk_bytes)
+        .with_sealing(sealing);
     sweeps::spawn_attachment_sweep(store.clone(), media.clone());
     export::spawn_export_sweep(store.clone(), media.clone());
     sweeps::spawn_canvas_op_sweep(store.clone());

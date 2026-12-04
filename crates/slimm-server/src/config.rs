@@ -112,6 +112,12 @@ pub struct Config {
     #[serde(default, deserialize_with = "empty_as_none")]
     pub min_free_disk_bytes: Option<u64>,
 
+    /// Whether blobs under the media root are sealed at rest (`slim-m blob v1`). Off by default
+    /// until the measurements in the sealed-transport plan pass; sealing also waits for the data
+    /// key to be recoverable. Set `SLIMM_BLOB_SEALING=true` to turn it on.
+    #[serde(default)]
+    pub blob_sealing: bool,
+
     /// Which third-party GIF search provider this deployment proxies to:
     /// `tenor` or `klipy`, case-insensitively. Unset or empty means no GIF
     /// search at all - empty is read the same as unset because Compose's
@@ -344,6 +350,7 @@ impl Default for Config {
             attachment_max_bytes: default_attachment_max_bytes(),
             max_total_attachment_bytes: None,
             min_free_disk_bytes: None,
+            blob_sealing: false,
             gif_provider: None,
             gif_api_key: None,
             link_previews: false,

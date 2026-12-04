@@ -420,6 +420,11 @@ impl Store {
         self
     }
 
+    /// The subkeys that seal blobs at rest, derived from the data key.
+    pub fn blob_keys(&self) -> crate::media::sealed_blob::BlobKeys {
+        crate::media::sealed_blob::BlobKeys::derive(&self.data_key)
+    }
+
     /// Creates a passwordless user. Used by tests and internal fixtures; the
     /// authenticated registration path is [`Store::create_account`].
     pub async fn create_user(&self, username: &str, display_name: &str) -> anyhow::Result<User> {
