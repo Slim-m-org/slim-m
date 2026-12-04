@@ -11,6 +11,7 @@ use std::io::SeekFrom;
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use futures_util::StreamExt as _;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
@@ -90,6 +91,7 @@ pub(super) async fn serve_ranged<R>(
     range_header: Option<&str>,
     content_type: &str,
     filename: &str,
+    attachment: &str,
 ) -> Result<Response, ApiError>
 where
     R: tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send + 'static,
@@ -105,19 +107,18 @@ where
             response
         }
         ByteRange::Full => {
-            let body = Body::from_stream(ReaderStream::with_capacity(file, STREAM_CHUNK));
+            probe_first_chunk(&mut file, 0, total_len, attachment).await?;
+            let stream = ReaderStream::with_capacity(file, STREAM_CHUNK);
+            let body = Body::from_stream(logged(stream, 0, attachment));
             let mut response = body.into_response();
             set_content_length(response.headers_mut(), total_len);
             response
         }
         ByteRange::Partial { start, end } => {
-            file.seek(SeekFrom::Start(start)).await.map_err(|err| {
-                tracing::error!(error = %err, "failed to seek within a stored attachment");
-                ApiError::Internal
-            })?;
+            probe_first_chunk(&mut file, start, total_len, attachment).await?;
             let span = end - start + 1;
-            let body =
-                Body::from_stream(ReaderStream::with_capacity(file.take(span), STREAM_CHUNK));
+            let stream = ReaderStream::with_capacity(file.take(span), STREAM_CHUNK);
+            let body = Body::from_stream(logged(stream, start, attachment));
             let mut response = body.into_response();
             *response.status_mut() = StatusCode::PARTIAL_CONTENT;
             let headers = response.headers_mut();
@@ -137,6 +138,54 @@ where
     Ok(response)
 }
 
+/// Positions `file` at `start` after reading one byte there, so a damaged first chunk fails
+/// before any header says the body is fine.
+async fn probe_first_chunk<R>(
+    file: &mut R,
+    start: u64,
+    total_len: u64,
+    attachment: &str,
+) -> Result<(), ApiError>
+where
+    R: tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin,
+{
+    let probed = async {
+        file.seek(SeekFrom::Start(start)).await?;
+        if total_len > start {
+            file.read_u8().await?;
+            file.seek(SeekFrom::Start(start)).await?;
+        }
+        Ok::<(), std::io::Error>(())
+    };
+    probed.await.map_err(|err| {
+        tracing::error!(%err, attachment, offset = start, "a stored attachment cannot be read");
+        ApiError::Internal
+    })
+}
+
+/// Logs a failure after the status line went out, with where in the file it happened.
+fn logged<S>(
+    stream: S,
+    start: u64,
+    attachment: &str,
+) -> impl futures_util::Stream<Item = std::io::Result<axum::body::Bytes>> + use<S>
+where
+    S: futures_util::Stream<Item = std::io::Result<axum::body::Bytes>>,
+{
+    let attachment = attachment.to_owned();
+    let mut offset = start;
+    stream.map(move |item| {
+        match &item {
+            Ok(bytes) => offset += bytes.len() as u64,
+            Err(err) => {
+                let chunk = offset / crate::media::sealed_blob::CHUNK_BYTES as u64;
+                tracing::error!(%err, attachment = %attachment, offset, chunk, "a stored attachment failed mid-stream");
+            }
+        }
+        item
+    })
+}
+
 fn set_content_length(headers: &mut HeaderMap, len: u64) {
     if let Ok(value) = HeaderValue::from_str(&len.to_string()) {
         headers.insert(header::CONTENT_LENGTH, value);
@@ -145,8 +194,6 @@ fn set_content_length(headers: &mut HeaderMap, len: u64) {
 
 #[cfg(test)]
 mod tests {
-    use futures_util::StreamExt;
-
     use super::*;
 
     #[tokio::test]
@@ -157,7 +204,8 @@ mod tests {
             .unwrap();
         let file = tokio::fs::File::open(&path).await.unwrap();
 
-        let Ok(response) = serve_ranged(file, 2 * 1024 * 1024, None, "image/png", "a.png").await
+        let Ok(response) =
+            serve_ranged(file, 2 * 1024 * 1024, None, "image/png", "a.png", "t").await
         else {
             panic!("a whole file is servable");
         };

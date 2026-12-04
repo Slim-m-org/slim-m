@@ -69,6 +69,10 @@ pub(crate) struct Ready {
 }
 
 pub(crate) async fn ready(filename: &str, content: Vec<u8>) -> Ready {
+    ready_with(Media::for_tests(), filename, content).await
+}
+
+pub(crate) async fn ready_with(media: Media, filename: &str, content: Vec<u8>) -> Ready {
     let (store, guard) = new_store().await;
     store
         .create_role(
@@ -81,7 +85,6 @@ pub(crate) async fn ready(filename: &str, content: Vec<u8>) -> Ready {
         .await
         .unwrap();
     let channel = store.create_channel("general", "text").await.unwrap();
-    let media = Media::for_tests();
     let app = app_with_media(store.clone(), media.clone());
     let (token, _id) = register(&store, "alice").await;
     let uploaded = upload(&app, &token, filename, content).await;

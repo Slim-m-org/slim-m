@@ -27,7 +27,11 @@ pub(super) async fn serve(
         .open_original(attachment_id)
         .await
         .map_err(|err| {
-            tracing::error!(error = %err, "failed to open a kept original");
+            if err.kind() == std::io::ErrorKind::NotFound {
+                tracing::warn!(attachment = %attachment_id, "a kept original has no file");
+                return ApiError::NotFound("original file is missing");
+            }
+            tracing::error!(error = %err, attachment = %attachment_id, "failed to open a kept original");
             ApiError::Internal
         })?;
     let filename = original_filename(display_name, &original.filename);
@@ -38,6 +42,7 @@ pub(super) async fn serve(
         range,
         &original.content_type,
         &filename,
+        attachment_id,
     )
     .await?;
     response.headers_mut().insert(

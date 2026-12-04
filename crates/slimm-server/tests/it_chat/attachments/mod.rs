@@ -18,6 +18,7 @@
 mod authorization;
 mod binding;
 mod compression;
+mod damaged_blobs;
 mod download_cap;
 mod filenames;
 mod fixtures;

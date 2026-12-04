@@ -209,10 +209,13 @@ impl<'a> Builder<'a> {
             let len = section.len();
             tar.append_reader(&entry.path, section, len).await?;
         }
-        let missing = self.append_attachments(&mut tar, index).await?;
+        let skipped = self.append_attachments(&mut tar, index).await?;
         tar.append_bytes(
             "report.json",
-            &serde_json::to_vec_pretty(&json!({ "attachments_missing": missing }))?,
+            &serde_json::to_vec_pretty(&json!({
+                "attachments_missing": skipped.missing,
+                "attachments_corrupt": skipped.corrupt,
+            }))?,
         )
         .await?;
         let size = tar.finish().await?;
@@ -272,10 +275,10 @@ impl<'a> Builder<'a> {
         &mut self,
         tar: &mut TarWriter<BufWriter<BlobWriter>>,
         index: Option<String>,
-    ) -> anyhow::Result<Vec<String>> {
-        let mut missing = Vec::new();
+    ) -> anyhow::Result<Skipped> {
+        let mut skipped = Skipped::default();
         let Some(index) = index else {
-            return Ok(missing);
+            return Ok(skipped);
         };
         let section = self
             .media
@@ -289,20 +292,52 @@ impl<'a> Builder<'a> {
                 .context("an attachment row has no sha256")?;
             match self.media.open_attachment(sha).await {
                 Ok((file, len)) => {
-                    tar.append_reader(&format!("attachments/{sha}"), file, len)
-                        .await?
-                }
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    if missing.len() < MAX_REPORTED_MISSING {
-                        missing.push(sha.to_owned());
+                    // Checked before the tar header, so a damaged blob never leaves a half entry.
+                    match file.verify().await {
+                        Ok(()) => {
+                            tar.append_reader(&format!("attachments/{sha}"), file, len)
+                                .await?
+                        }
+                        Err(err) => skipped.corrupt(sha, &err),
                     }
                 }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => skipped.missing(sha),
+                Err(err) if damaged(&err) => skipped.corrupt(sha, &err),
                 Err(err) => return Err(err.into()),
             }
             self.advance(1).await?;
         }
-        Ok(missing)
+        Ok(skipped)
     }
+}
+
+/// Attachments the archive could not carry: their sha256 ids, capped at [`MAX_REPORTED_MISSING`].
+#[derive(Default)]
+struct Skipped {
+    missing: Vec<String>,
+    corrupt: Vec<String>,
+}
+
+impl Skipped {
+    fn missing(&mut self, sha: &str) {
+        if self.missing.len() < MAX_REPORTED_MISSING {
+            self.missing.push(sha.to_owned());
+        }
+    }
+
+    fn corrupt(&mut self, sha: &str, err: &std::io::Error) {
+        tracing::warn!(attachment = sha, %err, "an export skipped a damaged attachment");
+        if self.corrupt.len() < MAX_REPORTED_MISSING {
+            self.corrupt.push(sha.to_owned());
+        }
+    }
+}
+
+fn damaged(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof
+    )
 }
 
 /// How a section's rows are counted and kept.

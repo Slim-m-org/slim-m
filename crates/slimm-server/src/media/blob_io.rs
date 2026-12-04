@@ -53,6 +53,14 @@ impl Sealed {
     fn chunk(&self, index: u64) -> io::Result<Vec<u8>> {
         read_chunk(&self.file, &self.opener, self.stored_len, index)
     }
+
+    fn verify(&self) -> io::Result<()> {
+        let chunks = self
+            .stored_len
+            .saturating_sub(HEADER_BYTES as u64)
+            .div_ceil(SEALED_CHUNK_BYTES as u64);
+        (0..chunks.max(1)).try_for_each(|index| self.chunk(index).map(drop))
+    }
 }
 
 fn read_chunk(file: &File, opener: &Opener, stored_len: u64, index: u64) -> io::Result<Vec<u8>> {
@@ -130,6 +138,14 @@ impl BlobFile {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// Authenticates every chunk of a sealed blob; a plain one has nothing to check.
+    pub fn verify(&self) -> io::Result<()> {
+        match &self.inner {
+            SyncInner::Plain(_) => Ok(()),
+            SyncInner::Sealed { sealed, .. } => sealed.verify(),
+        }
     }
 
     pub fn read_all(mut self) -> io::Result<Vec<u8>> {
@@ -227,6 +243,17 @@ impl AsyncBlob {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// Authenticates every chunk of a sealed blob without moving the read position.
+    pub async fn verify(&self) -> io::Result<()> {
+        let AsyncInner::Sealed(reader) = &self.inner else {
+            return Ok(());
+        };
+        let sealed = Arc::clone(&reader.sealed);
+        tokio::task::spawn_blocking(move || sealed.verify())
+            .await
+            .map_err(io::Error::other)?
     }
 }
 
