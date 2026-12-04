@@ -58,7 +58,7 @@ class _SlowLink {
     final seconds = body / bytesPerSecond;
     if (seconds > proxyTimeout) {
       cuts++;
-      clock = clock.add(Duration(seconds: proxyTimeout));
+      clock = clock.add(const Duration(seconds: proxyTimeout));
       held += proxyTimeout * bytesPerSecond;
       return _json({'error': 'bad gateway'}, 502);
     }
