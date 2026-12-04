@@ -28,11 +28,13 @@ use super::durable::Name;
 use super::sealed_blob::BlobKeys;
 
 mod disk;
+mod migrate;
 mod sealed;
+mod sweep;
 
 use disk::{
-    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_meta,
-    read_status, remove_dir,
+    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_status,
+    remove_dir,
 };
 
 /// Largest single part. Comfortably under Cloudflare's 100 MB request cap.
@@ -292,9 +294,14 @@ impl Uploads {
             .await
             .map_err(AppendError::Io)?
             .ok_or(AppendError::Missing)?;
+        let expired_before = crate::store::now_ms() - UPLOAD_SESSION_TTL.as_millis() as i64;
+        if meta.created_at < expired_before {
+            return Err(AppendError::Missing);
+        }
         if held != offset {
             return Err(AppendError::OffsetMismatch(held));
         }
+        self.seal_if_plain(&dir).await.map_err(AppendError::Io)?;
         let room = meta.size.saturating_sub(offset).min(UPLOAD_PART_MAX_BYTES);
         let mut running = self.take_running(id, offset);
         if sealed::is_sealed(&dir) {
@@ -420,8 +427,13 @@ impl Uploads {
         if held != meta.size {
             return Err(io::Error::other("the upload session is not complete"));
         }
+        self.seal_if_plain(&dir).await?;
         let (source, keys) = if sealed::is_sealed(&dir) {
-            (dir.join(sealed::DATA_FILE), Some(self.keys()?))
+            let keys = self.keys()?;
+            let finalized = dir.clone();
+            let finalizing = keys.clone();
+            let data = blocking(move || sealed::finalize(&finalized, &finalizing)).await?;
+            (data, Some(keys))
         } else {
             (dir.join(DATA_FILE), None)
         };
@@ -441,48 +453,26 @@ impl Uploads {
         blocking(move || remove_dir(&dir)).await
     }
 
+    /// Moves session `dir` into the sealed format when it is plain and sealing is on, so no byte
+    /// reaches a content name or grows on disk in plaintext once keys exist.
+    async fn seal_if_plain(&self, dir: &std::path::Path) -> io::Result<()> {
+        let Some(keys) = self.sealing.upload_keys() else {
+            return Ok(());
+        };
+        let dir = dir.to_path_buf();
+        blocking(move || {
+            if sealed::is_sealed(&dir) && !dir.join(DATA_FILE).exists() {
+                return Ok(());
+            }
+            migrate::seal_plain_session(&dir, keys)
+        })
+        .await
+    }
+
     pub async fn discard(&self, id: Uuid) -> io::Result<()> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
         blocking(move || remove_dir(&dir)).await
-    }
-
-    /// Removes sessions older than [`UPLOAD_SESSION_TTL`] and any directory
-    /// without readable metadata; returns how many went.
-    pub async fn sweep_expired(&self, now_ms: i64) -> io::Result<usize> {
-        let dir = self.dir.clone();
-        let in_flight = self.in_flight.clone();
-        let running = self.running.clone();
-        let cutoff = now_ms - UPLOAD_SESSION_TTL.as_millis() as i64;
-        blocking(move || {
-            let mut removed = 0;
-            for entry in std::fs::read_dir(&dir)? {
-                let path = entry?.path();
-                let id = path
-                    .file_name()
-                    .and_then(std::ffi::OsStr::to_str)
-                    .and_then(|n| Uuid::parse_str(n).ok());
-                let busy = id.is_some_and(|id| {
-                    in_flight
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .contains(&id)
-                });
-                let expired = read_meta(&path).is_none_or(|meta| meta.created_at < cutoff);
-                if expired && !busy {
-                    remove_dir(&path)?;
-                    if let Some(id) = id {
-                        running
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .remove(&id);
-                    }
-                    removed += 1;
-                }
-            }
-            Ok(removed)
-        })
-        .await
     }
 }
 

@@ -213,3 +213,89 @@ async fn a_row_whose_file_is_gone_does_not_hold_the_sweep_up() {
     sweep_until_done(&store, &media, &settings(None)).await;
     assert!(!names(media.volume_dir()).contains(&kept));
 }
+
+#[tokio::test]
+async fn a_plain_duplicate_of_a_sealed_blob_is_removed_once_the_sealed_copy_opens() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let plain = media.volume_dir().join(&hex);
+
+    std::fs::write(&plain, b"stored once").unwrap();
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert!(!plain.exists(), "the duplicate went");
+    assert_eq!(media.read_attachment(&hex).await.unwrap(), b"stored once");
+}
+
+#[tokio::test]
+async fn a_plain_duplicate_stays_while_its_sealed_copy_is_damaged() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-bad").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    let mut damaged = std::fs::read(&sealed).unwrap();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0xFF;
+    std::fs::write(&sealed, damaged).unwrap();
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"stored once").unwrap();
+
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert!(plain.exists(), "the only readable copy is kept");
+}
+
+#[tokio::test]
+async fn one_failing_blob_does_not_stall_the_others_or_the_profile_files() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-poison").await;
+    let media = media(&store);
+    let older = stored_plain(&store, &media, b"older blob").await;
+    let sha = [0xABu8; 32];
+    let poisoned = to_hex(&sha);
+    store
+        .store_attachment(&sha, 5, "application/octet-stream", "p.bin", None)
+        .await
+        .unwrap();
+    std::fs::create_dir(media.volume_dir().join(&poisoned)).unwrap();
+    let newest = stored_plain(&store, &media, b"newest blob").await;
+    let user = "0190a000-0000-7000-8000-000000000001";
+    media.write_avatar(user, b"face".to_vec()).await.unwrap();
+    media.sealing().set_enabled(true);
+
+    let mut state = SweepState::default();
+    let first = run_blob_seal_pass(&store, &media, &settings(None), &mut state)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            first,
+            PassOutcome::Sealed {
+                blobs: 2,
+                failed: 1,
+                ..
+            }
+        ),
+        "{first:?}"
+    );
+    let on_disk = names(media.volume_dir());
+    assert!(!on_disk.contains(&older) && !on_disk.contains(&newest));
+    assert!(!on_disk.contains(&user.to_owned()), "the avatar is sealed");
+
+    let second = run_blob_seal_pass(&store, &media, &settings(None), &mut state)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            second,
+            PassOutcome::Sealed {
+                blobs: 0,
+                failed: 1,
+                ..
+            }
+        ),
+        "the failure is reported and waits out its backoff: {second:?}"
+    );
+}

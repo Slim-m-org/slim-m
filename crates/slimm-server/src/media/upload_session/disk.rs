@@ -113,8 +113,15 @@ pub(super) fn hash_file(mut file: impl Read) -> io::Result<FinishedUpload> {
     })
 }
 
+/// Removes a session directory, or a stray file where one should be; already gone is success.
 pub(super) fn remove_dir(dir: &Path) -> io::Result<()> {
-    match std::fs::remove_dir_all(dir) {
+    let stray_file = std::fs::symlink_metadata(dir).is_ok_and(|m| !m.is_dir());
+    let removed = if stray_file {
+        std::fs::remove_file(dir)
+    } else {
+        std::fs::remove_dir_all(dir)
+    };
+    match removed {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),

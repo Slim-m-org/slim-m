@@ -27,7 +27,7 @@ use crate::media::sealed_blob::{
 };
 
 pub(super) const DATA_FILE: &str = "data.sealed";
-const PENDING_FILE: &str = "pending";
+pub(super) const PENDING_FILE: &str = "pending";
 const FINAL_FILE: &str = "final";
 
 pub(super) fn is_sealed(dir: &Path) -> bool {
