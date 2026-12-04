@@ -46,6 +46,18 @@ void main() {
     await pumpEventQueueTimes();
   }
 
+  test('a space added and signed into is the one a restart reopens', () async {
+    h = AccountHarness();
+    await h.seed(_a, user: 'ann', active: true);
+    await h.boot();
+    await h.host.beginAdd();
+    await chooseInAddFlow(_b);
+    h.host.active!.container.read(sessionProvider).set(_beaTokens);
+    await pumpEventQueueTimes();
+
+    expect((await h.store.load()).activeOrigin, _b);
+  });
+
   group('switching away while a server is being added', () {
     test('drops a server that never signed in, as cancelling does', () async {
       h = AccountHarness();

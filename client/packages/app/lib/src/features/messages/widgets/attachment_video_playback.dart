@@ -32,8 +32,9 @@ class AttachmentPlayback {
          attachment: attachment,
          onFailure: onPlaybackError,
        ) {
-    // A decode failure mid-playback surfaces here rather than a thrown Future, since it can fire after open() already succeeded.
+    // A video with a duration opened fine, so mpv's decoder and hwdec log errors are not fatal.
     _errorSub = player.stream.error.listen((_) {
+      if (player.state.duration > Duration.zero) return;
       if (!_reopener.reopenIfStale()) onPlaybackError();
     });
     _reopener.start();

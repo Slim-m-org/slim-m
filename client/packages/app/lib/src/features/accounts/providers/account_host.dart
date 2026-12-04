@@ -276,6 +276,7 @@ class AccountHost extends ChangeNotifier {
     final changes = session.changes.listen((tokens) {
       runtime.signedIn = tokens != null;
       if (tokens != null && runtime == _pendingAdd) _returnTo = null;
+      if (tokens != null && runtime == _active) _persistActive(runtime);
       _changed();
     });
     runtime._cancels.add(changes.cancel);
@@ -352,15 +353,19 @@ class AccountHost extends ChangeNotifier {
     try {
       if (next.slot.restoreFailed) await readSession(next);
       await onActivate(next);
-      if (next.account != null) {
-        final origin = next.account!.origin;
-        _index = _index.withActive(origin);
-        unawaited(_saveIndex((index) => index.withActive(origin)));
-      }
+      _persistActive(next);
       _changed();
     } finally {
       if (previous != null) _releaseAfterSwap(previous.container);
     }
+  }
+
+  /// Remembers [runtime] as the account in front, once it has one filed.
+  void _persistActive(AccountRuntime runtime) {
+    final origin = runtime.account?.origin;
+    if (origin == null) return;
+    _index = _index.withActive(origin);
+    unawaited(_saveIndex((index) => index.withActive(origin)));
   }
 
   /// Mounts an empty container at onboarding; sign-in runs unchanged inside it.

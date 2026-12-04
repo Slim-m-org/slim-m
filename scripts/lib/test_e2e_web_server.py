@@ -17,6 +17,12 @@ class ParseHeaders(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", names["Content-Security-Policy"])
         self.assertEqual(names["X-Content-Type-Options"], "nosniff")
 
+    def test_a_download_frame_may_load_from_any_https_server(self):
+        names = dict(e2e_web_server.parse_headers(e2e_web_server.HEADERS_CONF.read_text()))
+        frame_src = [d for d in names["Content-Security-Policy"].split(";") if d.strip().startswith("frame-src")]
+        self.assertEqual(len(frame_src), 1)
+        self.assertIn("https:", frame_src[0].split())
+
 
 class BindsToLoopback(unittest.TestCase):
     def test_the_server_listens_on_loopback_only(self):

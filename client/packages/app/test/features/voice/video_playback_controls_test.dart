@@ -28,6 +28,7 @@ Widget _harness({
   VoidCallback? onToggleFullscreen,
   VoidCallback? onSave,
   Duration autoHideDelay = kVideoControlsAutoHide,
+  double height = 180,
 }) {
   return AppTouchTargets(
     enabled: touchGestures,
@@ -36,7 +37,7 @@ Widget _harness({
       home: Scaffold(
         body: SizedBox(
           width: 320,
-          height: 180,
+          height: height,
           child: VideoPlaybackControls(
             player: player,
             isFullscreen: false,
@@ -63,6 +64,42 @@ double _barOpacity(WidgetTester tester) =>
 Future<void> _tapVideoArea(WidgetTester tester) {
   final topLeft = tester.getTopLeft(find.byType(VideoPlaybackControls));
   return tester.tapAt(topLeft + const Offset(20, 12));
+}
+
+/// A player that only counts play toggles, so no libmpv is involved.
+class _TogglePlayer implements Player {
+  int toggles = 0;
+
+  @override
+  PlayerState get state => const PlayerState();
+
+  @override
+  late final PlayerStream stream = _EmptyStream();
+
+  @override
+  Future<void> playOrPause({bool notify = true}) async => toggles += 1;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+class _EmptyStream implements PlayerStream {
+  @override
+  Stream<bool> get playing => const Stream.empty();
+
+  @override
+  Stream<Duration> get position => const Stream.empty();
+
+  @override
+  Stream<Duration> get duration => const Stream.empty();
+
+  @override
+  Stream<double> get volume => const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }
 
 void main() {
@@ -195,6 +232,27 @@ void main() {
       expect(_barOpacity(tester), 0);
     },
   );
+
+  testWidgets('the first click on the centre play button plays the video', (
+    tester,
+  ) async {
+    final fake = _TogglePlayer();
+    await tester.pumpWidget(
+      _harness(player: fake, touchGestures: false, height: 400),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    // Hovering reveals the bar, which used to remove the button being aimed at.
+    await mouse.moveTo(const Offset(160, 200));
+    await tester.pump();
+
+    await mouse.down(const Offset(160, 200));
+    await mouse.up();
+    await tester.pump();
+
+    expect(fake.toggles, 1);
+  });
 
   testWidgets('the bar hides when the window loses focus', (tester) async {
     await tester.pumpWidget(_harness(player: player));

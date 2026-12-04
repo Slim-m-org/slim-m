@@ -74,8 +74,9 @@ class FakePlayer implements Player {
   @override
   late final PlayerStream stream = _FakeStream(this);
 
+  /// What the player reports; a test sets a duration to say the file loaded.
   @override
-  PlayerState get state => const PlayerState();
+  PlayerState state = const PlayerState();
 
   @override
   Future<void> open(Playable playable, {bool play = true}) async {
