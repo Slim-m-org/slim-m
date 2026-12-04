@@ -429,11 +429,13 @@ Export it from a running deployment with `docker compose exec server slimm-serve
 Put the key back during a restore with:
 
 ```bash
-docker compose run --rm -v "$(pwd)/data-key.b64:/key:ro" restore --data-key-file /key
+SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore --data-key-file /key
 ```
 
 If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, add `--key-in-environment`: the file is then only checked and never copied into the data directory.
-The restore container has no docker, so it prints the `check-data-key` command to run before you start the server; run the restore from a host with docker to have it checked first.
+The restore container has no docker, so it cannot check the key and refuses a sealed database until you add `--skip-key-check`.
+Either run the restore from a host with docker so the key is checked first, or run the `check-data-key` command it prints yourself and then repeat the restore with `--skip-key-check`.
+Run on a host, the check runs as the key file's owner, and an unreadable key file is reported as unreadable rather than as a wrong key.
 A restore without the key works for everyone except members with two-factor on, and only while the identity is not sealed; see [The data key](../docs/OPERATING.md#the-data-key).
 
 **The database snapshot is exactly as sensitive as the live database, not merely business data.**
@@ -784,7 +786,13 @@ A proxy appends the address it saw, so the rightmost entry is the one your own p
 
 Caddy has no built-in per-IP rate limiting, so this cannot be solved in the Caddyfile instead - that needs a third-party module and a custom Caddy build.
 
-### Behind a CDN or a tunnel
+### Reverse proxy upload timeouts
+
+If you run your own proxy, its read timeout must be at least 30 minutes, because an upload is one request that can take minutes on a slow uplink; Traefik defaults to 60 seconds and answers 502.
+Traefik, Caddy and nginx settings are in [docs/OPERATING.md](../docs/OPERATING.md#reverse-proxy-timeouts-for-uploads).
+Files over 32 MiB already go as resumable sessions of 16 MiB parts.
+
+## Behind a CDN or a tunnel
 
 Caddy ignores a `X-Forwarded-For` it receives from a peer it has not been told to trust, and sends the server only the address it saw itself.
 So with a CDN (Cloudflare proxied DNS, say) or a tunnel (Cloudflare Tunnel) in front of Caddy and nothing else changed, the server sees the CDN's address for every caller, and `SLIMM_TRUST_PROXY_HOPS=2` does not help: every unauthenticated caller is still in one bucket.

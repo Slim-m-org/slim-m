@@ -55,6 +55,7 @@ import backup_report
 import backup_side_files
 import file_digest
 import path_guard
+import sealed_format
 import sealed_names
 import sqlite_read_only
 import snapshot_info
@@ -137,7 +138,7 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
     conn.close()
 
     copied, already_present, missing_source, repaired = 0, 0, [], 0
-    malformed = list(sealed.malformed)
+    malformed, damaged_source, mismatched = list(sealed.malformed), [], []
     for blob, size in rows:
         try:
             name, size, digest = sealed.content_file(path_guard.sha256_hex(blob), "", size)
@@ -153,9 +154,15 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
         if not src.is_file():
             missing_source.append(name)
             continue
+        if sealed.is_sealed(path_guard.sha256_hex(blob), name[64:]) and _damaged(src, damaged_source, name):
+            continue
         if was_present:
             repaired += 1
         _independent_copy(src, dest)
+        if not _mirror_is_intact(dest, digest, size):
+            _independent_copy(src, dest)
+            if not _mirror_is_intact(dest, digest, size):
+                mismatched.append(name)
         copied += 1
     return {
         "total": len(rows),
@@ -164,7 +171,17 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
         "already_present": already_present,
         "missing_source": missing_source,
         "malformed": malformed,
+        "damaged_source": damaged_source,
+        "mismatched": mismatched,
     }
+
+
+def _damaged(src, found, name):
+    """Records a source that is not a well-formed sealed blob, so it never replaces a mirror copy."""
+    reason = sealed_format.problem(src)
+    if reason:
+        found.append(f"{name} {reason}")
+    return bool(reason)
 
 
 def _mirror_is_intact(dest, digest, size):
@@ -188,7 +205,7 @@ def sync_avatars(snapshot_db, source_media_dir, mirror_dir):
     ).fetchall()
     conn.close()
 
-    copied, missing_source, malformed = 0, [], []
+    copied, missing_source, malformed, damaged_source = 0, [], [], []
     for (blob,) in rows:
         try:
             name = sealed_names.fixed_on_disk(source_dir, path_guard.avatar_uuid(blob))
@@ -200,6 +217,8 @@ def sync_avatars(snapshot_db, source_media_dir, mirror_dir):
         if not src.is_file():
             missing_source.append(name)
             continue
+        if name.endswith(sealed_names.SEALED_SUFFIX) and _damaged(src, damaged_source, f"avatars/{name}"):
+            continue
         _independent_copy(src, dest)
         copied += 1
     return {
@@ -207,6 +226,7 @@ def sync_avatars(snapshot_db, source_media_dir, mirror_dir):
         "copied": copied,
         "missing_source": missing_source,
         "malformed": malformed,
+        "damaged_source": damaged_source,
     }
 
 

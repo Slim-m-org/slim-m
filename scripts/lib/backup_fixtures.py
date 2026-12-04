@@ -117,3 +117,8 @@ def write_avatar_file(media_dir, user_id_bytes, data):
     path = directory / str(uuid.UUID(bytes=user_id_bytes))
     path.write_bytes(data)
     return path
+
+
+def sealed_bytes(label, plain_len=20):
+    """Bytes with the shape of a sealed blob (header, one tagged chunk); the scripts never open them."""
+    return b"SLMBLOB\x01" + hashlib.sha256(label.encode()).digest() + bytes(plain_len + 16)
