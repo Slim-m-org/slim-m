@@ -18,7 +18,7 @@ use crate::data_key::{DataKey, random_bytes};
 pub const CHUNK_BYTES: usize = 64 * 1024;
 const TAG_BYTES: usize = 16;
 const SALT_BYTES: usize = 32;
-const MAGIC: &[u8; 8] = b"SLMBLOB\x01";
+pub(super) const MAGIC: &[u8; 8] = b"SLMBLOB\x01";
 /// The header in front of the first chunk.
 pub const HEADER_BYTES: usize = MAGIC.len() + SALT_BYTES;
 /// One full chunk as stored.
@@ -26,6 +26,8 @@ pub const SEALED_CHUNK_BYTES: usize = CHUNK_BYTES + TAG_BYTES;
 
 const CONTENT_INFO: &[u8] = b"slim-m blob v1";
 const NAME_INFO: &[u8] = b"slim-m blob v1 name";
+/// Prefixes a fixed name, so it can never collide with a 32-byte content hash.
+const NAMED_LABEL: &[u8] = b"slim-m named\0";
 
 /// Why a sealed blob could not be opened. Never says which byte, so it leaks nothing.
 #[derive(Debug, PartialEq, Eq)]
@@ -63,9 +65,20 @@ impl BlobKeys {
     /// The on-disk name for content whose SHA-256 is `sha256`: an HMAC, so a listing of the media
     /// directory does not reveal which known files are stored.
     pub fn stored_name(&self, sha256: &[u8; 32]) -> String {
+        self.mac_hex(&[sha256])
+    }
+
+    /// The on-disk name for a blob with a fixed name, such as a user's avatar.
+    pub fn named(&self, name: &str) -> String {
+        self.mac_hex(&[NAMED_LABEL, name.as_bytes()])
+    }
+
+    fn mac_hex(&self, parts: &[&[u8]]) -> String {
         let mut mac =
             <Hmac<Sha256> as Mac>::new_from_slice(&self.name).expect("HMAC takes any key length");
-        mac.update(sha256);
+        for part in parts {
+            mac.update(part);
+        }
         super::to_hex(&mac.finalize().into_bytes())
     }
 

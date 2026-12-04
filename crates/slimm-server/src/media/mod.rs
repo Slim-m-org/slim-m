@@ -36,6 +36,8 @@ pub mod compress;
 mod memory_budget;
 pub use memory_budget::MemoryBudget;
 mod admission;
+mod blob_io;
+pub mod blob_store;
 mod content_type;
 mod durable;
 mod exports;
@@ -49,9 +51,12 @@ mod preview_derive;
 mod preview_scale;
 mod profile_image;
 pub mod sealed_blob;
+mod stored_blobs;
 mod stream;
 mod upload_session;
 pub use admission::Reservation;
+pub use blob_io::{AsyncBlob, BlobFile};
+pub use blob_store::{BlobName, OwnedName, Sealing};
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
 pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,
@@ -80,9 +85,6 @@ const DEFAULT_UPLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 // --- Filesystem storage ---
 
-const SPACE_BANNER_KEY: &str = "space-banner";
-const SPACE_ICON_KEY: &str = "space-icon";
-
 /// A cloneable handle to the on-disk blob store. Cheap to clone (two
 /// `PathBuf`s and a `u64`).
 #[derive(Debug, Clone)]
@@ -110,6 +112,8 @@ pub struct Media {
     /// Held across a profile picture's file and row changes, so a delete and an upload cannot interleave.
     profile_pictures: Arc<tokio::sync::Mutex<()>>,
     memory: MemoryBudget,
+    /// Keys for sealed blobs and whether new writes seal; see [`blob_store`].
+    sealing: Sealing,
     /// Set only by [`Media::for_tests`]; always `None` in a real deployment,
     /// whose media root outlives the process on purpose.
     temp_root: Option<Arc<TempRoot>>,
@@ -173,6 +177,7 @@ impl Media {
             max_total_attachment_bytes: None,
             free_floor: FreeFloor::Off,
             upload_timeout: DEFAULT_UPLOAD_TIMEOUT,
+            sealing: Sealing::default(),
             temp_root: None,
         })
     }
@@ -318,18 +323,6 @@ impl Media {
         remove(self.attachments_dir.join(name)).await
     }
 
-    fn attachment_path(&self, sha256_hex: &str) -> PathBuf {
-        self.attachments_dir.join(sha256_hex)
-    }
-
-    fn avatar_path(&self, user_id: &str) -> PathBuf {
-        self.avatars_dir.join(user_id)
-    }
-
-    pub async fn write_attachment(&self, sha256_hex: &str, bytes: Vec<u8>) -> io::Result<()> {
-        write_atomic(self.attachment_path(sha256_hex), bytes).await
-    }
-
     /// Streams `body` to a temp file under the attachments directory, hashing
     /// it as it goes and refusing at `max_bytes` so an oversized upload is
     /// abandoned mid-stream rather than buffered whole in memory - the whole
@@ -359,92 +352,6 @@ impl Media {
         B: AsRef<[u8]>,
     {
         stream::stream_attachment(&self.attachments_dir, body, max_bytes).await
-    }
-
-    pub async fn read_attachment(&self, sha256_hex: &str) -> io::Result<Vec<u8>> {
-        read(self.attachment_path(sha256_hex)).await
-    }
-
-    /// Opens a stored attachment for streaming, returning the handle and its
-    /// length, so a large download is served straight from disk rather than
-    /// read into a `Vec` first. The length is read from this same handle, so
-    /// it describes the bytes this handle will serve: writes here are atomic
-    /// renames ([`write_atomic`]), so an open handle keeps the file it opened
-    /// even if a concurrent write replaces the path.
-    pub async fn open_attachment(&self, sha256_hex: &str) -> io::Result<(tokio::fs::File, u64)> {
-        let file = tokio::fs::File::open(self.attachment_path(sha256_hex)).await?;
-        let len = file.metadata().await?.len();
-        Ok((file, len))
-    }
-
-    pub async fn delete_attachment(&self, sha256_hex: &str) -> io::Result<()> {
-        self.previews.delete(sha256_hex).await?;
-        remove(self.original_path(sha256_hex)).await?;
-        remove(self.attachment_path(sha256_hex)).await
-    }
-
-    pub fn previews(&self) -> &preview::Previews {
-        &self.previews
-    }
-
-    /// The stored original's path, for deriving a preview from it.
-    pub fn attachment_file(&self, sha256_hex: &str) -> PathBuf {
-        self.attachment_path(sha256_hex)
-    }
-
-    pub async fn write_avatar(&self, user_id: &str, bytes: Vec<u8>) -> io::Result<()> {
-        write_atomic(self.avatar_path(user_id), bytes).await
-    }
-
-    pub async fn read_avatar(&self, user_id: &str) -> io::Result<Vec<u8>> {
-        read(self.avatar_path(user_id)).await
-    }
-
-    pub async fn delete_avatar(&self, user_id: &str) -> io::Result<()> {
-        remove(self.avatar_path(user_id)).await
-    }
-
-    /// A profile banner shares the avatar directory under a `banner-` prefix, which no UUID has.
-    fn user_banner_path(&self, user_id: &str) -> PathBuf {
-        self.avatar_path(&format!("banner-{user_id}"))
-    }
-
-    pub async fn write_user_banner(&self, user_id: &str, bytes: Vec<u8>) -> io::Result<()> {
-        write_atomic(self.user_banner_path(user_id), bytes).await
-    }
-
-    pub async fn read_user_banner(&self, user_id: &str) -> io::Result<Vec<u8>> {
-        read(self.user_banner_path(user_id)).await
-    }
-
-    pub async fn delete_user_banner(&self, user_id: &str) -> io::Result<()> {
-        remove(self.user_banner_path(user_id)).await
-    }
-
-    /// The space banner shares the avatar directory; its key is not a UUID,
-    /// so it can never collide with a user's file.
-    pub async fn write_space_banner(&self, bytes: Vec<u8>) -> io::Result<()> {
-        write_atomic(self.avatar_path(SPACE_BANNER_KEY), bytes).await
-    }
-
-    pub async fn read_space_banner(&self) -> io::Result<Vec<u8>> {
-        read(self.avatar_path(SPACE_BANNER_KEY)).await
-    }
-
-    pub async fn delete_space_banner(&self) -> io::Result<()> {
-        remove(self.avatar_path(SPACE_BANNER_KEY)).await
-    }
-
-    pub async fn write_space_icon(&self, bytes: Vec<u8>) -> io::Result<()> {
-        write_atomic(self.avatar_path(SPACE_ICON_KEY), bytes).await
-    }
-
-    pub async fn read_space_icon(&self) -> io::Result<Vec<u8>> {
-        read(self.avatar_path(SPACE_ICON_KEY)).await
-    }
-
-    pub async fn delete_space_icon(&self) -> io::Result<()> {
-        remove(self.avatar_path(SPACE_ICON_KEY)).await
     }
 }
 

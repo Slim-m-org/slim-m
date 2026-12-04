@@ -84,13 +84,16 @@ fn parse_range(header: Option<&str>, total: u64) -> ByteRange {
 /// Streams an open attachment file as the response, honouring a single
 /// `Range`. Always advertises `Accept-Ranges: bytes` and sets an explicit
 /// `Content-Length`, neither of which a streamed body carries on its own.
-pub(super) async fn serve_ranged(
-    mut file: tokio::fs::File,
+pub(super) async fn serve_ranged<R>(
+    mut file: R,
     total_len: u64,
     range_header: Option<&str>,
     content_type: &str,
     filename: &str,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ApiError>
+where
+    R: tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send + 'static,
+{
     let response = match parse_range(range_header, total_len) {
         ByteRange::Unsatisfiable => {
             let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();

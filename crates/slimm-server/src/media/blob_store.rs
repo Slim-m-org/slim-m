@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The one place blob bytes under the media root are opened, written and removed.
+//!
+//! A blob lives under one of two names: the plain name (a sha256, maybe with a suffix) holding
+//! plaintext, or a keyed name holding `slim-m blob v1`. The name decides the format, never the
+//! bytes, so an uploaded file that happens to start with the blob magic is still read as plain.
+
+use std::fmt;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::blob_io::{AsyncBlob, BlobFile};
+use super::durable;
+use super::names::from_hex;
+use super::sealed_blob::{self, BlobKeys};
+
+/// The keys that open sealed blobs, and whether new writes seal.
+///
+/// Reads resolve keyed names whenever keys are present, so turning sealing off never strands a
+/// blob that was sealed while it was on.
+#[derive(Clone, Default)]
+pub struct Sealing {
+    keys: Option<Arc<BlobKeys>>,
+    enabled: Arc<AtomicBool>,
+}
+
+impl fmt::Debug for Sealing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Sealing")
+            .field("keys", &self.keys.is_some())
+            .field("enabled", &self.enabled())
+            .finish()
+    }
+}
+
+impl Sealing {
+    pub fn with_keys(keys: BlobKeys) -> Self {
+        Self {
+            keys: Some(Arc::new(keys)),
+            enabled: Arc::default(),
+        }
+    }
+
+    /// Turns sealing of new writes on or off for every clone of this handle.
+    pub fn set_enabled(&self, on: bool) {
+        self.enabled.store(on, Ordering::Release);
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.keys.is_some() && self.enabled.load(Ordering::Acquire)
+    }
+
+    pub(super) fn keys(&self) -> Option<&BlobKeys> {
+        self.keys.as_deref()
+    }
+
+    pub(super) fn sealing_keys(&self) -> Option<&BlobKeys> {
+        self.enabled().then_some(()).and(self.keys())
+    }
+}
+
+/// What a blob is called before either on-disk name is chosen.
+#[derive(Debug, Clone, Copy)]
+pub enum BlobName<'a> {
+    /// Content addressed: the sha256 in hex, then a suffix such as `.orig` or a preview size.
+    Content {
+        sha256_hex: &'a str,
+        suffix: &'a str,
+    },
+    /// A fixed name such as a user's avatar, which is not a content hash.
+    Named(&'a str),
+}
+
+impl<'a> BlobName<'a> {
+    pub fn content(sha256_hex: &'a str) -> Self {
+        Self::Content {
+            sha256_hex,
+            suffix: "",
+        }
+    }
+
+    pub fn plain(&self) -> String {
+        match self {
+            Self::Content { sha256_hex, suffix } => format!("{sha256_hex}{suffix}"),
+            Self::Named(name) => (*name).to_owned(),
+        }
+    }
+
+    /// The keyed name, or `None` for a content name that is not a sha256 (never sealed).
+    pub fn keyed(&self, keys: &BlobKeys) -> Option<String> {
+        match self {
+            Self::Content { sha256_hex, suffix } => {
+                let sha: [u8; 32] = from_hex(sha256_hex)?.try_into().ok()?;
+                Some(format!("{}{suffix}", keys.stored_name(&sha)))
+            }
+            Self::Named(name) => Some(keys.named(name)),
+        }
+    }
+}
+
+/// Where a blob was found, and in which format.
+enum Found {
+    Plain(File),
+    Sealed(File),
+}
+
+fn open_existing(path: &Path) -> io::Result<Option<File>> {
+    match File::open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+/// Finds the blob, retrying the keyed name once: the sweep writes the sealed copy before it
+/// removes the plain one, so a reader that missed both raced it and now finds the sealed copy.
+fn locate(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<Found> {
+    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
+    let try_keyed = || match &keyed {
+        Some(keyed) => open_existing(&dir.join(keyed)),
+        None => Ok(None),
+    };
+    if let Some(file) = try_keyed()? {
+        return Ok(Found::Sealed(file));
+    }
+    if let Some(file) = open_existing(&dir.join(name.plain()))? {
+        return Ok(Found::Plain(file));
+    }
+    match try_keyed()? {
+        Some(file) => Ok(Found::Sealed(file)),
+        None => Err(io::ErrorKind::NotFound.into()),
+    }
+}
+
+/// Opens a blob for blocking reads.
+pub fn open_sync(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<BlobFile> {
+    match locate(dir, name, sealing)? {
+        Found::Plain(file) => BlobFile::plain(file),
+        Found::Sealed(file) => BlobFile::sealed(file, keys_for_sealed(sealing)?),
+    }
+}
+
+fn keys_for_sealed(sealing: &Sealing) -> io::Result<&BlobKeys> {
+    sealing
+        .keys()
+        .ok_or_else(|| io::Error::other("a sealed blob was found without blob keys"))
+}
+
+/// Opens a blob for async reads, such as a download served to a client.
+pub async fn open(dir: PathBuf, name: OwnedName, sealing: Sealing) -> io::Result<AsyncBlob> {
+    blocking(move || match locate(&dir, name.borrow(), &sealing)? {
+        Found::Plain(file) => AsyncBlob::plain(file),
+        Found::Sealed(file) => AsyncBlob::sealed(file, keys_for_sealed(&sealing)?),
+    })
+    .await
+}
+
+/// Reads a whole blob into memory.
+pub async fn read(dir: PathBuf, name: OwnedName, sealing: Sealing) -> io::Result<Vec<u8>> {
+    blocking(move || open_sync(&dir, name.borrow(), &sealing)?.read_all()).await
+}
+
+/// Writes a whole blob, sealed when sealing is on, and removes the other format's copy so a
+/// reader never finds a stale one first.
+pub fn write_sync(
+    dir: &Path,
+    name: BlobName<'_>,
+    bytes: &[u8],
+    sealing: &Sealing,
+) -> io::Result<()> {
+    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
+    match (sealing.sealing_keys(), &keyed) {
+        (Some(keys), Some(keyed)) => {
+            durable::write_atomic(&dir.join(keyed), &sealed_blob::seal(keys, bytes))?;
+            remove_file(&dir.join(name.plain()))
+        }
+        _ => {
+            durable::write_atomic(&dir.join(name.plain()), bytes)?;
+            keyed.map_or(Ok(()), |keyed| remove_file(&dir.join(keyed)))
+        }
+    }
+}
+
+pub async fn write(
+    dir: PathBuf,
+    name: OwnedName,
+    bytes: Vec<u8>,
+    sealing: Sealing,
+) -> io::Result<()> {
+    blocking(move || write_sync(&dir, name.borrow(), &bytes, &sealing)).await
+}
+
+/// Removes both formats of a blob; already gone is success.
+pub fn remove_sync(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<()> {
+    if let Some(keyed) = sealing.keys().and_then(|keys| name.keyed(keys)) {
+        remove_file(&dir.join(keyed))?;
+    }
+    remove_file(&dir.join(name.plain()))
+}
+
+pub async fn remove(dir: PathBuf, name: OwnedName, sealing: Sealing) -> io::Result<()> {
+    blocking(move || remove_sync(&dir, name.borrow(), &sealing)).await
+}
+
+pub(super) fn remove_file(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|e| Err(io::Error::other(e)))
+}
+
+/// A [`BlobName`] that can move onto the blocking pool.
+#[derive(Debug, Clone)]
+pub enum OwnedName {
+    Content { sha256_hex: String, suffix: String },
+    Named(String),
+}
+
+impl OwnedName {
+    pub fn content(sha256_hex: &str, suffix: &str) -> Self {
+        Self::Content {
+            sha256_hex: sha256_hex.to_owned(),
+            suffix: suffix.to_owned(),
+        }
+    }
+
+    pub fn named(name: &str) -> Self {
+        Self::Named(name.to_owned())
+    }
+
+    pub fn borrow(&self) -> BlobName<'_> {
+        match self {
+            Self::Content { sha256_hex, suffix } => BlobName::Content { sha256_hex, suffix },
+            Self::Named(name) => BlobName::Named(name),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "blob_store/tests.rs"]
+mod tests;

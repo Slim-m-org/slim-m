@@ -2,7 +2,6 @@
 //! The files and limits around photo compression: the original kept beside a
 //! compressed attachment, and the budget that bounds concurrent compressions.
 
-use std::io;
 use std::path::PathBuf;
 
 use tokio::sync::OwnedSemaphorePermit;
@@ -30,17 +29,5 @@ impl Media {
         self.memory = budget.clone();
         self.previews.use_budget(budget);
         self
-    }
-
-    /// Stores `bytes` as the kept original of attachment `sha256_hex`.
-    pub async fn write_original(&self, sha256_hex: &str, bytes: Vec<u8>) -> io::Result<()> {
-        super::write_atomic(self.original_path(sha256_hex), bytes).await
-    }
-
-    /// Opens the kept original of an attachment for streaming.
-    pub async fn open_original(&self, sha256_hex: &str) -> io::Result<(tokio::fs::File, u64)> {
-        let file = tokio::fs::File::open(self.original_path(sha256_hex)).await?;
-        let len = file.metadata().await?.len();
-        Ok((file, len))
     }
 }
