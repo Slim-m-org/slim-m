@@ -8,7 +8,7 @@
 //! file fails to open instead of yielding a shorter plaintext.
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
+use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce, XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
@@ -17,7 +17,7 @@ use crate::data_key::{DataKey, random_bytes};
 /// Plaintext bytes in every chunk but the last.
 pub const CHUNK_BYTES: usize = 64 * 1024;
 const TAG_BYTES: usize = 16;
-const SALT_BYTES: usize = 32;
+pub const SALT_BYTES: usize = 32;
 pub(super) const MAGIC: &[u8; 8] = b"SLMBLOB\x01";
 /// The header in front of the first chunk.
 pub const HEADER_BYTES: usize = MAGIC.len() + SALT_BYTES;
@@ -26,6 +26,10 @@ pub const SEALED_CHUNK_BYTES: usize = CHUNK_BYTES + TAG_BYTES;
 
 const CONTENT_INFO: &[u8] = b"slim-m blob v1";
 const NAME_INFO: &[u8] = b"slim-m blob v1 name";
+const PENDING_INFO: &[u8] = b"slim-m blob v1 pending";
+const PENDING_NONCE_BYTES: usize = 24;
+/// What a sealed pending tail adds to its plaintext: the chunk index, a nonce and a tag.
+pub const PENDING_OVERHEAD: usize = 8 + PENDING_NONCE_BYTES + TAG_BYTES;
 
 /// Why a sealed blob could not be opened. Never says which byte, so it leaks nothing.
 #[derive(Debug, PartialEq, Eq)]
@@ -50,6 +54,7 @@ impl std::error::Error for BlobError {}
 pub struct BlobKeys {
     content: [u8; 32],
     name: [u8; 32],
+    pending: [u8; 32],
 }
 
 impl BlobKeys {
@@ -57,6 +62,7 @@ impl BlobKeys {
         Self {
             content: key.subkey(CONTENT_INFO),
             name: key.subkey(NAME_INFO),
+            pending: key.subkey(PENDING_INFO),
         }
     }
 
@@ -75,6 +81,101 @@ impl BlobKeys {
             .expand(CONTENT_INFO, &mut key)
             .expect("32 bytes is a valid HKDF-SHA256 output length");
         ChaCha20Poly1305::new(Key::from_slice(&key))
+    }
+}
+
+impl BlobKeys {
+    /// Seals the unfinished tail of chunk `index` of the blob salted `salt`, under a fresh random
+    /// nonce every time, since the same tail is rewritten as more bytes arrive.
+    pub fn seal_pending(&self, salt: &[u8; SALT_BYTES], index: u64, plain: &[u8]) -> Vec<u8> {
+        let nonce: [u8; PENDING_NONCE_BYTES] = random_bytes();
+        let aad = pending_aad(salt, index);
+        let sealed = XChaCha20Poly1305::new(Key::from_slice(&self.pending))
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: plain,
+                    aad: &aad,
+                },
+            )
+            .expect("XChaCha20-Poly1305 encrypts any tail under 256 GiB");
+        [index.to_be_bytes().as_slice(), &nonce, &sealed].concat()
+    }
+
+    /// The chunk index and plaintext of a tail sealed by [`BlobKeys::seal_pending`].
+    pub fn open_pending(
+        &self,
+        salt: &[u8; SALT_BYTES],
+        stored: &[u8],
+    ) -> Result<(u64, Vec<u8>), BlobError> {
+        let index = pending_index(stored).ok_or(BlobError::Corrupt)?;
+        let (nonce, sealed) = stored[8..].split_at(PENDING_NONCE_BYTES);
+        let aad = pending_aad(salt, index);
+        let plain = XChaCha20Poly1305::new(Key::from_slice(&self.pending))
+            .decrypt(
+                XNonce::from_slice(nonce),
+                Payload {
+                    msg: sealed,
+                    aad: &aad,
+                },
+            )
+            .map_err(|_| BlobError::Corrupt)?;
+        Ok((index, plain))
+    }
+}
+
+/// The chunk index a sealed tail belongs to, readable without the key.
+pub fn pending_index(stored: &[u8]) -> Option<u64> {
+    if stored.len() < PENDING_OVERHEAD {
+        return None;
+    }
+    Some(u64::from_be_bytes(stored[..8].try_into().ok()?))
+}
+
+fn pending_aad(salt: &[u8; SALT_BYTES], index: u64) -> Vec<u8> {
+    [salt.as_slice(), &index.to_be_bytes()].concat()
+}
+
+/// A fresh blob header with a random salt.
+pub fn new_header() -> [u8; HEADER_BYTES] {
+    header_with(&random_bytes())
+}
+
+fn header_with(salt: &[u8; SALT_BYTES]) -> [u8; HEADER_BYTES] {
+    let mut header = [0u8; HEADER_BYTES];
+    header[..MAGIC.len()].copy_from_slice(MAGIC);
+    header[MAGIC.len()..].copy_from_slice(salt);
+    header
+}
+
+/// The salt in a blob header.
+pub fn salt_of(header: &[u8]) -> Result<[u8; SALT_BYTES], BlobError> {
+    if header.len() < HEADER_BYTES || &header[..MAGIC.len()] != MAGIC {
+        return Err(BlobError::NotABlob);
+    }
+    Ok(header[MAGIC.len()..HEADER_BYTES]
+        .try_into()
+        .expect("the slice is SALT_BYTES long"))
+}
+
+/// Seals and opens one blob's chunks by index, for a blob assembled across requests.
+pub struct ChunkCipher(ChaCha20Poly1305);
+
+impl ChunkCipher {
+    pub fn new(keys: &BlobKeys, salt: &[u8; SALT_BYTES]) -> Self {
+        Self(keys.cipher(salt))
+    }
+
+    pub fn seal(&self, index: u64, last: bool, plain: &[u8]) -> Vec<u8> {
+        self.0
+            .encrypt(&nonce(index, last), plain)
+            .expect("ChaCha20-Poly1305 encrypts any chunk under 256 GiB")
+    }
+
+    pub fn open(&self, index: u64, last: bool, sealed: &[u8]) -> Result<Vec<u8>, BlobError> {
+        self.0
+            .decrypt(&nonce(index, last), sealed)
+            .map_err(|_| BlobError::Corrupt)
     }
 }
 
@@ -128,12 +229,9 @@ impl Sealer {
     }
 
     fn with_salt(keys: &BlobKeys, salt: [u8; SALT_BYTES]) -> Self {
-        let mut header = [0u8; HEADER_BYTES];
-        header[..MAGIC.len()].copy_from_slice(MAGIC);
-        header[MAGIC.len()..].copy_from_slice(&salt);
         Self {
             cipher: keys.cipher(&salt),
-            header,
+            header: header_with(&salt),
             index: 0,
             pending: Vec::with_capacity(CHUNK_BYTES),
         }
@@ -183,13 +281,8 @@ pub struct Opener {
 impl Opener {
     /// `sealed_len` is the stored file's size, which fixes how many chunks it must have.
     pub fn new(keys: &BlobKeys, header: &[u8], sealed_len: u64) -> Result<Self, BlobError> {
-        if header.len() < HEADER_BYTES || &header[..MAGIC.len()] != MAGIC {
-            return Err(BlobError::NotABlob);
-        }
+        let salt = salt_of(header)?;
         let plain = plain_len(sealed_len).ok_or(BlobError::Corrupt)?;
-        let salt: [u8; SALT_BYTES] = header[MAGIC.len()..HEADER_BYTES]
-            .try_into()
-            .expect("the slice is SALT_BYTES long");
         Ok(Self {
             cipher: keys.cipher(&salt),
             chunks: chunk_count(plain),

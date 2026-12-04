@@ -15,6 +15,7 @@ impl Media {
     /// The same store using `sealing` for every blob it reads and writes.
     pub fn with_sealing(mut self, sealing: Sealing) -> Self {
         self.previews.use_sealing(sealing.clone());
+        self.uploads.use_sealing(sealing.clone());
         self.sealing = sealing;
         self
     }

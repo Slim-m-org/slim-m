@@ -133,3 +133,53 @@ fn stored_names_are_keyed_and_stable() {
     assert_ne!(keys().stored_name(&sha), super::super::to_hex(&sha));
     assert_eq!(keys().stored_name(&sha).len(), 64);
 }
+
+#[test]
+fn a_rewritten_tail_never_reuses_a_nonce_and_opens_only_where_it_belongs() {
+    let salt = [4u8; 32];
+    let first = keys().seal_pending(&salt, 3, b"tail");
+    let second = keys().seal_pending(&salt, 3, b"tail");
+    assert_ne!(
+        first[8..32],
+        second[8..32],
+        "every write draws a fresh nonce"
+    );
+    assert_eq!(pending_index(&first), Some(3));
+    assert_eq!(
+        keys().open_pending(&salt, &first).unwrap(),
+        (3, b"tail".to_vec())
+    );
+
+    let mut moved = first.clone();
+    moved[..8].copy_from_slice(&4u64.to_be_bytes());
+    assert_eq!(keys().open_pending(&salt, &moved), Err(BlobError::Corrupt));
+    assert_eq!(
+        keys().open_pending(&[5u8; 32], &first),
+        Err(BlobError::Corrupt)
+    );
+    assert_eq!(pending_index(&first[..PENDING_OVERHEAD - 1]), None);
+}
+
+#[test]
+fn chunks_sealed_one_by_one_open_as_a_streamed_blob() {
+    let plain = bytes(2 * CHUNK_BYTES + 9);
+    let header = new_header();
+    let salt = salt_of(&header).unwrap();
+    let cipher = ChunkCipher::new(&keys(), &salt);
+    let mut sealed = header.to_vec();
+    let pieces: Vec<&[u8]> = plain.chunks(CHUNK_BYTES).collect();
+    for (index, piece) in pieces.iter().enumerate() {
+        let last = index + 1 == pieces.len();
+        sealed.extend(cipher.seal(index as u64, last, piece));
+    }
+    assert_eq!(open(&keys(), &sealed).unwrap(), plain);
+    assert_eq!(
+        cipher.open(
+            0,
+            true,
+            &sealed[chunk_offset(0) as usize..chunk_offset(1) as usize]
+        ),
+        Err(BlobError::Corrupt),
+        "the last-chunk flag is part of the nonce"
+    );
+}

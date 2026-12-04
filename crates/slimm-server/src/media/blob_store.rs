@@ -68,6 +68,10 @@ impl Sealing {
         self.enabled().then_some(()).and(self.keys())
     }
 
+    pub(super) fn keys_arc(&self) -> Option<Arc<BlobKeys>> {
+        self.keys.clone()
+    }
+
     /// The keys a new upload seals under, when sealing is on.
     pub(super) fn upload_keys(&self) -> Option<Arc<BlobKeys>> {
         self.enabled().then(|| self.keys.clone()).flatten()

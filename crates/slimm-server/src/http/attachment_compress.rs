@@ -22,10 +22,10 @@ pub(super) enum Received {
 }
 
 impl Received {
-    async fn keep_as_original_of(self, media: &media::Media, hex_id: &str) -> std::io::Result<()> {
+    async fn keep_as_original_of(self, hex_id: &str) -> std::io::Result<()> {
         match self {
             Self::Pending(pending) => pending.commit_as_original_of(hex_id).await,
-            Self::Session(uploads, id) => uploads.place_at(id, media.original_path(hex_id)).await,
+            Self::Session(uploads, id) => uploads.place_as_original_of(id, hex_id).await,
         }
     }
 
@@ -290,7 +290,7 @@ impl Replacement {
                     state.media.write_original(&hex_id, bytes).await?;
                     received.discard().await
                 }
-                (Some(_), None) => received.keep_as_original_of(&state.media, &hex_id).await,
+                (Some(_), None) => received.keep_as_original_of(&hex_id).await,
                 (None, _) => received.discard().await,
             }
         }
