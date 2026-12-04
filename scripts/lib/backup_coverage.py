@@ -38,6 +38,7 @@ NOT_BACKED_UP_NAMES = {
     ("avatars_dir", "name"): "remove_profile_file, which only deletes an orphan the sweep found",
     ("content", "target.kind.suffix()"): _PLACED,
     ("content", "self.kind.suffix()"): _PLACED,
+    ("content", "suffix"): "the plain twin of a sealed content name above, which the sweep removes",
     ("content", '&format!(".{}{bucket}", variant.tag())'): "a preview, rebuilt on demand",
     ("named", "key"): "the profile pictures listed under write_profile",
     ("named", '&format!("{id}{ARCHIVE_SUFFIX}")'): _EXPORTS,
@@ -51,8 +52,8 @@ NOT_BACKED_UP_NAMES = {
 WRITERS = {
     "write_attachment", "write_avatar", "write_user_banner", "write_space_banner",
     "write_space_icon", "write_linked_avatar", "write_original",
-    # blob_store::write_form and write_sync, which every whole-blob writer above goes through.
-    "write_form", "write_sync",
+    # blob_store::write_sync, which every whole-blob writer above goes through.
+    "write_sync",
     # A data export's scratch section, which the server expires.
     "write_export_section",
 }
