@@ -7,14 +7,18 @@ import 'exceptions.dart';
 import 'logging/app_log.dart';
 import 'logging/failure.dart';
 import 'models.dart';
+import 'upload_part_sizer.dart';
 import 'upload_source.dart';
 import 'client.dart';
 import 'client_transport.dart';
 
 /// Files above this go through upload sessions when the server offers them.
-const kUploadSessionThreshold = 32 * 1024 * 1024;
+///
+/// Low on purpose: at 25 KB/s a proxy's 60 s read timeout cuts one request
+/// past about 1.5 MB, and a session resumes where a cut request would restart.
+const kUploadSessionThreshold = 4 * 1024 * 1024;
 
-/// The size of one part; the server's own ceiling is applied on top.
+/// The largest part; sizing adapts below it and the server's own ceiling applies on top.
 const kUploadPartBytes = 16 * 1024 * 1024;
 
 const _uploadSessionCapability = 'upload_sessions';
@@ -40,6 +44,10 @@ bool usesUploadSessions({
 Duration _defaultBackoff(int attempt) => Duration(
       milliseconds: math.min(500 * (1 << math.min(attempt - 1, 6)), 30000),
     );
+
+/// A gateway answer, which is how a proxy reports it gave up on a slow body.
+bool _proxyCut(ApiException e) =>
+    e is ServerException && (e.statusCode == 502 || e.statusCode == 504);
 
 enum _PartFailure { transient, gone, fatal }
 
@@ -71,8 +79,10 @@ extension SlimmApiUploadSessions on SlimmApi {
   /// still recover keeps the session under [resumeKey], so a later call with
   /// the same key carries on from where it stopped. Cancelling through
   /// [cancel], or a failure that cannot recover, discards it.
-  /// [sessionThreshold], [partBytes], [backoff] and [stallLimit] are there for
-  /// tests to shrink.
+  /// Parts are sized from measured throughput so each takes about 15 s, up to
+  /// [partBytes]; a part the proxy cuts (502, 504, a timeout) is resent
+  /// smaller from the server's offset. [sessionThreshold], [partBytes],
+  /// [backoff], [stallLimit] and [now] are there for tests to shrink.
   Future<Attachment> uploadAttachmentAuto(
     UploadSource source, {
     required int length,
@@ -87,6 +97,7 @@ extension SlimmApiUploadSessions on SlimmApi {
     int partBytes = kUploadPartBytes,
     Duration Function(int attempt) backoff = _defaultBackoff,
     Duration stallLimit = kUploadStallLimit,
+    DateTime Function()? now,
   }) async {
     retryDirectRoute();
     final known = length > sessionThreshold
@@ -125,6 +136,7 @@ extension SlimmApiUploadSessions on SlimmApi {
       backoff: backoff,
       stallLimit: stallLimit,
       partBytes: partBytes,
+      now: now,
     );
   }
 
@@ -172,7 +184,9 @@ extension SlimmApiUploadSessions on SlimmApi {
     required Duration Function(int attempt) backoff,
     required Duration stallLimit,
     required int partBytes,
+    DateTime Function()? now,
   }) async {
+    final sizer = PartSizer(ceiling: partBytes, now: now);
     Future<UploadSession> create() => _patiently(
           () => _createUploadSession(filename, length, channelId),
           cancel: cancel,
@@ -205,7 +219,7 @@ extension SlimmApiUploadSessions on SlimmApi {
             cancel: cancel,
             backoff: backoff,
             stallLimit: stallLimit,
-            partBytes: partBytes,
+            sizer: sizer,
           );
         } on ApiException catch (e) {
           // The server lost the session (swept, or its disk was reset): start over once.
@@ -280,7 +294,7 @@ extension SlimmApiUploadSessions on SlimmApi {
     required UploadCancelToken? cancel,
     required Duration Function(int attempt) backoff,
     required Duration stallLimit,
-    required int partBytes,
+    required PartSizer sizer,
   }) async {
     final progress = _DriveProgress(session.offset, onRetrying);
     while (true) {
@@ -291,14 +305,16 @@ extension SlimmApiUploadSessions on SlimmApi {
           progress.progressed();
           return done;
         }
-        final take = math.min(
-          math.min(partBytes, session.partMaxBytes),
-          length - progress.offset,
+        final take = sizer.take(
+          remaining: length - progress.offset,
+          limit: session.partMaxBytes,
         );
         await _sendNextPart(
             session, source, progress, take, cancel, onProgress);
+        sizer.succeeded();
       } on ApiException catch (e) {
         cancel?.throwIfCancelled();
+        sizer.failed(tooSlow: _proxyCut(e));
         if (_classify(e) != _PartFailure.transient) rethrow;
         final delay = await _waitOutTransient(
           e,
