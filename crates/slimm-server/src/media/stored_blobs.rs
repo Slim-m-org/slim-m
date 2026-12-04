@@ -58,7 +58,8 @@ impl Media {
         } else {
             ContentKind::Attachment
         };
-        seal_existing(self.content(sha256_hex, kind), keys, &self.ledger).await
+        let target = self.content(sha256_hex, kind);
+        seal_existing(target, keys, &self.ledger, &self.blobs).await
     }
 
     /// Seals profile picture file `name` where it is still stored plain; whether it did.

@@ -90,6 +90,11 @@ use anyhow::Context as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+/// Records each sealed content blob in the store, for the backup that cannot compute its name.
+fn blob_ledger(store: &store::Store) -> media::BlobLedger {
+    store.blob_ledger()
+}
+
 /// Prints this deployment's identity fingerprint where its operator can read
 /// it, as the same five words a client shows when a pinned key changes.
 ///
@@ -99,15 +104,6 @@ use tokio::net::{TcpListener, TcpStream};
 /// logging it discloses nothing. Generating the keypair on the first call is
 /// also why this runs here: the line doubles as the record of when a
 /// deployment's identity was established.
-/// Records each sealed content blob in the store, for the backup that cannot compute its name.
-fn blob_ledger(store: &store::Store) -> media::BlobLedger {
-    let store = store.clone();
-    media::BlobLedger::new(move |change| {
-        let store = store.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    })
-}
-
 async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
     let identity = store.server_identity().await?;
     tracing::info!(

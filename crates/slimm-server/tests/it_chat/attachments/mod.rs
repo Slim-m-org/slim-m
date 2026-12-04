@@ -28,6 +28,7 @@ mod overwrite_allow;
 mod pdf_worker;
 mod previews;
 mod ranges;
+mod sealed_reupload;
 mod served_names;
 mod serving;
 mod shared_staging;
