@@ -33,7 +33,7 @@ fn meta(size: u64) -> UploadMeta {
         user_id: Uuid::now_v7().to_string(),
         filename: "big.iso".into(),
         size,
-        created_at: 1_000,
+        created_at: crate::store::now_ms(),
     }
 }
 
@@ -134,7 +134,14 @@ async fn a_session_being_written_refuses_a_second_writer() {
 async fn the_sweep_drops_only_expired_sessions() {
     let d = dirs();
     let ttl = UPLOAD_SESSION_TTL.as_millis() as i64;
-    let old = d.uploads.create(meta(10)).await.unwrap();
+    let old = d
+        .uploads
+        .create(UploadMeta {
+            created_at: 1_000,
+            ..meta(10)
+        })
+        .await
+        .unwrap();
     let fresh = d
         .uploads
         .create(UploadMeta {
@@ -231,4 +238,106 @@ async fn placing_at_a_shared_name_keeps_the_file_already_stored() {
 
     assert_eq!(std::fs::read(&kept).unwrap(), b"first original");
     assert!(d.uploads.status(id).await.unwrap().is_none());
+}
+
+fn sealing_off_but_keyed(d: &mut Dirs) -> Sealing {
+    let keys = BlobKeys::derive(&crate::data_key::DataKey::from_bytes([5u8; 32]));
+    let sealing = Sealing::with_keys(keys);
+    d.uploads.use_sealing(sealing.clone());
+    sealing
+}
+
+fn on_disk(dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_session_opened_before_sealing_never_places_a_plain_blob() {
+    let mut d = dirs();
+    let sealing = sealing_off_but_keyed(&mut d);
+    let id = d.uploads.create(meta(10)).await.unwrap();
+    d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
+    sealing.set_enabled(true);
+    d.uploads.append(id, 5, body(&[b"world"])).await.unwrap();
+    assert!(
+        !d.root
+            .join("uploads")
+            .join(id.to_string())
+            .join("data")
+            .exists(),
+        "no plaintext stays in the session"
+    );
+
+    let done = d.uploads.finish(id).await.unwrap().expect("complete");
+    assert_eq!(done.hex_id, to_hex(&Sha256::digest(b"helloworld")));
+    d.uploads.place(id, &done.hex_id).await.unwrap();
+    let placed = on_disk(&d.root.join("attachments"));
+    assert!(!placed.contains(&done.hex_id), "{placed:?}");
+    assert_eq!(placed.len(), 1);
+}
+
+#[tokio::test]
+async fn a_plain_session_finished_after_sealing_turned_on_places_sealed() {
+    let mut d = dirs();
+    let sealing = sealing_off_but_keyed(&mut d);
+    let (id, done) = finished(&d, b"helloworld").await;
+    sealing.set_enabled(true);
+    d.uploads.place(id, &done.hex_id).await.unwrap();
+    assert!(!on_disk(&d.root.join("attachments")).contains(&done.hex_id));
+}
+
+#[tokio::test]
+async fn the_sweep_seals_an_idle_plain_session_and_it_resumes() {
+    let mut d = dirs();
+    let sealing = sealing_off_but_keyed(&mut d);
+    let id = d.uploads.create(meta(10)).await.unwrap();
+    d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
+    sealing.set_enabled(true);
+    let idle = crate::store::now_ms() + UPLOAD_SESSION_IDLE.as_millis() as i64 + 1_000;
+    d.uploads.sweep_expired(idle).await.unwrap();
+    let dir = d.root.join("uploads").join(id.to_string());
+    assert!(!dir.join("data").exists());
+    assert_eq!(d.uploads.status(id).await.unwrap().unwrap().1, 5);
+    assert_eq!(
+        d.uploads.append(id, 5, body(&[b"world"])).await.unwrap(),
+        10
+    );
+}
+
+#[tokio::test]
+async fn a_part_for_an_expired_session_is_refused_before_the_sweep_runs() {
+    let d = dirs();
+    let ttl = UPLOAD_SESSION_TTL.as_millis() as i64;
+    let stale = UploadMeta {
+        created_at: crate::store::now_ms() - ttl - 1_000,
+        ..meta(10)
+    };
+    let id = d.uploads.create(stale).await.unwrap();
+    assert!(matches!(
+        d.uploads.append(id, 0, body(&[b"hello"])).await,
+        Err(AppendError::Missing)
+    ));
+}
+
+#[tokio::test]
+async fn a_stray_file_in_the_sessions_directory_does_not_stop_the_sweep() {
+    let d = dirs();
+    let stale = UploadMeta {
+        created_at: 1_000,
+        ..meta(10)
+    };
+    for _ in 0..6 {
+        d.uploads.create(stale.clone()).await.unwrap();
+    }
+    std::fs::write(d.root.join("uploads").join("stray.txt"), b"x").unwrap();
+    let removed = d
+        .uploads
+        .sweep_expired(crate::store::now_ms())
+        .await
+        .unwrap();
+    assert_eq!(removed, 7);
+    assert!(on_disk(&d.root.join("uploads")).is_empty());
 }

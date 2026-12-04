@@ -62,6 +62,43 @@ impl Media {
         seal_existing(target, keys, &self.ledger, &self.blobs).await
     }
 
+    /// Removes the plain copy of content `sha256_hex` with `suffix` when its sealed copy opens end
+    /// to end under the current keys; whether it did.
+    pub async fn remove_plain_duplicate(&self, sha256_hex: &str, suffix: &str) -> io::Result<bool> {
+        let Some(keys) = self.sealing.keys_arc() else {
+            return Ok(false);
+        };
+        let name = OwnedName::content(sha256_hex, suffix);
+        let dir = self.attachments_dir.clone();
+        let sealing = self.sealing.clone();
+        let verified = blob_store::blocking({
+            let (dir, name) = (dir.clone(), name.clone());
+            move || {
+                let Some(keyed) = name.borrow().keyed(&keys) else {
+                    return Ok(false);
+                };
+                if !dir.join(keyed).is_file() {
+                    return Ok(false);
+                }
+                let mut sealed = blob_store::open_sync(&dir, name.borrow(), &sealing)?;
+                io::copy(&mut sealed, &mut io::sink())?;
+                Ok(true)
+            }
+        })
+        .await?;
+        if !verified {
+            return Ok(false);
+        }
+        let plain = dir.join(name.borrow().plain());
+        let _guard = self.blob_guard().await;
+        blob_store::blocking(move || {
+            let existed = plain.exists();
+            blob_store::remove_file(&plain)?;
+            Ok(existed)
+        })
+        .await
+    }
+
     /// Seals profile picture file `name` where it is still stored plain; whether it did.
     pub async fn seal_profile_file(&self, name: &str) -> io::Result<bool> {
         if self.sealing.upload_keys().is_none()

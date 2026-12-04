@@ -128,6 +128,17 @@ impl Store {
         .await?)
     }
 
+    /// Whether a sealed copy of content `sha256` with `suffix` is recorded.
+    pub async fn has_sealed_blob(&self, sha256: &[u8], suffix: &str) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM sealed_blobs WHERE sha256 = ? AND suffix = ?)",
+        )
+        .bind(sha256)
+        .bind(suffix)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn has_sealed_blobs(&self) -> anyhow::Result<bool> {
         Ok(
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sealed_blobs)")

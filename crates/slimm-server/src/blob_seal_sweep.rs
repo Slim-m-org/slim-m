@@ -9,10 +9,11 @@
 //! copy and recorded before the plain copy goes, so readers and backups never miss it; its
 //! plain previews are dropped to be derived again, sealed.
 
-use std::collections::HashSet;
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use crate::admin_alerts::backup_status::BackupReport;
+use crate::media::originals::ORIGINAL_SUFFIX;
 use crate::media::{self, Media};
 use crate::store::{self, Store};
 
@@ -20,6 +21,9 @@ use crate::store::{self, Store};
 const BATCH: i64 = 64;
 /// How long the sweep rests when it has nothing to do or is paused.
 const REST: Duration = Duration::from_secs(5 * 60);
+/// The wait after a blob first fails to seal; it doubles with each failure up to [`RETRY_MAX`].
+const RETRY_BASE: Duration = Duration::from_secs(60);
+const RETRY_MAX: Duration = Duration::from_secs(60 * 60);
 
 /// How fast the sweep may seal, and where the backup's status is.
 #[derive(Debug, Clone)]
@@ -37,16 +41,54 @@ pub enum PassOutcome {
     PausedForUploads,
     /// The backup target has `free` bytes and needs `needed` for another full copy.
     PausedForBackupRoom { free: u64, needed: u64 },
-    /// Sealed `blobs` blobs holding `bytes` plaintext bytes; more may remain.
-    Sealed { blobs: usize, bytes: u64 },
+    /// Sealed `blobs` blobs holding `bytes` plaintext bytes; more may remain. `failed` blobs and
+    /// profile files could not be sealed and wait out a backoff.
+    Sealed {
+        blobs: usize,
+        bytes: u64,
+        failed: usize,
+    },
     /// Nothing is left to seal.
     Done,
 }
 
-/// The sweep's memory between passes: blobs it found no plain copy of, so they are not retried.
+type BlobKey = (Vec<u8>, bool);
+
+/// The sweep's memory between passes: blobs it found no plain copy of, so they are not retried,
+/// and blobs that failed, retried after a backoff.
 #[derive(Debug, Default)]
 pub struct SweepState {
-    skipped: HashSet<(Vec<u8>, bool)>,
+    skipped: HashSet<BlobKey>,
+    failed: HashMap<BlobKey, Failure>,
+    profile_failures: usize,
+    reconciled_at: Option<Instant>,
+}
+
+#[derive(Debug)]
+struct Failure {
+    attempts: u32,
+    retry_at: Instant,
+}
+
+impl SweepState {
+    fn fail(&mut self, key: BlobKey) {
+        let attempts = self.failed.get(&key).map_or(1, |f| f.attempts + 1);
+        let wait = RETRY_BASE
+            .saturating_mul(1 << (attempts - 1).min(16))
+            .min(RETRY_MAX);
+        let retry_at = Instant::now() + wait;
+        self.failed.insert(key, Failure { attempts, retry_at });
+    }
+
+    fn waiting(&self, key: &BlobKey) -> bool {
+        self.failed
+            .get(key)
+            .is_some_and(|failure| failure.retry_at > Instant::now())
+    }
+
+    fn failing(&self) -> usize {
+        self.failed.len() + self.profile_failures
+    }
 }
 
 /// One batch of the sweep, callable without the timer.
@@ -59,38 +101,93 @@ pub async fn run_blob_seal_pass(
     if let Some(paused) = paused(store, media, settings).await? {
         return Ok(paused);
     }
-    let limit = BATCH + i64::try_from(state.skipped.len())?;
-    let mut work: Vec<(Vec<u8>, bool)> = Vec::new();
+    if state.reconciled_at.is_none_or(|at| at.elapsed() >= REST) {
+        drop_plain_duplicates(store, media).await;
+        state.reconciled_at = Some(Instant::now());
+    }
+    let limit = BATCH + i64::try_from(state.skipped.len() + state.failed.len())?;
+    let mut work: Vec<BlobKey> = Vec::new();
     for (sha256, attachment, original) in store.unsealed_attachments(limit).await? {
         for (wanted, is_original) in [(attachment, false), (original, true)] {
-            if wanted && !state.skipped.contains(&(sha256.clone(), is_original)) {
-                work.push((sha256.clone(), is_original));
+            let key = (sha256.clone(), is_original);
+            if wanted && !state.skipped.contains(&key) && !state.waiting(&key) {
+                work.push(key);
             }
         }
     }
-    if work.is_empty() {
-        seal_profile_files(media).await?;
-        return Ok(PassOutcome::Done);
-    }
     let (mut blobs, mut bytes) = (0, 0);
-    for (sha256, original) in work.into_iter().take(BATCH as usize) {
+    for key in work.into_iter().take(BATCH as usize) {
         if media.uploads_in_progress().await? {
             break;
         }
-        let hex = media::to_hex(&sha256);
-        match media.seal_stored_blob(&hex, original).await? {
-            Some(sealed) => {
-                media.previews().delete(&hex).await?;
+        match seal_one(media, &key).await {
+            Ok(Some(sealed)) => {
+                state.failed.remove(&key);
                 blobs += 1;
                 bytes += sealed;
                 throttle(sealed, settings.bytes_per_sec).await;
             }
-            None => {
-                state.skipped.insert((sha256, original));
+            Ok(None) => {
+                state.skipped.insert(key);
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, attachment = %media::to_hex(&key.0), "could not seal a stored blob; it is retried after a backoff");
+                state.fail(key);
             }
         }
     }
-    Ok(PassOutcome::Sealed { blobs, bytes })
+    state.profile_failures = seal_profile_files(media).await;
+    let failed = state.failing();
+    if blobs == 0 && failed == 0 {
+        return Ok(PassOutcome::Done);
+    }
+    Ok(PassOutcome::Sealed {
+        blobs,
+        bytes,
+        failed,
+    })
+}
+
+async fn seal_one(media: &Media, (sha256, original): &BlobKey) -> anyhow::Result<Option<u64>> {
+    let hex = media::to_hex(sha256);
+    let sealed = media.seal_stored_blob(&hex, *original).await?;
+    if sealed.is_some() {
+        media.previews().delete(&hex).await?;
+    }
+    Ok(sealed)
+}
+
+/// Removes each plain content file whose sealed copy is recorded and opens end to end: a
+/// re-upload while sealing could not run leaves one beside the sealed blob.
+async fn drop_plain_duplicates(store: &Store, media: &Media) {
+    let Ok(files) = media.attachment_files().await else {
+        return;
+    };
+    for (name, _) in files {
+        let (hex, suffix) = match name.strip_suffix(ORIGINAL_SUFFIX) {
+            Some(hex) => (hex, ORIGINAL_SUFFIX),
+            None => (name.as_str(), ""),
+        };
+        let lowercase_hex = hex
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let Some(sha256) = media::from_hex(hex).filter(|_| hex.len() == 64 && lowercase_hex) else {
+            continue;
+        };
+        let recorded = store.has_sealed_blob(&sha256, suffix).await;
+        if !matches!(recorded, Ok(true)) {
+            continue;
+        }
+        match media.remove_plain_duplicate(hex, suffix).await {
+            Ok(true) => {
+                tracing::info!(attachment = %hex, "removed a plain duplicate of a sealed blob")
+            }
+            Ok(false) => {}
+            Err(err) => {
+                tracing::warn!(error = %err, attachment = %hex, "could not remove a plain duplicate of a sealed blob")
+            }
+        }
+    }
 }
 
 async fn paused(
@@ -115,12 +212,24 @@ async fn paused(
     Ok(None)
 }
 
-async fn seal_profile_files(media: &Media) -> anyhow::Result<()> {
-    for (name, _) in media.profile_files().await? {
+/// Seals each plain profile file; returns how many failed, which a later pass retries.
+async fn seal_profile_files(media: &Media) -> usize {
+    let files = match media.profile_files().await {
+        Ok(files) => files,
+        Err(err) => {
+            tracing::warn!(error = %err, "could not list the profile files to seal");
+            return 1;
+        }
+    };
+    let mut failed = 0;
+    for (name, _) in files {
         let _guard = media.profile_guard().await;
-        media.seal_profile_file(&name).await?;
+        if let Err(err) = media.seal_profile_file(&name).await {
+            tracing::warn!(error = %err, file = %name, "could not seal a profile file");
+            failed += 1;
+        }
     }
-    Ok(())
+    failed
 }
 
 async fn throttle(bytes: u64, bytes_per_sec: u64) {
@@ -151,9 +260,16 @@ pub(crate) fn spawn_blob_seal_sweep(store: Store, media: Media, settings: SweepS
 
 fn log_change(outcome: &anyhow::Result<PassOutcome>, last: &mut Option<String>) {
     let line = match outcome {
-        Ok(PassOutcome::Sealed { blobs, bytes }) => {
+        Ok(PassOutcome::Sealed {
+            blobs,
+            bytes,
+            failed: 0,
+        }) => {
             tracing::debug!(blobs, bytes, "sealed stored blobs");
             return;
+        }
+        Ok(PassOutcome::Sealed { failed, .. }) => {
+            format!("blob seal sweep: {failed} blobs failing to seal, retried with backoff")
         }
         Ok(PassOutcome::PausedForBackupRoom { free, needed }) => format!(
             "blob sealing paused: the backup target has {free} bytes free and needs {needed} \

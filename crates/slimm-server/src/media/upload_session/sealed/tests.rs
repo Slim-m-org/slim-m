@@ -179,7 +179,7 @@ mod through_uploads {
             user_id: "u".into(),
             filename: "big.bin".into(),
             size: plain.len() as u64,
-            created_at: 1,
+            created_at: crate::store::now_ms(),
         };
         let id = media.uploads.create(meta).await.unwrap();
         let cut = CHUNK_BYTES + 4321;
@@ -232,7 +232,7 @@ mod through_uploads {
             user_id: "u".into(),
             filename: "same.bin".into(),
             size: plain.len() as u64,
-            created_at: 1,
+            created_at: crate::store::now_ms(),
         };
         let id = media.uploads.create(meta).await.unwrap();
         media.uploads.append(id, 0, part(&plain)).await.unwrap();
