@@ -11,6 +11,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_manage_server};
 use crate::admin_alerts::{AlertKind, Notifier};
+use crate::blob_sealing;
 use crate::store::DataKeyStatus;
 
 const BODY_LIMIT: usize = 1024;
@@ -30,16 +31,19 @@ struct DataKeyStatusDto {
     confirmed: bool,
     identity_sealed: bool,
     stale_file: bool,
+    /// `off`, `waiting_for_recoverable_key` or `on`.
+    blob_sealing: &'static str,
 }
 
-impl From<DataKeyStatus> for DataKeyStatusDto {
-    fn from(status: DataKeyStatus) -> Self {
+impl DataKeyStatusDto {
+    fn of(status: DataKeyStatus, state: &AppState) -> Self {
         Self {
             source: status.source,
             recoverable: status.recoverable,
             confirmed: status.confirmed,
             identity_sealed: status.identity_sealed,
             stale_file: status.stale_file,
+            blob_sealing: blob_sealing::current(state.media.sealing()).as_str(),
         }
     }
 }
@@ -54,7 +58,8 @@ async fn status(
     State(state): State<AppState>,
 ) -> Result<Json<DataKeyStatusDto>, ApiError> {
     require_manage_server(&state, ctx.user_id).await?;
-    Ok(Json(state.store.data_key_status().await?.into()))
+    let status = state.store.data_key_status().await?;
+    Ok(Json(DataKeyStatusDto::of(status, &state)))
 }
 
 async fn confirm(
@@ -69,8 +74,11 @@ async fn confirm(
         ));
     }
     state.store.seal_identity_seed_if_recoverable().await?;
+    let sealing = state.media.sealing();
+    blob_sealing::apply(&state.store, sealing, sealing.wanted()).await?;
     Notifier::from_state(&state)
         .resolve(AlertKind::DataKey, "volume")
         .await;
-    Ok(Json(state.store.data_key_status().await?.into()))
+    let status = state.store.data_key_status().await?;
+    Ok(Json(DataKeyStatusDto::of(status, &state)))
 }

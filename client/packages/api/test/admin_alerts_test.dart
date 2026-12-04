@@ -122,6 +122,7 @@ void main() {
           'confirmed': request.method == 'POST',
           'identity_sealed': false,
           'stale_file': true,
+          if (request.method == 'POST') 'blob_sealing': 'on',
         });
       }),
     );
@@ -135,5 +136,7 @@ void main() {
     expect(before.recoverable, isFalse);
     expect(before.staleFile, isTrue);
     expect(after.recoverable && after.confirmed, isTrue);
+    expect(before.blobSealing, 'off', reason: 'a server before sealing');
+    expect(after.blobSealing, 'on');
   });
 }

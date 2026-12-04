@@ -31,6 +31,8 @@ pub const SEALED_SUFFIX: &str = ".sealed";
 pub struct Sealing {
     keys: Option<Arc<BlobKeys>>,
     enabled: Arc<AtomicBool>,
+    /// The operator asked for sealing (`SLIMM_BLOB_SEALING`), whether or not it is on yet.
+    wanted: Arc<AtomicBool>,
 }
 
 impl fmt::Debug for Sealing {
@@ -47,12 +49,21 @@ impl Sealing {
         Self {
             keys: Some(Arc::new(keys)),
             enabled: Arc::default(),
+            wanted: Arc::default(),
         }
     }
 
     /// Turns sealing of new writes on or off for every clone of this handle.
     pub fn set_enabled(&self, on: bool) {
         self.enabled.store(on, Ordering::Release);
+    }
+
+    pub fn set_wanted(&self, wanted: bool) {
+        self.wanted.store(wanted, Ordering::Release);
+    }
+
+    pub fn wanted(&self) -> bool {
+        self.wanted.load(Ordering::Acquire)
     }
 
     pub fn enabled(&self) -> bool {

@@ -47,9 +47,25 @@ pub async fn apply(
     } else {
         BlobSealingState::WaitingForRecoverableKey
     };
+    sealing.set_wanted(wanted);
     sealing.set_enabled(state == BlobSealingState::On);
     Ok(state)
 }
+
+/// The state a handle is in now, without asking the store.
+pub fn current(sealing: &Sealing) -> BlobSealingState {
+    if !sealing.wanted() {
+        BlobSealingState::Off
+    } else if sealing.enabled() {
+        BlobSealingState::On
+    } else {
+        BlobSealingState::WaitingForRecoverableKey
+    }
+}
+
+/// The sentence the data key alert gains while sealing waits for the key to be recoverable.
+pub const WAITING_NOTE: &str = "SLIMM_BLOB_SEALING is on, so attachments are sealed at rest as \
+     soon as the key is safe; until then they stay plain.";
 
 /// Applies the decision now and again every minute, logging each change.
 pub(crate) fn spawn_blob_sealing_gate(store: Store, sealing: Sealing, wanted: bool) {

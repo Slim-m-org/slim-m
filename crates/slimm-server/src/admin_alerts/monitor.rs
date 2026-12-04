@@ -47,6 +47,7 @@ pub struct Monitor {
     store: Store,
     voice: VoiceService,
     push: PushSender,
+    sealing: crate::media::Sealing,
     settings: MonitorSettings,
     livekit: LivekitWatch,
     open: HashSet<(AlertKind, String)>,
@@ -61,6 +62,7 @@ impl Monitor {
             store: state.store.clone(),
             voice: state.voice.clone(),
             push: state.push.clone(),
+            sealing: state.media.sealing().clone(),
             settings,
             livekit: LivekitWatch::default(),
             open: HashSet::new(),
@@ -111,8 +113,17 @@ impl Monitor {
             let problem = problems
                 .iter()
                 .find(|(open, _)| *open == subject)
-                .map(|(_, detail)| detail.clone());
+                .map(|(_, detail)| self.with_sealing_note(subject, detail));
             self.settle(AlertKind::DataKey, subject, problem).await;
+        }
+    }
+
+    /// The volume alert says why blobs stay plain while sealing is asked for.
+    fn with_sealing_note(&self, subject: &str, detail: &str) -> String {
+        if subject == "volume" && self.sealing.wanted() {
+            format!("{detail} {}", crate::blob_sealing::WAITING_NOTE)
+        } else {
+            detail.to_owned()
         }
     }
 
