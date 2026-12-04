@@ -22,6 +22,8 @@ NOT_BACKED_UP_DIRECTORIES = {
 MIRRORED_NAMES = {
     ("content", '""'): _SYNC_ATTACHMENTS,
     ("content", "ORIGINAL_SUFFIX"): "backup_side_files._kept_originals",
+    ("content_kind", "Attachment"): _SYNC_ATTACHMENTS,
+    ("content_kind", "Original"): "backup_side_files._kept_originals",
     ("write_profile", "user_id"): "backup_lib.sync_avatars",
     ("write_profile", "SPACE_BANNER_KEY"): "backup_side_files._space_files",
     ("write_profile", "SPACE_ICON_KEY"): "backup_side_files._space_files",
@@ -34,9 +36,8 @@ NOT_BACKED_UP_NAMES = {
     ("attachments_dir", 'format!(".tmp-{}", Uuid::now_v7())'): "an upload still being written",
     ("attachments_dir", "name"): "remove_temp_file and remove_attachment_file, which delete a leftover",
     ("avatars_dir", "name"): "remove_profile_file, which only deletes an orphan the sweep found",
-    ("attachments_dir", "name.plain()"): _PLACED,
-    ("attachments_dir", "keyed"): _PLACED,
-    ("content", "suffix"): "remove_attachment_blob, which deletes a content name listed above",
+    ("content", "target.kind.suffix()"): _PLACED,
+    ("content", "self.kind.suffix()"): _PLACED,
     ("content", '&format!(".{}{bucket}", variant.tag())'): "a preview, rebuilt on demand",
     ("named", "key"): "the profile pictures listed under write_profile",
     ("named", '&format!("{id}{ARCHIVE_SUFFIX}")'): _EXPORTS,
@@ -50,8 +51,8 @@ NOT_BACKED_UP_NAMES = {
 WRITERS = {
     "write_attachment", "write_avatar", "write_user_banner", "write_space_banner",
     "write_space_icon", "write_linked_avatar", "write_original",
-    # blob_store::write_sync, which every whole-blob writer above goes through.
-    "write_sync",
+    # blob_store::write_form and write_sync, which every whole-blob writer above goes through.
+    "write_form", "write_sync",
     # A data export's scratch section, which the server expires.
     "write_export_section",
 }

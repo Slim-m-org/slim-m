@@ -37,8 +37,10 @@ mod memory_budget;
 pub use memory_budget::MemoryBudget;
 mod admission;
 mod blob_io;
+mod blob_ledger;
 pub mod blob_store;
 mod blob_writer;
+mod content_place;
 mod content_type;
 mod durable;
 mod exports;
@@ -57,6 +59,7 @@ mod stream;
 mod upload_session;
 pub use admission::Reservation;
 pub use blob_io::{AsyncBlob, BlobFile};
+pub use blob_ledger::{BlobLedger, LedgerChange, Placement};
 pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing, UploadedFile};
 pub use blob_writer::BlobWriter;
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
@@ -116,6 +119,8 @@ pub struct Media {
     memory: MemoryBudget,
     /// Keys for sealed blobs and whether new writes seal; see [`blob_store`].
     sealing: Sealing,
+    /// Where sealed content blobs are recorded for the backup; see [`blob_ledger`].
+    ledger: BlobLedger,
     /// Set only by [`Media::for_tests`]; always `None` in a real deployment,
     /// whose media root outlives the process on purpose.
     temp_root: Option<Arc<TempRoot>>,
@@ -180,6 +185,7 @@ impl Media {
             free_floor: FreeFloor::Off,
             upload_timeout: DEFAULT_UPLOAD_TIMEOUT,
             sealing: Sealing::default(),
+            ledger: BlobLedger::default(),
             temp_root: None,
         })
     }
@@ -353,7 +359,14 @@ impl Media {
         S: Stream<Item = Result<B, E>>,
         B: AsRef<[u8]>,
     {
-        stream::stream_attachment(&self.attachments_dir, &self.sealing, body, max_bytes).await
+        stream::stream_attachment(
+            &self.attachments_dir,
+            &self.sealing,
+            &self.ledger,
+            body,
+            max_bytes,
+        )
+        .await
     }
 }
 

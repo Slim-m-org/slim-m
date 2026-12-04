@@ -65,6 +65,7 @@ mod member_activity;
 mod member_gate;
 mod members_bulk;
 mod messages;
+mod sealed_blobs;
 mod soundboard;
 use messages::{
     message_embeds, message_forwards, message_history, message_module_origins, message_ops,

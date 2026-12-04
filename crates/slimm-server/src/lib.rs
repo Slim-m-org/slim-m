@@ -98,6 +98,15 @@ use tokio::net::{TcpListener, TcpStream};
 /// logging it discloses nothing. Generating the keypair on the first call is
 /// also why this runs here: the line doubles as the record of when a
 /// deployment's identity was established.
+/// Records each sealed content blob in the store, for the backup that cannot compute its name.
+fn blob_ledger(store: &store::Store) -> media::BlobLedger {
+    let store = store.clone();
+    media::BlobLedger::new(move |change| {
+        let store = store.clone();
+        Box::pin(async move { store.apply_ledger_change(change).await })
+    })
+}
+
 async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
     let identity = store.server_identity().await?;
     tracing::info!(
@@ -208,7 +217,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let media = media::Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
         .with_total_ceiling(config.max_total_attachment_bytes)
         .with_min_free_bytes(config.min_free_disk_bytes)
-        .with_sealing(sealing);
+        .with_sealing(sealing)
+        .with_ledger(blob_ledger(&store));
     sweeps::spawn_attachment_sweep(store.clone(), media.clone());
     export::spawn_export_sweep(store.clone(), media.clone());
     sweeps::spawn_canvas_op_sweep(store.clone());

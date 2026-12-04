@@ -21,9 +21,10 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
-use super::blob_store::{self, BlobName, Sealing, UploadedFile};
-use super::durable::{self, Name};
-use super::originals::ORIGINAL_SUFFIX;
+use super::blob_ledger::BlobLedger;
+use super::blob_store::{Sealing, UploadedFile};
+use super::content_place::{ContentKind, ContentTarget, place_temp};
+use super::durable::Name;
 use super::sealed_blob::BlobKeys;
 
 mod disk;
@@ -97,6 +98,7 @@ pub struct Uploads {
     running: Arc<Mutex<HashMap<Uuid, RunningHash>>>,
     completed: Arc<Mutex<HashMap<Uuid, CompletedUpload>>>,
     sealing: Sealing,
+    ledger: BlobLedger,
 }
 
 /// Which attachment a finished session became, kept briefly so a lost response can be replayed.
@@ -131,7 +133,12 @@ impl Uploads {
             running: Arc::default(),
             completed: Arc::default(),
             sealing: Sealing::default(),
+            ledger: BlobLedger::default(),
         }
+    }
+
+    pub(super) fn use_ledger(&mut self, ledger: BlobLedger) {
+        self.ledger = ledger;
     }
 
     pub(super) fn use_sealing(&mut self, sealing: Sealing) {
@@ -386,39 +393,38 @@ impl Uploads {
     /// Moves a finished session's bytes to their content name, or drops
     /// them when those bytes are already stored, then removes the session.
     pub async fn place(&self, id: Uuid, hex_id: &str) -> io::Result<()> {
-        self.place_named(id, BlobName::content(hex_id), Name::Content)
+        self.place_named(id, hex_id, ContentKind::Attachment, Name::Content)
             .await
     }
 
     /// [`place`](Self::place) as the kept original of attachment `sha256_hex`, a name several
     /// uploads can map to, where a file already there stays.
     pub async fn place_as_original_of(&self, id: Uuid, sha256_hex: &str) -> io::Result<()> {
-        let name = BlobName::Content {
-            sha256_hex,
-            suffix: ORIGINAL_SUFFIX,
-        };
-        self.place_named(id, name, Name::Shared).await
+        self.place_named(id, sha256_hex, ContentKind::Original, Name::Shared)
+            .await
     }
 
-    async fn place_named(&self, id: Uuid, name: BlobName<'_>, kind: Name) -> io::Result<()> {
+    async fn place_named(
+        &self,
+        id: Uuid,
+        sha256_hex: &str,
+        content: ContentKind,
+        kind: Name,
+    ) -> io::Result<()> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
-        let plain = self.attachments_dir.join(name.plain());
-        let (source, destination, replaced) = if sealed::is_sealed(&dir) {
-            let keyed = name
-                .keyed(&*self.keys()?)
-                .ok_or_else(|| io::Error::other("a sealed upload needs a content name"))?;
-            let keyed = self.attachments_dir.join(keyed);
-            (dir.join(sealed::DATA_FILE), keyed, Some(plain))
+        let (source, keys) = if sealed::is_sealed(&dir) {
+            (dir.join(sealed::DATA_FILE), Some(self.keys()?))
         } else {
-            (dir.join(DATA_FILE), plain, None)
+            (dir.join(DATA_FILE), None)
         };
-        blocking(move || {
-            durable::place(&source, &destination, kind)?;
-            replaced.map_or(Ok(()), |plain| blob_store::remove_file(&plain))?;
-            remove_dir(&dir)
-        })
-        .await
+        let target = ContentTarget {
+            dir: self.attachments_dir.clone(),
+            sha256_hex,
+            kind: content,
+        };
+        place_temp(source, target, keys.as_deref(), kind, &self.ledger).await?;
+        blocking(move || remove_dir(&dir)).await
     }
 
     pub async fn discard(&self, id: Uuid) -> io::Result<()> {

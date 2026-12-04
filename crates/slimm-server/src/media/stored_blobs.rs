@@ -4,7 +4,9 @@
 use std::io;
 use std::path::PathBuf;
 
+use super::blob_ledger::{BlobLedger, LedgerChange};
 use super::blob_store::{self, BlobRef, OwnedName, Sealing};
+use super::content_place::{ContentKind, ContentTarget, remove_content, write_content};
 use super::originals::ORIGINAL_SUFFIX;
 use super::{AsyncBlob, BlobFile, BlobName, Media};
 
@@ -24,6 +26,21 @@ impl Media {
         &self.sealing
     }
 
+    /// The same store recording each sealed content blob in `ledger`.
+    pub fn with_ledger(mut self, ledger: BlobLedger) -> Self {
+        self.uploads.use_ledger(ledger.clone());
+        self.ledger = ledger;
+        self
+    }
+
+    fn content<'a>(&self, sha256_hex: &'a str, kind: ContentKind) -> ContentTarget<'a> {
+        ContentTarget {
+            dir: self.attachments_dir.clone(),
+            sha256_hex,
+            kind,
+        }
+    }
+
     /// The sealed file name of attachment `sha256_hex`, or `None` without blob keys.
     pub fn sealed_name(&self, sha256_hex: &str) -> Option<String> {
         BlobName::content(sha256_hex).keyed(self.sealing.keys()?)
@@ -34,6 +51,10 @@ impl Media {
         if name.contains('/') || name.starts_with('.') {
             return Err(io::Error::other("not an attachment file name"));
         }
+        let stored_name = name.to_owned();
+        self.ledger
+            .record(LedgerChange::RemovedStored { stored_name })
+            .await?;
         let path = self.attachments_dir.join(name);
         tokio::task::spawn_blocking(move || blob_store::remove_file(&path))
             .await
@@ -51,14 +72,8 @@ impl Media {
     }
 
     pub async fn write_attachment(&self, sha256_hex: &str, bytes: Vec<u8>) -> io::Result<()> {
-        let name = OwnedName::content(sha256_hex, "");
-        blob_store::write(
-            self.attachments_dir.clone(),
-            name,
-            bytes,
-            self.sealing.clone(),
-        )
-        .await
+        let target = self.content(sha256_hex, ContentKind::Attachment);
+        write_content(target, bytes, &self.sealing, &self.ledger).await
     }
 
     pub async fn read_attachment(&self, sha256_hex: &str) -> io::Result<Vec<u8>> {
@@ -87,26 +102,20 @@ impl Media {
 
     pub async fn delete_attachment(&self, sha256_hex: &str) -> io::Result<()> {
         self.previews.delete(sha256_hex).await?;
-        self.remove_attachment_blob(sha256_hex, ORIGINAL_SUFFIX)
+        self.remove_attachment_blob(sha256_hex, ContentKind::Original)
             .await?;
-        self.remove_attachment_blob(sha256_hex, "").await
+        self.remove_attachment_blob(sha256_hex, ContentKind::Attachment)
+            .await
     }
 
-    async fn remove_attachment_blob(&self, sha256_hex: &str, suffix: &str) -> io::Result<()> {
-        let name = OwnedName::content(sha256_hex, suffix);
-        blob_store::remove(self.attachments_dir.clone(), name, self.sealing.clone()).await
+    async fn remove_attachment_blob(&self, sha256_hex: &str, kind: ContentKind) -> io::Result<()> {
+        remove_content(self.content(sha256_hex, kind), &self.sealing, &self.ledger).await
     }
 
     /// Stores `bytes` as the kept original of attachment `sha256_hex`.
     pub async fn write_original(&self, sha256_hex: &str, bytes: Vec<u8>) -> io::Result<()> {
-        let name = OwnedName::content(sha256_hex, ORIGINAL_SUFFIX);
-        blob_store::write(
-            self.attachments_dir.clone(),
-            name,
-            bytes,
-            self.sealing.clone(),
-        )
-        .await
+        let target = self.content(sha256_hex, ContentKind::Original);
+        write_content(target, bytes, &self.sealing, &self.ledger).await
     }
 
     /// Opens the kept original of an attachment for streaming.

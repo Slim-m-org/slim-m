@@ -18,6 +18,7 @@ _CONTENT_CALL = re.compile(r"\b(?:OwnedName|BlobName)::content\s*\(")
 _CONTENT_STRUCT = re.compile(r"\bBlobName::Content\s*\{[^}]*\bsuffix\s*:\s*([^,}]+)")
 _NAMED_CALL = re.compile(r"\b(?:OwnedName::named|BlobName::Named)\s*\(")
 _PROFILE_WRITE = re.compile(r"\.write_profile\s*\(")
+_CONTENT_KIND = re.compile(r"\benum ContentKind\s*\{([^}]*)\}")
 _CHAR_LITERAL = re.compile(r"'(?:\\.|[^\\'])'")
 _CONSTANT = r'\bconst {name}: &str = "([^"]*)";'
 
@@ -127,6 +128,8 @@ def blob_names(code_by_file):
             found.add(("named", _argument(code, match.end() - 1)))
         for match in _PROFILE_WRITE.finditer(code):
             found.add(("write_profile", _split_arguments(_argument(code, match.end() - 1))[0]))
+        for match in _CONTENT_KIND.finditer(code):
+            found |= {("content_kind", variant) for variant in _split_arguments(match.group(1)) if variant}
     return found
 
 

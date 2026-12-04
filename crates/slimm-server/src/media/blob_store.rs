@@ -12,7 +12,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sha2::{Digest, Sha256};
+
 use super::blob_io::{AsyncBlob, BlobFile};
+use super::blob_ledger::Placement;
 use super::durable;
 use super::names::from_hex;
 use super::sealed_blob::{self, BlobKeys};
@@ -180,25 +183,67 @@ pub async fn read(dir: PathBuf, name: OwnedName, sealing: Sealing) -> io::Result
     blocking(move || open_sync(&dir, name.borrow(), &sealing)?.read_all()).await
 }
 
-/// Writes a whole blob, sealed when sealing is on, and removes the other format's copy so a
-/// reader never finds a stale one first.
+/// A whole blob written in the format sealing calls for, before the other format's copy goes.
+pub struct Written {
+    /// Where it was placed, when it was sealed.
+    pub placement: Option<Placement>,
+    /// The other format's copy, to remove once the placement is recorded.
+    pub stale: Option<PathBuf>,
+}
+
+/// Writes a whole blob, sealed when sealing is on, leaving the other format's copy for the
+/// caller to remove once it has recorded the placement.
+pub fn write_form(
+    dir: &Path,
+    name: BlobName<'_>,
+    bytes: &[u8],
+    sealing: &Sealing,
+) -> io::Result<Written> {
+    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
+    match (sealing.sealing_keys(), keyed) {
+        (Some(keys), Some(keyed)) => {
+            let sealed = sealed_blob::seal(keys, bytes);
+            durable::write_atomic(&dir.join(&keyed), &sealed)?;
+            Ok(Written {
+                placement: Some(Placement {
+                    stored_size: sealed.len() as u64,
+                    stored_sha256: Sha256::digest(&sealed).into(),
+                    stored_name: keyed,
+                }),
+                stale: Some(dir.join(name.plain())),
+            })
+        }
+        (_, keyed) => {
+            durable::write_atomic(&dir.join(name.plain()), bytes)?;
+            Ok(Written {
+                placement: None,
+                stale: keyed.map(|keyed| dir.join(keyed)),
+            })
+        }
+    }
+}
+
+/// Writes a whole blob and removes the other format's copy, for a blob with no ledger entry.
 pub fn write_sync(
     dir: &Path,
     name: BlobName<'_>,
     bytes: &[u8],
     sealing: &Sealing,
 ) -> io::Result<()> {
-    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
-    match (sealing.sealing_keys(), &keyed) {
-        (Some(keys), Some(keyed)) => {
-            durable::write_atomic(&dir.join(keyed), &sealed_blob::seal(keys, bytes))?;
-            remove_file(&dir.join(name.plain()))
-        }
-        _ => {
-            durable::write_atomic(&dir.join(name.plain()), bytes)?;
-            keyed.map_or(Ok(()), |keyed| remove_file(&dir.join(keyed)))
-        }
-    }
+    let written = write_form(dir, name, bytes, sealing)?;
+    written.stale.map_or(Ok(()), |stale| remove_file(&stale))
+}
+
+/// Where the sealed file `stored_name` in `dir` was placed, read back from the file itself.
+pub fn placement_of(dir: &Path, stored_name: String) -> io::Result<Placement> {
+    let mut file = File::open(dir.join(&stored_name))?;
+    let mut hasher = Sha256::new();
+    let stored_size = io::copy(&mut file, &mut hasher)?;
+    Ok(Placement {
+        stored_name,
+        stored_size,
+        stored_sha256: hasher.finalize().into(),
+    })
 }
 
 pub async fn write(
@@ -253,7 +298,7 @@ pub(super) fn remove_file(path: &Path) -> io::Result<()> {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
     tokio::task::spawn_blocking(work)

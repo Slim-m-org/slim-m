@@ -18,9 +18,10 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
-use super::blob_store::{self, BlobName, Sealing, UploadedFile};
-use super::durable::{self, Name};
-use super::originals::ORIGINAL_SUFFIX;
+use super::blob_ledger::BlobLedger;
+use super::blob_store::{Sealing, UploadedFile};
+use super::content_place::{ContentKind, ContentTarget, place_temp};
+use super::durable::Name;
 use super::sealed_blob::{BlobKeys, Sealer};
 use super::{remove, to_hex};
 
@@ -55,6 +56,7 @@ pub enum StreamError {
 pub struct PendingAttachment {
     dir: PathBuf,
     keys: Option<Arc<BlobKeys>>,
+    ledger: BlobLedger,
     temp_path: PathBuf,
     hex_id: String,
     size: u64,
@@ -83,18 +85,6 @@ impl PendingAttachment {
         UploadedFile::new(self.temp_path.clone(), self.keys.clone())
     }
 
-    /// Where `name` lands in the format these bytes were written in.
-    fn destination(&self, name: BlobName<'_>) -> io::Result<(PathBuf, Option<PathBuf>)> {
-        let plain = self.dir.join(name.plain());
-        let Some(keys) = &self.keys else {
-            return Ok((plain, None));
-        };
-        let keyed = name
-            .keyed(keys)
-            .ok_or_else(|| io::Error::other("a sealed upload needs a content name"))?;
-        Ok((self.dir.join(keyed), Some(plain)))
-    }
-
     /// Places the streamed bytes at their content-hash path, or drops the temp
     /// file when those exact bytes are already stored - content addressing
     /// means an identical upload is one stored copy, not a second. Atomic
@@ -114,28 +104,34 @@ impl PendingAttachment {
     /// so the failure cannot leave an orphaned temp file behind.
     pub async fn commit(self) -> io::Result<()> {
         let hex = self.hex_id.clone();
-        let destination = self.destination(BlobName::content(&hex))?;
-        self.place(destination, Name::Content).await
+        self.place(&hex, ContentKind::Attachment, Name::Content)
+            .await
     }
 
     /// [`commit`](Self::commit) as the kept original of attachment `sha256_hex`, a name several
     /// uploads can map to, where a file already there stays.
     pub async fn commit_as_original_of(self, sha256_hex: &str) -> io::Result<()> {
-        let name = BlobName::Content {
-            sha256_hex,
-            suffix: ORIGINAL_SUFFIX,
-        };
-        let destination = self.destination(name)?;
-        self.place(destination, Name::Shared).await
+        self.place(sha256_hex, ContentKind::Original, Name::Shared)
+            .await
     }
 
-    async fn place(
-        mut self,
-        (final_path, plain): (PathBuf, Option<PathBuf>),
-        name: Name,
-    ) -> io::Result<()> {
+    async fn place(mut self, sha256_hex: &str, content: ContentKind, kind: Name) -> io::Result<()> {
         let temp_path = std::mem::take(&mut self.temp_path);
-        match commit_temp(temp_path.clone(), final_path, plain, name).await {
+        let target = ContentTarget {
+            dir: self.dir.clone(),
+            sha256_hex,
+            kind: content,
+        };
+        let keys = self.keys.clone();
+        let placed = place_temp(
+            temp_path.clone(),
+            target,
+            keys.as_deref(),
+            kind,
+            &self.ledger,
+        )
+        .await;
+        match placed {
             Ok(()) => {
                 self.committed = true;
                 Ok(())
@@ -179,6 +175,7 @@ impl Drop for PendingAttachment {
 pub(super) async fn stream_attachment<S, B, E>(
     attachments_dir: &Path,
     sealing: &Sealing,
+    ledger: &BlobLedger,
     body: S,
     max_bytes: u64,
 ) -> Result<PendingAttachment, StreamError>
@@ -196,6 +193,7 @@ where
         Ok((hex_id, size, sniff_prefix)) => Ok(PendingAttachment {
             dir: attachments_dir.to_path_buf(),
             keys,
+            ledger: ledger.clone(),
             temp_path,
             hex_id,
             size,
@@ -272,22 +270,6 @@ where
     }
     file.flush().await.map_err(StreamError::Io)?;
     Ok((to_hex(&hasher.finalize()), size, prefix))
-}
-
-/// Places a streamed temp file at `final_path` through [`durable::place`], then removes a
-/// plain copy the sealed one replaces. On the blocking pool for the same reason `write_atomic` is.
-async fn commit_temp(
-    temp_path: PathBuf,
-    final_path: PathBuf,
-    plain: Option<PathBuf>,
-    name: Name,
-) -> io::Result<()> {
-    tokio::task::spawn_blocking(move || {
-        durable::place(&temp_path, &final_path, name)?;
-        plain.map_or(Ok(()), |plain| blob_store::remove_file(&plain))
-    })
-    .await
-    .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
 
 #[cfg(test)]
@@ -403,9 +385,11 @@ mod tests {
     #[tokio::test]
     async fn an_original_keeps_the_file_already_stored_at_its_shared_name() {
         let media = Media::for_tests();
-        let kept = media
-            .attachments_dir
-            .join(format!("{}{ORIGINAL_SUFFIX}", "ef".repeat(32)));
+        let kept = media.attachments_dir.join(format!(
+            "{}{}",
+            "ef".repeat(32),
+            super::super::originals::ORIGINAL_SUFFIX
+        ));
         std::fs::write(&kept, b"first original").unwrap();
         let pending = media
             .stream_attachment(chunks(&[b"second"]), 1024)
@@ -444,6 +428,7 @@ mod tests {
         let pending = PendingAttachment {
             dir: media.attachments_dir.join("no-such-dir"),
             keys: None,
+            ledger: BlobLedger::default(),
             temp_path: temp_path.clone(),
             hex_id: "deadbeef".to_string(),
             size: 11,

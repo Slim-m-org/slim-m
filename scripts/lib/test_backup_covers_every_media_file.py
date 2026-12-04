@@ -110,11 +110,14 @@ class MediaPathReaderTest(unittest.TestCase):
         source = ('fn f(&self) { let a = OwnedName::content(hex, ".thumb"); '
                   'let b = BlobName::Content { sha256_hex, suffix: ".orig2" }; '
                   'self.write_profile(&sticker_key(id), bytes); '
-                  'let c = BlobName::Named(&format!("{id}.zip")); }')
+                  'let c = BlobName::Named(&format!("{id}.zip")); }\n'
+                  'enum ContentKind { Attachment, Original, Thumbnail }')
         found = media_paths.blob_names({"new.rs": media_paths.production_code(source)})
         self.assertEqual(found, {
             ("content", '".thumb"'), ("content", '".orig2"'),
             ("write_profile", "&sticker_key(id)"), ("named", '&format!("{id}.zip")'),
+            ("content_kind", "Attachment"), ("content_kind", "Original"),
+            ("content_kind", "Thumbnail"),
         })
 
     def test_a_new_directory_and_writer_are_found(self):
