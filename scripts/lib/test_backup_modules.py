@@ -91,6 +91,17 @@ class BackupModulesTest(ModulesTestCase):
 
         self.assertEqual(self.mirrored_rows("grow.db"), 2)
 
+    def test_an_idle_wal_file_on_a_read_only_mount_is_copied(self):
+        self.make_module_file("idle.db", rows=4, wal=True).close()
+        self.assertFalse((self.modules_dir / "idle.db-shm").exists())
+        self.modules_dir.chmod(0o555)
+        self.addCleanup(self.modules_dir.chmod, 0o755)
+
+        result = backup_modules.backup_modules(self.modules_dir, self.backup_root)
+
+        self.assertEqual(result["failed"], [])
+        self.assertEqual(self.mirrored_rows("idle.db"), 4)
+
     def test_an_unreadable_file_is_reported_not_raised(self):
         self.modules_dir.mkdir(parents=True)
         (self.modules_dir / "broken.db").write_bytes(b"this is not a database" * 100)
