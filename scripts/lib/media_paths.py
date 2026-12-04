@@ -56,7 +56,7 @@ def production_code(text):
 
 
 def sources(media_src=MEDIA_SRC):
-    files = sorted(path for path in Path(media_src).rglob("*.rs") if path.name != "tests.rs")
+    files = sorted(path for path in Path(media_src).rglob("*.rs") if not path.name.endswith("tests.rs"))
     return {path.relative_to(media_src).as_posix(): production_code(path.read_text())
             for path in files}
 
