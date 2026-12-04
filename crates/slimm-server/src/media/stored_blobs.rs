@@ -4,7 +4,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use super::blob_store::{self, OwnedName, Sealing};
+use super::blob_store::{self, BlobRef, OwnedName, Sealing};
 use super::originals::ORIGINAL_SUFFIX;
 use super::{AsyncBlob, BlobFile, BlobName, Media};
 
@@ -14,6 +14,7 @@ const SPACE_ICON_KEY: &str = "space-icon";
 impl Media {
     /// The same store using `sealing` for every blob it reads and writes.
     pub fn with_sealing(mut self, sealing: Sealing) -> Self {
+        self.previews.use_sealing(sealing.clone());
         self.sealing = sealing;
         self
     }
@@ -22,13 +23,30 @@ impl Media {
         &self.sealing
     }
 
+    /// The sealed file name of attachment `sha256_hex`, or `None` without blob keys.
+    pub fn sealed_name(&self, sha256_hex: &str) -> Option<String> {
+        BlobName::content(sha256_hex).keyed(self.sealing.keys()?)
+    }
+
+    /// Removes one file in the attachments directory by its exact name, for the leak scan.
+    pub async fn remove_attachment_file(&self, name: &str) -> io::Result<()> {
+        if name.contains('/') || name.starts_with('.') {
+            return Err(io::Error::other("not an attachment file name"));
+        }
+        let path = self.attachments_dir.join(name);
+        tokio::task::spawn_blocking(move || blob_store::remove_file(&path))
+            .await
+            .unwrap_or_else(|e| Err(io::Error::other(e)))
+    }
+
     pub fn previews(&self) -> &super::preview::Previews {
         &self.previews
     }
 
-    /// The plain path of a stored attachment, for the derivers not yet reading through [`BlobFile`].
-    pub fn attachment_file(&self, sha256_hex: &str) -> PathBuf {
-        self.attachments_dir.join(sha256_hex)
+    /// A stored attachment, to open later from a decoder or a response.
+    pub fn attachment_blob(&self, sha256_hex: &str) -> BlobRef {
+        let name = OwnedName::content(sha256_hex, "");
+        BlobRef::new(self.attachments_dir.clone(), name, self.sealing.clone())
     }
 
     pub async fn write_attachment(&self, sha256_hex: &str, bytes: Vec<u8>) -> io::Result<()> {
@@ -107,17 +125,17 @@ impl Media {
         )
     }
 
-    async fn write_profile(&self, key: &str, bytes: Vec<u8>) -> io::Result<()> {
+    pub(super) async fn write_profile(&self, key: &str, bytes: Vec<u8>) -> io::Result<()> {
         let (dir, name, sealing) = self.profile_blob(key);
         blob_store::write(dir, name, bytes, sealing).await
     }
 
-    async fn read_profile(&self, key: &str) -> io::Result<Vec<u8>> {
+    pub(super) async fn read_profile(&self, key: &str) -> io::Result<Vec<u8>> {
         let (dir, name, sealing) = self.profile_blob(key);
         blob_store::read(dir, name, sealing).await
     }
 
-    async fn delete_profile(&self, key: &str) -> io::Result<()> {
+    pub(super) async fn delete_profile(&self, key: &str) -> io::Result<()> {
         let (dir, name, sealing) = self.profile_blob(key);
         blob_store::remove(dir, name, sealing).await
     }

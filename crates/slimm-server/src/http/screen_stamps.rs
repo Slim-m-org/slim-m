@@ -156,7 +156,7 @@ async fn usable_picture(state: &AppState, sender: UserId, sha256: &[u8]) -> Resu
 /// The picture's header, read the way its still is planned, so every stamp has a still the
 /// server derives rather than an original of any pixel size.
 async fn stillable_header(state: &AppState, sha256: &[u8]) -> Result<ImageHeader, ApiError> {
-    let original = state.media.attachment_file(&media::to_hex(sha256));
+    let original = state.media.attachment_blob(&media::to_hex(sha256));
     let header = state
         .media
         .previews()

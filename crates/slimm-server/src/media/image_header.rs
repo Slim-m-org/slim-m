@@ -8,8 +8,8 @@
 //! to allocate gigabytes to draw it.
 
 use std::io::{self, BufReader, Read};
-use std::path::Path;
 
+use super::blob_store::BlobRef;
 use super::content_type::{is_inline, sniff_content_type};
 
 /// No uploaded picture may hold more pixels than this, whatever its purpose.
@@ -248,13 +248,12 @@ fn walk_gif(r: &mut impl Read) -> Option<(u32, u32, bool)> {
 
 /// The header of the GIF at `path`, walked to its last block so no frame past its canvas hides
 /// beyond what a probe reads; `None` for anything else.
-pub async fn gif_file(path: &Path) -> Option<ImageHeader> {
-    let path = path.to_owned();
-    let walked = tokio::task::spawn_blocking(move || {
-        walk_gif(&mut BufReader::new(std::fs::File::open(path).ok()?))
-    })
-    .await
-    .ok()??;
+pub async fn gif_file(blob: &BlobRef) -> Option<ImageHeader> {
+    let blob = blob.clone();
+    let walked =
+        tokio::task::spawn_blocking(move || walk_gif(&mut BufReader::new(blob.open_sync().ok()?)))
+            .await
+            .ok()??;
     let (width, height, animated) = walked;
     Some(ImageHeader {
         content_type: "image/gif",

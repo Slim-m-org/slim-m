@@ -133,12 +133,3 @@ fn stored_names_are_keyed_and_stable() {
     assert_ne!(keys().stored_name(&sha), super::super::to_hex(&sha));
     assert_eq!(keys().stored_name(&sha).len(), 64);
 }
-
-/// Computed independently with Python's `hmac` and `hashlib` (HKDF-SHA256, HMAC-SHA256).
-#[test]
-fn named_known_answer() {
-    assert_eq!(
-        keys().named("avatar"),
-        "2bd1a7c215a65fb4b213c8fa3e573fece2c62de502b05b9351c9a397ea702900"
-    );
-}

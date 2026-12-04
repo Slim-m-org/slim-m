@@ -151,9 +151,9 @@ fn keyed_names_keep_the_suffix_and_never_reveal_the_hash() {
     .unwrap();
     assert!(keyed.ends_with(".orig") && !keyed.contains(SHA));
     assert_eq!(BlobName::content("not-hex").keyed(&keys), None);
-    assert_ne!(
-        BlobName::Named("a").keyed(&keys),
-        BlobName::Named("b").keyed(&keys)
+    assert_eq!(
+        BlobName::Named("banner-u1").keyed(&keys).as_deref(),
+        Some("banner-u1.sealed")
     );
 }
 

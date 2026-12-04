@@ -12,6 +12,7 @@
 //! were gone, a temp file a crash or cancelled request left behind (issues
 //! 2069, 2071, 2076).
 
+use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
 use crate::media::{self, Media};
@@ -50,7 +51,8 @@ pub async fn collect_garbage(
     media: &Media,
     now: SystemTime,
 ) -> anyhow::Result<usize> {
-    let mut removed = collect_stale_previews(store, media, now).await?;
+    let sealed = live_sealed_names(store, media).await?;
+    let mut removed = collect_stale_previews(store, media, &sealed, now).await?;
     removed += crate::profile_sweep::collect_profile_files(store, media, now).await?;
     for (name, modified) in media.attachment_files().await? {
         let age = now.duration_since(modified).unwrap_or_default();
@@ -60,38 +62,64 @@ pub async fn collect_garbage(
             }
             continue;
         }
-        let hex = name
+        let base = name
             .strip_suffix(media::originals::ORIGINAL_SUFFIX)
             .unwrap_or(&name);
-        if age < ORPHAN_FILE_GRACE || !is_content_name(hex) {
+        if age < ORPHAN_FILE_GRACE || !is_content_name(base) || sealed.contains(base) {
             continue;
         }
-        let Some(sha256) = media::from_hex(hex) else {
-            continue;
-        };
         let _guard = media.blob_guard().await;
-        if store.attachment_summary(&sha256).await?.is_none() {
-            media.delete_attachment(hex).await?;
-            removed += 1;
+        if is_live(store, media, base).await? {
+            continue;
         }
+        media.remove_attachment_file(&name).await?;
+        removed += 1;
     }
     Ok(removed)
+}
+
+/// Whether `name`, a plain or sealed content name, belongs to a row. Run under the blob guard,
+/// so the sealed names are recomputed: an identical upload may have revived one since the scan
+/// started, keeping the old file and its old write time.
+async fn is_live(store: &Store, media: &Media, name: &str) -> anyhow::Result<bool> {
+    let Some(sha256) = media::from_hex(name) else {
+        return Ok(true);
+    };
+    if store.attachment_summary(&sha256).await?.is_some() {
+        return Ok(true);
+    }
+    Ok(live_sealed_names(store, media).await?.contains(name))
+}
+
+/// The sealed file name of every attachment a row names; empty when the store has no blob keys.
+async fn live_sealed_names(store: &Store, media: &Media) -> anyhow::Result<HashSet<String>> {
+    if !media.sealing().has_keys() {
+        return Ok(HashSet::new());
+    }
+    Ok(store
+        .attachment_shas()
+        .await?
+        .iter()
+        .filter_map(|sha256| media.sealed_name(&media::to_hex(sha256)))
+        .collect())
 }
 
 /// Removes previews whose attachment is gone; `delete_attachment` covers the normal path.
 async fn collect_stale_previews(
     store: &Store,
     media: &Media,
+    sealed: &HashSet<String>,
     now: SystemTime,
 ) -> anyhow::Result<usize> {
     let mut removed = 0;
     for (name, modified) in media.previews().files().await? {
         let age = now.duration_since(modified).unwrap_or_default();
         let stale_temp = name.starts_with(".tmp-") && age >= TEMP_FILE_GRACE;
-        let hex = name.split('.').next().unwrap_or_default();
+        let base = name.split('.').next().unwrap_or_default();
         let orphan = age >= ORPHAN_FILE_GRACE
-            && is_content_name(hex)
-            && match media::from_hex(hex) {
+            && is_content_name(base)
+            && !sealed.contains(base)
+            && match media::from_hex(base) {
                 Some(sha256) => store.attachment_summary(&sha256).await?.is_none(),
                 None => false,
             };

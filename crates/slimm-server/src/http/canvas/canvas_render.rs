@@ -223,7 +223,7 @@ async fn picture(state: &AppState, viewer: UserId, hex: &str, wanted: u32) -> Op
         .ok()??
         .content_type;
     let hex = media::to_hex(&sha256);
-    let original = state.media.attachment_file(&hex);
+    let original = state.media.attachment_blob(&hex);
     let variant = match content_type.as_str() {
         "image/gif" => Variant::Still,
         "image/jpeg" => Variant::Preview,
@@ -236,14 +236,18 @@ async fn picture(state: &AppState, viewer: UserId, hex: &str, wanted: u32) -> Op
         .resolve(&hex, &original, bucket_for(wanted), variant)
         .await
         .ok()?;
-    let path = match resolved {
-        Preview::Derived(path) => path,
+    let blob = match resolved {
+        Preview::Derived(derived) => derived,
         Preview::Original => original,
     };
-    if tokio::fs::metadata(&path).await.ok()?.len() > MAX_PICTURE_BYTES {
+    let mut file = blob.open().await.ok()?;
+    if file.len() > MAX_PICTURE_BYTES {
         return None;
     }
-    let bytes = tokio::fs::read(&path).await.ok()?;
+    let mut bytes = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut file, &mut bytes)
+        .await
+        .ok()?;
     let header = check_image(&bytes, Motion::AnimatedAllowed, MAX_PICTURE_SIDE).ok()?;
     Some(Picture {
         mime: header.content_type,

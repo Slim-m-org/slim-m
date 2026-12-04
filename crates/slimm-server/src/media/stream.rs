@@ -337,7 +337,7 @@ mod tests {
             .await
             .unwrap();
         let hex = pending.hex_id().to_owned();
-        std::fs::write(media.attachment_file(&hex), &content[..5]).unwrap();
+        std::fs::write(media.attachments_dir.join(&hex), &content[..5]).unwrap();
 
         pending.commit().await.unwrap();
 

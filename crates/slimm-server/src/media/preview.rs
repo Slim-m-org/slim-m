@@ -8,7 +8,7 @@
 //! A picture that animates gets a first-frame still at each bucket instead.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -16,7 +16,7 @@ use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::Media;
-use super::durable;
+use super::blob_store::{BlobRef, OwnedName, Sealing};
 use super::image_header::ImageHeader;
 use super::memory_budget::MemoryBudget;
 pub use super::preview_derive::Variant;
@@ -40,8 +40,8 @@ pub const DEFAULT_BUCKET: u32 = 640;
 pub enum Preview {
     /// Serve the stored original: animated, too big to decode, or no smaller as a preview.
     Original,
-    /// Serve this derived file.
-    Derived(PathBuf),
+    /// Serve this derived blob.
+    Derived(BlobRef),
 }
 
 /// Where previews live and the gate that bounds decode memory.
@@ -53,6 +53,7 @@ pub struct Previews {
     /// The process-wide memory budget compression draws on too.
     budget: MemoryBudget,
     admit_wait: Duration,
+    sealing: Sealing,
 }
 
 impl Media {
@@ -63,7 +64,7 @@ impl Media {
             "image/jpeg" | "image/png" | "image/webp" | "image/gif"
         ) {
             self.previews
-                .prewarm(hex.to_owned(), self.attachment_file(hex));
+                .prewarm(hex.to_owned(), self.attachment_blob(hex));
         }
     }
 }
@@ -84,6 +85,7 @@ impl Previews {
             prewarming: Arc::new(AtomicUsize::new(0)),
             budget,
             admit_wait: ADMIT_WAIT,
+            sealing: Sealing::default(),
         }
     }
 
@@ -91,11 +93,15 @@ impl Previews {
         self.budget = budget;
     }
 
+    pub(super) fn use_sealing(&mut self, sealing: Sealing) {
+        self.sealing = sealing;
+    }
+
     /// Memory for decoding `original`, held until dropped. `Ok(None)` when the file will not be decoded;
     /// `Err` when no room opens soon, so the original is the answer. The wait is short: the caller holds the gate.
     async fn reserve(
         &self,
-        original: &Path,
+        original: &BlobRef,
         variant: Variant,
     ) -> Result<Option<OwnedSemaphorePermit>, ()> {
         let Some(estimate) = decode_estimate(original, variant).await else {
@@ -108,18 +114,19 @@ impl Previews {
             .ok_or(())
     }
 
-    fn path(&self, hex: &str, variant: Variant, bucket: u32) -> PathBuf {
-        self.dir.join(format!("{hex}.{}{bucket}", variant.tag()))
+    fn blob(&self, hex: &str, variant: Variant, bucket: u32) -> BlobRef {
+        let name = OwnedName::content(hex, &format!(".{}{bucket}", variant.tag()));
+        BlobRef::new(self.dir.clone(), name, self.sealing.clone())
     }
 
     /// The variant a request for a still should be answered with: the first frame of a picture
     /// that animates, the ordinary preview of any other.
-    pub async fn variant_for(&self, original: &Path) -> Variant {
+    pub async fn variant_for(&self, original: &BlobRef) -> Variant {
         variant_of(original).await
     }
 
     /// `original`'s header as a preview is planned from it; `None` means a still request gets the original.
-    pub async fn header_for(&self, original: &Path) -> Option<ImageHeader> {
+    pub async fn header_for(&self, original: &BlobRef) -> Option<ImageHeader> {
         probe_header(original).await
     }
 
@@ -130,11 +137,11 @@ impl Previews {
     pub async fn resolve(
         &self,
         hex: &str,
-        original: &Path,
+        original: &BlobRef,
         bucket: u32,
         variant: Variant,
     ) -> io::Result<Preview> {
-        let derive = move |original: &Path, bucket| derive_one(original, variant, bucket);
+        let derive = move |original: &BlobRef, bucket| derive_one(original, variant, bucket);
         self.resolve_with(hex, original, bucket, variant, derive)
             .await
     }
@@ -144,35 +151,34 @@ impl Previews {
     async fn resolve_with<F>(
         &self,
         hex: &str,
-        original: &Path,
+        original: &BlobRef,
         bucket: u32,
         variant: Variant,
         derive: F,
     ) -> io::Result<Preview>
     where
-        F: FnOnce(&Path, u32) -> io::Result<Option<Vec<u8>>> + Send + 'static,
+        F: FnOnce(&BlobRef, u32) -> io::Result<Option<Vec<u8>>> + Send + 'static,
     {
-        let path = self.path(hex, variant, bucket);
-        if let Some(found) = existing(&path).await? {
+        let target = self.blob(hex, variant, bucket);
+        if let Some(found) = existing(&target).await? {
             return Ok(found);
         }
         let permit = Arc::clone(&self.gate)
             .acquire_owned()
             .await
             .map_err(io::Error::other)?;
-        if let Some(found) = existing(&path).await? {
+        if let Some(found) = existing(&target).await? {
             return Ok(found);
         }
         let Ok(memory) = self.reserve(original, variant).await else {
             return Ok(Preview::Original);
         };
-        let original = original.to_path_buf();
-        let target = path.clone();
+        let original = original.clone();
         let recorded = target.clone();
         match spawn_blocking_contained(move || {
             let _permit = (permit, memory);
             let derived = derive(&original, bucket)?;
-            durable::write_atomic(&target, derived.as_deref().unwrap_or_default())?;
+            target.write_sync(derived.as_deref().unwrap_or_default())?;
             Ok(derived.map_or(Preview::Original, |_| Preview::Derived(target)))
         })
         .await
@@ -190,7 +196,7 @@ impl Previews {
     /// The first viewer of a photo then finds its preview waiting instead of queueing behind a
     /// decode, and the gate still admits one raster at a time. A backlog past
     /// [`MAX_PREWARM_QUEUE`] is skipped, since those pictures are derived when first requested.
-    pub fn prewarm(&self, hex: String, original: PathBuf) {
+    pub fn prewarm(&self, hex: String, original: BlobRef) {
         if self.prewarming.fetch_add(1, Ordering::AcqRel) >= MAX_PREWARM_QUEUE {
             self.prewarming.fetch_sub(1, Ordering::AcqRel);
             return;
@@ -204,7 +210,7 @@ impl Previews {
         });
     }
 
-    async fn fill_buckets(&self, hex: &str, original: &Path) -> io::Result<()> {
+    async fn fill_buckets(&self, hex: &str, original: &BlobRef) -> io::Result<()> {
         let permit = Arc::clone(&self.gate)
             .acquire_owned()
             .await
@@ -212,7 +218,7 @@ impl Previews {
         let variant = variant_of(original).await;
         let mut missing = Vec::new();
         for bucket in BUCKETS {
-            if existing(&self.path(hex, variant, bucket)).await?.is_none() {
+            if existing(&self.blob(hex, variant, bucket)).await?.is_none() {
                 missing.push(bucket);
             }
         }
@@ -222,18 +228,18 @@ impl Previews {
         let Ok(memory) = self.reserve(original, variant).await else {
             return Ok(());
         };
-        let original = original.to_path_buf();
-        let targets: Vec<(u32, PathBuf)> = missing
+        let original = original.clone();
+        let targets: Vec<(u32, BlobRef)> = missing
             .into_iter()
-            .map(|bucket| (bucket, self.path(hex, variant, bucket)))
+            .map(|bucket| (bucket, self.blob(hex, variant, bucket)))
             .collect();
-        let recorded: Vec<PathBuf> = targets.iter().map(|(_, target)| target.clone()).collect();
+        let recorded: Vec<BlobRef> = targets.iter().map(|(_, target)| target.clone()).collect();
         match spawn_blocking_contained(move || {
             let _permit = (permit, memory);
             let buckets: Vec<u32> = targets.iter().map(|(bucket, _)| *bucket).collect();
             let derived = derive_many(&original, variant, &buckets)?;
             for ((_, target), bytes) in targets.iter().zip(derived) {
-                durable::write_atomic(target, bytes.as_deref().unwrap_or_default())?;
+                target.write_sync(bytes.as_deref().unwrap_or_default())?;
             }
             Ok(())
         })
@@ -249,21 +255,13 @@ impl Previews {
 
     /// Removes every preview of `hex`, by name: the directory holds every attachment's previews, so it is never listed here.
     pub async fn delete(&self, hex: &str) -> io::Result<()> {
-        let paths: Vec<PathBuf> = Variant::ALL
+        let blobs: Vec<BlobRef> = Variant::ALL
             .into_iter()
-            .flat_map(|variant| BUCKETS.map(|bucket| self.path(hex, variant, bucket)))
+            .flat_map(|variant| BUCKETS.map(|bucket| self.blob(hex, variant, bucket)))
             .collect();
-        tokio::task::spawn_blocking(move || {
-            for path in paths {
-                match std::fs::remove_file(path) {
-                    Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-                    _ => {}
-                }
-            }
-            Ok(())
-        })
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)))
+        tokio::task::spawn_blocking(move || blobs.iter().try_for_each(BlobRef::remove_sync))
+            .await
+            .unwrap_or_else(|e| Err(io::Error::other(e)))
     }
 
     /// Every preview file name with when it was last written, for the leak scan.
@@ -305,10 +303,14 @@ fn written_times(
     Ok(files)
 }
 
-async fn existing(path: &Path) -> io::Result<Option<Preview>> {
-    match tokio::fs::metadata(path).await {
-        Ok(meta) if meta.len() == 0 => Ok(Some(Preview::Original)),
-        Ok(_) => Ok(Some(Preview::Derived(path.to_path_buf()))),
+async fn existing(blob: &BlobRef) -> io::Result<Option<Preview>> {
+    let opened = blob.clone();
+    let len = tokio::task::spawn_blocking(move || opened.open_sync().map(|file| file.len()))
+        .await
+        .unwrap_or_else(|e| Err(io::Error::other(e)));
+    match len {
+        Ok(0) => Ok(Some(Preview::Original)),
+        Ok(_) => Ok(Some(Preview::Derived(blob.clone()))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
@@ -316,11 +318,9 @@ async fn existing(path: &Path) -> io::Result<Option<Preview>> {
 
 /// Writes the empty file that makes the original the answer, so a picture whose decode
 /// panicked is not decoded again by the next request.
-async fn record_undecodable(targets: Vec<PathBuf>) {
+async fn record_undecodable(targets: Vec<BlobRef>) {
     let written = tokio::task::spawn_blocking(move || {
-        targets
-            .iter()
-            .try_for_each(|target| durable::write_atomic(target, &[]))
+        targets.iter().try_for_each(|target| target.write_sync(&[]))
     })
     .await;
     if !matches!(written, Ok(Ok(()))) {
@@ -334,6 +334,14 @@ mod tests {
     use crate::media::Media;
     use image::ExtendedColorType;
     use image::codecs::jpeg::JpegEncoder;
+
+    fn nowhere() -> BlobRef {
+        BlobRef::new(
+            PathBuf::from("x"),
+            OwnedName::named("x"),
+            Sealing::default(),
+        )
+    }
 
     fn big_jpeg() -> Vec<u8> {
         let img = image::RgbImage::from_fn(1600, 1200, |x, y| {
@@ -359,7 +367,7 @@ mod tests {
         let first = previews.clone();
         let request = tokio::spawn(async move {
             first
-                .resolve_with("aa", Path::new("x"), 320, Variant::Preview, move |_, _| {
+                .resolve_with("aa", &nowhere(), 320, Variant::Preview, move |_, _| {
                     started_tx.send(()).unwrap();
                     release_rx.recv().unwrap();
                     Ok(None)
@@ -394,14 +402,14 @@ mod tests {
             MemoryBudget::for_limit(None),
         );
         std::fs::create_dir_all(&previews.dir).unwrap();
-        let derive = |_: &Path, _| -> io::Result<Option<Vec<u8>>> { panic!("decoder bug") };
+        let derive = |_: &BlobRef, _| -> io::Result<Option<Vec<u8>>> { panic!("decoder bug") };
 
         let first = previews
-            .resolve_with("ee", Path::new("x"), 320, Variant::Preview, derive)
+            .resolve_with("ee", &nowhere(), 320, Variant::Preview, derive)
             .await
             .unwrap();
         let again = previews
-            .resolve_with("ee", Path::new("x"), 320, Variant::Preview, |_, _| {
+            .resolve_with("ee", &nowhere(), 320, Variant::Preview, |_, _| {
                 Err(io::Error::other("decoded a second time"))
             })
             .await
@@ -425,10 +433,10 @@ mod tests {
         let requests: Vec<_> = (0..3)
             .map(|bucket| {
                 let previews = previews.clone();
-                let original = media.attachment_file(&hex);
+                let original = media.attachment_blob(&hex);
                 let hex = hex.clone();
                 tokio::spawn(async move {
-                    let derive = |_: &Path, _| Err(io::Error::other("decoded without room"));
+                    let derive = |_: &BlobRef, _| Err(io::Error::other("decoded without room"));
                     previews
                         .resolve_with(&hex, &original, BUCKETS[bucket], Variant::Preview, derive)
                         .await
@@ -465,7 +473,7 @@ mod tests {
         media.write_attachment(&hex, big_jpeg()).await.unwrap();
         let resolved = media
             .previews()
-            .resolve(&hex, &media.attachment_file(&hex), 640, Variant::Preview)
+            .resolve(&hex, &media.attachment_blob(&hex), 640, Variant::Preview)
             .await
             .unwrap();
         assert!(matches!(resolved, Preview::Derived(_)));

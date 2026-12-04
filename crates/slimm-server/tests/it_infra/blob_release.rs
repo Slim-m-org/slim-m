@@ -6,8 +6,10 @@ use std::time::{Duration, SystemTime};
 
 use slimm_server::blobs::{collect_garbage, release};
 use slimm_server::config::Config;
+use slimm_server::data_key::DataKey;
 use slimm_server::db;
-use slimm_server::media::{Media, to_hex};
+use slimm_server::media::sealed_blob::BlobKeys;
+use slimm_server::media::{Media, Sealing, to_hex};
 use slimm_server::store::Store;
 use sqlx::SqlitePool;
 
@@ -127,4 +129,34 @@ async fn the_scan_removes_stale_temp_files_and_old_bytes_nothing_points_at() {
         media.read_attachment(&fresh).await.is_ok(),
         "bytes may briefly precede their row"
     );
+}
+
+/// A sealed file's keyed name is 64 hex characters too, so the scan must match it to its row
+/// through the keys rather than read it as a sha256 with no row.
+#[tokio::test]
+async fn the_scan_keeps_sealed_blobs_with_a_row_and_removes_sealed_leaks() {
+    let (store, pool, media, _guard) = world("slimm-blob-scan-sealed").await;
+    let sealing = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([5u8; 32])));
+    sealing.set_enabled(true);
+    let media = media.with_sealing(sealing);
+    let kept = stored(&store, &media, [0x11u8; 32]).await;
+    let leaked = stored(&store, &media, [0x12u8; 32]).await;
+    sqlx::query("DELETE FROM attachments WHERE sha256 = ?")
+        .bind([0x12u8; 32].to_vec())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let on_disk: Vec<String> = media
+        .attachment_files()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert!(!on_disk.contains(&kept), "only keyed names reach the disk");
+
+    let later = SystemTime::now() + Duration::from_secs(2 * 24 * 60 * 60);
+    assert_eq!(collect_garbage(&store, &media, later).await.unwrap(), 1);
+    assert_eq!(media.read_attachment(&kept).await.unwrap(), b"bytes");
+    assert!(media.read_attachment(&leaked).await.is_err());
 }

@@ -17,6 +17,9 @@ use super::durable;
 use super::names::from_hex;
 use super::sealed_blob::{self, BlobKeys};
 
+/// Appended to a fixed name for its sealed copy.
+pub const SEALED_SUFFIX: &str = ".sealed";
+
 /// The keys that open sealed blobs, and whether new writes seal.
 ///
 /// Reads resolve keyed names whenever keys are present, so turning sealing off never strands a
@@ -53,6 +56,10 @@ impl Sealing {
         self.keys.is_some() && self.enabled.load(Ordering::Acquire)
     }
 
+    pub fn has_keys(&self) -> bool {
+        self.keys.is_some()
+    }
+
     pub(super) fn keys(&self) -> Option<&BlobKeys> {
         self.keys.as_deref()
     }
@@ -70,7 +77,8 @@ pub enum BlobName<'a> {
         sha256_hex: &'a str,
         suffix: &'a str,
     },
-    /// A fixed name such as a user's avatar, which is not a content hash.
+    /// A fixed name such as a user's avatar. It names no content, so its sealed copy keeps it
+    /// and only gains [`SEALED_SUFFIX`].
     Named(&'a str),
 }
 
@@ -96,7 +104,7 @@ impl<'a> BlobName<'a> {
                 let sha: [u8; 32] = from_hex(sha256_hex)?.try_into().ok()?;
                 Some(format!("{}{suffix}", keys.stored_name(&sha)))
             }
-            Self::Named(name) => Some(keys.named(name)),
+            Self::Named(name) => Some(format!("{name}{SEALED_SUFFIX}")),
         }
     }
 }
@@ -244,6 +252,41 @@ impl OwnedName {
             Self::Content { sha256_hex, suffix } => BlobName::Content { sha256_hex, suffix },
             Self::Named(name) => BlobName::Named(name),
         }
+    }
+}
+
+/// A stored blob to open later, on any thread.
+#[derive(Debug, Clone)]
+pub struct BlobRef {
+    dir: PathBuf,
+    name: OwnedName,
+    sealing: Sealing,
+}
+
+impl BlobRef {
+    pub(super) fn new(dir: PathBuf, name: OwnedName, sealing: Sealing) -> Self {
+        Self { dir, name, sealing }
+    }
+
+    /// Opens it for blocking reads; call it on the blocking pool.
+    pub fn open_sync(&self) -> io::Result<BlobFile> {
+        open_sync(&self.dir, self.name.borrow(), &self.sealing)
+    }
+
+    pub async fn open(&self) -> io::Result<AsyncBlob> {
+        open(self.dir.clone(), self.name.clone(), self.sealing.clone()).await
+    }
+
+    pub async fn read(&self) -> io::Result<Vec<u8>> {
+        read(self.dir.clone(), self.name.clone(), self.sealing.clone()).await
+    }
+
+    pub(super) fn write_sync(&self, bytes: &[u8]) -> io::Result<()> {
+        write_sync(&self.dir, self.name.borrow(), bytes, &self.sealing)
+    }
+
+    pub(super) fn remove_sync(&self) -> io::Result<()> {
+        remove_sync(&self.dir, self.name.borrow(), &self.sealing)
     }
 }
 

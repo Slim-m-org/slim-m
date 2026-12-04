@@ -275,6 +275,13 @@ impl Store {
             .collect())
     }
 
+    /// Every stored attachment's sha256, for matching sealed file names back to rows.
+    pub async fn attachment_shas(&self) -> anyhow::Result<Vec<Vec<u8>>> {
+        Ok(sqlx::query_scalar("SELECT sha256 FROM attachments")
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
     /// Bytes currently held in stored attachments, custom emoji included, since
     /// both are rows in this table.
     ///

@@ -56,7 +56,7 @@ mod stream;
 mod upload_session;
 pub use admission::Reservation;
 pub use blob_io::{AsyncBlob, BlobFile};
-pub use blob_store::{BlobName, OwnedName, Sealing};
+pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing};
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
 pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,
@@ -353,19 +353,6 @@ impl Media {
     {
         stream::stream_attachment(&self.attachments_dir, body, max_bytes).await
     }
-}
-
-/// [`durable::write_atomic`] on the blocking pool, so a concurrent reader of `path` never observes a partial write.
-async fn write_atomic(path: PathBuf, bytes: Vec<u8>) -> io::Result<()> {
-    tokio::task::spawn_blocking(move || durable::write_atomic(&path, &bytes))
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)))
-}
-
-async fn read(path: PathBuf) -> io::Result<Vec<u8>> {
-    tokio::task::spawn_blocking(move || std::fs::read(path))
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
 
 /// Deletes a file, treating "already gone" as success: both the orphan sweep
