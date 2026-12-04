@@ -403,7 +403,9 @@ mod tests {
     #[tokio::test]
     async fn an_original_keeps_the_file_already_stored_at_its_shared_name() {
         let media = Media::for_tests();
-        let kept = media.original_path(&"ef".repeat(32));
+        let kept = media
+            .attachments_dir
+            .join(format!("{}{ORIGINAL_SUFFIX}", "ef".repeat(32)));
         std::fs::write(&kept, b"first original").unwrap();
         let pending = media
             .stream_attachment(chunks(&[b"second"]), 1024)

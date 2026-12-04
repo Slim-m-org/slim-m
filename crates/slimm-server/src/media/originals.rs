@@ -2,8 +2,6 @@
 //! The files and limits around photo compression: the original kept beside a
 //! compressed attachment, and the budget that bounds concurrent compressions.
 
-use std::path::PathBuf;
-
 use tokio::sync::OwnedSemaphorePermit;
 
 use super::Media;
@@ -13,12 +11,6 @@ use super::memory_budget::MemoryBudget;
 pub const ORIGINAL_SUFFIX: &str = ".orig";
 
 impl Media {
-    /// Where the original upload kept beside attachment `sha256_hex` lives.
-    pub fn original_path(&self, sha256_hex: &str) -> PathBuf {
-        self.attachments_dir
-            .join(format!("{sha256_hex}{ORIGINAL_SUFFIX}"))
-    }
-
     /// Reserves room to compress a file whose peak memory is estimated at `estimate` bytes.
     pub async fn admit_memory(&self, estimate: u64) -> Option<OwnedSemaphorePermit> {
         self.memory.admit(estimate).await
