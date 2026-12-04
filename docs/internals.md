@@ -80,6 +80,34 @@ The runs that got OOM-killed died within a second of the ramp starting, meaning 
 Reading `memory.current` and `memory.stat` on every connection attempt is correct but wasteful under a connection storm - the exact scenario this guard exists for.
 Readings are cached for a few hundred milliseconds, bounding staleness to a fraction of a second while capping the read rate to a handful per second regardless of how fast connections arrive.
 
+## Slow downloads
+
+`crates/slimm-server/src/serve.rs`, and `STREAM_CHUNK` in `crates/slimm-server/src/http/attachment_range.rs`
+
+A download that a peer reads slowly used to cost the server about 2.8 MB for as long as it stayed open.
+About 1.9 MB of that was the kernel send buffer, which autotunes up to `net.ipv4.tcp_wmem`'s ceiling (4 MiB by default) and is charged to the container as `sock` memory, not heap.
+The rest was read-ahead: hyper buffers about 400 KiB of a response ahead of the socket, and each streamed file held a 256 KiB read buffer plus the chunk being filled.
+200 range readers at 100 KB/s took a 256 MiB cgroup to its ceiling in under a second: the beta deployment was SIGKILLed, and a local plain run stalled in reclaim until database waits timed out as 500s.
+
+Each layer is now bounded to about one 64 KiB chunk ahead of the peer:
+
+- `TCP_NOTSENT_LOWAT` of 128 KiB on every accepted socket caps the bytes the kernel queues unsent, and leaves bytes in flight alone, so a fast or long path keeps its full window.
+- hyper's `max_buf_size` of 64 KiB stops it buffering more than about one chunk of a response, and also caps a request head at 64 KiB.
+- `STREAM_CHUNK` of 64 KiB matches a sealed blob's chunk, so a sealed read decrypts one chunk per blocking-pool hop.
+
+Measured on a release build in a 256 MiB cgroup, with 200 readers of a 5 MB range at 100 KB/s:
+
+| | sock | anon above idle | peak `memory.current` |
+| --- | --- | --- | --- |
+| before, plain | 172 MiB | 90 MiB | 256 MiB, and 108 requests failed |
+| before, sealed | - | - | OOM-killed within 0.5 s |
+| after, plain | 38 MiB | 51 MiB | 123 MiB, all 200 completed |
+| after, sealed | 41 MiB | 76 MiB | 177 MiB, all 200 completed |
+
+400 sealed readers peaked at 230 MiB, so a slow reader now costs about 0.5 MB and a 256 MiB server holds roughly 400 of them; the per-member cap of 64 open downloads (`http/download_slots.rs`) bounds what one account can take.
+A single whole-file read over an emulated 1 Gbit LAN (0.5 ms RTT) runs at line rate, 121 MB/s, before and after, plain or sealed, and a 40 ms, 200 Mbit path is unchanged at 17 MB/s.
+A `TCP_NOTSENT_LOWAT` of 64 KiB cost about 6% on that 40 ms path, which is why it is 128 KiB.
+
 ## Code runner broker
 
 `crates/slimm-server/src/code_runner.rs`
