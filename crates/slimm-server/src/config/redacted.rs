@@ -39,6 +39,7 @@ impl fmt::Debug for Config {
             max_total_attachment_bytes,
             min_free_disk_bytes,
             blob_sealing,
+            blob_sweep_bytes_per_sec,
             gif_provider,
             gif_api_key,
             link_previews,
@@ -84,6 +85,7 @@ impl fmt::Debug for Config {
             .field("max_total_attachment_bytes", max_total_attachment_bytes)
             .field("min_free_disk_bytes", min_free_disk_bytes)
             .field("blob_sealing", blob_sealing)
+            .field("blob_sweep_bytes_per_sec", blob_sweep_bytes_per_sec)
             .field("gif_provider", gif_provider)
             .field("gif_api_key", &Redacted(gif_api_key))
             .field("link_previews", link_previews)

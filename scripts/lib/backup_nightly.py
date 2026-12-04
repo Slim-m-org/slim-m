@@ -14,6 +14,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -103,6 +104,14 @@ def _newest_snapshot_bytes(backup_root):
     return snapshots[-1].stat().st_size if snapshots else None
 
 
+def _free_bytes(backup_root):
+    """Free bytes on the backup target, which the server's blob sweep reads before it seals."""
+    try:
+        return shutil.disk_usage(backup_root).free
+    except OSError:
+        return None
+
+
 def _previous(status_dir):
     try:
         return json.loads(Path(status_dir, STATUS_FILE).read_text())
@@ -140,6 +149,7 @@ def run_once(args, now_ms=None):
         "warnings": warnings,
         "last_verified_at_ms": finished_ms if ok else previous.get("last_verified_at_ms"),
         "last_verified_bytes": size if ok else previous.get("last_verified_bytes"),
+        "target_free_bytes": _free_bytes(args.backup_root),
     }
     write_status(args.status_dir, status)
     return status

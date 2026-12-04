@@ -4,13 +4,14 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::blob_ledger::{BlobLedger, LedgerChange, Placement};
 use super::blob_store::{self, BlobName, OwnedName, Sealing, blocking, placement_of, remove_file};
 use super::durable::{self, Name};
 use super::from_hex;
 use super::originals::ORIGINAL_SUFFIX;
-use super::sealed_blob::BlobKeys;
+use super::sealed_blob::{BlobKeys, Sealer};
 
 /// Which content blob of an attachment: the attachment itself, or the original kept beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,4 +129,70 @@ async fn record(
         None => LedgerChange::Removed { sha256, suffix },
     };
     ledger.record(change).await
+}
+
+/// Seals a content blob stored plain, streaming it so a large file is never held in memory.
+/// Returns the plaintext bytes sealed, or `None` when no plain copy was there to seal.
+///
+/// The sealed copy is written and recorded before the plain one goes, so a reader racing this
+/// finds one or the other, and a backup at any moment finds the blob.
+pub(super) async fn seal_existing(
+    target: ContentTarget<'_>,
+    keys: Arc<BlobKeys>,
+    ledger: &BlobLedger,
+) -> io::Result<Option<u64>> {
+    let name = target.name();
+    let plain = target.dir.join(name.plain());
+    let keyed = name
+        .keyed(&keys)
+        .ok_or_else(|| io::Error::other("only a content name can be sealed"))?;
+    let (dir, source) = (target.dir.clone(), plain.clone());
+    let sealed = blocking(move || seal_file(&source, &dir, keyed, &keys)).await?;
+    let Some((placement, plain_len)) = sealed else {
+        return Ok(None);
+    };
+    record(ledger, &target, Some(placement)).await?;
+    blocking(move || remove_file(&plain)).await?;
+    Ok(Some(plain_len))
+}
+
+/// Streams `source` into a sealed temp file beside it, then places it at `keyed`.
+fn seal_file(
+    source: &std::path::Path,
+    dir: &std::path::Path,
+    keyed: String,
+    keys: &BlobKeys,
+) -> io::Result<Option<(Placement, u64)>> {
+    use std::io::{Read, Write};
+    let mut plain = match std::fs::File::open(source) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    let temp = dir.join(format!(".tmp-{}", uuid::Uuid::now_v7()));
+    let written = (|| {
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&temp)?);
+        let mut sealer = Sealer::new(keys);
+        out.write_all(sealer.header())?;
+        let mut buf = vec![0u8; 1024 * 1024];
+        let mut total = 0u64;
+        loop {
+            let n = plain.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            out.write_all(&sealer.push(&buf[..n]))?;
+        }
+        out.write_all(&sealer.finish())?;
+        out.into_inner()
+            .map_err(io::IntoInnerError::into_error)?
+            .sync_all()?;
+        durable::place(&temp, &dir.join(&keyed), Name::Content)?;
+        Ok((placement_of(dir, keyed)?, total))
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written.map(Some)
 }

@@ -7,6 +7,7 @@
 pub mod admin_alerts;
 mod attachment_text;
 pub mod auth;
+pub mod blob_seal_sweep;
 pub mod blob_sealing;
 pub mod blobs;
 pub mod bot_ui;
@@ -220,6 +221,14 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         .with_sealing(sealing)
         .with_ledger(blob_ledger(&store));
     sweeps::spawn_attachment_sweep(store.clone(), media.clone());
+    blob_seal_sweep::spawn_blob_seal_sweep(
+        store.clone(),
+        media.clone(),
+        blob_seal_sweep::SweepSettings {
+            bytes_per_sec: config.blob_sweep_bytes_per_sec,
+            backup_status_dir: config.backup_status_dir.clone(),
+        },
+    );
     export::spawn_export_sweep(store.clone(), media.clone());
     sweeps::spawn_canvas_op_sweep(store.clone());
     forward_backfill::spawn_forward_backfill(store.clone(), media.clone());

@@ -8,10 +8,11 @@ use crate::support;
 use support::{code_only, rust_files_under};
 
 /// The files that may touch blob bytes directly, relative to `src/media`.
-const ALLOWED: [&str; 8] = [
+const ALLOWED: [&str; 9] = [
     "blob_io.rs",
     "blob_store.rs",
     "blob_writer.rs",
+    "content_place.rs",
     "durable.rs",
     "stream.rs",
     "upload_session.rs",

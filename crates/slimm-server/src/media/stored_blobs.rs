@@ -6,7 +6,9 @@ use std::path::PathBuf;
 
 use super::blob_ledger::{BlobLedger, LedgerChange};
 use super::blob_store::{self, BlobRef, OwnedName, Sealing};
-use super::content_place::{ContentKind, ContentTarget, remove_content, write_content};
+use super::content_place::{
+    ContentKind, ContentTarget, remove_content, seal_existing, write_content,
+};
 use super::originals::ORIGINAL_SUFFIX;
 use super::{AsyncBlob, BlobFile, BlobName, Media};
 
@@ -39,6 +41,46 @@ impl Media {
             sha256_hex,
             kind,
         }
+    }
+
+    /// Seals attachment `sha256_hex`, or its kept original, where it is still stored plain.
+    /// Returns the plaintext bytes sealed; `None` when sealing is off or no plain copy was there.
+    pub async fn seal_stored_blob(
+        &self,
+        sha256_hex: &str,
+        original: bool,
+    ) -> io::Result<Option<u64>> {
+        let Some(keys) = self.sealing.upload_keys() else {
+            return Ok(None);
+        };
+        let kind = if original {
+            ContentKind::Original
+        } else {
+            ContentKind::Attachment
+        };
+        seal_existing(self.content(sha256_hex, kind), keys, &self.ledger).await
+    }
+
+    /// Seals profile picture file `name` where it is still stored plain; whether it did.
+    pub async fn seal_profile_file(&self, name: &str) -> io::Result<bool> {
+        if self.sealing.upload_keys().is_none()
+            || name.starts_with('.')
+            || name.contains('/')
+            || name.ends_with(blob_store::SEALED_SUFFIX)
+        {
+            return Ok(false);
+        }
+        let (dir, name, sealing) = self.profile_blob(name);
+        blob_store::blocking(move || {
+            let name = name.borrow();
+            if !dir.join(name.plain()).is_file() {
+                return Ok(false);
+            }
+            let bytes = blob_store::open_sync(&dir, name, &sealing)?.read_all()?;
+            blob_store::write_sync(&dir, name, &bytes, &sealing)?;
+            Ok(true)
+        })
+        .await
     }
 
     /// The sealed file name of attachment `sha256_hex`, or `None` without blob keys.

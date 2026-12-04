@@ -23,6 +23,8 @@ struct StatusFile {
     last_verified_at_ms: Option<i64>,
     #[serde(default)]
     last_verified_bytes: Option<i64>,
+    #[serde(default)]
+    target_free_bytes: Option<i64>,
 }
 
 /// What the status directory says, before any judgement about age.
@@ -46,6 +48,8 @@ pub struct BackupReport {
     pub state: BackupState,
     pub verified_at_ms: Option<i64>,
     pub verified_bytes: Option<i64>,
+    /// Free bytes on the backup target when the newest run finished.
+    pub target_free_bytes: Option<i64>,
 }
 
 impl BackupReport {
@@ -58,6 +62,7 @@ impl BackupReport {
             state,
             verified_at_ms: None,
             verified_bytes: None,
+            target_free_bytes: None,
         }
     }
 
@@ -90,6 +95,7 @@ impl BackupReport {
             state,
             verified_at_ms: file.last_verified_at_ms,
             verified_bytes: file.last_verified_bytes,
+            target_free_bytes: file.target_free_bytes,
         }
     }
 

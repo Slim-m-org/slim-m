@@ -277,6 +277,12 @@ impl Media {
         Ok(sessions.saturating_add(held))
     }
 
+    /// Whether any upload holds room right now: a request streaming one, or a session still
+    /// receiving parts.
+    pub async fn uploads_in_progress(&self) -> io::Result<bool> {
+        Ok(self.pending_bytes(None, crate::store::now_ms()).await? > 0)
+    }
+
     /// Overrides the total upload time, so a test of the cut need not wait
     /// half an hour.
     pub fn with_upload_timeout(mut self, upload_timeout: Duration) -> Self {

@@ -118,6 +118,11 @@ pub struct Config {
     #[serde(default)]
     pub blob_sealing: bool,
 
+    /// How many plaintext bytes a second the sweep that seals existing blobs may read, so it
+    /// never competes with members for the disk. `0` lifts the limit.
+    #[serde(default = "default_blob_sweep_bytes_per_sec")]
+    pub blob_sweep_bytes_per_sec: u64,
+
     /// Which third-party GIF search provider this deployment proxies to:
     /// `tenor` or `klipy`, case-insensitively. Unset or empty means no GIF
     /// search at all - empty is read the same as unset because Compose's
@@ -304,6 +309,10 @@ fn default_hash_concurrency() -> usize {
     4
 }
 
+fn default_blob_sweep_bytes_per_sec() -> u64 {
+    16 * 1024 * 1024
+}
+
 fn default_attachments_dir() -> String {
     "data/media".to_owned()
 }
@@ -351,6 +360,7 @@ impl Default for Config {
             max_total_attachment_bytes: None,
             min_free_disk_bytes: None,
             blob_sealing: false,
+            blob_sweep_bytes_per_sec: default_blob_sweep_bytes_per_sec(),
             gif_provider: None,
             gif_api_key: None,
             link_previews: false,
