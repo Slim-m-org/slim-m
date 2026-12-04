@@ -202,22 +202,35 @@ api.CustomEmoji custom(String name) =>
 String _echoedFilename(http.Request request) =>
     request.url.queryParameters['filename'] ?? 'upload.bin';
 
+/// Attachment ids the way a content-addressed server gives them: the same
+/// file always the same id, and the first file `a1`. The composer keeps one
+/// of two uploads that come back as the same id, so a fixed id would merge
+/// every second file a test picks.
+String Function(http.Request) _idPerFile() {
+  final ids = <String, String>{};
+  return (request) =>
+      ids.putIfAbsent(_echoedFilename(request), () => 'a${ids.length + 1}');
+}
+
 /// An api whose only live route is the attachment upload the composer makes.
-api.SlimmApi _uploadingApi(Ref ref) => testApi((request) async {
-  if (request.method == 'POST' && request.url.path == '/attachments') {
-    return http.Response(
-      jsonEncode({
-        'id': 'a1',
-        'filename': _echoedFilename(request),
-        'content_type': 'image/png',
-        'size': 4,
-      }),
-      201,
-      headers: {'content-type': 'application/json'},
-    );
-  }
-  return http.Response('{}', 404, headers: {'content-type': 'text/plain'});
-}, session: ref.watch(sessionProvider));
+api.SlimmApi _uploadingApi(Ref ref) {
+  final idOf = _idPerFile();
+  return testApi((request) async {
+    if (request.method == 'POST' && request.url.path == '/attachments') {
+      return http.Response(
+        jsonEncode({
+          'id': idOf(request),
+          'filename': _echoedFilename(request),
+          'content_type': 'image/png',
+          'size': 4,
+        }),
+        201,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    return http.Response('{}', 404, headers: {'content-type': 'text/plain'});
+  }, session: ref.watch(sessionProvider));
+}
 
 /// Like [_uploadingApi], except the upload answers nothing until [gate]
 /// completes - so a test can observe the pending state deterministically
