@@ -176,7 +176,9 @@ void main() {
       expect(player.lifecycle, ['controller', 'open']);
     });
 
-    testWidgets('a failure while playing is shown as an error', (tester) async {
+    testWidgets('a failure before the video ever loaded is shown as an error', (
+      tester,
+    ) async {
       final player = FakePlayer();
       await _pumpFaked(tester, ScriptedSource([media]), player);
       await tester.pump();
@@ -193,6 +195,25 @@ void main() {
       expect(
         find.text('Could not play ${videoAttachment.filename}.'),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('a non-fatal decoder error on a loaded video shows nothing', (
+      tester,
+    ) async {
+      final player = FakePlayer()
+        ..state = const PlayerState(duration: Duration(seconds: 30));
+      await _pumpFaked(tester, ScriptedSource([media]), player);
+      await tester.pump();
+      await tester.pump();
+
+      player.errors.add('hwdec fell back to software');
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.text('Could not play ${videoAttachment.filename}.'),
+        findsNothing,
       );
     });
 
