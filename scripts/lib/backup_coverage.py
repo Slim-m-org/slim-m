@@ -18,30 +18,42 @@ NOT_BACKED_UP_DIRECTORIES = {
     "exports": "archives a member downloads and the server expires",
 }
 
-# (the server's path builder, the name it is given) -> the function that mirrors that file.
+# (kind, expression) of each blob name, content by suffix and pictures by key -> its mirror.
 MIRRORED_NAMES = {
-    ("attachment_path", "sha256_hex"): _SYNC_ATTACHMENTS,
-    ("attachments_dir", "sha256_hex"): _SYNC_ATTACHMENTS,
-    ("attachments_dir", "hex_id"): _SYNC_ATTACHMENTS,
-    ("attachments_dir", "&hex_id"): _SYNC_ATTACHMENTS,
-    ("attachments_dir", 'format!("{sha256_hex}{ORIGINAL_SUFFIX}")'): "backup_side_files._kept_originals",
-    ("avatar_path", "user_id"): "backup_lib.sync_avatars",
-    ("avatars_dir", "user_id"): "backup_lib.sync_avatars",
-    ("avatar_path", "SPACE_BANNER_KEY"): "backup_side_files._space_files",
-    ("avatar_path", "SPACE_ICON_KEY"): "backup_side_files._space_files",
-    ("avatar_path", '&format!("banner-{user_id}")'): "backup_side_files._user_banners",
-    ("avatars_dir", 'format!("link-{provider}-{user_id}")'): "backup_side_files._linked_pictures",
+    ("content", '""'): _SYNC_ATTACHMENTS,
+    ("content", "ORIGINAL_SUFFIX"): "backup_side_files._kept_originals",
+    ("write_profile", "user_id"): "backup_lib.sync_avatars",
+    ("write_profile", "SPACE_BANNER_KEY"): "backup_side_files._space_files",
+    ("write_profile", "SPACE_ICON_KEY"): "backup_side_files._space_files",
+    ("write_profile", "&user_banner_key(user_id)"): "backup_side_files._user_banners",
+    ("write_profile", "&linked_key(provider, user_id)"): "backup_side_files._linked_pictures",
 }
+_EXPORTS = "an export archive or section, which the server expires"
+_PLACED = "the placement of a content name listed above, in whichever format it is stored"
 NOT_BACKED_UP_NAMES = {
     ("attachments_dir", 'format!(".tmp-{}", Uuid::now_v7())'): "an upload still being written",
-    ("attachments_dir", "name"): "remove_temp_file, which only deletes a .tmp- leftover",
+    ("attachments_dir", "name"): "remove_temp_file and remove_attachment_file, which delete a leftover",
     ("avatars_dir", "name"): "remove_profile_file, which only deletes an orphan the sweep found",
+    ("attachments_dir", "name.plain()"): _PLACED,
+    ("attachments_dir", "keyed"): _PLACED,
+    ("content", "suffix"): "remove_attachment_blob, which deletes a content name listed above",
+    ("content", '&format!(".{}{bucket}", variant.tag())'): "a preview, rebuilt on demand",
+    ("named", "key"): "the profile pictures listed under write_profile",
+    ("named", '&format!("{id}{ARCHIVE_SUFFIX}")'): _EXPORTS,
+    ("named", '&format!("{id}{PART_SUFFIX}")'): _EXPORTS,
+    ("named", '&format!("{id}{suffix}")'): _EXPORTS,
+    ("named", "&name"): _EXPORTS,
+    ("named", "name"): _EXPORTS,
 }
 
 # Each `Media::write_*`, so a new one is noticed even when it reuses a known path builder.
 WRITERS = {
     "write_attachment", "write_avatar", "write_user_banner", "write_space_banner",
     "write_space_icon", "write_linked_avatar", "write_original",
+    # blob_store::write_sync, which every whole-blob writer above goes through.
+    "write_sync",
+    # A data export's scratch section, which the server expires.
+    "write_export_section",
 }
 
 # The server constants and literals the mirrored names are built from, and their copy here.
@@ -50,9 +62,10 @@ SERVER_CONSTANTS = {
     "SPACE_ICON_KEY": side.SPACE_ICON,
     "ORIGINAL_SUFFIX": side.ORIGINAL_SUFFIX,
 }
+# The server function that spells each prefixed name -> the prefix the backup expects.
 SERVER_PREFIXES = {
-    ("avatar_path", '&format!("banner-{user_id}")'): side.USER_BANNER_PREFIX,
-    ("avatars_dir", 'format!("link-{provider}-{user_id}")'): side.LINKED_PICTURE_PREFIX,
+    "user_banner_key": side.USER_BANNER_PREFIX,
+    "linked_key": side.LINKED_PICTURE_PREFIX,
 }
 
 # The columns that say a picture file exists, as (table, column).

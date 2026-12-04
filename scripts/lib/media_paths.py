@@ -14,6 +14,10 @@ _TEST_MODULE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w
 _ROOT_DIRECTORY = re.compile(r"\broot\s*\.join\(\s*\"([^\"]+)\"\s*\)")
 _BUILDER = re.compile(r"(?<!fn )\b(attachments_dir|avatars_dir|avatar_path|attachment_path)\s*(\.join)?\s*\(")
 _WRITER = re.compile(r"\bpub (?:async )?fn (write_\w+)\(")
+_CONTENT_CALL = re.compile(r"\b(?:OwnedName|BlobName)::content\s*\(")
+_CONTENT_STRUCT = re.compile(r"\bBlobName::Content\s*\{[^}]*\bsuffix\s*:\s*([^,}]+)")
+_NAMED_CALL = re.compile(r"\b(?:OwnedName::named|BlobName::Named)\s*\(")
+_PROFILE_WRITE = re.compile(r"\.write_profile\s*\(")
 _CHAR_LITERAL = re.compile(r"'(?:\\.|[^\\'])'")
 _CONSTANT = r'\bconst {name}: &str = "([^"]*)";'
 
@@ -87,6 +91,68 @@ def file_names(code_by_file):
                 continue
             found.add((match.group(1), _argument(code, match.end() - 1)))
     return found
+
+
+def _split_arguments(argument):
+    """Top-level comma-separated arguments of a call, nested calls kept whole."""
+    parts, depth, current = [], 0, ""
+    for char in argument:
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        if char == "," and depth == 0:
+            parts.append(current.strip())
+            current = ""
+        else:
+            current += char
+    parts.append(current.strip())
+    return parts
+
+
+def blob_names(code_by_file):
+    """Every blob name the media module builds, as (kind, expression).
+
+    A content name is keyed by its suffix, since the sha256 it is given is always the
+    attachment's; a profile picture by the key it is written under; a fixed name by itself.
+    """
+    found = set()
+    for code in code_by_file.values():
+        for match in _CONTENT_CALL.finditer(code):
+            arguments = _split_arguments(_argument(code, match.end() - 1))
+            found.add(("content", arguments[1] if len(arguments) > 1 else '""'))
+        for match in _CONTENT_STRUCT.finditer(code):
+            found.add(("content", " ".join(match.group(1).split())))
+        for match in _NAMED_CALL.finditer(code):
+            found.add(("named", _argument(code, match.end() - 1)))
+        for match in _PROFILE_WRITE.finditer(code):
+            found.add(("write_profile", _split_arguments(_argument(code, match.end() - 1))[0]))
+    return found
+
+
+def function_body(code_by_file, name):
+    """The text of `fn name`'s body, for checking how a helper spells a name."""
+    pattern = re.compile(r"\bfn " + re.escape(name) + r"\s*\(")
+    for code in code_by_file.values():
+        found = pattern.search(code)
+        if found:
+            return _block(code, code.index("{", found.end()))
+    return None
+
+
+def _block(code, start):
+    depth, i = 0, start
+    while i < len(code):
+        if code[i] == '"':
+            i = code.index('"', i + 1)
+        elif code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return code[start + 1:i]
+        i += 1
+    return code[start + 1:]
 
 
 def writers(code_by_file):
