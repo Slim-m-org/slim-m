@@ -27,13 +27,34 @@ def module_files(modules_dir):
     )
 
 
-def _vacuum_into(source, dest):
-    uri = f"file:{quote(str(source.resolve()), safe='/')}?mode=ro"
+def _vacuum_with(uri, dest):
     conn = sqlite3.connect(uri, uri=True)
     try:
         conn.execute("VACUUM INTO ?", (str(dest),))
     finally:
         conn.close()
+
+
+def _fingerprint(source):
+    stat = source.stat()
+    return stat.st_size, stat.st_mtime_ns
+
+
+def _vacuum_into(source, dest):
+    """Copies [source] read-only; an idle WAL file on a read-only mount has no `-shm`
+    and cannot get one, so it is read `immutable` and kept only if it did not change."""
+    base = f"file:{quote(str(source.resolve()), safe='/')}?mode=ro"
+    try:
+        _vacuum_with(base, dest)
+        return
+    except sqlite3.OperationalError:
+        if Path(f"{source}-wal").exists():
+            raise
+    before = _fingerprint(source)
+    dest.unlink(missing_ok=True)
+    _vacuum_with(f"{base}&immutable=1", dest)
+    if _fingerprint(source) != before or Path(f"{source}-wal").exists():
+        raise sqlite3.OperationalError("the file changed while it was copied")
 
 
 def backup_modules(modules_dir, backup_root):
