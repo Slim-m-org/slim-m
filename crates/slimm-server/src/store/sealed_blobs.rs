@@ -71,12 +71,16 @@ impl Store {
         Ok(rows)
     }
 
-    /// Whether `stored_name` is a sealed blob of an attachment that still has a row.
+    /// Whether `stored_name` is a sealed blob of an attachment that still has a row, including one
+    /// set aside because the running key did not seal it.
     pub async fn sealed_blob_is_live(&self, stored_name: &str) -> anyhow::Result<bool> {
         Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM sealed_blobs s JOIN attachments a ON a.sha256 = s.sha256
-                            WHERE s.stored_name = ?)",
+            "SELECT EXISTS (SELECT 1 FROM (SELECT sha256 FROM sealed_blobs WHERE stored_name = ?
+                                           UNION ALL
+                                           SELECT sha256 FROM lost_sealed_blobs WHERE stored_name = ?) s
+                            JOIN attachments a ON a.sha256 = s.sha256)",
         )
+        .bind(stored_name)
         .bind(stored_name)
         .fetch_one(&self.pool)
         .await?)
@@ -88,31 +92,6 @@ impl Store {
                 .fetch_one(&self.pool)
                 .await?,
         )
-    }
-
-    /// Whether `key` is the key the recorded sealed blobs were named under: a stored name is an
-    /// HMAC of the content's sha256, so it is checked without opening a file.
-    pub(crate) async fn probe_sealed_blobs(
-        &self,
-        key: &crate::data_key::DataKey,
-    ) -> anyhow::Result<crate::data_key::source::Probe> {
-        use crate::data_key::source::Probe;
-        let row: Option<(Vec<u8>, String, String)> =
-            sqlx::query_as("SELECT sha256, suffix, stored_name FROM sealed_blobs LIMIT 1")
-                .fetch_optional(&self.pool)
-                .await?;
-        let Some((sha256, suffix, stored)) = row else {
-            return Ok(Probe::NoRows);
-        };
-        let sha: [u8; 32] = sha256
-            .try_into()
-            .map_err(|_| anyhow::anyhow!("a sealed_blobs sha256 is not 32 bytes"))?;
-        let keys = crate::media::sealed_blob::BlobKeys::derive(key);
-        Ok(if format!("{}{suffix}", keys.stored_name(&sha)) == stored {
-            Probe::Opens
-        } else {
-            Probe::Fails
-        })
     }
 
     /// Plaintext bytes of every stored attachment and kept original.

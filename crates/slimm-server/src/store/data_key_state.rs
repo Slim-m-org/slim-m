@@ -16,12 +16,17 @@ const CONFIRMED_META: &str = "data_key_export_confirmed";
 const REMINTED_AT_META: &str = "identity_reminted_at";
 const REMINTED_FINGERPRINT_META: &str = "identity_reminted_fingerprint";
 
-/// How long the new-identity alert stays up after a re-mint.
-const REMINTED_ALERT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// How long the alerts a new key raises stay up: a re-minted identity, attachments set aside.
+const NEW_KEY_ALERT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// The alert subjects the data key can raise, one condition each.
-pub const DATA_KEY_ALERT_SUBJECTS: [&str; 4] =
-    ["volume", "stale_file", "stray_copies", "identity_reminted"];
+pub const DATA_KEY_ALERT_SUBJECTS: [&str; 5] = [
+    "volume",
+    "stale_file",
+    "stray_copies",
+    "identity_reminted",
+    "blobs_lost",
+];
 
 /// What the process learned about its key at startup.
 #[derive(Debug, Clone)]
@@ -31,6 +36,22 @@ pub struct KeyOrigin {
     pub database_path: PathBuf,
     /// `SLIMM_KEEP_DB_COPIES=1`: the operator keeps old database copies and accepts what they hold.
     pub keep_db_copies: bool,
+}
+
+impl KeyOrigin {
+    /// The origin of a key loaded from `source` by a process running with `config`.
+    pub fn of(
+        config: &crate::config::Config,
+        source: KeySource,
+        stale_file: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            source,
+            stale_file,
+            database_path: config.database_path.clone().into(),
+            keep_db_copies: std::env::var("SLIMM_KEEP_DB_COPIES").is_ok_and(|v| v == "1"),
+        }
+    }
 }
 
 /// What [`Store::seal_identity_seed_if_recoverable`] did.
@@ -150,14 +171,10 @@ impl Store {
         found
     }
 
-    /// Whether the key opens every sealed row: two-factor, module secrets and the identity seed.
+    /// Whether the key opens every sealed row: two-factor and module secrets, the identity seed
+    /// and the sealed blobs.
     pub async fn probe_sealed_rows(&self, key: &DataKey) -> anyhow::Result<Probe> {
-        let probes = [
-            self.probe_totp_secrets(key).await?,
-            self.probe_module_secrets(key).await?,
-            seed::probe(&self.pool, key).await?,
-            self.probe_sealed_blobs(key).await?,
-        ];
+        let probes = self.sealed_row_probes(key).await?.map(|(_, probe)| probe);
         Ok(if probes.contains(&Probe::Fails) {
             Probe::Fails
         } else if probes.contains(&Probe::Opens) {
@@ -165,6 +182,19 @@ impl Store {
         } else {
             Probe::NoRows
         })
+    }
+
+    /// What `key` makes of each kind of sealed row, named as an operator knows it.
+    pub(super) async fn sealed_row_probes(
+        &self,
+        key: &DataKey,
+    ) -> anyhow::Result<[(&'static str, Probe); 4]> {
+        Ok([
+            ("two-factor secrets", self.probe_totp_secrets(key).await?),
+            ("module secrets", self.probe_module_secrets(key).await?),
+            ("server identity", seed::probe(&self.pool, key).await?),
+            ("sealed attachments", self.probe_sealed_blobs(key).await?),
+        ])
     }
 
     /// Whether `key` opens every sealed two-factor secret.
@@ -256,6 +286,9 @@ impl Store {
         if let Some(detail) = self.reminted_alert().await? {
             found.push(("identity_reminted", detail));
         }
+        if let Some(detail) = self.lost_blobs_alert().await? {
+            found.push(("blobs_lost", detail));
+        }
         Ok(found)
     }
 
@@ -277,7 +310,7 @@ impl Store {
             return Ok(None);
         };
         let at: i64 = at.parse().context("identity_reminted_at")?;
-        if now_ms() - at > REMINTED_ALERT_MS {
+        if now_ms() - at > NEW_KEY_ALERT_MS {
             return Ok(None);
         }
         let fingerprint = self
@@ -290,7 +323,18 @@ impl Store {
         )))
     }
 
-    async fn meta_get(&self, key: &str) -> anyhow::Result<Option<String>> {
+    async fn lost_blobs_alert(&self) -> anyhow::Result<Option<String>> {
+        let (count, latest) = self.lost_sealed_blobs().await?;
+        if count == 0 || latest.is_none_or(|at| now_ms() - at > NEW_KEY_ALERT_MS) {
+            return Ok(None);
+        }
+        Ok(Some(format!(
+            "Sealed attachments this server's data key cannot open: {count}. Their files are kept, \
+             and starting the server with the key that sealed them brings them back."
+        )))
+    }
+
+    pub(super) async fn meta_get(&self, key: &str) -> anyhow::Result<Option<String>> {
         Ok(sqlx::query_scalar!(
             r#"SELECT value AS "value!" FROM server_meta WHERE key = ?"#,
             key
@@ -299,7 +343,7 @@ impl Store {
         .await?)
     }
 
-    async fn meta_set(&self, key: &str, value: &str) -> anyhow::Result<()> {
+    pub(super) async fn meta_set(&self, key: &str, value: &str) -> anyhow::Result<()> {
         sqlx::query!(
             "INSERT INTO server_meta (key, value) VALUES (?, ?)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
