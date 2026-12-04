@@ -419,6 +419,18 @@ fn a_tiff_loses_its_position_in_place_and_a_clean_one_is_left_alone() {
     assert!(container_strip::strip(Kind::Tiff, &source, Metadata::Keep).is_none());
 }
 
+#[test]
+fn a_tiff_loses_its_camera_and_shoot_metadata_under_remove_all() {
+    let source = sample_exif(6);
+    let stripped = container_strip::strip(Kind::Tiff, &source, Metadata::RemoveAll).unwrap();
+    assert_eq!(stripped.len(), source.len());
+    assert!(!contains(&stripped, b"Pixelphone"));
+    assert!(!contains(&stripped, &[1, 0, 0, 0, 250, 0, 0, 0]));
+    assert!(!contains(&stripped, &GPS_RATIONALS));
+    assert_eq!(exif::orientation(&stripped), Some(6));
+    assert!(container_strip::strip(Kind::Tiff, &stripped, Metadata::RemoveAll).is_none());
+}
+
 fn candidate(kind: Kind, width: u32, height: u32, coefficients: u64) -> Candidate {
     Candidate {
         kind,
