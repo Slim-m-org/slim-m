@@ -5,6 +5,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
+
 /// Whether [url]'s host accepts a TCP connection within [timeout]; the socket is closed unused.
 Future<bool> canReachHost(Uri url, Duration timeout) async {
   if (url.host.isEmpty) return false;
@@ -13,7 +15,9 @@ Future<bool> canReachHost(Uri url, Duration timeout) async {
   try {
     (await connecting.timeout(timeout)).destroy();
     return true;
-  } on Object {
+  } on Object catch (error, stack) {
+    AppLog.swallowed(
+        LogTag.voice, 'the call host did not take a TCP connect', error, stack);
     // A connect that lands after the timeout is closed unused too.
     unawaited(connecting.then((late) => late.destroy(), onError: (_) {}));
     return false;
