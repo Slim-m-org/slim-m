@@ -17,8 +17,9 @@ use tokio_util::io::ReaderStream;
 use super::asset_response::apply_asset_headers;
 use super::error::ApiError;
 
-/// Bytes read per chunk of a streamed body; the default 4 KiB costs a blocking-pool hop per read.
-const STREAM_CHUNK: usize = 256 * 1024;
+/// Bytes read per chunk of a streamed body: 4 KiB costs a blocking-pool hop per read, and every
+/// open download holds a few chunks, so a bigger one multiplies what each slow reader costs.
+const STREAM_CHUNK: usize = 64 * 1024;
 
 /// The byte range a `Range` header resolves to against a known total length.
 enum ByteRange {
@@ -150,7 +151,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn a_large_body_streams_in_few_chunks() {
+    async fn a_large_body_streams_in_few_chunks_of_at_most_64_kib() {
         let path = std::env::temp_dir().join(format!("slimm-range-{}", uuid::Uuid::now_v7()));
         tokio::fs::write(&path, vec![7u8; 2 * 1024 * 1024])
             .await
@@ -161,9 +162,19 @@ mod tests {
         else {
             panic!("a whole file is servable");
         };
-        let chunks = response.into_body().into_data_stream().count().await;
+        let sizes: Vec<usize> = response
+            .into_body()
+            .into_data_stream()
+            .map(|chunk| chunk.unwrap().len())
+            .collect()
+            .await;
 
         tokio::fs::remove_file(&path).await.unwrap();
-        assert!(chunks <= 16, "{chunks} chunks for 2 MiB");
+        assert!(sizes.len() <= 32, "{} chunks for 2 MiB", sizes.len());
+        let largest = sizes.iter().max().copied().unwrap_or(0);
+        assert!(
+            largest <= 64 * 1024,
+            "a slow reader holds {largest} bytes per chunk"
+        );
     }
 }
