@@ -27,7 +27,7 @@ pub(super) async fn serve(
     request: Request,
     headers: &HeaderMap,
 ) -> Option<Response> {
-    let original = media.attachment_file(attachment_id);
+    let original = media.attachment_blob(attachment_id);
     let variant = match (meta.content_type.as_str(), request.still) {
         ("image/gif", _) => Variant::Still,
         ("image/jpeg", _) => Variant::Preview,
@@ -39,16 +39,16 @@ pub(super) async fn serve(
         .previews()
         .resolve(attachment_id, &original, bucket_for(request.width), variant)
         .await;
-    let path = match resolved {
-        Ok(Preview::Derived(path)) => path,
+    let derived = match resolved {
+        Ok(Preview::Derived(derived)) => derived,
         Ok(Preview::Original) => return None,
         Err(err) => {
             tracing::warn!(error = %err, attachment = %attachment_id, "could not derive an attachment preview");
             return None;
         }
     };
-    let mut file = tokio::fs::File::open(&path).await.ok()?;
-    let total_len = file.metadata().await.ok()?.len();
+    let mut file = derived.open().await.ok()?;
+    let total_len = file.len();
     let mut prefix = [0u8; 16];
     let read = file.read(&mut prefix).await.ok()?;
     file.seek(std::io::SeekFrom::Start(0)).await.ok()?;

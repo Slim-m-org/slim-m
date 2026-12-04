@@ -77,6 +77,7 @@ class RunOnceTest(NightlyTestCase):
         self.assertIsNone(status["error"])
         self.assertEqual(self._status()["last_verified_at_ms"], 1_000)
         self.assertGreater(self._status()["last_verified_bytes"], 0)
+        self.assertGreater(self._status()["target_free_bytes"], 0)
 
     def test_a_missing_database_is_a_failed_backup_stage(self):
         status = backup_nightly.run_once(self._args(), now_ms=5)

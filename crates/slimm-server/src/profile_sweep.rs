@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::ids::UserId;
 use crate::media::Media;
+use crate::media::blob_store::SEALED_SUFFIX;
 use crate::store::Store;
 
 /// A temp file older than this belongs to no request still running.
@@ -69,7 +70,8 @@ pub async fn collect_profile_files(
             }
             continue;
         }
-        let Some((user, kind)) = classify(&name) else {
+        let logical = name.strip_suffix(SEALED_SUFFIX).unwrap_or(&name);
+        let Some((user, kind)) = classify(logical) else {
             continue;
         };
         if age < ORPHAN_FILE_GRACE {

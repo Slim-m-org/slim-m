@@ -185,7 +185,7 @@ class OlderSchemaTest(SideFilesTestCase):
         found, malformed = backup_side_files.expected_files(self.source_db)
 
         self.assertEqual(len(malformed), 1)
-        self.assertFalse([name for _, name, _ in found if name.startswith("link-")])
+        self.assertFalse([name for _, name, _, _ in found if name.startswith("link-")])
 
 
 if __name__ == "__main__":

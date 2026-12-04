@@ -11,19 +11,29 @@
 //! session that outlived a restart is re-read from disk.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
-use super::durable::{self, Name};
-use super::to_hex;
+use super::blob_ledger::BlobLedger;
+use super::blob_store::{Sealing, UploadedFile};
+use super::content_place::{ContentKind, ContentTarget, place_temp};
+use super::durable::Name;
+use super::sealed_blob::BlobKeys;
+
+mod disk;
+mod sealed;
+
+use disk::{
+    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_meta,
+    read_status, remove_dir,
+};
 
 /// Largest single part. Comfortably under Cloudflare's 100 MB request cap.
 pub const UPLOAD_PART_MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -87,6 +97,8 @@ pub struct Uploads {
     in_flight: Arc<Mutex<HashSet<Uuid>>>,
     running: Arc<Mutex<HashMap<Uuid, RunningHash>>>,
     completed: Arc<Mutex<HashMap<Uuid, CompletedUpload>>>,
+    sealing: Sealing,
+    ledger: BlobLedger,
 }
 
 /// Which attachment a finished session became, kept briefly so a lost response can be replayed.
@@ -95,41 +107,6 @@ struct CompletedUpload {
     user_id: String,
     attachment_id: String,
     at: std::time::Instant,
-}
-
-/// The hash of a session's first `offset` bytes, carried between parts.
-#[derive(Debug, Clone)]
-struct RunningHash {
-    offset: u64,
-    hasher: Sha256,
-    prefix: Vec<u8>,
-}
-
-impl RunningHash {
-    fn empty() -> Self {
-        Self {
-            offset: 0,
-            hasher: Sha256::new(),
-            prefix: Vec::with_capacity(SNIFF_PREFIX_BYTES),
-        }
-    }
-
-    fn update(&mut self, bytes: &[u8]) {
-        if self.prefix.len() < SNIFF_PREFIX_BYTES {
-            let take = (SNIFF_PREFIX_BYTES - self.prefix.len()).min(bytes.len());
-            self.prefix.extend_from_slice(&bytes[..take]);
-        }
-        self.hasher.update(bytes);
-        self.offset += bytes.len() as u64;
-    }
-
-    fn finish(self) -> FinishedUpload {
-        FinishedUpload {
-            hex_id: to_hex(&self.hasher.finalize()),
-            size: self.offset,
-            sniff_prefix: self.prefix,
-        }
-    }
 }
 
 /// Marks a session busy until dropped, so two requests never write one file.
@@ -155,7 +132,24 @@ impl Uploads {
             in_flight: Arc::default(),
             running: Arc::default(),
             completed: Arc::default(),
+            sealing: Sealing::default(),
+            ledger: BlobLedger::default(),
         }
+    }
+
+    pub(super) fn use_ledger(&mut self, ledger: BlobLedger) {
+        self.ledger = ledger;
+    }
+
+    pub(super) fn use_sealing(&mut self, sealing: Sealing) {
+        self.sealing = sealing;
+    }
+
+    /// The keys a sealed session reads and writes under, even once sealing new ones is off.
+    fn keys(&self) -> io::Result<Arc<BlobKeys>> {
+        self.sealing
+            .keys_arc()
+            .ok_or_else(|| io::Error::other("a sealed upload session needs the blob keys"))
     }
 
     fn lock_completed(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, CompletedUpload>> {
@@ -223,9 +217,14 @@ impl Uploads {
         let id = Uuid::now_v7();
         let dir = self.session_dir(id);
         let json = serde_json::to_vec(&meta).map_err(io::Error::other)?;
+        let seal = self.sealing.upload_keys().is_some();
         blocking(move || {
             std::fs::create_dir_all(&dir)?;
-            std::fs::File::create(dir.join(DATA_FILE))?;
+            if seal {
+                sealed::create(&dir)?;
+            } else {
+                std::fs::File::create(dir.join(DATA_FILE))?;
+            }
             std::fs::write(dir.join(META_FILE), json)
         })
         .await?;
@@ -297,12 +296,21 @@ impl Uploads {
             return Err(AppendError::OffsetMismatch(held));
         }
         let room = meta.size.saturating_sub(offset).min(UPLOAD_PART_MAX_BYTES);
+        let mut running = self.take_running(id, offset);
+        if sealed::is_sealed(&dir) {
+            let keys = self.keys().map_err(AppendError::Io)?;
+            let (written, outcome) =
+                sealed::append_stream(&dir, keys, body, room, &mut running).await?;
+            if let Some(running) = running {
+                self.lock_running().insert(id, running);
+            }
+            return outcome.map(|()| offset + written);
+        }
         let mut file = tokio::fs::OpenOptions::new()
             .append(true)
             .open(dir.join(DATA_FILE))
             .await
             .map_err(AppendError::Io)?;
-        let mut running = self.take_running(id, offset);
         let mut body = std::pin::pin!(body);
         let mut written: u64 = 0;
         let mut outcome = Ok(());
@@ -348,41 +356,89 @@ impl Uploads {
         if held != meta.size {
             return Ok(None);
         }
+        let received = if sealed::is_sealed(&dir) {
+            let keys = self.keys().map_err(AppendError::Io)?;
+            let finalized = dir.clone();
+            let data = blocking(move || sealed::finalize(&finalized, &keys))
+                .await
+                .map_err(AppendError::Io)?;
+            UploadedFile::new(data, self.sealing.keys_arc())
+        } else {
+            UploadedFile::new(dir.join(DATA_FILE), None)
+        };
         if let Some(running) = self.take_running(id, held).filter(|r| r.offset == held) {
             return Ok(Some(running.finish()));
         }
-        blocking(move || hash_file(&dir.join(DATA_FILE)))
+        blocking(move || hash_file(received.open_sync()?))
             .await
             .map(Some)
             .map_err(AppendError::Io)
     }
 
-    /// Where a session's assembled bytes are, for reading them before they are placed.
-    pub fn data_path(&self, id: Uuid) -> PathBuf {
-        self.session_dir(id).join(DATA_FILE)
+    /// The file whose write time is session `id`'s last activity.
+    pub fn activity_file(&self, id: Uuid) -> PathBuf {
+        activity_file(&self.session_dir(id))
     }
 
-    /// Moves a finished session's bytes to their content-hash path, or drops
+    /// A finished session's bytes, for compression to read before they are placed.
+    pub fn received(&self, id: Uuid) -> UploadedFile {
+        let dir = self.session_dir(id);
+        if sealed::is_sealed(&dir) {
+            UploadedFile::new(dir.join(sealed::DATA_FILE), self.sealing.keys_arc())
+        } else {
+            UploadedFile::new(dir.join(DATA_FILE), None)
+        }
+    }
+
+    /// Moves a finished session's bytes to their content name, or drops
     /// them when those bytes are already stored, then removes the session.
     pub async fn place(&self, id: Uuid, hex_id: &str) -> io::Result<()> {
-        self.place_named(id, self.attachments_dir.join(hex_id), Name::Content)
+        self.place_named(id, hex_id, ContentKind::Attachment, Name::Content)
             .await
     }
 
-    /// [`place`](Self::place) to a path of the caller's choosing, for bytes stored under
-    /// another attachment's name (a kept original), where a file already there stays.
-    pub async fn place_at(&self, id: Uuid, final_path: PathBuf) -> io::Result<()> {
-        self.place_named(id, final_path, Name::Shared).await
+    /// [`place`](Self::place) as the kept original of attachment `sha256_hex`, a name several
+    /// uploads can map to, where a file already there stays.
+    pub async fn place_as_original_of(&self, id: Uuid, sha256_hex: &str) -> io::Result<()> {
+        self.place_named(id, sha256_hex, ContentKind::Original, Name::Shared)
+            .await
     }
 
-    async fn place_named(&self, id: Uuid, final_path: PathBuf, name: Name) -> io::Result<()> {
+    async fn place_named(
+        &self,
+        id: Uuid,
+        sha256_hex: &str,
+        content: ContentKind,
+        kind: Name,
+    ) -> io::Result<()> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
-        blocking(move || {
-            durable::place(&dir.join(DATA_FILE), &final_path, name)?;
-            remove_dir(&dir)
-        })
-        .await
+        let status_dir = dir.clone();
+        let (meta, held) = blocking(move || read_status(&status_dir))
+            .await?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        if held != meta.size {
+            return Err(io::Error::other("the upload session is not complete"));
+        }
+        let (source, keys) = if sealed::is_sealed(&dir) {
+            (dir.join(sealed::DATA_FILE), Some(self.keys()?))
+        } else {
+            (dir.join(DATA_FILE), None)
+        };
+        let target = ContentTarget {
+            dir: self.attachments_dir.clone(),
+            sha256_hex,
+            kind: content,
+        };
+        place_temp(
+            source,
+            target,
+            keys.as_deref(),
+            (kind, meta.size),
+            &self.ledger,
+        )
+        .await?;
+        blocking(move || remove_dir(&dir)).await
     }
 
     pub async fn discard(&self, id: Uuid) -> io::Result<()> {
@@ -428,81 +484,6 @@ impl Uploads {
         })
         .await
     }
-}
-
-fn read_meta(dir: &Path) -> Option<UploadMeta> {
-    let bytes = std::fs::read(dir.join(META_FILE)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-/// When the session last received a byte; the creation time until one arrives.
-fn last_activity_ms(dir: &Path, meta: &UploadMeta) -> i64 {
-    std::fs::metadata(dir.join(DATA_FILE))
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(meta.created_at, |since| since.as_millis() as i64)
-}
-
-fn read_status(dir: &Path) -> io::Result<Option<(UploadMeta, u64)>> {
-    let Some(meta) = read_meta(dir) else {
-        return Ok(None);
-    };
-    match std::fs::metadata(dir.join(DATA_FILE)) {
-        Ok(m) => Ok(Some((meta, m.len()))),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-fn list_sessions(dir: &Path) -> io::Result<impl Iterator<Item = (PathBuf, UploadMeta)>> {
-    Ok(std::fs::read_dir(dir)?
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            read_meta(&path).map(|meta| (path, meta))
-        }))
-}
-
-fn hash_file(path: &Path) -> io::Result<FinishedUpload> {
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 1024 * 1024];
-    let mut size: u64 = 0;
-    let mut prefix = Vec::with_capacity(SNIFF_PREFIX_BYTES);
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        if prefix.len() < SNIFF_PREFIX_BYTES {
-            let take = (SNIFF_PREFIX_BYTES - prefix.len()).min(n);
-            prefix.extend_from_slice(&buf[..take]);
-        }
-        hasher.update(&buf[..n]);
-        size += n as u64;
-    }
-    Ok(FinishedUpload {
-        hex_id: to_hex(&hasher.finalize()),
-        size,
-        sniff_prefix: prefix,
-    })
-}
-
-fn remove_dir(dir: &Path) -> io::Result<()> {
-    match std::fs::remove_dir_all(dir) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e),
-    }
-}
-
-async fn blocking<T: Send + 'static>(
-    f: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> io::Result<T> {
-    tokio::task::spawn_blocking(f)
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
 
 #[cfg(test)]

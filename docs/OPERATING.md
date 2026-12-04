@@ -30,6 +30,8 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_ATTACHMENT_MAX_BYTES` | `1073741824` (1 GiB) | Largest single upload. Over it is a 413. | yes |
 | `SLIMM_MAX_TOTAL_ATTACHMENT_BYTES` | unset, no ceiling | Most bytes held in attachments and custom emoji together. Over it is a 507. Avatars are outside it. | yes, example sets 2 GiB |
 | `SLIMM_MIN_FREE_DISK_BYTES` | unset, the larger of 2 GiB and 2% of the media volume | Free space uploads must leave on the media volume. Under it a new upload is a 507, so a full disk never stops the database writing. `0` turns it off. | no |
+| `SLIMM_BLOB_SEALING` | `false` | Seal attachments, kept originals, previews, profile pictures and export archives at rest under the data key. Waits until the key is recoverable. See [Sealing attachments at rest](#sealing-attachments-at-rest). | no |
+| `SLIMM_BLOB_SWEEP_BYTES_PER_SEC` | `16777216` (16 MiB/s) | How fast the sweep that seals blobs stored before sealing was on may read. `0` lifts the limit. | no |
 | `SLIMM_HASH_CONCURRENCY` | `4` | How many Argon2id password hashes run at once, about 19 MiB each while running. | yes |
 | `SLIMM_LOG` | `info` | Log filter in tracing `EnvFilter` syntax: the floor every [server logging](#server-logs) mode adds to. | yes |
 | `SLIMM_LOG_DIR` | a `logs` directory beside the database | Where the rotating log files go. | no, the image keeps them in `/data/logs` |
@@ -106,8 +108,9 @@ This is what protects your members' data today, stated plainly.
   Call media is encrypted hop by hop with DTLS-SRTP, and the LiveKit server decrypts it; calls are not end-to-end encrypted.
 - Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
 - At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
+- At rest, sealed when you turn it on: with `SLIMM_BLOB_SEALING`, attachments, kept originals, previews, profile pictures and export archives are sealed under the data key; see [Sealing attachments at rest](#sealing-attachments-at-rest).
 - At rest, not encrypted: everything else.
-  Messages, direct messages, attachments, avatars, canvas content, transcripts and the database file itself are plaintext on disk, and so are backups and a Litestream replica.
+  Messages, direct messages, canvas content, transcripts and the database file itself are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
   Anyone who can read the data volume or a backup can read them.
   Use full-disk or volume encryption on the host if that matters to you.
 - Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
@@ -132,6 +135,40 @@ Until then a client on a network that allows only outbound 443 cannot use TURN t
 The live slim-m deployment differs from this in a few places; see [prod-voice-topology.md](prod-voice-topology.md).
 The symptom of a missing forward is a call that joins and then carries no media; see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#voice-joins-then-there-is-no-sound-or-video).
 
+## Sealing attachments at rest
+
+`SLIMM_BLOB_SEALING=true` seals every file the server keeps under its media directory: attachments, the originals kept beside compressed photos, previews, profile pictures, banners, linked-account pictures, data export archives and resumable uploads in progress.
+Each file is `slim-m blob v1`: a header with a random salt, then 64 KiB chunks, each ChaCha20-Poly1305 under a key derived from the data key and that salt.
+A download or a range request opens only the chunks it touches, and a truncated or reordered file fails to open instead of reading back short.
+An attachment's file is named by an HMAC of its sha256, so a listing of the directory does not say which known files are stored.
+A fixed-name file keeps its name and gains `.sealed`.
+
+**Before you turn it on.**
+Sealing waits until the data key is recoverable: held outside the data volume (`SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`), or exported and confirmed (see [The data key](#the-data-key)).
+Until then files stay plain, `GET /space/data-key` reports `blob_sealing: waiting_for_recoverable_key`, and the data key alert says so.
+Confirming the export turns sealing on at once.
+Put the variable in the compose file or its override, as with the key, because Watchtower keeps only what the running container has.
+
+**What happens to the files you already have.**
+A sweep seals them, attachments and kept originals newest first, then profile pictures, at most `SLIMM_BLOB_SWEEP_BYTES_PER_SEC`.
+It stands aside while any upload is in progress.
+Each file is sealed beside its plain copy and recorded before the plain copy is removed, so a download running at the same time never fails.
+Plain previews are dropped and derived again, sealed, the next time they are asked for.
+The nightly backup mirrors the sealed files under their new names while it keeps the plain ones its retained snapshots still name, so the backup target needs room for a second copy of the media until those snapshots expire.
+The sweep reads the backup's last status and pauses, with a log line, while the target has less free space than the media it would copy again.
+
+**Backups need no key.**
+The server records each sealed attachment's stored name, ciphertext size and ciphertext sha256 in the `sealed_blobs` table.
+`scripts/backup.py`, the restore drill and `scripts/restore.py` read that table: they copy sealed files as they are and check them against what the server recorded, so no backup or restore container ever holds the data key.
+A restored server needs the key to open them, so keep it with the database backup as [The data key](#the-data-key) describes.
+Backups taken before sealing keep the plaintext files until their retention lapses; delete old snapshots and run `--prune-mirror` if you want them gone sooner.
+
+**Rollback floor.**
+The release that adds sealing also adds migration 229, the `sealed_blobs` table, which marks the blob format.
+An older server image refuses to start on a database that has it ("migration 229 was previously applied but is missing"), so it can never write plain files beside sealed ones it cannot read.
+Roll back by restoring a database and media from before the upgrade.
+Turning `SLIMM_BLOB_SEALING` off again is safe: new files are written plain, and sealed files still open as long as the key is there.
+
 ## Two-factor authentication
 
 Members can turn on TOTP (an authenticator app) from their own settings, under Two-factor authentication.
@@ -152,7 +189,7 @@ A copy of the database file alone, a Litestream replica included, cannot generat
 ### The data key
 
 The data key protects what the server must read back and cannot hash: two-factor secrets, module secrets and, once the key is recoverable, the server's identity seed (the secret behind the fingerprint members pin).
-Attachments will join them in a later release.
+With `SLIMM_BLOB_SEALING` on it also seals attachments and the other media files, so losing the key then loses every sealed attachment.
 A copy of the database alone, a Litestream replica included, therefore cannot generate two-factor codes or sign as this server.
 
 The key is read from `SLIMM_DATA_KEY` when that is set, then from the file `SLIMM_DATA_KEY_FILE` names, then from `slimm-data.key` next to the database file.
@@ -348,7 +385,7 @@ Neither script backs up `.env`, which holds your LiveKit and Litestream secrets,
 The commands, the container invocation and the sensitivity of a snapshot are in [deploy/README.md](../deploy/README.md#backups-optional).
 With an age recipient file (`SLIMM_BACKUP_AGE_RECIPIENTS`) the database snapshot and the module data files are written encrypted, and the nightly drill, which holds no identity, checks structure and each file's SHA-256 against the one recorded when it was written.
 Once in a while run the manual drill with the offline identity (`restore-drill.py --age-identity`), which checks authentication tags and restores the data for real; `restore.py --age-identity` does the same for a restore.
-Media mirrors are still plain, and old plain snapshots stay until you delete them; [Encrypted backups](../deploy/README.md#encrypted-backups-age-optional) has the setup, the drill and the Litestream move (a new `-age` replica path, a sidecar that refuses to mix plain and encrypted, and a replica identity that has to live on the host).
+Media mirrors hold each file as the server stores it: sealed under the data key once [blob sealing](#sealing-attachments-at-rest) is on, plain before that; old plain snapshots stay until you delete them; [Encrypted backups](../deploy/README.md#encrypted-backups-age-optional) has the setup, the drill and the Litestream move (a new `-age` replica path, a sidecar that refuses to mix plain and encrypted, and a replica identity that has to live on the host).
 Take a backup immediately before upgrading, because migrations only go forward.
 
 ## The web client image

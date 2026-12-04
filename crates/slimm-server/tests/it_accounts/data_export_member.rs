@@ -202,7 +202,7 @@ async fn deleting_the_account_removes_its_exports() {
     let (bob, bob_id) = account(&store, "bob").await;
     let job = w.export(&bob, "member").await;
     let id = job["id"].as_str().unwrap().to_owned();
-    assert!(w.media.export_archive_path(&id).exists());
+    assert!(w.media.has_export_archive(&id));
 
     store
         .delete_account(
@@ -217,7 +217,7 @@ async fn deleting_the_account_removes_its_exports() {
         .await
         .unwrap();
 
-    assert!(!w.media.export_archive_path(&id).exists());
+    assert!(!w.media.has_export_archive(&id));
     assert!(
         store
             .data_export(slimm_server::ids::ExportId(id.parse().unwrap()))

@@ -61,6 +61,7 @@ async fn upload_banner(
         },
     )?;
     let body = crate::media::fit_profile_image(body.to_vec(), crate::media::BANNER_SIDE).await?;
+    let _guard = state.media.profile_guard().await;
     state.media.write_space_banner(body).await.map_err(|err| {
         tracing::error!(error = %err, "failed to write the space banner");
         ApiError::Internal
@@ -79,6 +80,7 @@ async fn delete_banner(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_server(&state, ctx.user_id).await?;
+    let _guard = state.media.profile_guard().await;
     state.store.set_space_banner(None).await?;
     if let Err(err) = state.media.delete_space_banner().await {
         tracing::warn!(error = %err, "failed to delete a cleared space banner file");

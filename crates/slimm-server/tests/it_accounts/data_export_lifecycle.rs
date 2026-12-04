@@ -17,7 +17,7 @@ async fn an_archive_expires_and_its_file_is_deleted() {
     let (alice, _) = account(&store, "alice").await;
     let job = w.export(&alice, "member").await;
     let id = job["id"].as_str().unwrap().to_owned();
-    assert!(w.media.export_archive_path(&id).exists());
+    assert!(w.media.has_export_archive(&id));
     assert_eq!(w.download(&alice, &id).await.0, StatusCode::OK);
 
     sqlx::query("UPDATE data_exports SET expires_at = 1")
@@ -31,7 +31,7 @@ async fn an_archive_expires_and_its_file_is_deleted() {
     );
     sweep_exports_once(&store, &w.media).await.unwrap();
 
-    assert!(!w.media.export_archive_path(&id).exists());
+    assert!(!w.media.has_export_archive(&id));
     let (_, shown) = w.call("GET", &format!("/exports/{id}"), &alice, None).await;
     assert_eq!(shown["status"], "expired");
 }
@@ -81,7 +81,7 @@ async fn a_file_no_job_wants_is_swept() {
 
     sweep_exports_once(&store, &w.media).await.unwrap();
 
-    assert!(!w.media.export_archive_path(&stray).exists());
+    assert!(!w.media.has_export_archive(&stray));
     assert!(!w.media.export_work_dir(&stray).exists());
 }
 
@@ -98,7 +98,7 @@ async fn deleting_an_export_removes_the_row_and_the_file() {
         .await;
 
     assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(!w.media.export_archive_path(id).exists());
+    assert!(!w.media.has_export_archive(id));
     assert!(
         store
             .data_export(ExportId(id.parse().unwrap()))

@@ -3,8 +3,6 @@
 //! admit it and the moment it is stored. Shared by the single-request upload
 //! and the resumable one, which differ only in where the received bytes wait.
 
-use std::path::{Path, PathBuf};
-
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -14,7 +12,7 @@ use super::panic_guard;
 use super::storage_room::reserve_room;
 use crate::ids::UserId;
 use crate::media::compress::{self, Compressed, Policy};
-use crate::media::{self, PendingAttachment, Uploads};
+use crate::media::{self, PendingAttachment, UploadedFile, Uploads};
 use crate::store::{AttachmentSummary, KeptOriginal, OriginalInfo};
 
 /// Where the bytes as uploaded wait, until they are kept as the original or dropped.
@@ -24,10 +22,10 @@ pub(super) enum Received {
 }
 
 impl Received {
-    async fn keep_at(self, dest: PathBuf) -> std::io::Result<()> {
+    async fn keep_as_original_of(self, hex_id: &str) -> std::io::Result<()> {
         match self {
-            Self::Pending(pending) => pending.commit_at(dest).await,
-            Self::Session(uploads, id) => uploads.place_at(id, dest).await,
+            Self::Pending(pending) => pending.commit_as_original_of(hex_id).await,
+            Self::Session(uploads, id) => uploads.place_as_original_of(id, hex_id).await,
         }
     }
 
@@ -70,7 +68,7 @@ struct Prepared {
 /// leading bytes, from the upload's own sniff.
 pub(super) async fn prepare(
     state: &AppState,
-    path: &Path,
+    received: &UploadedFile,
     size: u64,
     prefix: &[u8],
     filename: &str,
@@ -81,14 +79,22 @@ pub(super) async fn prepare(
         metadata: settings.metadata,
     };
     let compressed = if settings.enabled && size <= compress::MAX_SOURCE_BYTES {
-        compress_upload(state, path, size, prefix, &policy, settings.keep_original).await
+        compress_upload(
+            state,
+            received,
+            size,
+            prefix,
+            &policy,
+            settings.keep_original,
+        )
+        .await
     } else {
         None
     };
     let kept = compressed.is_some() && settings.keep_original;
     let prepared = match compressed {
         Some(prepared) => prepared,
-        None => match strip_only(state, path, size, prefix, policy.metadata).await {
+        None => match strip_only(state, received, size, prefix, policy.metadata).await {
             Some(compressed) => Prepared {
                 compressed,
                 original_bytes: None,
@@ -118,26 +124,26 @@ pub(super) async fn prepare(
 
 async fn compress_upload(
     state: &AppState,
-    path: &Path,
+    received: &UploadedFile,
     size: u64,
     prefix: &[u8],
     policy: &Policy,
     keep_original: bool,
 ) -> Option<Prepared> {
     let kind = compress::eligible_kind(prefix, policy)?;
-    let (slot, bytes) = match header_candidate(path, kind).await {
+    let (slot, bytes) = match header_candidate(received, kind).await {
         Some(candidate) => {
             let estimate = compress::peak_bytes(candidate, size, &compress::DEFAULT_SETTINGS);
             let Some(slot) = state.media.admit_memory(estimate).await else {
                 refused(estimate);
                 return None;
             };
-            (slot, read_upload(path).await)
+            (slot, read_upload(received).await)
         }
         None => {
             // The size is not known until the file is read, so the source bytes are reserved first.
             let slot = state.media.admit_memory(size).await?;
-            (slot, read_upload(path).await)
+            (slot, read_upload(received).await)
         }
     };
     let bytes = bytes?;
@@ -177,7 +183,7 @@ async fn compress_upload(
 /// The upload with only its metadata removed, for a photo that was not compressed.
 async fn strip_only(
     state: &AppState,
-    path: &Path,
+    received: &UploadedFile,
     size: u64,
     prefix: &[u8],
     metadata: compress::Metadata,
@@ -193,7 +199,7 @@ async fn strip_only(
         );
         return None;
     };
-    let bytes = read_upload(path).await?;
+    let bytes = read_upload(received).await?;
     panic_guard::spawn_blocking_contained(move || compress::strip_only(kind, &bytes, metadata))
         .await
         .unwrap_or_else(|err| {
@@ -214,8 +220,8 @@ fn refused(estimate: u64) {
     );
 }
 
-async fn read_upload(path: &Path) -> Option<Vec<u8>> {
-    match tokio::fs::read(path).await {
+async fn read_upload(received: &UploadedFile) -> Option<Vec<u8>> {
+    match received.read().await {
         Ok(bytes) => Some(bytes),
         Err(err) => {
             tracing::warn!(error = %err, "could not read an upload to compress it");
@@ -225,14 +231,11 @@ async fn read_upload(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// The file's format and size from its first bytes alone, so its memory can be reserved before it is read.
-async fn header_candidate(path: &Path, kind: compress::Kind) -> Option<compress::Candidate> {
-    use tokio::io::AsyncReadExt;
-    let mut head = Vec::with_capacity(HEADER_BYTES);
-    let file = tokio::fs::File::open(path).await.ok()?;
-    file.take(HEADER_BYTES as u64)
-        .read_to_end(&mut head)
-        .await
-        .ok()?;
+async fn header_candidate(
+    received: &UploadedFile,
+    kind: compress::Kind,
+) -> Option<compress::Candidate> {
+    let head = received.read_head(HEADER_BYTES as u64).await.ok()?;
     compress::inspect(kind, &head)
 }
 
@@ -287,7 +290,7 @@ impl Replacement {
                     state.media.write_original(&hex_id, bytes).await?;
                     received.discard().await
                 }
-                (Some(_), None) => received.keep_at(state.media.original_path(&hex_id)).await,
+                (Some(_), None) => received.keep_as_original_of(&hex_id).await,
                 (None, _) => received.discard().await,
             }
         }

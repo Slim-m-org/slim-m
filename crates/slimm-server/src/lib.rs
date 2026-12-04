@@ -7,6 +7,8 @@
 pub mod admin_alerts;
 mod attachment_text;
 pub mod auth;
+pub mod blob_seal_sweep;
+pub mod blob_sealing;
 pub mod blobs;
 pub mod bot_ui;
 pub mod call_audio;
@@ -97,6 +99,15 @@ use tokio::net::{TcpListener, TcpStream};
 /// logging it discloses nothing. Generating the keypair on the first call is
 /// also why this runs here: the line doubles as the record of when a
 /// deployment's identity was established.
+/// Records each sealed content blob in the store, for the backup that cannot compute its name.
+fn blob_ledger(store: &store::Store) -> media::BlobLedger {
+    let store = store.clone();
+    media::BlobLedger::new(move |change| {
+        let store = store.clone();
+        Box::pin(async move { store.apply_ledger_change(change).await })
+    })
+}
+
 async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
     let identity = store.server_identity().await?;
     tracing::info!(
@@ -200,10 +211,24 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         );
     }
     sweeps::spawn_token_sweep(store.clone());
+    let sealing = media::Sealing::with_keys(store.blob_keys());
+    let state = blob_sealing::apply(&store, &sealing, config.blob_sealing).await?;
+    tracing::info!(state = state.as_str(), "blob sealing");
+    blob_sealing::spawn_blob_sealing_gate(store.clone(), sealing.clone(), config.blob_sealing);
     let media = media::Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
         .with_total_ceiling(config.max_total_attachment_bytes)
-        .with_min_free_bytes(config.min_free_disk_bytes);
+        .with_min_free_bytes(config.min_free_disk_bytes)
+        .with_sealing(sealing)
+        .with_ledger(blob_ledger(&store));
     sweeps::spawn_attachment_sweep(store.clone(), media.clone());
+    blob_seal_sweep::spawn_blob_seal_sweep(
+        store.clone(),
+        media.clone(),
+        blob_seal_sweep::SweepSettings {
+            bytes_per_sec: config.blob_sweep_bytes_per_sec,
+            backup_status_dir: config.backup_status_dir.clone(),
+        },
+    );
     export::spawn_export_sweep(store.clone(), media.clone());
     sweeps::spawn_canvas_op_sweep(store.clone());
     forward_backfill::spawn_forward_backfill(store.clone(), media.clone());

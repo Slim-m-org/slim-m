@@ -3,7 +3,6 @@
 //! is never held in memory. Sizes past 8 GiB use the GNU base-256 field.
 
 use std::io;
-use std::path::Path;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -34,14 +33,6 @@ impl<W: AsyncWrite + Unpin> TarWriter<W> {
         self.pad(data.len() as u64).await
     }
 
-    /// Appends the file at `path`, whose length is read once up front.
-    pub async fn append_file(&mut self, name: &str, path: &Path) -> io::Result<u64> {
-        let file = tokio::fs::File::open(path).await?;
-        let len = file.metadata().await?.len();
-        self.append_reader(name, file, len).await?;
-        Ok(len)
-    }
-
     /// Appends exactly `len` bytes from `reader`; a short reader is an error.
     pub async fn append_reader<R: AsyncRead + Unpin>(
         &mut self,
@@ -68,11 +59,12 @@ impl<W: AsyncWrite + Unpin> TarWriter<W> {
         self.pad(len).await
     }
 
-    /// Writes the end-of-archive marker, flushes, and returns the bytes written.
+    /// Writes the end-of-archive marker, shuts the output down (which completes a sealed one),
+    /// and returns the bytes written.
     pub async fn finish(mut self) -> io::Result<u64> {
         self.out.write_all(&[0u8; BLOCK * 2]).await?;
         self.written += (BLOCK * 2) as u64;
-        self.out.flush().await?;
+        self.out.shutdown().await?;
         Ok(self.written)
     }
 

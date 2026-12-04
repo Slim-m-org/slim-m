@@ -375,6 +375,9 @@ Effort: S under a day, M a few days, L a week or more.
 - 3a. `open_blob` and `write_sealed`, the `slim-m blob v1` format for blobs, upload sessions and every derivative, keyed file names, backup and drill changes, sweep, purge of old plaintext copies (L).
 - 3b. Database encryption spike with the 3.8 exit criteria, then adopt or document (M).
 
+Status, 2026-12-04: 3a is built behind `SLIMM_BLOB_SEALING` (off by default): the blob format, `open`/`write` through one blob store with a source gate, sealed uploads and resumable sessions, previews and exports, the recoverable-key gate, `sealed_blobs` (migration 229, the blob-format marker), the backup, drill and restore reading it without the key, and the sweep with its upload and backup-room pauses.
+Still open before prod turns it on: the 600 slow range readers measurement, the sweep measured on a copy of the production media directory with the nightly backup's duration and growth, and the operator prompt to expire plaintext backups early.
+
 ### Phase 4: sealed calls
 
 - 4a. Spike with the 3.5 exit criteria (M).

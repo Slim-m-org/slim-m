@@ -43,7 +43,7 @@ async fn complete(app: &Router, token: &str, id: &str) -> (StatusCode, Value) {
 }
 
 fn go_idle(media: &Media, id: &str) {
-    let path = media.uploads().data_path(id.parse().unwrap());
+    let path = media.uploads().activity_file(id.parse().unwrap());
     let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     std::fs::File::options()
         .write(true)

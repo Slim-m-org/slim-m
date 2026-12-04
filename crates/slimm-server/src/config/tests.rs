@@ -296,3 +296,16 @@ fn the_free_space_floor_is_automatic_unless_set() {
     let config: Config = envy::from_iter(set).expect("a number parses");
     assert_eq!(config.min_free_disk_bytes, Some(0));
 }
+
+/// The plan keeps blob sealing compiled off until its measurements pass; turning it on by
+/// default is a deliberate edit of this test.
+#[test]
+fn blob_sealing_is_off_unless_asked_for() {
+    assert!(!Config::default().blob_sealing);
+    let none = std::collections::HashMap::<String, String>::new();
+    let config: Config = envy::from_iter(none).expect("defaults parse");
+    assert!(!config.blob_sealing);
+    let env = std::collections::HashMap::from([("BLOB_SEALING".to_owned(), "true".to_owned())]);
+    let config: Config = envy::from_iter(env).expect("a boolean parses");
+    assert!(config.blob_sealing);
+}

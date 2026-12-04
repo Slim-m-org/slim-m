@@ -258,7 +258,14 @@ async fn a_gif_file_is_walked_past_any_probe() {
     std::fs::write(&bad, &late).unwrap();
     std::fs::write(&good, gif_framed(64, 64, &[(0, 0, 64, 64); 2])).unwrap();
 
-    let (refused, read) = (gif_file(&bad).await, gif_file(&good).await);
+    let blob = |name: &str| {
+        let name = crate::media::OwnedName::named(name);
+        BlobRef::new(dir.clone(), name, crate::media::Sealing::default())
+    };
+    let (refused, read) = (
+        gif_file(&blob("late.gif")).await,
+        gif_file(&blob("fine.gif")).await,
+    );
 
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(refused, None);

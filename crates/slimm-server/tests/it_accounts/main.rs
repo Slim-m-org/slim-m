@@ -31,6 +31,7 @@ mod data_export_lifecycle;
 mod data_export_limits;
 mod data_export_member;
 mod data_export_scope;
+mod data_export_sealed;
 mod data_export_space;
 mod device_last_seen;
 mod device_version_refresh;

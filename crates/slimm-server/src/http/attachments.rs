@@ -139,7 +139,7 @@ async fn upload(
     let filename = media::sanitize_display_filename(params.filename.as_deref().unwrap_or("file"));
     if let Some(replacement) = super::attachment_compress::prepare(
         &state,
-        pending.path(),
+        &pending.received(),
         pending.size(),
         pending.sniff_prefix(),
         &filename,

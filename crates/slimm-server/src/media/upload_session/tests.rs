@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 use super::*;
+use crate::media::to_hex;
+use sha2::{Digest, Sha256};
 
 use futures_util::stream;
 
@@ -221,10 +223,11 @@ async fn placing_replaces_a_torn_copy_stored_at_the_content_name() {
 async fn placing_at_a_shared_name_keeps_the_file_already_stored() {
     let d = dirs();
     let (id, _) = finished(&d, b"helloworld").await;
-    let kept = d.root.join("attachments").join("shared.orig");
+    let shared = "ef".repeat(32);
+    let kept = d.root.join("attachments").join(format!("{shared}.orig"));
     std::fs::write(&kept, b"first original").unwrap();
 
-    d.uploads.place_at(id, kept.clone()).await.unwrap();
+    d.uploads.place_as_original_of(id, &shared).await.unwrap();
 
     assert_eq!(std::fs::read(&kept).unwrap(), b"first original");
     assert!(d.uploads.status(id).await.unwrap().is_none());

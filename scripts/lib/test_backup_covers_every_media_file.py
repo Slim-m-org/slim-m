@@ -31,7 +31,8 @@ class ServerMediaIsCoveredTest(unittest.TestCase):
 
     def test_the_reader_still_finds_the_media_module(self):
         self.assertIn("mod.rs", self.server)
-        self.assertIn(("avatar_path", "user_id"), media_paths.file_names(self.server))
+        self.assertIn(("write_profile", "user_id"), media_paths.blob_names(self.server))
+        self.assertIn(("content", "ORIGINAL_SUFFIX"), media_paths.blob_names(self.server))
 
     def test_every_directory_under_the_media_root_is_mirrored_or_excused(self):
         known = coverage.MIRRORED_DIRECTORIES | set(coverage.NOT_BACKED_UP_DIRECTORIES)
@@ -40,7 +41,7 @@ class ServerMediaIsCoveredTest(unittest.TestCase):
 
     def test_every_file_name_the_server_builds_is_mirrored_or_excused(self):
         known = set(coverage.MIRRORED_NAMES) | set(coverage.NOT_BACKED_UP_NAMES)
-        found = media_paths.file_names(self.server)
+        found = media_paths.file_names(self.server) | media_paths.blob_names(self.server)
         self.assertEqual(found - known, set(), f"a new file name in the media module: {_HOW}")
         self.assertEqual(known - found, set(), "backup_coverage.py lists a name the server dropped")
 
@@ -51,8 +52,10 @@ class ServerMediaIsCoveredTest(unittest.TestCase):
     def test_the_backup_spells_each_name_the_way_the_server_does(self):
         for name, ours in coverage.SERVER_CONSTANTS.items():
             self.assertEqual(media_paths.constant(self.server, name), ours, name)
-        for (_, expression), prefix in coverage.SERVER_PREFIXES.items():
-            self.assertIn(f'"{prefix}{{', expression)
+        for function, prefix in coverage.SERVER_PREFIXES.items():
+            body = media_paths.function_body(self.server, function)
+            self.assertIsNotNone(body, function)
+            self.assertIn(f'"{prefix}{{', body)
 
     def test_every_picture_column_is_one_the_backup_reads(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,6 +105,20 @@ class MediaPathReaderTest(unittest.TestCase):
         source = ("fn a() {}\n#[cfg(test)]\nmod tests {\n"
                   "    fn t(m: &Media) { m.attachments_dir.join(\".tmp-x\"); }\n}\n")
         self.assertEqual(self._names(source), set())
+
+    def test_a_new_blob_name_is_found_by_kind(self):
+        source = ('fn f(&self) { let a = OwnedName::content(hex, ".thumb"); '
+                  'let b = BlobName::Content { sha256_hex, suffix: ".orig2" }; '
+                  'self.write_profile(&sticker_key(id), bytes); '
+                  'let c = BlobName::Named(&format!("{id}.zip")); }\n'
+                  'enum ContentKind { Attachment, Original, Thumbnail }')
+        found = media_paths.blob_names({"new.rs": media_paths.production_code(source)})
+        self.assertEqual(found, {
+            ("content", '".thumb"'), ("content", '".orig2"'),
+            ("write_profile", "&sticker_key(id)"), ("named", '&format!("{id}.zip")'),
+            ("content_kind", "Attachment"), ("content_kind", "Original"),
+            ("content_kind", "Thumbnail"),
+        })
 
     def test_a_new_directory_and_writer_are_found(self):
         code = {"mod.rs": media_paths.production_code(

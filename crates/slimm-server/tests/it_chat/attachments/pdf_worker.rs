@@ -204,7 +204,10 @@ async fn a_transient_read_failure_is_retried_not_recorded() {
     );
     assert_eq!(w.extract().await, 0, "backing off, not hot-looping");
 
-    std::fs::write(w.media.attachment_file(&attachment), original).unwrap();
+    w.media
+        .write_attachment(&attachment, original.clone())
+        .await
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(w.extract().await, 1);
     assert_eq!(w.search("okapi").await.len(), 1);
@@ -231,7 +234,10 @@ async fn a_file_that_keeps_failing_is_never_marked_done() {
         1
     );
 
-    std::fs::write(w.media.attachment_file(&attachment), original).unwrap();
+    w.media
+        .write_attachment(&attachment, original.clone())
+        .await
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(w.extract().await, 1);
     assert_eq!(w.search("gone").await.len(), 1);

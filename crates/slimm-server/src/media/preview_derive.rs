@@ -2,13 +2,13 @@
 //! Decoding a stored picture and encoding its previews and first-frame stills.
 
 use std::io::{self, Cursor, Read};
-use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageReader, Limits};
 
+use super::blob_store::BlobRef;
 use super::compress::{decode_reduced_jpeg, jpeg_scale_divisor};
 use super::image_header::{
     ImageHeader, gif_canvas, inspect, jpeg_coefficient_bytes_per_pixel, jpeg_is_progressive,
@@ -127,31 +127,35 @@ pub(super) fn plan(variant: Variant, probe: &[u8], len: u64) -> Option<Plan> {
 }
 
 /// The start of `original`, as much as is needed to plan its decode, and its length.
-async fn read_probe(original: &Path) -> Option<(Vec<u8>, u64)> {
-    use tokio::io::AsyncReadExt;
-    let mut file = tokio::fs::File::open(original).await.ok()?;
-    let len = file.metadata().await.ok()?.len();
-    let mut probe = vec![0u8; HEADER_PROBE_BYTES.min(usize::try_from(len).ok()?)];
-    file.read_exact(&mut probe).await.ok()?;
-    Some((probe, len))
+async fn read_probe(original: &BlobRef) -> Option<(Vec<u8>, u64)> {
+    let original = original.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut file = original.open_sync().ok()?;
+        let len = file.len();
+        let mut probe = vec![0u8; HEADER_PROBE_BYTES.min(usize::try_from(len).ok()?)];
+        file.read_exact(&mut probe).ok()?;
+        Some((probe, len))
+    })
+    .await
+    .ok()?
 }
 
 /// The peak memory of deriving `variant` from `original`. `None` when the file would not be
 /// decoded, so needs no reservation.
-pub(super) async fn decode_estimate(original: &Path, variant: Variant) -> Option<u64> {
+pub(super) async fn decode_estimate(original: &BlobRef, variant: Variant) -> Option<u64> {
     let (probe, len) = read_probe(original).await?;
     plan(variant, &probe, len).map(|plan| plan.estimate())
 }
 
 /// `original`'s header as the planner reads it, from the probe alone.
-pub(super) async fn probe_header(original: &Path) -> Option<ImageHeader> {
+pub(super) async fn probe_header(original: &BlobRef) -> Option<ImageHeader> {
     read_probe(original)
         .await
         .and_then(|(probe, _)| header_of(&probe))
 }
 
 /// [`Variant::Still`] for a picture that animates, [`Variant::Preview`] for any other.
-pub(super) async fn variant_of(original: &Path) -> Variant {
+pub(super) async fn variant_of(original: &BlobRef) -> Variant {
     if probe_header(original)
         .await
         .is_some_and(|header| animates(&header))
@@ -185,7 +189,7 @@ fn read_planned(
 
 /// The preview bytes at one `bucket`, or `None` when the original should be served.
 pub(super) fn derive_one(
-    original: &Path,
+    original: &BlobRef,
     variant: Variant,
     bucket: u32,
 ) -> io::Result<Option<Vec<u8>>> {
@@ -198,13 +202,13 @@ pub(super) fn derive_one(
 /// too rather than an error: the original is always a correct answer, and the same picture
 /// would fail again.
 pub(super) fn derive_many(
-    original: &Path,
+    original: &BlobRef,
     variant: Variant,
     buckets: &[u32],
 ) -> io::Result<Vec<Option<Vec<u8>>>> {
     let none = || Ok(vec![None; buckets.len()]);
-    let file = std::fs::File::open(original)?;
-    let len = file.metadata()?.len();
+    let file = original.open_sync()?;
+    let len = file.len();
     let Some((bytes, plan)) = read_planned(file, len, variant)? else {
         return none();
     };

@@ -11,13 +11,18 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
-use super::durable::{self, Name};
+use super::blob_ledger::BlobLedger;
+use super::blob_store::{Sealing, UploadedFile};
+use super::content_place::{ContentKind, ContentTarget, place_temp};
+use super::durable::Name;
+use super::sealed_blob::{BlobKeys, Sealer};
 use super::{remove, to_hex};
 
 /// Leading bytes [`stream_attachment`] captures for the caller to sniff the
@@ -49,7 +54,9 @@ pub enum StreamError {
 /// content type, then [`commit`](Self::commit) or [`abandon`](Self::abandon)
 /// it. See [`super::Media::stream_attachment`].
 pub struct PendingAttachment {
-    final_path: PathBuf,
+    dir: PathBuf,
+    keys: Option<Arc<BlobKeys>>,
+    ledger: BlobLedger,
     temp_path: PathBuf,
     hex_id: String,
     size: u64,
@@ -73,9 +80,9 @@ impl PendingAttachment {
         &self.sniff_prefix
     }
 
-    /// Where the streamed bytes wait until they are committed or abandoned.
-    pub fn path(&self) -> &Path {
-        &self.temp_path
+    /// The streamed bytes as they wait to be committed or abandoned.
+    pub fn received(&self) -> UploadedFile {
+        UploadedFile::new(self.temp_path.clone(), self.keys.clone())
     }
 
     /// Places the streamed bytes at their content-hash path, or drops the temp
@@ -95,20 +102,36 @@ impl PendingAttachment {
     /// and the backstop finds nothing to clean up. This function therefore
     /// owns removing the temp file itself on a failed rename, best-effort,
     /// so the failure cannot leave an orphaned temp file behind.
-    pub async fn commit(mut self) -> io::Result<()> {
-        let final_path = std::mem::take(&mut self.final_path);
-        self.place(final_path, Name::Content).await
+    pub async fn commit(self) -> io::Result<()> {
+        let hex = self.hex_id.clone();
+        self.place(&hex, ContentKind::Attachment, Name::Content)
+            .await
     }
 
-    /// [`commit`](Self::commit) to a path of the caller's choosing, for bytes stored under
-    /// another attachment's name (a kept original), where a file already there stays.
-    pub async fn commit_at(self, final_path: PathBuf) -> io::Result<()> {
-        self.place(final_path, Name::Shared).await
+    /// [`commit`](Self::commit) as the kept original of attachment `sha256_hex`, a name several
+    /// uploads can map to, where a file already there stays.
+    pub async fn commit_as_original_of(self, sha256_hex: &str) -> io::Result<()> {
+        self.place(sha256_hex, ContentKind::Original, Name::Shared)
+            .await
     }
 
-    async fn place(mut self, final_path: PathBuf, name: Name) -> io::Result<()> {
+    async fn place(mut self, sha256_hex: &str, content: ContentKind, kind: Name) -> io::Result<()> {
         let temp_path = std::mem::take(&mut self.temp_path);
-        match commit_temp(temp_path.clone(), final_path, name).await {
+        let target = ContentTarget {
+            dir: self.dir.clone(),
+            sha256_hex,
+            kind: content,
+        };
+        let keys = self.keys.clone();
+        let placed = place_temp(
+            temp_path.clone(),
+            target,
+            keys.as_deref(),
+            (kind, self.size),
+            &self.ledger,
+        )
+        .await;
+        match placed {
             Ok(()) => {
                 self.committed = true;
                 Ok(())
@@ -151,6 +174,8 @@ impl Drop for PendingAttachment {
 /// removes the temp file, so nothing is left on disk to reclaim.
 pub(super) async fn stream_attachment<S, B, E>(
     attachments_dir: &Path,
+    sealing: &Sealing,
+    ledger: &BlobLedger,
     body: S,
     max_bytes: u64,
 ) -> Result<PendingAttachment, StreamError>
@@ -161,11 +186,14 @@ where
     let temp_path = attachments_dir.join(format!(".tmp-{}", Uuid::now_v7()));
     // A cancelled request drops this future mid-stream, skipping the Err arm below.
     let mut cleanup = TempCleanup(Some(temp_path.clone()));
-    let streamed = stream_to_temp(body, max_bytes, &temp_path).await;
+    let keys = sealing.upload_keys();
+    let streamed = stream_to_temp(body, max_bytes, &temp_path, keys.as_deref()).await;
     cleanup.0 = None;
     match streamed {
         Ok((hex_id, size, sniff_prefix)) => Ok(PendingAttachment {
-            final_path: attachments_dir.join(&hex_id),
+            dir: attachments_dir.to_path_buf(),
+            keys,
+            ledger: ledger.clone(),
             temp_path,
             hex_id,
             size,
@@ -198,6 +226,7 @@ async fn stream_to_temp<S, B, E>(
     body: S,
     max_bytes: u64,
     temp_path: &Path,
+    keys: Option<&BlobKeys>,
 ) -> Result<(String, u64, Vec<u8>), StreamError>
 where
     S: Stream<Item = Result<B, E>>,
@@ -207,6 +236,12 @@ where
     let mut file = tokio::fs::File::create(temp_path)
         .await
         .map_err(StreamError::Io)?;
+    let mut sealer = keys.map(Sealer::new);
+    if let Some(sealer) = &sealer {
+        file.write_all(sealer.header())
+            .await
+            .map_err(StreamError::Io)?;
+    }
     let mut hasher = Sha256::new();
     let mut size: u64 = 0;
     let mut prefix: Vec<u8> = Vec::with_capacity(SNIFF_PREFIX_BYTES);
@@ -222,18 +257,19 @@ where
             let room = SNIFF_PREFIX_BYTES - prefix.len();
             prefix.extend_from_slice(&bytes[..bytes.len().min(room)]);
         }
-        file.write_all(bytes).await.map_err(StreamError::Io)?;
+        let written = match &mut sealer {
+            Some(sealer) => file.write_all(&sealer.push(bytes)).await,
+            None => file.write_all(bytes).await,
+        };
+        written.map_err(StreamError::Io)?;
+    }
+    if let Some(sealer) = sealer {
+        file.write_all(&sealer.finish())
+            .await
+            .map_err(StreamError::Io)?;
     }
     file.flush().await.map_err(StreamError::Io)?;
     Ok((to_hex(&hasher.finalize()), size, prefix))
-}
-
-/// Places a streamed temp file at `final_path` through [`durable::place`]. On the blocking pool
-/// for the same reason `write_atomic` is.
-async fn commit_temp(temp_path: PathBuf, final_path: PathBuf, name: Name) -> io::Result<()> {
-    tokio::task::spawn_blocking(move || durable::place(&temp_path, &final_path, name))
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
 
 #[cfg(test)]
@@ -337,7 +373,7 @@ mod tests {
             .await
             .unwrap();
         let hex = pending.hex_id().to_owned();
-        std::fs::write(media.attachment_file(&hex), &content[..5]).unwrap();
+        std::fs::write(media.attachments_dir.join(&hex), &content[..5]).unwrap();
 
         pending.commit().await.unwrap();
 
@@ -347,16 +383,23 @@ mod tests {
     /// A kept original's name is shared by every upload that compresses to the
     /// same attachment, so the first one stays.
     #[tokio::test]
-    async fn commit_at_keeps_the_file_already_stored_at_a_shared_name() {
+    async fn an_original_keeps_the_file_already_stored_at_its_shared_name() {
         let media = Media::for_tests();
-        let kept = media.original_path(&"ef".repeat(32));
+        let kept = media.attachments_dir.join(format!(
+            "{}{}",
+            "ef".repeat(32),
+            super::super::originals::ORIGINAL_SUFFIX
+        ));
         std::fs::write(&kept, b"first original").unwrap();
         let pending = media
             .stream_attachment(chunks(&[b"second"]), 1024)
             .await
             .unwrap();
 
-        pending.commit_at(kept.clone()).await.unwrap();
+        pending
+            .commit_as_original_of(&"ef".repeat(32))
+            .await
+            .unwrap();
 
         assert_eq!(std::fs::read(&kept).unwrap(), b"first original");
         assert_eq!(
@@ -372,9 +415,9 @@ mod tests {
     /// `commit` to mark `committed` before calling `commit_temp`, or to drop
     /// the explicit `remove` on the error path, reds this.
     ///
-    /// `final_path`'s parent does not exist, so `commit_temp` reaches and
+    /// The destination directory does not exist, so `commit_temp` reaches and
     /// fails the actual rename rather than the already-stored dedup shortcut
-    /// (which only fires when `final_path` itself already exists).
+    /// (which only fires when the destination itself already exists).
     #[tokio::test]
     async fn a_failed_commit_does_not_orphan_the_temp_file() {
         let media = Media::for_tests();
@@ -382,9 +425,10 @@ mod tests {
         tokio::fs::write(&temp_path, b"unplaceable")
             .await
             .expect("write the temp file the pending upload will point at");
-        let final_path = media.attachments_dir.join("no-such-dir").join("final-name");
         let pending = PendingAttachment {
-            final_path,
+            dir: media.attachments_dir.join("no-such-dir"),
+            keys: None,
+            ledger: BlobLedger::default(),
             temp_path: temp_path.clone(),
             hex_id: "deadbeef".to_string(),
             size: 11,
@@ -475,3 +519,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "stream/sealed_tests.rs"]
+mod sealed_tests;

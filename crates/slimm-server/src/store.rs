@@ -65,6 +65,7 @@ mod member_activity;
 mod member_gate;
 mod members_bulk;
 mod messages;
+mod sealed_blobs;
 mod soundboard;
 use messages::{
     message_embeds, message_forwards, message_history, message_module_origins, message_ops,
@@ -418,6 +419,11 @@ impl Store {
     pub fn with_data_key(mut self, key: crate::data_key::DataKey) -> Self {
         self.data_key = Arc::new(key);
         self
+    }
+
+    /// The subkeys that seal blobs at rest, derived from the data key.
+    pub fn blob_keys(&self) -> crate::media::sealed_blob::BlobKeys {
+        crate::media::sealed_blob::BlobKeys::derive(&self.data_key)
     }
 
     /// Creates a passwordless user. Used by tests and internal fixtures; the

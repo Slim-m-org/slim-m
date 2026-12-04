@@ -41,6 +41,7 @@ import backup_modules
 import backup_side_files
 import file_digest
 import path_guard
+import sealed_names
 import sqlite_read_only
 
 STALE_SCRATCH_AGE_S = 6 * 60 * 60
@@ -106,24 +107,26 @@ def check_attachments(restored_db, mirror_dir):
     conn = sqlite_read_only.connect(restored_db)
     try:
         rows = conn.execute("SELECT sha256, size FROM attachments").fetchall()
+        sealed = sealed_names.SealedBlobs(conn)
     finally:
         conn.close()
 
     attachments_dir = Path(mirror_dir, "attachments")
-    missing, mismatched, malformed, verified = [], [], [], 0
+    missing, mismatched, verified = [], [], 0
+    malformed = list(sealed.malformed)
     for blob, size in rows:
         try:
-            expected = path_guard.sha256_hex(blob)
-            path = path_guard.contained_path(attachments_dir, expected)
+            name, size, expected = sealed.content_file(path_guard.sha256_hex(blob), "", size)
+            path = path_guard.contained_path(attachments_dir, name)
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
         if not path.is_file():
-            missing.append(expected)
+            missing.append(name)
             continue
         actual, actual_size = file_digest.sha256_of_file(path)
         if actual != expected or actual_size != size:
-            mismatched.append((expected, actual, size, actual_size))
+            mismatched.append((name, actual, size, actual_size))
             continue
         verified += 1
     return {
@@ -149,7 +152,7 @@ def check_avatars(restored_db, mirror_dir):
     for blob, username in rows:
         try:
             name = path_guard.avatar_uuid(blob)
-            path = path_guard.contained_path(avatars_dir, name)
+            path = path_guard.contained_path(avatars_dir, sealed_names.fixed_on_disk(avatars_dir, name))
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue

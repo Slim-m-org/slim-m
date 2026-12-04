@@ -16,6 +16,7 @@ import backup_modules
 import backup_side_files
 import file_digest
 import path_guard
+import sealed_names
 import sqlite_read_only
 import restore_drill_lib
 
@@ -39,21 +40,28 @@ class Plan:
 
 
 def _referenced_files(snapshot):
-    """Every media file the snapshot references, as (directory, name, size or None)."""
+    """Every media file the snapshot references, as (directory, name, size or None, sha256 or None).
+
+    A sealed attachment is named, sized and digested as stored; a fixed name as the server spells it.
+    """
     conn = sqlite_read_only.connect(snapshot)
     try:
         attachments = conn.execute("SELECT sha256, size FROM attachments").fetchall()
         avatars = conn.execute(
             "SELECT id FROM users WHERE avatar_updated_at IS NOT NULL AND deleted_at IS NULL"
         ).fetchall()
+        sealed = sealed_names.SealedBlobs(conn)
     finally:
         conn.close()
-    named = [(ATTACHMENTS, path_guard.sha256_hex, blob, size) for blob, size in attachments]
-    named += [(AVATARS, path_guard.avatar_uuid, blob, None) for (blob,) in avatars]
     files = []
-    for directory, name_of, blob, size in named:
+    for blob, size in attachments:
         try:
-            files.append((directory, name_of(blob), size))
+            files.append((ATTACHMENTS, *sealed.content_file(path_guard.sha256_hex(blob), "", size)))
+        except path_guard.PathValidationError:
+            continue
+    for (blob,) in avatars:
+        try:
+            files.append((AVATARS, path_guard.avatar_uuid(blob), None, None))
         except path_guard.PathValidationError:
             continue
     side_files, _ = backup_side_files.expected_files(snapshot)
@@ -73,30 +81,27 @@ def _unusable_in_mirror(snapshot, backup_root):
     return unusable, malformed
 
 
-def _is_attachment(directory, name):
-    return directory == ATTACHMENTS and not name.endswith(backup_side_files.ORIGINAL_SUFFIX)
-
-
-def _data_directory_holds(dest, directory, name, size):
+def _data_directory_holds(dest, size, digest):
     if not backup_side_files.is_present(dest, size):
         return False
-    return not _is_attachment(directory, name) or file_digest.sha256_of_file(dest)[0] == name
+    return digest is None or file_digest.sha256_of_file(dest)[0] == digest
 
 
 def _plan_media(plan, snapshot, backup_root, media_dir):
     unusable, plan.malformed = _unusable_in_mirror(snapshot, backup_root)
-    for directory, name, size in _referenced_files(snapshot):
+    for directory, name, size, digest in _referenced_files(snapshot):
         label = f"{directory}/{name}"
+        stored = backup_side_files.on_disk(Path(backup_root, directory), directory, name)
         try:
-            source = path_guard.contained_path(Path(backup_root, directory), name)
-            dest = path_guard.contained_path(Path(media_dir, directory), name)
+            source = path_guard.contained_path(Path(backup_root, directory), stored)
+            dest = path_guard.contained_path(Path(media_dir, directory), stored)
         except path_guard.PathValidationError as error:
             plan.malformed.append(str(error))
             continue
         if label in unusable:
-            held = _data_directory_holds(dest, directory, name, size)
+            held = _data_directory_holds(dest, size, digest)
             (plan.kept if held else plan.missing).append(label)
-        elif size is not None and _data_directory_holds(dest, directory, name, size):
+        elif size is not None and _data_directory_holds(dest, size, digest):
             plan.in_place += 1
         else:
             plan.copies.append((source, dest))

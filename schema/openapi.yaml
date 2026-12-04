@@ -17528,7 +17528,7 @@ components:
           description: The last verified backup is older than 48 hours.
     DataKeyStatus:
       type: object
-      required: [source, recoverable, confirmed, identity_sealed, stale_file]
+      required: [source, recoverable, confirmed, identity_sealed, stale_file, blob_sealing]
       properties:
         source:
           type: string
@@ -17548,6 +17548,12 @@ components:
         stale_file:
           type: boolean
           description: A copy of the key sits in the data volume beside the one in use.
+        blob_sealing:
+          type: string
+          enum: ["off", waiting_for_recoverable_key, "on"]
+          description: >
+            Whether new attachments are sealed at rest. `waiting_for_recoverable_key` means
+            `SLIMM_BLOB_SEALING` is on but the key is not recoverable yet, so they stay plain.
     ConfirmDataKeyRequest:
       type: object
       required: [checksum]

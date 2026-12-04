@@ -9,6 +9,7 @@ class DataKeyStatus {
     required this.confirmed,
     required this.identitySealed,
     required this.staleFile,
+    this.blobSealing = 'off',
   });
 
   /// `environment`, `file`, `volume` or `unknown`.
@@ -22,11 +23,15 @@ class DataKeyStatus {
   /// A copy of the key sits in the data volume beside the one in use.
   final bool staleFile;
 
+  /// `off`, `waiting_for_recoverable_key` or `on`; `off` from a server before sealing.
+  final String blobSealing;
+
   factory DataKeyStatus.fromJson(Map<String, dynamic> json) => DataKeyStatus(
         source: json['source'] as String,
         recoverable: json['recoverable'] as bool,
         confirmed: json['confirmed'] as bool,
         identitySealed: json['identity_sealed'] as bool,
         staleFile: json['stale_file'] as bool,
+        blobSealing: json['blob_sealing'] as String? ?? 'off',
       );
 }

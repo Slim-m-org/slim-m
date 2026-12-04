@@ -67,6 +67,15 @@ impl DataKey {
         squash(typed) == squash(&self.checksum())
     }
 
+    /// A 32-byte subkey for one purpose, `info` naming it; subkeys for different purposes are unrelated.
+    pub(crate) fn subkey(&self, info: &[u8]) -> [u8; KEY_BYTES] {
+        let mut out = [0u8; KEY_BYTES];
+        hkdf::Hkdf::<Sha256>::new(None, &self.raw)
+            .expand(info, &mut out)
+            .expect("32 bytes is a valid HKDF-SHA256 output length");
+        out
+    }
+
     /// A key that lives only in this process: for tests and for tools that never touch a secret.
     pub fn ephemeral() -> Self {
         Self::from_bytes(random_bytes())
