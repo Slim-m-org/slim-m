@@ -101,9 +101,59 @@ class SealedRestoreTest(RestoreTestCase):
         with mock.patch.object(restore_key, "_which", return_value=None):
             code, output = self._restore("--data-key-file", str(self._key()))
 
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertIn("was not checked", output)
         self.assertIn("check-data-key", output)
+        self.assertIn("--skip-key-check", output)
+        self.assertFalse((self.data_dir / "slimm.db").exists())
+
+    def test_skip_key_check_restores_a_sealed_database_nothing_could_check(self):
+        self._setup()
+
+        with mock.patch.object(restore_key, "_which", return_value=None):
+            code, output = self._restore("--data-key-file", str(self._key()), "--skip-key-check")
+
+        self.assertEqual(code, 0)
+        self.assertIn("was not checked", output)
+        self.assertTrue((self.data_dir / "slimm.db").is_file())
+
+    def test_a_failed_check_that_is_not_a_wrong_key_is_not_called_one(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(1, "Error: reading /restore/key: Permission denied"))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 1)
+        self.assertIn("could not run", output)
+        self.assertNotIn("does not open", output)
+
+    def test_the_check_container_runs_as_the_key_files_owner(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+        key = self._key()
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            self._restore("--data-key-file", str(key))
+
+        argv = runner.call_args.args[0]
+        info = key.stat()
+        self.assertEqual(argv[argv.index("--user") + 1], f"{info.st_uid}:{info.st_gid}")
+
+    def test_a_key_this_user_cannot_read_is_named_as_unreadable_not_wrong(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key.os, "access", return_value=False):
+            code, output = self._restore("--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read", output)
+        self.assertNotIn("does not open", output)
+        runner.assert_not_called()
 
     def test_a_check_command_template_is_filled_in_and_run(self):
         self._setup()

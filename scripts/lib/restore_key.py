@@ -44,10 +44,16 @@ def check_command(snapshot, key_file, template=None, image=None, docker_found=No
     if not docker_found:
         return None
     return ["docker", "run", "--rm", "--network", "none",
-            "--user", f"{os.getuid()}:{os.getgid()}",
+            "--user", _owner_of(key_file),
             "-v", f"{snapshot.parent}:/restore/db:ro", "-v", f"{key_file}:/restore/key:ro",
             image or default_image(), CHECK,
             "--db", f"/restore/db/{snapshot.name}", "--key-file", "/restore/key"]
+
+
+def _owner_of(path):
+    """The uid:gid that owns `path`, the one user certain to read a key laid out for the server."""
+    info = Path(path).stat()
+    return f"{info.st_uid}:{info.st_gid}"
 
 
 def _which(name):
@@ -61,6 +67,9 @@ def hand_check(database):
             f"image ({default_image()})")
 
 
+WRONG_KEY = "does not open the sealed rows"
+
+
 def vet(snapshot, args, runner=None):
     """(refusal, note): why a sealed snapshot cannot be restored with this key, or what to tell."""
     if not is_sealed(snapshot):
@@ -69,14 +78,29 @@ def vet(snapshot, args, runner=None):
         return (f"{snapshot.name} has its server identity sealed under the data key, so it cannot "
                 "be restored without that key. Pass --data-key-file with your copy of it, which "
                 "is the file SLIMM_DATA_KEY_FILE points to when you use one.", None)
+    if not args.key_in_environment and not os.access(args.data_key_file, os.R_OK):
+        return (f"cannot read {args.data_key_file} as this user, so it cannot be restored into "
+                "the data directory. Run the restore as the file's owner, or add "
+                "--key-in-environment when the deployment keeps the key itself.", None)
     command = check_command(snapshot, args.data_key_file, args.check_data_key_with,
                             args.server_image)
     if command is None:
-        return None, (f"the key was not checked against the database, because there is no docker "
-                      f"here. Before starting the server run {hand_check('/data/slimm.db')}")
+        return _unchecked(args)
     result = (runner or subprocess.run)(command, capture_output=True, text=True)
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"exit {result.returncode}"
-        return (f"the key in {args.data_key_file} does not open the sealed rows in "
-                f"{snapshot.name}, so nothing was restored: {detail}", None)
+        if WRONG_KEY in detail:
+            return (f"the key in {args.data_key_file} {WRONG_KEY} in {snapshot.name}, so "
+                    f"nothing was restored: {detail}", None)
+        return (f"the key check could not run, so nothing was restored: {detail}", None)
     return None, "the data key opens the sealed rows in the restored database"
+
+
+def _unchecked(args):
+    """A sealed restore whose key nothing here can check is refused unless the operator accepts it."""
+    note = (f"the key was not checked against the database, because there is no docker here. "
+            f"Before starting the server run {hand_check('/data/slimm.db')}")
+    if getattr(args, "skip_key_check", False):
+        return None, note
+    return (f"{note}. Pass --skip-key-check to restore anyway, or run the restore from a host "
+            "with docker, or give --check-data-key-with a command that runs the check.", None)

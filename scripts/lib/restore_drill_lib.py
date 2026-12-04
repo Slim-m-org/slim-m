@@ -41,6 +41,7 @@ import backup_modules
 import backup_side_files
 import file_digest
 import path_guard
+import sealed_format
 import sealed_names
 import sqlite_read_only
 
@@ -158,6 +159,10 @@ def check_avatars(restored_db, mirror_dir):
             continue
         if not path.is_file() or path.stat().st_size == 0:
             missing.append((name, username))
+            continue
+        reason = sealed_format.problem(path) if path.name.endswith(sealed_names.SEALED_SUFFIX) else None
+        if reason:
+            malformed.append(f"avatars/{path.name} {reason}")
             continue
         verified += 1
     return {

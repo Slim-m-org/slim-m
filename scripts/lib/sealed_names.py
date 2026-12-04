@@ -53,6 +53,9 @@ class SealedBlobs:
             return sealed
         return digest + suffix, size, digest if suffix == "" else None
 
+    def is_sealed(self, digest, suffix):
+        return (digest, suffix) in self._rows
+
     def __len__(self):
         return len(self._rows)
 

@@ -96,6 +96,21 @@ class SideFilesTestCase(unittest.TestCase):
 
 
 class BackupMirrorsSideFilesTest(SideFilesTestCase):
+    def test_a_damaged_sealed_icon_never_replaces_the_good_mirror_copy(self):
+        self._build()
+        icon = self.media_dir / "avatars" / "space-icon"
+        good = fixtures.sealed_bytes("icon")
+        icon.unlink()
+        sealed = icon.with_name("space-icon.sealed")
+        sealed.write_bytes(good)
+        _quiet(backup_lib.run, self._args())
+        sealed.write_bytes(b"rotted")
+
+        code = _quiet(backup_lib.run, self._args())
+
+        self.assertEqual(code, 3)
+        self.assertEqual((self.backup_root / "avatars" / "space-icon.sealed").read_bytes(), good)
+
     def test_a_backup_mirrors_every_side_file_byte_for_byte(self):
         names = self._build()
 

@@ -17,6 +17,10 @@ def print_report(dest_db, manifest, removed):
     )
     for digest in attachments["missing_source"]:
         print(f"  MISSING SOURCE FILE  attachments/{digest}", file=sys.stderr)
+    for name in attachments["mismatched"]:
+        print(f"  MIRROR DOES NOT MATCH SNAPSHOT  attachments/{name}", file=sys.stderr)
+    for reason in attachments["damaged_source"]:
+        print(f"  SOURCE DAMAGED, MIRROR KEPT  attachments/{reason}", file=sys.stderr)
     for reason in attachments["malformed"]:
         print(f"  MALFORMED ID  attachments: {reason}", file=sys.stderr)
     print(
@@ -25,6 +29,8 @@ def print_report(dest_db, manifest, removed):
     )
     for name in avatars["missing_source"]:
         print(f"  MISSING SOURCE FILE  avatars/{name}", file=sys.stderr)
+    for reason in avatars["damaged_source"]:
+        print(f"  SOURCE DAMAGED, MIRROR KEPT  {reason}", file=sys.stderr)
     for reason in avatars["malformed"]:
         print(f"  MALFORMED ID  avatars: {reason}", file=sys.stderr)
     _print_side_files(manifest["side_files"])
@@ -43,6 +49,8 @@ def _print_side_files(side_files):
     )
     for name in side_files["missing_source"]:
         print(f"  MISSING SOURCE FILE  {name}", file=sys.stderr)
+    for reason in side_files["damaged_source"]:
+        print(f"  SOURCE DAMAGED, MIRROR KEPT  {reason}", file=sys.stderr)
     for reason in side_files["malformed"]:
         print(f"  MALFORMED ID  {reason}", file=sys.stderr)
 
@@ -61,4 +69,12 @@ def warnings_for(*mirrors):
             f"the database holds rows whose id is not a well-formed reference, "
             f"skipped rather than mirrored ({malformed})"
         )
+    damaged = sum(len(mirror.get("damaged_source", [])) for mirror in mirrors)
+    if damaged:
+        found.append(f"{damaged} live file(s) fail the sealed format and were not mirrored over "
+                     "the copy already there")
+    mismatched = sum(len(mirror.get("mismatched", [])) for mirror in mirrors)
+    if mismatched:
+        found.append(f"{mismatched} mirrored file(s) do not match the snapshot's digest, usually "
+                     "because the file was rewritten during the backup; run the backup again")
     return found

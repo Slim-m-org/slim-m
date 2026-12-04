@@ -64,6 +64,9 @@ def parse_args(argv):
     parser.add_argument("--server-image", default=None,
                         help="the server image that runs `slimm-server check-data-key` "
                         f"(default {restore_key.default_image()})")
+    parser.add_argument("--skip-key-check", action="store_true",
+                        help="restore a sealed database although nothing here can check the key "
+                        "against it (the compose restore container has no docker)")
     parser.add_argument("--check-data-key-with", default=None, metavar="COMMAND",
                         help="a command that runs `slimm-server check-data-key`, with {db} and "
                         "{key} standing for the snapshot and the key file; for hosts where "

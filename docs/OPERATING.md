@@ -109,12 +109,56 @@ This is what protects your members' data today, stated plainly.
 - Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
 - At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
 - At rest, sealed when you turn it on: with `SLIMM_BLOB_SEALING`, attachments, kept originals, previews, profile pictures and export archives are sealed under the data key; see [Sealing attachments at rest](#sealing-attachments-at-rest).
-- At rest, not encrypted: everything else.
-  Messages, direct messages, canvas content, transcripts and the database file itself are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
+- At rest, not encrypted: everything else, and that stays so until phase 3b (an encrypted database) of the [sealed transport plan](research/sealed-transport-plan-2026-12.md).
+  Messages, direct messages, canvas content and transcripts are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
+  Sealing attachments does not seal these, even though they derive from attachments or sit beside them:
+  - The database file, which includes `attachment_text_fts`, the extracted text of uploaded files that the search index keeps, and the space theme backdrop pictures (`space_themes.picture`, member uploads up to 2 MiB).
+  - Freed database pages and the write-ahead log after a delete: a deleted file's extracted text can stay in `slimm.db` and `slimm.db-wal` for a while, because SQLite does not overwrite freed pages.
+  - Module data stores under `/data/modules`, which can hold copies of message content.
+  - Server logs.
   Anyone who can read the data volume or a backup can read them.
   Use full-disk or volume encryption on the host if that matters to you.
 - Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
   Operators and anyone with access to the host can read it.
+
+## Reverse proxy timeouts for uploads
+
+An attachment upload is one request whose body can take minutes on a slow uplink, and the server allows it 30 minutes.
+A proxy that cuts the request body sooner answers 502 and the upload fails, so the read timeout in front of the server must be at least 30 minutes.
+Traefik is the one that bites: its entrypoint read timeout defaults to 60 seconds.
+
+```yaml
+# Traefik static configuration
+entryPoints:
+  websecure:
+    transport:
+      respondingTimeouts:
+        readTimeout: 30m
+```
+
+```caddyfile
+# Caddy: no read timeout is set by default; if you set one, keep it at 30m or more
+{
+	servers {
+		timeouts {
+			read_body 30m
+		}
+	}
+}
+```
+
+```nginx
+# nginx, in the location that proxies to the server
+client_max_body_size 0;
+client_body_timeout 30m;
+proxy_read_timeout 30m;
+proxy_send_timeout 30m;
+proxy_request_buffering off;
+```
+
+A CDN in front, Cloudflare included, has its own limits that you cannot raise.
+The client sends files over 32 MiB as resumable upload sessions in 16 MiB parts, so a dropped or cut request resumes where it stopped.
+Smaller files go in one request, so keep the proxy timeout raised.
 
 ## Ports and voice off the LAN
 
@@ -221,6 +265,7 @@ Once sealed:
 
 - A database restored without the key cannot sign as this server and, for the same reason, derives none of the keys rooted in it (connector, module caller, link preview and download link keys).
   `scripts/restore.py` therefore refuses a sealed database without `--data-key-file`, and checks the key against the restored database with `slimm-server check-data-key` run from the server image.
+  The compose `restore` container has no docker, so it cannot run that check and refuses a sealed restore until you pass `--skip-key-check`, which you do only after running `check-data-key` yourself or from a host with docker.
 - Every `slimm.db*` file in the data directory other than the live database, its WAL and its shared memory (`.before-restore-*` copies, `.bak-*` copies) may hold the raw seed from before it was sealed.
   Sealing waits and raises an alert naming them until you delete them, or set `SLIMM_KEEP_DB_COPIES=1` to keep them knowingly.
   Backup snapshots, Litestream generations and volume snapshots taken before sealing keep the raw seed until you expire them.

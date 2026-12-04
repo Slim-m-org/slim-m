@@ -15,6 +15,7 @@ from pathlib import Path
 
 import atomic_copy
 import path_guard
+import sealed_format
 import sealed_names
 import sqlite_read_only
 
@@ -120,7 +121,7 @@ def is_present(path, size):
 def sync(snapshot_db, source_media_dir, mirror_dir):
     """Copies each side file into the mirror; a kept original already there at its size is left."""
     expected, malformed = expected_files(snapshot_db)
-    copied, already_present, missing_source = 0, 0, []
+    copied, already_present, missing_source, damaged_source = 0, 0, [], []
     for directory, name, size, _ in expected:
         dest_dir = Path(mirror_dir, directory)
         dest_dir.mkdir(parents=True, exist_ok=True)
@@ -137,6 +138,10 @@ def sync(snapshot_db, source_media_dir, mirror_dir):
         if not src.is_file():
             missing_source.append(f"{directory}/{name}")
             continue
+        reason = sealed_format.problem(src) if name.endswith(sealed_names.SEALED_SUFFIX) else None
+        if reason:
+            damaged_source.append(f"{directory}/{name} {reason}")
+            continue
         atomic_copy.copy(src, dest)
         copied += 1
     return {
@@ -145,6 +150,7 @@ def sync(snapshot_db, source_media_dir, mirror_dir):
         "already_present": already_present,
         "missing_source": missing_source,
         "malformed": malformed,
+        "damaged_source": damaged_source,
     }
 
 
@@ -159,10 +165,12 @@ def check(restored_db, mirror_dir):
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
-        if is_present(path, size):
-            verified += 1
-        else:
+        if not is_present(path, size):
             missing.append(f"{directory}/{name}")
+        elif stored.endswith(sealed_names.SEALED_SUFFIX) and sealed_format.problem(path):
+            malformed.append(f"{directory}/{stored} {sealed_format.problem(path)}")
+        else:
+            verified += 1
     return {
         "total": len(expected),
         "verified": verified,
