@@ -68,11 +68,12 @@ pub(super) async fn place_temp(
         plain_len
     };
     let (checked, existing) = (temp.clone(), keyed.as_ref().map(|k| target.dir.join(k)));
-    let shared_kept = matches!(kind, Name::Shared)
-        && (plain.exists() || existing.as_ref().is_some_and(|k| k.exists()));
-    blocking(move || {
+    let shared = matches!(kind, Name::Shared).then(|| plain.clone());
+    let shared_kept = blocking(move || {
+        let kept = shared
+            .is_some_and(|plain| plain.exists() || existing.as_ref().is_some_and(|k| k.exists()));
         if std::fs::metadata(&checked)?.len() == expected {
-            Ok(())
+            Ok(kept)
         } else {
             Err(io::Error::new(
                 io::ErrorKind::InvalidData,
