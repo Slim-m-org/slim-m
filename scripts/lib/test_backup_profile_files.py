@@ -56,14 +56,15 @@ class ProfileFilesTest(unittest.TestCase):
         self._source("space-icon.sealed").write_bytes(self.files["space-icon.sealed"][:-30])
         self._source(BANNER).write_bytes(_flipped(self.files[BANNER], -1))
 
-    def test_a_flipped_or_cut_source_never_replaces_the_good_mirror_copy(self):
+    def test_a_flipped_or_cut_source_is_reported_and_never_replaces_the_good_mirror_copy(self):
         self.assertEqual(self.live.back_up()[0], 0)
         self._damage_the_sources()
 
         code, out, snapshot = self.live.back_up()
 
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 3, out)
         for stored, data in self.files.items():
+            self.assertIn(f"SOURCE DAMAGED, MIRROR KEPT  avatars/{stored}", out)
             self.assertEqual(self._mirror(stored).read_bytes(), data, stored)
         self.assertEqual(self.live.drill(snapshot)[0], 0)
 

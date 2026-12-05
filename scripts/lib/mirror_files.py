@@ -11,8 +11,15 @@ replaces into versions/, named by that copy's sha256, so each snapshot finds the
 digest names in either place. backup_prune_mirror.py removes a version no retained snapshot
 records.
 
-A file with no recorded digest (a picture from a server older than profile_files, or a plain
-kept original) has one copy under its name, refreshed each run and checked by size and shape.
+A mirror copy that already holds the recorded bytes is not copied again, but the live file is
+still checked against the digest, so damage on the live volume is reported while the mirror
+keeps the good copy.
+
+A file with no recorded digest has one copy under its name. A plain kept original is left once
+it is there at its size. A picture with no row is copied every run and checked by shape; once
+the snapshot holds profile_files, a live picture that differs from the mirror copy never
+replaces it, since without a digest or the key a change cannot be told from damage, and the
+server records every picture it writes or can open whole.
 """
 import os
 import shutil
@@ -28,12 +35,26 @@ AVATARS = "avatars"
 VERSIONS = "versions"
 OK, MISSING, MISMATCH, MALFORMED = "ok", "missing", "mismatch", "malformed"
 
+# Each problem sync() reports is the tally list that collects it.
+MISSING_SOURCE, MISMATCHED, DAMAGED_SOURCE = "missing_source", "mismatched", "damaged_source"
+LIVE_DAMAGED, MALFORMED_ID, CHANGED = "live_damaged", "malformed", "changed"
+PROBLEMS = (MISSING_SOURCE, MISMATCHED, DAMAGED_SOURCE, LIVE_DAMAGED, MALFORMED_ID, CHANGED)
+# The problems that leave the mirror without the bytes the snapshot names.
+GAPS = frozenset({MISSING_SOURCE, MISMATCHED, DAMAGED_SOURCE, MALFORMED_ID})
+
 
 def new_tally(total, malformed=()):
     """What one backup run did with a group of files; every list holds directory/name labels."""
-    return {"total": total, "copied": 0, "repaired": 0, "kept_older": 0, "already_present": 0,
-            "missing_source": [], "malformed": list(malformed), "damaged_source": [],
-            "mismatched": []}
+    tally = {"total": total, "copied": 0, "repaired": 0, "kept_older": 0, "already_present": 0}
+    tally.update({problem: [] for problem in PROBLEMS})
+    tally[MALFORMED_ID] = list(malformed)
+    return tally
+
+
+def record(tally, problem):
+    """Adds a problem sync() returned to its list in `tally`."""
+    if problem:
+        tally[problem[0]].append(problem[1])
 
 
 def is_sealed_file(directory, name, digest):
@@ -55,11 +76,6 @@ def is_present(path, size):
         return False
     actual = path.stat().st_size
     return actual == size if size is not None else actual > 0
-
-
-def _sized(path, size):
-    """An unrecorded file with a known size is left once there at that size; a picture is copied every run."""
-    return size is not None and is_present(path, size)
 
 
 def is_intact(path, size, digest):
@@ -85,8 +101,12 @@ def find(backup_root, directory, name, size, digest):
     return older if is_intact(older, size, digest) else None
 
 
-def sync(source_media_dir, backup_root, entry, tally):
-    """Mirrors one file a snapshot references, counting what happened in `tally`."""
+def sync(source_media_dir, backup_root, entry, tally, ledger=True):
+    """Mirrors one file a snapshot references, counting the copy in `tally`.
+
+    Returns the problem as (tally list, text), or None. `ledger` says the snapshot holds
+    profile_files, so a picture with no row there is one the server has not recorded yet.
+    """
     directory, name, size, digest = entry
     source_dir, dest_dir = Path(source_media_dir, directory), Path(backup_root, directory)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -94,29 +114,80 @@ def sync(source_media_dir, backup_root, entry, tally):
     try:
         src = path_guard.contained_path(source_dir, name)
         dest = path_guard.contained_path(dest_dir, name)
-        present = find(backup_root, directory, name, size, digest) if digest else _sized(dest, size)
+        held = find(backup_root, directory, name, size, digest) if digest else None
     except path_guard.PathValidationError as error:
-        tally["malformed"].append(str(error))
-        return
+        return MALFORMED_ID, str(error)
     label = f"{directory}/{name}"
-    if present:
-        tally["already_present"] += 1
-        return
-    if not src.is_file():
-        tally["missing_source"].append(label)
-        return
     sealed = is_sealed_file(directory, name, digest)
+    if digest is None:
+        return _sync_unrecorded(src, dest, backup_root, (label, size, sealed, ledger), tally)
+    if held:
+        tally["already_present"] += 1
+        problem = _live_problem(src, size, digest, sealed)
+        return (LIVE_DAMAGED, f"{label} {problem}") if problem else None
+    if not src.is_file():
+        return MISSING_SOURCE, label
     reason = sealed_format.problem(src) if sealed else None
     if reason:
-        tally["damaged_source"].append(f"{label} {reason}")
-        return
-    if digest is None:
-        atomic_copy.copy(src, dest)
+        return DAMAGED_SOURCE, f"{label} {reason}"
+    if _install(src, backup_root, dest, (size, digest, sealed), tally):
         tally["copied"] += 1
-    elif _install(src, backup_root, dest, (size, digest, sealed), tally):
-        tally["copied"] += 1
-    else:
-        tally["mismatched"].append(label)
+        return None
+    return MISMATCHED, label
+
+
+def _live_problem(src, size, digest, sealed):
+    """Why the live file no longer holds the bytes the snapshot recorded, or None when it does."""
+    try:
+        actual = src.stat().st_size
+        if actual != size:
+            return f"has {actual} bytes on the live volume, not the {size} recorded"
+        reason = sealed_format.problem(src) if sealed else None
+        if reason:
+            return reason
+        if file_digest.sha256_of_file(src)[0] != digest:
+            return "does not match the sha256 recorded for it"
+    except FileNotFoundError:
+        return "is missing from the live volume"
+    except OSError as error:
+        return f"cannot be read: {error.strerror or error}"
+    return None
+
+
+def _unrecorded_problem(src, size, sealed):
+    """Why a live file with no recorded digest is damaged, judged by its size and shape; None when it looks whole."""
+    reason = sealed_format.problem(src) if sealed else None
+    if not reason and size is not None and src.stat().st_size != size:
+        reason = f"has {src.stat().st_size} bytes on the live volume, not the {size} recorded"
+    return reason
+
+
+def _sync_unrecorded(src, dest, backup_root, facts, tally):
+    """A file with no recorded digest: a picture with no profile_files row, or a plain kept original."""
+    label, size, sealed, ledger = facts
+    held = is_present(dest, size)
+    if not src.is_file():
+        return (LIVE_DAMAGED, f"{label} is missing from the live volume") if held else (MISSING_SOURCE, label)
+    reason = _unrecorded_problem(src, size, sealed)
+    if reason:
+        return (LIVE_DAMAGED if held else DAMAGED_SOURCE), f"{label} {reason}"
+    if held and (size is not None or _same_bytes(src, dest)):
+        tally["already_present"] += 1
+        return None
+    if held and ledger and not (sealed and sealed_format.problem(dest)):
+        return LIVE_DAMAGED, (f"{label} differs from the mirror copy and has no recorded sha256 "
+                              "to tell a change from damage, so the mirror keeps its copy")
+    _set_aside_current(dest, backup_root, None, sealed, tally)
+    atomic_copy.copy(src, dest)
+    tally["copied"] += 1
+    return None
+
+
+def _same_bytes(first, second):
+    """Read in full every time: bit rot changes neither a file's size nor its mtime."""
+    if first.stat().st_size != second.stat().st_size:
+        return False
+    return file_digest.sha256_of_file(first)[0] == file_digest.sha256_of_file(second)[0]
 
 
 def _install(src, backup_root, dest, recorded, tally):

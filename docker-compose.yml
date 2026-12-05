@@ -276,6 +276,8 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
       # Empty keeps the backup plain; a path under /age encrypts it (deploy/README.md, Encrypted backups).
       SLIMM_BACKUP_AGE_RECIPIENTS: ${SLIMM_BACKUP_AGE_RECIPIENTS:-}
+      # 1 also forgets mirrored files no kept snapshot references; old versions are forgotten either way.
+      SLIMM_BACKUP_PRUNE_MIRROR: ${SLIMM_BACKUP_PRUNE_MIRROR:-}
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
     volumes:

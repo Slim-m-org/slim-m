@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Unit coverage for scripts/lib/backup_nightly.py: the status file the server reads."""
 import json
+import os
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -63,6 +65,12 @@ class CatchUpTest(NightlyTestCase):
 
         self.assertIn("--prune-mirror", backup_nightly._backup_argv(args))
 
+    def test_compose_turns_the_prune_on_through_the_environment(self):
+        for value, expected in (("1", True), ("true", True), ("", False), ("0", False)):
+            with mock.patch.dict(os.environ, {"SLIMM_BACKUP_PRUNE_MIRROR": value}):
+                args = backup_nightly.parse_args(["--backup-root", "b", "--status-dir", "s"])
+            self.assertEqual(args.prune_mirror, expected, value)
+
 
 class RunOnceTest(NightlyTestCase):
     def test_a_good_run_records_a_verified_backup(self):
@@ -98,6 +106,19 @@ class RunOnceTest(NightlyTestCase):
         self.assertIn(sha.hex(), status["error"])
         self.assertEqual(len(status["warnings"]), 1)
 
+    def test_a_failed_drill_names_its_first_problem_and_counts_the_rest(self):
+        """E25: the status carried only the drill's last line, whatever it was."""
+        first, second = fixtures.sha256_of(b"gone"), fixtures.sha256_of(b"also gone")
+        fixtures.build_database(self.source_db, attachments=[(first, 4, "text/plain"),
+                                                             (second, 9, "text/plain")])
+
+        status = backup_nightly.run_once(self._args(), now_ms=5)
+
+        self.assertFalse(status["ok"])
+        self.assertTrue(status["error"].startswith("drill: MISSING attachments/"), status["error"])
+        self.assertIn("and 1 more problem", status["error"])
+        self.assertIn("orphaned database rows", status["warnings"][0])
+
     def test_an_avatar_gone_from_the_live_volume_is_drilled_and_its_mirror_copy_verifies(self):
         user = fixtures.new_user_id()
         fixtures.build_database(self.source_db, avatar_users=[(user, "ada")])
@@ -111,7 +132,7 @@ class RunOnceTest(NightlyTestCase):
         self.assertEqual(status["stage"], "drill")
         self.assertEqual(self._status()["last_verified_at_ms"], 2_000)
         self.assertEqual(len(status["warnings"]), 1)
-        self.assertIn("orphaned database rows", status["warnings"][0])
+        self.assertIn("missing while the mirror holds a good copy", status["warnings"][0])
 
     def test_a_clean_run_carries_no_warnings(self):
         fixtures.build_database(self.source_db)

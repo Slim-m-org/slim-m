@@ -1,6 +1,41 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""What backup_lib.py tells the operator about a run, and which of its findings are only warnings."""
+"""What backup_lib.py tells the operator about a run, and which of its findings are only warnings.
+
+Every problem a group reports was looked at again in a fresh snapshot (backup_mirror.py), so
+one whose row stayed the same is real, and one whose row kept changing is named as changed
+during the backup rather than blamed on the live data.
+"""
 import sys
+
+import mirror_files
+
+_MARKERS = (
+    (mirror_files.MISSING_SOURCE, "MISSING SOURCE FILE"),
+    (mirror_files.MISMATCHED, "LIVE FILE DOES NOT MATCH THE SNAPSHOT"),
+    (mirror_files.DAMAGED_SOURCE, "SOURCE DAMAGED, MIRROR KEPT"),
+    (mirror_files.LIVE_DAMAGED, "SOURCE DAMAGED, MIRROR KEPT"),
+    (mirror_files.CHANGED, "CHANGED DURING THE BACKUP"),
+    (mirror_files.MALFORMED_ID, "MALFORMED ID"),
+)
+
+_WARNINGS = (
+    (mirror_files.CHANGED, "{n} file(s) changed while the backup ran (deleted, replaced or uploaded "
+                           "again after the snapshot) and kept changing, so this snapshot lacks "
+                           "them and fails its drill; the next run takes them"),
+    (mirror_files.MISSING_SOURCE, "the live deployment has orphaned database rows with no file "
+                                  "behind them ({n})"),
+    (mirror_files.MALFORMED_ID, "the database holds rows whose id is not a well-formed reference, "
+                                "skipped rather than mirrored ({n})"),
+    (mirror_files.DAMAGED_SOURCE, "{n} live file(s) fail the sealed format and the mirror has no "
+                                  "good copy of them"),
+    (mirror_files.MISMATCHED, "{n} live file(s) do not match the digest the database recorded "
+                              "for them and the mirror has no copy of the recorded bytes: they "
+                              "are damaged on disk, or were changed without the server recording "
+                              "it"),
+    (mirror_files.LIVE_DAMAGED, "{n} live file(s) are damaged or missing while the mirror holds a "
+                                "good copy, so the live server cannot serve them; restoring this "
+                                "backup brings them back"),
+)
 
 
 def print_report(dest_db, manifest, removed):
@@ -26,36 +61,16 @@ def _print_group(title, group):
         f"{group['already_present']} already present, "
         f"{len(group['missing_source'])} missing on disk"
     )
-    lines = (("MISSING SOURCE FILE", group["missing_source"]),
-             ("LIVE FILE DOES NOT MATCH THE SNAPSHOT", group["mismatched"]),
-             ("SOURCE DAMAGED, MIRROR KEPT", group["damaged_source"]),
-             ("MALFORMED ID", group["malformed"]))
-    for marker, entries in lines:
-        for entry in entries:
+    for problem, marker in _MARKERS:
+        for entry in group[problem]:
             print(f"  {marker}  {entry}", file=sys.stderr)
 
 
 def warnings_for(*mirrors):
-    """Gaps the restore drill judges against the mirror, so they never stop it from running."""
+    """Gaps and damage the restore drill judges against the mirror, so they never stop it from running."""
     found = []
-    orphaned = sum(len(mirror["missing_source"]) for mirror in mirrors)
-    if orphaned:
-        found.append(
-            f"the live deployment has orphaned database rows with no file behind them ({orphaned})"
-        )
-    malformed = sum(len(mirror["malformed"]) for mirror in mirrors)
-    if malformed:
-        found.append(
-            f"the database holds rows whose id is not a well-formed reference, "
-            f"skipped rather than mirrored ({malformed})"
-        )
-    damaged = sum(len(mirror["damaged_source"]) for mirror in mirrors)
-    if damaged:
-        found.append(f"{damaged} live file(s) fail the sealed format and were not mirrored over "
-                     "the copy already there")
-    mismatched = sum(len(mirror["mismatched"]) for mirror in mirrors)
-    if mismatched:
-        found.append(f"{mismatched} live file(s) do not match the digest the snapshot recorded, so "
-                     "the mirror keeps what it had: either the file was rewritten during the "
-                     "backup, so run it again, or it is damaged on disk")
+    for problem, text in _WARNINGS:
+        count = sum(len(mirror[problem]) for mirror in mirrors)
+        if count:
+            found.append(text.format(n=count))
     return found

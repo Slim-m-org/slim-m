@@ -267,7 +267,8 @@ Snapshots go to the `slimm_backups` volume; set `SLIMM_BACKUP_DIR` to a host pat
 That directory must belong to root (`sudo mkdir -p` it, or `sudo chown root:root`): the service runs as root with no right to write into another user's directory, and says so in its log when it cannot.
 It writes `status.json` into `slimm_backup_status`, which the server mounts read-only and shows in Settings, Storage as "Last verified backup".
 A backup that finishes but finds database rows whose file is gone from the live volume is still drilled, and the drill decides the verdict: it passes while the mirror holds every file the database references.
-Those findings are listed under `warnings` in `status.json`.
+Those findings are listed under `warnings` in `status.json`, and Settings, Storage shows them beside a failed drill as its likely cause.
+Every run forgets the older copies in the mirror's `versions/` that no kept snapshot recorded; set `SLIMM_BACKUP_PRUNE_MIRROR=1` to forget mirrored files no kept snapshot references too, so deleted data leaves the backup disk after `SLIMM_BACKUP_KEEP` days.
 The server never runs a backup itself.
 A failed run or a verified backup older than 48 hours alerts everyone with the Manage server permission; see docs/OPERATING.md, Admin alerts.
 The same volume keeps `slimm-data.key` out: back that up apart, as above, and move it off the volume (`SLIMM_DATA_KEY_FILE`) so the server can seal its identity.
@@ -291,7 +292,8 @@ From the next run the database snapshot and each module data file are written as
 The snapshot is first built in a private `.staging/` directory under the backup directory and removed when the run ends.
 Old plain snapshots are not touched: the run warns about them, and you delete them once an encrypted one has been restored.
 Attachments, avatars and the other media mirrors stay plain for now; they follow when stored media is sealed, and the backup is only as private as the disk it sits on until then.
-`--prune-mirror` is skipped while encryption is on, because pruning has to read the snapshots.
+Each encrypted snapshot is written with a file list beside it (`*.age.files.json.gz`) naming the files it references and their digests, which the mirror already shows, so pruning works without the identity.
+Snapshots written before file lists existed hold pruning back, with a warning, until `--keep` has pruned them.
 
 The nightly drill holds no identity, so it cannot restore.
 It checks that the newest snapshot exists, that every retained `*.age` file is an age file, and that its SHA-256 still equals the digest recorded when it was written, which catches bit rot and truncation.
@@ -373,12 +375,14 @@ The space banner and icon, profile banners, the pictures of linked accounts and 
 Previews are not: the server makes them again on demand.
 Each file is checked against the size and sha256 the snapshot recorded for it: a plain attachment's own name, a sealed file's ciphertext digest, or the row the server keeps for each avatar, banner and icon.
 A mirrored file that still matches is never re-copied, one that was truncated or has rotted is replaced from the live copy, and a live file that does not match is never copied over the mirror's copy.
+The live copy of a file the mirror already holds is still read and checked, so damage on the live volume is reported while the mirror keeps the good copy.
 The server rewrites some files under the same name (an avatar replaced, or a sealed attachment deleted and uploaded again), so the copy a newer backup replaces moves to `/backup/versions`, named by its own sha256, and every older snapshot still restores the bytes it recorded.
-A picture from before the server recorded it is re-copied every run until the server's hourly sweep records it.
-Checking the mirror reads every mirrored attachment once per run.
-A run that finishes but finds database rows with no file behind them on the live volume exits 3, where a run that could not back something up exits 1.
-Nothing is ever deleted from the mirror by this script unless you pass `--prune-mirror`, and every copy is an independent one (never a hardlink to the live file) - a backup that could still be corrupted by whatever corrupts the original is not a backup.
-Pass `--keep N` to prune older database snapshots; `--prune-mirror` then removes the mirror files and versions no retained snapshot references.
+A picture from before the server recorded it is compared with the mirror's copy each run, and one that differs is reported rather than copied over it until the server records the picture, at startup or in its hourly sweep.
+A file the server changes during the run is looked up in a second snapshot, which replaces the first when the change was real.
+Checking reads every mirrored attachment and its live copy once per run.
+A run that finishes but finds database rows with no file behind them, or a damaged live file, exits 3, where a run that could not back something up exits 1.
+Nothing is deleted from the mirror's attachments and avatars by this script unless you pass `--prune-mirror`, and every copy is an independent one (never a hardlink to the live file) - a backup that could still be corrupted by whatever corrupts the original is not a backup.
+Pass `--keep N` to prune older database snapshots; every run removes the versions no retained snapshot references, and `--prune-mirror` the mirror files too.
 Run it on a schedule (cron, systemd timer) the same way you would Litestream.
 
 Then actually restore what you just backed up and check it, rather than trusting that a backup that has never been restored is one:
