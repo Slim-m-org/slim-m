@@ -7,10 +7,16 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/messages/widgets/attachment_video_player.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_source.dart';
+import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 const videoAttachment = api.Attachment(
   id: 'v1',
@@ -18,6 +24,39 @@ const videoAttachment = api.Attachment(
   contentType: 'video/mp4',
   size: 12000000,
 );
+
+/// Mounts one inline video whose source and player are [source] and [player].
+Future<void> pumpFakedVideoPlayer(
+  WidgetTester tester,
+  ScriptedSource source,
+  FakePlayer player,
+) {
+  return tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        apiProvider.overrideWithValue(
+          api.SlimmApi(baseUrl: Uri.parse('http://localhost:1')),
+        ),
+        attachmentVideoSourceProvider.overrideWithValue(() => source),
+        attachmentPlayerProvider.overrideWithValue(() => player),
+        attachmentVideoControllerProvider.overrideWithValue((_) {
+          player.lifecycle.add('controller');
+          return FakeVideoController();
+        }),
+        attachmentVideoSurfaceProvider.overrideWithValue(
+          (player, controller, onToggleFullscreen, onSave, saving) =>
+              const SizedBox(key: Key('ready-surface')),
+        ),
+      ],
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: const Scaffold(
+          body: AttachmentVideoPlayer(attachment: videoAttachment),
+        ),
+      ),
+    ),
+  );
+}
 
 /// Answers [open] from a script instead of the network, cycling its outcomes.
 ///
