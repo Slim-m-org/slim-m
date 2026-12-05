@@ -197,7 +197,7 @@ class _CanvasPeopleClusterState extends ConsumerState<CanvasPeopleCluster> {
                   maxHeight: MediaQuery.sizeOf(context).height / 2,
                   children: [
                     const AppMenuLabel('People here'),
-                    CanvasPeopleRows(onDone: _hide),
+                    CanvasPeopleRows(onDone: _hide, rootOverlay: true),
                   ],
                 ),
               ),

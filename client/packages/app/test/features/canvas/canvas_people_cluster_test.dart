@@ -212,6 +212,26 @@ void main() {
     expect(hit, contains(tester.renderObject(name)));
   });
 
+  testWidgets('a row menu beside a side panel paints above the list', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      _person('me', local: true),
+      _person('bob'),
+    ], besidePanel: true);
+    await _openList(tester);
+
+    await tester.tap(_row('BOB'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+
+    final item = find.text('Mute for me');
+    final hit = tester
+        .hitTestOnBinding(tester.getCenter(item))
+        .path
+        .map((e) => e.target);
+    expect(hit, contains(tester.renderObject(item)));
+  });
+
   testWidgets('clicking outside closes the list', (tester) async {
     await _pump(tester, [_person('me', local: true), _person('bob')]);
     await _openList(tester);
