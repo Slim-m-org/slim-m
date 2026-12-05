@@ -379,6 +379,10 @@ pub(super) async fn serve_for(
             ApiError::Internal
         })?;
 
+    if i64::try_from(total_len).ok() != Some(meta.size) {
+        tracing::error!(attachment = %attachment_id, stored = total_len, recorded = meta.size, "a stored attachment is not the size its row records; not served");
+        return Err(ApiError::Internal);
+    }
     let range_header = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
     let mut response = super::attachment_range::serve_ranged(
         file,

@@ -14,9 +14,9 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::admin_alerts::backup_status::BackupReport;
-use crate::media::Resealed;
 use crate::media::originals::ORIGINAL_SUFFIX;
 use crate::media::{self, Media};
+use crate::media::{Checked, Resealed};
 use crate::store::{self, Store};
 
 /// Attachments read per batch.
@@ -122,7 +122,7 @@ pub async fn run_blob_seal_pass(
         if media.uploads_in_progress().await? {
             break;
         }
-        match seal_one(media, &key).await {
+        match seal_one(store, media, &key).await {
             Ok(Some(sealed)) => {
                 state.failed.remove(&key);
                 blobs += 1;
@@ -150,13 +150,44 @@ pub async fn run_blob_seal_pass(
     })
 }
 
-async fn seal_one(media: &Media, (sha256, original): &BlobKey) -> anyhow::Result<Option<u64>> {
+async fn seal_one(
+    store: &Store,
+    media: &Media,
+    (sha256, original): &BlobKey,
+) -> anyhow::Result<Option<u64>> {
     let hex = media::to_hex(sha256);
-    let sealed = media.seal_stored_blob(&hex, *original).await?;
-    if sealed.is_some() {
-        media.previews().delete(&hex).await?;
+    let Some(size) = recorded_size(store, sha256, *original).await? else {
+        return Ok(None);
+    };
+    match media.seal_checked_blob(&hex, *original, size).await? {
+        Checked::Sealed(sealed) => {
+            if sealed.is_some() {
+                media.previews().delete(&hex).await?;
+            }
+            Ok(sealed)
+        }
+        Checked::Damaged => {
+            tracing::error!(attachment = %hex, original, "a plain copy is not the content its row records; it was set aside as .damaged and is no longer served");
+            Ok(None)
+        }
     }
-    Ok(sealed)
+}
+
+/// The size the attachment's row records for its bytes, or for its kept original.
+async fn recorded_size(
+    store: &Store,
+    sha256: &[u8],
+    original: bool,
+) -> anyhow::Result<Option<u64>> {
+    let Some(summary) = store.attachment_summary(sha256).await? else {
+        return Ok(None);
+    };
+    let size = if original {
+        summary.original.map(|kept| kept.size)
+    } else {
+        Some(summary.size)
+    };
+    Ok(size.and_then(|size| u64::try_from(size).ok()))
 }
 
 /// Removes each plain content file whose sealed copy is recorded and opens end to end: a
@@ -185,7 +216,7 @@ async fn drop_plain_duplicates(store: &Store, media: &Media) {
             Ok(true) => {
                 tracing::info!(attachment = %hex, "removed a plain duplicate of a sealed blob")
             }
-            Ok(false) => heal_plain_twin(media, hex, suffix).await,
+            Ok(false) => heal_plain_twin(store, media, &sha256, suffix).await,
             Err(err) => {
                 tracing::warn!(error = %err, attachment = %hex, "could not remove a plain duplicate of a sealed blob")
             }
@@ -194,13 +225,23 @@ async fn drop_plain_duplicates(store: &Store, media: &Media) {
 }
 
 /// Seals a plain copy whose recorded sealed copy is missing or damaged, since it is the only one.
-async fn heal_plain_twin(media: &Media, hex: &str, suffix: &str) {
-    match media.reseal_plain_twin(hex, suffix).await {
+async fn heal_plain_twin(store: &Store, media: &Media, sha256: &[u8], suffix: &str) {
+    let hex = media::to_hex(sha256);
+    let original = suffix == ORIGINAL_SUFFIX;
+    let size = match recorded_size(store, sha256, original).await {
+        Ok(Some(size)) => size,
+        Ok(None) => return,
+        Err(err) => {
+            tracing::warn!(error = %err, attachment = %hex, "could not read the size a plain copy should be");
+            return;
+        }
+    };
+    match media.reseal_plain_twin(&hex, suffix, size).await {
         Ok(Resealed::Yes) => {
             tracing::info!(attachment = %hex, "resealed a plain copy whose sealed copy was lost")
         }
         Ok(Resealed::Mismatch) => {
-            tracing::warn!(attachment = %hex, "a plain copy does not match its hash and its sealed copy is lost; left as it is")
+            tracing::error!(attachment = %hex, suffix, "a plain copy is not the content its row records and its sealed copy is lost; it was set aside as .damaged and is no longer served")
         }
         Ok(Resealed::No) => {}
         Err(err) => {

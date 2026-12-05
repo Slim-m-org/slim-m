@@ -235,24 +235,37 @@ async fn picture(state: &AppState, viewer: UserId, hex: &str, wanted: u32) -> Op
         .previews()
         .resolve(&hex, &original, bucket_for(wanted), variant)
         .await
+        .map_err(|err| unreadable(&hex, "preview", &err))
         .ok()?;
     let blob = match resolved {
         Preview::Derived(derived) => derived,
         Preview::Original | Preview::Deferred => original,
     };
-    let mut file = blob.open().await.ok()?;
+    let mut file = blob
+        .open()
+        .await
+        .map_err(|err| unreadable(&hex, "open", &err))
+        .ok()?;
     if file.len() > MAX_PICTURE_BYTES {
         return None;
     }
     let mut bytes = Vec::new();
     tokio::io::AsyncReadExt::read_to_end(&mut file, &mut bytes)
         .await
+        .map_err(|err| unreadable(&hex, "read", &err))
         .ok()?;
-    let header = check_image(&bytes, Motion::AnimatedAllowed, MAX_PICTURE_SIDE).ok()?;
+    let header = check_image(&bytes, Motion::AnimatedAllowed, MAX_PICTURE_SIDE)
+        .map_err(|err| unreadable(&hex, "check", &err))
+        .ok()?;
     Some(Picture {
         mime: header.content_type,
         bytes,
     })
+}
+
+/// A picture is drawn as a box when it cannot be read; this leaves the cause in the log.
+fn unreadable(attachment: &str, stage: &str, err: &dyn std::fmt::Debug) {
+    tracing::warn!(attachment, stage, error = ?err, "a canvas picture could not be read");
 }
 
 /// Every picture the objects name that the viewer may see, by attachment; the rest are left out.

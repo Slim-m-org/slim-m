@@ -166,6 +166,11 @@ fn locate(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<Found
     }
 }
 
+/// Renames a file in the media root to `aside`, a name no reader or sweep looks for.
+pub(super) fn rename_aside(path: &Path, aside: &Path) -> io::Result<()> {
+    std::fs::rename(path, aside)
+}
+
 /// Opens a blob for blocking reads.
 pub fn open_sync(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<BlobFile> {
     match locate(dir, name, sealing)? {

@@ -269,24 +269,30 @@ async fn a_plain_copy_is_resealed_when_its_sealed_copy_is_gone() {
 }
 
 #[tokio::test]
-async fn a_plain_copy_that_does_not_match_its_hash_is_left_alone() {
-    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-mismatch").await;
-    let media = media(&store);
-    let hex = stored_plain(&store, &media, b"stored once").await;
-    media.sealing().set_enabled(true);
-    sweep_until_done(&store, &media, &settings(None)).await;
-    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
-    std::fs::remove_file(&sealed).unwrap();
-    let plain = media.volume_dir().join(&hex);
-    std::fs::write(&plain, b"something else").unwrap();
+async fn a_plain_copy_that_does_not_match_its_hash_is_set_aside_not_sealed_or_served() {
+    for wrong in [&b"something else"[..], b"stored twin"] {
+        let (store, _guard) = support::new_store("slimm-seal-sweep-dup-mismatch").await;
+        let media = media(&store);
+        let hex = stored_plain(&store, &media, b"stored once").await;
+        media.sealing().set_enabled(true);
+        sweep_until_done(&store, &media, &settings(None)).await;
+        let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+        std::fs::remove_file(&sealed).unwrap();
+        let plain = media.volume_dir().join(&hex);
+        std::fs::write(&plain, wrong).unwrap();
 
-    sweep_until_done(&store, &media, &settings(None)).await;
-    assert_eq!(std::fs::read(&plain).unwrap(), b"something else");
-    assert!(!sealed.exists(), "nothing was sealed from the wrong bytes");
-    assert_eq!(
-        media.reseal_plain_twin(&hex, "").await.unwrap(),
-        slimm_server::media::Resealed::Mismatch
-    );
+        sweep_until_done(&store, &media, &settings(None)).await;
+
+        let aside = media.volume_dir().join(format!("{hex}.damaged"));
+        assert_eq!(
+            std::fs::read(&aside).unwrap(),
+            wrong,
+            "kept for the operator"
+        );
+        assert!(!plain.exists(), "never served as the content it is not");
+        assert!(!sealed.exists(), "nothing was sealed from the wrong bytes");
+        assert!(media.read_attachment(&hex).await.is_err());
+    }
 }
 
 #[tokio::test]
@@ -363,4 +369,50 @@ async fn one_failing_blob_does_not_stall_the_others_or_the_profile_files() {
         ),
         "the failure is reported and waits out its backoff: {second:?}"
     );
+}
+
+#[tokio::test]
+async fn a_plain_original_that_is_not_the_recorded_size_is_set_aside_not_sealed() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-orig-size").await;
+    let media = media(&store);
+    let photo = b"a photo stored before sealing".to_vec();
+    let sha = Sha256::digest(&photo).to_vec();
+    let hex = to_hex(&sha);
+    media.write_attachment(&hex, photo.clone()).await.unwrap();
+    media
+        .write_original(&hex, b"a different, longer picture".to_vec())
+        .await
+        .unwrap();
+    let kept = KeptOriginal {
+        size: 12,
+        content_type: "image/jpeg".into(),
+        filename: "o.jpg".into(),
+    };
+    store
+        .store_attachment_with_original(
+            &sha,
+            photo.len() as i64,
+            "image/jpeg",
+            "p.jpg",
+            None,
+            &kept,
+        )
+        .await
+        .unwrap();
+    media.sealing().set_enabled(true);
+
+    sweep_until_done(&store, &media, &settings(None)).await;
+
+    let on_disk = names(media.volume_dir());
+    assert!(
+        on_disk.contains(&format!("{hex}.orig.damaged")),
+        "{on_disk:?}"
+    );
+    assert!(!on_disk.contains(&format!("{hex}.orig")), "{on_disk:?}");
+    assert_eq!(
+        store.sealed_blobs().await.unwrap().len(),
+        1,
+        "only the photo"
+    );
+    assert!(media.open_original(&hex).await.is_err());
 }

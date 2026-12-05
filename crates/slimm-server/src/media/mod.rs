@@ -57,7 +57,7 @@ mod profile_record;
 pub use profile_record::PictureRecord;
 pub mod sealed_blob;
 mod stored_blobs;
-pub use stored_blobs::Resealed;
+pub use stored_blobs::{Checked, Resealed};
 mod stored_copy;
 mod stream;
 mod upload_session;

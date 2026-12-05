@@ -269,3 +269,19 @@ async fn a_message_that_became_encrypted_is_not_found_through_its_attachment() {
         .unwrap();
     assert!(labelled.is_empty(), "found-in label");
 }
+
+#[tokio::test]
+async fn a_text_file_that_cannot_be_read_is_logged_each_time_it_is_retried() {
+    let (logs, _guard) = crate::support::log_capture::capture();
+    let w = world().await;
+    let (_, attachment) = w.send("lost", "lost.txt", b"hello quokka".to_vec()).await;
+    let file = w.media.volume_dir().join(&attachment);
+    std::fs::remove_file(&file).expect("the stored file is plain in this world");
+
+    assert_eq!(w.extract().await, 0);
+
+    let text = logs.text();
+    assert!(text.contains("could not open the file"), "{text}");
+    assert!(text.contains(&attachment), "{text}");
+    assert!(text.contains("retried after a backoff"), "{text}");
+}

@@ -255,3 +255,27 @@ async fn a_clip_whose_file_is_gone_is_given_up_on_after_its_tries() {
     assert_eq!(transcript_of(&world, &message).await["status"], "failed");
     assert_eq!(engine.calls.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn a_clip_given_up_on_is_tried_again_once_the_server_restarts_after_the_fix() {
+    let world = world().await;
+    transcribing_on(&world).await;
+    let (message, _) = send_voice(&world, 31).await;
+    let broken = Fake::failing(Failure::Transient);
+    for _ in 0..MAX_ATTEMPTS {
+        restarted_pass(&world, &broken).await;
+    }
+    assert_eq!(transcript_of(&world, &message).await["status"], "failed");
+    let fixed = Fake::saying("heard at last");
+    restarted_pass(&world, &fixed).await;
+    assert_eq!(
+        fixed.calls.load(Ordering::SeqCst),
+        0,
+        "a given-up clip waits out its day"
+    );
+
+    assert_eq!(world.store.retry_given_up_transcripts().await.unwrap(), 1);
+    restarted_pass(&world, &fixed).await;
+
+    assert_eq!(transcript_of(&world, &message).await["status"], "ready");
+}

@@ -43,6 +43,10 @@ pub mod migration_db;
 #[allow(dead_code)]
 pub mod fake_sfu;
 
+/// The log lines the test's own thread writes.
+#[allow(dead_code)]
+pub mod log_capture;
+
 /// The step clock the TOTP suites mint codes against.
 #[allow(dead_code)]
 pub mod totp_clock;

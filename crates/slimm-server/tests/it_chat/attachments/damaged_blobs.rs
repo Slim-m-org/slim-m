@@ -115,3 +115,21 @@ async fn a_kept_original_whose_file_is_gone_is_not_found() {
         fetch_space(&space, stored["id"].as_str().unwrap(), "?original=true").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_plain_file_that_is_not_the_recorded_size_is_not_served_as_that_content() {
+    let r = ready_with(Media::for_tests(), "cut.png", padded_png()).await;
+    let blob = files_in(r.media.volume_dir()).pop().expect("one blob");
+    let whole = std::fs::read(&blob).unwrap();
+    std::fs::write(&blob, &whole[..10_000]).unwrap();
+
+    let (status, headers, _) = fetch(&r, "").await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        headers
+            .get("cache-control")
+            .is_none_or(|value| !value.to_str().unwrap().contains("immutable")),
+        "{headers:?}"
+    );
+}
