@@ -84,7 +84,7 @@ fn policy(metadata: Metadata) -> Policy {
     }
 }
 
-fn run(bytes: &[u8], metadata: Metadata) -> Option<Compressed> {
+pub(super) fn run(bytes: &[u8], metadata: Metadata) -> Option<Compressed> {
     let p = policy(metadata);
     let kind = eligible_kind(bytes, &p)?;
     let candidate = inspect(kind, bytes)?;
