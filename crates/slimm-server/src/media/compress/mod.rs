@@ -19,6 +19,8 @@ mod png_opt;
 mod sniff;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_tiff;
 
 pub use container_strip::strip as strip_metadata;
 pub use jpeg_encoder::SamplingFactor;
@@ -341,7 +343,9 @@ fn convert(
         (Kind::Png, true) => png_opt::optimize(bytes, policy.metadata).map(png),
         (Kind::Webp, true) => None,
         (_, true) => {
-            png_opt::encode(&decoded.image, decoded.icc.as_deref(), policy.metadata).map(png)
+            let mut upright = decoded.image;
+            decode::apply_orientation(&mut upright, decoded.orientation);
+            png_opt::encode(&upright, decoded.icc.as_deref(), policy.metadata).map(png)
         }
         (Kind::Webp, false) if !needs_shrink(&decoded, settings) => None,
         (_, false) => jpeg_out::encode(decoded, policy.metadata, settings).map(jpeg),
