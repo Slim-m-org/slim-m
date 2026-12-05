@@ -2,7 +2,7 @@
 //! Starting, finishing and unpacking data exports for the export tests.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -18,6 +18,9 @@ use super::app::{builder, json_body, request, request_authed};
 
 /// A build over a handful of rows takes milliseconds; this is the loaded-runner margin.
 const BUILD_TIMEOUT: Duration = Duration::from_secs(20);
+const FIRST_POLL: Duration = Duration::from_millis(10);
+/// Five reads a second, under the authed-read class's refill of eight.
+const SLOWEST_POLL: Duration = Duration::from_millis(200);
 
 pub const PASSWORD: &str = "correct-horse-battery";
 
@@ -139,16 +142,26 @@ impl World {
         self.finished(token, job["id"].as_str().unwrap()).await
     }
 
+    /// Polls the job until it is neither queued nor running, backing off to below the read
+    /// limiter's refill so a slow build never spends the requests the test makes next.
     pub async fn finished(&self, token: &str, id: &str) -> Value {
-        let probe = || async {
-            let (_, job) = self
+        let start = Instant::now();
+        let mut pause = FIRST_POLL;
+        loop {
+            let (status, job) = self
                 .call("GET", &format!("/exports/{id}"), token, None)
                 .await;
-            (!matches!(job["status"].as_str(), Some("queued" | "running"))).then_some(job)
-        };
-        match super::wait::poll(BUILD_TIMEOUT, probe).await {
-            Some(job) => job,
-            None => panic!("export {id} never finished"),
+            let building = status == StatusCode::TOO_MANY_REQUESTS
+                || matches!(job["status"].as_str(), Some("queued" | "running"));
+            if !building {
+                return job;
+            }
+            assert!(
+                start.elapsed() < BUILD_TIMEOUT,
+                "export {id} never finished: {job}"
+            );
+            tokio::time::sleep(pause).await;
+            pause = (pause * 2).min(SLOWEST_POLL);
         }
     }
 
