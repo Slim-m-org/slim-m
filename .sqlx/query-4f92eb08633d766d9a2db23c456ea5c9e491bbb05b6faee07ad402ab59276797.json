@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE attachment_transcripts SET retry_at = 0\n             WHERE sha256 = ? AND status = 'failed' AND unreadable = 1 AND retry_at > 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "4f92eb08633d766d9a2db23c456ea5c9e491bbb05b6faee07ad402ab59276797"
+}

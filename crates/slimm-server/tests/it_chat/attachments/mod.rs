@@ -48,4 +48,5 @@ mod uploading;
 mod voice;
 mod voice_links;
 mod voice_transcript_faults;
+mod voice_transcript_restart;
 mod voice_transcripts;

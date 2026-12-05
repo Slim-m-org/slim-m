@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The text of voice messages, written by the background worker in
-//! `crate::voice_transcripts`. See migrations 0188, 0189, 0191 and 0201. One per blob, since the same
+//! `crate::voice_transcripts`. See migrations 0188, 0189, 0191, 0201 and 0232. One per blob, since the same
 //! bytes say the same words, but only a link that is a voice message shows it (0194).
 
 use anyhow::Context;
@@ -60,8 +60,9 @@ pub enum TranscriptOutcome<'a> {
     },
     /// The listener refused the clip, so it is never tried again.
     Refused,
-    /// The listener kept failing the clip; it is tried again once `retry_at` (ms) passes.
-    GaveUp { retry_at: i64 },
+    /// The clip kept failing; it is tried again once `retry_at` (ms) passes. `unreadable` when its
+    /// bytes could not be read, so a restart that finds them readable tries it sooner.
+    GaveUp { retry_at: i64, unreadable: bool },
 }
 
 /// SQL that is true for the `attachment_text` row aliased `t`, read through the link aliased `ma`,
@@ -145,18 +146,43 @@ impl Store {
             .collect())
     }
 
-    /// Makes every clip given up on due for its next try at once, so the cause of its failures
-    /// (a wrong key, a damaged blob) being fixed does not leave it failed for the rest of the
-    /// wait. Returns how many clips are due.
-    pub async fn retry_given_up_transcripts(&self) -> anyhow::Result<u64> {
-        let due = sqlx::query(
+    /// The clips given up on because their bytes could not be read, still waiting for their next
+    /// try and still carried by a live, unencrypted voice message.
+    pub async fn unreadable_given_up_clips(&self) -> anyhow::Result<Vec<VoiceCandidate>> {
+        let rows = sqlx::query!(
+            r#"SELECT a.sha256 AS "sha256!: Vec<u8>", a.size AS "size!"
+               FROM attachment_transcripts t JOIN attachments a ON a.sha256 = t.sha256
+               WHERE t.status = 'failed' AND t.unreadable = 1 AND t.retry_at > 0
+                 AND a.sha256 IN (SELECT ma.sha256 FROM message_attachments ma
+                                    JOIN messages m ON m.id = ma.message_id
+                                   WHERE ma.voice_duration_ms IS NOT NULL
+                                     AND m.is_encrypted = 0 AND m.deleted_at IS NULL)"#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| VoiceCandidate {
+                hex: to_hex(&r.sha256),
+                sha256: r.sha256,
+                size: r.size,
+                given_up: true,
+            })
+            .collect())
+    }
+
+    /// Makes a clip given up on because it could not be read due for its next try now; whether it
+    /// was still waiting.
+    pub async fn retry_unreadable_clip(&self, sha256: &[u8]) -> anyhow::Result<bool> {
+        let due = sqlx::query!(
             "UPDATE attachment_transcripts SET retry_at = 0
-             WHERE status = 'failed' AND retry_at IS NOT 0",
+             WHERE sha256 = ? AND status = 'failed' AND unreadable = 1 AND retry_at > 0",
+            sha256
         )
         .execute(&self.pool)
         .await?
         .rows_affected();
-        Ok(due)
+        Ok(due == 1)
     }
 
     /// Marks the start of work, so readers see "transcribing". False when the clip already had a row.
@@ -215,29 +241,38 @@ impl Store {
         sha256: &[u8],
         outcome: TranscriptOutcome<'_>,
     ) -> anyhow::Result<Option<VoiceTranscript>> {
-        let (status, text, language, retry_at) = match outcome {
+        let (status, text, language, retry_at, unreadable) = match outcome {
             TranscriptOutcome::Heard { text, language } => {
-                (TranscriptStatus::Ready, text, language, None)
+                (TranscriptStatus::Ready, text, language, None, false)
             }
-            TranscriptOutcome::Refused => (TranscriptStatus::Failed, "", None, None),
-            TranscriptOutcome::GaveUp { retry_at } => {
-                (TranscriptStatus::Failed, "", None, Some(retry_at))
-            }
+            TranscriptOutcome::Refused => (TranscriptStatus::Failed, "", None, None, false),
+            TranscriptOutcome::GaveUp {
+                retry_at,
+                unreadable,
+            } => (
+                TranscriptStatus::Failed,
+                "",
+                None,
+                Some(retry_at),
+                unreadable,
+            ),
         };
         let (now, status_text) = (now_ms(), status.as_str());
         let mut tx = self.begin_write().await?;
         let written = sqlx::query!(
-            "INSERT INTO attachment_transcripts (sha256, status, text, language, updated_at, retry_at)
-             SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM attachments WHERE sha256 = ?)
+            "INSERT INTO attachment_transcripts
+                 (sha256, status, text, language, updated_at, retry_at, unreadable)
+             SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM attachments WHERE sha256 = ?)
              ON CONFLICT (sha256) DO UPDATE SET status = excluded.status, text = excluded.text,
                  language = excluded.language, updated_at = excluded.updated_at,
-                 retry_at = excluded.retry_at",
+                 retry_at = excluded.retry_at, unreadable = excluded.unreadable",
             sha256,
             status_text,
             text,
             language,
             now,
             retry_at,
+            unreadable,
             sha256
         )
         .execute(&mut *tx)

@@ -9,8 +9,10 @@
 //! growing backoff attachment text uses, and costs no clip an attempt. A clip
 //! the listener takes and keeps failing is marked failed and tried once a day
 //! after; its failures are counted in the database, so neither a restart nor a
-//! listener outage starts them over. A clip it refuses stays failed. Encrypted
-//! messages are never offered.
+//! listener outage starts them over. A clip given up on because its bytes could
+//! not be read is also tried as soon as a restart finds them readable, since a
+//! fixed key or a restored file takes effect then. A clip it refuses stays
+//! failed. Encrypted messages are never offered.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -229,7 +231,11 @@ impl VoiceTranscriber {
                     .settle(store, hub, candidate, TranscriptOutcome::Refused)
                     .await;
             }
-            Err(Unread::Unreadable) => return self.failed_try(store, hub, candidate, false).await,
+            Err(Unread::Unreadable) => {
+                return self
+                    .failed_try(store, hub, candidate, Fault::Unreadable)
+                    .await;
+            }
         };
         // Right after the listener was out, a clip is only marked once the listener answers.
         let probing = !self.listener.is_empty();
@@ -269,7 +275,11 @@ impl VoiceTranscriber {
                 language: heard.language.as_deref(),
             },
             Err(Failure::Permanent) => TranscriptOutcome::Refused,
-            Err(_) => return self.failed_try(store, hub, candidate, marked).await,
+            Err(_) => {
+                return self
+                    .failed_try(store, hub, candidate, Fault::Listener { marked })
+                    .await;
+            }
         };
         self.settle(store, hub, candidate, outcome).await
     }
@@ -280,18 +290,23 @@ impl VoiceTranscriber {
         store: &Store,
         hub: &Hub,
         candidate: &VoiceCandidate,
-        marked: bool,
+        fault: Fault,
     ) -> Step {
         self.retries.failed(&candidate.sha256);
+        let marked = matches!(fault, Fault::Listener { marked: true });
         if !candidate.given_up && !out_of_tries(store, hub, candidate, marked).await {
             return Step::Later;
         }
         let retry_at = crate::store::now_ms() + GIVEN_UP_RETRY.as_millis() as i64;
+        let unreadable = matches!(fault, Fault::Unreadable);
         self.settle(
             store,
             hub,
             candidate,
-            TranscriptOutcome::GaveUp { retry_at },
+            TranscriptOutcome::GaveUp {
+                retry_at,
+                unreadable,
+            },
         )
         .await
     }
@@ -321,6 +336,15 @@ impl VoiceTranscriber {
             }
         }
     }
+}
+
+/// Why a try at a clip failed.
+#[derive(Clone, Copy)]
+enum Fault {
+    /// Its bytes could not be read.
+    Unreadable,
+    /// A listener that took it failed it; `marked` when this pass marked it pending.
+    Listener { marked: bool },
 }
 
 /// What became of one clip in a pass.
@@ -370,6 +394,21 @@ enum Unread {
     Unreadable,
 }
 
+/// Makes each clip given up on because its bytes could not be read due now when they read end to
+/// end, and returns how many. A clip that still cannot be read keeps its wait, and one the
+/// listener gave up on is left alone, so no restart retries a clip that fails for good.
+pub async fn retry_clips_that_read_now(store: &Store, media: &Media) -> anyhow::Result<usize> {
+    let mut due = 0;
+    for candidate in store.unreadable_given_up_clips().await? {
+        if read_clip(media, &candidate).await.is_ok()
+            && store.retry_unreadable_clip(&candidate.sha256).await?
+        {
+            due += 1;
+        }
+    }
+    Ok(due)
+}
+
 async fn read_clip(media: &Media, candidate: &VoiceCandidate) -> Result<Vec<u8>, Unread> {
     if candidate.size as u64 > MAX_CLIP_BYTES {
         return Err(Unread::TooBig);
@@ -415,13 +454,19 @@ pub(crate) fn spawn_voice_transcript_sweep(state: AppState) {
     };
     let engine = Arc::new(engine);
     let transcriber = Arc::new(VoiceTranscriber::new());
-    let store = state.store.clone();
-    // A restart is when a fixed key or a restored blob takes effect, so it earns one more try.
+    let (store, media) = (state.store.clone(), state.media.clone());
     tokio::spawn(async move {
-        match store.retry_given_up_transcripts().await {
+        match retry_clips_that_read_now(&store, &media).await {
             Ok(0) => {}
-            Ok(due) => tracing::info!(due, "clips voice transcription gave up on are tried again"),
-            Err(err) => tracing::warn!(error = %err, "could not make given-up voice clips due"),
+            Ok(due) => {
+                tracing::info!(
+                    due,
+                    "voice clips that could not be read before read now and are tried again"
+                )
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "could not check the voice clips given up on as unreadable")
+            }
         }
     });
     crate::sweeps::spawn_sweep(SWEEP_INTERVAL, move || {
