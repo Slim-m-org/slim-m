@@ -87,7 +87,9 @@ class _CanvasPeopleClusterState extends ConsumerState<CanvasPeopleCluster> {
     if (!people.any((p) => !p.isSelf)) return const SizedBox.shrink();
     return CompositedTransformTarget(
       link: _link,
+      // The root overlay: the pane's own navigator overlay is clipped to the pane and sits under the side panels.
       child: OverlayPortal(
+        overlayLocation: OverlayChildLocation.rootOverlay,
         controller: _portal,
         overlayChildBuilder: (_) => _popover(),
         child: ValueListenableBuilder<bool>(

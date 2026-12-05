@@ -272,7 +272,9 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
   Widget build(BuildContext context) {
     return CompositedTransformTarget(
       link: _link,
+      // The root overlay: the pane's own navigator overlay is clipped to the pane and sits under the side panels.
       child: OverlayPortal(
+        overlayLocation: OverlayChildLocation.rootOverlay,
         controller: _controller,
         overlayChildBuilder: (_) => _buildMenu(),
         // Says whether its menu is open, as a disclosure button should.
