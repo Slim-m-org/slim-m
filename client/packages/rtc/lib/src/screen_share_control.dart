@@ -332,14 +332,21 @@ class ScreenShareControl {
   /// this is the one place a chosen quality's height is actually bounded
   /// before publish, on every platform including iOS, whose own capture is
   /// otherwise a fixed size unrelated to the tier picked.
+  ///
+  /// [pacedCapture] says the capturer sleeps a whole frame after each capture,
+  /// as libwebrtc's Windows and Linux one does; null asks the real platform.
   @visibleForTesting
   static lk.ScreenShareCaptureOptions captureOptionsFor(
     ScreenShareQuality quality,
     String? sourceId, {
     bool? isIOS,
     int? maxHeight,
+    bool? pacedCapture,
   }) {
     final onIOS = isIOS ?? lk.lkPlatformIs(lk.PlatformType.iOS);
+    final paced = pacedCapture ??
+        (lk.lkPlatformIs(lk.PlatformType.windows) ||
+            lk.lkPlatformIs(lk.PlatformType.linux));
     final dimensions = onIOS
         ? _boundedDimensions(
             _iosCaptureShortEdge, _iosCaptureLongEdge, maxHeight)
@@ -347,7 +354,9 @@ class ScreenShareControl {
     return lk.ScreenShareCaptureOptions(
       useiOSBroadcastExtension: onIOS,
       sourceId: onIOS ? _iosBroadcastManualDeviceId : sourceId,
-      maxFrameRate: quality.fps.toDouble(),
+      maxFrameRate:
+          (paced && !onIOS ? quality.frameRate.pacedCaptureRate : quality.fps)
+              .toDouble(),
       params: lk.VideoParameters(
         dimensions: dimensions,
         encoding: lk.VideoEncoding(
