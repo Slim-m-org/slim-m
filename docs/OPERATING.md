@@ -254,6 +254,8 @@ While the key lives only in the data volume, losing the volume loses it, so the 
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
    Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file>` from the server image, and only afterwards delete `/data/slimm-data.key`.
+   The check opens the database read-only and also reads what its `-wal` file still holds, so it answers as the server's start would, even on a read-only mount while the server runs.
+   A copy that has a `-wal` file but no `-shm` file beside it can only be checked from a writable directory.
 
 If a `slimm-data.key` stays in the volume beside a key from a variable, the variable's key is used when it opens the sealed rows, the file is ignored, and an alert names it as safe to delete.
 The server refuses to start only when the variable's key cannot open the sealed rows and the file's key can; the message says to swap them.
