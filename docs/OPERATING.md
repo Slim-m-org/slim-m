@@ -415,11 +415,12 @@ Setting a bot's permissions to none today keeps every deny its role carried, as 
 Three things need backing up: the SQLite database, the media directory and the module data files.
 Litestream, if you enable it, streams only the database.
 `scripts/backup.py` takes a consistent snapshot of the database, mirrors every file it references (attachments, avatars, the space banner and icon, profile banners, linked-account pictures and kept originals), and copies each module data file with `VACUUM INTO`, with `--keep N` to prune old database snapshots.
-`scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, attachments by hash, and runs `PRAGMA integrity_check` on every module data file in the mirror.
+`scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, by the sha256 the snapshot recorded wherever it recorded one, and runs `PRAGMA integrity_check` on every module data file in the mirror.
+A file the server rewrote under the same name since an older snapshot (a replaced avatar, an attachment deleted and uploaded again) keeps its older copy in the mirror's `versions/`, so every retained snapshot still drills and restores.
 It exits non-zero on any problem.
 `scripts/restore.py` puts a backup back: with the server stopped, `docker compose run --rm restore` fills an empty data volume from the newest snapshot, and `--force` replaces an existing database after moving it aside.
 `--list` shows each snapshot with the migration it is at, `--before-migration N` picks the newest one an older server can open, and `--allow-missing-files` restores a backup that lacks some of the files its database references.
-The mirror only grows unless you pass `--prune-mirror`, which removes mirror files no retained snapshot references once the newest snapshot verifies.
+The mirror only grows unless you pass `--prune-mirror`, which removes mirror files and versions no retained snapshot references once the newest snapshot verifies.
 With it, the `--keep` window is the delay before a deleted attachment or account avatar leaves the backup disk; without `--keep` every snapshot is retained, so nothing is ever forgotten.
 The nightly container takes the same flag, copies each file through a `.partial` and rename so a cut-off run keeps the last good copy, and runs once at startup when `status.json` is missing or older than about 24 hours.
 `restore.py` compares attachments in an existing data directory by sha256 and replaces a damaged one from the mirror.

@@ -9,16 +9,17 @@ with no `-wal`/`-shm` siblings of its own. It does not need the server
 stopped, and it does not need write access to the source (opened
 `mode=ro`).
 
-The media half exploits content addressing: every attachment and custom
-emoji is named after its own sha256, so a mirror file whose size and
-recomputed sha256 both match is provably already backed up and is never
-re-copied, while one that has rotted or been truncated is replaced from
-the live copy. Avatars are not content-addressed (one mutable file per
-account), so they are copied every run, which is cheap since they are
-capped and few. The space banner and icon, profile banners, linked-account
-pictures and kept originals are mirrored by backup_side_files.py.
-The media mirror grows by addition only unless --prune-mirror is passed, which
-removes files no retained snapshot references (backup_prune_mirror.py).
+The media half checks every file against the size and sha256 the snapshot
+recorded for it: a plain attachment's own name, the ciphertext digest of a
+sealed one, the profile_files row of a picture. A mirror copy that matches is
+provably backed up and never re-copied, a live file that does not match is
+never copied over it, and a copy the live server rewrote under the same name
+is kept in versions/ for the older snapshots that recorded it
+(mirror_files.py). A picture with no row is copied every run. The space
+banner and icon, profile banners, linked-account pictures and kept originals
+are mirrored by backup_side_files.py. The media mirror grows by addition only
+unless --prune-mirror is passed, which removes files and versions no retained
+snapshot references (backup_prune_mirror.py).
 
 This module holds the logic; scripts/backup.py is the thin CLI entry point
 that imports it (see that file for the command-line usage and the docker
@@ -53,10 +54,8 @@ import backup_modules
 import backup_prune_mirror
 import backup_report
 import backup_side_files
-import file_digest
-import path_guard
-import sealed_format
-import sealed_names
+import mirror_files
+import snapshot_files
 import sqlite_read_only
 import snapshot_info
 
@@ -127,113 +126,36 @@ def vacuum_into(source_db, dest_db):
         conn.close()
 
 
-def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
-    source_dir = Path(source_media_dir, "attachments")
-    dest_dir = Path(mirror_dir, "attachments")
-    dest_dir.mkdir(parents=True, exist_ok=True)
-
+def _read(snapshot_db, reader):
     conn = sqlite3.connect(str(snapshot_db))
-    rows = conn.execute("SELECT sha256, size FROM attachments").fetchall()
-    sealed = sealed_names.SealedBlobs(conn)
-    conn.close()
-
-    copied, already_present, missing_source, repaired = 0, 0, [], 0
-    malformed, damaged_source, mismatched = list(sealed.malformed), [], []
-    for blob, size in rows:
-        try:
-            name, size, digest = sealed.content_file(path_guard.sha256_hex(blob), "", size)
-            dest = path_guard.contained_path(dest_dir, name)
-            src = path_guard.contained_path(source_dir, name)
-        except path_guard.PathValidationError as error:
-            malformed.append(str(error))
-            continue
-        if _mirror_is_intact(dest, digest, size):
-            already_present += 1
-            continue
-        was_present = dest.is_file()
-        if not src.is_file():
-            missing_source.append(name)
-            continue
-        if sealed.is_sealed(path_guard.sha256_hex(blob), name[64:]) and _damaged(src, damaged_source, name):
-            continue
-        if was_present:
-            repaired += 1
-        if not _copy_matching(src, dest, digest, size):
-            mismatched.append(name)
-        copied += 1
-    return {
-        "total": len(rows),
-        "copied": copied,
-        "repaired": repaired,
-        "already_present": already_present,
-        "missing_source": missing_source,
-        "malformed": malformed,
-        "damaged_source": damaged_source,
-        "mismatched": mismatched,
-    }
-
-
-def _copy_matching(src, dest, digest, size):
-    """Copies src to dest, once more if the copy misses its snapshot digest; returns whether it matches."""
-    for _ in range(2):
-        _independent_copy(src, dest)
-        if _mirror_is_intact(dest, digest, size):
-            return True
-    return False
-
-
-def _damaged(src, found, name):
-    """Records a source that is not a well-formed sealed blob, so it never replaces a mirror copy."""
-    reason = sealed_format.problem(src)
-    if reason:
-        found.append(f"{name} {reason}")
-    return bool(reason)
-
-
-def _mirror_is_intact(dest, digest, size):
-    """The size is checked first because a truncated file needs no hashing."""
-    if not dest.is_file() or dest.stat().st_size != size:
-        return False
     try:
-        return file_digest.sha256_of_file(dest)[0] == digest
-    except OSError:
-        return False
+        return reader(conn)
+    finally:
+        conn.close()
+
+
+def _sync(snapshot_db, source_media_dir, mirror_dir, files_of):
+    files, malformed = _read(snapshot_db, files_of)
+    tally = mirror_files.new_tally(len(files) + len(malformed), malformed)
+    for entry in files:
+        mirror_files.sync(source_media_dir, mirror_dir, entry, tally)
+    return tally
+
+
+def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
+    """Mirrors every attachment, and the plain twin of set-aside content where the live volume has one."""
+    tally = _sync(snapshot_db, source_media_dir, mirror_dir, snapshot_files.attachment_files)
+    for entry in _read(snapshot_db, snapshot_files.plain_twins):
+        if Path(source_media_dir, entry[0], entry[1]).is_file():
+            mirror_files.sync(source_media_dir, mirror_dir, entry, tally)
+    return tally
 
 
 def sync_avatars(snapshot_db, source_media_dir, mirror_dir):
-    source_dir = Path(source_media_dir, "avatars")
-    dest_dir = Path(mirror_dir, "avatars")
-    dest_dir.mkdir(parents=True, exist_ok=True)
-
-    conn = sqlite3.connect(str(snapshot_db))
-    rows = conn.execute(
-        "SELECT id FROM users WHERE avatar_updated_at IS NOT NULL AND deleted_at IS NULL"
-    ).fetchall()
-    conn.close()
-
-    copied, missing_source, malformed, damaged_source = 0, [], [], []
-    for (blob,) in rows:
-        try:
-            name = sealed_names.fixed_on_disk(source_dir, path_guard.avatar_uuid(blob))
-            src = path_guard.contained_path(source_dir, name)
-            dest = path_guard.contained_path(dest_dir, name)
-        except path_guard.PathValidationError as error:
-            malformed.append(str(error))
-            continue
-        if not src.is_file():
-            missing_source.append(name)
-            continue
-        if name.endswith(sealed_names.SEALED_SUFFIX) and _damaged(src, damaged_source, f"avatars/{name}"):
-            continue
-        _independent_copy(src, dest)
-        copied += 1
-    return {
-        "total": len(rows),
-        "copied": copied,
-        "missing_source": missing_source,
-        "malformed": malformed,
-        "damaged_source": damaged_source,
-    }
+    def avatars(conn):
+        files, malformed = snapshot_files.avatar_files(conn)
+        return [entry for entry, _ in files], malformed
+    return _sync(snapshot_db, source_media_dir, mirror_dir, avatars)
 
 
 def _independent_copy(src, dest):

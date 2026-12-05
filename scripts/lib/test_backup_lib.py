@@ -118,7 +118,7 @@ class SyncAttachmentsTest(BackupTestCase):
         result = backup_lib.sync_attachments(self.source_db, self.media_dir, self.backup_root)
 
         self.assertEqual(result["copied"], 0)
-        self.assertEqual(result["missing_source"], [sha.hex()])
+        self.assertEqual(result["missing_source"], [f"attachments/{sha.hex()}"])
         self.assertFalse((self.backup_root / "attachments" / sha.hex()).exists())
 
     def test_a_byte_identical_mirror_file_is_never_recopied(self):
@@ -207,7 +207,7 @@ class SyncAvatarsTest(BackupTestCase):
         result = backup_lib.sync_avatars(self.source_db, self.media_dir, self.backup_root)
 
         self.assertEqual(result["copied"], 0)
-        self.assertEqual(result["missing_source"], [str(uuid.UUID(bytes=user_id))])
+        self.assertEqual(result["missing_source"], [f"avatars/{uuid.UUID(bytes=user_id)}"])
 
     def test_a_malformed_user_id_is_reported_and_never_mirrored(self):
         fixtures.build_database(self.source_db, avatar_users=[(b"too-short", "eve")])

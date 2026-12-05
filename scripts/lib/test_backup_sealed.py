@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""A backup taken while the server is sealing blobs restores with no gaps, and never needs the key.
+"""A backup taken while the server is sealing blobs restores with no gaps; only the restore needs the key.
 
 The database is caught mid-sweep: one attachment sealed with its plain copy gone, one sealed
 with its plain copy still there, one not reached yet, a sealed kept original and a sealed
-avatar. The backup, the drill and a full restore all run without --allow-missing-files and
-without any key, copying and checking ciphertext by the name, size and digest the server
-recorded in sealed_blobs.
+avatar. The backup, the drill and a full restore all run without --allow-missing-files,
+copying and checking ciphertext by the name, size and digest the server recorded in
+sealed_blobs; the backup and the drill never need the key.
 """
 import hashlib
 import sqlite3
@@ -92,7 +92,15 @@ class SealedBackupTest(unittest.TestCase):
         ]))
         self.assertEqual(code, 0, out)
 
-    def test_backup_drill_and_restore_carry_every_sealed_blob_without_the_key(self):
+    def _restore(self):
+        """Sealed blobs make the restore check a key (D3); the check here always passes."""
+        key = self.data_dir.parent / "data-key"
+        key.write_text("a key the scripts never open")
+        return quiet(restore_lib.run, restore_lib.parse_args([
+            "--backup-root", str(self.backup_root), "--data-dir", str(self.data_dir),
+            "--data-key-file", str(key), "--check-data-key-with", "true"]))
+
+    def test_backup_and_drill_carry_every_sealed_blob_without_the_key_and_restore_it(self):
         self._back_up()
         for label, data in self.files.items():
             self.assertEqual((self.backup_root / label).read_bytes(), data, label)
@@ -101,8 +109,7 @@ class SealedBackupTest(unittest.TestCase):
                           restore_drill_lib.parse_args(["--backup-root", str(self.backup_root)]))
         self.assertEqual(code, 0, out)
 
-        code, out = quiet(restore_lib.run, restore_lib.parse_args([
-            "--backup-root", str(self.backup_root), "--data-dir", str(self.data_dir)]))
+        code, out = self._restore()
         self.assertEqual(code, 0, out)
         for label, data in self.files.items():
             self.assertEqual((self.data_dir / "media" / label).read_bytes(), data, label)
@@ -169,14 +176,15 @@ class SealedBackupTest(unittest.TestCase):
         self.assertIn("SOURCE DAMAGED, MIRROR KEPT", out)
         self.assertEqual((self.backup_root / "attachments" / _stored_name("sealed")).read_bytes(), good)
 
-    def test_a_mirror_that_does_not_match_its_snapshot_is_reported_and_exits_3(self):
+    def test_a_live_file_that_does_not_match_its_snapshot_is_reported_and_not_mirrored(self):
         rewritten = fixtures.sealed_bytes("rewritten after the snapshot", 50)
         self._sealed_attachment().write_bytes(rewritten)
 
         code, out = self._run_backup()
 
         self.assertEqual(code, 3, out)
-        self.assertIn("MIRROR DOES NOT MATCH SNAPSHOT", out)
+        self.assertIn("LIVE FILE DOES NOT MATCH THE SNAPSHOT", out)
+        self.assertFalse((self.backup_root / "attachments" / _stored_name("sealed")).exists())
 
     def test_the_drill_fails_a_mirrored_avatar_that_is_not_a_sealed_blob(self):
         self._back_up()
@@ -211,8 +219,7 @@ class SealedBackupTest(unittest.TestCase):
         code, out = quiet(restore_drill_lib.run,
                           restore_drill_lib.parse_args(["--backup-root", str(self.backup_root)]))
         self.assertEqual(code, 0, out)
-        code, out = quiet(restore_lib.run, restore_lib.parse_args([
-            "--backup-root", str(self.backup_root), "--data-dir", str(self.data_dir)]))
+        code, out = self._restore()
         self.assertEqual(code, 0, out)
         self.assertEqual((self.data_dir / "media" / "attachments" / name).read_bytes(), old)
 
