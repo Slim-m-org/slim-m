@@ -16,6 +16,10 @@ import 'package:slimm_api/api.dart' as api;
 import 'attachment_video_reopen.dart';
 import 'attachment_video_source.dart';
 
+/// How long a player error waits for the video to load or stop stalling
+/// before it counts as a failure.
+const kPlaybackErrorSettle = Duration(seconds: 2);
+
 class AttachmentPlayback {
   AttachmentPlayback({
     required this.player,
@@ -31,11 +35,9 @@ class AttachmentPlayback {
          apiClient: apiClient,
          attachment: attachment,
          onFailure: onPlaybackError,
-       ) {
-    _errorSub = player.stream.error.listen((_) {
-      if (_reopener.reopenIfStale() || _decoderNoise) return;
-      onPlaybackError();
-    });
+       ),
+       _onPlaybackError = onPlaybackError {
+    _errorSub = player.stream.error.listen(_onError);
     _reopener.start();
   }
 
@@ -43,14 +45,44 @@ class AttachmentPlayback {
   final AttachmentVideoSource source;
   final VideoController Function() _createController;
   final StaleTokenReopener _reopener;
+  final void Function() _onPlaybackError;
   late final StreamSubscription<String> _errorSub;
+  Timer? _verdict;
+  String _lastError = '';
+  bool _erredWhileUnplayable = false;
   int _holders = 1;
 
   late final VideoController controller = _createController();
 
-  // A loaded video that is not stalled keeps playing through mpv's decoder and hwdec log errors.
-  bool get _decoderNoise =>
+  bool get _playable =>
       player.state.duration > Duration.zero && !player.state.buffering;
+
+  /// mpv reports a hardware decoder it falls back from as an error, ahead of the updates saying the file
+  /// loaded, so an error is judged only once the player has had a moment to settle.
+  void _onError(String error) {
+    if (_reopener.reopenIfStale()) return;
+    _lastError = error;
+    if (_verdict != null) return;
+    _erredWhileUnplayable = !_playable;
+    _verdict = Timer(kPlaybackErrorSettle, _judge);
+  }
+
+  void _judge() {
+    _verdict = null;
+    if (!_playable) {
+      api.AppLog.warning(
+        api.LogTag.media,
+        'The video could not play: $_lastError',
+      );
+      _onPlaybackError();
+      return;
+    }
+    final when = _erredWhileUnplayable ? 'before it was ready' : 'once ready';
+    api.AppLog.debug(
+      api.LogTag.media,
+      'Ignored a video player error that came $when: $_lastError',
+    );
+  }
 
   /// Opens [media] paused; the render context comes first because mpv picks its video output when a file opens, so without one the file plays as audio over black.
   Future<void> openPaused(Media media) {
@@ -66,6 +98,7 @@ class AttachmentPlayback {
 
   void release() {
     if (--_holders > 0) return;
+    _verdict?.cancel();
     unawaited(_errorSub.cancel());
     unawaited(_reopener.dispose());
     unawaited(player.dispose());

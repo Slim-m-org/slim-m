@@ -22,38 +22,6 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'attachment_video_fakes.dart';
 
-Future<void> _pumpFaked(
-  WidgetTester tester,
-  ScriptedSource source,
-  FakePlayer player,
-) {
-  return tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        apiProvider.overrideWithValue(
-          api.SlimmApi(baseUrl: Uri.parse('http://localhost:1')),
-        ),
-        attachmentVideoSourceProvider.overrideWithValue(() => source),
-        attachmentPlayerProvider.overrideWithValue(() => player),
-        attachmentVideoControllerProvider.overrideWithValue((_) {
-          player.lifecycle.add('controller');
-          return FakeVideoController();
-        }),
-        attachmentVideoSurfaceProvider.overrideWithValue(
-          (player, controller, onToggleFullscreen, onSave, saving) =>
-              const SizedBox(key: Key('ready-surface')),
-        ),
-      ],
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
-          body: AttachmentVideoPlayer(attachment: videoAttachment),
-        ),
-      ),
-    ),
-  );
-}
-
 Future<void> _pumpPlayer(WidgetTester tester, ScriptedSource source) {
   return tester.pumpWidget(
     ProviderScope(
@@ -155,7 +123,7 @@ void main() {
       tester,
     ) async {
       final player = FakePlayer();
-      await _pumpFaked(tester, ScriptedSource([media]), player);
+      await pumpFakedVideoPlayer(tester, ScriptedSource([media]), player);
       await tester.pump();
       await tester.pump();
 
@@ -169,98 +137,20 @@ void main() {
       tester,
     ) async {
       final player = FakePlayer();
-      await _pumpFaked(tester, ScriptedSource([media]), player);
+      await pumpFakedVideoPlayer(tester, ScriptedSource([media]), player);
       await tester.pump();
       await tester.pump();
 
       expect(player.lifecycle, ['controller', 'open']);
     });
 
-    testWidgets('a failure before the video ever loaded is shown as an error', (
-      tester,
-    ) async {
-      final player = FakePlayer();
-      await _pumpFaked(tester, ScriptedSource([media]), player);
-      await tester.pump();
-      await tester.pump();
-      expect(
-        find.text('Could not play ${videoAttachment.filename}.'),
-        findsNothing,
-      );
-
-      player.errors.add('decode failed');
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        find.text('Could not play ${videoAttachment.filename}.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a non-fatal decoder error on a loaded video shows nothing', (
-      tester,
-    ) async {
-      final player = FakePlayer()
-        ..state = const PlayerState(duration: Duration(seconds: 30));
-      await _pumpFaked(tester, ScriptedSource([media]), player);
-      await tester.pump();
-      await tester.pump();
-
-      player.errors.add('hwdec fell back to software');
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        find.text('Could not play ${videoAttachment.filename}.'),
-        findsNothing,
-      );
-    });
-
-    testWidgets(
-      'a failure while a loaded video is stalled is shown as an error',
-      (tester) async {
-        final player = FakePlayer()
-          ..state = const PlayerState(
-            duration: Duration(seconds: 30),
-            buffering: true,
-          );
-        await _pumpFaked(tester, ScriptedSource([media]), player);
-        await tester.pump();
-        await tester.pump();
-
-        player.errors.add('tcp: connection reset');
-        await tester.pump();
-        await tester.pump();
-
-        expect(
-          find.text('Could not play ${videoAttachment.filename}.'),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets('an error on a loaded video with a stale token reopens it', (
-      tester,
-    ) async {
-      final player = FakePlayer()
-        ..state = const PlayerState(duration: Duration(seconds: 30));
-      final source = ScriptedSource([media])..stale = true;
-      await _pumpFaked(tester, source, player);
-      await tester.pump();
-      await tester.pump();
-      final opens = source.opens;
-
-      player.errors.add('http: 401');
-      await tester.pump();
-      await tester.pump();
-
-      expect(source.opens, opens + 1);
-    });
-
     testWidgets('a failed load does not open the player', (tester) async {
       final player = FakePlayer();
-      await _pumpFaked(tester, ScriptedSource([Exception('boom')]), player);
+      await pumpFakedVideoPlayer(
+        tester,
+        ScriptedSource([Exception('boom')]),
+        player,
+      );
       await tester.pump();
       await tester.pump();
 
@@ -277,7 +167,7 @@ void main() {
     ) async {
       final player = FakePlayer();
       final source = ScriptedSource([Exception('boom'), media]);
-      await _pumpFaked(tester, source, player);
+      await pumpFakedVideoPlayer(tester, source, player);
       await tester.pump();
       await tester.pump();
 
@@ -356,7 +246,7 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       final player = FakePlayer();
       final source = ScriptedSource([media]);
-      await _pumpFaked(tester, source, player);
+      await pumpFakedVideoPlayer(tester, source, player);
       await tester.pump();
       await tester.pump();
       expect(source.opens, 0);
@@ -387,7 +277,7 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       final player = FakePlayer();
       final source = ScriptedSource([media]);
-      await _pumpFaked(tester, source, player);
+      await pumpFakedVideoPlayer(tester, source, player);
       await tester.pump();
       await tester.pump();
       expect(source.opens, 1);
@@ -396,7 +286,7 @@ void main() {
     testWidgets('disposing disposes the player and the source', (tester) async {
       final player = FakePlayer();
       final source = ScriptedSource([media]);
-      await _pumpFaked(tester, source, player);
+      await pumpFakedVideoPlayer(tester, source, player);
       await tester.pump();
       await tester.pump();
 
