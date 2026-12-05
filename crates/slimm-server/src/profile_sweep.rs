@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Reclaiming profile picture files no row points at any more.
+//! Keeping profile picture files and their `profile_files` rows in step, and reclaiming files no
+//! row points at any more.
 //!
 //! A deleted account, or a delete whose unlink failed, leaves its avatar, banner or linked-account
 //! picture behind. Writers hold [`Media::profile_guard`] across the file and its row, so a file
-//! checked here under the same guard is either wanted or old enough to be a leak.
+//! checked here under the same guard is either wanted or old enough to be a leak. A crash between
+//! a picture's file and its row, or a picture from before the table, leaves a row the backup
+//! cannot check against; the reconcile pass, at startup and in every attachment sweep, records
+//! each one that proves whole and names the rest for the admin alert.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
 use uuid::Uuid;
 
 use crate::ids::UserId;
-use crate::media::Media;
 use crate::media::blob_store::SEALED_SUFFIX;
+use crate::media::{Media, PictureRecord};
 use crate::store::Store;
 
 /// A temp file older than this belongs to no request still running.
@@ -55,41 +60,44 @@ async fn is_wanted(store: &Store, user: UserId, kind: &Kind) -> anyhow::Result<b
     })
 }
 
-/// Records each profile picture that has no `profile_files` row, such as one written before the
-/// table existed, so the backup can check it; returns how many it recorded.
-pub async fn record_unrecorded_profile_files(
-    store: &Store,
-    media: &Media,
-) -> anyhow::Result<usize> {
-    let recorded = store.recorded_profile_files().await?;
-    let mut count = 0;
-    for (file, _) in media.profile_files().await? {
-        let name = file.strip_suffix(SEALED_SUFFIX).unwrap_or(&file);
-        if file.starts_with('.') || recorded.contains(name) {
-            continue;
-        }
+/// Brings each profile picture's `profile_files` row in line with its file so the backup can
+/// check it, and names the pictures that cannot be proven whole on [`Media`] for the admin
+/// alert; returns how many it recorded.
+pub async fn reconcile_profile_files(store: &Store, media: &Media) -> anyhow::Result<usize> {
+    let names: BTreeSet<String> = media
+        .profile_files()
+        .await?
+        .into_iter()
+        .filter(|(file, _)| !file.starts_with('.'))
+        .map(|(file, _)| file.strip_suffix(SEALED_SUFFIX).unwrap_or(&file).to_owned())
+        .collect();
+    let (mut recorded, mut unproven) = (0, Vec::new());
+    for name in names {
         let _guard = media.profile_guard().await;
-        if store.profile_file_row(name).await?.is_some() {
-            continue;
-        }
-        match media.record_existing_profile_file(name).await {
-            Ok(recorded) => count += usize::from(recorded),
+        let row = store.profile_file_row(&name).await?;
+        match media.reconcile_profile_file(&name, row).await {
+            Ok(PictureRecord::Recorded) => recorded += 1,
+            Ok(PictureRecord::Unproven(file)) => unproven.push(file),
+            Ok(PictureRecord::Unchanged) => {}
             Err(err) => {
-                tracing::warn!(error = %err, file = %file, "could not record a profile picture")
+                tracing::warn!(error = %err, file = %name, "could not record a profile picture")
             }
         }
     }
-    Ok(count)
+    if media.set_unproven_profile_files(unproven.clone()) && !unproven.is_empty() {
+        tracing::warn!(files = ?unproven, "profile pictures cannot be proven whole, so the backup cannot check them");
+    }
+    Ok(recorded)
 }
 
 /// Removes stale temp files and old profile pictures nothing points at; returns how many went.
-/// Records the pictures that have no row first.
+/// Brings the pictures' rows in line with their files first.
 pub async fn collect_profile_files(
     store: &Store,
     media: &Media,
     now: SystemTime,
 ) -> anyhow::Result<usize> {
-    record_unrecorded_profile_files(store, media).await?;
+    reconcile_profile_files(store, media).await?;
     let mut removed = 0;
     for (name, modified) in media.profile_files().await? {
         let age = now.duration_since(modified).unwrap_or_default();

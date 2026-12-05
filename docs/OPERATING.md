@@ -94,7 +94,7 @@ No mode writes passwords, tokens or message text.
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
@@ -200,7 +200,8 @@ It stands aside while any upload is in progress.
 Each file is sealed beside its plain copy and recorded before the plain copy is removed, so a download running at the same time never fails.
 Plain previews are dropped and derived again, sealed, the next time they are asked for.
 The nightly backup mirrors the sealed files under their new names while it keeps the plain ones its retained snapshots still name, so the backup target needs room for a second copy of the media until those snapshots expire.
-The sweep reads the backup's last status and pauses, with a log line, while the target has less free space than the media it would copy again.
+The sweep reads the backup's last status and pauses while the target has less free space than the media still stored plain, which it would copy again.
+While it waits, a Backup alert says how much room is missing and Settings, Storage shows the pause; a status older than 48 hours no longer holds it back, since the stale backup is alerted on its own.
 
 **Backups need no key.**
 The server records each sealed attachment's stored name, ciphertext size and ciphertext sha256 in the `sealed_blobs` table.
@@ -426,10 +427,13 @@ Litestream, if you enable it, streams only the database.
 `scripts/backup.py` takes a consistent snapshot of the database, mirrors every file it references (attachments, avatars, the space banner and icon, profile banners, linked-account pictures and kept originals), and copies each module data file with `VACUUM INTO`, with `--keep N` to prune old database snapshots.
 `scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, by the sha256 the snapshot recorded wherever it recorded one, and runs `PRAGMA integrity_check` on every module data file in the mirror.
 A file the server rewrote under the same name since an older snapshot (a replaced avatar, an attachment deleted and uploaded again) keeps its older copy in the mirror's `versions/`, so every retained snapshot still drills and restores.
+A file the server changes while a backup runs is looked up in a second snapshot, which replaces the first when the change was real, so the snapshot kept still drills; a file that keeps changing through three snapshots is named in the run's warnings and the next run takes it.
+A live file that is damaged or gone while the mirror holds its good copy is reported, the run exits 3, and the mirror keeps the copy.
 It exits non-zero on any problem.
 `scripts/restore.py` puts a backup back: with the server stopped, `docker compose run --rm restore` fills an empty data volume from the newest snapshot, and `--force` replaces an existing database after moving it aside.
 `--list` shows each snapshot with the migration it is at, `--before-migration N` picks the newest one an older server can open, and `--allow-missing-files` restores a backup that lacks some of the files its database references.
-The mirror only grows unless you pass `--prune-mirror`, which removes mirror files and versions no retained snapshot references once the newest snapshot verifies.
+Every run removes the versions no retained snapshot references, so a file the server keeps rewriting holds one older copy per retained snapshot that recorded different bytes, not one per rewrite.
+The mirror files themselves only grow unless you pass `--prune-mirror` (`SLIMM_BACKUP_PRUNE_MIRROR=1` for the nightly container), which removes the ones no retained snapshot references once the newest snapshot verifies.
 With it, the `--keep` window is the delay before a deleted attachment or account avatar leaves the backup disk; without `--keep` every snapshot is retained, so nothing is ever forgotten.
 The nightly container takes the same flag, copies each file through a `.partial` and rename so a cut-off run keeps the last good copy, and runs once at startup when `status.json` is missing or older than about 24 hours.
 `restore.py` compares attachments in an existing data directory by sha256 and replaces a damaged one from the mirror.

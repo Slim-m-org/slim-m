@@ -137,22 +137,26 @@ class BackupMirrorsSideFilesTest(SideFilesTestCase):
     def test_a_changed_banner_replaces_the_mirrored_one(self):
         self._build()
         _quiet(backup_lib.run, self._args())
-        (self.media_dir / "avatars" / "space-banner").write_bytes(b"a newer banner")
+        newer = b"a newer banner"
+        (self.media_dir / "avatars" / "space-banner").write_bytes(newer)
+        self._execute(
+            "INSERT INTO profile_files (name, stored_name, stored_size, stored_sha256) "
+            "VALUES ('space-banner', 'space-banner', ?, ?)", (len(newer), fixtures.sha256_of(newer)))
 
         _quiet(backup_lib.run, self._args())
 
         mirrored = self.backup_root / "avatars" / "space-banner"
-        self.assertEqual(mirrored.read_bytes(), b"a newer banner")
+        self.assertEqual(mirrored.read_bytes(), newer)
 
-    def test_a_kept_original_already_mirrored_is_not_copied_again(self):
+    def test_side_files_already_mirrored_are_not_copied_again(self):
         self._build()
         _quiet(backup_lib.run, self._args())
         snapshot = restore_drill_lib.latest_snapshot(self.backup_root)
 
         again = backup_side_files.sync(snapshot, self.media_dir, self.backup_root)
 
-        self.assertEqual(again["already_present"], 1)
-        self.assertEqual(again["copied"], again["total"] - 1)
+        self.assertEqual(again["already_present"], again["total"])
+        self.assertEqual(again["copied"], 0)
 
 
 class DrillChecksSideFilesTest(SideFilesTestCase):

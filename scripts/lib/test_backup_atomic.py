@@ -56,6 +56,8 @@ class AtomicCopyTest(unittest.TestCase):
         import sqlite3
         conn = sqlite3.connect(str(database))
         conn.execute("UPDATE space_settings SET icon_updated_at = 1")
+        conn.execute("INSERT INTO profile_files (name, stored_name, stored_size, stored_sha256) "
+                     "VALUES ('space-icon', 'space-icon', 8, ?)", (fixtures.sha256_of(b"new icon"),))
         conn.commit()
         conn.close()
         media, mirror = self.root / "media", self.root / "mirror"

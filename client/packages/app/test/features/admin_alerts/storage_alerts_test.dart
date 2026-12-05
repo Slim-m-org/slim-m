@@ -136,6 +136,70 @@ void main() {
     });
   });
 
+  group('the backup notes and the sealing pause', () {
+    test('each note reads as its own sentence', () {
+      expect(
+        backupNotes([
+          '1 file(s) changed while the backup ran',
+          'the mirror was not pruned.',
+        ]),
+        '1 file(s) changed while the backup ran. The mirror was not pruned.',
+      );
+    });
+
+    test('the pause names both sizes', () {
+      expect(
+        sealingPausedLine(
+          const api.BackupSealingPaused(
+            freeBytes: 2048,
+            neededBytes: 3 * 1024 * 1024,
+          ),
+        ),
+        'The backup disk has 2 KB free and needs 3 MB. Media stays '
+        'unencrypted until there is room.',
+      );
+    });
+  });
+
+  testWidgets('Storage shows the backup notes and the sealing pause', (
+    tester,
+  ) async {
+    final server = FakeServer()
+      ..backup = {
+        'state': 'failed',
+        'stale': false,
+        'error': 'drill: MISSING avatars/x.sealed',
+        'warnings': ['1 file(s) changed while the backup ran'],
+        'sealing_paused': {'free_bytes': 2048, 'needed_bytes': 4096},
+      };
+
+    await _pump(tester, server);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('backup-notes-row')),
+        matching: find.text('1 file(s) changed while the backup ran.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('backup-sealing-paused-warning')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a backup with nothing to note shows no extra rows', (
+    tester,
+  ) async {
+    final server = FakeServer()
+      ..backup = {'state': 'verified', 'stale': false, 'verified_at': 1};
+
+    await _pump(tester, server);
+
+    expect(find.byKey(const Key('backup-notes-row')), findsNothing);
+    expect(find.byKey(const Key('backup-sealing-paused-row')), findsNothing);
+  });
+
   testWidgets('Storage shows Never before any backup ran', (tester) async {
     await _pump(tester, FakeServer());
 
@@ -274,6 +338,13 @@ void main() {
             'verified_at':
                 DateTime.now().millisecondsSinceEpoch - 60 * 3600 * 1000,
             'verified_bytes': 48234496,
+            'warnings': [
+              '1 file(s) changed while the backup ran (deleted, replaced or '
+                  'uploaded again after the snapshot) and kept changing, so '
+                  'this snapshot lacks them and fails its drill; the next run '
+                  'takes them',
+            ],
+            'sealing_paused': {'free_bytes': 1 << 30, 'needed_bytes': 3 << 30},
           }
           ..alerts = [
             alertJson(kind: 'backup', detail: 'The nightly backup failed.'),

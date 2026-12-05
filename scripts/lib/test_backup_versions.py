@@ -77,6 +77,24 @@ class ResealedAttachmentTest(VersionsTestCase):
 
         self.assertEqual(list((self.live.backup_root / "versions").iterdir()), [])
 
+    def test_every_run_prunes_versions_but_keeps_mirror_files_without_the_flag(self):
+        """E24: each rewrite added a version, and the nightly had no way to prune any."""
+        self.live.seal(SHA, "", "attachment", fixtures.sealed_bytes("first salt", 200))
+        _, _, older = self.live.back_up()
+        for salt in ("second salt", "third salt"):
+            self.live.seal(SHA, "", "attachment", fixtures.sealed_bytes(salt, 200))
+            self.live.back_up()
+        stray = self.live.backup_root / "attachments" / ("0" * 64)
+        stray.write_bytes(b"a file a deleted message left")
+        versions = self.live.backup_root / "versions"
+        self.assertEqual(len(list(versions.iterdir())), 2)
+
+        older.unlink()
+        self.assert_ok(self.live.back_up())
+
+        self.assertEqual(len(list(versions.iterdir())), 1, "only the version a retained snapshot records")
+        self.assertTrue(stray.exists(), "the mirror itself is pruned only with --prune-mirror")
+
 
 class HealedOriginalTest(VersionsTestCase):
     """D7: a damaged kept original healed by a new upload has the same size and new ciphertext."""

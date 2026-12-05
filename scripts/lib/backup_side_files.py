@@ -117,9 +117,14 @@ def expected_files(db_path):
 def sync(snapshot_db, source_media_dir, mirror_dir):
     """Copies each side file into the mirror the way mirror_files.sync copies any file."""
     expected, malformed = expected_files(snapshot_db)
+    conn = sqlite_read_only.connect(snapshot_db)
+    try:
+        ledger = profile_files.has_table(conn)
+    finally:
+        conn.close()
     tally = mirror_files.new_tally(len(expected), malformed)
     for entry in expected:
-        mirror_files.sync(source_media_dir, mirror_dir, entry, tally)
+        mirror_files.record(tally, mirror_files.sync(source_media_dir, mirror_dir, entry, tally, ledger))
     return tally
 
 

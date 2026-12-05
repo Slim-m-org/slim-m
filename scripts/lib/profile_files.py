@@ -11,14 +11,18 @@ older than the table or written before the sweep recorded it, keeps the old chec
 import sealed_names
 
 
+def has_table(conn):
+    """Whether the database is from a server that records every picture it writes."""
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'profile_files'"
+    ).fetchone() is not None
+
+
 class ProfileFiles:
     def __init__(self, conn):
         self._rows = {}
         self.malformed = []
-        have = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'profile_files'"
-        ).fetchone()
-        if not have:
+        if not has_table(conn):
             return
         rows = conn.execute("SELECT name, stored_name, stored_size, stored_sha256 FROM profile_files")
         for name, stored, size, digest in rows.fetchall():

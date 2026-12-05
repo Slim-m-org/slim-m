@@ -15,6 +15,7 @@ mod audit_status_codes;
 mod authed_body_charge;
 mod background_tasks_wired;
 mod blob_release;
+mod blob_seal_pause;
 mod blob_seal_sweep;
 mod blob_sealing_gate;
 mod blob_store_source_gate;

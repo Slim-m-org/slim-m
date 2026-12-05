@@ -176,9 +176,13 @@ async fn the_sweep_waits_for_uploads_and_for_room_on_the_backup_target() {
 
     let (status_dir, _dir_guard) = support::TestDirGuard::new("slimm-seal-sweep-status");
     std::fs::create_dir_all(&status_dir).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
     std::fs::write(
         status_dir.join("status.json"),
-        r#"{"ok": true, "last_verified_at_ms": 1, "target_free_bytes": 500}"#,
+        format!(r#"{{"ok": true, "finished_at_ms": {now}, "last_verified_at_ms": {now}, "target_free_bytes": 500}}"#),
     )
     .unwrap();
     assert_eq!(

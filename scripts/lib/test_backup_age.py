@@ -134,16 +134,33 @@ class AgeBranchTest(AgeBackupCase):
             Path(str(old) + ".manifest.json").write_text("{}")
         self.back_up("--keep", "1")
 
-        self.assertEqual(len(list((self.backup_root / "db").iterdir())), 3)
+        kept = sorted(path.name for path in (self.backup_root / "db").iterdir())
+        self.assertEqual(len(kept), 4, kept)
+        self.assertTrue(any(name.endswith(".files.json.gz") for name in kept), kept)
 
-    def test_a_pruned_mirror_is_skipped_rather_than_judged_from_nothing(self):
+    def test_the_mirror_is_pruned_from_the_file_list_beside_each_encrypted_snapshot(self):
         stray = self.backup_root / "attachments" / ("0" * 64)
         stray.parent.mkdir(parents=True)
         stray.write_bytes(b"x")
         (code, warnings), _ = self.back_up("--prune-mirror")
 
+        self.assertEqual(code, 0, warnings)
+        self.assertFalse(stray.exists())
+        self.assertTrue((self.backup_root / "attachments" / self.sha.hex()).exists())
+
+    def test_an_encrypted_snapshot_without_a_file_list_stops_the_prune_and_says_why(self):
+        self.back_up()
+        older = self._newest_snapshot()
+        Path(f"{older}.files.json.gz").unlink()
+        older.rename(older.with_name("slimm-20000101T000000Z.db.age"))
+        stray = self.backup_root / "versions" / ("0" * 64)
+        stray.parent.mkdir(parents=True)
+        stray.write_bytes(b"x")
+        (code, warnings), _ = self.back_up()
+
         self.assertEqual(code, backup_lib.EXIT_WARNINGS)
         self.assertTrue(stray.exists())
+        self.assertTrue(any("no file list" in warning for warning in warnings), warnings)
 
     def test_plain_snapshots_left_from_before_are_warned_about(self):
         self.back_up(recipients=False)

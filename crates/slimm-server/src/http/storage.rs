@@ -21,6 +21,7 @@ use super::error::ApiError;
 use super::extract::require_manage_server;
 use super::extract::{Authed, Json, enforce};
 use crate::admin_alerts::backup_status::{BackupReport, BackupState};
+use crate::blob_seal_sweep::backup_room_shortfall;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -81,10 +82,20 @@ struct BackupDto {
     verified_bytes: Option<i64>,
     /// The last verified backup is older than 48 hours, or there never was one after a failure.
     stale: bool,
+    /// What the newest run noted about the live deployment; beside a failed drill, its likely cause.
+    warnings: Vec<String>,
+    /// Set while blob sealing waits for room on the backup disk.
+    sealing_paused: Option<SealingPausedDto>,
+}
+
+#[derive(Serialize)]
+struct SealingPausedDto {
+    free_bytes: u64,
+    needed_bytes: u64,
 }
 
 impl BackupDto {
-    fn of(report: BackupReport, now: i64) -> Self {
+    fn of(report: BackupReport, now: i64, paused: Option<(u64, u64)>) -> Self {
         let stale = report.is_stale(now);
         let (state, error) = match report.state {
             BackupState::NotConfigured => ("not_configured", None),
@@ -99,6 +110,11 @@ impl BackupDto {
             verified_at: report.verified_at_ms,
             verified_bytes: report.verified_bytes,
             stale,
+            warnings: report.warnings,
+            sealing_paused: paused.map(|(free_bytes, needed_bytes)| SealingPausedDto {
+                free_bytes,
+                needed_bytes,
+            }),
         }
     }
 }
@@ -146,7 +162,13 @@ async fn read(
     let sweeps = state.store.sweep_statuses().await?;
 
     let dir = backup_dir.and_then(|Extension(dir)| dir.0);
-    let backup = BackupDto::of(BackupReport::read(dir.as_deref()), crate::store::now_ms());
+    let (report, now) = (BackupReport::read(dir.as_deref()), crate::store::now_ms());
+    let paused = if state.media.sealing().enabled() {
+        backup_room_shortfall(&state.store, &report, now).await?
+    } else {
+        None
+    };
+    let backup = BackupDto::of(report, now, paused);
 
     Ok(Json(StorageDto {
         backup,
