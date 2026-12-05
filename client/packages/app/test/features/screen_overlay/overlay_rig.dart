@@ -211,6 +211,7 @@ class OverlayRig {
     bool windows = false,
     Set<String>? blocked,
     this.monitors = rigMonitors,
+    StampImageCache? stampImages,
   }) {
     SharedPreferences.setMockInitialValues({
       'slimm.voice.screen_share_allow_annotations': allow,
@@ -238,7 +239,7 @@ class OverlayRig {
           (ref) => voice = FixedVoiceController(ref, initial ?? rigSharing),
         ),
         syncControllerProvider.overrideWith((ref) => sync = RigSync(ref)),
-        stampImageCacheProvider.overrideWithValue(stamps),
+        stampImageCacheProvider.overrideWithValue(stampImages ?? stamps),
         if (blocked != null)
           blocksProvider.overrideWith(
             (ref) => FixedBlocksController(ref, BlocksState(ids: blocked)),
@@ -280,6 +281,7 @@ class OverlayRig {
     String user = 'viewer',
     String emoji = '\u{1F389}',
     String? attachment,
+    bool animated = false,
   }) => sync.events.add(
     api.CanvasScreenAnnotation(
       channelId: 'call',
@@ -291,6 +293,7 @@ class OverlayRig {
       size: 0.12,
       emoji: attachment == null ? emoji : null,
       attachment: attachment,
+      animated: animated,
       ended: true,
       allowed: false,
     ),

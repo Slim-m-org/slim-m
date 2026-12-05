@@ -15,11 +15,11 @@ import 'stamp_content.dart';
 /// Stroke width on the sharer's screen, in logical pixels.
 const overlayInkWidth = 4.0;
 
-/// The paint list for [marks] at [now]; a mark with too few points to draw is left out, and so is a stamp whose picture the runner does not hold, which [heldImage] names.
+/// The paint list for [marks] at [now]; a mark with too few points to draw is left out, and so is a stamp whose picture the runner does not hold, which [heldImage] names for how long the stamp has shown.
 List<OverlayShape> overlayShapesFor(
   List<ScreenAnnotation> marks,
   DateTime now, {
-  String? Function(StampContent content)? heldImage,
+  String? Function(StampContent content, Duration shown)? heldImage,
   bool reduceMotion = false,
 }) {
   final shapes = <OverlayShape>[];
@@ -66,7 +66,10 @@ List<OverlayShape> overlayShapesFor(
         );
       case ScreenAnnotationKind.stamp when p.length == 2:
         final content = mark.stamp;
-        final key = content == null ? null : heldImage?.call(content);
+        final ready = mark.readyAt;
+        final key = content == null || ready == null
+            ? null
+            : heldImage?.call(content, now.difference(ready));
         if (key == null) break;
         shapes.add(
           OverlayStamp(

@@ -22,7 +22,7 @@ Owner decisions, 2026-11-16:
 Defaults chosen for the owner, which he can change:
 
 - A pasted picture is kept on the server for up to 24 hours, so the sharer's client can fetch it and the sharer can report it after it fades.
-- An animated GIF shows one still frame on the native overlay and animates on in-app tiles.
+- An animated GIF animates on in-app tiles and, since 2026-12-05, on the native overlay too (see "Found 2026-12-05" below).
 - One person has at most 3 live stamps on one screen.
 - A stamp's longest side is at most 30% of the shared screen's height.
 - On Linux stamps land in the stream, as strokes already do.
@@ -220,6 +220,12 @@ The sender's client removes its local copy of a refused stamp and says why in a 
   A stamp whose image the runner does not hold yet is left out of the frame.
 - The runner keeps at most 24 images.
   Dart removes the least recently used one with `dropImage`, and both sides forget every image whenever the window is shown or hidden, as with call-panel avatars.
+- An animated stamp (a picture the relay marks `animated`, or a custom emoji that is a small enough GIF) also has each of its frames baked to a PNG and put under `<key>#<n>`.
+  The draw frame then names the frame for the time since the stamp appeared, looping on the GIF's own delays, and names the still until every frame is held.
+  One animation keeps at most 96 frames, taking every n-th frame of a longer GIF and showing it as long as the frames it stands for, and no frame that would start after the stamp has faded.
+  Its frames hold at most 4 Mi pixels together (16 MB of bitmap), so a long or large GIF is baked smaller, never past 512 px.
+  The runner holds at most 3 animations, and the least recently used is dropped frame by frame.
+  With "reduce motion" on, no frame is baked or sent.
 - Linux paints a stamp with cairo, through a scaled source with a good filter and `cairo_paint_with_alpha`.
 - Windows paints it with GDI+, using `DrawImage` with a colour matrix for the alpha and high-quality bicubic scaling.
 - The runner only ever decodes PNGs that Dart made, and refuses any image wider or taller than 1024 px.
@@ -277,7 +283,6 @@ This replaces 0096's line "Nothing a viewer draws is stored on the server or the
 ## Not done
 
 - Rotation.
-- Animation on the native overlay.
 - Placing a stamp from the keyboard; M arms the board's Stamp tool, and opens the picker when nothing is armed.
 - Stamping from the full-screen video view, which has no pen either (0096).
 - Animated WebP and PNG show their first frame everywhere, and only GIFs animate on tiles.
@@ -295,6 +300,15 @@ The owner, in a call over a friend's share: "stamp emojis not animated", "gifs n
   A favorite keeps only its full and preview renditions, so a favorite past 4 MiB is stored as its preview.
 - A picture past 8 MiB, such as a screenshot of a large screen, is shrunk to 1024 px on its longest side and sent as a PNG, instead of being refused before upload.
   A stamp is at most 30% of the screen's height and is shown from a 640 px still, so nothing visible is lost.
+
+## Found 2026-12-05
+
+The owner: "stamps not moving still for stamp-ee".
+The sharer's native overlay drew every animated stamp, picture or custom emoji, as its first frame for its whole life, while viewers' tiles and the sharer's own preview played it.
+Reproduced on Windows (win11 VM sharing on slim-beta, a viewer stamping a 16-frame GIF and a 120-frame custom emoji): screenshots half a second apart showed the overlay stamp's pixels unchanged and the preview tile's changing.
+The cause was that the overlay was only ever handed the one baked still.
+The runner now holds each frame and Dart names them in turn, as "On the sharer's desktop" describes.
+The runner did not change, so Linux, where stamps land in the stream, plays them too.
 
 ## Questions for the owner
 
