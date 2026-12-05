@@ -7,6 +7,9 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
 
+/// A clip is held on the composer, so a dead link fails it soon rather than after the file limit.
+const kVoiceUploadStallLimit = Duration(seconds: 30);
+
 class ComposerActions {
   const ComposerActions(this._api);
 
@@ -48,14 +51,20 @@ class ComposerActions {
     required String channelId,
     required VoiceInfo voice,
     required String resumeKey,
+    List<String>? capabilities,
+    UploadCancelToken? cancel,
+    void Function(bool retrying)? onRetrying,
   }) => _api.uploadAttachmentAuto(
     UploadSource(open: () => Stream.value(bytes)),
     length: bytes.length,
-    capabilities: null,
+    capabilities: capabilities,
     filename: filename,
     channelId: channelId,
     voice: voice,
     resumeKey: resumeKey,
+    cancel: cancel,
+    onRetrying: onRetrying,
+    stallLimit: kVoiceUploadStallLimit,
   );
 
   Future<FetchedBytes> fetchAttachment(

@@ -73,10 +73,13 @@ class UplinkEstimate {
 
   /// Notes that the server acknowledged [bytes] [elapsed] after they started.
   /// A sample below [kUploadSessionFloor] is mostly latency and is ignored.
+  /// A sample is one stream's share, so it is scaled by the uploads sharing
+  /// the link, which [sharing] divides out again.
   void record(int bytes, Duration elapsed) {
     if (bytes < kUploadSessionFloor || elapsed <= Duration.zero) return;
-    final rate =
+    final stream =
         bytes / (elapsed.inMicroseconds / Duration.microsecondsPerSecond);
+    final rate = stream * math.max(1, _sending);
     final previous = bytesPerSecond;
     _rate = previous == null ? rate : math.min(rate, (previous + rate) / 2);
     _at = _now();

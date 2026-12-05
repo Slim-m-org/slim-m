@@ -158,7 +158,7 @@ class _Body extends StatelessWidget {
         state.phase == VoicePhase.recording &&
         remaining <= const Duration(seconds: 30);
     final label = switch (state.phase) {
-      VoicePhase.uploading => 'Sending',
+      VoicePhase.uploading => state.reconnecting ? 'Reconnecting' : 'Sending',
       VoicePhase.starting => 'Starting',
       _ when state.hitCap => '${formatVoiceDuration(state.elapsed)} limit',
       _ => formatVoiceDuration(state.elapsed),

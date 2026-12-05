@@ -68,6 +68,8 @@ class FakeCapture implements VoiceCaptureBackend {
 class FakeActions implements ComposerActions {
   final uploads = <({String channelId, VoiceInfo voice, String filename})>[];
   final resumeKeys = <String>[];
+  final tokens = <UploadCancelToken?>[];
+  void Function(bool retrying)? retrying;
   final abandoned = <String>[];
   int failures = 0;
 
@@ -84,8 +86,13 @@ class FakeActions implements ComposerActions {
     required String channelId,
     required VoiceInfo voice,
     required String resumeKey,
+    List<String>? capabilities,
+    UploadCancelToken? cancel,
+    void Function(bool retrying)? onRetrying,
   }) async {
     resumeKeys.add(resumeKey);
+    tokens.add(cancel);
+    retrying = onRetrying;
     await storing;
     if (failures > 0) {
       failures--;
@@ -347,7 +354,7 @@ void main() {
     await rig.advance(const Duration(seconds: 3));
     final finish = Completer<void>();
     rig.capture.finishing = finish.future;
-    final sending = rig.recorder.send();
+    unawaited(rig.recorder.send());
     await rig.recorder.cancel();
     finish.complete();
     expect(await sending, isNull);
@@ -378,6 +385,29 @@ void main() {
       expect(rig.state.clip, isNull);
     });
   }
+
+  test('a discard stops the upload still running', () async {
+    await started();
+    await rig.advance(const Duration(seconds: 3));
+    rig.actions.storing = Completer<void>().future;
+    unawaited(rig.recorder.send());
+    await Future<void>.delayed(Duration.zero);
+    expect(rig.actions.tokens.single?.isCancelled, isFalse);
+    await rig.recorder.cancel();
+    expect(rig.actions.tokens.single?.isCancelled, isTrue);
+  });
+
+  test('an upload waiting on the link says it is reconnecting', () async {
+    await started();
+    await rig.advance(const Duration(seconds: 3));
+    rig.actions.storing = Completer<void>().future;
+    unawaited(rig.recorder.send());
+    await Future<void>.delayed(Duration.zero);
+    rig.actions.retrying!(true);
+    expect(rig.state.reconnecting, isTrue);
+    rig.actions.retrying!(false);
+    expect(rig.state.reconnecting, isFalse);
+  });
 
   test(
     'a discard while the cap finishes the clip keeps it discarded',
