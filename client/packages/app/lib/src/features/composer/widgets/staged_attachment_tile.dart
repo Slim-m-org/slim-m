@@ -132,7 +132,8 @@ class StagedAttachmentTile extends StatelessWidget {
 
 /// The progress line and a bar for an upload in flight: percent, speed and
 /// time left once the rate is stable, so a multi-gigabyte file shows it is
-/// moving and when it will finish.
+/// moving and when it will finish, and an open-ended bar once every byte is
+/// out and the server has yet to answer.
 ///
 /// It listens to the upload's own progress, so a chunk repaints this and
 /// nothing else in the composer.
@@ -148,27 +149,30 @@ class _UploadProgress extends StatelessWidget {
       valueListenable: upload.progress,
       builder: (context, progress, _) {
         final fraction = upload.fractionOf(progress.sent);
+        final waiting = upload.awaitingServer(progress);
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              formatTransferLine(
-                sent: progress.sent,
-                total: upload.body.length,
-                meter: upload.meter,
-                reconnecting: progress.reconnecting,
-              ),
+              waiting
+                  ? 'Waiting for the server…'
+                  : formatTransferLine(
+                      sent: progress.sent,
+                      total: upload.body.length,
+                      meter: upload.meter,
+                      reconnecting: progress.reconnecting,
+                    ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
             const SizedBox(height: AppSpacing.s4),
             LinearProgressIndicator(
-              value: fraction,
+              value: waiting ? null : fraction,
               minHeight: 3,
               semanticsLabel: 'Uploading ${upload.filename}',
-              semanticsValue: '${(fraction * 100).floor()}%',
+              semanticsValue: waiting ? null : '${(fraction * 100).floor()}%',
             ),
           ],
         );

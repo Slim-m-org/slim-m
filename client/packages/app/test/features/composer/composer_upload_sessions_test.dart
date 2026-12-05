@@ -156,7 +156,7 @@ void main() {
     expect(server.calls.where((c) => c.startsWith('PUT ')), isEmpty);
   });
 
-  test('a file under the threshold never asks for capabilities', () async {
+  test('a file under the threshold goes in one request', () async {
     final server = _Server(capabilities: ['upload_sessions']);
     final staging = _staging(server);
     await staging.stageFile(_file(api.kUploadSessionThreshold ~/ 2));

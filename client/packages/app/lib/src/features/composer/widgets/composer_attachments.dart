@@ -480,10 +480,10 @@ Future<api.Version?> _serverVersion(Ref ref, String whatFailed) async {
   }
 }
 
-/// What the server advertises, asked only for a file big enough to need it,
-/// and null when it cannot be learned quickly so the plain upload is used.
+/// What the server advertises, asked only for a file a session could help,
+/// and null when it cannot be learned quickly; the upload asks for itself then.
 Future<List<String>?> _serverCapabilities(Ref ref, int length) async {
-  if (length <= api.kUploadSessionThreshold) return null;
+  if (length <= api.kUploadSessionFloor) return null;
   final version = await _serverVersion(ref, "read the server's upload limits");
   return version?.capabilities;
 }

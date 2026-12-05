@@ -117,6 +117,14 @@ export 'src/session_store.dart' show PeerTokens, SessionStore, SessionSync;
 export 'src/connection_test.dart';
 export 'src/windows_roots.dart';
 export 'src/upload_source.dart';
+export 'src/upload_uplink.dart'
+    show
+        UplinkEstimate,
+        kSingleRequestBudget,
+        kSingleRequestMax,
+        kUploadSessionFloor,
+        singleRequestLimit;
+export 'src/uuid_v7.dart';
 export 'src/events_tallies.dart';
 export 'src/events.dart'
     show

@@ -174,6 +174,16 @@ void main() {
     );
   });
 
+  test('a cut upload says the connection dropped, not that it failed', () {
+    expect(
+      describeApiFailure(
+        'attach the file',
+        const api.ServerException('x', 408),
+      ),
+      'Could not attach the file: the connection kept dropping. Try again.',
+    );
+  });
+
   test('a reasoned 403 says why instead of "not allowed"', () {
     String said(api.ForbiddenException e) =>
         describeApiFailure('send the message', e);
