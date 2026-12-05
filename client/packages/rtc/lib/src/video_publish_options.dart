@@ -22,14 +22,27 @@ const screenShareDegradationPreference = lk.DegradationPreference.balanced;
 lk.VideoPublishOptions cameraPublishOptions() =>
     cameraPublishOptionsFor(CameraQuality.balanced);
 
-/// Carries [quality]'s top-layer bitrate and frame rate to the encoder.
+/// The 180p and 360p layers under a camera's top one, at its full 30 fps.
 ///
-/// The simulcast layers below the top come from LiveKit's 180p and 360p
-/// presets, which it clamps to the top layer's rate.
+/// LiveKit's own presets run them at 15 and 20 fps; see docs/video-quality.md.
+const cameraSimulcastLayers = [
+  lk.VideoParameters(
+    dimensions: lk.VideoDimensionsPresets.h180_169,
+    encoding: lk.VideoEncoding(maxBitrate: 200000, maxFramerate: 30),
+  ),
+  lk.VideoParameters(
+    dimensions: lk.VideoDimensionsPresets.h360_169,
+    encoding: lk.VideoEncoding(maxBitrate: 600000, maxFramerate: 30),
+  ),
+];
+
+/// Carries [quality]'s top-layer bitrate and frame rate to the encoder, over
+/// [cameraSimulcastLayers], which LiveKit clamps to the top layer's rate.
 lk.VideoPublishOptions cameraPublishOptionsFor(CameraQuality quality) =>
     lk.VideoPublishOptions(
       videoEncoding: quality.params.encoding,
       simulcast: true,
+      videoSimulcastLayers: cameraSimulcastLayers,
       degradationPreference: cameraDegradationPreference,
     );
 
