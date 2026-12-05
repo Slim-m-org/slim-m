@@ -15,12 +15,16 @@ SEALED_CHUNK_BYTES = CHUNK_BYTES + TAG_BYTES
 
 
 def size_is_possible(size):
-    """Whether `size` is 40 + plain + 16 * ceil(plain / 65536) for some plaintext length."""
+    """Whether `size` is 40 + plain + 16 * max(1, ceil(plain / 65536)), so an empty blob has one tag."""
     body = size - HEADER_BYTES
-    if body < 0:
+    full, tail = divmod(body, SEALED_CHUNK_BYTES)
+    if body < TAG_BYTES:
         return False
-    tail = body % SEALED_CHUNK_BYTES
-    return tail == 0 or tail > TAG_BYTES
+    if tail == 0:
+        return full >= 1
+    if tail == TAG_BYTES:
+        return full == 0
+    return tail > TAG_BYTES
 
 
 def problem(path):

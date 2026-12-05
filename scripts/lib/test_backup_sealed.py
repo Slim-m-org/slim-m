@@ -227,10 +227,12 @@ class SealedBackupTest(unittest.TestCase):
 
     def test_the_sealed_shape_follows_the_chunk_size_formula(self):
         import sealed_format
-        for plain in (1, 65536, 65537, 200000):
-            chunks = -(-plain // 65536)
+        for plain in (0, 1, 65536, 65537, 200000):
+            chunks = max(1, -(-plain // 65536))
             self.assertTrue(sealed_format.size_is_possible(40 + plain + 16 * chunks), plain)
         self.assertFalse(sealed_format.size_is_possible(39))
+        self.assertFalse(sealed_format.size_is_possible(40))
+        self.assertFalse(sealed_format.size_is_possible(40 + 65536 + 16 + 16))
         self.assertFalse(sealed_format.size_is_possible(40 + 65536 + 16 + 5))
 
 
