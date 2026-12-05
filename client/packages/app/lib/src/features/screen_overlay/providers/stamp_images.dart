@@ -15,6 +15,7 @@ import '../../../providers/bounded_image_decode.dart';
 import '../../../providers/providers.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../voice/providers/voice_flags.dart';
+import 'stamp_animation.dart';
 import 'stamp_bake.dart';
 import 'stamp_content.dart';
 
@@ -172,6 +173,12 @@ class StampImageCache {
   };
 
   Uint8List? _animating(Uint8List bytes) => _gifAnimates(bytes) ? bytes : null;
+
+  /// [content]'s animation as a PNG per frame for the overlay runner, or null for a still.
+  Future<List<StampFrame>?> overlayFrames(StampContent content) async {
+    final gif = await animation(content);
+    return gif == null ? null : bakeStampAnimation(gif);
+  }
 
   /// Forgets the baked standard emoji, which a font that loaded late would draw differently.
   void dropGlyphs() {
