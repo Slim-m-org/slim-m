@@ -14,8 +14,8 @@ pub const WAVEFORM_BUCKETS: usize = 64;
 /// The longest voice message the client records, plus slack for the encoder's tail.
 pub const MAX_VOICE_MS: i64 = 5 * 60 * 1000 + 10_000;
 
-/// A voice message's player data.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A voice message's player data; serialized only into an upload session's own metadata.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VoiceInfo {
     pub duration_ms: i64,
     pub waveform: Vec<u8>,

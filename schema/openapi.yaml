@@ -5383,8 +5383,11 @@ paths:
         run here and again on completion. An unfinished session is dropped a
         day after it opened, and a member may hold eight at once. One that
         never received a byte stops counting toward the eight, and is dropped,
-        once it has been idle ten minutes. With `id`, a create sent again (its
-        answer was lost) answers with the session the first one opened.
+        once it has been idle ten minutes; one holding bytes does so once it
+        has gone an hour without another. With `id`, a create sent again (its
+        answer was lost) answers with the session the first one opened. With
+        `voice`, the file completes into a voice message, as `uploadAttachment`
+        marks one, and the session answers `voice: true`.
       requestBody:
         required: true
         content:
@@ -5452,7 +5455,8 @@ paths:
         not run past the declared size. If the connection drops mid-part, the
         bytes that arrived are kept: read the session and resume from its
         offset. A body that stops before its declared length answers 408 for
-        the same reason.
+        the same reason. A part still arriving when its session is discarded
+        answers 404.
       parameters:
         - name: offset
           in: query
@@ -5495,6 +5499,9 @@ paths:
       operationId: discardUploadSession
       tags: [attachments]
       summary: Cancel a resumable upload and drop its bytes.
+      description: >
+        Takes effect at once, also while a part is arriving or the session is
+        being completed; that request then answers 404.
       responses:
         "204":
           description: The session is gone.
@@ -5521,8 +5528,12 @@ paths:
         Answers what `uploadAttachment` answers for the same bytes: the type
         is sniffed from the assembled file, identical bytes reuse the stored
         copy, and the id is referenced the same way on `sendMessage`. A
-        session still short of its declared size answers 409. A full
-        deployment drops the session.
+        session still short of its declared size answers 409, and so does a
+        second completion while the first is storing the file; repeated once
+        that one finishes, it answers the same attachment. A full deployment
+        drops the session. A session whose stored bytes are damaged is dropped
+        and answers 404, so the client sends the file again. A voice session
+        whose bytes are not audio is dropped and answers 400.
       parameters:
         - name: channel_id
           in: query
@@ -17847,6 +17858,22 @@ components:
           description: >
             The channel the file is headed for; ATTACH_FILES is then checked
             there, as uploadAttachment's channel_id does.
+        voice:
+          type: boolean
+          description: >
+            `true` makes the finished file a voice message, with the same rules
+            as uploadAttachment's `voice` query: audio, with `duration_ms` and
+            `waveform`, or the create is a 400.
+        duration_ms:
+          type: integer
+          format: int64
+          description: The voice message's length in milliseconds; read only with `voice`.
+        waveform:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: The voice message's 64 loudness buckets, 0 to 255; read only with `voice`.
     UploadSession:
       type: object
       required: [id, size, offset, part_max_bytes, expires_at]
@@ -17869,6 +17896,12 @@ components:
           type: integer
           format: int64
           description: When an unfinished session is dropped, in epoch milliseconds.
+        voice:
+          type: boolean
+          description: >
+            Present, and true, when the session completes into a voice message.
+            A client that asked for one and finds it absent is talking to a
+            server that ignores the mark.
     SpaceScreenShareCap:
       type: object
       required: [max_height]

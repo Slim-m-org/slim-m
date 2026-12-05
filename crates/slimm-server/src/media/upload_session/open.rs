@@ -8,8 +8,8 @@ use std::io;
 
 use uuid::Uuid;
 
-use super::disk::{abandoned_empty, list_sessions, read_status};
-use super::{AppendError, DATA_FILE, META_FILE, UPLOAD_SESSION_IDLE, UploadMeta, Uploads};
+use super::disk::{abandoned, list_sessions, read_status};
+use super::{AppendError, DATA_FILE, META_FILE, UploadMeta, Uploads};
 use super::{blocking, sealed};
 
 /// What [`Uploads::open`] found at the id it was given.
@@ -63,12 +63,11 @@ impl Uploads {
         Ok(Opened::Created)
     }
 
-    /// How many sessions `user_id` holds open, leaving out one that never received a byte and
-    /// has gone [`UPLOAD_SESSION_IDLE`] without one, which only a client that gave up leaves.
+    /// How many sessions `user_id` holds open, leaving out the ones its client has
+    /// [abandoned](super::disk::abandoned).
     pub async fn open_sessions_for(&self, user_id: String, now_ms: i64) -> io::Result<usize> {
         let dir = self.dir.clone();
         let in_flight = self.in_flight.clone();
-        let idle_cutoff = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
         blocking(move || {
             Ok(list_sessions(&dir)?
                 .filter(|(_, meta)| meta.user_id == user_id)
@@ -79,7 +78,7 @@ impl Uploads {
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .contains(&id)
                     });
-                    writing || !abandoned_empty(path, meta, idle_cutoff)
+                    writing || !abandoned(path, meta, now_ms)
                 })
                 .count())
         })

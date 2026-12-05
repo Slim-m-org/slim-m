@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use super::{DATA_FILE, FinishedUpload, META_FILE, SNIFF_PREFIX_BYTES, UploadMeta, sealed};
+use super::{
+    DATA_FILE, FinishedUpload, META_FILE, SNIFF_PREFIX_BYTES, UPLOAD_SESSION_ABANDONED,
+    UPLOAD_SESSION_IDLE, UploadMeta, sealed,
+};
 use crate::media::to_hex;
 
 /// The hash of a session's first `offset` bytes, carried between parts.
@@ -66,11 +69,15 @@ pub(super) fn last_activity_ms(dir: &Path, meta: &UploadMeta) -> i64 {
         .map_or(meta.created_at, |since| since.as_millis() as i64)
 }
 
-/// Whether a session never received a byte and has been idle since before `idle_cutoff`: what a
-/// client that gave up on a create leaves behind. Says nothing about a request writing it now.
-pub(super) fn abandoned_empty(dir: &Path, meta: &UploadMeta, idle_cutoff: i64) -> bool {
-    last_activity_ms(dir, meta) < idle_cutoff
-        && read_status(dir).is_ok_and(|status| status.is_none_or(|(_, held)| held == 0))
+/// Whether the client behind a session has given up on it at `now_ms`: no byte for
+/// [`UPLOAD_SESSION_ABANDONED`], or none at all and idle for [`UPLOAD_SESSION_IDLE`], which is
+/// what a client that gave up on a create leaves. Says nothing about a request writing it now.
+pub(super) fn abandoned(dir: &Path, meta: &UploadMeta, now_ms: i64) -> bool {
+    let last = last_activity_ms(dir, meta);
+    let since = |idle: std::time::Duration| last < now_ms - idle.as_millis() as i64;
+    since(UPLOAD_SESSION_ABANDONED)
+        || (since(UPLOAD_SESSION_IDLE)
+            && read_status(dir).is_ok_and(|status| status.is_none_or(|(_, held)| held == 0)))
 }
 
 pub(super) fn read_status(dir: &Path) -> io::Result<Option<(UploadMeta, u64)>> {
@@ -132,6 +139,20 @@ pub(super) fn remove_dir(dir: &Path) -> io::Result<()> {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
+    }
+}
+
+/// Removes a session's metadata first, so it reads as missing at once, then its directory. A part
+/// still writing can add a file under it meanwhile; that leftover, with no metadata, is the sweep's.
+pub(super) fn discard_dir(dir: &Path) -> io::Result<()> {
+    match std::fs::remove_file(dir.join(META_FILE)) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    match remove_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
+        removed => removed,
     }
 }
 

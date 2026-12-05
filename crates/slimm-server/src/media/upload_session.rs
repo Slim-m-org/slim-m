@@ -26,18 +26,21 @@ use super::blob_store::{Sealing, UploadedFile};
 use super::content_place::{ContentKind, ContentTarget, place_temp};
 use super::durable::Name;
 use super::sealed_blob::BlobKeys;
+use crate::store::VoiceInfo;
 
+mod complete;
 mod disk;
 mod migrate;
 mod open;
 mod sealed;
 mod sweep;
 
+pub use complete::Completing;
 pub use open::Opened;
 
 use disk::{
-    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_status,
-    remove_dir,
+    RunningHash, activity_file, blocking, discard_dir, last_activity_ms, list_sessions,
+    read_status, remove_dir,
 };
 
 /// Largest single part. Comfortably under Cloudflare's 100 MB request cap.
@@ -48,6 +51,11 @@ pub const UPLOAD_SESSION_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How long a session may go without a byte before it stops holding room against the ceiling.
 pub const UPLOAD_SESSION_IDLE: Duration = Duration::from_secs(10 * 60);
+
+/// How long a session that holds bytes may go without one before its client counts as gone: it
+/// stops holding the open-session cap and the sweep drops it. A client gives up retrying after
+/// ten minutes, so past this only a manual retry would come back, and that one sends the file again.
+pub const UPLOAD_SESSION_ABANDONED: Duration = Duration::from_secs(60 * 60);
 
 /// How long a finished session's id still answers a repeated completion.
 const COMPLETED_RETENTION: Duration = Duration::from_secs(10 * 60);
@@ -68,6 +76,9 @@ pub struct UploadMeta {
     pub filename: String,
     pub size: u64,
     pub created_at: i64,
+    /// Set when the finished file is a voice message, as `POST /attachments?voice=true` marks one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceInfo>,
 }
 
 /// Why a part was not appended.
@@ -253,6 +264,9 @@ impl Uploads {
     /// Appends `body` at `offset`, returning the new length. Refuses a part
     /// that does not start exactly where the data ends, so a retried part can
     /// never be written twice.
+    ///
+    /// A session discarded while the part arrives reads as [`AppendError::Missing`], whatever the
+    /// writes into its removed directory did.
     pub async fn append<S, B, E>(&self, id: Uuid, offset: u64, body: S) -> Result<u64, AppendError>
     where
         S: Stream<Item = Result<B, E>>,
@@ -260,6 +274,36 @@ impl Uploads {
     {
         let _claim = self.claim(id).ok_or(AppendError::Busy)?;
         let dir = self.session_dir(id);
+        let appended = self.append_claimed(id, &dir, offset, body).await;
+        let found = !matches!(appended, Err(AppendError::Missing));
+        if found && self.vanished(id, &dir) {
+            tracing::info!(upload = %id, "an upload session was discarded while a part arrived");
+            return Err(AppendError::Missing);
+        }
+        appended
+    }
+
+    /// Whether session `id` was discarded, dropping the hash a part in flight carried for it.
+    fn vanished(&self, id: Uuid, dir: &std::path::Path) -> bool {
+        let gone = !dir.join(META_FILE).exists();
+        if gone {
+            self.lock_running().remove(&id);
+        }
+        gone
+    }
+
+    async fn append_claimed<S, B, E>(
+        &self,
+        id: Uuid,
+        dir: &std::path::Path,
+        offset: u64,
+        body: S,
+    ) -> Result<u64, AppendError>
+    where
+        S: Stream<Item = Result<B, E>>,
+        B: AsRef<[u8]>,
+    {
+        let dir = dir.to_path_buf();
         let status_dir = dir.clone();
         let (meta, held) = blocking(move || read_status(&status_dir))
             .await
@@ -316,48 +360,6 @@ impl Uploads {
             self.lock_running().insert(id, running);
         }
         outcome.map(|()| offset + written)
-    }
-
-    /// Hashes a complete session and returns what the caller needs to
-    /// decide whether to [`place`](Self::place) it. `None` when the session
-    /// is missing or still short of its declared size.
-    pub async fn finish(&self, id: Uuid) -> Result<Option<FinishedUpload>, AppendError> {
-        let _claim = self.claim(id).ok_or(AppendError::Busy)?;
-        let dir = self.session_dir(id);
-        let status_dir = dir.clone();
-        let Some((meta, held)) = blocking(move || read_status(&status_dir))
-            .await
-            .map_err(AppendError::Io)?
-        else {
-            return Ok(None);
-        };
-        if held != meta.size {
-            return Ok(None);
-        }
-        let sealed_session = sealed::is_sealed(&dir);
-        let received = if sealed_session {
-            let keys = self.keys().map_err(AppendError::Io)?;
-            let finalized = dir.clone();
-            let data = blocking(move || sealed::finalize(&finalized, &keys))
-                .await
-                .map_err(AppendError::Io)?;
-            UploadedFile::new(data, self.sealing.keys_arc())
-        } else {
-            UploadedFile::new(dir.join(DATA_FILE), None)
-        };
-        let running = self.take_running(id, held).filter(|r| r.offset == held);
-        if let (Some(running), false) = (running.as_ref(), sealed_session) {
-            return Ok(Some(running.clone().finish()));
-        }
-        // A sealed session is re-read whole, so a damaged chunk fails here and not after publishing.
-        let stored = blocking(move || hash_file(received.open_sync()?))
-            .await
-            .map_err(AppendError::Io)?;
-        let mismatch = running.is_some_and(|r| r.finish().hex_id != stored.hex_id);
-        if mismatch {
-            return Err(AppendError::Io(io::Error::from(io::ErrorKind::InvalidData)));
-        }
-        Ok(Some(stored))
     }
 
     /// The file whose write time is session `id`'s last activity.
@@ -447,10 +449,12 @@ impl Uploads {
         .await
     }
 
+    /// Removes session `id`, also while a part or a completion holds it: that request then finds
+    /// the session missing.
     pub async fn discard(&self, id: Uuid) -> io::Result<()> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
-        blocking(move || remove_dir(&dir)).await
+        blocking(move || discard_dir(&dir)).await
     }
 }
 

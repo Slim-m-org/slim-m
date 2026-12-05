@@ -34,6 +34,7 @@ fn meta(size: u64) -> UploadMeta {
         filename: "big.iso".into(),
         size,
         created_at: crate::store::now_ms(),
+        voice: None,
     }
 }
 
@@ -54,7 +55,14 @@ async fn parts_in_order_assemble_the_file_and_hash_it_whole() {
         10
     );
 
-    let done = d.uploads.finish(id).await.unwrap().expect("complete");
+    let done = d
+        .uploads
+        .begin_completion(id)
+        .unwrap()
+        .finish()
+        .await
+        .unwrap()
+        .expect("complete");
     assert_eq!(done.size, 10);
     assert_eq!(done.hex_id, to_hex(&Sha256::digest(b"helloworld")));
     assert_eq!(done.sniff_prefix, b"helloworld");
@@ -114,7 +122,37 @@ async fn an_incomplete_session_does_not_finish() {
     let d = dirs();
     let id = d.uploads.create(meta(10)).await.unwrap();
     d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
-    assert!(d.uploads.finish(id).await.unwrap().is_none());
+    assert!(
+        d.uploads
+            .begin_completion(id)
+            .unwrap()
+            .finish()
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_session_being_completed_refuses_parts_and_a_second_completion_until_it_is_placed() {
+    let d = dirs();
+    let id = d.uploads.create(meta(5)).await.unwrap();
+    d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
+    let completing = d.uploads.begin_completion(id).unwrap();
+    let done = completing.finish().await.unwrap().expect("complete");
+
+    assert!(matches!(
+        d.uploads.begin_completion(id),
+        Err(AppendError::Busy)
+    ));
+    assert!(matches!(
+        d.uploads.append(id, 5, body(&[b"!"])).await,
+        Err(AppendError::Busy)
+    ));
+    d.uploads.place(id, &done.hex_id).await.unwrap();
+    assert!(d.uploads.is_busy(id), "placed, but not yet remembered");
+    drop(completing);
+    assert!(!d.uploads.is_busy(id));
 }
 
 #[tokio::test]
@@ -138,6 +176,7 @@ async fn the_sweep_drops_only_expired_sessions() {
         .uploads
         .create(UploadMeta {
             created_at: 1_000,
+            voice: None,
             ..meta(10)
         })
         .await
@@ -146,6 +185,7 @@ async fn the_sweep_drops_only_expired_sessions() {
         .uploads
         .create(UploadMeta {
             created_at: 1_000 + ttl,
+            voice: None,
             ..meta(10)
         })
         .await
@@ -183,7 +223,14 @@ async fn completion_uses_the_hash_carried_from_the_parts() {
     let data = d.root.join("uploads").join(id.to_string()).join(DATA_FILE);
     std::fs::write(&data, b"XXXXXXXXXX").unwrap();
 
-    let done = d.uploads.finish(id).await.unwrap().expect("complete");
+    let done = d
+        .uploads
+        .begin_completion(id)
+        .unwrap()
+        .finish()
+        .await
+        .unwrap()
+        .expect("complete");
     assert_eq!(
         done.hex_id,
         to_hex(&Sha256::digest(b"helloworld")),
@@ -202,7 +249,13 @@ async fn a_session_that_outlived_a_restart_is_re_read_from_disk() {
         restarted.append(id, 5, body(&[b"world"])).await.unwrap(),
         10
     );
-    let done = restarted.finish(id).await.unwrap().expect("complete");
+    let done = restarted
+        .begin_completion(id)
+        .unwrap()
+        .finish()
+        .await
+        .unwrap()
+        .expect("complete");
     assert_eq!(done.hex_id, to_hex(&Sha256::digest(b"helloworld")));
     assert_eq!(done.sniff_prefix, b"helloworld");
 }
@@ -210,7 +263,14 @@ async fn a_session_that_outlived_a_restart_is_re_read_from_disk() {
 async fn finished(d: &Dirs, content: &[u8]) -> (Uuid, FinishedUpload) {
     let id = d.uploads.create(meta(content.len() as u64)).await.unwrap();
     d.uploads.append(id, 0, body(&[content])).await.unwrap();
-    let done = d.uploads.finish(id).await.unwrap().expect("complete");
+    let done = d
+        .uploads
+        .begin_completion(id)
+        .unwrap()
+        .finish()
+        .await
+        .unwrap()
+        .expect("complete");
     (id, done)
 }
 
@@ -271,7 +331,14 @@ async fn a_session_opened_before_sealing_never_places_a_plain_blob() {
         "no plaintext stays in the session"
     );
 
-    let done = d.uploads.finish(id).await.unwrap().expect("complete");
+    let done = d
+        .uploads
+        .begin_completion(id)
+        .unwrap()
+        .finish()
+        .await
+        .unwrap()
+        .expect("complete");
     assert_eq!(done.hex_id, to_hex(&Sha256::digest(b"helloworld")));
     d.uploads.place(id, &done.hex_id).await.unwrap();
     let placed = on_disk(&d.root.join("attachments"));
@@ -313,6 +380,7 @@ async fn a_part_for_an_expired_session_is_refused_before_the_sweep_runs() {
     let ttl = UPLOAD_SESSION_TTL.as_millis() as i64;
     let stale = UploadMeta {
         created_at: crate::store::now_ms() - ttl - 1_000,
+        voice: None,
         ..meta(10)
     };
     let id = d.uploads.create(stale).await.unwrap();
@@ -327,6 +395,7 @@ async fn a_stray_file_in_the_sessions_directory_does_not_stop_the_sweep() {
     let d = dirs();
     let stale = UploadMeta {
         created_at: 1_000,
+        voice: None,
         ..meta(10)
     };
     for _ in 0..6 {
