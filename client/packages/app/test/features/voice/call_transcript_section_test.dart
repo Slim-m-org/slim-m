@@ -259,6 +259,30 @@ void main() {
     );
   });
 
+  testWidgets(
+    'one speaker talking in a row reads as one item in call details',
+    (tester) async {
+      await _pump(
+        tester,
+        pages: [
+          [1, 2, 3],
+        ],
+      );
+
+      bool named(int seq) => find
+          .descendant(
+            of: find.byKey(transcriptLineKey(seq)),
+            matching: find.text('Kiki'),
+          )
+          .evaluate()
+          .isNotEmpty;
+      expect([named(1), named(2), named(3)], [true, false, false]);
+      for (var seq = 1; seq <= 3; seq++) {
+        expect(find.text('line number $seq'), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('a call without a transcript has no section', (tester) async {
     final rig = await _pump(tester, pages: const [[]], withTranscript: false);
 
