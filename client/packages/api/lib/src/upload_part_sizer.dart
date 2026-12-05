@@ -17,10 +17,14 @@ const kMinPartBytes = 64 * 1024;
 /// A fast link ramps up (at most 4x per part) to [ceiling], the same part size
 /// as before, so it only pays two or three small extra requests at the start.
 /// A slow link settles on parts that finish in about [kPartTargetTime].
+///
+/// [first] replaces the probe when the link is known to carry a whole file in
+/// one body, so that file goes as one part and a cut one resumes from where
+/// the server's copy ends.
 class PartSizer {
-  PartSizer({required this.ceiling, DateTime Function()? now})
+  PartSizer({required this.ceiling, int? first, DateTime Function()? now})
       : _now = now ?? DateTime.now,
-        _next = math.min(ceiling, kFirstPartBytes);
+        _next = math.min(ceiling, first ?? kFirstPartBytes);
 
   final int ceiling;
   final DateTime Function() _now;

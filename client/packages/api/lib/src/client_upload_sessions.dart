@@ -9,6 +9,7 @@ import 'models.dart';
 import 'upload_failures.dart';
 import 'upload_part_sizer.dart';
 import 'upload_session_calls.dart';
+import 'upload_session_drive.dart';
 import 'upload_source.dart';
 import 'upload_uplink.dart';
 import 'uuid_v7.dart';
@@ -26,7 +27,7 @@ const _uploadSessionCapability = 'upload_sessions';
 const kUploadStallLimit = Duration(minutes: 10);
 
 /// Whether a file of [length] bytes should be sent in sessions: only a server
-/// that advertises them, and only past the size where one request is risky.
+/// that advertises them, and only past [threshold].
 bool usesUploadSessions({
   required int length,
   required List<String>? capabilities,
@@ -39,23 +40,35 @@ Duration _defaultBackoff(int attempt) => Duration(
       milliseconds: math.min(500 * (1 << math.min(attempt - 1, 6)), 30000),
     );
 
+/// A server that ignored a create's voice mark: the clip goes as one request.
+class _VoiceNotKept implements Exception {
+  const _VoiceNotKept();
+}
+
 /// Large uploads in resumable parts, for a path that cannot carry them whole.
 extension SlimmApiUploadSessions on SlimmApi {
-  /// Uploads [source] in one request, or in resumable parts when the server
-  /// offers them and one request might not finish before a proxy's read
-  /// timeout: past [sessionThreshold] while the link's speed is unknown, past
-  /// what [kSingleRequestBudget] carries once it is measured. A single request
-  /// cut on the way (a timeout, a 502, a 408) is sent again as a session.
+  /// Uploads [source] in one plain request, or in a resumable session when
+  /// the server offers them and a cut would cost more than a few seconds: past
+  /// [sessionThreshold] while the link's speed is unknown, past what this
+  /// file's share of the link carries in [kQuickRequestBudget] once it is
+  /// measured. A session's first part is the whole file when that share
+  /// carries it within [kSingleRequestBudget], so a cut one resumes from what
+  /// the server kept rather than from the start. A plain request cut on the
+  /// way (a timeout, a 502, a 408) is sent again as a session.
   /// [capabilities] null means the caller could not learn them, so they are
   /// asked for here, patiently, when a session is wanted.
   ///
   /// A failed part is retried, after asking the server how much it holds,
   /// until [stallLimit] passes with no progress; [onRetrying] reports when a
-  /// retry starts and when progress resumes, and [onProgress] then goes back
-  /// to what the server holds. Giving up on a failure that could still
+  /// retry starts and when progress resumes. [onProgress] reports what the
+  /// server holds (for a plain request, what the network has taken, as it
+  /// has no other measure) and [onSending] what the network has taken, ahead
+  /// of it while a part is in flight. [onQueued] reports a wait for one of
+  /// the client's session slots. Giving up on a failure that could still
   /// recover keeps the session under [resumeKey], so a later call with the
   /// same key carries on from where it stopped. Cancelling through [cancel],
-  /// or a failure that cannot recover, discards it.
+  /// or a failure that cannot recover, discards it. [voice] marks the file as
+  /// a voice message.
   /// Parts are sized from measured throughput so each takes about 15 s, up to
   /// [partBytes]; a part the proxy cuts (502, 504, 408, a timeout) is resent
   /// smaller from the server's offset. [sessionThreshold], [partBytes],
@@ -66,17 +79,25 @@ extension SlimmApiUploadSessions on SlimmApi {
     required List<String>? capabilities,
     String? filename,
     String? channelId,
+    VoiceInfo? voice,
     void Function(int sent)? onProgress,
+    void Function(int sending)? onSending,
     void Function(bool retrying)? onRetrying,
+    void Function(bool queued)? onQueued,
     UploadCancelToken? cancel,
     String? resumeKey,
-    int sessionThreshold = kUploadSessionThreshold,
+    int sessionThreshold = kUploadSessionFloor,
     int partBytes = kUploadPartBytes,
     Duration Function(int attempt) backoff = _defaultBackoff,
     Duration stallLimit = kUploadStallLimit,
     DateTime Function()? now,
   }) async {
     retryDirectRoute();
+    final report = UploadReporter(
+      onProgress: onProgress,
+      onSending: onSending,
+      onRetrying: onRetrying,
+    );
     Future<List<String>?> known() async =>
         capabilities ??
         await _patiently(
@@ -85,70 +106,84 @@ extension SlimmApiUploadSessions on SlimmApi {
           backoff: backoff,
           stallLimit: stallLimit,
         );
-    Future<Attachment> resumable(void Function(int sent)? onProgress) =>
-        link.uploadSessions.run(
+    Future<Attachment> whole() => _sendWhole(
+          source,
+          length: length,
+          filename: filename,
+          channelId: channelId,
+          voice: voice,
+          report: report,
+          cancel: cancel,
+        );
+    Future<Attachment> resumable({int? firstPart, bool ahead = false}) async {
+      try {
+        return await link.uploadSessions.run(
           () => _uploadResumable(
             source,
-            length: length,
-            filename: filename,
-            channelId: channelId,
-            onProgress: onProgress,
-            onRetrying: onRetrying,
+            _SessionPlan(
+              length: length,
+              filename: filename,
+              channelId: channelId,
+              voice: voice,
+              resumeKey: resumeKey,
+              firstPart: firstPart,
+            ),
+            report: report,
             cancel: cancel,
-            resumeKey: resumeKey,
             backoff: backoff,
             stallLimit: stallLimit,
             partBytes: partBytes,
             now: now,
           ),
           cancel: cancel,
+          onQueued: onQueued,
+          ahead: ahead,
         );
-    Future<Attachment> whole() => _sendWhole(
-          source,
-          length: length,
-          filename: filename,
-          channelId: channelId,
-          onProgress: onProgress,
-          cancel: cancel,
-        );
+      } on _VoiceNotKept {
+        return whole();
+      }
+    }
 
-    final limit = singleRequestLimit(
-      bytesPerSecond: link.uplink.bytesPerSecond,
-      unknown: sessionThreshold,
-    );
-    if (length > limit) {
-      final sessions = usesUploadSessions(
-        length: length,
-        capabilities: await known(),
-        threshold: limit,
-      );
-      return sessions ? resumable(onProgress) : whole();
-    }
-    try {
-      return await whole();
-    } on ApiException catch (e, stack) {
-      if (!sessionMightRecover(e)) rethrow;
-      final List<String>? offered;
+    return link.uplink.sharing((share, others) async {
+      final quick =
+          quickRequestLimit(bytesPerSecond: share, unknown: sessionThreshold);
+      if (length > quick) {
+        final offered = usesUploadSessions(
+            length: length, capabilities: await known(), threshold: 0);
+        if (!offered) return whole();
+        final oneBody = singleRequestLimit(
+          bytesPerSecond: share,
+          unknown: kUploadSessionThreshold ~/ (others + 1),
+        );
+        AppLog.debug(
+            LogTag.net,
+            'Uploading $length bytes in a session '
+            '${length <= oneBody ? 'as one part' : 'in parts'}, '
+            'beside $others other uploads, at a share of '
+            '${share == null ? 'an unmeasured link' : '${share.round()} B/s'}');
+        return resumable(firstPart: length <= oneBody ? length : null);
+      }
       try {
-        offered = await known();
-      } on ApiException {
-        Error.throwWithStackTrace(e, stack);
+        return await whole();
+      } on ApiException catch (e, stack) {
+        if (!sessionMightRecover(e)) rethrow;
+        final List<String>? offered;
+        try {
+          offered = await known();
+        } on ApiException {
+          Error.throwWithStackTrace(e, stack);
+        }
+        if (!usesUploadSessions(
+            length: length, capabilities: offered, threshold: 0)) {
+          rethrow;
+        }
+        AppLog.info(
+            LogTag.net, 'A single upload failed ($e); sending it in parts');
+        report.restartingAsSession();
+        // It was sending already, so it waits for a session slot ahead of files that were not.
+        return resumable(ahead: true);
       }
-      if (!usesUploadSessions(
-          length: length, capabilities: offered, threshold: 0)) {
-        rethrow;
-      }
-      AppLog.info(
-          LogTag.net, 'A single upload failed ($e); sending it in parts');
-      onRetrying?.call(true);
-      onProgress?.call(0);
-      var resumed = false;
-      return resumable((sent) {
-        if (!resumed) onRetrying?.call(false);
-        resumed = true;
-        onProgress?.call(sent);
-      });
-    }
+    });
   }
 
   /// Discards the session kept under [resumeKey], for a file removed rather
@@ -158,6 +193,22 @@ extension SlimmApiUploadSessions on SlimmApi {
     if (id != null) discardUploadSession(id);
   }
 
+  /// Discards the sessions an earlier run of this client left open, when it
+  /// quit or crashed mid-upload: nothing can resume them, since a staged file
+  /// does not outlive its run. Call once a run, from the one instance sharing
+  /// the ledger; a failure leaves the rest for the next run.
+  Future<void> discardLeftoverUploads() async {
+    for (final id in await link.uploadLedger.leftovers()) {
+      try {
+        await discardUploadSessionNow(id);
+      } on ApiException catch (error, stack) {
+        AppLog.swallowed(LogTag.net,
+            'Could not discard an upload an earlier run left', error, stack);
+        return;
+      }
+    }
+  }
+
   /// One request, timed to the server's answer so the next file's route
   /// choice knows how fast this link really is.
   Future<Attachment> _sendWhole(
@@ -165,7 +216,8 @@ extension SlimmApiUploadSessions on SlimmApi {
     required int length,
     required String? filename,
     required String? channelId,
-    required void Function(int sent)? onProgress,
+    required VoiceInfo? voice,
+    required UploadReporter report,
     required UploadCancelToken? cancel,
   }) async {
     final watch = Stopwatch()..start();
@@ -174,7 +226,8 @@ extension SlimmApiUploadSessions on SlimmApi {
       length: length,
       filename: filename,
       channelId: channelId,
-      onProgress: onProgress,
+      voice: voice,
+      onProgress: report.whole,
       cancel: cancel,
     );
     link.uplink.record(length, watch.elapsed);
@@ -217,35 +270,41 @@ extension SlimmApiUploadSessions on SlimmApi {
   }
 
   Future<Attachment> _uploadResumable(
-    UploadSource source, {
-    required int length,
-    String? filename,
-    String? channelId,
-    void Function(int sent)? onProgress,
-    void Function(bool retrying)? onRetrying,
-    UploadCancelToken? cancel,
-    String? resumeKey,
+    UploadSource source,
+    _SessionPlan plan, {
+    required UploadReporter report,
+    required UploadCancelToken? cancel,
     required Duration Function(int attempt) backoff,
     required Duration stallLimit,
     required int partBytes,
     DateTime Function()? now,
   }) async {
-    final sizer = PartSizer(ceiling: partBytes, now: now);
+    final _SessionPlan(:length, :resumeKey) = plan;
+    final sizer =
+        PartSizer(ceiling: partBytes, first: plan.firstPart, now: now);
     // One id per session, the same across retries, so a create whose answer was lost is not a second session.
     Future<UploadSession> create() async {
       final id = newUuidV7();
+      link.uploadLedger.opened(id);
       try {
-        return await _patiently(
-          () => createUploadSession(id, filename, length, channelId),
+        final session = await _patiently(
+          () => createUploadSession(id, plan.filename, length, plan.channelId,
+              voice: plan.voice),
           cancel: cancel,
           backoff: backoff,
           stallLimit: stallLimit,
         );
+        if (plan.voice != null && !session.voice) throw const _VoiceNotKept();
+        return session;
       } catch (error) {
         // A refusal opened nothing; a lost or abandoned answer may have.
         final refused = error is ApiException &&
             classifyUploadFailure(error) != UploadFailure.transient;
-        if (!refused) _settle(id, error, resumeKey);
+        if (refused) {
+          link.uploadLedger.closed(id);
+        } else {
+          _settle(id, error, error is _VoiceNotKept ? null : resumeKey);
+        }
         rethrow;
       }
     }
@@ -264,13 +323,12 @@ extension SlimmApiUploadSessions on SlimmApi {
     try {
       for (var restarted = false;; restarted = true) {
         try {
-          return await _drive(
+          return await driveUploadSession(
             session,
             source,
             length: length,
-            channelId: channelId,
-            onProgress: onProgress,
-            onRetrying: onRetrying,
+            channelId: plan.channelId,
+            report: report,
             cancel: cancel,
             backoff: backoff,
             stallLimit: stallLimit,
@@ -284,6 +342,7 @@ extension SlimmApiUploadSessions on SlimmApi {
             _settle(session.id, error, resumeKey);
             rethrow;
           }
+          link.uploadLedger.closed(session.id);
         }
         await source.close();
         session = await create();
@@ -329,141 +388,24 @@ extension SlimmApiUploadSessions on SlimmApi {
     }
     return create();
   }
-
-  Future<Attachment> _drive(
-    UploadSession session,
-    UploadSource source, {
-    required int length,
-    required String? channelId,
-    required void Function(int sent)? onProgress,
-    required void Function(bool retrying)? onRetrying,
-    required UploadCancelToken? cancel,
-    required Duration Function(int attempt) backoff,
-    required Duration stallLimit,
-    required PartSizer sizer,
-  }) async {
-    final progress = _DriveProgress(session.offset, onRetrying);
-    while (true) {
-      cancel?.throwIfCancelled();
-      try {
-        if (progress.offset >= length) {
-          final done = await completeUploadSession(session.id, channelId);
-          progress.progressed();
-          return done;
-        }
-        final take = sizer.take(
-          remaining: length - progress.offset,
-          limit: session.partMaxBytes,
-        );
-        await _sendNextPart(
-            session, source, progress, take, cancel, onProgress);
-        sizer.succeeded();
-      } on ApiException catch (e) {
-        cancel?.throwIfCancelled();
-        sizer.failed(tooSlow: proxyCut(e));
-        if (classifyUploadFailure(e) != UploadFailure.transient) rethrow;
-        final delay = await _waitOutTransient(
-          e,
-          session.id,
-          source,
-          progress,
-          stallLimit: stallLimit,
-          backoff: backoff,
-        );
-        // Back to what the server holds: bytes a socket took are not bytes that arrived.
-        onProgress?.call(progress.offset);
-        if (delay == null) rethrow;
-        await Future<void>.delayed(delay);
-      }
-    }
-  }
-
-  Future<void> _sendNextPart(
-    UploadSession session,
-    UploadSource source,
-    _DriveProgress progress,
-    int take,
-    UploadCancelToken? cancel,
-    void Function(int sent)? onProgress,
-  ) async {
-    final from = progress.offset;
-    final watch = Stopwatch()..start();
-    final after = await appendUploadPart(
-      session.id,
-      from,
-      () => source.part(from, take, cancel: cancel),
-      take,
-      (sent) => onProgress?.call(from + sent),
-      cancel,
-    );
-    if (after.offset <= from) {
-      throw const TransportException('the server did not take the part');
-    }
-    link.uplink.record(after.offset - from, watch.elapsed);
-    progress.offset = after.offset;
-    progress.progressed();
-  }
-
-  /// The delay before the next attempt, or null once the stall limit is hit.
-  Future<Duration?> _waitOutTransient(
-    ApiException e,
-    String sessionId,
-    UploadSource source,
-    _DriveProgress progress, {
-    required Duration stallLimit,
-    required Duration Function(int attempt) backoff,
-  }) async {
-    final now = DateTime.now();
-    progress.markStalled(now);
-    await source.close();
-    final held = await _heldBytes(sessionId);
-    if (held != null) progress.adoptHeld(held, now);
-    if (now.difference(progress.stalledSince!) > stallLimit) return null;
-    progress.failures++;
-    if (e is RateLimitedException && e.retryAfter != null) return e.retryAfter;
-    return backoff(progress.failures);
-  }
-
-  /// Where the server's copy ends, or null when it cannot be asked right now.
-  Future<int?> _heldBytes(String id) async {
-    try {
-      return (await getUploadSession(id)).offset;
-    } on ApiException catch (error, stack) {
-      AppLog.swallowed(
-          LogTag.auth,
-          'Could not ask the server how much of the upload it holds; starting over',
-          error,
-          stack);
-      return null;
-    }
-  }
 }
 
-/// Mutable bookkeeping for one upload drive loop.
-class _DriveProgress {
-  _DriveProgress(this.offset, this._onRetrying);
+/// What one resumable upload sends and where; [firstPart] sizes its first
+/// part, or null for the probe that measures the link.
+class _SessionPlan {
+  const _SessionPlan({
+    required this.length,
+    required this.filename,
+    required this.channelId,
+    required this.voice,
+    required this.resumeKey,
+    required this.firstPart,
+  });
 
-  int offset;
-  int failures = 0;
-  DateTime? stalledSince;
-  final void Function(bool retrying)? _onRetrying;
-
-  void progressed() {
-    if (stalledSince != null) _onRetrying?.call(false);
-    failures = 0;
-    stalledSince = null;
-  }
-
-  void markStalled(DateTime now) {
-    if (stalledSince == null) _onRetrying?.call(true);
-    stalledSince ??= now;
-  }
-
-  void adoptHeld(int held, DateTime now) {
-    if (held > offset) {
-      stalledSince = now;
-      failures = 0;
-    }
-    offset = held;
-  }
+  final int length;
+  final String? filename;
+  final String? channelId;
+  final VoiceInfo? voice;
+  final String? resumeKey;
+  final int? firstPart;
 }

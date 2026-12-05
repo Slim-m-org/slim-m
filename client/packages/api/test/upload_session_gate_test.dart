@@ -2,6 +2,7 @@
 /// A message with many large photos must not open more sessions than the server allows.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -94,5 +95,43 @@ void main() {
     expect(done, hasLength(10));
     expect(server.completed, 10);
     expect(server.peak, lessThanOrEqualTo(kMaxConcurrentUploadSessions));
+  });
+
+  group('a call waiting for a slot', () {
+    test('says it is queued until it has one', () async {
+      final gate = UploadSessionGate(limit: 1);
+      final first = Completer<void>();
+      final queued = <bool>[];
+      final holding = gate.run(() => first.future);
+
+      final waiting = gate.run(() async => 'ran', onQueued: queued.add);
+      await pumpEventQueue();
+      expect(queued, [true], reason: 'parked behind the first');
+
+      first.complete();
+      expect(await waiting, 'ran');
+      await holding;
+      expect(queued, [true, false]);
+    });
+
+    test('with a free slot never says it is queued', () async {
+      final queued = <bool>[];
+      await UploadSessionGate(limit: 1).run(() async {}, onQueued: queued.add);
+      expect(queued, isEmpty);
+    });
+
+    test('ahead of the queue goes before calls that were waiting', () async {
+      final gate = UploadSessionGate(limit: 1);
+      final first = Completer<void>();
+      final order = <String>[];
+      final holding = gate.run(() => first.future);
+      final later = gate.run(() async => order.add('later'));
+      final cut = gate.run(() async => order.add('cut'), ahead: true);
+      await pumpEventQueue();
+
+      first.complete();
+      await Future.wait([holding, later, cut]);
+      expect(order, ['cut', 'later']);
+    });
   });
 }

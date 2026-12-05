@@ -121,6 +121,7 @@ Future<Attachment> _upload(
   int sessionThreshold = 0,
   List<String>? capabilities = const ['upload_sessions'],
   void Function(int)? onProgress,
+  void Function(int)? onSending,
   void Function(bool)? onRetrying,
   UploadCancelToken? cancel,
 }) =>
@@ -136,6 +137,7 @@ Future<Attachment> _upload(
       sessionThreshold: sessionThreshold,
       partBytes: 30,
       onProgress: onProgress,
+      onSending: onSending,
       onRetrying: onRetrying,
       cancel: cancel,
       backoff: (_) => const Duration(milliseconds: 5),
@@ -193,16 +195,18 @@ void main() {
     final server = _Server()..cutPut = (put) => put == 2 ? 12 : null;
     final data = _bytes(100);
     final progress = <int>[];
+    final sending = <int>[];
 
-    final attachment =
-        await _upload(_api(server), data, onProgress: progress.add);
+    final attachment = await _upload(_api(server), data,
+        onProgress: progress.add, onSending: sending.add);
 
     expect(attachment.id, 'session');
-    final cutAt = progress.indexOf(60);
-    expect(cutAt, isNot(-1));
-    expect(progress.sublist(cutAt).first == 60 && progress.contains(42), isTrue,
+    final cutAt = sending.indexOf(60);
+    expect(cutAt, isNot(-1), reason: 'the whole second part went out');
+    expect(sending.indexOf(42), greaterThan(cutAt),
         reason: 'after the cut the bar goes back to the 42 bytes held');
-    expect(progress.indexOf(42), greaterThan(cutAt));
+    expect(progress, isNot(contains(60)), reason: 'the server never held 60');
+    expect(progress, containsAllInOrder([30, 42, 100]));
   });
 
   group('one request or a session', () {

@@ -19,9 +19,17 @@ class UploadSessionGate {
   final Queue<Completer<void>> _waiting = Queue();
 
   /// Runs [action] once a slot is free, and frees it afterwards.
-  Future<T> run<T>(Future<T> Function() action,
-      {UploadCancelToken? cancel}) async {
-    await _acquire(cancel);
+  ///
+  /// [onQueued] hears true when the call has to wait for a slot and false
+  /// once it has one. [ahead] puts it at the front of the queue, for an upload
+  /// that was already sending when it lost its first route.
+  Future<T> run<T>(
+    Future<T> Function() action, {
+    UploadCancelToken? cancel,
+    void Function(bool queued)? onQueued,
+    bool ahead = false,
+  }) async {
+    await _acquire(cancel, onQueued, ahead);
     try {
       return await action();
     } finally {
@@ -29,20 +37,29 @@ class UploadSessionGate {
     }
   }
 
-  Future<void> _acquire(UploadCancelToken? cancel) async {
+  Future<void> _acquire(
+    UploadCancelToken? cancel,
+    void Function(bool queued)? onQueued,
+    bool ahead,
+  ) async {
     cancel?.throwIfCancelled();
     if (_held < limit) {
       _held++;
       return;
     }
     final turn = Completer<void>();
-    _waiting.add(turn);
+    ahead ? _waiting.addFirst(turn) : _waiting.add(turn);
     if (cancel != null) {
       unawaited(cancel.whenCancelled.then((_) {
         if (_waiting.remove(turn)) turn.completeError(const UploadCancelled());
       }));
     }
-    await turn.future;
+    onQueued?.call(true);
+    try {
+      await turn.future;
+    } finally {
+      onQueued?.call(false);
+    }
   }
 
   void _release() {
