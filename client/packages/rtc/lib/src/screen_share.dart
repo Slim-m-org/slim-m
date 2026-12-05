@@ -33,10 +33,6 @@ enum ScreenShareFps {
 
   final int value;
   final String label;
-
-  /// The rate to ask a capturer that sleeps 1000/rate ms after each capture
-  /// for, so it still delivers [value]; see docs/video-quality.md.
-  int get pacedCaptureRate => value * 2 > 60 ? 60 : value * 2;
 }
 
 /// How a screen share is published: a resolution and a frame rate, with the

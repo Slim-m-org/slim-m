@@ -64,9 +64,17 @@ A share's lower layer is half its size at the tier's frame rate, which LiveKit a
 ## Desktop share capture rate
 
 libwebrtc's Windows and Linux screen capturer waits a whole 1000/rate ms after each capture and its conversion, so asked for 30 it delivers about 1000 / (33 + capture time).
-The app therefore asks it for twice the tier's rate, at most 60 (`ScreenShareFps.pacedCaptureRate`), and the encoder's ceiling, which stays the tier's rate, drops the extra frames.
-macOS, iOS, Android and the web capture at the rate they are asked for, so they still ask for the tier itself.
-A 60 fps tier is unchanged, because the capturer never waits less than 16 ms.
+That loop is in the prebuilt libwebrtc that the flutter_webrtc fork downloads (`rtc_desktop_capturer_impl.cc` in webrtc-sdk/libwebrtc), so the fork makes up for it one layer above.
+The app asks for the tier's rate on every platform.
+On Windows and Linux the fork starts the capturer at twice that rate, at most 60 (`PacedCaptureRate`), and its share limiter drops the frames above the tier's rate as they arrive, before they are scaled, copied or encoded (`FrameRateGate`).
+A dropped frame costs only its capture and conversion inside libwebrtc.
+A 60 fps tier still falls short, because the capturer never waits less than 16 ms and the capture comes on top of that; reaching 60 needs a libwebrtc built with the wait shortened by the time the capture took.
+
+Measured on 2026-12-05 with the native Linux build on a private 1920x1080 Xvfb showing a moving 60 fps pattern, on a dev box at load 22 to 42, against the app asking for twice the rate:
+
+- 1080p30: 30 fps before and after, but the encoder thread went from 122 to 150% of a core down to 79 to 87%, because the frames above the rate no longer reach it.
+- 1080p60: 36 to 42 fps before and after, the capturer's 16 ms floor.
+- 720p30, scaled down from 1080p: 29 to 31 fps before and after.
 
 ## Measuring frame rate
 
