@@ -218,20 +218,28 @@ pub fn metadata_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
                 out.push(field..field + 4);
             }
         } else if entry.tag == TAG_EXIF_IFD {
-            blank_ifd(&tiff, tiff.u32_of(&entry.field) as usize, &mut out)?;
+            let _ = blank_ifd(&tiff, tiff.u32_of(&entry.field) as usize, true, &mut out);
         }
     }
     out.retain(|r| r.end <= file.len());
     Some(out)
 }
 
-/// An IFD with its entries, their out-of-line values and any IFD nested in it.
-fn blank_ifd(tiff: &Tiff, at: usize, out: &mut Vec<std::ops::Range<usize>>) -> Option<()> {
+/// An IFD with its entries and their out-of-line values, and the interop IFD when `exif` is set.
+///
+/// An interop IFD never nests, so only the Exif IFD follows 0xA005, which bounds the walk. A
+/// sub-IFD that does not parse blanks nothing and leaves the ranges found so far in `out`.
+fn blank_ifd(
+    tiff: &Tiff,
+    at: usize,
+    exif: bool,
+    out: &mut Vec<std::ops::Range<usize>>,
+) -> Option<()> {
     let entries = tiff.entries(at)?;
     for entry in &entries {
         out.extend(value_range(tiff, entry));
-        if entry.tag == 0xA005 {
-            blank_ifd(tiff, tiff.u32_of(&entry.field) as usize, out)?;
+        if exif && entry.tag == 0xA005 {
+            let _ = blank_ifd(tiff, tiff.u32_of(&entry.field) as usize, false, out);
         }
     }
     out.push(at..at.checked_add(2 + entries.len() * 12 + 4)?);
