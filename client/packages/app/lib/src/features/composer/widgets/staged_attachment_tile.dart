@@ -135,12 +135,28 @@ class StagedAttachmentTile extends StatelessWidget {
 /// moving and when it will finish, and an open-ended bar once every byte is
 /// out and the server has yet to answer.
 ///
+/// The percent and the solid bar are what the server holds; a fainter stretch
+/// past it is the part still on its way, so a slow part shows it is moving
+/// without claiming bytes that have not arrived. A file waiting for other
+/// uploads to finish says so, over a bar that does not move.
+///
 /// It listens to the upload's own progress, so a chunk repaints this and
 /// nothing else in the composer.
 class _UploadProgress extends StatelessWidget {
   const _UploadProgress({required this.upload});
 
   final UploadingAttachment upload;
+
+  String _line(UploadProgress progress) {
+    if (progress.queued) return 'Waiting for other uploads…';
+    if (upload.awaitingServer(progress)) return 'Waiting for the server…';
+    return formatTransferLine(
+      sent: progress.sent,
+      total: upload.body.length,
+      meter: upload.meter,
+      reconnecting: progress.reconnecting,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,35 +166,73 @@ class _UploadProgress extends StatelessWidget {
       builder: (context, progress, _) {
         final fraction = upload.fractionOf(progress.sent);
         final waiting = upload.awaitingServer(progress);
+        final onItsWay = progress.queued || progress.reconnecting
+            ? fraction
+            : upload.fractionOf(progress.sending);
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              waiting
-                  ? 'Waiting for the server…'
-                  : formatTransferLine(
-                      sent: progress.sent,
-                      total: upload.body.length,
-                      meter: upload.meter,
-                      reconnecting: progress.reconnecting,
-                    ),
+              _line(progress),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
             const SizedBox(height: AppSpacing.s4),
-            LinearProgressIndicator(
-              value: waiting ? null : fraction,
-              minHeight: 3,
-              semanticsLabel: 'Uploading ${upload.filename}',
-              semanticsValue: waiting ? null : '${(fraction * 100).floor()}%',
+            Stack(
+              children: [
+                LinearProgressIndicator(
+                  value: waiting ? null : fraction,
+                  minHeight: 3,
+                  semanticsLabel: progress.queued
+                      ? 'Waiting to upload ${upload.filename}'
+                      : 'Uploading ${upload.filename}',
+                  semanticsValue: waiting
+                      ? null
+                      : '${(fraction * 100).floor()}%',
+                ),
+                if (!waiting && onItsWay > fraction)
+                  _InFlight(
+                    from: fraction,
+                    to: onItsWay,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+              ],
             ),
           ],
         );
       },
     );
   }
+}
+
+/// The stretch of the bar from [from] to [to], the bytes handed to the
+/// network that the server has not confirmed yet, in a fainter bar [color].
+class _InFlight extends StatelessWidget {
+  const _InFlight({required this.from, required this.to, required this.color});
+
+  final double from;
+  final double to;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: EdgeInsets.only(left: box.maxWidth * from),
+          child: SizedBox(
+            key: const Key('upload-in-flight'),
+            width: box.maxWidth * (to - from),
+            height: box.maxHeight,
+            child: ColoredBox(color: color.withValues(alpha: 0.35)),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _AttachmentThumbnail extends StatelessWidget {

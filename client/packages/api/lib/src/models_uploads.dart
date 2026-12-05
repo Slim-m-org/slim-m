@@ -11,6 +11,7 @@ class UploadSession {
     required this.offset,
     required this.partMaxBytes,
     required this.expiresAt,
+    this.voice = false,
   });
 
   final String id;
@@ -19,12 +20,17 @@ class UploadSession {
   final int partMaxBytes;
   final int expiresAt;
 
+  /// The session completes into a voice message; false from a server that
+  /// ignores the mark on a create.
+  final bool voice;
+
   factory UploadSession.fromJson(Map<String, dynamic> json) => UploadSession(
         id: json['id'] as String,
         size: json['size'] as int,
         offset: json['offset'] as int,
         partMaxBytes: json['part_max_bytes'] as int,
         expiresAt: json['expires_at'] as int,
+        voice: json['voice'] as bool? ?? false,
       );
 }
 

@@ -157,8 +157,9 @@ proxy_request_buffering off;
 ```
 
 A CDN in front, Cloudflare included, has its own limits that you cannot raise.
-The client sends a file as a resumable upload session whenever one request might not finish before a short proxy timeout: over 1 MiB until it has measured the link, whatever the measured speed would not carry in 20 seconds after that, and always over 4 MiB.
-Parts are sized to the link's measured speed and at most 16 MiB, so a dropped or cut request resumes where it stopped, and a single request that is cut anyway is sent again as a session.
+The client sends a file as one plain request only when its share of the measured link carries it in about 5 seconds, and everything larger as a resumable upload session.
+A session's first part is the whole file when its share carries it in 20 seconds, and otherwise parts are sized to the measured speed, at most 16 MiB, so a dropped or cut request resumes where it stopped.
+A part that stops moving for 20 seconds is resumed by the client itself, since a proxy such as Traefik holds back the server's early answer to a stalled body until its own read timeout.
 Keep the proxy timeout raised all the same: it is what lets a slow request finish the first time.
 
 ## Ports and voice off the LAN

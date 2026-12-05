@@ -3,22 +3,21 @@
 
 use std::io;
 
-use super::disk::{abandoned_empty, last_activity_ms, list_sessions, read_meta, remove_dir};
+use super::disk::{abandoned, last_activity_ms, list_sessions, read_meta, remove_dir};
 use super::{
     UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL, Uploads, blocking, migrate, sealed, session_id,
 };
 
 impl Uploads {
     /// Removes sessions older than [`UPLOAD_SESSION_TTL`], any entry without readable metadata,
-    /// and an empty session idle past [`UPLOAD_SESSION_IDLE`], and seals idle plain sessions once
-    /// sealing is on; returns how many were removed. One entry that cannot be handled never stops
-    /// the pass.
+    /// and a session its client [abandoned](super::disk::abandoned), and seals idle plain sessions
+    /// once sealing is on; returns how many were removed. One entry that cannot be handled never
+    /// stops the pass.
     pub async fn sweep_expired(&self, now_ms: i64) -> io::Result<usize> {
         let dir = self.dir.clone();
         let in_flight = self.in_flight.clone();
         let running = self.running.clone();
         let cutoff = now_ms - UPLOAD_SESSION_TTL.as_millis() as i64;
-        let idle_cutoff = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
         let removed = blocking(move || {
             let mut removed = 0;
             for entry in std::fs::read_dir(&dir)?.filter_map(Result::ok) {
@@ -31,7 +30,7 @@ impl Uploads {
                         .contains(&id)
                 });
                 let expired = read_meta(&path).is_none_or(|meta| {
-                    meta.created_at < cutoff || abandoned_empty(&path, &meta, idle_cutoff)
+                    meta.created_at < cutoff || abandoned(&path, &meta, now_ms)
                 });
                 if !expired || busy {
                     continue;

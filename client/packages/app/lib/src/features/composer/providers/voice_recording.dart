@@ -66,10 +66,14 @@ class VoiceClip {
     required this.capture,
     required this.duration,
     required this.waveform,
+    required this.uploadKey,
   });
 
   final VoiceCapture capture;
   final Duration duration;
+
+  /// Names this clip's upload across sends, so a failed one resumes.
+  final String uploadKey;
 
   /// [VoiceInfo.buckets] loudness values from 0 to 255.
   final List<int> waveform;
@@ -393,6 +397,7 @@ class VoiceRecorder
         capture: capture,
         duration: duration,
         waveform: buildWaveform(_samples),
+        uploadKey: newUuidV7(),
       ),
       stoppedForCall: forCall,
     );
@@ -404,6 +409,8 @@ class VoiceRecorder
     _timer?.cancel();
     final backend = _backend;
     _backend = null;
+    final kept = state.clip?.uploadKey;
+    if (kept != null) ref.read(composerActionsProvider).abandonUpload(kept);
     state = const VoiceRecordingState();
     if (backend == null) return;
     final closing = backend.cancel();
@@ -438,6 +445,7 @@ class VoiceRecorder
             filename: clip.capture.filename,
             channelId: arg,
             voice: VoiceInfo(duration: clip.duration, waveform: clip.waveform),
+            resumeKey: clip.uploadKey,
           );
       if (attempt != _attempt) return null;
       if (refusal?.call() case final reason?) {

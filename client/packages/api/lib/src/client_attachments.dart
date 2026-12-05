@@ -2,6 +2,8 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'exceptions.dart';
 import 'models.dart';
@@ -12,17 +14,36 @@ import 'upload_guard.dart';
 import 'upload_send.dart';
 import 'upload_source.dart';
 
-/// How long a plain upload may go without a byte moving before it fails.
-const kUploadStallDeadline = Duration(seconds: 60);
+/// How long an upload body may go without a byte moving before it fails: a
+/// little past the server's own 15 s body timeout, which has ended the request
+/// by then. A proxy can withhold that early answer while the body it waits on
+/// is stalled (Go's HTTP server reads the rest of a body before it answers), so
+/// the client stops waiting on its own and resumes from the server's offset.
+const kUploadStallDeadline = Duration(seconds: 20);
 
-/// [body] that stops at once when [guard] gave up and counts each chunk as movement.
+/// The largest piece handed to the socket at once, so its backpressure paces
+/// the body and progress and the stall timer see the link, not a memory copy.
+const _bodyChunkBytes = 64 * 1024;
+
+/// [body] in pieces of at most [_bodyChunkBytes], stopping at once when
+/// [guard] gave up and counting each piece as movement.
 Stream<List<int>> _watched(Stream<List<int>> body, UploadGuard guard) async* {
   await for (final chunk in body) {
-    if (guard.stopped) return;
-    guard.touch();
-    yield chunk;
+    for (var at = 0; at < chunk.length; at += _bodyChunkBytes) {
+      if (guard.stopped) return;
+      guard.touch();
+      final end = math.min(at + _bodyChunkBytes, chunk.length);
+      yield at == 0 && end == chunk.length ? chunk : _slice(chunk, at, end);
+    }
   }
 }
+
+List<int> _slice(List<int> bytes, int start, int end) => bytes is Uint8List
+    ? Uint8List.sublistView(bytes, start, end)
+    : bytes.sublist(start, end);
+
+String _waveformHex(VoiceInfo voice) =>
+    voice.waveform.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
 
 /// Attachments: upload bytes once, reference the returned id in
 /// [SlimmApi.sendMessage], fetch them back. The `attachments` tag.
@@ -51,9 +72,7 @@ extension SlimmApiAttachments on SlimmApi {
         if (voice != null) ...{
           'voice': 'true',
           'duration_ms': '${voice.duration.inMilliseconds}',
-          'waveform': voice.waveform
-              .map((v) => v.toRadixString(16).padLeft(2, '0'))
-              .join(),
+          'waveform': _waveformHex(voice),
         },
       },
     );
@@ -68,11 +87,13 @@ extension SlimmApiAttachments on SlimmApi {
   ///
   /// The upload fails with a [TransportException] once [stallDeadline] passes
   /// with no byte moving, and stops with [UploadCancelled] when [cancel] trips.
+  /// [voice] marks it as a voice message, as [uploadAttachment] does.
   Future<Attachment> uploadAttachmentStream(
     Stream<List<int>> Function() open, {
     required int length,
     String? filename,
     String? channelId,
+    VoiceInfo? voice,
     void Function(int sent)? onProgress,
     UploadCancelToken? cancel,
     Duration stallDeadline = kUploadStallDeadline,
@@ -85,6 +106,11 @@ extension SlimmApiAttachments on SlimmApi {
       query: {
         if (filename != null) 'filename': filename,
         if (channelId != null) 'channel_id': channelId,
+        if (voice != null) ...{
+          'voice': 'true',
+          'duration_ms': '${voice.duration.inMilliseconds}',
+          'waveform': _waveformHex(voice),
+        },
       },
       onProgress: onProgress,
       cancel: cancel,

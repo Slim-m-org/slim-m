@@ -21,6 +21,8 @@ class ComposerActions {
     String? filename,
     String? channelId,
     void Function(int sent)? onProgress,
+    void Function(int sending)? onSending,
+    void Function(bool queued)? onQueued,
     void Function(bool retrying)? onRetrying,
     UploadCancelToken? cancel,
     String? resumeKey,
@@ -31,21 +33,29 @@ class ComposerActions {
     filename: filename,
     channelId: channelId,
     onProgress: onProgress,
+    onSending: onSending,
+    onQueued: onQueued,
     onRetrying: onRetrying,
     cancel: cancel,
     resumeKey: resumeKey,
   );
 
+  /// Uploads a recorded clip as a voice message, resumable like any file: a
+  /// send that fails partway carries on under [resumeKey] when sent again.
   Future<Attachment> uploadVoice(
     List<int> bytes, {
     required String filename,
     required String channelId,
     required VoiceInfo voice,
-  }) => _api.uploadAttachment(
-    bytes,
+    required String resumeKey,
+  }) => _api.uploadAttachmentAuto(
+    UploadSource(open: () => Stream.value(bytes)),
+    length: bytes.length,
+    capabilities: null,
     filename: filename,
     channelId: channelId,
     voice: voice,
+    resumeKey: resumeKey,
   );
 
   Future<FetchedBytes> fetchAttachment(

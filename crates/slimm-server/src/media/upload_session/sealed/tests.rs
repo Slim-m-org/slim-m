@@ -180,6 +180,7 @@ mod through_uploads {
             filename: "big.bin".into(),
             size: plain.len() as u64,
             created_at: crate::store::now_ms(),
+            voice: None,
         };
         let id = media.uploads.create(meta).await.unwrap();
         let cut = CHUNK_BYTES + 4321;
@@ -202,7 +203,13 @@ mod through_uploads {
             .unwrap();
         assert_eq!(end, plain.len() as u64);
 
-        let done = restarted.finish(id).await.unwrap().unwrap();
+        let done = restarted
+            .begin_completion(id)
+            .unwrap()
+            .finish()
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(done.hex_id, crate::media::to_hex(&Sha256::digest(&plain)));
         assert_eq!(restarted.received(id).read().await.unwrap(), plain);
         restarted.place(id, &done.hex_id).await.unwrap();
@@ -233,10 +240,18 @@ mod through_uploads {
             filename: "same.bin".into(),
             size: plain.len() as u64,
             created_at: crate::store::now_ms(),
+            voice: None,
         };
         let id = media.uploads.create(meta).await.unwrap();
         media.uploads.append(id, 0, part(&plain)).await.unwrap();
-        let done = media.uploads.finish(id).await.unwrap().unwrap();
+        let done = media
+            .uploads
+            .begin_completion(id)
+            .unwrap()
+            .finish()
+            .await
+            .unwrap()
+            .unwrap();
         let size = plain.len() as u64;
         let late = media.uploads.append(id, size, part(b"")).await;
         assert!(matches!(late, Ok(n) if n == size), "{late:?}");
@@ -257,6 +272,7 @@ mod through_uploads {
             filename: "rot.bin".into(),
             size: plain.len() as u64,
             created_at: crate::store::now_ms(),
+            voice: None,
         };
         let id = media.uploads.create(meta).await.unwrap();
         media.uploads.append(id, 0, part(&plain)).await.unwrap();
@@ -265,6 +281,14 @@ mod through_uploads {
         raw[HEADER_BYTES + 10] ^= 1;
         std::fs::write(&data, raw).unwrap();
 
-        assert!(media.uploads.finish(id).await.is_err());
+        assert!(
+            media
+                .uploads
+                .begin_completion(id)
+                .unwrap()
+                .finish()
+                .await
+                .is_err()
+        );
     }
 }

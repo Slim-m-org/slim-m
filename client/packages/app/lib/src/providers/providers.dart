@@ -22,6 +22,7 @@ import '../backoff.dart';
 import '../features/accounts/providers/account_slot.dart';
 import '../features/auth/providers/database_key_store.dart';
 import '../features/auth/providers/server_identity_hold.dart';
+import '../features/composer/providers/upload_session_store.dart';
 import 'background_key_store.dart';
 import 'fresh_install.dart';
 import 'preference_controller.dart';
@@ -289,6 +290,12 @@ final apiProvider = Provider<SlimmApi>((ref) {
         )
         ..clientReport = (kind: deviceClientKind, version: null)
         ..voiceTab = ref.read(crossTabProvider).tabId;
+  api.link.uploadLedger.persistIn(
+    PreferencesUploadSessionStore(
+      () => ref.read(preferencesProvider.future),
+      () => api.session.tokens?.userId,
+    ),
+  );
   // The version arrives asynchronously; until then a refresh reports the kind alone.
   unawaited(
     PackageInfo.fromPlatform().then(
@@ -349,6 +356,12 @@ final storeProvider = FutureProvider<MessageStore>((ref) async {
     final database = ref.read(accountSlotProvider)?.databaseFile ?? 'default';
     if (await ref.watch(soleTabClaimProvider)(database)) {
       await failInterruptedSends(store);
+      // Uploads a dead run left open are gone with its staging; drop them on the server.
+      unawaited(
+        Future.sync(
+          () => ref.read(apiProvider).discardLeftoverUploads(),
+        ).catchError(ignoreError(LogTag.media, 'discard leftover uploads')),
+      );
     }
   } catch (error, stack) {
     // The isolate wraps the real cause in a DriftRemoteException that names nothing.

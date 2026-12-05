@@ -383,6 +383,7 @@ async fn an_expired_session_releases_its_reservation() {
             .as_millis() as i64
             - slimm_server::media::UPLOAD_SESSION_TTL.as_millis() as i64
             - 1000,
+        voice: None,
     };
     media.uploads().create(stale).await.unwrap();
     let app = app_on(store, media);

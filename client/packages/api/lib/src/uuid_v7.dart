@@ -28,3 +28,10 @@ String uuidV7At(int now, Random random) {
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}'
       '-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
+
+/// When the UUIDv7 [id] was minted, in epoch milliseconds, or null when it is not one.
+int? uuidV7Millis(String id) {
+  final hex = id.replaceAll('-', '');
+  if (hex.length != 32 || hex[12] != '7') return null;
+  return int.tryParse(hex.substring(0, 12), radix: 16);
+}

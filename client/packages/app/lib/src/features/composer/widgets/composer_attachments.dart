@@ -348,24 +348,12 @@ class AttachmentStagingController extends ChangeNotifier {
   }
 
   Future<void> _runUpload(UploadingAttachment item) async {
-    final UploadingAttachment(:localId, :filename, :body, :meter) = item;
+    final UploadingAttachment(:localId, :filename, :body) = item;
     try {
       final attachment = await upload(
         body,
         filename,
-        UploadReport(
-          resumeKey: _resumeKey(localId),
-          onProgress: (bytes) {
-            meter?.record(bytes);
-            // Not a staging notification: only the tile draws the progress.
-            item.report(sent: bytes);
-          },
-          onRetrying: (retrying) {
-            // The old link's speed says nothing about the one after a reconnect.
-            if (retrying) meter?.reset();
-            item.report(reconnecting: retrying);
-          },
-        ),
+        UploadReport.into(item, resumeKey: _resumeKey(localId)),
       );
       if (_isStaged(attachment.id)) {
         // Content addressing: the same bytes came back as an id already here.
@@ -433,6 +421,8 @@ final attachmentStagingProvider =
             filename: filename,
             channelId: channelId,
             onProgress: report.call,
+            onSending: report.onSending,
+            onQueued: report.onQueued,
             onRetrying: report.onRetrying,
             resumeKey: report.resumeKey,
             cancel: body.cancel,
