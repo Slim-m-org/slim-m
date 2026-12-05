@@ -12,7 +12,6 @@
 //! path.
 
 use crate::auth::hash_secret;
-use crate::data_key::DataKey;
 use crate::ids::{SessionId, UserId};
 use crate::totp;
 
@@ -181,59 +180,6 @@ impl Store {
             return Ok(false);
         }
         Ok(!self.totp_is_enabled(user_id).await?)
-    }
-
-    /// Whether any two-factor secret is already sealed, so a missing data key would lock it.
-    pub async fn has_sealed_totp_secrets(&self) -> anyhow::Result<bool> {
-        let found = sqlx::query_scalar!(
-            r#"SELECT EXISTS(SELECT 1 FROM user_totp_factors WHERE secret LIKE 'enc1:%') AS "found!: bool""#
-        )
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(found)
-    }
-
-    /// Whether any value in the database needs the data key to open: a sealed two-factor secret,
-    /// a sealed module secret or the sealed identity seed.
-    pub async fn has_sealed_secrets(&self) -> anyhow::Result<bool> {
-        Ok(self.has_sealed_totp_secrets().await?
-            || self.has_sealed_module_secrets().await?
-            || self.has_sealed_identity_seed().await?
-            || self.has_sealed_blobs().await?)
-    }
-
-    /// Seals every two-factor secret still stored in the clear, from before the data key
-    /// existed, and warns about any the current key cannot open. Safe to run on every start.
-    pub async fn seal_totp_secrets(&self) -> anyhow::Result<()> {
-        let rows =
-            sqlx::query!(r#"SELECT user_id AS "user_id!: UserId", secret FROM user_totp_factors"#)
-                .fetch_all(&self.pool)
-                .await?;
-        let mut unreadable = 0usize;
-        for row in rows {
-            let context = row.user_id.to_string();
-            if DataKey::is_sealed(&row.secret) {
-                unreadable += usize::from(self.data_key.open(&context, &row.secret).is_err());
-                continue;
-            }
-            let sealed = self.data_key.seal(&context, &row.secret)?;
-            sqlx::query!(
-                "UPDATE user_totp_factors SET secret = ? WHERE user_id = ? AND secret = ?",
-                sealed,
-                row.user_id,
-                row.secret
-            )
-            .execute(&self.pool)
-            .await?;
-        }
-        if unreadable > 0 {
-            tracing::error!(
-                unreadable,
-                "two-factor secrets the data key cannot open; restore the key file that was \
-                 backed up with this database, or clear those members' two-factor"
-            );
-        }
-        Ok(())
     }
 
     /// Starts an enrolment: mints a secret and stores it unconfirmed.

@@ -10,7 +10,6 @@ use super::{Store, now_ms};
 use crate::data_key::DataKey;
 use crate::data_key::source::{KeySource, Probe};
 use crate::identity::seed;
-use crate::ids::UserId;
 
 const CONFIRMED_META: &str = "data_key_export_confirmed";
 const REMINTED_AT_META: &str = "identity_reminted_at";
@@ -20,13 +19,18 @@ const REMINTED_FINGERPRINT_META: &str = "identity_reminted_fingerprint";
 const NEW_KEY_ALERT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// The alert subjects the data key can raise, one condition each.
-pub const DATA_KEY_ALERT_SUBJECTS: [&str; 5] = [
+pub const DATA_KEY_ALERT_SUBJECTS: [&str; 7] = [
     "volume",
     "stale_file",
     "stray_copies",
     "identity_reminted",
     "blobs_lost",
+    "totp_unreadable",
+    "module_secrets_unreadable",
 ];
+
+/// How many names an alert lists before it only counts the rest.
+const NAMED_IN_ALERT: usize = 5;
 
 /// What the process learned about its key at startup.
 #[derive(Debug, Clone)]
@@ -190,30 +194,17 @@ impl Store {
         key: &DataKey,
     ) -> anyhow::Result<[(&'static str, Probe); 4]> {
         Ok([
-            ("two-factor secrets", self.probe_totp_secrets(key).await?),
-            ("module secrets", self.probe_module_secrets(key).await?),
+            (
+                "two-factor secrets",
+                self.totp_secrets_against(key).await?.probe(),
+            ),
+            (
+                "module secrets",
+                self.module_secrets_against(key).await?.probe(),
+            ),
             ("server identity", seed::probe(&self.pool, key).await?),
             ("sealed attachments", self.probe_sealed_blobs(key).await?),
         ])
-    }
-
-    /// Whether `key` opens every sealed two-factor secret.
-    async fn probe_totp_secrets(&self, key: &DataKey) -> anyhow::Result<Probe> {
-        let rows = sqlx::query!(
-            r#"SELECT user_id AS "user_id!: UserId", secret FROM user_totp_factors WHERE secret LIKE 'enc1:%'"#
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(if rows.is_empty() {
-            Probe::NoRows
-        } else if rows
-            .iter()
-            .all(|row| key.open(&row.user_id.to_string(), &row.secret).is_ok())
-        {
-            Probe::Opens
-        } else {
-            Probe::Fails
-        })
     }
 
     pub async fn has_sealed_identity_seed(&self) -> anyhow::Result<bool> {
@@ -289,6 +280,31 @@ impl Store {
         if let Some(detail) = self.lost_blobs_alert().await? {
             found.push(("blobs_lost", detail));
         }
+        let totp = self.totp_secrets_against(&self.data_key).await?;
+        if !totp.unopened.is_empty() {
+            found.push((
+                "totp_unreadable",
+                format!(
+                    "Two-factor secrets this server's data key cannot open: {}. Those members can \
+                     sign in only with a recovery code until an administrator clears their \
+                     two-factor sign-in (or runs slimm-server clear-totp <username>) and they \
+                     enrol again, or until the server starts with the key that sealed them.",
+                    counted(&totp.unopened)
+                ),
+            ));
+        }
+        let modules = self.module_secrets_against(&self.data_key).await?;
+        if !modules.unopened.is_empty() {
+            found.push((
+                "module_secrets_unreadable",
+                format!(
+                    "Module secrets this server's data key cannot open: {}. Those modules run as \
+                     if they were not set until an administrator enters them again, or until the \
+                     server starts with the key that sealed them.",
+                    counted(&modules.unopened)
+                ),
+            ));
+        }
         Ok(found)
     }
 
@@ -353,5 +369,27 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+}
+
+/// `names` counted, with the first few listed.
+fn counted(names: &[String]) -> String {
+    let listed = names[..names.len().min(NAMED_IN_ALERT)].join(", ");
+    match names.len().saturating_sub(NAMED_IN_ALERT) {
+        0 => format!("{} ({listed})", names.len()),
+        more => format!("{} ({listed} and {more} more)", names.len()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::counted;
+
+    #[test]
+    fn an_alert_lists_the_first_few_names_and_counts_the_rest() {
+        let names = |n: usize| (1..=n).map(|i| format!("m{i}")).collect::<Vec<_>>();
+        assert_eq!(counted(&names(2)), "2 (m1, m2)");
+        assert_eq!(counted(&names(5)), "5 (m1, m2, m3, m4, m5)");
+        assert_eq!(counted(&names(7)), "7 (m1, m2, m3, m4, m5 and 2 more)");
     }
 }

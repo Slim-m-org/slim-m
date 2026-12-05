@@ -95,6 +95,7 @@ mod token_sweep;
 mod trace_span_redaction;
 mod unauthenticated_body_charge;
 mod unauthenticated_refusal;
+mod unopened_secret_alerts;
 mod upload_completion;
 mod username_collision_migration;
 mod version;

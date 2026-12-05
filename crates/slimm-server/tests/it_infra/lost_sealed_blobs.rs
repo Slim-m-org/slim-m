@@ -21,14 +21,14 @@ use crate::support;
 
 const BYTES: &[u8] = b"an attachment sealed under the first key";
 
-struct Deployment {
+pub(crate) struct Deployment {
     config: Config,
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
     _guard: support::TestDirGuard,
 }
 
 impl Deployment {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let (dir, guard) = support::TestDirGuard::new("slimm-lost-sealed-blobs");
         std::fs::create_dir_all(&dir).unwrap();
         let config = Config {
@@ -47,7 +47,7 @@ impl Deployment {
         }
     }
 
-    async fn start(
+    pub(crate) async fn start(
         &self,
         key: &DataKey,
         allow_new: bool,
