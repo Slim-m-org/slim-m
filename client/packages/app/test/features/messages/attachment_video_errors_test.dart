@@ -78,6 +78,7 @@ void main() {
       final player = await pumpLoading(tester);
       player.state = const PlayerState(
         duration: Duration(seconds: 30),
+        playing: true,
         buffering: true,
       );
 
@@ -87,6 +88,21 @@ void main() {
       expect(couldNotPlay, findsOneWidget);
     },
   );
+
+  testWidgets('a decoder error on a loaded paused video shows nothing', (
+    tester,
+  ) async {
+    final player = await pumpLoading(tester);
+    player.state = const PlayerState(
+      duration: Duration(seconds: 20),
+      buffering: true,
+    );
+
+    player.errors.add('Failed to allocate AVHWDeviceContext.');
+    await tester.pump(kPlaybackErrorSettle);
+
+    expect(couldNotPlay, findsNothing);
+  });
 
   testWidgets('an error with a stale token reopens the video instead', (
     tester,

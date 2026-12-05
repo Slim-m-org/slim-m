@@ -192,20 +192,41 @@ class SealedRestoreTest(RestoreTestCase):
         conn.close()
         return snapshot
 
-    def test_sealed_attachments_need_the_key_though_the_identity_seed_is_raw(self):
+    def test_sealed_attachments_are_checked_against_a_key_when_one_is_given(self):
         self._seal_only("INSERT INTO sealed_blobs VALUES (zeroblob(32), '', ?, 56, zeroblob(32))",
                         "0" * 64)
-
-        code, output = self._restore()
-
-        self.assertEqual(code, 1, output)
-        self.assertIn("attachments", output)
         runner = mock.Mock(return_value=Completed(0))
         with mock.patch.object(restore_key.subprocess, "run", runner), \
                 mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
             code, output = self._restore("--data-key-file", str(self._key()))
         self.assertEqual(code, 0, output)
         runner.assert_called_once()
+
+    def test_a_raw_seed_with_a_sealed_factor_restores_without_any_key(self):
+        self._seal_only("INSERT INTO user_totp_factors (user_id, secret, created_at) "
+                        "VALUES (?, 'enc1:abc', 0)", self.user)
+
+        code, output = self._restore()
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("no slimm-data.key was restored", output)
+
+    def test_an_existing_key_in_the_data_dir_is_checked_and_kept_in_place(self):
+        self._seal_only("INSERT INTO user_totp_factors (user_id, secret, created_at) "
+                        "VALUES (?, 'enc1:abc', 0)", self.user)
+        self.data_dir.mkdir()
+        key = self.data_dir / "slimm-data.key"
+        key.write_text("c2VjcmV0")
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(key))
+            again, output2 = self._restore("--force")
+
+        self.assertEqual((code, again), (0, 0), output + output2)
+        self.assertEqual(runner.call_count, 2)
+        self.assertEqual(key.read_text(), "c2VjcmV0")
 
     def test_a_sealed_secret_or_picture_makes_the_database_sealed(self):
         sealed_values = {

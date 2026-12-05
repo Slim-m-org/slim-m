@@ -54,8 +54,12 @@ class AttachmentPlayback {
 
   late final VideoController controller = _createController();
 
-  bool get _playable =>
-      player.state.duration > Duration.zero && !player.state.buffering;
+  /// A paused file keeps mpv's buffering flag set until it plays, so only a playing one can stall.
+  bool get _playable {
+    final state = player.state;
+    return state.duration > Duration.zero &&
+        !(state.playing && state.buffering);
+  }
 
   /// mpv reports a hardware decoder it falls back from as an error, ahead of the updates saying the file
   /// loaded, so an error is judged only once the player has had a moment to settle.

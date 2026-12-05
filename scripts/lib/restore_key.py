@@ -11,12 +11,13 @@ import subprocess
 from pathlib import Path
 
 CHECK = "check-data-key"
+KEY_FILE = "slimm-data.key"
 DEFAULT_IMAGE = "ghcr.io/slim-m-org/slim-m-server"
 
 
-# The server's has_sealed_secrets, and sealed pictures, which a server started on a new key could never open.
+_SEALED_SEED = "SELECT secret_key_sealed IS NOT NULL FROM server_identity WHERE id = 1"
+# Values a server started on a new key reads as lost, which an operator may accept; the seed they may not.
 _SEALED_VALUES = (
-    "SELECT secret_key_sealed IS NOT NULL FROM server_identity WHERE id = 1",
     "SELECT EXISTS (SELECT 1 FROM sealed_blobs)",
     "SELECT EXISTS (SELECT 1 FROM user_totp_factors WHERE secret LIKE 'enc1:%')",
     "SELECT EXISTS (SELECT 1 FROM module_settings WHERE value LIKE 'msec1:%')",
@@ -26,12 +27,21 @@ _SEALED_VALUES = (
 
 def is_sealed(database):
     """Whether anything in `database` is sealed under the data key, so a copy of it needs the key."""
+    return _any_sealed(database, (_SEALED_SEED, *_SEALED_VALUES))
+
+
+def holds_sealed_seed(database):
+    """Whether the server identity seed is sealed, which a server on another key cannot replace."""
+    return _any_sealed(database, (_SEALED_SEED,))
+
+
+def _any_sealed(database, queries):
     try:
         conn = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
     except sqlite3.Error:
         return False
     try:
-        return any(_holds(conn, query) for query in _SEALED_VALUES)
+        return any(_holds(conn, query) for query in queries)
     finally:
         conn.close()
 
@@ -85,28 +95,37 @@ def hand_check(database):
 WRONG_KEY = "does not open the sealed rows"
 
 
+def _key_to_check(args):
+    """The key to check: the one supplied, else the one already in the data directory."""
+    if args.data_key_file:
+        return args.data_key_file
+    existing = Path(args.data_dir, KEY_FILE)
+    return str(existing) if existing.is_file() and not args.key_in_environment else None
+
+
 def vet(snapshot, args, runner=None):
     """(refusal, note): why a sealed snapshot cannot be restored with this key, or what to tell."""
     if not is_sealed(snapshot):
         return None, None
-    if not args.data_key_file:
-        return (f"{snapshot.name} holds data sealed under the data key (the server identity, "
-                "sealed attachments and pictures, or two-factor and module secrets), so it cannot "
-                "be restored without that key. Pass --data-key-file with your copy of it, which "
-                "is the file SLIMM_DATA_KEY_FILE points to when you use one.", None)
-    if not args.key_in_environment and not os.access(args.data_key_file, os.R_OK):
-        return (f"cannot read {args.data_key_file} as this user, so it cannot be restored into "
+    key = _key_to_check(args)
+    if not key:
+        if holds_sealed_seed(snapshot):
+            return (f"{snapshot.name} holds a server identity sealed under the data key, so it "
+                    "cannot be restored without that key. Pass --data-key-file with your copy of "
+                    "it, which is the file SLIMM_DATA_KEY_FILE points to when you use one.", None)
+        return None, None
+    if not args.key_in_environment and not os.access(key, os.R_OK):
+        return (f"cannot read {key} as this user, so it cannot be restored into "
                 "the data directory. Run the restore as the file's owner, or add "
                 "--key-in-environment when the deployment keeps the key itself.", None)
-    command = check_command(snapshot, args.data_key_file, args.check_data_key_with,
-                            args.server_image)
+    command = check_command(snapshot, key, args.check_data_key_with, args.server_image)
     if command is None:
         return _unchecked(args)
     result = (runner or subprocess.run)(command, capture_output=True, text=True)
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"exit {result.returncode}"
         if WRONG_KEY in detail:
-            return (f"the key in {args.data_key_file} {WRONG_KEY} in {snapshot.name}, so "
+            return (f"the key in {key} {WRONG_KEY} in {snapshot.name}, so "
                     f"nothing was restored: {detail}", None)
         return (f"the key check could not run, so nothing was restored: {detail}", None)
     return None, "the data key opens the sealed rows in the restored database"

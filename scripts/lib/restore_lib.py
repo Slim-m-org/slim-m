@@ -33,7 +33,7 @@ except ImportError:
 
 # The uid and gid the server image runs as.
 SERVER_OWNER = "65532:65532"
-KEY_FILE = "slimm-data.key"
+KEY_FILE = restore_key.KEY_FILE
 # The server's own leftover sweep removes this prefix, should a restore be cut off mid-copy.
 PARTIAL_PREFIX = ".tmp-restore-"
 # Where SQLite keeps its pending, reserved and shared locks: one byte each, then 510 shared.
@@ -156,6 +156,8 @@ def _copy_modules(plan, modules_dir, stamp):
 
 def _place_key(key_file, data_dir):
     dest = Path(data_dir, KEY_FILE)
+    if dest.exists() and dest.samefile(key_file):
+        return
     shutil.copyfile(key_file, dest)
     dest.chmod(0o600)
 
