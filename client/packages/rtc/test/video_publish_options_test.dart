@@ -117,45 +117,31 @@ void main() {
   });
 
   group('screen share capture rate', () {
-    lk.ScreenShareCaptureOptions capture(
-      ScreenShareQuality q, {
-      required bool paced,
-      bool iOS = false,
-    }) =>
-        ScreenShareControl.captureOptionsFor(q, null,
-            isIOS: iOS, pacedCapture: paced);
-
-    test(
-        'a capturer that sleeps a frame after each capture is asked for twice'
-        ' the tier, up to 60', () {
-      expect(
-        {
-          for (final f in ScreenShareFps.values)
-            f.value: capture(
-              ScreenShareQuality(ScreenShareResolution.p1080, f),
-              paced: true,
-            ).maxFrameRate,
-        },
-        {15: 30, 30: 60, 60: 60},
-      );
+    test('every platform asks the capturer for the tier itself', () {
+      for (final q in ScreenShareQuality.all) {
+        for (final iOS in [false, true]) {
+          expect(
+            ScreenShareControl.captureOptionsFor(q, null, isIOS: iOS)
+                .maxFrameRate,
+            q.fps,
+            reason: '${q.id} iOS=$iOS',
+          );
+        }
+      }
     });
 
-    test('the encoder ceiling stays the tier, so it drops the extra frames',
-        () {
+    test('the encoder ceiling is the tier', () {
       for (final q in ScreenShareQuality.all) {
-        expect(capture(q, paced: true).params.encoding?.maxFramerate, q.fps,
+        expect(
+            ScreenShareControl.captureOptionsFor(q, null, isIOS: false)
+                .params
+                .encoding
+                ?.maxFramerate,
+            q.fps,
             reason: q.id);
         expect(
             screenSharePublishOptionsFor(q).screenShareEncoding?.maxFramerate,
             q.fps,
-            reason: q.id);
-      }
-    });
-
-    test('any other capturer is asked for the tier itself', () {
-      for (final q in ScreenShareQuality.all) {
-        expect(capture(q, paced: false).maxFrameRate, q.fps, reason: q.id);
-        expect(capture(q, paced: true, iOS: true).maxFrameRate, q.fps,
             reason: q.id);
       }
     });
