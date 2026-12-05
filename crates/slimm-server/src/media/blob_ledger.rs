@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Tells the store where each sealed content blob lives.
+//! Tells the store where each sealed content blob lives, and what each profile picture holds.
 //!
 //! A sealed attachment's name is an HMAC only the data key can compute, and the backup never
 //! holds the key, so the server records each sealed placement (name, ciphertext size and sha256)
@@ -7,6 +7,10 @@
 //! replaces a recorded file just before it does, so a crash never leaves a row that disagrees
 //! with a file that still opens. Either way it is recorded before any plain copy goes, so a backup
 //! taken at any moment finds every blob.
+//!
+//! A profile picture keeps a fixed name and is replaced in place, so `profile_files` records the
+//! file each one is stored as, once it is in place, for the backup to tell a changed picture from
+//! a damaged one.
 
 use std::fmt;
 use std::io;
@@ -36,6 +40,10 @@ pub enum LedgerChange {
     Removed { sha256: Vec<u8>, suffix: String },
     /// The sealed file `stored_name` is gone, whatever content it held.
     RemovedStored { stored_name: String },
+    /// Profile picture `name` is now stored as `placement`, plain or sealed.
+    ProfilePlaced { name: String, placement: Placement },
+    /// Profile picture `name` is gone in both formats.
+    ProfileRemoved { name: String },
 }
 
 type Record = dyn Fn(LedgerChange) -> BoxFuture<'static, anyhow::Result<()>> + Send + Sync;

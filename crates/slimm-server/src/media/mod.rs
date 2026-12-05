@@ -53,6 +53,7 @@ pub mod preview;
 mod preview_derive;
 mod preview_scale;
 mod profile_image;
+mod profile_record;
 pub mod sealed_blob;
 mod stored_blobs;
 mod stored_copy;
@@ -316,12 +317,17 @@ impl Media {
         listing::list_files(self.avatars_dir.clone()).await
     }
 
-    /// Removes one file of the avatars directory by name.
+    /// Removes one file of the avatars directory by name, with the row of the picture it held.
     pub async fn remove_profile_file(&self, name: &str) -> io::Result<()> {
         if name.contains('/') || name.starts_with("..") {
             return Err(io::Error::other("not a profile file name"));
         }
-        remove(self.avatars_dir.join(name)).await
+        remove(self.avatars_dir.join(name)).await?;
+        if name.starts_with('.') {
+            return Ok(());
+        }
+        self.forget_profile(name.strip_suffix(blob_store::SEALED_SUFFIX).unwrap_or(name))
+            .await
     }
 
     /// Every file in the attachments directory with when it was last

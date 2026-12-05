@@ -202,18 +202,31 @@ pub fn write_sync(
     bytes: &[u8],
     sealing: &Sealing,
 ) -> io::Result<()> {
+    write_stored_sync(dir, name, bytes, sealing).map(drop)
+}
+
+/// [`write_sync`], returning the name the blob is now stored under.
+pub(super) fn write_stored_sync(
+    dir: &Path,
+    name: BlobName<'_>,
+    bytes: &[u8],
+    sealing: &Sealing,
+) -> io::Result<String> {
     let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
-    let stale = match (sealing.sealing_keys(), keyed) {
+    let (stored, stale) = match (sealing.sealing_keys(), keyed) {
         (Some(keys), Some(keyed)) => {
-            durable::write_atomic(&dir.join(keyed), &sealed_blob::seal(keys, bytes))?;
-            Some(name.plain())
+            durable::write_atomic(&dir.join(&keyed), &sealed_blob::seal(keys, bytes))?;
+            (keyed, Some(name.plain()))
         }
         (_, keyed) => {
             durable::write_atomic(&dir.join(name.plain()), bytes)?;
-            keyed
+            (name.plain(), keyed)
         }
     };
-    stale.map_or(Ok(()), |stale| remove_file(&dir.join(stale)))
+    if let Some(stale) = stale {
+        remove_file(&dir.join(stale))?;
+    }
+    Ok(stored)
 }
 
 /// Where the sealed file `stored_name` in `dir` was placed, read back from the file itself.
