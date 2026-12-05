@@ -124,19 +124,22 @@ extension SlimmApiUploadSessions on SlimmApi {
         cancel: cancel,
       );
     }
-    return _uploadResumable(
-      source,
-      length: length,
-      filename: filename,
-      channelId: channelId,
-      onProgress: onProgress,
-      onRetrying: onRetrying,
+    return link.uploadSessions.run(
+      () => _uploadResumable(
+        source,
+        length: length,
+        filename: filename,
+        channelId: channelId,
+        onProgress: onProgress,
+        onRetrying: onRetrying,
+        cancel: cancel,
+        resumeKey: resumeKey,
+        backoff: backoff,
+        stallLimit: stallLimit,
+        partBytes: partBytes,
+        now: now,
+      ),
       cancel: cancel,
-      resumeKey: resumeKey,
-      backoff: backoff,
-      stallLimit: stallLimit,
-      partBytes: partBytes,
-      now: now,
     );
   }
 
