@@ -81,6 +81,29 @@ void main() {
     expect(find.textContaining('/s'), findsNothing);
   });
 
+  testWidgets('every byte out shows the wait for the server, not 100%', (
+    tester,
+  ) async {
+    final running = _upload(_Clock(), 20);
+    await _pump(
+      tester,
+      UploadingAttachment(
+        localId: running.localId,
+        filename: running.filename,
+        body: running.body,
+        sent: _total,
+        meter: running.meter,
+      ),
+      const Size(1200, 800),
+    );
+    expect(find.text('Waiting for the server…'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byWidgetPredicate((w) => w is LinearProgressIndicator),
+    );
+    expect(bar.value, isNull, reason: 'how much arrived is unknown');
+  });
+
   testWidgets('reconnecting hides the estimate', (tester) async {
     final running = _upload(_Clock(), 20);
     await _pump(

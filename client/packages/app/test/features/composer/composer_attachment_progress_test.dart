@@ -72,7 +72,13 @@ void main() {
             'a pick must appear before its upload has any chance to '
             'answer, or it reads as never having been attached at all',
       );
-      expect(find.textContaining('% of 4 B'), findsOneWidget);
+      expect(
+        find.text('Waiting for the server…'),
+        findsOneWidget,
+        reason:
+            'every byte is out and the server has not answered, so no '
+            'percentage is honest',
+      );
       expect(
         tester.widget<AppIconButton>(sendButton).onPressed,
         isNull,
@@ -84,7 +90,7 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('% of 4 B'), findsNothing);
+      expect(find.text('Waiting for the server…'), findsNothing);
       expect(tester.widget<AppIconButton>(sendButton).onPressed, isNotNull);
     },
   );

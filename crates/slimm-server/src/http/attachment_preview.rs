@@ -2,7 +2,8 @@
 //! `GET /attachments/{id}?w=N`: a bounded-size preview of a still image, or the
 //! first frame of a gif, so an inline tile does not download the original.
 //! Anything that cannot or need not shrink falls through to the stored
-//! original, which is always a correct answer to the same request.
+//! original, which is always a correct answer to the same request. One that
+//! falls through because deriving failed is marked so it is not cached.
 
 use axum::http::HeaderMap;
 use axum::response::Response;
@@ -19,21 +20,32 @@ pub(super) struct Request {
     pub still: bool,
 }
 
-/// The derived response for `width`, or `None` when the original should be served.
+/// What answers a preview request.
+pub(super) enum Served {
+    /// The derived preview.
+    Preview(Response),
+    /// The original, which is the preview for this file.
+    Original,
+    /// The original, standing in because the preview could not be derived or read right now, so
+    /// it must not be cached as this URL's answer.
+    Fallback,
+}
+
+/// The derived response for `width`, or which original to serve in its place.
 pub(super) async fn serve(
     media: &Media,
     attachment_id: &str,
     meta: &AttachmentSummary,
     request: Request,
     headers: &HeaderMap,
-) -> Option<Response> {
+) -> Served {
     let original = media.attachment_blob(attachment_id);
     let variant = match (meta.content_type.as_str(), request.still) {
         ("image/gif", _) => Variant::Still,
         ("image/jpeg", _) => Variant::Preview,
         ("image/png" | "image/webp", true) => media.previews().variant_for(&original).await,
         ("image/png" | "image/webp", false) => Variant::Preview,
-        _ => return None,
+        _ => return Served::Original,
     };
     let resolved = media
         .previews()
@@ -41,12 +53,24 @@ pub(super) async fn serve(
         .await;
     let derived = match resolved {
         Ok(Preview::Derived(derived)) => derived,
-        Ok(Preview::Original) => return None,
+        Ok(Preview::Original) => return Served::Original,
+        Ok(Preview::Deferred) => return Served::Fallback,
         Err(err) => {
             tracing::warn!(error = %err, attachment = %attachment_id, "could not derive an attachment preview");
-            return None;
+            return Served::Fallback;
         }
     };
+    serve_derived(derived, attachment_id, meta, headers)
+        .await
+        .map_or(Served::Fallback, Served::Preview)
+}
+
+async fn serve_derived(
+    derived: crate::media::BlobRef,
+    attachment_id: &str,
+    meta: &AttachmentSummary,
+    headers: &HeaderMap,
+) -> Option<Response> {
     let unreadable = |err: std::io::Error| {
         tracing::warn!(%err, attachment = %attachment_id, "a derived preview could not be read");
     };

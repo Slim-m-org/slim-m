@@ -74,7 +74,7 @@ pub use names::{from_hex, rfc5987_encode, sanitize_display_filename, sanitize_fi
 pub use profile_image::{AVATAR_SIDE, BANNER_SIDE, fit_profile_image};
 pub use stream::{PendingAttachment, StreamError};
 pub use upload_session::{
-    AppendError, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, UPLOAD_PART_MAX_BYTES,
+    AppendError, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, Opened, UPLOAD_PART_MAX_BYTES,
     UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
 

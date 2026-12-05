@@ -36,6 +36,9 @@ String describeApiFailure(String whatFailed, api.ApiException e) => switch (e) {
     'Could not $whatFailed: it is too big.',
   api.ServerException(statusCode: 507) =>
     'Could not $whatFailed: this server has no storage left. Tell an admin.',
+  // The body stopped arriving, which is the link's doing; a retry resumes it.
+  api.ServerException(statusCode: 408) =>
+    'Could not $whatFailed: the connection kept dropping. Try again.',
   api.ForbiddenException(isEqualRankRefusal: true) =>
     'Could not $whatFailed: you cannot act on someone of the same rank as you.',
   // The ladder's own reason names what was out of reach, a role or a member.

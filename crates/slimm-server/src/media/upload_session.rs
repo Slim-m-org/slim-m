@@ -29,8 +29,11 @@ use super::sealed_blob::BlobKeys;
 
 mod disk;
 mod migrate;
+mod open;
 mod sealed;
 mod sweep;
+
+pub use open::Opened;
 
 use disk::{
     RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_status,
@@ -215,40 +218,11 @@ impl Uploads {
         })
     }
 
-    pub async fn create(&self, meta: UploadMeta) -> io::Result<Uuid> {
-        let id = Uuid::now_v7();
-        let dir = self.session_dir(id);
-        let json = serde_json::to_vec(&meta).map_err(io::Error::other)?;
-        let seal = self.sealing.upload_keys().is_some();
-        blocking(move || {
-            std::fs::create_dir_all(&dir)?;
-            if seal {
-                sealed::create(&dir)?;
-            } else {
-                std::fs::File::create(dir.join(DATA_FILE))?;
-            }
-            std::fs::write(dir.join(META_FILE), json)
-        })
-        .await?;
-        Ok(id)
-    }
-
     /// The session's metadata and how many bytes it holds, or `None` if it
     /// does not exist.
     pub async fn status(&self, id: Uuid) -> io::Result<Option<(UploadMeta, u64)>> {
         let dir = self.session_dir(id);
         blocking(move || read_status(&dir)).await
-    }
-
-    /// How many sessions `user_id` holds open.
-    pub async fn open_sessions_for(&self, user_id: String) -> io::Result<usize> {
-        let dir = self.dir.clone();
-        blocking(move || {
-            Ok(list_sessions(&dir)?
-                .filter(|(_, meta)| meta.user_id == user_id)
-                .count())
-        })
-        .await
     }
 
     /// Declared bytes of every unexpired session except `exclude`, leaving out
@@ -261,10 +235,7 @@ impl Uploads {
         blocking(move || {
             Ok(list_sessions(&dir)?
                 .filter(|(path, meta)| {
-                    let own = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .and_then(|n| Uuid::parse_str(n).ok());
+                    let own = session_id(path);
                     let writing = own.is_some_and(|id| {
                         in_flight
                             .lock()
@@ -481,6 +452,13 @@ impl Uploads {
         let dir = self.session_dir(id);
         blocking(move || remove_dir(&dir)).await
     }
+}
+
+/// The session id a directory under the sessions root is named for.
+fn session_id(path: &std::path::Path) -> Option<Uuid> {
+    path.file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .and_then(|n| Uuid::parse_str(n).ok())
 }
 
 #[cfg(test)]

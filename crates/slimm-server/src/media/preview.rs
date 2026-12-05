@@ -40,6 +40,8 @@ pub const DEFAULT_BUCKET: u32 = 640;
 pub enum Preview {
     /// Serve the stored original: animated, too big to decode, or no smaller as a preview.
     Original,
+    /// Serve the original this time only: there is no memory to derive the preview right now.
+    Deferred,
     /// Serve this derived blob.
     Derived(BlobRef),
 }
@@ -171,7 +173,7 @@ impl Previews {
             return Ok(found);
         }
         let Ok(memory) = self.reserve(original, variant).await else {
-            return Ok(Preview::Original);
+            return Ok(Preview::Deferred);
         };
         let original = original.clone();
         let recorded = target.clone();
@@ -470,7 +472,7 @@ mod tests {
                 .expect("a request is not held behind the budget's own wait")
                 .unwrap()
                 .unwrap();
-            assert!(matches!(resolved, Preview::Original));
+            assert!(matches!(resolved, Preview::Deferred));
         }
         assert!(
             previews.files().await.unwrap().is_empty(),
