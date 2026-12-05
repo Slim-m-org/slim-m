@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.119.1](https://github.com/Slim-m-org/slim-m/compare/server-v0.119.0...server-v0.119.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* harden encryption at rest, plus the call join and slow upload fixes the beta tests found ([#2547](https://github.com/Slim-m-org/slim-m/issues/2547)) ([491ab48](https://github.com/Slim-m-org/slim-m/commit/491ab48bb34dff30e9be3678b7a8d16f886df599))
+
 ## [0.119.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.118.0...server-v0.119.0) (2026-12-04)
 
 
