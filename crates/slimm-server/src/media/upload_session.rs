@@ -113,6 +113,8 @@ pub struct Uploads {
     in_flight: Arc<Mutex<HashSet<Uuid>>>,
     running: Arc<Mutex<HashMap<Uuid, RunningHash>>>,
     completed: Arc<Mutex<HashMap<Uuid, CompletedUpload>>>,
+    /// Write-held by [`Uploads::hold_completions`] in tests; a completion reads it before claiming.
+    claim_gate: Arc<tokio::sync::RwLock<()>>,
     sealing: Sealing,
     ledger: BlobLedger,
 }
@@ -148,6 +150,7 @@ impl Uploads {
             in_flight: Arc::default(),
             running: Arc::default(),
             completed: Arc::default(),
+            claim_gate: Arc::default(),
             sealing: Sealing::default(),
             ledger: BlobLedger::default(),
         }

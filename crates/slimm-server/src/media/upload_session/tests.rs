@@ -58,6 +58,7 @@ async fn parts_in_order_assemble_the_file_and_hash_it_whole() {
     let done = d
         .uploads
         .begin_completion(id)
+        .await
         .unwrap()
         .finish()
         .await
@@ -125,6 +126,7 @@ async fn an_incomplete_session_does_not_finish() {
     assert!(
         d.uploads
             .begin_completion(id)
+            .await
             .unwrap()
             .finish()
             .await
@@ -138,11 +140,11 @@ async fn a_session_being_completed_refuses_parts_and_a_second_completion_until_i
     let d = dirs();
     let id = d.uploads.create(meta(5)).await.unwrap();
     d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
-    let completing = d.uploads.begin_completion(id).unwrap();
+    let completing = d.uploads.begin_completion(id).await.unwrap();
     let done = completing.finish().await.unwrap().expect("complete");
 
     assert!(matches!(
-        d.uploads.begin_completion(id),
+        d.uploads.begin_completion(id).await,
         Err(AppendError::Busy)
     ));
     assert!(matches!(
@@ -226,6 +228,7 @@ async fn completion_uses_the_hash_carried_from_the_parts() {
     let done = d
         .uploads
         .begin_completion(id)
+        .await
         .unwrap()
         .finish()
         .await
@@ -251,6 +254,7 @@ async fn a_session_that_outlived_a_restart_is_re_read_from_disk() {
     );
     let done = restarted
         .begin_completion(id)
+        .await
         .unwrap()
         .finish()
         .await
@@ -266,6 +270,7 @@ async fn finished(d: &Dirs, content: &[u8]) -> (Uuid, FinishedUpload) {
     let done = d
         .uploads
         .begin_completion(id)
+        .await
         .unwrap()
         .finish()
         .await
@@ -334,6 +339,7 @@ async fn a_session_opened_before_sealing_never_places_a_plain_blob() {
     let done = d
         .uploads
         .begin_completion(id)
+        .await
         .unwrap()
         .finish()
         .await

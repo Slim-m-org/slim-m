@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Sessions two requests reach at once, or a client leaves behind: a part still arriving when its
-//! session is removed, a second completion while the first stores the file, a damaged session, and
-//! sessions with bytes that nobody came back for.
+//! session is removed, a second completion while the first stores the file or just after, a damaged
+//! session, and sessions with bytes that nobody came back for.
 
 use std::time::{Duration, SystemTime};
 
@@ -232,4 +232,36 @@ async fn sessions_with_bytes_left_idle_an_hour_stop_holding_the_cap() {
         swept, MAX_OPEN_SESSIONS_PER_USER,
         "and the sweep drops them"
     );
+}
+
+/// The second checks the session while the first is storing it and claims it once the first is
+/// done; it finds the session gone and must answer the first one's attachment, or the client
+/// sends the whole file again.
+#[tokio::test]
+async fn a_completion_that_claims_the_session_just_after_another_finished_it_answers_the_replay() {
+    let m = member(media_for_test()).await;
+    let id = open(&m, 300).await;
+    put(&m, &id, 0, png(292)).await;
+    let uploads = m.media.uploads();
+    let placing = m.media.blob_guard().await;
+    let first = tokio::spawn(complete(&m, &id));
+    while !uploads.is_busy(id.parse().unwrap()) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let held = uploads.hold_completions().await;
+    let second = tokio::spawn(complete(&m, &id));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(placing);
+    let (first, first_body) = first.await.unwrap();
+    assert_eq!(first, StatusCode::CREATED, "{first_body}");
+    drop(held);
+
+    let (second, second_body) = second.await.unwrap();
+
+    assert_eq!(
+        second,
+        StatusCode::CREATED,
+        "the session it checked was completed meanwhile: {second_body}"
+    );
+    assert_eq!(second_body["id"], first_body["id"]);
 }

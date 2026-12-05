@@ -20,13 +20,21 @@ pub struct Completing {
 
 impl Uploads {
     /// Claims session `id` for completing; [`AppendError::Busy`] while any other request holds it.
-    pub fn begin_completion(&self, id: Uuid) -> Result<Completing, AppendError> {
+    pub async fn begin_completion(&self, id: Uuid) -> Result<Completing, AppendError> {
+        drop(self.claim_gate.read().await);
         let claim = self.claim(id).ok_or(AppendError::Busy)?;
         Ok(Completing {
             uploads: self.clone(),
             id,
             _claim: claim,
         })
+    }
+
+    /// Holds every completion that has not claimed its session yet until the guard drops, so a
+    /// test can finish another completion between a request's check of the session and its claim.
+    #[doc(hidden)]
+    pub async fn hold_completions(&self) -> tokio::sync::OwnedRwLockWriteGuard<()> {
+        self.claim_gate.clone().write_owned().await
     }
 
     /// Whether a part or a completion holds session `id` right now.

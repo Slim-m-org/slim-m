@@ -205,6 +205,7 @@ mod through_uploads {
 
         let done = restarted
             .begin_completion(id)
+            .await
             .unwrap()
             .finish()
             .await
@@ -247,6 +248,7 @@ mod through_uploads {
         let done = media
             .uploads
             .begin_completion(id)
+            .await
             .unwrap()
             .finish()
             .await
@@ -285,6 +287,7 @@ mod through_uploads {
             media
                 .uploads
                 .begin_completion(id)
+                .await
                 .unwrap()
                 .finish()
                 .await

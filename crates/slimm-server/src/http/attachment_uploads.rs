@@ -253,7 +253,8 @@ async fn append(
 
 /// Hashes the assembled file and stores it as an attachment, exactly as
 /// `POST /attachments` would have. A repeated call after a lost response
-/// answers with the attachment the first one made.
+/// answers with the attachment the first one made, also when the first one
+/// finished between this call's check of the session and its claim.
 async fn complete(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(upload_id): Path<String>,
@@ -275,8 +276,17 @@ async fn complete(
     let uploads = state.media.uploads();
     let completing = uploads
         .begin_completion(id)
+        .await
         .map_err(|_| ApiError::Conflict("another part is still uploading"))?;
-    let summary = store_completed(&state, ctx.user_id, (id, meta), &completing).await?;
+    let summary = match store_completed(&state, ctx.user_id, (id, meta), &completing).await {
+        Ok(summary) => summary,
+        // Gone since it was checked: a completion that finished meanwhile left its answer.
+        Err(missing @ ApiError::NotFound(_)) => {
+            drop(completing);
+            return replay_completed(&state, ctx.user_id, &upload_id, missing).await;
+        }
+        Err(err) => return Err(err),
+    };
     // Remembered before the claim goes, so a repeat never finds neither the session nor the answer.
     uploads.remember_completed(id, ctx.user_id.0.to_string(), summary.id.clone());
     drop(completing);
