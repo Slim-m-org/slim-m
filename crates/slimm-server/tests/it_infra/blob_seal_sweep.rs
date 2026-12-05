@@ -227,7 +227,7 @@ async fn a_plain_duplicate_of_a_sealed_blob_is_removed_once_the_sealed_copy_open
 }
 
 #[tokio::test]
-async fn a_plain_duplicate_stays_while_its_sealed_copy_is_damaged() {
+async fn a_plain_copy_is_resealed_when_its_sealed_copy_is_damaged() {
     let (store, _guard) = support::new_store("slimm-seal-sweep-dup-bad").await;
     let media = media(&store);
     let hex = stored_plain(&store, &media, b"stored once").await;
@@ -242,7 +242,47 @@ async fn a_plain_duplicate_stays_while_its_sealed_copy_is_damaged() {
     std::fs::write(&plain, b"stored once").unwrap();
 
     sweep_until_done(&store, &media, &settings(None)).await;
-    assert!(plain.exists(), "the only readable copy is kept");
+    assert!(!plain.exists(), "the plain copy was sealed again and went");
+    assert_eq!(media.read_attachment(&hex).await.unwrap(), b"stored once");
+}
+
+#[tokio::test]
+async fn a_plain_copy_is_resealed_when_its_sealed_copy_is_gone() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-gone").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    std::fs::remove_file(&sealed).unwrap();
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"stored once").unwrap();
+
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert!(!plain.exists(), "no plaintext is left at rest");
+    assert!(sealed.exists(), "the keyed copy is back");
+    assert_eq!(media.read_attachment(&hex).await.unwrap(), b"stored once");
+}
+
+#[tokio::test]
+async fn a_plain_copy_that_does_not_match_its_hash_is_left_alone() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-mismatch").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    std::fs::remove_file(&sealed).unwrap();
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"something else").unwrap();
+
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert_eq!(std::fs::read(&plain).unwrap(), b"something else");
+    assert!(!sealed.exists(), "nothing was sealed from the wrong bytes");
+    assert_eq!(
+        media.reseal_plain_twin(&hex, "").await.unwrap(),
+        slimm_server::media::Resealed::Mismatch
+    );
 }
 
 #[tokio::test]

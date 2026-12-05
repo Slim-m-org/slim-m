@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::admin_alerts::backup_status::BackupReport;
+use crate::media::Resealed;
 use crate::media::originals::ORIGINAL_SUFFIX;
 use crate::media::{self, Media};
 use crate::store::{self, Store};
@@ -158,7 +159,8 @@ async fn seal_one(media: &Media, (sha256, original): &BlobKey) -> anyhow::Result
 }
 
 /// Removes each plain content file whose sealed copy is recorded and opens end to end: a
-/// re-upload while sealing could not run leaves one beside the sealed blob.
+/// re-upload while sealing could not run leaves one beside the sealed blob. A plain copy whose
+/// recorded sealed copy is missing or damaged is sealed again instead.
 async fn drop_plain_duplicates(store: &Store, media: &Media) {
     let Ok(files) = media.attachment_files().await else {
         return;
@@ -182,10 +184,26 @@ async fn drop_plain_duplicates(store: &Store, media: &Media) {
             Ok(true) => {
                 tracing::info!(attachment = %hex, "removed a plain duplicate of a sealed blob")
             }
-            Ok(false) => {}
+            Ok(false) => heal_plain_twin(media, hex, suffix).await,
             Err(err) => {
                 tracing::warn!(error = %err, attachment = %hex, "could not remove a plain duplicate of a sealed blob")
             }
+        }
+    }
+}
+
+/// Seals a plain copy whose recorded sealed copy is missing or damaged, since it is the only one.
+async fn heal_plain_twin(media: &Media, hex: &str, suffix: &str) {
+    match media.reseal_plain_twin(hex, suffix).await {
+        Ok(Resealed::Yes) => {
+            tracing::info!(attachment = %hex, "resealed a plain copy whose sealed copy was lost")
+        }
+        Ok(Resealed::Mismatch) => {
+            tracing::warn!(attachment = %hex, "a plain copy does not match its hash and its sealed copy is lost; left as it is")
+        }
+        Ok(Resealed::No) => {}
+        Err(err) => {
+            tracing::warn!(error = %err, attachment = %hex, "could not reseal a plain copy")
         }
     }
 }
