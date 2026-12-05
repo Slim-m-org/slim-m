@@ -63,7 +63,7 @@ api.TranscriptLine _line(int seq, String speaker, String text) =>
       text: text,
     );
 
-/// One line said before the strip opened, then three said while it shows.
+/// One line said before the strip opened, then four said while it shows.
 class _Speaking extends CallTranscriptController {
   @override
   CallTranscriptModel build(String arg) {
@@ -125,7 +125,7 @@ void _expectClear(
 
 Future<void> _expectBelowStageAboveDock(WidgetTester tester) async {
   final captions = tester.getRect(find.byKey(callCaptionsKey));
-  expect(find.textContaining('after this'), findsOneWidget);
+  expect(find.textContaining('take a minute'), findsOneWidget);
   expect(
     find.textContaining('Before the captions'),
     findsNothing,
@@ -147,7 +147,7 @@ Future<void> _expectBelowStageAboveDock(WidgetTester tester) async {
 /// so the fitted board and the tiles on it stay above the captions.
 Future<void> _expectAboveCanvasDock(WidgetTester tester) async {
   final captions = tester.getRect(find.byKey(callCaptionsKey));
-  expect(find.textContaining('after this'), findsOneWidget);
+  expect(find.textContaining('take a minute'), findsOneWidget);
   final dock = tester.getRect(find.byKey(canvasCallDockKey));
   expect(captions.overlaps(dock), isFalse, reason: 'captions cover the dock');
   expect(captions.bottom, lessThanOrEqualTo(dock.top));

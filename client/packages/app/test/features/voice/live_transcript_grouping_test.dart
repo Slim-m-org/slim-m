@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
+import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
+import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript_marks.dart';
 import 'package:slimm_app/src/features/voice/widgets/live_transcript_view.dart';
@@ -61,7 +63,17 @@ class _Marks extends TranscriptMarksController {
   }
 }
 
-Future<void> _pump(WidgetTester tester) async {
+class _GroupSpacing extends GroupSpacingController {
+  _GroupSpacing(super.ref, int spacing) {
+    state = spacing;
+  }
+}
+
+Future<void> _pump(
+  WidgetTester tester, {
+  Widget body = const LiveTranscriptView(transcriptId: 't1'),
+  int groupSpacing = 0,
+}) async {
   tester.view.physicalSize = const Size(900, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -71,6 +83,9 @@ Future<void> _pump(WidgetTester tester) async {
       transcriptMarksProvider.overrideWith(_Marks.new),
       userProfileProvider.overrideWith((ref, id) async => null),
       sessionProvider.overrideWithValue(api.SessionStore()),
+      groupSpacingControllerProvider.overrideWith(
+        (ref) => _GroupSpacing(ref, groupSpacing),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -79,7 +94,7 @@ Future<void> _pump(WidgetTester tester) async {
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(body: LiveTranscriptView(transcriptId: 't1')),
+        home: Scaffold(body: body),
       ),
     ),
   );
@@ -88,6 +103,28 @@ Future<void> _pump(WidgetTester tester) async {
 
 Finder _inLine(int seq, Finder what) =>
     find.descendant(of: find.byKey(transcriptLineKey(seq)), matching: what);
+
+Finder _avatar(int seq) =>
+    _inLine(seq, find.byWidgetPredicate((w) => w is UserAvatar));
+
+final _band = find.byWidgetPredicate(
+  (w) =>
+      w is DecoratedBox &&
+      w.decoration is BoxDecoration &&
+      (w.decoration as BoxDecoration).color == AppTokens.light.accentSoft,
+);
+
+/// The first four lines as rows, [highlighted] lit as a jump leaves it.
+Widget _rows(int highlighted) => Column(
+  children: [
+    for (final (i, line) in _lines.take(4).indexed)
+      TranscriptLineRow(
+        line: line,
+        highlighted: line.seq == highlighted,
+        grouped: transcriptLineGroups(i == 0 ? null : _lines[i - 1], line),
+      ),
+  ],
+);
 
 void main() {
   testWidgets('same-speaker lines share one header; a new speaker or a gap '
@@ -116,8 +153,9 @@ void main() {
     final chip = find.byKey(transcriptMarkChipKey('m1'));
     expect(chip, findsOneWidget);
     expect(
-      tester.getTopLeft(chip).dy,
-      greaterThan(tester.getBottomLeft(find.text('said 2')).dy - 1),
+      tester.getTopLeft(chip).dy - tester.getBottomLeft(find.text('said 2')).dy,
+      AppSpacing.s4,
+      reason: 'a mark sits clear of the line it marks',
     );
     expect(
       tester.getTopLeft(chip).dy,
@@ -125,16 +163,58 @@ void main() {
     );
   });
 
-  testWidgets('a grouped line is still announced with its speaker', (
+  testWidgets('group spacing adds to the gap above a new speaker only', (
+    tester,
+  ) async {
+    await _pump(tester, groupSpacing: 16);
+
+    expect(
+      tester.getTopLeft(_avatar(4)).dy -
+          tester.getBottomLeft(find.text('said 3')).dy,
+      AppDensity.normal.rowGap + 16,
+    );
+    expect(
+      tester.getTopLeft(find.text('said 2')).dy -
+          tester.getBottomLeft(find.text('said 1')).dy,
+      AppDensity.normal.groupedRowGap,
+    );
+  });
+
+  for (final (seq, what) in [(1, 'a group head'), (2, 'a grouped line')]) {
+    testWidgets('a jump highlight frames $what evenly and covers no '
+        'neighbour', (tester) async {
+      await _pump(tester, body: _rows(seq));
+
+      expect(_band, findsOneWidget);
+      final band = tester.getRect(_band);
+      final top = seq == 1
+          ? tester.getTopLeft(_avatar(1)).dy
+          : tester.getTopLeft(find.text('said $seq')).dy;
+      final bottom = tester.getBottomLeft(find.text('said $seq')).dy;
+      expect(top - band.top, greaterThan(0));
+      expect(band.bottom - bottom, top - band.top, reason: 'even above/below');
+      if (seq > 1) {
+        final above = tester.getBottomLeft(find.text('said ${seq - 1}')).dy;
+        expect(band.top, greaterThanOrEqualTo(above));
+      }
+      final below = tester.getTopLeft(find.text('said ${seq + 1}')).dy;
+      expect(band.bottom, lessThanOrEqualTo(below));
+    });
+  }
+
+  testWidgets('every line is announced once, with its speaker and time', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
     await _pump(tester);
 
-    expect(
-      find.bySemanticsLabel(RegExp('^Someone, .*: said 2\$')),
-      findsOneWidget,
-    );
+    for (final seq in [1, 2, 4]) {
+      expect(
+        find.bySemanticsLabel(RegExp('^Someone, .*: said $seq\$')),
+        findsOneWidget,
+      );
+    }
+    expect(find.bySemanticsLabel('Someone'), findsNothing);
     handle.dispose();
   });
 }

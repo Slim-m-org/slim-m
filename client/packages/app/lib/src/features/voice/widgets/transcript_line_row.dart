@@ -56,69 +56,80 @@ class TranscriptLineRow extends ConsumerWidget {
       use24Hour: watchUse24Hour(ref, context),
     );
     final density = ref.watch(messageDensityControllerProvider);
-    final body = Text(
-      line.text,
-      style: AppText.body.copyWith(color: tokens.textPrimary),
-    );
-    return Semantics(
-      container: true,
-      label: grouped ? '$name, $time: ${line.text}' : null,
-      excludeSemantics: grouped,
-      child: Container(
-        key: transcriptLineKey(line.seq),
-        padding: EdgeInsets.only(
-          top: grouped ? density.groupedRowGap : density.rowGap,
-        ),
-        decoration: BoxDecoration(
-          color: highlighted ? tokens.accentSoft : null,
-          borderRadius: BorderRadius.circular(AppRadii.card),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final groupSpacing = ref.watch(groupSpacingControllerProvider);
+    return Padding(
+      padding: EdgeInsets.only(
+        top: grouped ? density.groupedRowGap : density.rowGap + groupSpacing,
+      ),
+      child: Semantics(
+        container: true,
+        label: '$name, $time: ${line.text}',
+        excludeSemantics: true,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            if (grouped)
-              const SizedBox(width: AppAvatarSize.s28)
-            else
-              UserAvatar(
-                name: name,
-                userId: line.speakerId,
-                size: AppAvatarSize.s28,
+            if (highlighted)
+              // Into the narrowest gap on both sides: an even frame that never covers a neighbour.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -density.groupedRowGap,
+                bottom: -density.groupedRowGap,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tokens.accentSoft,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                  ),
+                ),
               ),
-            const SizedBox(width: AppSpacing.s12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (!grouped)
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.ui.copyWith(
-                              color: tokens.textPrimary,
-                              fontWeight: AppWeights.medium,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.s8),
-                        Text(
-                          time,
-                          style: AppText.code.copyWith(
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  body,
-                ],
-              ),
+            Row(
+              key: transcriptLineKey(line.seq),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (grouped)
+                  const SizedBox(width: AppAvatarSize.s28)
+                else
+                  UserAvatar(
+                    name: name,
+                    userId: line.speakerId,
+                    size: AppAvatarSize.s28,
+                  ),
+                const SizedBox(width: AppSpacing.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!grouped) _header(tokens, name, time),
+                      Text(
+                        line.text,
+                        style: AppText.body.copyWith(color: tokens.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _header(AppTokens tokens, String name, String time) => Row(
+    children: [
+      Flexible(
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.ui.copyWith(
+            color: tokens.textPrimary,
+            fontWeight: AppWeights.medium,
+          ),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.s8),
+      Text(time, style: AppText.code.copyWith(color: tokens.textSecondary)),
+    ],
+  );
 }
