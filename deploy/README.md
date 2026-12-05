@@ -439,6 +439,9 @@ If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, a
 The restore container has no docker, so it cannot check the key and refuses a sealed database until you add `--skip-key-check`.
 Either run the restore from a host with docker so the key is checked first, or run the `check-data-key` command it prints yourself and then repeat the restore with `--skip-key-check`.
 Run on a host, the check runs as the key file's owner, and an unreadable key file is reported as unreadable rather than as a wrong key.
+A key file the restore would copy into the data directory but cannot read is refused before anything is written.
+The check passes a key an earlier start allowed with `SLIMM_DATA_KEY_ALLOW_NEW=1`, as the server does, opens the sealed profile pictures in the backup, and the restore prints what it said, including what the key cannot open.
+`--skip-key-check` restores past any refusal from the check, with a warning.
 A restore without the key works for everyone except members with two-factor on, and only while the identity is not sealed; see [The data key](../docs/OPERATING.md#the-data-key).
 
 **The database snapshot is exactly as sensitive as the live database, not merely business data.**

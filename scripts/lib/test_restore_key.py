@@ -14,11 +14,13 @@ from test_restore_lib import RestoreTestCase  # noqa: E402
 
 
 class Completed:
-    def __init__(self, code, stderr=""):
-        self.returncode, self.stderr, self.stdout = code, stderr, ""
+    def __init__(self, code, stderr="", stdout=""):
+        self.returncode, self.stderr, self.stdout = code, stderr, stdout
 
 
-class SealedRestoreTest(RestoreTestCase):
+class SealedSnapshotCase(RestoreTestCase):
+    """A backed-up snapshot made sealed, and a key file to restore it with."""
+
     def _seal_the_snapshot(self, sealed=True):
         snapshot = sorted((self.backup_root / "db").glob("*.db"))[-1]
         conn = sqlite3.connect(str(snapshot))
@@ -37,6 +39,18 @@ class SealedRestoreTest(RestoreTestCase):
         self._back_up()
         self._seal_the_snapshot(sealed)
 
+    def _seal_only(self, sql, *parameters):
+        """A snapshot whose identity seed is raw and whose one sealed value `sql` adds (D3)."""
+        self._back_up()
+        snapshot = self._seal_the_snapshot(sealed=False)
+        conn = sqlite3.connect(str(snapshot))
+        conn.execute(sql, parameters)
+        conn.commit()
+        conn.close()
+        return snapshot
+
+
+class SealedRestoreTest(SealedSnapshotCase):
     def test_a_sealed_database_is_refused_without_a_key_file(self):
         self._setup()
 
@@ -181,16 +195,6 @@ class SealedRestoreTest(RestoreTestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("may hold the raw server identity seed", output)
-
-    def _seal_only(self, sql, *parameters):
-        """A snapshot whose identity seed is raw and whose one sealed value `sql` adds (D3)."""
-        self._back_up()
-        snapshot = self._seal_the_snapshot(sealed=False)
-        conn = sqlite3.connect(str(snapshot))
-        conn.execute(sql, parameters)
-        conn.commit()
-        conn.close()
-        return snapshot
 
     def test_sealed_attachments_are_checked_against_a_key_when_one_is_given(self):
         self._seal_only("INSERT INTO sealed_blobs VALUES (zeroblob(32), '', ?, 56, zeroblob(32))",
