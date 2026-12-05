@@ -222,7 +222,7 @@ void main() {
     await _openList(tester);
 
     await tester.tap(_row('BOB'), buttons: kSecondaryMouseButton);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
 
     final item = find.text('Mute for me');
     final hit = tester
