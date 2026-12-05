@@ -95,17 +95,22 @@ impl Media {
         {
             return Ok(false);
         }
-        let (dir, name, sealing) = self.profile_blob(name);
-        blob_store::blocking(move || {
-            let name = name.borrow();
-            if !dir.join(name.plain()).is_file() {
-                return Ok(false);
+        let (dir, key, sealing) = self.profile_blob(name);
+        let placed = blob_store::blocking(move || {
+            let key = key.borrow();
+            if !dir.join(key.plain()).is_file() {
+                return Ok(None);
             }
-            let bytes = blob_store::open_sync(&dir, name, &sealing)?.read_all()?;
-            blob_store::write_sync(&dir, name, &bytes, &sealing)?;
-            Ok(true)
+            let bytes = blob_store::open_sync(&dir, key, &sealing)?.read_all()?;
+            let stored = blob_store::write_stored_sync(&dir, key, &bytes, &sealing)?;
+            blob_store::placement_of(&dir, stored).map(Some)
         })
-        .await
+        .await?;
+        let Some(placement) = placed else {
+            return Ok(false);
+        };
+        self.record_profile(name, placement).await?;
+        Ok(true)
     }
 
     /// The sealed file name of attachment `sha256_hex`, or `None` without blob keys.
@@ -194,7 +199,7 @@ impl Media {
         Ok((blob, len))
     }
 
-    fn profile_blob(&self, key: &str) -> (PathBuf, OwnedName, Sealing) {
+    pub(super) fn profile_blob(&self, key: &str) -> (PathBuf, OwnedName, Sealing) {
         (
             self.avatars_dir.clone(),
             OwnedName::named(key),
@@ -202,9 +207,15 @@ impl Media {
         )
     }
 
+    /// Writes profile picture `key` and records the file it landed in, once that file is in place.
     pub(super) async fn write_profile(&self, key: &str, bytes: Vec<u8>) -> io::Result<()> {
         let (dir, name, sealing) = self.profile_blob(key);
-        blob_store::write(dir, name, bytes, sealing).await
+        let placement = blob_store::blocking(move || {
+            let stored = blob_store::write_stored_sync(&dir, name.borrow(), &bytes, &sealing)?;
+            blob_store::placement_of(&dir, stored)
+        })
+        .await?;
+        self.record_profile(key, placement).await
     }
 
     pub(super) async fn read_profile(&self, key: &str) -> io::Result<Vec<u8>> {
@@ -214,7 +225,8 @@ impl Media {
 
     pub(super) async fn delete_profile(&self, key: &str) -> io::Result<()> {
         let (dir, name, sealing) = self.profile_blob(key);
-        blob_store::remove(dir, name, sealing).await
+        blob_store::remove(dir, name, sealing).await?;
+        self.forget_profile(key).await
     }
 
     pub async fn write_avatar(&self, user_id: &str, bytes: Vec<u8>) -> io::Result<()> {

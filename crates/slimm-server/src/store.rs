@@ -67,6 +67,7 @@ mod member_activity;
 mod member_gate;
 mod members_bulk;
 mod messages;
+mod profile_files;
 mod sealed_blobs;
 mod soundboard;
 use messages::{

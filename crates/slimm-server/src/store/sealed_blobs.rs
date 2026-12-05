@@ -84,6 +84,9 @@ impl Store {
                     .execute(&self.pool)
                     .await?;
             }
+            change @ (LedgerChange::ProfilePlaced { .. } | LedgerChange::ProfileRemoved { .. }) => {
+                self.apply_profile_change(change).await?;
+            }
         }
         Ok(())
     }

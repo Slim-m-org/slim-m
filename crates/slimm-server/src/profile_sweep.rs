@@ -55,12 +55,41 @@ async fn is_wanted(store: &Store, user: UserId, kind: &Kind) -> anyhow::Result<b
     })
 }
 
+/// Records each profile picture that has no `profile_files` row, such as one written before the
+/// table existed, so the backup can check it; returns how many it recorded.
+pub async fn record_unrecorded_profile_files(
+    store: &Store,
+    media: &Media,
+) -> anyhow::Result<usize> {
+    let recorded = store.recorded_profile_files().await?;
+    let mut count = 0;
+    for (file, _) in media.profile_files().await? {
+        let name = file.strip_suffix(SEALED_SUFFIX).unwrap_or(&file);
+        if file.starts_with('.') || recorded.contains(name) {
+            continue;
+        }
+        let _guard = media.profile_guard().await;
+        if store.profile_file_row(name).await?.is_some() {
+            continue;
+        }
+        match media.record_existing_profile_file(name).await {
+            Ok(recorded) => count += usize::from(recorded),
+            Err(err) => {
+                tracing::warn!(error = %err, file = %file, "could not record a profile picture")
+            }
+        }
+    }
+    Ok(count)
+}
+
 /// Removes stale temp files and old profile pictures nothing points at; returns how many went.
+/// Records the pictures that have no row first.
 pub async fn collect_profile_files(
     store: &Store,
     media: &Media,
     now: SystemTime,
 ) -> anyhow::Result<usize> {
+    record_unrecorded_profile_files(store, media).await?;
     let mut removed = 0;
     for (name, modified) in media.profile_files().await? {
         let age = now.duration_since(modified).unwrap_or_default();

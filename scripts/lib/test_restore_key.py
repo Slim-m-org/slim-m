@@ -182,6 +182,44 @@ class SealedRestoreTest(RestoreTestCase):
         self.assertEqual(code, 0)
         self.assertIn("may hold the raw server identity seed", output)
 
+    def _seal_only(self, sql, *parameters):
+        """A snapshot whose identity seed is raw and whose one sealed value `sql` adds (D3)."""
+        self._back_up()
+        snapshot = self._seal_the_snapshot(sealed=False)
+        conn = sqlite3.connect(str(snapshot))
+        conn.execute(sql, parameters)
+        conn.commit()
+        conn.close()
+        return snapshot
+
+    def test_sealed_attachments_need_the_key_though_the_identity_seed_is_raw(self):
+        self._seal_only("INSERT INTO sealed_blobs VALUES (zeroblob(32), '', ?, 56, zeroblob(32))",
+                        "0" * 64)
+
+        code, output = self._restore()
+
+        self.assertEqual(code, 1, output)
+        self.assertIn("attachments", output)
+        runner = mock.Mock(return_value=Completed(0))
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(self._key()))
+        self.assertEqual(code, 0, output)
+        runner.assert_called_once()
+
+    def test_a_sealed_secret_or_picture_makes_the_database_sealed(self):
+        sealed_values = {
+            "two-factor": ("INSERT INTO user_totp_factors (user_id, secret, created_at) "
+                           "VALUES (?, 'enc1:abc', 0)", self.user),
+            "module": ("INSERT INTO module_settings VALUES (?, 'k', 'msec1:abc', 0)", "m"),
+            "picture": ("INSERT INTO profile_files VALUES (?, 'space-icon.sealed', 56, zeroblob(32))",
+                        "space-icon"),
+        }
+        for kind, (sql, parameter) in sealed_values.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.assertTrue(restore_key.is_sealed(self._seal_only(sql, parameter)))
+
     def test_the_sealed_check_reads_a_database_without_the_column_as_unsealed(self):
         plain = self.root / "plain.db"
         conn = sqlite3.connect(str(plain))

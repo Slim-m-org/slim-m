@@ -14,19 +14,34 @@ CHECK = "check-data-key"
 DEFAULT_IMAGE = "ghcr.io/slim-m-org/slim-m-server"
 
 
+# The server's has_sealed_secrets, and sealed pictures, which a server started on a new key could never open.
+_SEALED_VALUES = (
+    "SELECT secret_key_sealed IS NOT NULL FROM server_identity WHERE id = 1",
+    "SELECT EXISTS (SELECT 1 FROM sealed_blobs)",
+    "SELECT EXISTS (SELECT 1 FROM user_totp_factors WHERE secret LIKE 'enc1:%')",
+    "SELECT EXISTS (SELECT 1 FROM module_settings WHERE value LIKE 'msec1:%')",
+    "SELECT EXISTS (SELECT 1 FROM profile_files WHERE stored_name LIKE '%.sealed')",
+)
+
+
 def is_sealed(database):
-    """Whether the identity seed in `database` is sealed, so a copy of it needs the data key."""
+    """Whether anything in `database` is sealed under the data key, so a copy of it needs the key."""
     try:
         conn = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
     except sqlite3.Error:
         return False
     try:
-        row = conn.execute(
-            "SELECT secret_key_sealed IS NOT NULL FROM server_identity WHERE id = 1").fetchone()
-    except sqlite3.Error:
-        return False
+        return any(_holds(conn, query) for query in _SEALED_VALUES)
     finally:
         conn.close()
+
+
+def _holds(conn, query):
+    """A table or column an older server never created holds nothing sealed."""
+    try:
+        row = conn.execute(query).fetchone()
+    except sqlite3.Error:
+        return False
     return bool(row and row[0])
 
 
@@ -75,7 +90,8 @@ def vet(snapshot, args, runner=None):
     if not is_sealed(snapshot):
         return None, None
     if not args.data_key_file:
-        return (f"{snapshot.name} has its server identity sealed under the data key, so it cannot "
+        return (f"{snapshot.name} holds data sealed under the data key (the server identity, "
+                "sealed attachments and pictures, or two-factor and module secrets), so it cannot "
                 "be restored without that key. Pass --data-key-file with your copy of it, which "
                 "is the file SLIMM_DATA_KEY_FILE points to when you use one.", None)
     if not args.key_in_environment and not os.access(args.data_key_file, os.R_OK):

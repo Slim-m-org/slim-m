@@ -343,6 +343,7 @@ def _run(args, backup_root):
     if key_note:
         print(key_note)
     if not (args.data_key_file or args.key_in_environment or (data_dir / KEY_FILE).is_file()):
-        print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or members with two-factor on "
-              "cannot sign in until an administrator clears their factor")
+        print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or anything sealed under the old "
+              "key stays closed: sealed attachments and pictures do not load, and members with "
+              "two-factor on cannot sign in until an administrator clears their factor")
     return 0
