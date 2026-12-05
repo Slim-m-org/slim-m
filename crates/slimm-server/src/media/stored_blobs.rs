@@ -86,6 +86,25 @@ impl Media {
         .await
     }
 
+    /// Reseals the plain copy of content `sha256_hex` with `suffix` when its sealed copy is missing
+    /// or damaged, so the plain bytes are the only copy. A plain attachment that does not hash to
+    /// its name is left alone; a kept original has no hash to check and is taken as it is.
+    pub async fn reseal_plain_twin(&self, sha256_hex: &str, suffix: &str) -> io::Result<Resealed> {
+        if suffix.is_empty() {
+            let plain = self.attachments_dir.join(sha256_hex);
+            let wanted = sha256_hex.to_owned();
+            let matches = blob_store::blocking(move || hashes_to(&plain, &wanted)).await?;
+            if !matches {
+                return Ok(Resealed::Mismatch);
+            }
+        }
+        let original = suffix == ORIGINAL_SUFFIX;
+        Ok(match self.seal_stored_blob(sha256_hex, original).await? {
+            Some(_) => Resealed::Yes,
+            None => Resealed::No,
+        })
+    }
+
     /// Seals profile picture file `name` where it is still stored plain; whether it did.
     pub async fn seal_profile_file(&self, name: &str) -> io::Result<bool> {
         if self.sealing.upload_keys().is_none()
@@ -276,6 +295,28 @@ impl Media {
     pub async fn delete_space_icon(&self) -> io::Result<()> {
         self.delete_profile(SPACE_ICON_KEY).await
     }
+}
+
+/// What [`Media::reseal_plain_twin`] did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Resealed {
+    Yes,
+    /// No plain copy was there, or sealing is off.
+    No,
+    /// The plain copy does not hash to its name.
+    Mismatch,
+}
+
+fn hashes_to(path: &std::path::Path, sha256_hex: &str) -> io::Result<bool> {
+    use sha2::{Digest, Sha256};
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(err) => return Err(err),
+    };
+    let mut hasher = Sha256::new();
+    io::copy(&mut file, &mut hasher)?;
+    Ok(super::to_hex(&hasher.finalize()) == sha256_hex)
 }
 
 /// A profile banner shares the avatar directory under a `banner-` prefix, which no UUID has.

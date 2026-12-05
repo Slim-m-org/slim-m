@@ -56,6 +56,7 @@ mod profile_image;
 mod profile_record;
 pub mod sealed_blob;
 mod stored_blobs;
+pub use stored_blobs::Resealed;
 mod stored_copy;
 mod stream;
 mod upload_session;
