@@ -108,6 +108,23 @@ void main() {
     }
   });
 
+  test('storage carries the backup notes and the sealing pause', () {
+    final paused = SpaceBackupStatus.fromJson({
+      'state': 'failed',
+      'stale': false,
+      'warnings': ['1 file(s) changed while the backup ran'],
+      'sealing_paused': {'free_bytes': 500, 'needed_bytes': 1000},
+    });
+    final older =
+        SpaceBackupStatus.fromJson({'state': 'verified', 'stale': false});
+
+    expect(paused.warnings, ['1 file(s) changed while the backup ran']);
+    expect(paused.sealingPaused?.freeBytes, 500);
+    expect(paused.sealingPaused?.neededBytes, 1000);
+    expect(older.warnings, isEmpty);
+    expect(older.sealingPaused, isNull);
+  });
+
   test('the data key status and its confirmation use the data-key routes',
       () async {
     final seen = <String>[];

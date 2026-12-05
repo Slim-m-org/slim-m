@@ -67,7 +67,14 @@ class FakeCapture implements VoiceCaptureBackend {
 
 class FakeActions implements ComposerActions {
   final uploads = <({String channelId, VoiceInfo voice, String filename})>[];
+  final resumeKeys = <String>[];
+  final tokens = <UploadCancelToken?>[];
+  void Function(bool retrying)? retrying;
+  final abandoned = <String>[];
   int failures = 0;
+
+  @override
+  void abandonUpload(String resumeKey) => abandoned.add(resumeKey);
 
   /// When set, the upload waits on it, the way a slow link does.
   Future<void>? storing;
@@ -78,7 +85,14 @@ class FakeActions implements ComposerActions {
     required String filename,
     required String channelId,
     required VoiceInfo voice,
+    required String resumeKey,
+    List<String>? capabilities,
+    UploadCancelToken? cancel,
+    void Function(bool retrying)? onRetrying,
   }) async {
+    resumeKeys.add(resumeKey);
+    tokens.add(cancel);
+    retrying = onRetrying;
     await storing;
     if (failures > 0) {
       failures--;
@@ -372,6 +386,29 @@ void main() {
     });
   }
 
+  test('a discard stops the upload still running', () async {
+    await started();
+    await rig.advance(const Duration(seconds: 3));
+    rig.actions.storing = Completer<void>().future;
+    unawaited(rig.recorder.send());
+    await Future<void>.delayed(Duration.zero);
+    expect(rig.actions.tokens.single?.isCancelled, isFalse);
+    await rig.recorder.cancel();
+    expect(rig.actions.tokens.single?.isCancelled, isTrue);
+  });
+
+  test('an upload waiting on the link says it is reconnecting', () async {
+    await started();
+    await rig.advance(const Duration(seconds: 3));
+    rig.actions.storing = Completer<void>().future;
+    unawaited(rig.recorder.send());
+    await Future<void>.delayed(Duration.zero);
+    rig.actions.retrying!(true);
+    expect(rig.state.reconnecting, isTrue);
+    rig.actions.retrying!(false);
+    expect(rig.state.reconnecting, isFalse);
+  });
+
   test(
     'a discard while the cap finishes the clip keeps it discarded',
     () async {
@@ -443,6 +480,30 @@ void main() {
     expect(rig.state.clip, isNotNull);
     expect(await rig.recorder.send(), isNotNull);
     expect(rig.state.phase, VoicePhase.idle);
+    expect(
+      rig.actions.resumeKeys.toSet(),
+      hasLength(1),
+      reason: 'the second send carries on with the first one\'s upload',
+    );
+    await rig.recorder.start();
+    await rig.advance(const Duration(seconds: 3));
+    await rig.recorder.send();
+    expect(
+      rig.actions.resumeKeys.toSet(),
+      hasLength(2),
+      reason: 'a new clip is a new upload',
+    );
+  });
+
+  test('discarding a clip whose send failed drops its kept upload', () async {
+    await started();
+    await rig.advance(const Duration(seconds: 3));
+    rig.actions.failures = 1;
+    await rig.recorder.send();
+
+    await rig.recorder.cancel();
+
+    expect(rig.actions.abandoned, rig.actions.resumeKeys.toSet().toList());
   });
 
   group('buildWaveform', () {

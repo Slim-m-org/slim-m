@@ -47,6 +47,7 @@ Future<void> _pump(
   Set<String> poor = const {},
   String? viewedChannel,
   String? callChannel,
+  bool besidePanel = false,
 }) async {
   tester.view.physicalSize = Size(width, 800);
   tester.view.devicePixelRatio = 1;
@@ -72,27 +73,47 @@ Future<void> _pump(
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: Scaffold(
-          body: CanvasPeopleScope(
-            channelId: viewedChannel,
-            child: Builder(
-              builder: (context) {
-                scopeContext = context;
-                return const Align(
-                  alignment: Alignment.topLeft,
-                  child: Padding(
-                    padding: EdgeInsets.all(12),
-                    child: CanvasPeopleCluster(),
+        home: besidePanel
+            ? Row(
+                children: [
+                  // The shell's pane navigator, whose own Overlay the side panel paints above.
+                  Expanded(
+                    child: Navigator(
+                      onGenerateRoute: (_) => MaterialPageRoute<void>(
+                        builder: (_) =>
+                            _body(viewedChannel, Alignment.topRight),
+                      ),
+                    ),
                   ),
-                );
-              },
-            ),
-          ),
-        ),
+                  const SizedBox(
+                    width: 300,
+                    child: ColoredBox(color: Color(0xFF123456)),
+                  ),
+                ],
+              )
+            : _body(viewedChannel, Alignment.topLeft),
       ),
     ),
   );
 }
+
+Widget _body(String? viewedChannel, Alignment alignment) => Scaffold(
+  body: CanvasPeopleScope(
+    channelId: viewedChannel,
+    child: Builder(
+      builder: (context) {
+        scopeContext = context;
+        return Align(
+          alignment: alignment,
+          child: const Padding(
+            padding: EdgeInsets.all(12),
+            child: CanvasPeopleCluster(),
+          ),
+        );
+      },
+    ),
+  ),
+);
 
 Finder _row(String name) =>
     find.ancestor(of: find.text(name), matching: find.byType(AppListRow)).first;
@@ -173,6 +194,42 @@ void main() {
     expect(_row('CY'), findsOneWidget);
     expect(_row('ME'), findsOneWidget);
     expect(find.byIcon(AppIcons.micOff), findsNWidgets(2));
+  });
+
+  testWidgets('the list paints above a side panel beside the pane', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      _person('me', local: true),
+      _person('bob'),
+    ], besidePanel: true);
+    await _openList(tester);
+
+    final name = find.text('BOB');
+    final point = tester.getCenter(name);
+    expect(point.dx, greaterThan(500));
+    final hit = tester.hitTestOnBinding(point).path.map((e) => e.target);
+    expect(hit, contains(tester.renderObject(name)));
+  });
+
+  testWidgets('a row menu beside a side panel paints above the list', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      _person('me', local: true),
+      _person('bob'),
+    ], besidePanel: true);
+    await _openList(tester);
+
+    await tester.tap(_row('BOB'), buttons: kSecondaryMouseButton);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final item = find.text('Mute for me');
+    final hit = tester
+        .hitTestOnBinding(tester.getCenter(item))
+        .path
+        .map((e) => e.target);
+    expect(hit, contains(tester.renderObject(item)));
   });
 
   testWidgets('clicking outside closes the list', (tester) async {

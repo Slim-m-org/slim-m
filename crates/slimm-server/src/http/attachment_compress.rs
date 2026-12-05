@@ -296,8 +296,7 @@ impl Replacement {
         }
         .await;
         stored.map_err(|err| {
-            tracing::error!(error = %err, "failed to store a compressed attachment");
-            ApiError::Internal
+            super::upload_errors::storage_error(err, "failed to store a compressed attachment")
         })?;
         match &original {
             Some(original) => {

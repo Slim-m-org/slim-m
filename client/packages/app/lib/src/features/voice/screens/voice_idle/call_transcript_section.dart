@@ -151,8 +151,9 @@ class _CallTranscriptSectionState extends ConsumerState<CallTranscriptSection> {
           channelId: widget.channelId,
           transcriptId: widget.transcriptId,
         ),
-        for (final line in shown) ...[
+        for (final (i, line) in shown.indexed) ...[
           TranscriptLineRow(
+            grouped: transcriptLineGroups(i == 0 ? null : shown[i - 1], line),
             key: _keyFor(line.seq),
             line: line,
             highlighted: line.seq == _highlighted,

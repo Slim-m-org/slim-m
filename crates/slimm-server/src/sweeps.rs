@@ -256,6 +256,9 @@ const ATTACHMENT_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from
 /// cleans up the backing files that removal freed, which is why it needs
 /// `media` and not just `store`.
 pub(crate) fn spawn_attachment_sweep(store: store::Store, media: media::Media) {
+    spawn_profile_reconcile(store.clone(), media.clone());
+    let sealing = media.clone();
+    tokio::spawn(async move { sealing.uploads().seal_plain_sessions_at_startup().await });
     let sweep_store = store.clone();
     spawn_recorded_sweep(
         sweep_store,
@@ -267,6 +270,16 @@ pub(crate) fn spawn_attachment_sweep(store: store::Store, media: media::Media) {
             async move { run_attachment_sweep_pass(&store, &media).await }
         },
     );
+}
+
+/// Brings the profile pictures' rows in line with their files once at startup, since the next
+/// attachment sweep can be an hour away and a crash that left a row behind always restarts here.
+fn spawn_profile_reconcile(store: store::Store, media: media::Media) {
+    tokio::spawn(async move {
+        if let Err(err) = crate::profile_sweep::reconcile_profile_files(&store, &media).await {
+            tracing::warn!(error = %err, "could not check the profile pictures at startup");
+        }
+    });
 }
 
 /// One pass of the orphaned-attachment sweep, callable without the timer.

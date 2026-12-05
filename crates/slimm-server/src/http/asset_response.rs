@@ -32,6 +32,15 @@ pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &s
     response
 }
 
+/// Replaces the forever caching [`apply_asset_headers`] set, for an answer that stands in for
+/// the one this URL normally gives, so the next fetch asks again.
+pub(super) fn forbid_caching(headers: &mut HeaderMap) {
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+}
+
 /// Sets the security and caching headers every asset response carries,
 /// buffered ([`serve`]) or streamed ([`serve_ranged`]), so both are governed
 /// by one definition rather than two that can drift.

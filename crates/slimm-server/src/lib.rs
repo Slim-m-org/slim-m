@@ -24,6 +24,7 @@ pub mod code_runner;
 pub mod components;
 pub mod config;
 pub mod cors;
+mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
 pub mod db;
@@ -73,7 +74,8 @@ mod voice_session_sweeps;
 
 pub use attachment_text::WORKER_ARG as PDF_WORKER_ARG;
 pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_worker};
-pub use data_key_cli::{check_data_key, export_data_key};
+pub use damaged_cli::open_damaged;
+pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub mod voice_transcripts;
 pub use sweeps::{
     flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
@@ -99,15 +101,6 @@ use tokio::net::{TcpListener, TcpStream};
 /// logging it discloses nothing. Generating the keypair on the first call is
 /// also why this runs here: the line doubles as the record of when a
 /// deployment's identity was established.
-/// Records each sealed content blob in the store, for the backup that cannot compute its name.
-fn blob_ledger(store: &store::Store) -> media::BlobLedger {
-    let store = store.clone();
-    media::BlobLedger::new(move |change| {
-        let store = store.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    })
-}
-
 async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
     let identity = store.server_identity().await?;
     tracing::info!(
@@ -181,16 +174,16 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     tracing::info!(source = %loaded.source.describe(), "data key loaded");
     let store = store
         .with_data_key(loaded.key)
-        .with_key_origin(store::KeyOrigin {
-            source: loaded.source,
-            stale_file: loaded.stale_file,
-            database_path: config.database_path.clone().into(),
-            keep_db_copies: std::env::var("SLIMM_KEEP_DB_COPIES").is_ok_and(|v| v == "1"),
-        });
+        .with_key_origin(store::KeyOrigin::of(
+            &config,
+            loaded.source,
+            loaded.stale_file,
+        ));
     let store = match &config.modules_dir {
         Some(dir) => store.with_modules_dir(dir.into()),
         None => store,
     };
+    store.admit_data_key(allow_new_key).await?;
     store.seal_totp_secrets().await?;
     if let Some(identity) = store.reconcile_identity_seed(allow_new_key).await? {
         tracing::warn!(
@@ -211,15 +204,10 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         );
     }
     sweeps::spawn_token_sweep(store.clone());
-    let sealing = media::Sealing::with_keys(store.blob_keys());
-    let state = blob_sealing::apply(&store, &sealing, config.blob_sealing).await?;
+    let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
-    blob_sealing::spawn_blob_sealing_gate(store.clone(), sealing.clone(), config.blob_sealing);
-    let media = media::Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
-        .with_total_ceiling(config.max_total_attachment_bytes)
-        .with_min_free_bytes(config.min_free_disk_bytes)
-        .with_sealing(sealing)
-        .with_ledger(blob_ledger(&store));
+    let sealing = media.sealing().clone();
+    blob_sealing::spawn_blob_sealing_gate(store.clone(), sealing, config.blob_sealing);
     sweeps::spawn_attachment_sweep(store.clone(), media.clone());
     blob_seal_sweep::spawn_blob_seal_sweep(
         store.clone(),
@@ -351,9 +339,10 @@ fn log_fd_limit(limit: Option<fd_limit::FdLimit>) {
 /// Imports a directory of images as custom emoji, printing a line per file.
 ///
 /// Reads the same `SLIMM_`-prefixed configuration [`run`] does and opens the
-/// same database and blob directory, so an operator points it at a deployment
-/// by running it where the server runs, with no second place to configure. It
-/// is safe to run against a live server: SQLite in WAL mode takes concurrent
+/// same database, data key and blob directory through the same wiring, so an
+/// operator points it at a deployment by running it where the server runs, and
+/// what it writes is sealed and recorded exactly as an upload would be. It is
+/// safe to run against a live server: SQLite in WAL mode takes concurrent
 /// writers from separate processes, and every emoji is its own transaction.
 ///
 /// Errors if any file did not end up as an emoji, so a script sees a non-zero
@@ -361,11 +350,7 @@ fn log_fd_limit(limit: Option<fd_limit::FdLimit>) {
 pub async fn import_emoji(dir: &std::path::Path) -> anyhow::Result<()> {
     init_tracing_to_stderr();
     let config = config::Config::from_env()?;
-    let pool = db::connect(&config).await?;
-    let store = store::Store::new(pool);
-    let media = media::Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
-        .with_total_ceiling(config.max_total_attachment_bytes)
-        .with_min_free_bytes(config.min_free_disk_bytes);
+    let (store, media) = blob_sealing::open_for_tool(&config).await?;
 
     let report = emoji::import::import_directory(&store, &media, dir).await?;
     print!("{report}");

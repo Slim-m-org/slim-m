@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Placing a content blob and recording it, in the order a backup taken at any moment needs:
 //! the new file, then its ledger entry, then the removal of the copy it replaces.
+//!
+//! A content name always stands for the same plaintext, so a write of content already stored
+//! keeps the stored copy while it still holds the content (see [`super::stored_copy`]). Sealing
+//! it again would change its bytes under the same name and ledger row, which strands every
+//! backup snapshot taken before. Only a missing or damaged copy is replaced, and a write that
+//! does not seal never puts plaintext beside a sealed copy that holds the content.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::blob_ledger::{BlobLedger, LedgerChange, Placement};
-use super::blob_store::{self, BlobName, OwnedName, Sealing, blocking, placement_of, remove_file};
+use super::blob_store::{self, BlobName, OwnedName, Sealing, blocking, placement_at, remove_file};
 use super::durable::{self, Name};
 use super::from_hex;
 use super::originals::ORIGINAL_SUFFIX;
-use super::sealed_blob::{BlobKeys, Sealer, sealed_len};
+use super::sealed_blob::{self, BlobKeys, Sealer, sealed_len};
+use super::stored_copy::{Existing, Stored};
 
 /// Which content blob of an attachment: the attachment itself, or the original kept beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +50,21 @@ impl ContentTarget<'_> {
             suffix: self.kind.suffix(),
         }
     }
+
+    /// The sha256 a content-addressed blob's plaintext hashes to; a kept original has none.
+    fn plaintext_sha256(&self) -> Option<[u8; 32]> {
+        match self.kind {
+            ContentKind::Attachment => from_hex(self.sha256_hex)?.try_into().ok(),
+            ContentKind::Original => None,
+        }
+    }
+}
+
+/// A finished copy of a content blob in a temp file beside its final name.
+struct Fresh {
+    temp: PathBuf,
+    /// The keys it is sealed under, or `None` for a plain copy.
+    keys: Option<Arc<BlobKeys>>,
 }
 
 /// Moves the finished file `temp`, sealed under `keys` when they are given, to its content name.
@@ -53,27 +75,20 @@ pub(super) async fn place_temp(
     (kind, plain_len): (Name, u64),
     ledger: &BlobLedger,
 ) -> io::Result<()> {
-    let name = target.name();
-    let plain = target.dir.join(name.plain());
-    let keyed = match keys {
-        Some(keys) => Some(
-            name.keyed(keys)
-                .ok_or_else(|| io::Error::other("a sealed upload needs a content name"))?,
-        ),
-        None => None,
-    };
-    let expected = if keyed.is_some() {
+    if let Some(keys) = keys
+        && target.name().keyed(keys).is_none()
+    {
+        return Err(io::Error::other("a sealed upload needs a content name"));
+    }
+    let expected = if keys.is_some() {
         sealed_len(plain_len)
     } else {
         plain_len
     };
-    let (checked, existing) = (temp.clone(), keyed.as_ref().map(|k| target.dir.join(k)));
-    let shared = matches!(kind, Name::Shared).then(|| plain.clone());
-    let shared_kept = blocking(move || {
-        let kept = shared
-            .is_some_and(|plain| plain.exists() || existing.as_ref().is_some_and(|k| k.exists()));
+    let checked = temp.clone();
+    blocking(move || {
         if std::fs::metadata(&checked)?.len() == expected {
-            Ok(kept)
+            Ok(())
         } else {
             Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -82,20 +97,12 @@ pub(super) async fn place_temp(
         }
     })
     .await?;
-    if shared_kept {
-        return blocking(move || remove_file(&temp)).await;
-    }
-    let Some(keyed) = keyed else {
-        return blocking(move || durable::place(&temp, &plain, kind)).await;
+    let keys = keys.cloned().map(Arc::new);
+    let fresh = Fresh {
+        temp,
+        keys: keys.clone(),
     };
-    let (dir, stored) = (target.dir.clone(), keyed.clone());
-    let placement = blocking(move || {
-        durable::place(&temp, &dir.join(&stored), kind)?;
-        placement_of(&dir, stored)
-    })
-    .await?;
-    record(ledger, &target, Some(placement)).await?;
-    blocking(move || remove_file(&plain)).await
+    settle(fresh, &target, keys, kind, ledger).await
 }
 
 /// Writes a whole content blob in the format sealing calls for, recording the change.
@@ -105,23 +112,104 @@ pub(super) async fn write_content(
     sealing: &Sealing,
     ledger: &BlobLedger,
 ) -> io::Result<()> {
-    let (dir, name, writing) = (
-        target.dir.clone(),
-        OwnedName::content(target.sha256_hex, target.kind.suffix()),
-        sealing.clone(),
-    );
-    let (written, stale_exists) = blocking(move || {
-        let written = blob_store::write_form(&dir, name.borrow(), &bytes, &writing)?;
-        let stale_exists = written.stale.as_ref().is_some_and(|stale| stale.exists());
-        Ok((written, stale_exists))
+    let keys = sealing.upload_keys();
+    let (dir, sealer) = (target.dir.clone(), keys.clone());
+    let temp = blocking(move || match &sealer {
+        Some(keys) => durable::write_temp(&dir, &sealed_blob::seal(keys, &bytes)),
+        None => durable::write_temp(&dir, &bytes),
     })
     .await?;
-    if written.placement.is_some() || stale_exists {
-        record(ledger, &target, written.placement).await?;
+    let fresh = Fresh {
+        temp: temp.clone(),
+        keys,
+    };
+    let kind = match target.kind {
+        ContentKind::Attachment => Name::Content,
+        ContentKind::Original => Name::Shared,
+    };
+    let settled = settle(fresh, &target, sealing.keys_arc(), kind, ledger).await;
+    if settled.is_err() {
+        let _ = blocking(move || remove_file(&temp)).await;
     }
-    match written.stale {
-        Some(stale) => blocking(move || remove_file(&stale)).await,
-        None => Ok(()),
+    settled
+}
+
+/// Puts `fresh` in place of what is stored under `target`, or drops it when the stored copy still
+/// holds the content. `naming` are the keys that name sealed copies, whether or not `fresh` is
+/// sealed; without them only the ledger row can tell that a sealed copy exists.
+async fn settle(
+    fresh: Fresh,
+    target: &ContentTarget<'_>,
+    naming: Option<Arc<BlobKeys>>,
+    kind: Name,
+    ledger: &BlobLedger,
+) -> io::Result<()> {
+    let row = recorded(ledger, target).await?;
+    let name = target.name();
+    let dir = target.dir.clone();
+    let plain = dir.join(name.plain());
+    let keyed = naming.as_deref().and_then(|keys| name.keyed(keys));
+    let existing = Existing {
+        dir: dir.clone(),
+        row: row.clone(),
+        keyed: keyed.clone(),
+        keys: naming,
+        sha256: target.plaintext_sha256(),
+    };
+    let shared_plain = matches!(kind, Name::Shared).then(|| plain.clone());
+    let stored = blocking(move || {
+        if shared_plain.is_some_and(|plain| plain.exists()) {
+            return Ok(Stored::Keep {
+                record: None,
+                named_here: false,
+            });
+        }
+        existing.judge()
+    })
+    .await?;
+    match (stored, fresh.keys, keyed) {
+        (Stored::Keep { record, named_here }, _, _) => {
+            blocking(move || remove_file(&fresh.temp)).await?;
+            if let Some(placement) = record {
+                put(ledger, target, row.as_ref(), placement).await?;
+            }
+            if named_here {
+                blocking(move || remove_file(&plain)).await?;
+            }
+            Ok(())
+        }
+        (Stored::Replace, Some(_), Some(keyed)) => {
+            let (temp, stored_name) = (fresh.temp.clone(), keyed.clone());
+            let placement = blocking(move || placement_at(&temp, stored_name)).await?;
+            let (temp, dest) = (fresh.temp, dir.join(keyed));
+            // A row being replaced goes first, so a crash leaves it over a file that never opened.
+            if row.is_some() {
+                put(ledger, target, row.as_ref(), placement).await?;
+                blocking(move || durable::replace(&temp, &dest)).await?;
+            } else {
+                blocking(move || durable::replace(&temp, &dest)).await?;
+                put(ledger, target, None, placement).await?;
+            }
+            blocking(move || remove_file(&plain)).await
+        }
+        (Stored::Replace, Some(_), None) => {
+            Err(io::Error::other("a sealed blob needs a content name"))
+        }
+        (Stored::Replace, None, keyed) => {
+            let temp = fresh.temp;
+            let into = plain.clone();
+            blocking(move || durable::place(&temp, &into, kind)).await?;
+            if row.is_some() {
+                record(ledger, target, None).await?;
+            }
+            let stale: Vec<PathBuf> = row
+                .map(|row| row.stored_name)
+                .into_iter()
+                .chain(keyed)
+                .map(|stale| dir.join(stale))
+                .collect();
+            blocking(move || stale.iter().try_for_each(|stale| remove_file(stale))).await
+        }
     }
 }
 
@@ -136,6 +224,32 @@ pub(super) async fn remove_content(
     }
     let name = OwnedName::content(target.sha256_hex, target.kind.suffix());
     blob_store::remove(target.dir, name, sealing.clone()).await
+}
+
+async fn recorded(
+    ledger: &BlobLedger,
+    target: &ContentTarget<'_>,
+) -> io::Result<Option<Placement>> {
+    let Some(sha256) = from_hex(target.sha256_hex) else {
+        return Ok(None);
+    };
+    ledger
+        .recorded(sha256, target.kind.suffix().to_owned())
+        .await
+}
+
+/// Records `placement`, first dropping a row that names another file, which the store never
+/// re-points.
+async fn put(
+    ledger: &BlobLedger,
+    target: &ContentTarget<'_>,
+    row: Option<&Placement>,
+    placement: Placement,
+) -> io::Result<()> {
+    if row.is_some_and(|row| row.stored_name != placement.stored_name) {
+        record(ledger, target, None).await?;
+    }
+    record(ledger, target, Some(placement)).await
 }
 
 async fn record(
@@ -162,34 +276,41 @@ async fn record(
 /// Returns the plaintext bytes sealed, or `None` when no plain copy was there to seal.
 ///
 /// The sealed copy is written and recorded before the plain one goes, so a reader racing this
-/// finds one or the other, and a backup at any moment finds the blob.
+/// finds one or the other, and a backup at any moment finds the blob. It is put in place under
+/// `placing`, the lock every other content write holds, so the two never settle one name at once.
 pub(super) async fn seal_existing(
     target: ContentTarget<'_>,
     keys: Arc<BlobKeys>,
     ledger: &BlobLedger,
+    placing: &tokio::sync::Mutex<()>,
 ) -> io::Result<Option<u64>> {
-    let name = target.name();
-    let plain = target.dir.join(name.plain());
-    let keyed = name
-        .keyed(&keys)
-        .ok_or_else(|| io::Error::other("only a content name can be sealed"))?;
-    let (dir, source) = (target.dir.clone(), plain.clone());
-    let sealed = blocking(move || seal_file(&source, &dir, keyed, &keys)).await?;
-    let Some((placement, plain_len)) = sealed else {
+    if target.name().keyed(&keys).is_none() {
+        return Err(io::Error::other("only a content name can be sealed"));
+    }
+    let plain = target.dir.join(target.name().plain());
+    let (dir, sealer) = (target.dir.clone(), keys.clone());
+    let sealed = blocking(move || seal_file(&plain, &dir, &sealer)).await?;
+    let Some((temp, plain_len)) = sealed else {
         return Ok(None);
     };
-    record(ledger, &target, Some(placement)).await?;
-    blocking(move || remove_file(&plain)).await?;
+    let fresh = Fresh {
+        temp: temp.clone(),
+        keys: Some(keys.clone()),
+    };
+    let _placing = placing.lock().await;
+    if let Err(err) = settle(fresh, &target, Some(keys), Name::Content, ledger).await {
+        let _ = blocking(move || remove_file(&temp)).await;
+        return Err(err);
+    }
     Ok(Some(plain_len))
 }
 
-/// Streams `source` into a sealed temp file beside it, then places it at `keyed`.
-fn seal_file(
-    source: &std::path::Path,
-    dir: &std::path::Path,
-    keyed: String,
+/// Streams `source` into a sealed temp file beside it; `None` when there is no `source`.
+pub(super) fn seal_file(
+    source: &Path,
+    dir: &Path,
     keys: &BlobKeys,
-) -> io::Result<Option<(Placement, u64)>> {
+) -> io::Result<Option<(PathBuf, u64)>> {
     use std::io::{Read, Write};
     let mut plain = match std::fs::File::open(source) {
         Ok(file) => file,
@@ -215,11 +336,13 @@ fn seal_file(
         out.into_inner()
             .map_err(io::IntoInnerError::into_error)?
             .sync_all()?;
-        durable::place(&temp, &dir.join(&keyed), Name::Content)?;
-        Ok((placement_of(dir, keyed)?, total))
+        Ok(total)
     })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
+    match written {
+        Ok(total) => Ok(Some((temp, total))),
+        Err(err) => {
+            let _ = std::fs::remove_file(&temp);
+            Err(err)
+        }
     }
-    written.map(Some)
 }

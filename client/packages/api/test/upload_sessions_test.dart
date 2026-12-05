@@ -22,7 +22,6 @@ class _FakeServer {
   final putOffsets = <int>[];
   final calls = <String>[];
   int size = 0;
-  bool open = false;
   bool discarded = false;
   bool completed = false;
   var creates = 0;
@@ -73,7 +72,6 @@ class _FakeServer {
     if (request.method == 'POST' && path == '/attachments/uploads') {
       if (failCreate) return _json({'error': 'boom'}, 503);
       size = (jsonDecode(request.body) as Map<String, dynamic>)['size'] as int;
-      open = true;
       gone = false;
       creates++;
       received.clear();
@@ -82,8 +80,9 @@ class _FakeServer {
     if (gone && path.startsWith('/attachments/uploads/')) {
       return _json({'error': 'upload session not found'}, 404);
     }
-    if (request.method == 'GET' && path == '/attachments/uploads/up1') {
-      return _json(_session());
+    if (request.method == 'GET' && path.startsWith('/attachments/uploads/')) {
+      final known = path == '/attachments/uploads/up1';
+      return known ? _json(_session()) : _json({'error': 'not found'}, 404);
     }
     if (request.method == 'DELETE') {
       discarded = true;

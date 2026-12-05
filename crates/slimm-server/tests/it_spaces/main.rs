@@ -10,6 +10,7 @@ mod admin_audit_exempt;
 mod admin_audit_hardening;
 mod admin_audit_slow_body;
 mod audit_moderation;
+mod backup_alerts;
 mod blocking_reach;
 mod canvas_channel_kinds;
 mod categories;

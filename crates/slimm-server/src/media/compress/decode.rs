@@ -117,7 +117,11 @@ fn decode_with_image(kind: Kind, bytes: &[u8]) -> Option<Decoded> {
     let xmp = (kind == Kind::Jpeg)
         .then(|| jpeg_segments::xmp_of(bytes))
         .flatten();
-    let orientation = exif.as_deref().and_then(exif::orientation).unwrap_or(1);
+    let orientation = exif
+        .as_deref()
+        .and_then(exif::orientation)
+        .or_else(|| decoder_orientation(kind, &mut decoder))
+        .unwrap_or(1);
     let image = DynamicImage::from_decoder(decoder).ok()?;
     Some(Decoded {
         image,
@@ -126,6 +130,14 @@ fn decode_with_image(kind: Kind, bytes: &[u8]) -> Option<Decoded> {
         xmp,
         orientation,
     })
+}
+
+/// The orientation a TIFF states in its own tag, which its decoder reports apart from any EXIF block.
+fn decoder_orientation(kind: Kind, decoder: &mut impl ImageDecoder) -> Option<u16> {
+    if kind != Kind::Tiff {
+        return None;
+    }
+    decoder.orientation().ok().map(|o| u16::from(o.to_exif()))
 }
 
 fn decode_heic(bytes: &[u8]) -> Option<Decoded> {

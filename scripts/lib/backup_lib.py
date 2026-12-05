@@ -9,16 +9,19 @@ with no `-wal`/`-shm` siblings of its own. It does not need the server
 stopped, and it does not need write access to the source (opened
 `mode=ro`).
 
-The media half exploits content addressing: every attachment and custom
-emoji is named after its own sha256, so a mirror file whose size and
-recomputed sha256 both match is provably already backed up and is never
-re-copied, while one that has rotted or been truncated is replaced from
-the live copy. Avatars are not content-addressed (one mutable file per
-account), so they are copied every run, which is cheap since they are
-capped and few. The space banner and icon, profile banners, linked-account
-pictures and kept originals are mirrored by backup_side_files.py.
-The media mirror grows by addition only unless --prune-mirror is passed, which
-removes files no retained snapshot references (backup_prune_mirror.py).
+The media half checks every file against the size and sha256 the snapshot
+recorded for it: a plain attachment's own name, the ciphertext digest of a
+sealed one, the profile_files row of a picture. A mirror copy that matches is
+provably backed up and never re-copied, a live file that does not match is
+never copied over it and is reported, and a copy the live server rewrote under
+the same name is kept in versions/ for the older snapshots that recorded it
+(mirror_files.py). A file the server changes while the backup runs is looked
+up in a fresh snapshot, which replaces the first when the change was real
+(backup_mirror.py). The space banner and icon, profile banners,
+linked-account pictures and kept originals are mirrored by
+backup_side_files.py. Every run removes the versions no retained snapshot
+references; the media mirror itself grows by addition only unless
+--prune-mirror is passed (backup_prune_mirror.py).
 
 This module holds the logic; scripts/backup.py is the thin CLI entry point
 that imports it (see that file for the command-line usage and the docker
@@ -41,7 +44,6 @@ What this backup does NOT cover, and why that is not an oversight:
 import argparse
 import json
 import os
-import sqlite3
 import sys
 import time
 from datetime import datetime, timezone
@@ -49,13 +51,10 @@ from pathlib import Path
 
 import atomic_copy
 import backup_age
+import backup_mirror
 import backup_modules
 import backup_prune_mirror
 import backup_report
-import backup_side_files
-import file_digest
-import path_guard
-import sealed_names
 import sqlite_read_only
 import snapshot_info
 
@@ -107,7 +106,8 @@ def parse_args(argv):
         "--prune-mirror",
         action="store_true",
         help="after the newest snapshot verifies, remove mirror files no retained snapshot "
-        "references; the snapshot window is how long an erased file survives in the backup",
+        "references; the snapshot window is how long an erased file survives in the backup "
+        "(versions no retained snapshot references are removed on every run)",
     )
     parser.add_argument(
         "--age-recipients",
@@ -127,87 +127,12 @@ def vacuum_into(source_db, dest_db):
 
 
 def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
-    source_dir = Path(source_media_dir, "attachments")
-    dest_dir = Path(mirror_dir, "attachments")
-    dest_dir.mkdir(parents=True, exist_ok=True)
-
-    conn = sqlite3.connect(str(snapshot_db))
-    rows = conn.execute("SELECT sha256, size FROM attachments").fetchall()
-    sealed = sealed_names.SealedBlobs(conn)
-    conn.close()
-
-    copied, already_present, missing_source, repaired = 0, 0, [], 0
-    malformed = list(sealed.malformed)
-    for blob, size in rows:
-        try:
-            name, size, digest = sealed.content_file(path_guard.sha256_hex(blob), "", size)
-            dest = path_guard.contained_path(dest_dir, name)
-            src = path_guard.contained_path(source_dir, name)
-        except path_guard.PathValidationError as error:
-            malformed.append(str(error))
-            continue
-        if _mirror_is_intact(dest, digest, size):
-            already_present += 1
-            continue
-        was_present = dest.is_file()
-        if not src.is_file():
-            missing_source.append(name)
-            continue
-        if was_present:
-            repaired += 1
-        _independent_copy(src, dest)
-        copied += 1
-    return {
-        "total": len(rows),
-        "copied": copied,
-        "repaired": repaired,
-        "already_present": already_present,
-        "missing_source": missing_source,
-        "malformed": malformed,
-    }
-
-
-def _mirror_is_intact(dest, digest, size):
-    """The size is checked first because a truncated file needs no hashing."""
-    if not dest.is_file() or dest.stat().st_size != size:
-        return False
-    try:
-        return file_digest.sha256_of_file(dest)[0] == digest
-    except OSError:
-        return False
+    """Mirrors every attachment, and the plain twin of set-aside content where the live volume has one."""
+    return backup_mirror.mirror_once(snapshot_db, source_media_dir, mirror_dir, backup_mirror.ATTACHMENTS)
 
 
 def sync_avatars(snapshot_db, source_media_dir, mirror_dir):
-    source_dir = Path(source_media_dir, "avatars")
-    dest_dir = Path(mirror_dir, "avatars")
-    dest_dir.mkdir(parents=True, exist_ok=True)
-
-    conn = sqlite3.connect(str(snapshot_db))
-    rows = conn.execute(
-        "SELECT id FROM users WHERE avatar_updated_at IS NOT NULL AND deleted_at IS NULL"
-    ).fetchall()
-    conn.close()
-
-    copied, missing_source, malformed = 0, [], []
-    for (blob,) in rows:
-        try:
-            name = sealed_names.fixed_on_disk(source_dir, path_guard.avatar_uuid(blob))
-            src = path_guard.contained_path(source_dir, name)
-            dest = path_guard.contained_path(dest_dir, name)
-        except path_guard.PathValidationError as error:
-            malformed.append(str(error))
-            continue
-        if not src.is_file():
-            missing_source.append(name)
-            continue
-        _independent_copy(src, dest)
-        copied += 1
-    return {
-        "total": len(rows),
-        "copied": copied,
-        "missing_source": missing_source,
-        "malformed": malformed,
-    }
+    return backup_mirror.mirror_once(snapshot_db, source_media_dir, mirror_dir, backup_mirror.AVATARS)
 
 
 def _independent_copy(src, dest):
@@ -225,22 +150,19 @@ def prune_snapshots(db_dir, keep):
     for snap in stale:
         snap.unlink(missing_ok=True)
         backup_age.digest_path(snap).unlink(missing_ok=True)
+        backup_prune_mirror.file_list_path(snap).unlink(missing_ok=True)
         Path(str(snap) + ".manifest.json").unlink(missing_ok=True)
         removed.append(snap.name)
     return removed
 
 
 def _prune_mirror(args, backup_root, db_dir):
-    if not getattr(args, "prune_mirror", False):
-        return [], []
-    if getattr(args, "age_recipients", None):
-        return [], ["the mirror was not pruned: pruning needs plain snapshots to read, and "
-                    "this backup is encrypted"]
-    pruned = backup_prune_mirror.prune(backup_root, db_dir.glob("slimm-*.db"))
-    if pruned is None:
-        return [], ["the mirror was not pruned: a snapshot failed its integrity check or could "
-                    "not be read"]
-    return pruned, []
+    """Removes the versions, and with --prune-mirror the mirror files, no retained snapshot references."""
+    snapshots = [*db_dir.glob("slimm-*.db"), *backup_age.encrypted_snapshots(backup_root)]
+    try:
+        return backup_prune_mirror.prune(backup_root, snapshots, getattr(args, "prune_mirror", False)), []
+    except backup_prune_mirror.Refused as refused:
+        return [], [f"the mirror was not pruned: {refused}"]
 
 
 def _age_warnings(backup_root, age_recipients):
@@ -299,11 +221,12 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
     finally:
         partial_db.unlink(missing_ok=True)
     vacuum_seconds = time.time() - t0
-    snapshot_bytes = dest_db.stat().st_size
 
-    attachments = sync_attachments(dest_db, args.media_dir, backup_root)
-    avatars = sync_avatars(dest_db, args.media_dir, backup_root)
-    side_files = backup_side_files.sync(dest_db, args.media_dir, backup_root)
+    groups = backup_mirror.mirror(dest_db, args.media_dir, backup_root,
+                                  lambda fresh: vacuum_into(source_db, fresh))
+    attachments, avatars = groups[backup_mirror.ATTACHMENTS], groups[backup_mirror.AVATARS]
+    side_files = groups[backup_mirror.SIDE_FILES]
+    snapshot_bytes = dest_db.stat().st_size
     modules_dir = getattr(args, "modules_dir", None) or str(source_db.parent / "modules")
     modules = backup_modules.backup_modules(modules_dir, work_dir or backup_root)
     encryption = None
@@ -311,6 +234,7 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
     if age_recipients:
         encryption = _seal(dest_db, db_dir, work_dir, backup_root, age_recipients)
         final_db = db_dir / f"{dest_db.name}{backup_age.SUFFIX}"
+        backup_prune_mirror.write_file_list(dest_db, final_db)
     removed = prune_snapshots(db_dir, args.keep)
     mirror_pruned, prune_warnings = _prune_mirror(args, backup_root, db_dir)
     prune_warnings += _age_warnings(backup_root, age_recipients)

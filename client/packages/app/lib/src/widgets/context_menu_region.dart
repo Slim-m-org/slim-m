@@ -62,6 +62,7 @@ class ContextMenuRegion extends StatefulWidget {
     this.ownsFocusNode = true,
     this.enableLongPress = true,
     this.opensAbove = false,
+    this.rootOverlay = false,
     this.focusNode,
     this.menuWidth = 200,
     this.tapRegionGroupId,
@@ -82,6 +83,9 @@ class ContextMenuRegion extends StatefulWidget {
   itemsBuilder;
 
   final Widget child;
+
+  /// Paints in the root overlay, for a region that itself sits in a root-overlay popover.
+  final bool rootOverlay;
 
   /// Told `true` right as the menu opens from a right-click and `false`
   /// right as it closes however that happens; never told `true` for a long
@@ -308,7 +312,11 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   /// context-menu key, which has no pointer position to give.
   Offset _anchorOffset(Offset? pointerGlobal) {
     final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
+        Overlay.of(
+              context,
+              rootOverlay: widget.rootOverlay,
+            ).context.findRenderObject()
+            as RenderBox?;
     if (overlay == null) return _rowInset;
     if (widget.opensAbove) {
       final box = context.findRenderObject() as RenderBox?;
@@ -331,6 +339,9 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   Widget build(BuildContext context) {
     return OverlayPortal(
       controller: _controller.portal,
+      overlayLocation: widget.rootOverlay
+          ? OverlayChildLocation.rootOverlay
+          : OverlayChildLocation.nearestOverlay,
       overlayChildBuilder: (overlayContext) => Positioned.fill(
         child: CustomSingleChildLayout(
           delegate: MessageMenuLayout(

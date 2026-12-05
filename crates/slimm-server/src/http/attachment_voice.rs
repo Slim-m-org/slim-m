@@ -22,25 +22,45 @@ impl VoiceParams {
         if self.voice.as_deref() != Some("true") {
             return Ok(None);
         }
-        let duration_ms: i64 = self
-            .duration_ms
-            .as_deref()
-            .and_then(|raw| raw.parse().ok())
-            .filter(|ms| (1..=MAX_VOICE_MS).contains(ms))
-            .ok_or(ApiError::BadRequest("a voice message needs a duration_ms"))?;
-        let waveform = self
-            .waveform
-            .as_deref()
-            .and_then(decode_hex)
-            .filter(|bytes| bytes.len() == WAVEFORM_BUCKETS)
-            .ok_or(ApiError::BadRequest(
-                "a voice message needs a 64 byte waveform",
-            ))?;
-        Ok(Some(VoiceInfo {
-            duration_ms,
-            waveform,
-        }))
+        let duration_ms = self.duration_ms.as_deref().and_then(|raw| raw.parse().ok());
+        let waveform = self.waveform.as_deref().and_then(decode_hex);
+        voice_info(duration_ms, waveform).map(Some)
     }
+}
+
+/// The voice mark a resumable upload's create carries in its JSON body, the same three fields
+/// with typed values; see [`VoiceParams`].
+#[derive(Deserialize, Default)]
+pub(super) struct VoiceFields {
+    #[serde(default)]
+    voice: bool,
+    duration_ms: Option<i64>,
+    waveform: Option<Vec<u8>>,
+}
+
+impl VoiceFields {
+    /// [`VoiceParams::parse`] for a JSON body.
+    pub(super) fn parse(self) -> Result<Option<VoiceInfo>, ApiError> {
+        if !self.voice {
+            return Ok(None);
+        }
+        voice_info(self.duration_ms, self.waveform).map(Some)
+    }
+}
+
+fn voice_info(duration_ms: Option<i64>, waveform: Option<Vec<u8>>) -> Result<VoiceInfo, ApiError> {
+    let duration_ms = duration_ms
+        .filter(|ms| (1..=MAX_VOICE_MS).contains(ms))
+        .ok_or(ApiError::BadRequest("a voice message needs a duration_ms"))?;
+    let waveform = waveform
+        .filter(|bytes| bytes.len() == WAVEFORM_BUCKETS)
+        .ok_or(ApiError::BadRequest(
+            "a voice message needs a 64 byte waveform",
+        ))?;
+    Ok(VoiceInfo {
+        duration_ms,
+        waveform,
+    })
 }
 
 fn decode_hex(raw: &str) -> Option<Vec<u8>> {

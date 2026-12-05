@@ -260,7 +260,7 @@ void main() {
       final shapes = overlayShapesFor(
         board.liveAt(now),
         now,
-        heldImage: (content) => content is EmojiStamp ? 'e:k' : null,
+        heldImage: (content, _) => content is EmojiStamp ? 'e:k' : null,
         reduceMotion: true,
       );
       expect(shapes, [
@@ -272,7 +272,7 @@ void main() {
       final now = DateTime(2026, 11, 16, 12);
       final board = ScreenAnnotationBoard()..apply(stampFrame(), now);
       expect(
-        overlayShapesFor(board.liveAt(now), now, heldImage: (_) => 'e:k'),
+        overlayShapesFor(board.liveAt(now), now, heldImage: (_, _) => 'e:k'),
         isEmpty,
       );
     });

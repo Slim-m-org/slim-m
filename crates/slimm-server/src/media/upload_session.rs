@@ -26,12 +26,20 @@ use super::blob_store::{Sealing, UploadedFile};
 use super::content_place::{ContentKind, ContentTarget, place_temp};
 use super::durable::Name;
 use super::sealed_blob::BlobKeys;
+use crate::store::VoiceInfo;
 
+mod complete;
 mod disk;
+mod migrate;
+mod open;
 mod sealed;
+mod sweep;
+
+pub use complete::Completing;
+pub use open::Opened;
 
 use disk::{
-    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_meta,
+    RunningHash, activity_file, blocking, discard_dir, last_activity_ms, list_sessions,
     read_status, remove_dir,
 };
 
@@ -43,6 +51,11 @@ pub const UPLOAD_SESSION_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How long a session may go without a byte before it stops holding room against the ceiling.
 pub const UPLOAD_SESSION_IDLE: Duration = Duration::from_secs(10 * 60);
+
+/// How long a session that holds bytes may go without one before its client counts as gone: it
+/// stops holding the open-session cap and the sweep drops it. A client gives up retrying after
+/// ten minutes, so past this only a manual retry would come back, and that one sends the file again.
+pub const UPLOAD_SESSION_ABANDONED: Duration = Duration::from_secs(60 * 60);
 
 /// How long a finished session's id still answers a repeated completion.
 const COMPLETED_RETENTION: Duration = Duration::from_secs(10 * 60);
@@ -63,6 +76,9 @@ pub struct UploadMeta {
     pub filename: String,
     pub size: u64,
     pub created_at: i64,
+    /// Set when the finished file is a voice message, as `POST /attachments?voice=true` marks one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceInfo>,
 }
 
 /// Why a part was not appended.
@@ -97,6 +113,8 @@ pub struct Uploads {
     in_flight: Arc<Mutex<HashSet<Uuid>>>,
     running: Arc<Mutex<HashMap<Uuid, RunningHash>>>,
     completed: Arc<Mutex<HashMap<Uuid, CompletedUpload>>>,
+    /// Write-held by [`Uploads::hold_completions`] in tests; a completion reads it before claiming.
+    claim_gate: Arc<tokio::sync::RwLock<()>>,
     sealing: Sealing,
     ledger: BlobLedger,
 }
@@ -132,6 +150,7 @@ impl Uploads {
             in_flight: Arc::default(),
             running: Arc::default(),
             completed: Arc::default(),
+            claim_gate: Arc::default(),
             sealing: Sealing::default(),
             ledger: BlobLedger::default(),
         }
@@ -213,40 +232,11 @@ impl Uploads {
         })
     }
 
-    pub async fn create(&self, meta: UploadMeta) -> io::Result<Uuid> {
-        let id = Uuid::now_v7();
-        let dir = self.session_dir(id);
-        let json = serde_json::to_vec(&meta).map_err(io::Error::other)?;
-        let seal = self.sealing.upload_keys().is_some();
-        blocking(move || {
-            std::fs::create_dir_all(&dir)?;
-            if seal {
-                sealed::create(&dir)?;
-            } else {
-                std::fs::File::create(dir.join(DATA_FILE))?;
-            }
-            std::fs::write(dir.join(META_FILE), json)
-        })
-        .await?;
-        Ok(id)
-    }
-
     /// The session's metadata and how many bytes it holds, or `None` if it
     /// does not exist.
     pub async fn status(&self, id: Uuid) -> io::Result<Option<(UploadMeta, u64)>> {
         let dir = self.session_dir(id);
         blocking(move || read_status(&dir)).await
-    }
-
-    /// How many sessions `user_id` holds open.
-    pub async fn open_sessions_for(&self, user_id: String) -> io::Result<usize> {
-        let dir = self.dir.clone();
-        blocking(move || {
-            Ok(list_sessions(&dir)?
-                .filter(|(_, meta)| meta.user_id == user_id)
-                .count())
-        })
-        .await
     }
 
     /// Declared bytes of every unexpired session except `exclude`, leaving out
@@ -259,10 +249,7 @@ impl Uploads {
         blocking(move || {
             Ok(list_sessions(&dir)?
                 .filter(|(path, meta)| {
-                    let own = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .and_then(|n| Uuid::parse_str(n).ok());
+                    let own = session_id(path);
                     let writing = own.is_some_and(|id| {
                         in_flight
                             .lock()
@@ -280,6 +267,9 @@ impl Uploads {
     /// Appends `body` at `offset`, returning the new length. Refuses a part
     /// that does not start exactly where the data ends, so a retried part can
     /// never be written twice.
+    ///
+    /// A session discarded while the part arrives reads as [`AppendError::Missing`], whatever the
+    /// writes into its removed directory did.
     pub async fn append<S, B, E>(&self, id: Uuid, offset: u64, body: S) -> Result<u64, AppendError>
     where
         S: Stream<Item = Result<B, E>>,
@@ -287,14 +277,49 @@ impl Uploads {
     {
         let _claim = self.claim(id).ok_or(AppendError::Busy)?;
         let dir = self.session_dir(id);
+        let appended = self.append_claimed(id, &dir, offset, body).await;
+        let found = !matches!(appended, Err(AppendError::Missing));
+        if found && self.vanished(id, &dir) {
+            tracing::info!(upload = %id, "an upload session was discarded while a part arrived");
+            return Err(AppendError::Missing);
+        }
+        appended
+    }
+
+    /// Whether session `id` was discarded, dropping the hash a part in flight carried for it.
+    fn vanished(&self, id: Uuid, dir: &std::path::Path) -> bool {
+        let gone = !dir.join(META_FILE).exists();
+        if gone {
+            self.lock_running().remove(&id);
+        }
+        gone
+    }
+
+    async fn append_claimed<S, B, E>(
+        &self,
+        id: Uuid,
+        dir: &std::path::Path,
+        offset: u64,
+        body: S,
+    ) -> Result<u64, AppendError>
+    where
+        S: Stream<Item = Result<B, E>>,
+        B: AsRef<[u8]>,
+    {
+        let dir = dir.to_path_buf();
         let status_dir = dir.clone();
         let (meta, held) = blocking(move || read_status(&status_dir))
             .await
             .map_err(AppendError::Io)?
             .ok_or(AppendError::Missing)?;
+        let expired_before = crate::store::now_ms() - UPLOAD_SESSION_TTL.as_millis() as i64;
+        if meta.created_at < expired_before {
+            return Err(AppendError::Missing);
+        }
         if held != offset {
             return Err(AppendError::OffsetMismatch(held));
         }
+        self.seal_if_plain(&dir).await.map_err(AppendError::Io)?;
         let room = meta.size.saturating_sub(offset).min(UPLOAD_PART_MAX_BYTES);
         let mut running = self.take_running(id, offset);
         if sealed::is_sealed(&dir) {
@@ -338,41 +363,6 @@ impl Uploads {
             self.lock_running().insert(id, running);
         }
         outcome.map(|()| offset + written)
-    }
-
-    /// Hashes a complete session and returns what the caller needs to
-    /// decide whether to [`place`](Self::place) it. `None` when the session
-    /// is missing or still short of its declared size.
-    pub async fn finish(&self, id: Uuid) -> Result<Option<FinishedUpload>, AppendError> {
-        let _claim = self.claim(id).ok_or(AppendError::Busy)?;
-        let dir = self.session_dir(id);
-        let status_dir = dir.clone();
-        let Some((meta, held)) = blocking(move || read_status(&status_dir))
-            .await
-            .map_err(AppendError::Io)?
-        else {
-            return Ok(None);
-        };
-        if held != meta.size {
-            return Ok(None);
-        }
-        let received = if sealed::is_sealed(&dir) {
-            let keys = self.keys().map_err(AppendError::Io)?;
-            let finalized = dir.clone();
-            let data = blocking(move || sealed::finalize(&finalized, &keys))
-                .await
-                .map_err(AppendError::Io)?;
-            UploadedFile::new(data, self.sealing.keys_arc())
-        } else {
-            UploadedFile::new(dir.join(DATA_FILE), None)
-        };
-        if let Some(running) = self.take_running(id, held).filter(|r| r.offset == held) {
-            return Ok(Some(running.finish()));
-        }
-        blocking(move || hash_file(received.open_sync()?))
-            .await
-            .map(Some)
-            .map_err(AppendError::Io)
     }
 
     /// The file whose write time is session `id`'s last activity.
@@ -420,8 +410,13 @@ impl Uploads {
         if held != meta.size {
             return Err(io::Error::other("the upload session is not complete"));
         }
+        self.seal_if_plain(&dir).await?;
         let (source, keys) = if sealed::is_sealed(&dir) {
-            (dir.join(sealed::DATA_FILE), Some(self.keys()?))
+            let keys = self.keys()?;
+            let finalized = dir.clone();
+            let finalizing = keys.clone();
+            let data = blocking(move || sealed::finalize(&finalized, &finalizing)).await?;
+            (data, Some(keys))
         } else {
             (dir.join(DATA_FILE), None)
         };
@@ -441,49 +436,36 @@ impl Uploads {
         blocking(move || remove_dir(&dir)).await
     }
 
-    pub async fn discard(&self, id: Uuid) -> io::Result<()> {
-        self.lock_running().remove(&id);
-        let dir = self.session_dir(id);
-        blocking(move || remove_dir(&dir)).await
-    }
-
-    /// Removes sessions older than [`UPLOAD_SESSION_TTL`] and any directory
-    /// without readable metadata; returns how many went.
-    pub async fn sweep_expired(&self, now_ms: i64) -> io::Result<usize> {
-        let dir = self.dir.clone();
-        let in_flight = self.in_flight.clone();
-        let running = self.running.clone();
-        let cutoff = now_ms - UPLOAD_SESSION_TTL.as_millis() as i64;
+    /// Moves session `dir` into the sealed format when it is plain and sealing is on, so no byte
+    /// reaches a content name or grows on disk in plaintext once keys exist.
+    async fn seal_if_plain(&self, dir: &std::path::Path) -> io::Result<()> {
+        let Some(keys) = self.sealing.upload_keys() else {
+            return Ok(());
+        };
+        let dir = dir.to_path_buf();
         blocking(move || {
-            let mut removed = 0;
-            for entry in std::fs::read_dir(&dir)? {
-                let path = entry?.path();
-                let id = path
-                    .file_name()
-                    .and_then(std::ffi::OsStr::to_str)
-                    .and_then(|n| Uuid::parse_str(n).ok());
-                let busy = id.is_some_and(|id| {
-                    in_flight
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .contains(&id)
-                });
-                let expired = read_meta(&path).is_none_or(|meta| meta.created_at < cutoff);
-                if expired && !busy {
-                    remove_dir(&path)?;
-                    if let Some(id) = id {
-                        running
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .remove(&id);
-                    }
-                    removed += 1;
-                }
+            if sealed::is_sealed(&dir) && !dir.join(DATA_FILE).exists() {
+                return Ok(());
             }
-            Ok(removed)
+            migrate::seal_plain_session(&dir, keys)
         })
         .await
     }
+
+    /// Removes session `id`, also while a part or a completion holds it: that request then finds
+    /// the session missing.
+    pub async fn discard(&self, id: Uuid) -> io::Result<()> {
+        self.lock_running().remove(&id);
+        let dir = self.session_dir(id);
+        blocking(move || discard_dir(&dir)).await
+    }
+}
+
+/// The session id a directory under the sessions root is named for.
+fn session_id(path: &std::path::Path) -> Option<Uuid> {
+    path.file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .and_then(|n| Uuid::parse_str(n).ok())
 }
 
 #[cfg(test)]

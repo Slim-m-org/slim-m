@@ -69,6 +69,10 @@ pub(crate) struct Ready {
 }
 
 pub(crate) async fn ready(filename: &str, content: Vec<u8>) -> Ready {
+    ready_with(Media::for_tests(), filename, content).await
+}
+
+pub(crate) async fn ready_with(media: Media, filename: &str, content: Vec<u8>) -> Ready {
     let (store, guard) = new_store().await;
     store
         .create_role(
@@ -81,7 +85,6 @@ pub(crate) async fn ready(filename: &str, content: Vec<u8>) -> Ready {
         .await
         .unwrap();
     let channel = store.create_channel("general", "text").await.unwrap();
-    let media = Media::for_tests();
     let app = app_with_media(store.clone(), media.clone());
     let (token, _id) = register(&store, "alice").await;
     let uploaded = upload(&app, &token, filename, content).await;
@@ -187,9 +190,39 @@ async fn a_small_picture_is_served_as_the_original() {
     let original = jpeg(&photo(200, 150), 85);
     let r = ready("tiny.jpg", original.clone()).await;
 
-    let (_, _, body) = fetch(&r, "?w=640").await;
+    let (_, headers, body) = fetch(&r, "?w=640").await;
 
     assert_eq!(body, original);
+    assert_eq!(
+        headers[header::CACHE_CONTROL],
+        "private, max-age=31536000, immutable",
+        "the original is this picture's preview for good"
+    );
+}
+
+/// A preview that cannot be written right now (a full disk, here a previews directory that is
+/// not one) is answered with the original, which must not be cached as the preview's answer.
+#[tokio::test]
+async fn an_original_standing_in_for_a_failed_preview_is_not_cached() {
+    let media = Media::for_tests();
+    let previews = media.volume_dir().parent().unwrap().join("previews");
+    std::fs::remove_dir_all(&previews).unwrap();
+    std::fs::write(&previews, b"not a directory").unwrap();
+    let original = jpeg(&photo(2000, 1500), 90);
+    let r = ready_with(media, "holiday.jpg", original.clone()).await;
+
+    let (status, headers, body) = fetch(&r, "?w=640").await;
+
+    assert_eq!((status, body.len()), (StatusCode::OK, original.len()));
+    assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+    let (_, whole, _) = fetch(&r, "").await;
+    assert!(
+        whole[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .contains("immutable"),
+        "the file itself still caches"
+    );
 }
 
 #[tokio::test]

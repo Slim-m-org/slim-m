@@ -332,6 +332,10 @@ class ScreenShareControl {
   /// this is the one place a chosen quality's height is actually bounded
   /// before publish, on every platform including iOS, whose own capture is
   /// otherwise a fixed size unrelated to the tier picked.
+  ///
+  /// The capture rate is the tier's on every platform; the Windows and Linux
+  /// capturer's own pacing is made up for in the flutter_webrtc fork, see
+  /// docs/video-quality.md.
   @visibleForTesting
   static lk.ScreenShareCaptureOptions captureOptionsFor(
     ScreenShareQuality quality,

@@ -229,6 +229,8 @@ class SpaceBackupStatus {
     this.error,
     this.verifiedAt,
     this.verifiedBytes,
+    this.warnings = const [],
+    this.sealingPaused,
   });
 
   final BackupState state;
@@ -243,6 +245,13 @@ class SpaceBackupStatus {
   final int? verifiedAt;
   final int? verifiedBytes;
 
+  /// What the newest run noted about the live data; beside a failed drill,
+  /// its likely cause. Empty on older servers.
+  final List<String> warnings;
+
+  /// Set while encryption at rest waits for room on the backup disk.
+  final BackupSealingPaused? sealingPaused;
+
   factory SpaceBackupStatus.fromJson(Map<String, dynamic> json) =>
       SpaceBackupStatus(
         state: switch (json['state']) {
@@ -256,6 +265,34 @@ class SpaceBackupStatus {
         error: json['error'] as String?,
         verifiedAt: json['verified_at'] as int?,
         verifiedBytes: json['verified_bytes'] as int?,
+        warnings: [
+          for (final warning in json['warnings'] as List<dynamic>? ?? const [])
+            warning as String,
+        ],
+        sealingPaused: switch (json['sealing_paused']) {
+          final Map<String, dynamic> paused =>
+            BackupSealingPaused.fromJson(paused),
+          _ => null,
+        },
+      );
+}
+
+/// Free and needed bytes on the backup disk, from [SpaceBackupStatus.sealingPaused].
+class BackupSealingPaused {
+  const BackupSealingPaused({
+    required this.freeBytes,
+    required this.neededBytes,
+  });
+
+  final int freeBytes;
+
+  /// Bytes of media still stored unencrypted.
+  final int neededBytes;
+
+  factory BackupSealingPaused.fromJson(Map<String, dynamic> json) =>
+      BackupSealingPaused(
+        freeBytes: json['free_bytes'] as int,
+        neededBytes: json['needed_bytes'] as int,
       );
 }
 

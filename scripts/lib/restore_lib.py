@@ -33,7 +33,7 @@ except ImportError:
 
 # The uid and gid the server image runs as.
 SERVER_OWNER = "65532:65532"
-KEY_FILE = "slimm-data.key"
+KEY_FILE = restore_key.KEY_FILE
 # The server's own leftover sweep removes this prefix, should a restore be cut off mid-copy.
 PARTIAL_PREFIX = ".tmp-restore-"
 # Where SQLite keeps its pending, reserved and shared locks: one byte each, then 510 shared.
@@ -64,10 +64,14 @@ def parse_args(argv):
     parser.add_argument("--server-image", default=None,
                         help="the server image that runs `slimm-server check-data-key` "
                         f"(default {restore_key.default_image()})")
+    parser.add_argument("--skip-key-check", action="store_true",
+                        help="restore a sealed database although the key check refused the key, "
+                        "could not run, or nothing here can run it (the compose restore container "
+                        "has no docker); a refusal is then printed as a warning")
     parser.add_argument("--check-data-key-with", default=None, metavar="COMMAND",
-                        help="a command that runs `slimm-server check-data-key`, with {db} and "
-                        "{key} standing for the snapshot and the key file; for hosts where "
-                        "docker is not the way")
+                        help="a command that runs `slimm-server check-data-key`, with {db}, {key} "
+                        "and {media} standing for the snapshot, the key file and the backup root "
+                        "whose avatars/ it may try; for hosts where docker is not the way")
     parser.add_argument("--age-identity", default=None,
                         help="the offline age identity file; needed when the backup is encrypted")
     parser.add_argument("--owner", type=_owner, default=_owner(SERVER_OWNER),
@@ -152,9 +156,14 @@ def _copy_modules(plan, modules_dir, stamp):
 
 
 def _place_key(key_file, data_dir):
+    """Lands the key whole under its name, over a key file this user may not write in place."""
     dest = Path(data_dir, KEY_FILE)
-    shutil.copyfile(key_file, dest)
-    dest.chmod(0o600)
+    if dest.exists() and dest.samefile(key_file):
+        return
+    partial = dest.with_name(PARTIAL_PREFIX + KEY_FILE)
+    shutil.copyfile(key_file, partial)
+    partial.chmod(0o600)
+    os.replace(partial, dest)
 
 
 def _give_to(owner, data_dir):
@@ -197,11 +206,16 @@ def _open_elsewhere(database):
     return False
 
 
+def _key_file_refusal(args):
+    """Why the key file cannot be used, found before an encrypted backup's view is written into the data directory."""
+    if args.data_key_file and not Path(args.data_key_file).is_file():
+        return f"no key file at {args.data_key_file}"
+    return restore_key.unreadable(args.data_key_file, args)
+
+
 def _refusal(args, snapshot, database):
     if snapshot is None or not snapshot.is_file():
         return f"no database snapshot found under {args.backup_root}/db/"
-    if args.data_key_file and not Path(args.data_key_file).is_file():
-        return f"no key file at {args.data_key_file}"
     if database.exists() and not args.force:
         return (f"{database} already exists. Stop the server and restore into an empty data "
                 "directory, or pass --force to move this database aside and replace it.")
@@ -261,6 +275,10 @@ def _report_sessions(revoked, dead_bots):
 
 def run(args):
     backup_root = Path(args.backup_root)
+    refusal = None if args.list else _key_file_refusal(args)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 1
     if not backup_age.is_encrypted(backup_root) or args.list:
         return _run(args, backup_root)
     try:
@@ -296,9 +314,9 @@ def _run(args, backup_root):
         print(refusal, file=sys.stderr)
         return 1
 
-    refusal, key_note = restore_key.vet(snapshot, args)
-    if refusal:
-        print(refusal, file=sys.stderr)
+    key_check = restore_key.vet(snapshot, args)
+    if key_check.refusal:
+        print(key_check.refusal, file=sys.stderr)
         return 1
 
     plan = restore_plan.build(snapshot, backup_root, data_dir)
@@ -337,9 +355,12 @@ def _run(args, backup_root):
     _report_sessions(revoke, dead_bots)
     print("the database is as of the snapshot: re-run any account deletions and password "
           "changes made since it was taken")
-    if key_note:
-        print(key_note)
+    if key_check.note:
+        print(key_check.note)
+    if key_check.warning:
+        print(f"warning: {key_check.warning}", file=sys.stderr)
     if not (args.data_key_file or args.key_in_environment or (data_dir / KEY_FILE).is_file()):
-        print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or members with two-factor on "
-              "cannot sign in until an administrator clears their factor")
+        print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or anything sealed under the old "
+              "key stays closed: sealed attachments and pictures do not load, and members with "
+              "two-factor on cannot sign in until an administrator clears their factor")
     return 0

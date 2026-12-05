@@ -29,6 +29,8 @@ constexpr DWORD kMinBuildForExclude = 19041;
 constexpr wchar_t kClassName[] = L"SlimmScreenOverlayWindow";
 // The share picker hides windows with this title (ownOverlayWindowTitle in the rtc package).
 constexpr wchar_t kWindowTitle[] = L"slim-m screen overlay";
+// Documented under ITaskbarList2::MarkFullscreenWindow: set before showing, the shell never treats the window as full screen.
+constexpr wchar_t kNonRudeProp[] = L"NonRudeHWND";
 constexpr double kNoteRadius = 6;
 constexpr double kNotePad = 8;
 constexpr double kNoteMaxWidth = 260;
@@ -262,6 +264,7 @@ LRESULT CALLBACK OverlayProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
     case WM_DESTROY:
+      RemovePropW(hwnd, kNonRudeProp);
       if (hwnd == g_draw.window) g_draw.window = nullptr;
       if (hwnd == g_panel_layer.window) g_panel_layer.window = nullptr;
       return 0;
@@ -291,6 +294,8 @@ bool OpenLayer(Layer& layer, const Monitor& m, size_t index) {
       kClassName, kWindowTitle, WS_POPUP, m.x, m.y, m.width, m.height,
       nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (window == nullptr) return false;
+  // A topmost window over a whole monitor reads to the shell as a full-screen app, which drops the taskbar's topmost style.
+  SetPropW(window, kNonRudeProp, reinterpret_cast<HANDLE>(TRUE));
   if (!SetWindowDisplayAffinity(window, kExcludeFromCapture)) {
     DestroyWindow(window);
     return false;

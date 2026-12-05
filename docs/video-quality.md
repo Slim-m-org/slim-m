@@ -51,6 +51,52 @@ Measured the same day with a scripted publisher and viewer on prod, the viewer s
 - A 5 Mbit upload sends 720p60 at about 60 fps but 1080p60 at about 4 fps, even with `balanced`: the top simulcast layer keeps its size and starves, and a viewer with a large tile keeps asking for it.
   On a typical home upload 720p60 therefore looks better than 1080p60.
 
+## Frame rate of every layer
+
+A camera publishes up to three simulcast layers (two for the 360p data saver), and a viewer receives the one that fits its tile, so most remote cameras arrive on a lower layer.
+Those layers are `cameraSimulcastLayers` in `video_publish_options.dart`: 320x180 at 200 kbps and 640x360 at 600 kbps, both at 30 fps.
+LiveKit's own presets for them run at 15 and 20 fps, which capped every grid tile at 20 fps and every thumbnail beside a share at 15, whatever the link and the sender could do (owner report, 2026-12-05).
+The 360p budget matches the data saver camera, and the 180p one is libwebrtc's own ceiling for that size at 30 fps.
+A weak link still loses layers from the top, so it keeps 30 fps at a smaller size, as `maintainFramerate` intends.
+
+A share's lower layer is half its size at the tier's frame rate, which LiveKit already does.
+
+## Desktop share capture rate
+
+libwebrtc's Windows and Linux screen capturer waits a whole 1000/rate ms after each capture and its conversion, so asked for 30 it delivers about 1000 / (33 + capture time).
+That loop is in the prebuilt libwebrtc that the flutter_webrtc fork downloads (`rtc_desktop_capturer_impl.cc` in webrtc-sdk/libwebrtc), so the fork makes up for it one layer above.
+The app asks for the tier's rate on every platform.
+On Windows and Linux the fork starts the capturer at twice that rate, at most 60 (`PacedCaptureRate`), and its share limiter drops the frames above the tier's rate as they arrive, before they are scaled, copied or encoded (`FrameRateGate`).
+A dropped frame costs only its capture and conversion inside libwebrtc.
+A 60 fps tier still falls short, because the capturer never waits less than 16 ms and the capture comes on top of that; reaching 60 needs a libwebrtc built with the wait shortened by the time the capture took.
+
+Measured on 2026-12-05 with the native Linux build on a private 1920x1080 Xvfb showing a moving 60 fps pattern, on a dev box at load 22 to 42, against the app asking for twice the rate:
+
+- 1080p30: 30 fps before and after, but the encoder thread went from 122 to 150% of a core down to 79 to 87%, because the frames above the rate no longer reach it.
+- 1080p60: 36 to 42 fps before and after, the capturer's 16 ms floor.
+- 720p30, scaled down from 1080p: 29 to 31 fps before and after.
+
+## Measuring frame rate
+
+Measured on 2026-12-05 on slim-beta, in a busy dev box (load 50 to 80 on 32 threads):
+
+- Web: three headless Chrome sessions in one call, each with a 1280x720 30 fps camera (`--use-file-for-fake-video-capture` with a y4m made by ffmpeg `testsrc2`, and `--use-fake-device-for-media-stream=fps=30`, since the fake devices default to 20 fps).
+  `RTCPeerConnection` is wrapped before joining so `getStats` can be read through `eval` on both sides: `outbound-rtp` per rid, its `media-source`, and `inbound-rtp`.
+- Native: the Linux release build with `--dart-define=SLIMM_VOICE_HARNESS=true` sharing `--voice-harness-share=1080p30` on an Xvfb screen (from the `slimm-xvfb` container, with `--ipc host` so MIT-SHM works) showing a moving `testsrc2`, with its own home, session bus and PipeWire, run alternately before and after, with and without a raised `CPUWeight` on its user scope.
+  The harness prints the sender's layers; the web sessions read what arrives.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Remote camera in a three-camera grid (360p layer) | 20 fps | 30 fps |
+| Camera thumbnail beside a share (180p layer) | 15 fps | 30 fps |
+| Sender camera source while only the low layers are wanted | 20 fps | 30 fps |
+| Native Linux 1080p30 share, 1920x1080 | 18 to 23 fps | 24 to 30 fps |
+| Native Linux 1080p15 share | 12 to 13 fps | 14 to 16 fps |
+| Web 1080p30 share | 30 fps | 30 fps |
+
+In the busiest minutes the same native share ran with `qualityLimitationReason` `cpu`, and `balanced` published the 1080p tier at 1280x720 and 17 to 18 fps: a share that a viewer sees as "720p" at a low rate is a sender that cannot keep up, and the call stats summary of that sender says so.
+The quality chip read "1080p 29" while `getStats` said 27 to 28, so it reports what arrives.
+
 ## Never above the source
 
 A share is never published above the screen it captures or the space ceiling.

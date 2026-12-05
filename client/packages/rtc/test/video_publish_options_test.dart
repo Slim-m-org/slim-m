@@ -4,9 +4,65 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
+// ignore: implementation_imports
+import 'package:livekit_client/src/utils.dart' as lk_utils;
 import 'package:slimm_rtc/rtc.dart';
 
+/// The simulcast encodings LiveKit hands the encoder for a track of [dimensions] published with [options].
+List<({String? rid, int? fps, int? bitrate})> encodedLayers(
+  lk.VideoDimensions dimensions,
+  lk.VideoPublishOptions options, {
+  bool screenShare = false,
+}) =>
+    [
+      // ignore: invalid_use_of_internal_member
+      for (final e in lk_utils.Utils.computeVideoEncodings(
+        isScreenShare: screenShare,
+        dimensions: dimensions,
+        options: options,
+      )!)
+        (rid: e.rid, fps: e.maxFramerate, bitrate: e.maxBitrate),
+    ];
+
 void main() {
+  group('every encoded layer', () {
+    test('a camera sends every simulcast layer at 30 fps', () {
+      for (final q in CameraQuality.values) {
+        final layers =
+            encodedLayers(q.params.dimensions, cameraPublishOptionsFor(q));
+        expect(layers.length, greaterThan(1), reason: q.name);
+        expect([for (final l in layers) l.fps], everyElement(30),
+            reason: '${q.name}: $layers');
+      }
+    });
+
+    test('a 720p camera spends more on its lower layers than at 15 and 20 fps',
+        () {
+      final layers = encodedLayers(
+        CameraQuality.balanced.params.dimensions,
+        cameraPublishOptionsFor(CameraQuality.balanced),
+      );
+      expect(layers, [
+        (rid: 'q', fps: 30, bitrate: 200000),
+        (rid: 'h', fps: 30, bitrate: 600000),
+        (rid: 'f', fps: 30, bitrate: 2500000),
+      ]);
+    });
+
+    test('a screen share sends both layers at the tier\'s frame rate', () {
+      for (final q in ScreenShareQuality.all) {
+        final layers = encodedLayers(
+          lk.VideoDimensions(q.width, q.height),
+          screenSharePublishOptionsFor(q),
+          screenShare: true,
+        );
+        expect(layers.length, 2, reason: q.id);
+        expect([for (final l in layers) l.fps], everyElement(q.fps),
+            reason: '${q.id}: $layers');
+      }
+    });
+  });
+
   group('screen share publish options', () {
     test('carry the chosen tier\'s bitrate and fps for every quality', () {
       for (final q in ScreenShareQuality.all) {
@@ -57,6 +113,37 @@ void main() {
       );
       expect(capture.params.dimensions.width, 720);
       expect(capture.params.dimensions.height, 1280);
+    });
+  });
+
+  group('screen share capture rate', () {
+    test('every platform asks the capturer for the tier itself', () {
+      for (final q in ScreenShareQuality.all) {
+        for (final iOS in [false, true]) {
+          expect(
+            ScreenShareControl.captureOptionsFor(q, null, isIOS: iOS)
+                .maxFrameRate,
+            q.fps,
+            reason: '${q.id} iOS=$iOS',
+          );
+        }
+      }
+    });
+
+    test('the encoder ceiling is the tier', () {
+      for (final q in ScreenShareQuality.all) {
+        expect(
+            ScreenShareControl.captureOptionsFor(q, null, isIOS: false)
+                .params
+                .encoding
+                ?.maxFramerate,
+            q.fps,
+            reason: q.id);
+        expect(
+            screenSharePublishOptionsFor(q).screenShareEncoding?.maxFramerate,
+            q.fps,
+            reason: q.id);
+      }
     });
   });
 

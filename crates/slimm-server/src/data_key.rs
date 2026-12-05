@@ -173,9 +173,21 @@ pub(crate) fn parse_key(text: &str) -> anyhow::Result<DataKey> {
     Ok(DataKey::from_bytes(bytes))
 }
 
-/// An empty file is what a failed write by an earlier version left, and holds no key.
+/// The text of the key file at `path`, or `None` when it holds no key: it is missing, empty as a
+/// failed write by an earlier version left it, or only whitespace. The one test of "holds a key".
+pub(crate) fn key_file_text(path: &Path) -> std::io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) if text.trim().is_empty() => Ok(None),
+        Ok(text) => Ok(Some(text)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+/// Whether the file at `path` holds a key. An unreadable one counts, so its error surfaces where
+/// it is read instead of a new key quietly replacing it.
 pub(crate) fn key_file_present(path: &Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|meta| meta.len() > 0)
+    !matches!(key_file_text(path), Ok(None))
 }
 
 /// Creates the key file exclusively, so two processes starting together agree on one key.

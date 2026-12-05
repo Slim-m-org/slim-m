@@ -7,13 +7,17 @@ never starts a backup itself. The file is replaced atomically, and a failed run 
 time of the last good one so "last verified" stays truthful through an outage.
 
 A backup that finished but found gaps in the live deployment is still drilled: the drill is
-the judge of the mirror, and the backup's notes ride along in the status as `warnings`.
+the judge of the mirror, and the backup's notes ride along in the status as `warnings`, which
+the server shows beside a failed drill as its likely cause. Every run prunes the mirror's
+versions/ that no retained snapshot references; SLIMM_BACKUP_PRUNE_MIRROR=1 (or --prune-mirror)
+prunes the mirror files too.
 """
 import argparse
 import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -27,6 +31,12 @@ import restore_drill_lib
 STATUS_FILE = "status.json"
 MAX_ERROR_CHARS = 300
 CATCH_UP_AFTER_MS = 24 * 60 * 60 * 1000
+# The lines restore_drill_lib and backup_age.drill print for each thing that failed.
+_DRILL_PROBLEM = re.compile(r"^(MISSING|MISMATCH|MALFORMED|BROKEN)\b")
+
+
+def _env_flag(name):
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def parse_args(argv):
@@ -39,7 +49,9 @@ def parse_args(argv):
     parser.add_argument("--keep", type=int, default=14, help="database snapshots to keep")
     parser.add_argument("--at-hour", type=int, default=3, help="UTC hour of the nightly run")
     parser.add_argument("--prune-mirror", action="store_true",
-                        help="forget mirror files no retained snapshot references")
+                        default=_env_flag("SLIMM_BACKUP_PRUNE_MIRROR"),
+                        help="forget mirror files no retained snapshot references "
+                        "(default: $SLIMM_BACKUP_PRUNE_MIRROR); versions are pruned on every run")
     parser.add_argument("--age-recipients", default=os.environ.get("SLIMM_BACKUP_AGE_RECIPIENTS") or None,
                         help="an age recipient file; with it the snapshot is encrypted and the drill "
                         "checks ciphertext digests instead of restoring")
@@ -94,9 +106,18 @@ def _drill(args):
                                    ["--backup-root", args.backup_root])
     if code == 0:
         return True, ""
-    problems = [line.strip() for line in (out + err).splitlines()
-                if line.strip() and line.strip() != "FAIL"]
-    return False, problems[-1] if problems else "the restore drill failed"
+    return False, _drill_problem(out + err)
+
+
+def _drill_problem(printed):
+    """The drill's first failure and how many more there were, else its last line."""
+    lines = [" ".join(line.split()) for line in printed.splitlines()]
+    lines = [line for line in lines if line and line != "FAIL"]
+    problems = [line for line in lines if _DRILL_PROBLEM.match(line)]
+    if not problems:
+        return lines[-1] if lines else "the restore drill failed"
+    more = len(problems) - 1
+    return problems[0] + (f" (and {more} more problem{'s' if more > 1 else ''})" if more else "")
 
 
 def _newest_snapshot_bytes(backup_root):

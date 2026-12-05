@@ -79,6 +79,54 @@ pub fn failing_sweeps(
         .collect()
 }
 
+/// How many picture files an alert names before it only counts the rest.
+const NAMED_PICTURES: usize = 5;
+
+/// `bytes` as an operator reads a size at a glance.
+pub fn size_label(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    let value = bytes as f64;
+    match bytes {
+        0..1024 => format!("{bytes} bytes"),
+        1024..1_048_576 => format!("{:.1} KB", value / KB),
+        1_048_576..1_073_741_824 => format!("{:.1} MB", value / (KB * KB)),
+        _ => format!("{:.1} GB", value / (KB * KB * KB)),
+    }
+}
+
+/// The problem while blob sealing waits for room on the backup disk.
+pub fn sealing_paused_problem(free: u64, needed: u64) -> String {
+    format!(
+        "Encryption at rest is paused, so {} of stored media stays unencrypted on the data disk: \
+         the backup disk has {} free and needs room for a sealed copy beside the plain one it \
+         keeps. Free space on the backup disk, or let the nightly backup prune its mirror \
+         (SLIMM_BACKUP_PRUNE_MIRROR=1).",
+        size_label(needed),
+        size_label(free)
+    )
+}
+
+/// The problem while profile pictures cannot be proven whole, so the backup cannot check them.
+pub fn unproven_pictures_problem(files: &[String]) -> Option<String> {
+    if files.is_empty() {
+        return None;
+    }
+    let mut named = files
+        .iter()
+        .take(NAMED_PICTURES)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if files.len() > NAMED_PICTURES {
+        named = format!("{named} and {} more", files.len() - NAMED_PICTURES);
+    }
+    Some(format!(
+        "These profile pictures do not open with the data key, or differ from what the server \
+         recorded, so the backup cannot check them and keeps its last good copy: {named}. Ask \
+         their owners to upload them again."
+    ))
+}
+
 /// The problem when the push relay has refused to answer [`RELAY_FAILURE_LIMIT`] sends in a row.
 pub fn relay_problem(consecutive_failures: u32) -> Option<String> {
     (consecutive_failures >= RELAY_FAILURE_LIMIT).then(|| {
@@ -167,6 +215,23 @@ mod tests {
     fn a_sweep_that_never_recorded_is_failing_once_it_has_had_its_turns() {
         let schedule = [("attachments", HOUR)];
         assert_eq!(failing_sweeps(&schedule, &[], 0, 4 * HOUR), ["attachments"]);
+    }
+
+    #[test]
+    fn sizes_read_at_a_glance() {
+        assert_eq!(size_label(500), "500 bytes");
+        assert_eq!(size_label(1536), "1.5 KB");
+        assert_eq!(size_label(3 * 1024 * 1024), "3.0 MB");
+        assert_eq!(size_label(5 * 1024 * 1024 * 1024), "5.0 GB");
+    }
+
+    #[test]
+    fn a_long_list_of_pictures_names_five_and_counts_the_rest() {
+        assert_eq!(unproven_pictures_problem(&[]), None);
+        let files: Vec<String> = (0..7).map(|i| format!("p{i}.sealed")).collect();
+        let problem = unproven_pictures_problem(&files).unwrap();
+        assert!(problem.contains("p4.sealed and 2 more"), "{problem}");
+        assert!(!problem.contains("p5.sealed"), "{problem}");
     }
 
     #[test]

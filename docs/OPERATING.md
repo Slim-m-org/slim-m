@@ -78,7 +78,7 @@ The server writes every log line twice: to stdout, which `docker compose logs se
   A restart appends to today's newest file.
 - They are kept for `SLIMM_LOG_KEEP_DAYS` days and at most `SLIMM_LOG_MAX_BYTES` in total, oldest deleted first.
 - The backup container does not copy them.
-- Read them with `docker compose exec server ls /data/logs`, or on the host under the `slimm_data` volume (`docker volume inspect slim-m_slimm_data` gives the path).
+- Read them on the host under the `slimm_data` volume (`docker volume inspect slim-m_slimm_data` gives the path); the server image has no shell, so `docker compose exec server ls` does not work.
   An admin can also download the newest 16 MiB from Space settings, Debug logs.
 
 How much is logged is a Space setting, under Space settings, Debug logs, and changes at once without a restart:
@@ -94,7 +94,7 @@ No mode writes passwords, tokens or message text.
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
@@ -109,12 +109,58 @@ This is what protects your members' data today, stated plainly.
 - Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
 - At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
 - At rest, sealed when you turn it on: with `SLIMM_BLOB_SEALING`, attachments, kept originals, previews, profile pictures and export archives are sealed under the data key; see [Sealing attachments at rest](#sealing-attachments-at-rest).
-- At rest, not encrypted: everything else.
-  Messages, direct messages, canvas content, transcripts and the database file itself are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
+- At rest, not encrypted: everything else, and that stays so until phase 3b (an encrypted database) of the [sealed transport plan](research/sealed-transport-plan-2026-12.md).
+  Messages, direct messages, canvas content and transcripts are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
+  Sealing attachments does not seal these, even though they derive from attachments or sit beside them:
+  - The database file, which includes `attachment_text_fts`, the extracted text of uploaded files that the search index keeps, and the space theme backdrop pictures (`space_themes.picture`, member uploads up to 2 MiB).
+  - Freed database pages and the write-ahead log after a delete: a deleted file's extracted text can stay in `slimm.db` and `slimm.db-wal` for a while, because SQLite does not overwrite freed pages.
+  - Module data stores under `/data/modules`, which can hold copies of message content.
+  - Server logs.
   Anyone who can read the data volume or a backup can read them.
   Use full-disk or volume encryption on the host if that matters to you.
 - Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
   Operators and anyone with access to the host can read it.
+
+## Reverse proxy timeouts for uploads
+
+An attachment upload is one request whose body can take minutes on a slow uplink, and the server allows it 30 minutes.
+A proxy that cuts the request body sooner answers 502 and the upload fails, so the read timeout in front of the server must be at least 30 minutes.
+Traefik is the one that bites: its entrypoint read timeout defaults to 60 seconds.
+
+```yaml
+# Traefik static configuration
+entryPoints:
+  websecure:
+    transport:
+      respondingTimeouts:
+        readTimeout: 30m
+```
+
+```caddyfile
+# Caddy: no read timeout is set by default; if you set one, keep it at 30m or more
+{
+	servers {
+		timeouts {
+			read_body 30m
+		}
+	}
+}
+```
+
+```nginx
+# nginx, in the location that proxies to the server
+client_max_body_size 0;
+client_body_timeout 30m;
+proxy_read_timeout 30m;
+proxy_send_timeout 30m;
+proxy_request_buffering off;
+```
+
+A CDN in front, Cloudflare included, has its own limits that you cannot raise.
+The client sends a file as one plain request only when its share of the measured link carries it in about 5 seconds, and everything larger as a resumable upload session.
+A session's first part is the whole file when its share carries it in 20 seconds, and otherwise parts are sized to the measured speed, at most 16 MiB, so a dropped or cut request resumes where it stopped.
+A part that stops moving for 20 seconds is resumed by the client itself, since a proxy such as Traefik holds back the server's early answer to a stalled body until its own read timeout.
+Keep the proxy timeout raised all the same: it is what lets a slow request finish the first time.
 
 ## Ports and voice off the LAN
 
@@ -155,13 +201,32 @@ It stands aside while any upload is in progress.
 Each file is sealed beside its plain copy and recorded before the plain copy is removed, so a download running at the same time never fails.
 Plain previews are dropped and derived again, sealed, the next time they are asked for.
 The nightly backup mirrors the sealed files under their new names while it keeps the plain ones its retained snapshots still name, so the backup target needs room for a second copy of the media until those snapshots expire.
-The sweep reads the backup's last status and pauses, with a log line, while the target has less free space than the media it would copy again.
+The sweep reads the backup's last status and pauses while the target has less free space than the media still stored plain, which it would copy again.
+While it waits, a Backup alert says how much room is missing and Settings, Storage shows the pause; a status older than 48 hours no longer holds it back, since the stale backup is alerted on its own.
 
 **Backups need no key.**
 The server records each sealed attachment's stored name, ciphertext size and ciphertext sha256 in the `sealed_blobs` table.
 `scripts/backup.py`, the restore drill and `scripts/restore.py` read that table: they copy sealed files as they are and check them against what the server recorded, so no backup or restore container ever holds the data key.
 A restored server needs the key to open them, so keep it with the database backup as [The data key](#the-data-key) describes.
 Backups taken before sealing keep the plaintext files until their retention lapses; delete old snapshots and run `--prune-mirror` if you want them gone sooner.
+
+**A plain copy that is not its content.**
+Before the sweep seals a plain attachment or kept original, it checks the file is the size the database records and, for an attachment, that its bytes hash to its name.
+A copy that fails is never sealed or served as that content.
+Its bytes are kept for you, sealed under the data key like any other file, as the attachment's keyed name followed by `.damaged` (`.orig.damaged` for a kept original), and the plain copy is removed, so no plaintext stays under the media directory.
+The server logs an error naming the attachment and the file (`file=`), and the attachment reads as missing until you restore it from a backup taken before the damage.
+No row names a set-aside copy, so the backup does not copy it, and the orphan sweep never removes it.
+
+To inspect one, write its bytes out with the key the server loads:
+
+```bash
+docker compose exec -T server slimm-server open-damaged /data/media/attachments/<file> > damaged.bin
+```
+
+`-T` keeps the bytes intact.
+Add `--key-file <path>`, a path inside the container such as a Docker secret, when an earlier data key sealed it.
+The command checks every chunk first, so a wrong key or a damaged file prints nothing.
+To remove one, delete it under the `slimm_data` volume on the host (`docker volume inspect slim-m_slimm_data` gives the path); the server image has no shell to do it from inside.
 
 **Rollback floor.**
 The release that adds sealing also adds migration 229, the `sealed_blobs` table, which marks the blob format.
@@ -209,7 +274,11 @@ While the key lives only in the data volume, losing the volume loses it, so the 
    Store the file somewhere that is not this server, and type the checksum into the confirmation prompt (`POST /space/data-key/confirm`).
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
-   Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file>` from the server image, and only afterwards delete `/data/slimm-data.key`.
+   Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file> --media-dir /data/media` from the server image, and only afterwards delete `/data/slimm-data.key`.
+   The check opens the database read-only and also reads what its `-wal` file still holds, so it answers as the server's start would, even on a read-only mount while the server runs.
+   A copy that has a `-wal` file but no `-shm` file beside it can only be checked from a writable directory.
+   A key an earlier start allowed with `SLIMM_DATA_KEY_ALLOW_NEW=1` passes, as it does at the server's start, and the check names what that key still cannot open.
+   `--media-dir` lets it open the sealed profile pictures, which the start never checks; when they are the only sealed data, they are what tells a wrong key.
 
 If a `slimm-data.key` stays in the volume beside a key from a variable, the variable's key is used when it opens the sealed rows, the file is ignored, and an alert names it as safe to delete.
 The server refuses to start only when the variable's key cannot open the sealed rows and the file's key can; the message says to swap them.
@@ -221,6 +290,9 @@ Once sealed:
 
 - A database restored without the key cannot sign as this server and, for the same reason, derives none of the keys rooted in it (connector, module caller, link preview and download link keys).
   `scripts/restore.py` therefore refuses a sealed database without `--data-key-file`, and checks the key against the restored database with `slimm-server check-data-key` run from the server image.
+  The check also opens the sealed profile pictures the backup holds, and prints what the key cannot open.
+  The compose `restore` container has no docker, so it cannot run that check and refuses a sealed restore until you pass `--skip-key-check`, which you do only after running `check-data-key` yourself or from a host with docker.
+  `--skip-key-check` also restores past a check that refused the key or could not run, with a warning.
 - Every `slimm.db*` file in the data directory other than the live database, its WAL and its shared memory (`.before-restore-*` copies, `.bak-*` copies) may hold the raw seed from before it was sealed.
   Sealing waits and raises an alert naming them until you delete them, or set `SLIMM_KEEP_DB_COPIES=1` to keep them knowingly.
   Backup snapshots, Litestream generations and volume snapshots taken before sealing keep the raw seed until you expire them.
@@ -238,9 +310,11 @@ To go back, either clear the factor for each affected member with `slimm-server 
 
 **Back the key up, and back it up apart from the database.**
 Litestream and `scripts/backup.py` carry the database, not this file, which is the point of keeping them separate.
-A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in.
-The server logs an error at start-up when that is the case.
+A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in with an authenticator code.
+Their sign-in answers 409 with `code` `totp_unreadable` and says so; a recovery code still works, because those are stored as hashes.
+The server logs an error at start-up when that is the case, and keeps a data key alert open that names those members, and another naming any module secrets it cannot open, until each is dealt with.
 Recovery is the same as for a lost authenticator: an administrator or `slimm-server clear-totp <username>` clears the factor and the member enrols again.
+A module secret it cannot open reads as unset until an administrator enters it again.
 With the compose deployment the file lives in the `slimm_data` volume at `/data/slimm-data.key`.
 `slimm-server export-data-key` prints the key the server would load without ever creating one; `docker compose cp server:/data/slimm-data.key ./slimm-data.key` also works while it is in the volume.
 Generate a key of your own with `openssl rand -base64 32`.
@@ -370,11 +444,15 @@ Setting a bot's permissions to none today keeps every deny its role carried, as 
 Three things need backing up: the SQLite database, the media directory and the module data files.
 Litestream, if you enable it, streams only the database.
 `scripts/backup.py` takes a consistent snapshot of the database, mirrors every file it references (attachments, avatars, the space banner and icon, profile banners, linked-account pictures and kept originals), and copies each module data file with `VACUUM INTO`, with `--keep N` to prune old database snapshots.
-`scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, attachments by hash, and runs `PRAGMA integrity_check` on every module data file in the mirror.
+`scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, by the sha256 the snapshot recorded wherever it recorded one, and runs `PRAGMA integrity_check` on every module data file in the mirror.
+A file the server rewrote under the same name since an older snapshot (a replaced avatar, an attachment deleted and uploaded again) keeps its older copy in the mirror's `versions/`, so every retained snapshot still drills and restores.
+A file the server changes while a backup runs is looked up in a second snapshot, which replaces the first when the change was real, so the snapshot kept still drills; a file that keeps changing through three snapshots is named in the run's warnings and the next run takes it.
+A live file that is damaged or gone while the mirror holds its good copy is reported, the run exits 3, and the mirror keeps the copy.
 It exits non-zero on any problem.
 `scripts/restore.py` puts a backup back: with the server stopped, `docker compose run --rm restore` fills an empty data volume from the newest snapshot, and `--force` replaces an existing database after moving it aside.
 `--list` shows each snapshot with the migration it is at, `--before-migration N` picks the newest one an older server can open, and `--allow-missing-files` restores a backup that lacks some of the files its database references.
-The mirror only grows unless you pass `--prune-mirror`, which removes mirror files no retained snapshot references once the newest snapshot verifies.
+Every run removes the versions no retained snapshot references, so a file the server keeps rewriting holds one older copy per retained snapshot that recorded different bytes, not one per rewrite.
+The mirror files themselves only grow unless you pass `--prune-mirror` (`SLIMM_BACKUP_PRUNE_MIRROR=1` for the nightly container), which removes the ones no retained snapshot references once the newest snapshot verifies.
 With it, the `--keep` window is the delay before a deleted attachment or account avatar leaves the backup disk; without `--keep` every snapshot is retained, so nothing is ever forgotten.
 The nightly container takes the same flag, copies each file through a `.partial` and rename so a cut-off run keeps the last good copy, and runs once at startup when `status.json` is missing or older than about 24 hours.
 `restore.py` compares attachments in an existing data directory by sha256 and replaces a damaged one from the mirror.

@@ -254,8 +254,10 @@ class VoiceCallFlow {
       }
       if (!wantMic) await _core.readiness.primeMuted();
     } catch (e, stack) {
+      if (!identical(room, joining)) {
+        return AppLog.swallowed(LogTag.voice, 'A join taken over', e, stack);
+      }
       reportFailure(LogTag.voice, 'join the call', e, stack);
-      if (!identical(room, joining)) return;
       _core.lastError = e;
       _core.joinTimings.finish();
       await _teardown();

@@ -18,6 +18,7 @@ import '../../../api_failure.dart';
 import '../../../audio/call_start_yields.dart';
 import '../../../audio/call_holds_audio_session.dart';
 import '../../../providers/app_lifecycle.dart';
+import '../../../providers/server_info.dart';
 import '../../../providers/session_provider.dart';
 import '../../accounts/providers/account_slot.dart';
 import '../../voice/providers/voice_controller.dart';
@@ -66,10 +67,14 @@ class VoiceClip {
     required this.capture,
     required this.duration,
     required this.waveform,
+    required this.uploadKey,
   });
 
   final VoiceCapture capture;
   final Duration duration;
+
+  /// Names this clip's upload across sends, so a failed one resumes.
+  final String uploadKey;
 
   /// [VoiceInfo.buckets] loudness values from 0 to 255.
   final List<int> waveform;
@@ -94,6 +99,7 @@ class VoiceRecordingState {
     this.clip,
     this.error,
     this.stoppedForCall = false,
+    this.reconnecting = false,
   });
 
   final VoicePhase phase;
@@ -108,6 +114,9 @@ class VoiceRecordingState {
 
   /// Whether a call starting ended this recording, which the bar says.
   final bool stoppedForCall;
+
+  /// Whether the upload is waiting on the link to come back.
+  final bool reconnecting;
 
   bool get isActive => phase != VoicePhase.idle;
 
@@ -147,6 +156,7 @@ class VoiceRecorder
 
   /// Bumped by every start, cancel and disposal; a start or stop that returns to a newer number lets go.
   int _attempt = 0;
+  UploadCancelToken? _upload;
   Timer? _timer;
   DateTime? _startedAt;
   final List<double> _samples = [];
@@ -393,6 +403,7 @@ class VoiceRecorder
         capture: capture,
         duration: duration,
         waveform: buildWaveform(_samples),
+        uploadKey: newUuidV7(),
       ),
       stoppedForCall: forCall,
     );
@@ -404,6 +415,10 @@ class VoiceRecorder
     _timer?.cancel();
     final backend = _backend;
     _backend = null;
+    _upload?.cancel();
+    _upload = null;
+    final kept = state.clip?.uploadKey;
+    if (kept != null) ref.read(composerActionsProvider).abandonUpload(kept);
     state = const VoiceRecordingState();
     if (backend == null) return;
     final closing = backend.cancel();
@@ -430,6 +445,7 @@ class VoiceRecorder
       elapsed: clip.duration,
       clip: clip,
     );
+    final token = _upload = UploadCancelToken();
     try {
       final attachment = await ref
           .read(composerActionsProvider)
@@ -438,6 +454,14 @@ class VoiceRecorder
             filename: clip.capture.filename,
             channelId: arg,
             voice: VoiceInfo(duration: clip.duration, waveform: clip.waveform),
+            resumeKey: clip.uploadKey,
+            capabilities: ref
+                .read(serverInfoProvider)
+                .valueOrNull
+                ?.capabilities,
+            cancel: token,
+            onRetrying: (retrying) =>
+                _showReconnecting(attempt, clip, retrying),
           );
       if (attempt != _attempt) return null;
       if (refusal?.call() case final reason?) {
@@ -460,6 +484,16 @@ class VoiceRecorder
       _failUpload(clip, 'The voice message could not be sent.');
     }
     return null;
+  }
+
+  void _showReconnecting(int attempt, VoiceClip clip, bool retrying) {
+    if (attempt != _attempt || state.phase != VoicePhase.uploading) return;
+    state = VoiceRecordingState(
+      phase: VoicePhase.uploading,
+      elapsed: clip.duration,
+      clip: clip,
+      reconnecting: retrying,
+    );
   }
 
   void _failUpload(VoiceClip clip, String message) {

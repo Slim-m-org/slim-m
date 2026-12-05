@@ -23,10 +23,12 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 
 use super::AppState;
+use super::attachment_preview::Served;
 use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited, Json, Query, UPLOAD, user_limit_key};
 use super::message_dto::AttachmentDto;
 use super::storage_room::{reserve_room, room_for};
+use super::upload_errors::storage_error;
 use crate::media::{self, StreamError};
 use crate::store::AttachmentSummary;
 
@@ -160,10 +162,10 @@ async fn upload(
 
     // Bytes before the metadata row; see the ordering note on this function.
     let placing = state.media.blob_guard().await;
-    pending.commit().await.map_err(|err| {
-        tracing::error!(error = %err, "failed to store a streamed attachment");
-        ApiError::Internal
-    })?;
+    pending
+        .commit()
+        .await
+        .map_err(|err| storage_error(err, "failed to store a streamed attachment"))?;
     match &voice {
         Some(voice) => {
             state
@@ -227,16 +229,13 @@ pub(super) fn sniffable(prefix: &[u8]) -> &[u8] {
 }
 
 /// Maps a stream failure to the status a caller sees: too big is a 413, a
-/// severed or malformed client stream is a 400, and a disk fault is a 500 that
-/// says nothing about why.
+/// severed client stream a retryable 408, a full volume a 507, and any other
+/// disk fault a 500 that says nothing about why.
 fn upload_stream_error(err: StreamError) -> ApiError {
     match err {
         StreamError::TooLarge => ApiError::PayloadTooLarge,
-        StreamError::Body => ApiError::BadRequest("upload stream ended early"),
-        StreamError::Io(err) => {
-            tracing::error!(error = %err, "failed to stream an uploaded attachment");
-            ApiError::Internal
-        }
+        StreamError::Body => super::upload_errors::body_cut(),
+        StreamError::Io(err) => storage_error(err, "failed to stream an uploaded attachment"),
     }
 }
 
@@ -347,39 +346,57 @@ pub(super) async fn serve_for(
         )
         .await;
     }
-    if let Some(width) = params.w
-        && let Some(response) = super::attachment_preview::serve(
+    let mut fallback = false;
+    if let Some(width) = params.w {
+        let request = super::attachment_preview::Request {
+            width,
+            still: params.still == Some(true),
+        };
+        match super::attachment_preview::serve(
             &state.media,
             &attachment_id,
             &meta,
-            super::attachment_preview::Request {
-                width,
-                still: params.still == Some(true),
-            },
+            request,
             headers,
         )
         .await
-    {
-        return Ok(response);
+        {
+            Served::Preview(response) => return Ok(response),
+            Served::Original => {}
+            Served::Fallback => fallback = true,
+        }
     }
     let (file, total_len) = state
         .media
         .open_attachment(&attachment_id)
         .await
         .map_err(|err| {
-            tracing::error!(error = %err, "failed to open a stored attachment");
+            if err.kind() == std::io::ErrorKind::NotFound {
+                tracing::warn!(attachment = %attachment_id, "a stored attachment has no file");
+                return ApiError::NotFound("attachment file is missing");
+            }
+            tracing::error!(error = %err, attachment = %attachment_id, "failed to open a stored attachment");
             ApiError::Internal
         })?;
 
+    if i64::try_from(total_len).ok() != Some(meta.size) {
+        tracing::error!(attachment = %attachment_id, stored = total_len, recorded = meta.size, "a stored attachment is not the size its row records; not served");
+        return Err(ApiError::Internal);
+    }
     let range_header = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
-    super::attachment_range::serve_ranged(
+    let mut response = super::attachment_range::serve_ranged(
         file,
         total_len,
         range_header,
         &meta.content_type,
         &meta.filename,
+        &attachment_id,
     )
-    .await
+    .await?;
+    if fallback {
+        super::asset_response::forbid_caching(response.headers_mut());
+    }
+    Ok(response)
 }
 
 /// The operator's ceiling, lowered by the admin's Space setting when one is set.

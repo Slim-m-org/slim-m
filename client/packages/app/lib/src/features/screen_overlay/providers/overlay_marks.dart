@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The marks the sharer's overlay window paints, and the repaints that fade
-/// them (decision 0096); stamps wait for their picture to reach the runner.
+/// them (decision 0096); stamps wait for their picture to reach the runner,
+/// and an animated one plays once its frames are there too (decision 0121).
 library;
 
 import 'dart:async';
@@ -55,12 +56,15 @@ class OverlayMarks {
     final id = frame.annotationId;
     if (content == null || id == null) return;
     final stamps = _stamps();
+    final key = stamps.keyOf(content);
     unawaited(
-      _images.ensure(stamps.keyOf(content), () => stamps.png(content)).then((
-        held,
-      ) {
+      _images.ensure(key, () => stamps.png(content)).then((held) {
         if (held && !_disposed && _board.markReady(id, _clock())) _run();
       }),
+    );
+    if (_reduceMotion()) return;
+    unawaited(
+      _images.ensureAnimation(key, () => stamps.overlayFrames(content)),
     );
   }
 
@@ -73,15 +77,17 @@ class OverlayMarks {
     final now = _clock();
     final live = _board.liveAt(now);
     final stamps = _stamps();
+    final reduceMotion = _reduceMotion();
     _draws.draw(
       overlayShapesFor(
         live,
         now,
-        heldImage: (content) {
+        heldImage: (content, shown) {
           final key = stamps.keyOf(content);
-          return _images.has(key) ? key : null;
+          final frame = reduceMotion ? null : _images.frameAt(key, shown);
+          return frame ?? (_images.has(key) ? key : null);
         },
-        reduceMotion: _reduceMotion(),
+        reduceMotion: reduceMotion,
       ),
     );
     if (live.isEmpty) {

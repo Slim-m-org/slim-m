@@ -7,6 +7,9 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
 
+/// A clip is held on the composer, so a dead link fails it soon rather than after the file limit.
+const kVoiceUploadStallLimit = Duration(seconds: 30);
+
 class ComposerActions {
   const ComposerActions(this._api);
 
@@ -21,6 +24,8 @@ class ComposerActions {
     String? filename,
     String? channelId,
     void Function(int sent)? onProgress,
+    void Function(int sending)? onSending,
+    void Function(bool queued)? onQueued,
     void Function(bool retrying)? onRetrying,
     UploadCancelToken? cancel,
     String? resumeKey,
@@ -31,21 +36,35 @@ class ComposerActions {
     filename: filename,
     channelId: channelId,
     onProgress: onProgress,
+    onSending: onSending,
+    onQueued: onQueued,
     onRetrying: onRetrying,
     cancel: cancel,
     resumeKey: resumeKey,
   );
 
+  /// Uploads a recorded clip as a voice message, resumable like any file: a
+  /// send that fails partway carries on under [resumeKey] when sent again.
   Future<Attachment> uploadVoice(
     List<int> bytes, {
     required String filename,
     required String channelId,
     required VoiceInfo voice,
-  }) => _api.uploadAttachment(
-    bytes,
+    required String resumeKey,
+    List<String>? capabilities,
+    UploadCancelToken? cancel,
+    void Function(bool retrying)? onRetrying,
+  }) => _api.uploadAttachmentAuto(
+    UploadSource(open: () => Stream.value(bytes)),
+    length: bytes.length,
+    capabilities: capabilities,
     filename: filename,
     channelId: channelId,
     voice: voice,
+    resumeKey: resumeKey,
+    cancel: cancel,
+    onRetrying: onRetrying,
+    stallLimit: kVoiceUploadStallLimit,
   );
 
   Future<FetchedBytes> fetchAttachment(

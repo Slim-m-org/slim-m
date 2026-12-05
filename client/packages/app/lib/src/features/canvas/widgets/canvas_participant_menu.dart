@@ -19,6 +19,7 @@ class CanvasParticipantMenu extends ConsumerStatefulWidget {
     required this.participant,
     required this.builder,
     this.opensAbove = false,
+    this.rootOverlay = false,
   });
 
   final VoiceParticipant participant;
@@ -26,6 +27,9 @@ class CanvasParticipantMenu extends ConsumerStatefulWidget {
 
   /// For a trigger pinned to the bottom edge, where a menu below would not fit.
   final bool opensAbove;
+
+  /// For a trigger inside a root-overlay popover, whose menu must paint above it.
+  final bool rootOverlay;
 
   @override
   ConsumerState<CanvasParticipantMenu> createState() =>
@@ -51,6 +55,7 @@ class _CanvasParticipantMenuState extends ConsumerState<CanvasParticipantMenu> {
       key: _region,
       ownsFocusNode: false,
       opensAbove: widget.opensAbove,
+      rootOverlay: widget.rootOverlay,
       menuWidth: kParticipantMenuWidth,
       itemsBuilder: _items,
       child: widget.builder(

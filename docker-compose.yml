@@ -276,6 +276,8 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
       # Empty keeps the backup plain; a path under /age encrypts it (deploy/README.md, Encrypted backups).
       SLIMM_BACKUP_AGE_RECIPIENTS: ${SLIMM_BACKUP_AGE_RECIPIENTS:-}
+      # 1 also forgets mirrored files no kept snapshot references; old versions are forgotten either way.
+      SLIMM_BACKUP_PRUNE_MIRROR: ${SLIMM_BACKUP_PRUNE_MIRROR:-}
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
     volumes:
@@ -325,6 +327,8 @@ services:
       - ${SLIMM_BACKUP_DIR:-slimm_backups}:/backup:ro
       # The offline identity of an encrypted backup goes here only while restoring.
       - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro
+      # Your copy of the data key, as /key; /dev/null stands in when the database is not sealed.
+      - ${SLIMM_DATA_KEY_FILE_HOST:-/dev/null}:/key:ro
     entrypoint: ["python3", "/scripts/restore.py", "--backup-root=/backup", "--data-dir=/data"]
 
   web:

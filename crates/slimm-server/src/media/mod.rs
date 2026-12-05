@@ -53,8 +53,14 @@ pub mod preview;
 mod preview_derive;
 mod preview_scale;
 mod profile_image;
+mod profile_record;
+pub use profile_record::PictureRecord;
 pub mod sealed_blob;
+mod set_aside;
+pub use set_aside::DAMAGED_SUFFIX;
 mod stored_blobs;
+pub use stored_blobs::{Checked, Resealed};
+mod stored_copy;
 mod stream;
 mod upload_session;
 pub use admission::Reservation;
@@ -71,8 +77,9 @@ pub use names::{from_hex, rfc5987_encode, sanitize_display_filename, sanitize_fi
 pub use profile_image::{AVATAR_SIDE, BANNER_SIDE, fit_profile_image};
 pub use stream::{PendingAttachment, StreamError};
 pub use upload_session::{
-    AppendError, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, UPLOAD_PART_MAX_BYTES,
-    UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL, UploadMeta, Uploads,
+    AppendError, Completing, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, Opened,
+    UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL,
+    UploadMeta, Uploads,
 };
 
 /// Largest attachment a single upload may store, for [`Media::for_tests`],
@@ -116,6 +123,8 @@ pub struct Media {
     blobs: Arc<tokio::sync::Mutex<()>>,
     /// Held across a profile picture's file and row changes, so a delete and an upload cannot interleave.
     profile_pictures: Arc<tokio::sync::Mutex<()>>,
+    /// The picture files the last reconcile could not prove whole; see [`profile_record`].
+    unproven_pictures: Arc<std::sync::Mutex<Vec<String>>>,
     memory: MemoryBudget,
     /// Keys for sealed blobs and whether new writes seal; see [`blob_store`].
     sealing: Sealing,
@@ -175,6 +184,7 @@ impl Media {
             reserved: Arc::default(),
             blobs: Arc::default(),
             profile_pictures: Arc::default(),
+            unproven_pictures: Arc::default(),
             memory: memory.clone(),
             attachments_dir,
             avatars_dir,
@@ -315,12 +325,17 @@ impl Media {
         listing::list_files(self.avatars_dir.clone()).await
     }
 
-    /// Removes one file of the avatars directory by name.
+    /// Removes one file of the avatars directory by name, with the row of the picture it held.
     pub async fn remove_profile_file(&self, name: &str) -> io::Result<()> {
         if name.contains('/') || name.starts_with("..") {
             return Err(io::Error::other("not a profile file name"));
         }
-        remove(self.avatars_dir.join(name)).await
+        remove(self.avatars_dir.join(name)).await?;
+        if name.starts_with('.') {
+            return Ok(());
+        }
+        self.forget_profile(name.strip_suffix(blob_store::SEALED_SUFFIX).unwrap_or(name))
+            .await
     }
 
     /// Every file in the attachments directory with when it was last

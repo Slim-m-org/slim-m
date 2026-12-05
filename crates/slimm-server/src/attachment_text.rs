@@ -112,7 +112,8 @@ impl TextExtractor {
             Outcome::Text(text) => Some(text),
             Outcome::NothingToExtract => None,
             Outcome::RetryLater => {
-                self.retries.failed(&candidate.sha256);
+                let attempts = self.retries.failed(&candidate.sha256);
+                tracing::warn!(attachment = %candidate.hex, attempts, "attachment text could not be extracted; it is retried after a backoff");
                 return false;
             }
         };
@@ -133,16 +134,16 @@ impl TextExtractor {
         if kind == Kind::Pdf && candidate.size as u64 > kind.read_limit() {
             return Outcome::NothingToExtract;
         }
-        let Ok((file, _)) = media.open_attachment(&candidate.hex).await else {
-            return Outcome::RetryLater;
+        let (file, _) = match media.open_attachment(&candidate.hex).await {
+            Ok(opened) => opened,
+            Err(err) => {
+                tracing::warn!(error = %err, attachment = %candidate.hex, "attachment text: could not open the file");
+                return Outcome::RetryLater;
+            }
         };
         let mut bytes = Vec::new();
-        if file
-            .take(kind.read_limit())
-            .read_to_end(&mut bytes)
-            .await
-            .is_err()
-        {
+        if let Err(err) = file.take(kind.read_limit()).read_to_end(&mut bytes).await {
+            tracing::warn!(error = %err, attachment = %candidate.hex, "attachment text: could not read the file");
             return Outcome::RetryLater;
         }
         match kind {

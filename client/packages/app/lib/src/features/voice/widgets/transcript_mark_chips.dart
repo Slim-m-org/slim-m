@@ -28,6 +28,7 @@ class TranscriptMarkChips extends StatelessWidget {
       // Lines up with the line's text, past its avatar and gap.
       padding: const EdgeInsets.only(
         left: AppAvatarSize.s28 + AppSpacing.s12,
+        top: AppSpacing.s4,
         bottom: AppSpacing.s4,
       ),
       child: Wrap(

@@ -7,6 +7,9 @@ import 'package:http/http.dart' as http;
 import 'direct_route.dart';
 import 'edge_route.dart';
 import 'models.dart';
+import 'upload_session_gate.dart';
+import 'upload_session_ledger.dart';
+import 'upload_uplink.dart';
 
 class ApiLink {
   ApiLink({required this.client, required this.route});
@@ -20,6 +23,17 @@ class ApiLink {
   /// Upload sessions a caller gave up on while they were still resumable,
   /// keyed by the caller's own resume key, so a retry carries on from there.
   final Map<String, String> resumableUploads = {};
+
+  /// Keeps a message with many large files under the server's open session limit.
+  final UploadSessionGate uploadSessions = UploadSessionGate();
+
+  /// The sessions this client opened and has not closed, for the next run to
+  /// discard should this one end mid-upload.
+  final UploadSessionLedger uploadLedger = UploadSessionLedger();
+
+  /// How fast uploads to this server have recently gone, so a file that one
+  /// request could not carry before a proxy's timeout goes in parts instead.
+  final UplinkEstimate uplink = UplinkEstimate();
 
   Future<TokenPair>? refreshInFlight;
 

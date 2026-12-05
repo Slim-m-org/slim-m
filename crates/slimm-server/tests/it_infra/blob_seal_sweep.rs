@@ -8,22 +8,19 @@ use sha2::{Digest, Sha256};
 use slimm_server::blob_seal_sweep::{PassOutcome, SweepSettings, SweepState, run_blob_seal_pass};
 use slimm_server::data_key::DataKey;
 use slimm_server::media::sealed_blob::BlobKeys;
-use slimm_server::media::{BlobLedger, Media, Sealing, to_hex};
+use slimm_server::media::{Media, Sealing, to_hex};
 use slimm_server::store::{KeptOriginal, Store};
 
 use crate::support;
 
-fn media(store: &Store) -> Media {
+pub(crate) fn media(store: &Store) -> Media {
     let sealing = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([3u8; 32])));
-    let recorder = store.clone();
-    let ledger = BlobLedger::new(move |change| {
-        let store = recorder.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    });
-    Media::for_tests().with_sealing(sealing).with_ledger(ledger)
+    Media::for_tests()
+        .with_sealing(sealing)
+        .with_ledger(store.blob_ledger())
 }
 
-fn settings(status_dir: Option<&Path>) -> SweepSettings {
+pub(crate) fn settings(status_dir: Option<&Path>) -> SweepSettings {
     SweepSettings {
         bytes_per_sec: 0,
         backup_status_dir: status_dir.map(|dir| dir.display().to_string()),
@@ -31,7 +28,7 @@ fn settings(status_dir: Option<&Path>) -> SweepSettings {
 }
 
 /// Stores `bytes` plain as an attachment with a row, as a server before sealing did.
-async fn stored_plain(store: &Store, media: &Media, bytes: &[u8]) -> String {
+pub(crate) async fn stored_plain(store: &Store, media: &Media, bytes: &[u8]) -> String {
     let sha = Sha256::digest(bytes).to_vec();
     let hex = to_hex(&sha);
     media.write_attachment(&hex, bytes.to_vec()).await.unwrap();
@@ -48,14 +45,14 @@ async fn stored_plain(store: &Store, media: &Media, bytes: &[u8]) -> String {
     hex
 }
 
-fn names(dir: &Path) -> Vec<String> {
+pub(crate) fn names(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect()
 }
 
-async fn sweep_until_done(store: &Store, media: &Media, settings: &SweepSettings) {
+pub(crate) async fn sweep_until_done(store: &Store, media: &Media, settings: &SweepSettings) {
     let mut state = SweepState::default();
     for _ in 0..10 {
         let outcome = run_blob_seal_pass(store, media, settings, &mut state)
@@ -179,9 +176,13 @@ async fn the_sweep_waits_for_uploads_and_for_room_on_the_backup_target() {
 
     let (status_dir, _dir_guard) = support::TestDirGuard::new("slimm-seal-sweep-status");
     std::fs::create_dir_all(&status_dir).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
     std::fs::write(
         status_dir.join("status.json"),
-        r#"{"ok": true, "last_verified_at_ms": 1, "target_free_bytes": 500}"#,
+        format!(r#"{{"ok": true, "finished_at_ms": {now}, "last_verified_at_ms": {now}, "target_free_bytes": 500}}"#),
     )
     .unwrap();
     assert_eq!(
@@ -212,4 +213,133 @@ async fn a_row_whose_file_is_gone_does_not_hold_the_sweep_up() {
     media.sealing().set_enabled(true);
     sweep_until_done(&store, &media, &settings(None)).await;
     assert!(!names(media.volume_dir()).contains(&kept));
+}
+
+#[tokio::test]
+async fn a_plain_duplicate_of_a_sealed_blob_is_removed_once_the_sealed_copy_opens() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let plain = media.volume_dir().join(&hex);
+
+    std::fs::write(&plain, b"stored once").unwrap();
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert!(!plain.exists(), "the duplicate went");
+    assert_eq!(media.read_attachment(&hex).await.unwrap(), b"stored once");
+}
+
+#[tokio::test]
+async fn a_plain_copy_is_resealed_when_its_sealed_copy_is_damaged() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-bad").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    let mut damaged = std::fs::read(&sealed).unwrap();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0xFF;
+    std::fs::write(&sealed, damaged).unwrap();
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"stored once").unwrap();
+
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert!(!plain.exists(), "the plain copy was sealed again and went");
+    assert_eq!(media.read_attachment(&hex).await.unwrap(), b"stored once");
+}
+
+#[tokio::test]
+async fn a_plain_copy_is_resealed_when_its_sealed_copy_is_gone() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-gone").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    std::fs::remove_file(&sealed).unwrap();
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"stored once").unwrap();
+
+    sweep_until_done(&store, &media, &settings(None)).await;
+    assert!(!plain.exists(), "no plaintext is left at rest");
+    assert!(sealed.exists(), "the keyed copy is back");
+    assert_eq!(media.read_attachment(&hex).await.unwrap(), b"stored once");
+}
+
+#[tokio::test]
+async fn a_plain_copy_stays_when_the_sealed_copy_vanishes_while_it_is_checked() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-race").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"stored once").unwrap();
+
+    let guard = media.blob_guard().await;
+    let removal = tokio::spawn({
+        let (media, hex) = (media.clone(), hex.clone());
+        async move { media.remove_plain_duplicate(&hex, "").await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    std::fs::remove_file(&sealed).unwrap();
+    drop(guard);
+
+    assert!(!removal.await.unwrap().unwrap());
+    assert!(plain.exists(), "the plain file is the only copy left");
+}
+
+#[tokio::test]
+async fn one_failing_blob_does_not_stall_the_others_or_the_profile_files() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-poison").await;
+    let media = media(&store);
+    let older = stored_plain(&store, &media, b"older blob").await;
+    let sha = [0xABu8; 32];
+    let poisoned = to_hex(&sha);
+    store
+        .store_attachment(&sha, 5, "application/octet-stream", "p.bin", None)
+        .await
+        .unwrap();
+    std::fs::create_dir(media.volume_dir().join(&poisoned)).unwrap();
+    let newest = stored_plain(&store, &media, b"newest blob").await;
+    let user = "0190a000-0000-7000-8000-000000000001";
+    media.write_avatar(user, b"face".to_vec()).await.unwrap();
+    media.sealing().set_enabled(true);
+
+    let mut state = SweepState::default();
+    let first = run_blob_seal_pass(&store, &media, &settings(None), &mut state)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            first,
+            PassOutcome::Sealed {
+                blobs: 2,
+                failed: 1,
+                ..
+            }
+        ),
+        "{first:?}"
+    );
+    let on_disk = names(media.volume_dir());
+    assert!(!on_disk.contains(&older) && !on_disk.contains(&newest));
+    assert!(!on_disk.contains(&user.to_owned()), "the avatar is sealed");
+
+    let second = run_blob_seal_pass(&store, &media, &settings(None), &mut state)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            second,
+            PassOutcome::Sealed {
+                blobs: 0,
+                failed: 1,
+                ..
+            }
+        ),
+        "the failure is reported and waits out its backoff: {second:?}"
+    );
 }

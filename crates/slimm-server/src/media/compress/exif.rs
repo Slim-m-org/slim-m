@@ -176,25 +176,96 @@ pub fn has_location(raw: &[u8]) -> bool {
         .is_some_and(|entries| entries.iter().any(|e| e.tag == TAG_GPS_IFD))
 }
 
-/// The byte ranges of a TIFF file that hold a GPS block, an XMP packet or IPTC data, for a file that is blanked where it sits.
+/// The most IFDs a TIFF's chain is followed through, so a long or looping chain cannot stall a strip.
+const MAX_IFDS: usize = 64;
+
+/// The offset and entries of every IFD in a TIFF's next-IFD chain, in order.
+///
+/// A repeated offset or an IFD that does not parse ends the chain, and `None` means IFD0 itself is unreadable.
+fn ifd_chain(tiff: &Tiff) -> Option<Vec<(usize, Vec<Entry>)>> {
+    let mut chain: Vec<(usize, Vec<Entry>)> = Vec::new();
+    let mut next = Some(tiff.ifd0()?);
+    while let Some(at) = next.filter(|at| *at != 0 && chain.len() < MAX_IFDS) {
+        if chain.iter().any(|(seen, _)| *seen == at) {
+            break;
+        }
+        let Some(entries) = tiff.entries(at) else {
+            break;
+        };
+        next = tiff.u32(at + 2 + entries.len() * 12).map(|o| o as usize);
+        chain.push((at, entries));
+    }
+    (!chain.is_empty()).then_some(chain)
+}
+
+/// The byte ranges of a TIFF file that hold a GPS block, an XMP packet or IPTC data in any of its IFDs, for a file that is blanked where it sits.
 pub fn location_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
     let tiff = Tiff::parse(file)?;
-    let ifd0 = tiff.entries(tiff.ifd0()?)?;
     let mut out = Vec::new();
-    for entry in &ifd0 {
-        match entry.tag {
-            TAG_GPS_IFD => {
-                let at = tiff.u32_of(&entry.field) as usize;
-                let gps = tiff.entries(at)?;
-                out.extend(gps.iter().filter_map(|e| value_range(&tiff, e)));
-                out.push(at..at.checked_add(2 + gps.len() * 12 + 4)?);
+    for (_, entries) in ifd_chain(&tiff)? {
+        for entry in &entries {
+            match entry.tag {
+                TAG_GPS_IFD => {
+                    let at = tiff.u32_of(&entry.field) as usize;
+                    let _ = blank_ifd(&tiff, at, false, &mut out);
+                }
+                0x02BC | 0x83BB => out.extend(value_range(&tiff, entry)),
+                _ => {}
             }
-            0x02BC | 0x83BB => out.extend(value_range(&tiff, entry)),
-            _ => {}
         }
     }
     out.retain(|r| r.end <= file.len());
     Some(out)
+}
+
+/// IFD tags that describe the camera, the author or the shoot rather than the pixels.
+const BLANK_IFD0: &[u16] = &[
+    0x010E, 0x010F, 0x0110, 0x0131, 0x0132, 0x013B, 0x013C, 0x8298,
+];
+
+/// The byte ranges of a TIFF file that hold any descriptive metadata in any of its IFDs, for a file that is blanked where it sits.
+///
+/// Orientation and every pixel-layout tag stay, so the picture still decodes the same.
+pub fn metadata_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
+    let tiff = Tiff::parse(file)?;
+    let mut out = location_ranges(file)?;
+    for (ifd_at, entries) in ifd_chain(&tiff)? {
+        for (i, entry) in entries.iter().enumerate() {
+            if BLANK_IFD0.contains(&entry.tag) {
+                let inline = value_range(&tiff, entry).is_none();
+                out.extend(value_range(&tiff, entry));
+                let field = ifd_at + 2 + i * 12 + 8;
+                if inline {
+                    out.push(field..field + 4);
+                }
+            } else if entry.tag == TAG_EXIF_IFD {
+                let _ = blank_ifd(&tiff, tiff.u32_of(&entry.field) as usize, true, &mut out);
+            }
+        }
+    }
+    out.retain(|r| r.end <= file.len());
+    Some(out)
+}
+
+/// An IFD with its entries and their out-of-line values, and the interop IFD when `exif` is set.
+///
+/// An interop IFD never nests, so only the Exif IFD follows 0xA005, which bounds the walk. A
+/// sub-IFD that does not parse blanks nothing and leaves the ranges found so far in `out`.
+fn blank_ifd(
+    tiff: &Tiff,
+    at: usize,
+    exif: bool,
+    out: &mut Vec<std::ops::Range<usize>>,
+) -> Option<()> {
+    let entries = tiff.entries(at)?;
+    for entry in &entries {
+        out.extend(value_range(tiff, entry));
+        if exif && entry.tag == 0xA005 {
+            let _ = blank_ifd(tiff, tiff.u32_of(&entry.field) as usize, false, out);
+        }
+    }
+    out.push(at..at.checked_add(2 + entries.len() * 12 + 4)?);
+    Some(())
 }
 
 /// Where an entry's value sits when it is too big to live in the entry itself.

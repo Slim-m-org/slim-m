@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Which upload route a staged file takes, through the real staging provider:
-/// one request for small files and servers without sessions, resumable parts
-/// for a big file when the server advertises them.
+/// one request for small files and servers without sessions, a resumable
+/// session for anything a cut would cost more than a few seconds of.
 library;
 
 import 'dart:async';
@@ -39,6 +39,9 @@ class _Server {
   var held = 0;
   var size = 0;
 
+  /// Each upload stands for a different file, so each gets its own id.
+  var uploads = 0;
+
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
     calls.add('${request.method} $path');
@@ -70,8 +73,9 @@ class _Server {
       held += request.bodyBytes.length;
       return _json(session());
     }
+    uploads += 1;
     return _json({
-      'id': 'att',
+      'id': 'att$uploads',
       'filename': 'big.iso',
       'content_type': 'application/octet-stream',
       'size': size,
@@ -132,7 +136,11 @@ void main() {
     expect(staging.items.single, isA<UploadedAttachment>());
     expect(server.calls.first, 'GET /version');
     expect(server.calls, contains('POST /attachments/uploads'));
-    expect(server.calls.where((c) => c.startsWith('PUT ')).length, 3);
+    expect(
+      server.calls.where((c) => c.startsWith('PUT ')).length,
+      5,
+      reason: 'a 512 KiB first part ramps 4x per part to the 16 MiB ceiling',
+    );
     expect(server.calls.last, 'POST /attachments/uploads/up1/complete');
     expect(server.held, 40 * _mib);
   });
@@ -148,14 +156,26 @@ void main() {
     expect(server.calls.where((c) => c.startsWith('PUT ')), isEmpty);
   });
 
-  test('a file under the threshold never asks for capabilities', () async {
+  test('a file at the session floor goes in one request', () async {
     final server = _Server(capabilities: ['upload_sessions']);
     final staging = _staging(server);
-    await staging.stageFile(_file(20 * _mib));
+    await staging.stageFile(_file(api.kUploadSessionFloor));
     await _settled(staging);
 
     expect(server.calls.where((c) => c == 'POST /attachments').length, 1);
     expect(server.calls, isNot(contains('POST /attachments/uploads')));
+  });
+
+  test('a mid-size file on an unmeasured link goes as one resumable part, '
+      'so a cut one never starts over', () async {
+    final server = _Server(capabilities: ['upload_sessions']);
+    final staging = _staging(server);
+    await staging.stageFile(_file(api.kUploadSessionThreshold ~/ 2));
+    await _settled(staging);
+
+    expect(server.calls, isNot(contains('POST /attachments')));
+    expect(server.calls.where((c) => c.startsWith('PUT ')), hasLength(1));
+    expect(server.held, api.kUploadSessionThreshold ~/ 2);
   });
 
   test('files staged in a row share one /version fetch', () async {

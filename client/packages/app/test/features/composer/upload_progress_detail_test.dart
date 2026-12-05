@@ -81,6 +81,73 @@ void main() {
     expect(find.textContaining('/s'), findsNothing);
   });
 
+  testWidgets('every byte out shows the wait for the server, not 100%', (
+    tester,
+  ) async {
+    final running = _upload(_Clock(), 20);
+    await _pump(
+      tester,
+      UploadingAttachment(
+        localId: running.localId,
+        filename: running.filename,
+        body: running.body,
+        sent: _total,
+        meter: running.meter,
+      ),
+      const Size(1200, 800),
+    );
+    expect(find.text('Waiting for the server…'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byWidgetPredicate((w) => w is LinearProgressIndicator),
+    );
+    expect(bar.value, isNull, reason: 'how much arrived is unknown');
+  });
+
+  testWidgets('a file waiting for other uploads says so, with no percent', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      UploadingAttachment(
+        localId: 'u1',
+        filename: 'Win11.iso',
+        body: AttachmentBody.stream(
+          length: _total,
+          open: () => const Stream.empty(),
+        ),
+        queued: true,
+      ),
+      const Size(1200, 800),
+    );
+    expect(find.text('Waiting for other uploads…'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
+  });
+
+  testWidgets('a part on its way shows past the bar, never in the percent', (
+    tester,
+  ) async {
+    final upload = UploadingAttachment(
+      localId: 'u1',
+      filename: 'Win11.iso',
+      body: AttachmentBody.stream(
+        length: _total,
+        open: () => const Stream.empty(),
+      ),
+      sent: _total ~/ 4,
+    )..report(sending: _total ~/ 2);
+    await _pump(tester, upload, const Size(1200, 800));
+
+    expect(find.text('25% of 5.4 GB'), findsOneWidget);
+    final bar = tester.getRect(
+      find.byWidgetPredicate((w) => w is LinearProgressIndicator),
+    );
+    final onItsWay = tester.getRect(find.byKey(const Key('upload-in-flight')));
+    expect(onItsWay.left, closeTo(bar.left + bar.width / 4, 1));
+    expect(onItsWay.width, closeTo(bar.width / 4, 1));
+    expect(onItsWay.height, bar.height);
+  });
+
   testWidgets('reconnecting hides the estimate', (tester) async {
     final running = _upload(_Clock(), 20);
     await _pump(

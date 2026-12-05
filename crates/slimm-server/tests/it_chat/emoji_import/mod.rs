@@ -6,6 +6,7 @@
 //! report has to explain, and [`limits`] the two ceilings. [`fixtures`] is the
 //! temp database, temp directories and magic-number images they share.
 
+mod cli_sealing;
 mod fixtures;
 mod importing;
 mod limits;

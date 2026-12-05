@@ -17,17 +17,21 @@ use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use std::io;
+
 use super::AppState;
+use super::attachment_voice::{VoiceFields, must_be_audio};
 use super::attachments::{effective_attachment_max, sniffable};
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, UPLOAD, WRITE};
 use super::message_dto::AttachmentDto;
 use super::messages::parse_uuid;
 use super::storage_room::{ensure_room, reserve_room};
+use super::upload_errors::{body_cut, storage_error};
 use crate::ids::{ChannelId, UserId};
 use crate::media::{
-    self, AppendError, MAX_OPEN_SESSIONS_PER_USER, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_TTL,
-    UploadMeta,
+    self, AppendError, Completing, MAX_OPEN_SESSIONS_PER_USER, Opened, UPLOAD_PART_MAX_BYTES,
+    UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
 use crate::permissions::Permissions;
 use crate::store::{AttachmentSummary, now_ms};
@@ -45,11 +49,17 @@ pub fn routes() -> Router<AppState> {
 
 #[derive(Deserialize)]
 struct CreateRequest {
+    /// The client's own id for the session, so a repeated create finds it; see [`create`].
+    #[serde(default)]
+    id: Option<String>,
     filename: Option<String>,
     size: u64,
     /// Where the file is headed; see [`may_attach`].
     #[serde(default)]
     channel_id: Option<String>,
+    /// Marks the finished file as a voice message, as `POST /attachments` takes it in its query.
+    #[serde(flatten)]
+    voice: VoiceFields,
 }
 
 #[derive(Serialize)]
@@ -60,6 +70,10 @@ struct UploadSessionDto {
     offset: u64,
     part_max_bytes: u64,
     expires_at: i64,
+    /// Present, and true, on a session that completes into a voice message, so a client can tell
+    /// a server that keeps the mark from one that ignored it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    voice: bool,
 }
 
 impl UploadSessionDto {
@@ -70,6 +84,7 @@ impl UploadSessionDto {
             offset,
             part_max_bytes: UPLOAD_PART_MAX_BYTES,
             expires_at: meta.created_at + UPLOAD_SESSION_TTL.as_millis() as i64,
+            voice: meta.voice.is_some(),
         }
     }
 }
@@ -124,23 +139,37 @@ struct CompleteParams {
 }
 
 /// Charged to the upload budget once per file; the parts ride the write budget.
+///
+/// Idempotent by the client's `id`: a create whose answer was lost and is sent again answers with
+/// the session the first one opened, so a retry on a slow link never leaves a second one holding
+/// the member's open-session cap.
 async fn create(
     AuthedLimited(ctx): AuthedLimited<UPLOAD>,
     State(state): State<AppState>,
     Json(req): Json<CreateRequest>,
 ) -> Result<(StatusCode, Json<UploadSessionDto>), ApiError> {
     may_attach(&state, ctx.user_id, req.channel_id.as_deref()).await?;
+    let voice = req.voice.parse()?;
     if req.size == 0 {
         return Err(ApiError::BadRequest("attachment is empty"));
     }
     if req.size > effective_attachment_max(&state).await? {
         return Err(ApiError::PayloadTooLarge);
     }
+    let id = match req.id.as_deref() {
+        Some(raw) => parse_uuid(raw)?,
+        None => Uuid::now_v7(),
+    };
+    let user = ctx.user_id.0.to_string();
     let uploads = state.media.uploads();
+    // A repeat is answered before the room and cap checks, which the first attempt already passed.
+    if let Some((existing, held)) = uploads.status(id).await.map_err(io_error)? {
+        return replayed(id, &existing, held, (&user, req.size));
+    }
     let gate = state.media.admission_gate().await;
     ensure_room(&state, i64::try_from(req.size).unwrap_or(i64::MAX), None).await?;
     if uploads
-        .open_sessions_for(ctx.user_id.0.to_string())
+        .open_sessions_for(user.clone(), now_ms())
         .await
         .map_err(io_error)?
         >= MAX_OPEN_SESSIONS_PER_USER
@@ -148,16 +177,39 @@ async fn create(
         return Err(ApiError::TooManyRequests);
     }
     let meta = UploadMeta {
-        user_id: ctx.user_id.0.to_string(),
+        user_id: user.clone(),
         filename: media::sanitize_display_filename(req.filename.as_deref().unwrap_or("file")),
         size: req.size,
         created_at: now_ms(),
+        voice,
     };
-    let id = uploads.create(meta.clone()).await.map_err(io_error)?;
+    let session = match uploads.open(id, meta.clone()).await {
+        Ok(Opened::Created) => UploadSessionDto::new(id, &meta, 0),
+        Ok(Opened::Existing(existing, held)) => {
+            return replayed(id, &existing, held, (&user, req.size));
+        }
+        Err(AppendError::Busy) => return Err(ApiError::Conflict("this upload is still opening")),
+        Err(AppendError::Io(err)) => return Err(io_error(err)),
+        Err(_) => return Err(ApiError::Internal),
+    };
     drop(gate);
+    Ok((StatusCode::CREATED, Json(session)))
+}
+
+/// The answer to a create whose id is already open: the same session when it is this member's
+/// and this size, so the repeat reads exactly as the first answer did.
+fn replayed(
+    id: Uuid,
+    existing: &UploadMeta,
+    held: u64,
+    (user, size): (&str, u64),
+) -> Result<(StatusCode, Json<UploadSessionDto>), ApiError> {
+    if existing.user_id != user || existing.size != size {
+        return Err(ApiError::BadRequest("that upload id is already in use"));
+    }
     Ok((
         StatusCode::CREATED,
-        Json(UploadSessionDto::new(id, &meta, 0)),
+        Json(UploadSessionDto::new(id, existing, held)),
     ))
 }
 
@@ -193,7 +245,7 @@ async fn append(
                 ApiError::Conflict("part does not start at the upload's offset")
             }
             AppendError::TooLarge => ApiError::PayloadTooLarge,
-            AppendError::Body => ApiError::BadRequest("upload stream ended early"),
+            AppendError::Body => body_cut(),
             AppendError::Io(err) => io_error(err),
         })?;
     Ok(Json(UploadSessionDto::new(id, &meta, offset)))
@@ -201,7 +253,8 @@ async fn append(
 
 /// Hashes the assembled file and stores it as an attachment, exactly as
 /// `POST /attachments` would have. A repeated call after a lost response
-/// answers with the attachment the first one made.
+/// answers with the attachment the first one made, also when the first one
+/// finished between this call's check of the session and its claim.
 async fn complete(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(upload_id): Path<String>,
@@ -220,11 +273,23 @@ async fn complete(
     if offset != meta.size {
         return Err(ApiError::Conflict("upload is not complete"));
     }
-    let summary = store_completed(&state, ctx.user_id, (id, meta)).await?;
-    state
-        .media
-        .uploads()
-        .remember_completed(id, ctx.user_id.0.to_string(), summary.id.clone());
+    let uploads = state.media.uploads();
+    let completing = uploads
+        .begin_completion(id)
+        .await
+        .map_err(|_| ApiError::Conflict("another part is still uploading"))?;
+    let summary = match store_completed(&state, ctx.user_id, (id, meta), &completing).await {
+        Ok(summary) => summary,
+        // Gone since it was checked: a completion that finished meanwhile left its answer.
+        Err(missing @ ApiError::NotFound(_)) => {
+            drop(completing);
+            return replay_completed(&state, ctx.user_id, &upload_id, missing).await;
+        }
+        Err(err) => return Err(err),
+    };
+    // Remembered before the claim goes, so a repeat never finds neither the session nor the answer.
+    uploads.remember_completed(id, ctx.user_id.0.to_string(), summary.id.clone());
+    drop(completing);
     Ok((StatusCode::CREATED, Json(AttachmentDto::from(summary))))
 }
 
@@ -245,6 +310,11 @@ async fn replay_completed(
         })
         .and_then(|hex| media::from_hex(&hex));
     let Some(sha256) = found else {
+        let completing =
+            Uuid::parse_str(upload_id).is_ok_and(|id| state.media.uploads().is_busy(id));
+        if completing {
+            return Err(ApiError::Conflict("this upload is still being completed"));
+        }
         return Err(missing);
     };
     match state.store.attachment_summary(&sha256).await? {
@@ -257,18 +327,25 @@ async fn store_completed(
     state: &AppState,
     user_id: UserId,
     (id, meta): (Uuid, UploadMeta),
+    completing: &Completing,
 ) -> Result<AttachmentSummary, ApiError> {
     let uploads = state.media.uploads();
-    let finished = uploads
-        .finish(id)
-        .await
-        .map_err(|err| match err {
-            AppendError::Busy => ApiError::Conflict("another part is still uploading"),
-            AppendError::Io(err) => io_error(err),
-            _ => ApiError::Internal,
-        })?
-        .ok_or(ApiError::Conflict("upload is not complete"))?;
+    let finished = match completing.finish().await {
+        Ok(Some(finished)) => finished,
+        Ok(None) => {
+            return Err(gone_or(uploads, id, ApiError::Conflict("upload is not complete")).await);
+        }
+        Err(AppendError::Io(err)) if err.kind() == io::ErrorKind::InvalidData => {
+            return Err(discard_damaged(uploads, id, &err).await);
+        }
+        Err(AppendError::Io(err)) => return Err(session_error(uploads, id, err).await),
+        Err(_) => return Err(ApiError::Internal),
+    };
     let content_type = media::attachment_content_type(sniffable(&finished.sniff_prefix));
+    if let Err(err) = must_be_audio(meta.voice.as_ref(), content_type) {
+        uploads.discard(id).await.map_err(io_error)?;
+        return Err(err);
+    }
     let size = i64::try_from(finished.size).unwrap_or(i64::MAX);
     // A refusal leaves the session in place, so the client can complete it again once there is room.
     let mut reservation = reserve_room(state, size, Some(id)).await?;
@@ -290,16 +367,25 @@ async fn store_completed(
     }
     // Bytes before the metadata row, the same order `POST /attachments` keeps.
     let placing = state.media.blob_guard().await;
-    uploads
-        .place(id, &finished.hex_id)
-        .await
-        .map_err(io_error)?;
+    if let Err(err) = uploads.place(id, &finished.hex_id).await {
+        return Err(session_error(uploads, id, err).await);
+    }
     let sha256 =
         media::from_hex(&finished.hex_id).expect("a hex id from sha256 is well-formed hex");
-    state
-        .store
-        .store_attachment(&sha256, size, content_type, &meta.filename, Some(user_id))
-        .await?;
+    match &meta.voice {
+        Some(voice) => {
+            state
+                .store
+                .store_voice_attachment(&sha256, size, content_type, &meta.filename, user_id, voice)
+                .await?
+        }
+        None => {
+            state
+                .store
+                .store_attachment(&sha256, size, content_type, &meta.filename, Some(user_id))
+                .await?
+        }
+    }
     drop(placing);
     drop(reservation);
     state.media.prewarm_preview(&finished.hex_id, content_type);
@@ -309,10 +395,38 @@ async fn store_completed(
         content_type: content_type.to_owned(),
         size,
         spoiler: false,
-        voice: None,
+        voice: meta.voice,
         transcript: None,
         original: None,
     })
+}
+
+/// `err`, unless session `id` is gone, which reads as missing.
+async fn gone_or(uploads: &Uploads, id: Uuid, err: ApiError) -> ApiError {
+    match uploads.status(id).await {
+        Ok(None) => ApiError::NotFound("upload not found"),
+        _ => err,
+    }
+}
+
+/// A storage error on session `id`: one discarded meanwhile reads as missing, and logs as the
+/// client's doing; anything else is [`io_error`].
+async fn session_error(uploads: &Uploads, id: Uuid, err: std::io::Error) -> ApiError {
+    if err.kind() == io::ErrorKind::NotFound && matches!(uploads.status(id).await, Ok(None)) {
+        tracing::info!(upload = %id, "an upload session was discarded while it was completed");
+        return ApiError::NotFound("upload not found");
+    }
+    io_error(err)
+}
+
+/// Drops a session whose stored bytes are damaged, which no retry can complete, so it stops
+/// holding the member's open-session cap; the client sends the file again.
+async fn discard_damaged(uploads: &Uploads, id: Uuid, err: &std::io::Error) -> ApiError {
+    tracing::error!(upload = %id, error = %err, "an upload session's stored bytes are damaged; discarded it");
+    if let Err(err) = uploads.discard(id).await {
+        return io_error(err);
+    }
+    ApiError::NotFound("the upload was damaged on the server; send it again")
 }
 
 async fn discard(
@@ -341,7 +455,6 @@ async fn owned_session(
     }
 }
 
-fn io_error(err: std::io::Error) -> ApiError {
-    tracing::error!(error = %err, "upload session storage failed");
-    ApiError::Internal
+fn io_error(err: io::Error) -> ApiError {
+    storage_error(err, "upload session storage failed")
 }

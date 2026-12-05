@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT user_id AS \"user_id!: UserId\", secret FROM user_totp_factors WHERE secret LIKE 'enc1:%'",
+  "query": "SELECT f.user_id AS \"user_id!: UserId\", f.secret, u.username AS \"username?\"\n               FROM user_totp_factors f LEFT JOIN users u ON u.id = f.user_id\n               WHERE f.secret LIKE 'enc1:%'\n               ORDER BY u.username",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "secret"
           }
         }
+      },
+      {
+        "name": "username?",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
       }
     ],
     "parameters": {
@@ -31,8 +42,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "a39e72a527ce2510d2d32e5cecf788228719565eaa7ca9592a34ee7388e4e5c2"
+  "hash": "4dc82b8fde6e85fce94f8b0c2ddfdde9419f8f21fbe33858835dfdb7d1a82fcd"
 }

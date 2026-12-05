@@ -5,16 +5,17 @@ The server keeps five more kinds of file beside those two, each announced by
 a column in the database: the space banner and icon, a member's profile
 banner, the picture of a linked account, and the original kept beside a
 compressed photo. backup_lib.py mirrors them and restore_drill_lib.py checks
-them through this module, so the two can never disagree about what exists.
+them through this module, so the two can never disagree about what exists, and
+mirror_files.py does the copying and checking for every kind of file alike.
 
 A column an older server has not created yet is skipped, never an error: the
 scripts in a checkout can be newer than the image the deployment runs.
 """
 import re
-from pathlib import Path
 
-import atomic_copy
+import mirror_files
 import path_guard
+import profile_files
 import sealed_names
 import sqlite_read_only
 
@@ -32,24 +33,24 @@ def _columns(conn, table):
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
 
 
-def _space_files(conn):
+def _space_files(conn, profiles):
     have = _columns(conn, "space_settings")
     for column, name in (("banner_updated_at", SPACE_BANNER), ("icon_updated_at", SPACE_ICON)):
         if column not in have:
             continue
         row = conn.execute(f"SELECT {column} FROM space_settings WHERE id = 1").fetchone()
         if row and row[0] is not None:
-            yield AVATARS, lambda name=name: (name, None, None)
+            yield AVATARS, lambda name=name: profiles.file(name)
 
 
-def _user_banners(conn):
+def _user_banners(conn, profiles):
     if "banner_updated_at" not in _columns(conn, "users"):
         return
     rows = conn.execute(
         "SELECT id FROM users WHERE banner_updated_at IS NOT NULL AND deleted_at IS NULL"
     )
     for (blob,) in rows.fetchall():
-        yield AVATARS, lambda blob=blob: (USER_BANNER_PREFIX + path_guard.avatar_uuid(blob), None, None)
+        yield AVATARS, lambda blob=blob: profiles.file(USER_BANNER_PREFIX + path_guard.avatar_uuid(blob))
 
 
 def _linked_picture_name(provider, blob):
@@ -60,14 +61,14 @@ def _linked_picture_name(provider, blob):
     return f"{LINKED_PICTURE_PREFIX}{provider}-{path_guard.avatar_uuid(blob)}"
 
 
-def _linked_pictures(conn):
+def _linked_pictures(conn, profiles):
     if "avatar_updated_at" not in _columns(conn, "linked_accounts"):
         return
     rows = conn.execute(
         "SELECT provider, user_id FROM linked_accounts WHERE avatar_updated_at IS NOT NULL"
     )
     for provider, blob in rows.fetchall():
-        yield AVATARS, lambda p=provider, b=blob: (_linked_picture_name(p, b), None, None)
+        yield AVATARS, lambda p=provider, b=blob: profiles.file(_linked_picture_name(p, b))
 
 
 def _kept_originals(conn, sealed):
@@ -79,21 +80,29 @@ def _kept_originals(conn, sealed):
             path_guard.sha256_hex(blob), ORIGINAL_SUFFIX, size)
 
 
+def _set_aside_blobs(sealed):
+    """The ciphertext a key change set aside in `lost_sealed_blobs`, kept as opaque files by stored name."""
+    for file in sealed.set_aside:
+        yield ATTACHMENTS, lambda file=file: file
+
+
 def expected_files(db_path):
     """Every side file the database says exists, as (directory, name, size or None, sha256 or None).
 
-    A kept original that was sealed is named and sized as stored. A fixed name is given as the
-    server spells it; whether it is on disk sealed is read where it is copied or checked, with
-    sealed_names.fixed_on_disk. Returns them with the reasons for any row that could not be
-    turned into a file name.
+    A sealed kept original and a picture with a profile_files row are named, sized and digested
+    as stored. A picture with no row is given as the server spells it, and whether it is on disk
+    sealed is read where it is copied or checked (mirror_files.on_disk). Returns them with the
+    reasons for any row that could not be turned into a file name; a malformed sealed_blobs row
+    is reported with the attachments (snapshot_files.attachment_files).
     """
     conn = sqlite_read_only.connect(db_path)
     found, malformed = [], []
     try:
-        sealed = sealed_names.SealedBlobs(conn)
-        malformed.extend(sealed.malformed)
-        kinds = (_space_files(conn), _user_banners(conn), _linked_pictures(conn),
-                 _kept_originals(conn, sealed))
+        sealed, profiles = sealed_names.SealedBlobs(conn), profile_files.ProfileFiles(conn)
+        malformed.extend(profiles.malformed)
+        kinds = (_space_files(conn, profiles), _user_banners(conn, profiles),
+                 _linked_pictures(conn, profiles), _kept_originals(conn, sealed),
+                 _set_aside_blobs(sealed))
         for kind in kinds:
             for directory, resolve in kind:
                 try:
@@ -105,64 +114,39 @@ def expected_files(db_path):
     return found, malformed
 
 
-def on_disk(directory_path, directory, name):
-    """The name a side file has in `directory_path`, sealed or not."""
-    return sealed_names.fixed_on_disk(directory_path, name) if directory == AVATARS else name
-
-
-def is_present(path, size):
-    if not path.is_file():
-        return False
-    actual = path.stat().st_size
-    return actual == size if size is not None else actual > 0
-
-
 def sync(snapshot_db, source_media_dir, mirror_dir):
-    """Copies each side file into the mirror; a kept original already there at its size is left."""
+    """Copies each side file into the mirror the way mirror_files.sync copies any file."""
     expected, malformed = expected_files(snapshot_db)
-    copied, already_present, missing_source = 0, 0, []
-    for directory, name, size, _ in expected:
-        dest_dir = Path(mirror_dir, directory)
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        name = on_disk(Path(source_media_dir, directory), directory, name)
-        try:
-            src = path_guard.contained_path(Path(source_media_dir, directory), name)
-            dest = path_guard.contained_path(dest_dir, name)
-        except path_guard.PathValidationError as error:
-            malformed.append(str(error))
-            continue
-        if size is not None and is_present(dest, size):
-            already_present += 1
-            continue
-        if not src.is_file():
-            missing_source.append(f"{directory}/{name}")
-            continue
-        atomic_copy.copy(src, dest)
-        copied += 1
-    return {
-        "total": len(expected),
-        "copied": copied,
-        "already_present": already_present,
-        "missing_source": missing_source,
-        "malformed": malformed,
-    }
+    conn = sqlite_read_only.connect(snapshot_db)
+    try:
+        ledger = profile_files.has_table(conn)
+    finally:
+        conn.close()
+    tally = mirror_files.new_tally(len(expected), malformed)
+    for entry in expected:
+        mirror_files.record(tally, mirror_files.sync(source_media_dir, mirror_dir, entry, tally, ledger))
+    return tally
 
 
 def check(restored_db, mirror_dir):
-    """Which side files the mirror holds, by existence and, for a kept original, its size."""
+    """Which side files the mirror holds: by recorded digest, else by size and shape."""
     expected, malformed = expected_files(restored_db)
     missing, verified = [], 0
-    for directory, name, size, _ in expected:
+    for entry in expected:
+        label = f"{entry[0]}/{entry[1]}"
         try:
-            stored = on_disk(Path(mirror_dir, directory), directory, name)
-            path = path_guard.contained_path(Path(mirror_dir, directory), stored)
+            status, detail = mirror_files.check(mirror_dir, entry)
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
-        if is_present(path, size):
+        if status == mirror_files.OK:
             verified += 1
+        elif status == mirror_files.MISSING:
+            missing.append(label)
+        elif status == mirror_files.MISMATCH:
+            malformed.append(f"{label} does not match its recorded sha256")
         else:
-            missing.append(f"{directory}/{name}")
+            malformed.append(detail)
     return {
         "total": len(expected),
         "verified": verified,

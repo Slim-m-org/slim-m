@@ -40,8 +40,18 @@ pub const DEFAULT_BUCKET: u32 = 640;
 pub enum Preview {
     /// Serve the stored original: animated, too big to decode, or no smaller as a preview.
     Original,
+    /// Serve the original this time only: there is no memory to derive the preview right now.
+    Deferred,
     /// Serve this derived blob.
     Derived(BlobRef),
+}
+
+/// Why no decode memory was reserved.
+enum NoMemory {
+    /// Other work holds it for now: the next request may find room.
+    Busy,
+    /// The picture needs more than the whole budget, so no request ever will.
+    Never,
 }
 
 /// Where previews live and the gate that bounds decode memory.
@@ -98,20 +108,23 @@ impl Previews {
     }
 
     /// Memory for decoding `original`, held until dropped. `Ok(None)` when the file will not be decoded;
-    /// `Err` when no room opens soon, so the original is the answer. The wait is short: the caller holds the gate.
+    /// `Err` when it cannot be had, so the original is the answer. The wait is short: the caller holds the gate.
     async fn reserve(
         &self,
         original: &BlobRef,
         variant: Variant,
-    ) -> Result<Option<OwnedSemaphorePermit>, ()> {
+    ) -> Result<Option<OwnedSemaphorePermit>, NoMemory> {
         let Some(estimate) = decode_estimate(original, variant).await else {
             return Ok(None);
         };
+        if !self.budget.can_ever_admit(estimate) {
+            return Err(NoMemory::Never);
+        }
         self.budget
             .admit_within(estimate, self.admit_wait)
             .await
             .map(Some)
-            .ok_or(())
+            .ok_or(NoMemory::Busy)
     }
 
     fn blob(&self, hex: &str, variant: Variant, bucket: u32) -> BlobRef {
@@ -160,18 +173,20 @@ impl Previews {
         F: FnOnce(&BlobRef, u32) -> io::Result<Option<Vec<u8>>> + Send + 'static,
     {
         let target = self.blob(hex, variant, bucket);
-        if let Some(found) = existing(&target).await? {
+        if let Some(found) = existing_or_heal(&target, hex).await? {
             return Ok(found);
         }
         let permit = Arc::clone(&self.gate)
             .acquire_owned()
             .await
             .map_err(io::Error::other)?;
-        if let Some(found) = existing(&target).await? {
+        if let Some(found) = existing_or_heal(&target, hex).await? {
             return Ok(found);
         }
-        let Ok(memory) = self.reserve(original, variant).await else {
-            return Ok(Preview::Original);
+        let memory = match self.reserve(original, variant).await {
+            Ok(memory) => memory,
+            Err(NoMemory::Busy) => return Ok(Preview::Deferred),
+            Err(NoMemory::Never) => return Ok(Preview::Original),
         };
         let original = original.clone();
         let recorded = target.clone();
@@ -303,11 +318,31 @@ fn written_times(
     Ok(files)
 }
 
+/// [`existing`], except a derived file that fails authentication is logged and removed, so the
+/// caller derives it again.
+async fn existing_or_heal(blob: &BlobRef, hex: &str) -> io::Result<Option<Preview>> {
+    match existing(blob).await {
+        Err(err) if err.kind() == io::ErrorKind::InvalidData => {
+            tracing::warn!(attachment = %hex, %err, "a derived preview is damaged and will be derived again");
+            let damaged = blob.clone();
+            tokio::task::spawn_blocking(move || damaged.remove_sync())
+                .await
+                .unwrap_or_else(|e| Err(io::Error::other(e)))?;
+            Ok(None)
+        }
+        other => other,
+    }
+}
+
 async fn existing(blob: &BlobRef) -> io::Result<Option<Preview>> {
     let opened = blob.clone();
-    let len = tokio::task::spawn_blocking(move || opened.open_sync().map(|file| file.len()))
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)));
+    let len = tokio::task::spawn_blocking(move || {
+        let file = opened.open_sync()?;
+        file.verify()?;
+        Ok(file.len())
+    })
+    .await
+    .unwrap_or_else(|e| Err(io::Error::other(e)));
     match len {
         Ok(0) => Ok(Some(Preview::Original)),
         Ok(_) => Ok(Some(Preview::Derived(blob.clone()))),
@@ -329,196 +364,4 @@ async fn record_undecodable(targets: Vec<BlobRef>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::media::Media;
-    use image::ExtendedColorType;
-    use image::codecs::jpeg::JpegEncoder;
-
-    fn nowhere() -> BlobRef {
-        BlobRef::new(
-            PathBuf::from("x"),
-            OwnedName::named("x"),
-            Sealing::default(),
-        )
-    }
-
-    fn big_jpeg() -> Vec<u8> {
-        let img = image::RgbImage::from_fn(1600, 1200, |x, y| {
-            image::Rgb([(x ^ y) as u8, (x * 3) as u8, (y * 7) as u8])
-        });
-        let mut out = Vec::new();
-        JpegEncoder::new_with_quality(&mut out, 95)
-            .encode(img.as_raw(), 1600, 1200, ExtendedColorType::Rgb8)
-            .unwrap();
-        out
-    }
-
-    #[tokio::test]
-    async fn a_cancelled_request_keeps_the_gate_until_its_decode_finishes() {
-        let previews = Previews::new(
-            std::env::temp_dir().join(format!("slimm-preview-{}", uuid::Uuid::now_v7())),
-            MemoryBudget::for_limit(None),
-        );
-        std::fs::create_dir_all(&previews.dir).unwrap();
-        let (started_tx, started_rx) = std::sync::mpsc::channel();
-        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
-
-        let first = previews.clone();
-        let request = tokio::spawn(async move {
-            first
-                .resolve_with("aa", &nowhere(), 320, Variant::Preview, move |_, _| {
-                    started_tx.send(()).unwrap();
-                    release_rx.recv().unwrap();
-                    Ok(None)
-                })
-                .await
-        });
-        tokio::task::spawn_blocking(move || started_rx.recv().unwrap())
-            .await
-            .unwrap();
-        request.abort();
-        let _ = request.await;
-
-        assert_eq!(
-            previews.gate.available_permits(),
-            0,
-            "the decode still holds the gate"
-        );
-        release_tx.send(()).unwrap();
-        let _free =
-            tokio::time::timeout(std::time::Duration::from_secs(5), previews.gate.acquire())
-                .await
-                .expect("the gate frees once the decode ends")
-                .unwrap();
-        std::fs::remove_dir_all(&previews.dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_decoder_panic_answers_the_original_and_is_not_decoded_again() {
-        crate::http::panic_guard::install_hook();
-        let previews = Previews::new(
-            std::env::temp_dir().join(format!("slimm-preview-{}", uuid::Uuid::now_v7())),
-            MemoryBudget::for_limit(None),
-        );
-        std::fs::create_dir_all(&previews.dir).unwrap();
-        let derive = |_: &BlobRef, _| -> io::Result<Option<Vec<u8>>> { panic!("decoder bug") };
-
-        let first = previews
-            .resolve_with("ee", &nowhere(), 320, Variant::Preview, derive)
-            .await
-            .unwrap();
-        let again = previews
-            .resolve_with("ee", &nowhere(), 320, Variant::Preview, |_, _| {
-                Err(io::Error::other("decoded a second time"))
-            })
-            .await
-            .unwrap();
-
-        assert!(matches!(first, Preview::Original));
-        assert!(matches!(again, Preview::Original));
-        std::fs::remove_dir_all(&previews.dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_busy_budget_does_not_stall_the_requests_queued_on_the_gate() {
-        let media = Media::for_tests();
-        let hex = "cd".repeat(32);
-        media.write_attachment(&hex, big_jpeg()).await.unwrap();
-        let budget = MemoryBudget::new(32 << 20, Duration::from_secs(30));
-        let _compressing = budget.admit(32 << 20).await.unwrap();
-        let mut previews = Previews::new(media.previews().dir.clone(), budget);
-        previews.admit_wait = Duration::from_millis(50);
-
-        let requests: Vec<_> = (0..3)
-            .map(|bucket| {
-                let previews = previews.clone();
-                let original = media.attachment_blob(&hex);
-                let hex = hex.clone();
-                tokio::spawn(async move {
-                    let derive = |_: &BlobRef, _| Err(io::Error::other("decoded without room"));
-                    previews
-                        .resolve_with(&hex, &original, BUCKETS[bucket], Variant::Preview, derive)
-                        .await
-                })
-            })
-            .collect();
-
-        for request in requests {
-            let resolved = tokio::time::timeout(Duration::from_secs(5), request)
-                .await
-                .expect("a request is not held behind the budget's own wait")
-                .unwrap()
-                .unwrap();
-            assert!(matches!(resolved, Preview::Original));
-        }
-        assert!(
-            previews.files().await.unwrap().is_empty(),
-            "a refusal is not remembered as the answer"
-        );
-    }
-
-    #[test]
-    fn widths_round_up_to_a_bucket_and_cap_at_the_largest() {
-        assert_eq!(bucket_for(1), 320);
-        assert_eq!(bucket_for(321), 640);
-        assert_eq!(bucket_for(641), 1280);
-        assert_eq!(bucket_for(u32::MAX), 1280);
-    }
-
-    #[tokio::test]
-    async fn deleting_an_attachment_removes_its_previews() {
-        let media = Media::for_tests();
-        let hex = "ab".repeat(32);
-        media.write_attachment(&hex, big_jpeg()).await.unwrap();
-        let resolved = media
-            .previews()
-            .resolve(&hex, &media.attachment_blob(&hex), 640, Variant::Preview)
-            .await
-            .unwrap();
-        assert!(matches!(resolved, Preview::Derived(_)));
-        assert_eq!(media.previews().files().await.unwrap().len(), 1);
-
-        media.delete_attachment(&hex).await.unwrap();
-
-        assert!(media.previews().files().await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn deleting_previews_names_the_files_instead_of_listing_the_directory() {
-        let media = Media::for_tests();
-        let hex = "ab".repeat(32);
-        let dir = media.previews().dir.clone();
-        let decoy = dir.join(format!("{hex}.unlisted"));
-        std::fs::write(&decoy, b"x").unwrap();
-        std::fs::write(dir.join(format!("{hex}.320")), b"x").unwrap();
-        std::fs::write(dir.join(format!("{hex}.still.1280")), b"x").unwrap();
-
-        media.previews().delete(&hex).await.unwrap();
-
-        assert_eq!(media.previews().files().await.unwrap().len(), 1);
-        assert!(
-            decoy.exists(),
-            "a name no variant produces is not scanned for"
-        );
-    }
-
-    #[test]
-    fn a_file_renamed_away_between_listing_and_reading_it_is_left_out() {
-        let media = Media::for_tests();
-        let dir = media.previews().dir.clone();
-        let temp = dir.join(".tmp-being-written");
-        std::fs::write(&temp, b"x").unwrap();
-        std::fs::write(dir.join(format!("{}.320", "ab".repeat(32))), b"x").unwrap();
-        let listed: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
-
-        std::fs::rename(&temp, dir.join(format!("{}.640", "ab".repeat(32)))).unwrap();
-
-        let names: Vec<String> = written_times(listed.into_iter())
-            .expect("a vanished temp file does not fail the listing")
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        assert_eq!(names, [format!("{}.320", "ab".repeat(32))]);
-    }
-}
+mod tests;

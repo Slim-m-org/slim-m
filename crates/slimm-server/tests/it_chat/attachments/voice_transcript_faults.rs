@@ -97,7 +97,7 @@ fn announced(events: &mut tokio::sync::broadcast::Receiver<Event>) -> Vec<&'stat
     seen
 }
 
-async fn transcribing_on(world: &World) {
+pub(super) async fn transcribing_on(world: &World) {
     world
         .store
         .set_transcribe_voice_messages(true)
@@ -150,7 +150,7 @@ async fn a_pending_mark_nothing_will_finish_is_cleared_while_the_listener_is_out
 }
 
 /// Each pass runs on a new worker, as after a deploy, so only the database remembers the tries.
-async fn restarted_pass(world: &World, engine: &Fake) {
+pub(super) async fn restarted_pass(world: &World, engine: &Fake) {
     pass(world, &VoiceTranscriber::new(), engine).await;
 }
 
