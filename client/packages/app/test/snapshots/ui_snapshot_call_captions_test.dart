@@ -81,6 +81,7 @@ class _Speaking extends CallTranscriptController {
               'Yes, the second one failed on the lint step, I think it is the new rule about one line comments.',
             ),
             _line(4, 'user-nick', 'I will fix it after this.'),
+            _line(5, 'user-nick', 'It should only take a minute.'),
           ],
         ),
       ),
@@ -244,7 +245,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 350));
           }
           expect(find.byKey(voiceTextTabsKey), findsOneWidget);
-          for (final seq in [1, 2, 3, 4]) {
+          for (final seq in [1, 2, 3, 4, 5]) {
             expect(find.byKey(transcriptLineKey(seq)), findsOneWidget);
           }
         },

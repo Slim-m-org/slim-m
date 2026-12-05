@@ -130,7 +130,14 @@ class _LiveTranscriptViewState extends ConsumerState<LiveTranscriptView> {
               key: ValueKey(line.seq),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TranscriptLineRow(line: line, highlighted: false),
+                TranscriptLineRow(
+                  line: line,
+                  highlighted: false,
+                  grouped: transcriptLineGroups(
+                    i == 0 ? null : model.lines[i - 1],
+                    line,
+                  ),
+                ),
                 TranscriptMarkChips(marks: marks.onLine(line.seq).toList()),
               ],
             );
