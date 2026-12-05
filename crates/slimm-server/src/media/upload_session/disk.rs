@@ -66,6 +66,13 @@ pub(super) fn last_activity_ms(dir: &Path, meta: &UploadMeta) -> i64 {
         .map_or(meta.created_at, |since| since.as_millis() as i64)
 }
 
+/// Whether a session never received a byte and has been idle since before `idle_cutoff`: what a
+/// client that gave up on a create leaves behind. Says nothing about a request writing it now.
+pub(super) fn abandoned_empty(dir: &Path, meta: &UploadMeta, idle_cutoff: i64) -> bool {
+    last_activity_ms(dir, meta) < idle_cutoff
+        && read_status(dir).is_ok_and(|status| status.is_none_or(|(_, held)| held == 0))
+}
+
 pub(super) fn read_status(dir: &Path) -> io::Result<Option<(UploadMeta, u64)>> {
     let Some(meta) = read_meta(dir) else {
         return Ok(None);

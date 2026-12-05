@@ -78,11 +78,12 @@ async fn a_slow_but_progressing_upload_is_not_cut_at_30_seconds() {
 }
 
 /// The exemption from the total-time timeout must not let a stalled sender
-/// hold the connection: a 16 s gap is over the 15 s body idle timeout.
+/// hold the connection: a 16 s gap is over the 15 s body idle timeout. The cut
+/// is a 408, which a client retries, not a 400, which it gives up on.
 #[tokio::test]
 async fn a_stalled_upload_is_still_cut() {
     let (status, took) = streamed_upload(2, Duration::from_secs(16)).await;
-    assert_ne!(status, StatusCode::CREATED, "a stalled upload was accepted");
+    assert_eq!(status, StatusCode::REQUEST_TIMEOUT, "after {took:?}");
     assert!(took < Duration::from_secs(30), "cut only after {took:?}");
 }
 

@@ -5344,6 +5344,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "408":
+          $ref: "#/components/responses/UploadCut"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
@@ -5362,7 +5364,10 @@ paths:
         call `completeUploadSession` to store them exactly as
         `uploadAttachment` would. The size, ATTACH_FILES and storage checks
         run here and again on completion. An unfinished session is dropped a
-        day after it opened, and a member may hold eight at once.
+        day after it opened, and a member may hold eight at once. One that
+        never received a byte stops counting toward the eight, and is dropped,
+        once it has been idle ten minutes. With `id`, a create sent again (its
+        answer was lost) answers with the session the first one opened.
       requestBody:
         required: true
         content:
@@ -5371,7 +5376,9 @@ paths:
               $ref: "#/components/schemas/CreateUploadSession"
       responses:
         "201":
-          description: The new session, at offset 0.
+          description: >
+            The new session, at offset 0; or, for an `id` already open for this
+            member and size, that session at its current offset.
           content:
             application/json:
               schema:
@@ -5427,7 +5434,8 @@ paths:
         never written twice. A part may be at most `part_max_bytes` and may
         not run past the declared size. If the connection drops mid-part, the
         bytes that arrived are kept: read the session and resume from its
-        offset.
+        offset. A body that stops before its declared length answers 408 for
+        the same reason.
       parameters:
         - name: offset
           in: query
@@ -5456,12 +5464,16 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "408":
+          $ref: "#/components/responses/UploadCut"
         "409":
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "507":
+          $ref: "#/components/responses/InsufficientStorage"
     delete:
       operationId: discardUploadSession
       tags: [attachments]
@@ -15704,14 +15716,27 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    UploadCut:
+      description: >
+        The request body stopped before its declared length: the connection
+        dropped, a proxy cut it, or it went 15 seconds without a byte. Not the
+        request's fault, so retry it; a resumable part keeps the bytes that
+        arrived, so read the session's offset and resume from there. The body's
+        `code` is `upload_cut`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     InsufficientStorage:
       description: >
         The deployment has no room left for what this would store, against
-        `SLIMM_MAX_TOTAL_ATTACHMENT_BYTES`. Distinct from a 413, which means the
-        single upload is over the per-file limit: one is the sender's to fix by
-        sending something smaller, the other is the operator's. Nothing is
-        written, so a retry after the operator raises the ceiling or the orphan
-        sweep reclaims space succeeds unchanged.
+        `SLIMM_MAX_TOTAL_ATTACHMENT_BYTES` or the free-space floor, or the
+        volume filled while the bytes were being written. Distinct from a 413,
+        which means the single upload is over the per-file limit: one is the
+        sender's to fix by sending something smaller, the other is the
+        operator's. A retry after the operator raises the ceiling or frees
+        space succeeds unchanged; a resumable part that hit a full volume may
+        have kept some bytes, so read the session's offset first.
       content:
         application/json:
           schema:
@@ -17784,6 +17809,14 @@ components:
       type: object
       required: [size]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            The client's own UUIDv7 for the session, which becomes its id. A
+            create repeated with the same id answers with that session instead
+            of opening another; one open for another member or size is a 400.
+            Without it the server picks the id.
         filename:
           type: string
           description: Original filename, sanitized as uploadAttachment's is.

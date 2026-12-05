@@ -165,7 +165,7 @@ async fn open_sessions_are_counted_per_member() {
     d.uploads.create(meta(10)).await.unwrap();
     assert_eq!(
         d.uploads
-            .open_sessions_for(mine.user_id.clone())
+            .open_sessions_for(mine.user_id.clone(), crate::store::now_ms())
             .await
             .unwrap(),
         2
@@ -340,4 +340,56 @@ async fn a_stray_file_in_the_sessions_directory_does_not_stop_the_sweep() {
         .unwrap();
     assert_eq!(removed, 7);
     assert!(on_disk(&d.root.join("uploads")).is_empty());
+}
+
+fn age(d: &Dirs, id: Uuid, by: std::time::Duration) {
+    std::fs::File::options()
+        .write(true)
+        .open(d.uploads.activity_file(id))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - by)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn opening_an_id_again_finds_the_session_it_holds() {
+    let d = dirs();
+    let id = Uuid::now_v7();
+    let mine = meta(10);
+    assert!(matches!(
+        d.uploads.open(id, mine.clone()).await.unwrap(),
+        Opened::Created
+    ));
+    d.uploads.append(id, 0, body(&[b"hel"])).await.unwrap();
+
+    match d.uploads.open(id, meta(10)).await.unwrap() {
+        Opened::Existing(found, 3) => assert_eq!(found, mine, "the first open's metadata"),
+        other => panic!("expected the open session, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_sweep_drops_an_empty_session_left_idle_and_keeps_one_with_bytes() {
+    let d = dirs();
+    let idle = UPLOAD_SESSION_IDLE + std::time::Duration::from_secs(60);
+    let empty = d.uploads.create(meta(10)).await.unwrap();
+    let started = d.uploads.create(meta(10)).await.unwrap();
+    d.uploads.append(started, 0, body(&[b"hel"])).await.unwrap();
+    let fresh = d.uploads.create(meta(10)).await.unwrap();
+    age(&d, empty, idle);
+    age(&d, started, idle);
+
+    assert_eq!(
+        d.uploads
+            .sweep_expired(crate::store::now_ms())
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(d.uploads.status(empty).await.unwrap().is_none());
+    assert!(
+        d.uploads.status(started).await.unwrap().is_some(),
+        "it can resume"
+    );
+    assert!(d.uploads.status(fresh).await.unwrap().is_some());
 }

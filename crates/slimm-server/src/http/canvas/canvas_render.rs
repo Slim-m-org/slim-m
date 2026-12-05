@@ -238,7 +238,7 @@ async fn picture(state: &AppState, viewer: UserId, hex: &str, wanted: u32) -> Op
         .ok()?;
     let blob = match resolved {
         Preview::Derived(derived) => derived,
-        Preview::Original => original,
+        Preview::Original | Preview::Deferred => original,
     };
     let mut file = blob.open().await.ok()?;
     if file.len() > MAX_PICTURE_BYTES {

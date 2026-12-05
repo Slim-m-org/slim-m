@@ -3,35 +3,36 @@
 
 use std::io;
 
-use uuid::Uuid;
-
-use super::disk::{last_activity_ms, list_sessions, read_meta, remove_dir};
-use super::{UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL, Uploads, blocking, migrate, sealed};
+use super::disk::{abandoned_empty, last_activity_ms, list_sessions, read_meta, remove_dir};
+use super::{
+    UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL, Uploads, blocking, migrate, sealed, session_id,
+};
 
 impl Uploads {
-    /// Removes sessions older than [`UPLOAD_SESSION_TTL`] and any entry
-    /// without readable metadata, and seals idle plain sessions once sealing is on; returns how
-    /// many were removed. One entry that cannot be handled never stops the pass.
+    /// Removes sessions older than [`UPLOAD_SESSION_TTL`], any entry without readable metadata,
+    /// and an empty session idle past [`UPLOAD_SESSION_IDLE`], and seals idle plain sessions once
+    /// sealing is on; returns how many were removed. One entry that cannot be handled never stops
+    /// the pass.
     pub async fn sweep_expired(&self, now_ms: i64) -> io::Result<usize> {
         let dir = self.dir.clone();
         let in_flight = self.in_flight.clone();
         let running = self.running.clone();
         let cutoff = now_ms - UPLOAD_SESSION_TTL.as_millis() as i64;
+        let idle_cutoff = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
         let removed = blocking(move || {
             let mut removed = 0;
             for entry in std::fs::read_dir(&dir)?.filter_map(Result::ok) {
                 let path = entry.path();
-                let id = path
-                    .file_name()
-                    .and_then(std::ffi::OsStr::to_str)
-                    .and_then(|n| Uuid::parse_str(n).ok());
+                let id = session_id(&path);
                 let busy = id.is_some_and(|id| {
                     in_flight
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .contains(&id)
                 });
-                let expired = read_meta(&path).is_none_or(|meta| meta.created_at < cutoff);
+                let expired = read_meta(&path).is_none_or(|meta| {
+                    meta.created_at < cutoff || abandoned_empty(&path, &meta, idle_cutoff)
+                });
                 if !expired || busy {
                     continue;
                 }
@@ -62,11 +63,7 @@ impl Uploads {
         let idle_before = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
         let sessions = blocking(move || Ok(list_sessions(&dir)?.collect::<Vec<_>>())).await;
         for (path, meta) in sessions.unwrap_or_default() {
-            let Some(id) = path
-                .file_name()
-                .and_then(std::ffi::OsStr::to_str)
-                .and_then(|n| Uuid::parse_str(n).ok())
-            else {
+            let Some(id) = session_id(&path) else {
                 continue;
             };
             let plain = !sealed::is_sealed(&path) || path.join(super::DATA_FILE).exists();

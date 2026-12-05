@@ -24,10 +24,11 @@ use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, UPLOAD, WRITE};
 use super::message_dto::AttachmentDto;
 use super::messages::parse_uuid;
 use super::storage_room::{ensure_room, reserve_room};
+use super::upload_errors::{body_cut, storage_error};
 use crate::ids::{ChannelId, UserId};
 use crate::media::{
-    self, AppendError, MAX_OPEN_SESSIONS_PER_USER, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_TTL,
-    UploadMeta,
+    self, AppendError, MAX_OPEN_SESSIONS_PER_USER, Opened, UPLOAD_PART_MAX_BYTES,
+    UPLOAD_SESSION_TTL, UploadMeta,
 };
 use crate::permissions::Permissions;
 use crate::store::{AttachmentSummary, now_ms};
@@ -45,6 +46,9 @@ pub fn routes() -> Router<AppState> {
 
 #[derive(Deserialize)]
 struct CreateRequest {
+    /// The client's own id for the session, so a repeated create finds it; see [`create`].
+    #[serde(default)]
+    id: Option<String>,
     filename: Option<String>,
     size: u64,
     /// Where the file is headed; see [`may_attach`].
@@ -124,6 +128,10 @@ struct CompleteParams {
 }
 
 /// Charged to the upload budget once per file; the parts ride the write budget.
+///
+/// Idempotent by the client's `id`: a create whose answer was lost and is sent again answers with
+/// the session the first one opened, so a retry on a slow link never leaves a second one holding
+/// the member's open-session cap.
 async fn create(
     AuthedLimited(ctx): AuthedLimited<UPLOAD>,
     State(state): State<AppState>,
@@ -136,11 +144,20 @@ async fn create(
     if req.size > effective_attachment_max(&state).await? {
         return Err(ApiError::PayloadTooLarge);
     }
+    let id = match req.id.as_deref() {
+        Some(raw) => parse_uuid(raw)?,
+        None => Uuid::now_v7(),
+    };
+    let user = ctx.user_id.0.to_string();
     let uploads = state.media.uploads();
+    // A repeat is answered before the room and cap checks, which the first attempt already passed.
+    if let Some((existing, held)) = uploads.status(id).await.map_err(io_error)? {
+        return replayed(id, &existing, held, (&user, req.size));
+    }
     let gate = state.media.admission_gate().await;
     ensure_room(&state, i64::try_from(req.size).unwrap_or(i64::MAX), None).await?;
     if uploads
-        .open_sessions_for(ctx.user_id.0.to_string())
+        .open_sessions_for(user.clone(), now_ms())
         .await
         .map_err(io_error)?
         >= MAX_OPEN_SESSIONS_PER_USER
@@ -148,16 +165,38 @@ async fn create(
         return Err(ApiError::TooManyRequests);
     }
     let meta = UploadMeta {
-        user_id: ctx.user_id.0.to_string(),
+        user_id: user.clone(),
         filename: media::sanitize_display_filename(req.filename.as_deref().unwrap_or("file")),
         size: req.size,
         created_at: now_ms(),
     };
-    let id = uploads.create(meta.clone()).await.map_err(io_error)?;
+    let session = match uploads.open(id, meta.clone()).await {
+        Ok(Opened::Created) => UploadSessionDto::new(id, &meta, 0),
+        Ok(Opened::Existing(existing, held)) => {
+            return replayed(id, &existing, held, (&user, req.size));
+        }
+        Err(AppendError::Busy) => return Err(ApiError::Conflict("this upload is still opening")),
+        Err(AppendError::Io(err)) => return Err(io_error(err)),
+        Err(_) => return Err(ApiError::Internal),
+    };
     drop(gate);
+    Ok((StatusCode::CREATED, Json(session)))
+}
+
+/// The answer to a create whose id is already open: the same session when it is this member's
+/// and this size, so the repeat reads exactly as the first answer did.
+fn replayed(
+    id: Uuid,
+    existing: &UploadMeta,
+    held: u64,
+    (user, size): (&str, u64),
+) -> Result<(StatusCode, Json<UploadSessionDto>), ApiError> {
+    if existing.user_id != user || existing.size != size {
+        return Err(ApiError::BadRequest("that upload id is already in use"));
+    }
     Ok((
         StatusCode::CREATED,
-        Json(UploadSessionDto::new(id, &meta, 0)),
+        Json(UploadSessionDto::new(id, existing, held)),
     ))
 }
 
@@ -193,7 +232,7 @@ async fn append(
                 ApiError::Conflict("part does not start at the upload's offset")
             }
             AppendError::TooLarge => ApiError::PayloadTooLarge,
-            AppendError::Body => ApiError::BadRequest("upload stream ended early"),
+            AppendError::Body => body_cut(),
             AppendError::Io(err) => io_error(err),
         })?;
     Ok(Json(UploadSessionDto::new(id, &meta, offset)))
@@ -342,6 +381,5 @@ async fn owned_session(
 }
 
 fn io_error(err: std::io::Error) -> ApiError {
-    tracing::error!(error = %err, "upload session storage failed");
-    ApiError::Internal
+    storage_error(err, "upload session storage failed")
 }

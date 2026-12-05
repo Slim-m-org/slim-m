@@ -40,6 +40,8 @@ mod download_slots;
 mod proxy_hint;
 mod storage_room;
 pub mod uplink_test;
+mod upload_drain;
+mod upload_errors;
 use canvas::{canvas_media_slots, canvas_object_locks, canvas_purge};
 pub mod capability;
 mod categories;
@@ -254,7 +256,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
             StatusCode::GATEWAY_TIMEOUT,
             state.media.upload_timeout(),
         ))
-        .layer(RequestBodyTimeoutLayer::new(BODY_READ_TIMEOUT));
+        .layer(RequestBodyTimeoutLayer::new(BODY_READ_TIMEOUT))
+        .layer(axum::middleware::from_fn(upload_drain::drain_unread_body));
     let slow_bodies = Router::new()
         .merge(emoji::bulk_routes())
         .merge(dock::package_routes())
@@ -270,7 +273,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
             StatusCode::GATEWAY_TIMEOUT,
             slow_body_timeout,
         ))
-        .layer(RequestBodyTimeoutLayer::new(BODY_READ_TIMEOUT));
+        .layer(RequestBodyTimeoutLayer::new(BODY_READ_TIMEOUT))
+        .layer(axum::middleware::from_fn(upload_drain::drain_unread_body));
     let app = Router::new()
         .route("/version", get(version::version))
         .merge(identity_proof::routes())
