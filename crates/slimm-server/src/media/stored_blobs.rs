@@ -2,7 +2,7 @@
 //! Attachment and profile-image bytes, each read and written through [`super::blob_store`].
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::blob_ledger::{BlobLedger, LedgerChange};
 use super::blob_store::{self, BlobRef, OwnedName, Sealing};
@@ -91,9 +91,9 @@ impl Media {
     /// its name is left alone; a kept original has no hash to check and is taken as it is.
     pub async fn reseal_plain_twin(&self, sha256_hex: &str, suffix: &str) -> io::Result<Resealed> {
         if suffix.is_empty() {
-            let plain = self.attachments_dir.join(sha256_hex);
+            let dir = self.attachments_dir.clone();
             let wanted = sha256_hex.to_owned();
-            let matches = blob_store::blocking(move || hashes_to(&plain, &wanted)).await?;
+            let matches = blob_store::blocking(move || plain_hashes_to(&dir, &wanted)).await?;
             if !matches {
                 return Ok(Resealed::Mismatch);
             }
@@ -307,16 +307,14 @@ pub enum Resealed {
     Mismatch,
 }
 
-fn hashes_to(path: &std::path::Path, sha256_hex: &str) -> io::Result<bool> {
-    use sha2::{Digest, Sha256};
-    let mut file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(true),
-        Err(err) => return Err(err),
-    };
-    let mut hasher = Sha256::new();
-    io::copy(&mut file, &mut hasher)?;
-    Ok(super::to_hex(&hasher.finalize()) == sha256_hex)
+/// Whether plain attachment `sha256_hex` in `dir` hashes to its name; a missing one has nothing to
+/// contradict it.
+fn plain_hashes_to(dir: &Path, sha256_hex: &str) -> io::Result<bool> {
+    match blob_store::placement_of(dir, BlobName::content(sha256_hex).plain()) {
+        Ok(placement) => Ok(super::to_hex(&placement.stored_sha256) == sha256_hex),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(err) => Err(err),
+    }
 }
 
 /// A profile banner shares the avatar directory under a `banner-` prefix, which no UUID has.
