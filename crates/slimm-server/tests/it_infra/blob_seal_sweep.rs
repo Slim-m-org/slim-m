@@ -246,6 +246,30 @@ async fn a_plain_duplicate_stays_while_its_sealed_copy_is_damaged() {
 }
 
 #[tokio::test]
+async fn a_plain_copy_stays_when_the_sealed_copy_vanishes_while_it_is_checked() {
+    let (store, _guard) = support::new_store("slimm-seal-sweep-dup-race").await;
+    let media = media(&store);
+    let hex = stored_plain(&store, &media, b"stored once").await;
+    media.sealing().set_enabled(true);
+    sweep_until_done(&store, &media, &settings(None)).await;
+    let sealed = media.volume_dir().join(media.sealed_name(&hex).unwrap());
+    let plain = media.volume_dir().join(&hex);
+    std::fs::write(&plain, b"stored once").unwrap();
+
+    let guard = media.blob_guard().await;
+    let removal = tokio::spawn({
+        let (media, hex) = (media.clone(), hex.clone());
+        async move { media.remove_plain_duplicate(&hex, "").await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    std::fs::remove_file(&sealed).unwrap();
+    drop(guard);
+
+    assert!(!removal.await.unwrap().unwrap());
+    assert!(plain.exists(), "the plain file is the only copy left");
+}
+
+#[tokio::test]
 async fn one_failing_blob_does_not_stall_the_others_or_the_profile_files() {
     let (store, _guard) = support::new_store("slimm-seal-sweep-poison").await;
     let media = media(&store);

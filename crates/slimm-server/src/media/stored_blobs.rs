@@ -70,28 +70,15 @@ impl Media {
         };
         let name = OwnedName::content(sha256_hex, suffix);
         let dir = self.attachments_dir.clone();
-        let sealing = self.sealing.clone();
-        let verified = blob_store::blocking({
-            let (dir, name) = (dir.clone(), name.clone());
-            move || {
-                let Some(keyed) = name.borrow().keyed(&keys) else {
-                    return Ok(false);
-                };
-                if !dir.join(keyed).is_file() {
-                    return Ok(false);
-                }
-                let mut sealed = blob_store::open_sync(&dir, name.borrow(), &sealing)?;
-                io::copy(&mut sealed, &mut io::sink())?;
-                Ok(true)
-            }
-        })
-        .await?;
-        if !verified {
-            return Ok(false);
-        }
-        let plain = dir.join(name.borrow().plain());
         let _guard = self.blob_guard().await;
         blob_store::blocking(move || {
+            let Some(keyed) = name.borrow().keyed(&keys) else {
+                return Ok(false);
+            };
+            if !blob_store::opens_whole(&dir.join(keyed), &keys, None) {
+                return Ok(false);
+            }
+            let plain = dir.join(name.borrow().plain());
             let existed = plain.exists();
             blob_store::remove_file(&plain)?;
             Ok(existed)
