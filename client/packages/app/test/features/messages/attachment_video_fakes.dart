@@ -31,6 +31,7 @@ class ScriptedSource implements AttachmentVideoSource {
   int opens = 0;
   int cancels = 0;
   bool disposed = false;
+  bool stale = false;
 
   @override
   Future<Media> open({
@@ -45,7 +46,7 @@ class ScriptedSource implements AttachmentVideoSource {
   }
 
   @override
-  bool isStale(api.SlimmApi apiClient) => false;
+  bool isStale(api.SlimmApi apiClient) => stale;
 
   @override
   void cancel() => cancels += 1;

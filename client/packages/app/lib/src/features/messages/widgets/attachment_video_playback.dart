@@ -32,10 +32,9 @@ class AttachmentPlayback {
          attachment: attachment,
          onFailure: onPlaybackError,
        ) {
-    // A video with a duration opened fine, so mpv's decoder and hwdec log errors are not fatal.
     _errorSub = player.stream.error.listen((_) {
-      if (player.state.duration > Duration.zero) return;
-      if (!_reopener.reopenIfStale()) onPlaybackError();
+      if (_reopener.reopenIfStale() || _decoderNoise) return;
+      onPlaybackError();
     });
     _reopener.start();
   }
@@ -48,6 +47,10 @@ class AttachmentPlayback {
   int _holders = 1;
 
   late final VideoController controller = _createController();
+
+  // A loaded video that is not stalled keeps playing through mpv's decoder and hwdec log errors.
+  bool get _decoderNoise =>
+      player.state.duration > Duration.zero && !player.state.buffering;
 
   /// Opens [media] paused; the render context comes first because mpv picks its video output when a file opens, so without one the file plays as audio over black.
   Future<void> openPaused(Media media) {

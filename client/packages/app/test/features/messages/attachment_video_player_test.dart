@@ -217,6 +217,47 @@ void main() {
       );
     });
 
+    testWidgets(
+      'a failure while a loaded video is stalled is shown as an error',
+      (tester) async {
+        final player = FakePlayer()
+          ..state = const PlayerState(
+            duration: Duration(seconds: 30),
+            buffering: true,
+          );
+        await _pumpFaked(tester, ScriptedSource([media]), player);
+        await tester.pump();
+        await tester.pump();
+
+        player.errors.add('tcp: connection reset');
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          find.text('Could not play ${videoAttachment.filename}.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('an error on a loaded video with a stale token reopens it', (
+      tester,
+    ) async {
+      final player = FakePlayer()
+        ..state = const PlayerState(duration: Duration(seconds: 30));
+      final source = ScriptedSource([media])..stale = true;
+      await _pumpFaked(tester, source, player);
+      await tester.pump();
+      await tester.pump();
+      final opens = source.opens;
+
+      player.errors.add('http: 401');
+      await tester.pump();
+      await tester.pump();
+
+      expect(source.opens, opens + 1);
+    });
+
     testWidgets('a failed load does not open the player', (tester) async {
       final player = FakePlayer();
       await _pumpFaked(tester, ScriptedSource([Exception('boom')]), player);
