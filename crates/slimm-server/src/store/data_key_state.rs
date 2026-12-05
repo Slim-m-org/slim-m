@@ -32,6 +32,9 @@ pub const DATA_KEY_ALERT_SUBJECTS: [&str; 7] = [
 /// How many names an alert lists before it only counts the rest.
 const NAMED_IN_ALERT: usize = 5;
 
+/// The sealed row only a start with `SLIMM_DATA_KEY_ALLOW_NEW` replaces, as the probes name it.
+pub(super) const IDENTITY_ROWS: &str = "server identity";
+
 /// What the process learned about its key at startup.
 #[derive(Debug, Clone)]
 pub struct KeyOrigin {
@@ -202,7 +205,7 @@ impl Store {
                 "module secrets",
                 self.module_secrets_against(key).await?.probe(),
             ),
-            ("server identity", seed::probe(&self.pool, key).await?),
+            (IDENTITY_ROWS, seed::probe(&self.pool, key).await?),
             ("sealed attachments", self.probe_sealed_blobs(key).await?),
         ])
     }

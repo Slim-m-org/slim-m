@@ -73,7 +73,7 @@ mod voice_session_sweeps;
 
 pub use attachment_text::WORKER_ARG as PDF_WORKER_ARG;
 pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_worker};
-pub use data_key_cli::{check_data_key, export_data_key};
+pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub mod voice_transcripts;
 pub use sweeps::{
     flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,

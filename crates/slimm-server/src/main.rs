@@ -14,7 +14,7 @@ pub static MALLOC_CONF: &[u8; 63] =
     b"background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:1000\0";
 
 const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
-     export-data-key | check-data-key --db <path> --key-file <path>]";
+     export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>]]";
 
 fn main() -> anyhow::Result<()> {
     // Before any runtime exists: the PDF worker lives under a tight address-space limit.
@@ -45,8 +45,13 @@ async fn serve() -> anyhow::Result<()> {
         },
         Some("export-data-key") => slimm_server::export_data_key().await,
         Some("check-data-key") => {
-            let (db, key_file) = check_data_key_flags(args)?;
-            slimm_server::check_data_key(&db, &key_file).await
+            let (db, key_file, media_dir) = check_data_key_flags(args)?;
+            slimm_server::check_data_key(slimm_server::KeyCheck {
+                db: &db,
+                key_file: &key_file,
+                media_dir: media_dir.as_deref(),
+            })
+            .await
         }
         // Refused rather than ignored: an unrecognised argument silently
         // starting a server is how a typo becomes a no-op nobody notices.
@@ -56,18 +61,19 @@ async fn serve() -> anyhow::Result<()> {
 
 fn check_data_key_flags(
     mut args: impl Iterator<Item = String>,
-) -> anyhow::Result<(String, String)> {
-    let (mut db, mut key_file) = (None, None);
+) -> anyhow::Result<(String, String, Option<String>)> {
+    let (mut db, mut key_file, mut media_dir) = (None, None, None);
     while let Some(flag) = args.next() {
         let slot = match flag.as_str() {
             "--db" => &mut db,
             "--key-file" => &mut key_file,
+            "--media-dir" => &mut media_dir,
             other => anyhow::bail!("unknown flag {other:?}\n{USAGE}"),
         };
         *slot = args.next();
     }
     match (db, key_file) {
-        (Some(db), Some(key_file)) => Ok((db, key_file)),
+        (Some(db), Some(key_file)) => Ok((db, key_file, media_dir)),
         _ => anyhow::bail!("check-data-key needs --db and --key-file\n{USAGE}"),
     }
 }
