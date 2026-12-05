@@ -254,6 +254,8 @@ While the key lives only in the data volume, losing the volume loses it, so the 
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
    Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file>` from the server image, and only afterwards delete `/data/slimm-data.key`.
+   The check opens the database read-only and also reads what its `-wal` file still holds, so it answers as the server's start would, even on a read-only mount while the server runs.
+   A copy that has a `-wal` file but no `-shm` file beside it can only be checked from a writable directory.
 
 If a `slimm-data.key` stays in the volume beside a key from a variable, the variable's key is used when it opens the sealed rows, the file is ignored, and an alert names it as safe to delete.
 The server refuses to start only when the variable's key cannot open the sealed rows and the file's key can; the message says to swap them.
@@ -283,9 +285,11 @@ To go back, either clear the factor for each affected member with `slimm-server 
 
 **Back the key up, and back it up apart from the database.**
 Litestream and `scripts/backup.py` carry the database, not this file, which is the point of keeping them separate.
-A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in.
-The server logs an error at start-up when that is the case.
+A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in with an authenticator code.
+Their sign-in answers 409 with `code` `totp_unreadable` and says so; a recovery code still works, because those are stored as hashes.
+The server logs an error at start-up when that is the case, and keeps a data key alert open that names those members, and another naming any module secrets it cannot open, until each is dealt with.
 Recovery is the same as for a lost authenticator: an administrator or `slimm-server clear-totp <username>` clears the factor and the member enrols again.
+A module secret it cannot open reads as unset until an administrator enters it again.
 With the compose deployment the file lives in the `slimm_data` volume at `/data/slimm-data.key`.
 `slimm-server export-data-key` prints the key the server would load without ever creating one; `docker compose cp server:/data/slimm-data.key ./slimm-data.key` also works while it is in the volume.
 Generate a key of your own with `openssl rand -base64 32`.

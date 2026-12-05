@@ -31,6 +31,12 @@ const BODY_LIMIT: usize = 4 * 1024;
 /// the next guess.
 const BAD_CODE: &str = "that code is not valid";
 
+/// The refusal when the data key cannot open the factor's secret, as after a start that
+/// `SLIMM_DATA_KEY_ALLOW_NEW` let through: no authenticator code can be checked, a recovery code can.
+const UNREADABLE: &str = "this server cannot read your two-factor secret. Use a recovery code, \
+                          or ask an administrator to clear your two-factor sign-in";
+const UNREADABLE_CODE: &str = "totp_unreadable";
+
 /// The TOTP routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -162,6 +168,11 @@ async fn confirm(
         .store
         .confirm_totp_enrolment(ctx.user_id, body.code.trim())
         .await;
+    if let Err(TotpError::Unreadable { .. }) = confirmed {
+        return Err(unreadable(
+            "this two-factor setup can no longer be finished. Start it again",
+        ));
+    }
     let recovery_codes = factor_result(&state, confirmed).await?;
     Ok(Json(RecoveryCodesResponse { recovery_codes }))
 }
@@ -227,11 +238,8 @@ async fn verify(
         .store
         .complete_totp_challenge(&body.challenge, body.code.trim(), install_id.as_deref())
         .await;
-    if let Err(ChallengeError::BadCode {
-        locked: Some(user_id),
-    }) = &completed
-    {
-        alert_lockout(&state, *user_id);
+    if let Some(user_id) = completed.as_ref().err().and_then(ChallengeError::locked) {
+        alert_lockout(&state, user_id);
     }
     let signed_in = completed.map_err(challenge_error)?;
     let tokens = &signed_in.tokens;
@@ -324,11 +332,8 @@ pub(super) async fn factor_result<T>(
     state: &AppState,
     result: Result<T, TotpError>,
 ) -> Result<T, ApiError> {
-    if let Err(TotpError::BadCode {
-        locked: Some(user_id),
-    }) = &result
-    {
-        alert_lockout(state, *user_id);
+    if let Some(user_id) = result.as_ref().err().and_then(TotpError::locked) {
+        alert_lockout(state, user_id);
     }
     result.map_err(factor_error)
 }
@@ -357,6 +362,7 @@ pub(super) fn factor_error(err: TotpError) -> ApiError {
         }
         TotpError::BadCode { .. } => ApiError::BadRequest(BAD_CODE),
         TotpError::Locked { .. } => ApiError::TooManyRequests,
+        TotpError::Unreadable { .. } => unreadable(UNREADABLE),
         TotpError::Internal(err) => err.into(),
     }
 }
@@ -367,8 +373,18 @@ fn challenge_error(err: ChallengeError) -> ApiError {
         ChallengeError::Unusable => ApiError::Unauthorized,
         ChallengeError::BadCode { .. } => ApiError::BadRequest(BAD_CODE),
         ChallengeError::Locked { .. } => ApiError::TooManyRequests,
+        ChallengeError::Unreadable { .. } => unreadable(UNREADABLE),
         ChallengeError::Open(open) => open.into(),
         ChallengeError::Internal(err) => err.into(),
+    }
+}
+
+/// A 409 an operator's key change caused, with a `code` so a client need not read the sentence.
+fn unreadable(message: &'static str) -> ApiError {
+    ApiError::Coded {
+        status: StatusCode::CONFLICT,
+        message,
+        code: UNREADABLE_CODE,
     }
 }
 

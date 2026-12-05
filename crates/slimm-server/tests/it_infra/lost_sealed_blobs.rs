@@ -12,6 +12,7 @@ use slimm_server::blobs::collect_garbage;
 use slimm_server::config::Config;
 use slimm_server::data_key::DataKey;
 use slimm_server::data_key::source::KeySource;
+use slimm_server::media::preview::{BUCKETS, Variant};
 use slimm_server::media::{Media, to_hex};
 use slimm_server::store::{KeyAdmission, KeyOrigin, Store};
 use sqlx::SqlitePool;
@@ -20,14 +21,14 @@ use crate::support;
 
 const BYTES: &[u8] = b"an attachment sealed under the first key";
 
-struct Deployment {
+pub(crate) struct Deployment {
     config: Config,
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
     _guard: support::TestDirGuard,
 }
 
 impl Deployment {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let (dir, guard) = support::TestDirGuard::new("slimm-lost-sealed-blobs");
         std::fs::create_dir_all(&dir).unwrap();
         let config = Config {
@@ -46,7 +47,7 @@ impl Deployment {
         }
     }
 
-    async fn start(
+    pub(crate) async fn start(
         &self,
         key: &DataKey,
         allow_new: bool,
@@ -193,6 +194,67 @@ async fn an_allowed_key_starts_again_over_what_it_cannot_open_and_no_other_key_d
         deployment.start(&second, false).await.is_err(),
         "the allowance went once the key opened every sealed row"
     );
+}
+
+/// A preview is named under its key like its attachment, so a key that cannot name it keeps it
+/// while the ledger keeps that attachment aside, and only its attachment going lets it go.
+#[tokio::test]
+async fn a_new_key_keeps_the_previews_of_set_aside_attachments() {
+    let deployment = Deployment::new().await;
+    let (first, second) = (DataKey::ephemeral(), DataKey::ephemeral());
+    let sha = Sha256::digest(BYTES);
+    let hex = to_hex(&sha);
+    let (store, media, _) = deployment.start(&first, false).await.unwrap();
+    media.write_attachment(&hex, BYTES.to_vec()).await.unwrap();
+    store
+        .store_attachment(&sha, BYTES.len() as i64, "text/plain", "a.txt", None)
+        .await
+        .unwrap();
+    let original = media.attachment_blob(&hex);
+    media
+        .previews()
+        .resolve(&hex, &original, BUCKETS[0], Variant::Preview)
+        .await
+        .unwrap();
+    let previews = preview_names(&media).await;
+    assert_eq!(previews.len(), 1, "{previews:?}");
+    assert!(previews[0].starts_with(&media.sealed_name(&hex).unwrap()));
+    let later = SystemTime::now() + Duration::from_secs(2 * 24 * 60 * 60);
+
+    let (store, media, _) = deployment.start(&second, true).await.unwrap();
+    collect_garbage(&store, &media, later).await.unwrap();
+    assert_eq!(
+        preview_names(&media).await,
+        previews,
+        "a key that cannot name the preview took it"
+    );
+
+    let (store, media, back) = deployment.start(&first, false).await.unwrap();
+    assert_eq!(back, KeyAdmission::Opens);
+    collect_garbage(&store, &media, later).await.unwrap();
+    assert_eq!(preview_names(&media).await, previews);
+
+    sqlx::query("DELETE FROM attachments WHERE sha256 = ?")
+        .bind(sha.to_vec())
+        .execute(&deployment.pool)
+        .await
+        .unwrap();
+    let (store, media, _) = deployment.start(&second, true).await.unwrap();
+    collect_garbage(&store, &media, later).await.unwrap();
+    assert!(preview_names(&media).await.is_empty());
+}
+
+async fn preview_names(media: &Media) -> Vec<String> {
+    let mut names: Vec<String> = media
+        .previews()
+        .files()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    names.sort();
+    names
 }
 
 #[tokio::test]
