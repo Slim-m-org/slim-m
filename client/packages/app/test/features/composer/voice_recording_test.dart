@@ -354,7 +354,7 @@ void main() {
     await rig.advance(const Duration(seconds: 3));
     final finish = Completer<void>();
     rig.capture.finishing = finish.future;
-    unawaited(rig.recorder.send());
+    final sending = rig.recorder.send();
     await rig.recorder.cancel();
     finish.complete();
     expect(await sending, isNull);
