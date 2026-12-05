@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 import atomic_copy
+import file_digest
 import path_guard
 import sealed_format
 import sealed_names
@@ -27,6 +28,7 @@ USER_BANNER_PREFIX, LINKED_PICTURE_PREFIX = "banner-", "link-"
 
 # The provider names the server accepts, so a stray value never becomes a file name.
 _PROVIDER = re.compile(r"^[a-z]{1,16}$")
+_STORED_NAME = re.compile(r"^[0-9a-f]{64}(\.orig)?$")
 
 
 def _columns(conn, table):
@@ -80,6 +82,28 @@ def _kept_originals(conn, sealed):
             path_guard.sha256_hex(blob), ORIGINAL_SUFFIX, size)
 
 
+def _set_aside_blobs(conn):
+    """The ciphertext a key change set aside in `lost_sealed_blobs`, kept as opaque files by stored name."""
+    have = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lost_sealed_blobs'"
+    ).fetchone()
+    if not have:
+        return
+    rows = conn.execute(
+        "SELECT stored_name, stored_size, stored_sha256 FROM lost_sealed_blobs"
+    ).fetchall()
+    for name, size, digest in rows:
+        yield ATTACHMENTS, lambda n=name, z=size, d=digest: _set_aside_file(n, z, d)
+
+
+def _set_aside_file(name, size, digest):
+    if not _STORED_NAME.fullmatch(str(name)):
+        raise path_guard.PathValidationError(
+            f"lost_sealed_blobs.stored_name is not a stored name: {name!r}"
+        )
+    return name, size, digest.hex() if isinstance(digest, bytes) else None
+
+
 def expected_files(db_path):
     """Every side file the database says exists, as (directory, name, size or None, sha256 or None).
 
@@ -94,7 +118,7 @@ def expected_files(db_path):
         sealed = sealed_names.SealedBlobs(conn)
         malformed.extend(sealed.malformed)
         kinds = (_space_files(conn), _user_banners(conn), _linked_pictures(conn),
-                 _kept_originals(conn, sealed))
+                 _kept_originals(conn, sealed), _set_aside_blobs(conn))
         for kind in kinds:
             for directory, resolve in kind:
                 try:
@@ -158,7 +182,7 @@ def check(restored_db, mirror_dir):
     """Which side files the mirror holds, by existence and, for a kept original, its size."""
     expected, malformed = expected_files(restored_db)
     missing, verified = [], 0
-    for directory, name, size, _ in expected:
+    for directory, name, size, digest in expected:
         try:
             stored = on_disk(Path(mirror_dir, directory), directory, name)
             path = path_guard.contained_path(Path(mirror_dir, directory), stored)
@@ -167,6 +191,8 @@ def check(restored_db, mirror_dir):
             continue
         if not is_present(path, size):
             missing.append(f"{directory}/{name}")
+        elif digest and file_digest.sha256_of_file(path)[0] != digest:
+            malformed.append(f"{directory}/{stored} does not match its recorded sha256")
         elif stored.endswith(sealed_names.SEALED_SUFFIX) and sealed_format.problem(path):
             malformed.append(f"{directory}/{stored} {sealed_format.problem(path)}")
         else:

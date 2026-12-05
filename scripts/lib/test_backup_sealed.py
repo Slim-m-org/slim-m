@@ -189,6 +189,42 @@ class SealedBackupTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("sealed blob header", out)
 
+    def _set_aside(self):
+        """A row the current key did not seal, with its old-key ciphertext still on disk."""
+        sha = self._content("sealed")[0]
+        name = _stored_name("old key", "")
+        old = fixtures.sealed_bytes("old key")
+        (self.media / "attachments" / name).write_bytes(old)
+        conn = sqlite3.connect(str(self.database))
+        conn.execute(
+            "INSERT INTO lost_sealed_blobs (stored_name, sha256, suffix, stored_size, stored_sha256, lost_at)"
+            " VALUES (?, ?, '', ?, ?, 1)", (name, sha, len(old), hashlib.sha256(old).digest()))
+        conn.commit()
+        conn.close()
+        return name, old
+
+    def test_ciphertext_set_aside_by_a_key_change_is_mirrored_drilled_and_restored(self):
+        name, old = self._set_aside()
+        self._back_up()
+        self.assertEqual((self.backup_root / "attachments" / name).read_bytes(), old)
+
+        code, out = quiet(restore_drill_lib.run,
+                          restore_drill_lib.parse_args(["--backup-root", str(self.backup_root)]))
+        self.assertEqual(code, 0, out)
+        code, out = quiet(restore_lib.run, restore_lib.parse_args([
+            "--backup-root", str(self.backup_root), "--data-dir", str(self.data_dir)]))
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.data_dir / "media" / "attachments" / name).read_bytes(), old)
+
+    def test_the_drill_fails_set_aside_ciphertext_that_does_not_match_its_digest(self):
+        name, old = self._set_aside()
+        self._back_up()
+        (self.backup_root / "attachments" / name).write_bytes(bytes(len(old)))
+
+        code, _ = quiet(restore_drill_lib.run,
+                        restore_drill_lib.parse_args(["--backup-root", str(self.backup_root)]))
+        self.assertNotEqual(code, 0)
+
     def test_the_sealed_shape_follows_the_chunk_size_formula(self):
         import sealed_format
         for plain in (1, 65536, 65537, 200000):
