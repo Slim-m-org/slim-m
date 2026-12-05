@@ -2,13 +2,17 @@
 //! `slimm-server export-data-key` and `slimm-server check-data-key`: the operator's two tools for
 //! getting the data key out of the data volume and proving the copy works.
 
+mod pictures;
+mod verdict;
+
 use std::path::Path;
 
 use anyhow::Context;
 use sqlx::sqlite::SqliteConnectOptions;
 
-use crate::data_key::source::{self, Probe};
+use crate::data_key::source;
 use crate::data_key::{DataKey, parse_key};
+use verdict::{Pictures, Verdict};
 
 /// Prints the key this server would load, base64 on stdout and its checksum on stderr, so the
 /// output can be redirected to a file without the checksum landing in it. Never creates a key.
@@ -31,10 +35,22 @@ pub async fn export_data_key() -> anyhow::Result<()> {
 /// A WAL file this long or shorter holds no frame, only its header.
 const WAL_HEADER_BYTES: u64 = 32;
 
-/// Succeeds when the key in `key_file` opens every sealed row of the database at `db`, or when
-/// the database holds none. The database is opened read-only and is never changed; rows its WAL
-/// still holds are read too, so the answer is the one the server's start gate would give.
-pub async fn check_data_key(db: &str, key_file: &str) -> anyhow::Result<()> {
+/// What `check-data-key` reads. `media_dir` holds `avatars/`; without it no picture is tried.
+pub struct KeyCheck<'a> {
+    pub db: &'a str,
+    pub key_file: &'a str,
+    pub media_dir: Option<&'a str>,
+}
+
+/// Succeeds when the server's start gate would admit the key for the database, and says what it
+/// still cannot open. The database is opened read-only and is never changed; rows its WAL still
+/// holds are read too, so the answer is the one the gate would give.
+pub async fn check_data_key(check: KeyCheck<'_>) -> anyhow::Result<()> {
+    let KeyCheck {
+        db,
+        key_file,
+        media_dir,
+    } = check;
     let text = tokio::fs::read_to_string(key_file)
         .await
         .with_context(|| format!("reading {key_file}"))?;
@@ -47,31 +63,76 @@ pub async fn check_data_key(db: &str, key_file: &str) -> anyhow::Result<()> {
     let pool = sqlx::SqlitePool::connect_with(options)
         .await
         .with_context(|| format!("opening {db}"))?;
-    let store = crate::store::Store::new(pool);
-    let probe = store
-        .probe_sealed_rows(&key)
-        .await
-        .with_context(|| match in_wal {
-            true => format!(
-                "reading {db} with the changes {db}-wal holds, which in a read-only directory \
+    let store = crate::store::Store::new(pool.clone()).with_data_key(key.clone());
+    let read = async {
+        let standing = store.data_key_standing().await?;
+        let pictures = pictures::try_key(&pool, media_dir.map(Path::new), &key).await?;
+        anyhow::Ok((standing, pictures))
+    };
+    let (standing, pictures) = read.await.with_context(|| match in_wal {
+        true => format!(
+            "reading {db} with the changes {db}-wal holds, which in a read-only directory \
              also needs {db}-shm; copy the database and its -wal to a writable directory and \
              check that copy"
-            ),
-            false => format!("reading {db}"),
-        })?;
-    match probe {
-        Probe::Opens => {
-            println!("ok: the key opens the sealed rows in {db}");
-            Ok(())
-        }
-        Probe::NoRows => {
+        ),
+        false => format!("reading {db}"),
+    })?;
+    let untried = untried_reason(media_dir, pictures);
+    match verdict::judge(&standing, pictures) {
+        Verdict::NothingSealed => {
             println!("ok: {db} holds no sealed rows, so there is nothing the key must open");
-            Ok(())
         }
-        Probe::Fails => {
-            anyhow::bail!("the key in {key_file} does not open the sealed rows in {db}")
+        Verdict::Admitted {
+            allowed_earlier,
+            unopened,
+        } => {
+            println!("{}", admitted(db, allowed_earlier, &unopened));
+            if let Some(reason) = untried {
+                println!(
+                    "the sealed profile pictures ({}) were not tried: {reason}",
+                    pictures.sealed
+                );
+            }
         }
+        Verdict::Refused { unopened } => anyhow::bail!(
+            "the key in {key_file} does not open the sealed rows in {db}: not the {}",
+            unopened.join(", ")
+        ),
+        Verdict::Untried => anyhow::bail!(
+            "the only sealed data in {db} are profile pictures ({}) and none was tried, so the \
+             key could not be checked: {}",
+            pictures.sealed,
+            untried.unwrap_or_default()
+        ),
     }
+    Ok(())
+}
+
+fn admitted(db: &str, allowed_earlier: bool, unopened: &[String]) -> String {
+    let unopened = unopened.join(", ");
+    match (allowed_earlier, unopened.is_empty()) {
+        (_, true) => format!("ok: the key opens the sealed rows in {db}"),
+        (true, false) => format!(
+            "ok: SLIMM_DATA_KEY_ALLOW_NEW allowed this key on an earlier start, so the server \
+             starts on it, but it cannot open the {unopened} in {db}"
+        ),
+        (false, false) => format!(
+            "ok: the key opens the sealed rows in {db}, but not the {unopened}, which another \
+             key sealed"
+        ),
+    }
+}
+
+/// Why no recorded sealed picture was tried, when there are some and none was.
+fn untried_reason(media_dir: Option<&str>, pictures: Pictures) -> Option<String> {
+    if pictures.sealed == 0 || pictures.opened + pictures.failed > 0 {
+        return None;
+    }
+    Some(match media_dir {
+        None => "pass --media-dir with the media directory, which holds avatars/, to try them"
+            .to_owned(),
+        Some(dir) => format!("{dir}/avatars holds none of them as recorded"),
+    })
 }
 
 /// Whether `db`'s WAL holds changes, which only SQLite's WAL index reads, as the server's own

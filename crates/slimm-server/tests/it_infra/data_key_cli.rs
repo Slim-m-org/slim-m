@@ -10,7 +10,7 @@ use sqlx::sqlite::SqliteConnectOptions;
 use crate::identity_seed_sealing::{db_path, outside, rig};
 use crate::support;
 
-fn run(args: &[&str], envs: &[(&str, &str)]) -> Output {
+pub(crate) fn run(args: &[&str], envs: &[(&str, &str)]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_slimm-server"));
     command
         .args(args)
@@ -23,7 +23,7 @@ fn run(args: &[&str], envs: &[(&str, &str)]) -> Output {
     command.output().expect("run slimm-server")
 }
 
-fn text(bytes: &[u8]) -> String {
+pub(crate) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 

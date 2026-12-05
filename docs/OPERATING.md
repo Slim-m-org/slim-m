@@ -254,9 +254,11 @@ While the key lives only in the data volume, losing the volume loses it, so the 
    Store the file somewhere that is not this server, and type the checksum into the confirmation prompt (`POST /space/data-key/confirm`).
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
-   Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file>` from the server image, and only afterwards delete `/data/slimm-data.key`.
+   Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file> --media-dir /data/media` from the server image, and only afterwards delete `/data/slimm-data.key`.
    The check opens the database read-only and also reads what its `-wal` file still holds, so it answers as the server's start would, even on a read-only mount while the server runs.
    A copy that has a `-wal` file but no `-shm` file beside it can only be checked from a writable directory.
+   A key an earlier start allowed with `SLIMM_DATA_KEY_ALLOW_NEW=1` passes, as it does at the server's start, and the check names what that key still cannot open.
+   `--media-dir` lets it open the sealed profile pictures, which the start never checks; when they are the only sealed data, they are what tells a wrong key.
 
 If a `slimm-data.key` stays in the volume beside a key from a variable, the variable's key is used when it opens the sealed rows, the file is ignored, and an alert names it as safe to delete.
 The server refuses to start only when the variable's key cannot open the sealed rows and the file's key can; the message says to swap them.
@@ -268,7 +270,9 @@ Once sealed:
 
 - A database restored without the key cannot sign as this server and, for the same reason, derives none of the keys rooted in it (connector, module caller, link preview and download link keys).
   `scripts/restore.py` therefore refuses a sealed database without `--data-key-file`, and checks the key against the restored database with `slimm-server check-data-key` run from the server image.
+  The check also opens the sealed profile pictures the backup holds, and prints what the key cannot open.
   The compose `restore` container has no docker, so it cannot run that check and refuses a sealed restore until you pass `--skip-key-check`, which you do only after running `check-data-key` yourself or from a host with docker.
+  `--skip-key-check` also restores past a check that refused the key or could not run, with a warning.
 - Every `slimm.db*` file in the data directory other than the live database, its WAL and its shared memory (`.before-restore-*` copies, `.bak-*` copies) may hold the raw seed from before it was sealed.
   Sealing waits and raises an alert naming them until you delete them, or set `SLIMM_KEEP_DB_COPIES=1` to keep them knowingly.
   Backup snapshots, Litestream generations and volume snapshots taken before sealing keep the raw seed until you expire them.

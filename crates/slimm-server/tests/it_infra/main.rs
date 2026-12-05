@@ -26,6 +26,7 @@ mod clear_totp_cli;
 mod concurrent_writes_never_lock;
 mod connector_cap_cost;
 mod cors;
+mod data_key_check;
 mod data_key_cli;
 mod data_key_startup;
 mod debug_logs;

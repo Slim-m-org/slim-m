@@ -229,7 +229,7 @@ pub use code_runs::{CodeRunRecord, CodeRunSummary, MAX_SHARED_OUTPUT_BYTES, clam
 pub use data_exports::{
     CreateExportError, DataExport, EXPORT_RETENTION_MS, ExportKind, ExportStatus,
 };
-pub use data_key_gate::KeyAdmission;
+pub use data_key_gate::{KeyAdmission, KeyStanding};
 pub use data_key_state::{DATA_KEY_ALERT_SUBJECTS, DataKeyStatus, KeyOrigin, SealOutcome};
 pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,

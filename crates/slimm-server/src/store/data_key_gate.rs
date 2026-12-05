@@ -7,6 +7,7 @@
 //! while any other key is still refused; it is dropped once the key opens every sealed row.
 
 use super::Store;
+use super::data_key_state::IDENTITY_ROWS;
 use crate::data_key::source::Probe;
 
 const ALLOWED_META: &str = "data_key_allowed_new";
@@ -21,6 +22,26 @@ pub enum KeyAdmission {
     AllowedNow,
     /// It does not, and the operator allowed this same key on an earlier start.
     AllowedEarlier,
+}
+
+/// What the loaded key opens among the sealed rows, read without changing anything.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeyStanding {
+    /// The kinds of sealed row it cannot open, named as an operator knows them.
+    pub unopened: Vec<&'static str>,
+    /// It opens at least one kind of sealed row.
+    pub opens_any: bool,
+    /// `SLIMM_DATA_KEY_ALLOW_NEW` allowed this same key on an earlier start.
+    pub allowed_earlier: bool,
+}
+
+impl KeyStanding {
+    /// Whether a server started on this key without `SLIMM_DATA_KEY_ALLOW_NEW` runs: an earlier
+    /// allowance covers every row but the sealed identity, which only a start allowing it replaces.
+    pub fn starts_server(&self) -> bool {
+        self.unopened.is_empty()
+            || (self.allowed_earlier && !self.unopened.contains(&IDENTITY_ROWS))
+    }
 }
 
 impl Store {
@@ -60,21 +81,31 @@ impl Store {
         self.judge_data_key(false).await.map(drop)
     }
 
+    /// How the loaded key stands against the sealed rows, as the start gate judges it.
+    pub async fn data_key_standing(&self) -> anyhow::Result<KeyStanding> {
+        let probes = self.sealed_row_probes(&self.data_key).await?;
+        let allowed = self.meta_get(ALLOWED_META).await?;
+        Ok(KeyStanding {
+            unopened: probes
+                .iter()
+                .filter(|(_, probe)| *probe == Probe::Fails)
+                .map(|(what, _)| *what)
+                .collect(),
+            opens_any: probes.iter().any(|(_, probe)| *probe == Probe::Opens),
+            allowed_earlier: allowed.as_deref() == Some(self.key_mark().as_str()),
+        })
+    }
+
     async fn judge_data_key(&self, allow_new: bool) -> anyhow::Result<KeyAdmission> {
-        let failing: Vec<&str> = self
-            .sealed_row_probes(&self.data_key)
-            .await?
-            .into_iter()
-            .filter(|(_, probe)| *probe == Probe::Fails)
-            .map(|(what, _)| what)
-            .collect();
+        let standing = self.data_key_standing().await?;
+        let failing = standing.unopened;
         if failing.is_empty() {
             return Ok(KeyAdmission::Opens);
         }
         if allow_new {
             return Ok(KeyAdmission::AllowedNow);
         }
-        if self.meta_get(ALLOWED_META).await?.as_deref() == Some(self.key_mark().as_str()) {
+        if standing.allowed_earlier {
             tracing::warn!(
                 unopened = failing.join(", "),
                 "the data key cannot open every sealed row; SLIMM_DATA_KEY_ALLOW_NEW allowed it before"
