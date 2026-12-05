@@ -84,7 +84,7 @@ fn policy(metadata: Metadata) -> Policy {
     }
 }
 
-fn run(bytes: &[u8], metadata: Metadata) -> Option<Compressed> {
+pub(super) fn run(bytes: &[u8], metadata: Metadata) -> Option<Compressed> {
     let p = policy(metadata);
     let kind = eligible_kind(bytes, &p)?;
     let candidate = inspect(kind, bytes)?;
@@ -419,6 +419,18 @@ fn a_tiff_loses_its_position_in_place_and_a_clean_one_is_left_alone() {
     assert!(container_strip::strip(Kind::Tiff, &source, Metadata::Keep).is_none());
 }
 
+#[test]
+fn a_tiff_loses_its_camera_and_shoot_metadata_under_remove_all() {
+    let source = sample_exif(6);
+    let stripped = container_strip::strip(Kind::Tiff, &source, Metadata::RemoveAll).unwrap();
+    assert_eq!(stripped.len(), source.len());
+    assert!(!contains(&stripped, b"Pixelphone"));
+    assert!(!contains(&stripped, &[1, 0, 0, 0, 250, 0, 0, 0]));
+    assert!(!contains(&stripped, &GPS_RATIONALS));
+    assert_eq!(exif::orientation(&stripped), Some(6));
+    assert!(container_strip::strip(Kind::Tiff, &stripped, Metadata::RemoveAll).is_none());
+}
+
 fn candidate(kind: Kind, width: u32, height: u32, coefficients: u64) -> Candidate {
     Candidate {
         kind,
@@ -444,4 +456,41 @@ fn a_png_converted_without_shrinking_reserves_a_full_size_output() {
     let floor = 8000 * 6000 * (OTHER_BYTES_PER_PIXEL + RESIZED_BYTES_PER_PIXEL);
 
     assert!(peak_bytes(wide, 0, settings) >= floor);
+}
+
+fn tiff_ifd(entries: &[(u16, u16, u32, u32)]) -> Vec<u8> {
+    let mut out = (entries.len() as u16).to_le_bytes().to_vec();
+    for (tag, kind, count, value) in entries {
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&kind.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out
+}
+
+#[test]
+fn a_self_referencing_interop_pointer_does_not_overflow_the_stack() {
+    let mut file = b"II\x2a\0\x08\0\0\0".to_vec();
+    file.extend(tiff_ifd(&[(0x8769, 4, 1, 26)]));
+    file.extend(tiff_ifd(&[(0xA005, 4, 1, 26)]));
+    assert_eq!(file.len(), 44);
+    let stack = std::thread::Builder::new().stack_size(256 * 1024);
+    let ranges = stack
+        .spawn(move || exif::metadata_ranges(&file))
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(ranges.is_some());
+}
+
+#[test]
+fn an_unreadable_exif_ifd_does_not_keep_the_position_under_remove_all() {
+    let mut file = b"II\x2a\0\x08\0\0\0".to_vec();
+    file.extend(tiff_ifd(&[(0x8825, 4, 1, 38), (0x8769, 4, 1, 0x00FF_FF00)]));
+    file.extend(tiff_ifd(&[(2, 5, 3, 56)]));
+    file.extend_from_slice(&[7u8; 24]);
+    let stripped = container_strip::strip(Kind::Tiff, &file, Metadata::RemoveAll).unwrap();
+    assert!(!contains(&stripped, &[7u8; 24]));
 }

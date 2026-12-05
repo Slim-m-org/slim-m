@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT module_id, key, value FROM module_settings WHERE value LIKE 'msec1:%'",
+  "query": "SELECT s.module_id, s.key, s.value, m.name AS \"name?\"\n               FROM module_settings s LEFT JOIN installed_modules m ON m.id = s.module_id\n               WHERE s.value LIKE 'msec1:%'\n               ORDER BY s.module_id, s.key",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "value"
           }
         }
+      },
+      {
+        "name": "name?",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "installed_modules",
+            "name": "name"
+          }
+        }
       }
     ],
     "parameters": {
@@ -43,8 +54,9 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "0b563ac41af60fa94f917b269e552056a082ad0e33f061f0910d3003f85a77de"
+  "hash": "41344875e56c579289346e4a71b0a58456a8a1c3dcab412111d406d3408dddab"
 }

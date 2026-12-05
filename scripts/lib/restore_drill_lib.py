@@ -7,15 +7,16 @@ Five things are verified, none of them by inference:
 1. The database snapshot file, copied to a fresh path and opened on its
    own with nothing else present, passes `PRAGMA integrity_check`.
 2. Every row in its `attachments` table has a file in the media mirror
-   named after that row's own sha256, and the file's real, recomputed
-   sha256 actually matches its name - not merely that a file with that
-   name exists.
+   whose real, recomputed sha256 matches the one the snapshot recorded:
+   the row's own sha256 for a plain file, the ciphertext digest for a
+   sealed one - not merely that a file with that name exists. A copy the
+   live server has since rewritten is found in versions/ (mirror_files.py).
 3. Every user the database marks as having an avatar has a file for it
-   in the avatars mirror (existence only: an avatar carries no stored
-   hash of its own to compare against).
+   in the avatars mirror, checked against its profile_files row when the
+   server kept one, else by existence and shape.
 4. The space banner and icon, every profile banner, every linked-account
    picture and every kept original the database announces has a file in
-   the mirror (backup_side_files.py).
+   the mirror, checked the same way (backup_side_files.py).
 5. Every module data file in the modules mirror passes its own
    `PRAGMA integrity_check`.
 
@@ -39,9 +40,9 @@ from pathlib import Path
 import backup_age
 import backup_modules
 import backup_side_files
-import file_digest
+import mirror_files
 import path_guard
-import sealed_names
+import snapshot_files
 import sqlite_read_only
 
 STALE_SCRATCH_AGE_S = 6 * 60 * 60
@@ -103,34 +104,32 @@ def check_integrity(restored_db):
         conn.close()
 
 
-def check_attachments(restored_db, mirror_dir):
+def _snapshot_files(restored_db, files_of):
     conn = sqlite_read_only.connect(restored_db)
     try:
-        rows = conn.execute("SELECT sha256, size FROM attachments").fetchall()
-        sealed = sealed_names.SealedBlobs(conn)
+        return files_of(conn)
     finally:
         conn.close()
 
-    attachments_dir = Path(mirror_dir, "attachments")
+
+def check_attachments(restored_db, mirror_dir):
+    files, malformed = _snapshot_files(restored_db, snapshot_files.attachment_files)
     missing, mismatched, verified = [], [], 0
-    malformed = list(sealed.malformed)
-    for blob, size in rows:
+    for entry in files:
+        _, name, size, _ = entry
         try:
-            name, size, expected = sealed.content_file(path_guard.sha256_hex(blob), "", size)
-            path = path_guard.contained_path(attachments_dir, name)
+            status, detail = mirror_files.check(mirror_dir, entry)
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
-        if not path.is_file():
+        if status == mirror_files.OK:
+            verified += 1
+        elif status == mirror_files.MISMATCH:
+            mismatched.append((name, detail[0], size, detail[1]))
+        else:
             missing.append(name)
-            continue
-        actual, actual_size = file_digest.sha256_of_file(path)
-        if actual != expected or actual_size != size:
-            mismatched.append((name, actual, size, actual_size))
-            continue
-        verified += 1
     return {
-        "total": len(rows),
+        "total": len(files) + len(malformed),
         "verified": verified,
         "missing": missing,
         "mismatched": mismatched,
@@ -139,29 +138,24 @@ def check_attachments(restored_db, mirror_dir):
 
 
 def check_avatars(restored_db, mirror_dir):
-    conn = sqlite_read_only.connect(restored_db)
-    try:
-        rows = conn.execute(
-            "SELECT id, username FROM users WHERE avatar_updated_at IS NOT NULL AND deleted_at IS NULL"
-        ).fetchall()
-    finally:
-        conn.close()
-
-    avatars_dir = Path(mirror_dir, "avatars")
-    missing, malformed, verified = [], [], 0
-    for blob, username in rows:
+    files, malformed = _snapshot_files(restored_db, snapshot_files.avatar_files)
+    missing, verified = [], 0
+    for entry, username in files:
         try:
-            name = path_guard.avatar_uuid(blob)
-            path = path_guard.contained_path(avatars_dir, sealed_names.fixed_on_disk(avatars_dir, name))
+            status, detail = mirror_files.check(mirror_dir, entry)
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
             continue
-        if not path.is_file() or path.stat().st_size == 0:
-            missing.append((name, username))
-            continue
-        verified += 1
+        if status == mirror_files.OK:
+            verified += 1
+        elif status == mirror_files.MISSING:
+            missing.append((entry[1], username))
+        elif status == mirror_files.MISMATCH:
+            malformed.append(f"avatars/{entry[1]} does not match its recorded sha256")
+        else:
+            malformed.append(detail)
     return {
-        "total": len(rows),
+        "total": len(files) + len(malformed),
         "verified": verified,
         "missing": missing,
         "malformed": malformed,

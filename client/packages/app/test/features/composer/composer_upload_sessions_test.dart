@@ -39,6 +39,9 @@ class _Server {
   var held = 0;
   var size = 0;
 
+  /// Each upload stands for a different file, so each gets its own id.
+  var uploads = 0;
+
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
     calls.add('${request.method} $path');
@@ -70,8 +73,9 @@ class _Server {
       held += request.bodyBytes.length;
       return _json(session());
     }
+    uploads += 1;
     return _json({
-      'id': 'att',
+      'id': 'att$uploads',
       'filename': 'big.iso',
       'content_type': 'application/octet-stream',
       'size': size,
@@ -132,7 +136,11 @@ void main() {
     expect(staging.items.single, isA<UploadedAttachment>());
     expect(server.calls.first, 'GET /version');
     expect(server.calls, contains('POST /attachments/uploads'));
-    expect(server.calls.where((c) => c.startsWith('PUT ')).length, 3);
+    expect(
+      server.calls.where((c) => c.startsWith('PUT ')).length,
+      5,
+      reason: 'a 512 KiB first part ramps 4x per part to the 16 MiB ceiling',
+    );
     expect(server.calls.last, 'POST /attachments/uploads/up1/complete');
     expect(server.held, 40 * _mib);
   });
@@ -148,10 +156,10 @@ void main() {
     expect(server.calls.where((c) => c.startsWith('PUT ')), isEmpty);
   });
 
-  test('a file under the threshold never asks for capabilities', () async {
+  test('a file under the threshold goes in one request', () async {
     final server = _Server(capabilities: ['upload_sessions']);
     final staging = _staging(server);
-    await staging.stageFile(_file(20 * _mib));
+    await staging.stageFile(_file(api.kUploadSessionThreshold ~/ 2));
     await _settled(staging);
 
     expect(server.calls.where((c) => c == 'POST /attachments').length, 1);

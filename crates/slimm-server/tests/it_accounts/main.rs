@@ -85,6 +85,7 @@ mod totp_lifecycle;
 mod totp_lockout_escalation;
 mod totp_reauth;
 mod totp_secret_at_rest;
+mod totp_unreadable_secret;
 mod user_columns;
 mod user_notes;
 mod username_case;

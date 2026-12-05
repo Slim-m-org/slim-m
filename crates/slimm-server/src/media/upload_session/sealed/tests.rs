@@ -179,7 +179,7 @@ mod through_uploads {
             user_id: "u".into(),
             filename: "big.bin".into(),
             size: plain.len() as u64,
-            created_at: 1,
+            created_at: crate::store::now_ms(),
         };
         let id = media.uploads.create(meta).await.unwrap();
         let cut = CHUNK_BYTES + 4321;
@@ -232,7 +232,7 @@ mod through_uploads {
             user_id: "u".into(),
             filename: "same.bin".into(),
             size: plain.len() as u64,
-            created_at: 1,
+            created_at: crate::store::now_ms(),
         };
         let id = media.uploads.create(meta).await.unwrap();
         media.uploads.append(id, 0, part(&plain)).await.unwrap();
@@ -245,5 +245,26 @@ mod through_uploads {
         media.uploads.place(id, &done.hex_id).await.unwrap();
 
         assert_eq!(media.read_attachment(&hex).await.unwrap(), plain);
+    }
+
+    /// A flipped byte in a stored chunk must stop the complete, not be published under the running hash.
+    #[tokio::test]
+    async fn a_damaged_session_chunk_makes_finish_fail() {
+        let media = sealed_media();
+        let plain = bytes(2 * CHUNK_BYTES + 500);
+        let meta = UploadMeta {
+            user_id: "u".into(),
+            filename: "rot.bin".into(),
+            size: plain.len() as u64,
+            created_at: crate::store::now_ms(),
+        };
+        let id = media.uploads.create(meta).await.unwrap();
+        media.uploads.append(id, 0, part(&plain)).await.unwrap();
+        let data = media.uploads.session_dir(id).join(DATA_FILE);
+        let mut raw = std::fs::read(&data).unwrap();
+        raw[HEADER_BYTES + 10] ^= 1;
+        std::fs::write(&data, raw).unwrap();
+
+        assert!(media.uploads.finish(id).await.is_err());
     }
 }

@@ -78,21 +78,23 @@ pub async fn collect_garbage(
     Ok(removed)
 }
 
-/// Whether `name`, a plain or sealed content name, belongs to a row. The ledger decides for a
-/// sealed one, so a data key that changed cannot make every sealed file look orphaned. Run under
-/// the blob guard, so the sealed names are recomputed too: an identical upload may have revived
-/// one since the scan started, keeping the old file and its old write time.
+/// [`has_row`], run under the blob guard, so the sealed names are recomputed too: an identical
+/// upload may have revived one since the scan started, keeping the old file and its old write time.
 async fn is_live(store: &Store, media: &Media, name: &str) -> anyhow::Result<bool> {
+    Ok(has_row(store, name).await? || live_sealed_names(store, media).await?.contains(name))
+}
+
+/// Whether `name`, a plain or sealed content name, belongs to an attachment row. The ledger
+/// decides for a sealed one, set-aside rows included, so a data key that changed cannot make the
+/// files another key sealed look orphaned.
+async fn has_row(store: &Store, name: &str) -> anyhow::Result<bool> {
     let Some(sha256) = media::from_hex(name) else {
         return Ok(true);
     };
-    if store.sealed_blob_is_live(name).await? {
-        return Ok(true);
-    }
-    if store.attachment_summary(&sha256).await?.is_some() {
-        return Ok(true);
-    }
-    Ok(live_sealed_names(store, media).await?.contains(name))
+    Ok(
+        store.sealed_blob_is_live(name).await?
+            || store.attachment_summary(&sha256).await?.is_some(),
+    )
 }
 
 /// The sealed file name of every attachment a row names; empty when the store has no blob keys.
@@ -108,7 +110,8 @@ async fn live_sealed_names(store: &Store, media: &Media) -> anyhow::Result<HashS
         .collect())
 }
 
-/// Removes previews whose attachment is gone; `delete_attachment` covers the normal path.
+/// Removes previews whose attachment is gone; `delete_attachment` covers the normal path. A
+/// sealed preview is named like its attachment's sealed file, so the ledger answers for it too.
 async fn collect_stale_previews(
     store: &Store,
     media: &Media,
@@ -123,10 +126,7 @@ async fn collect_stale_previews(
         let orphan = age >= ORPHAN_FILE_GRACE
             && is_content_name(base)
             && !sealed.contains(base)
-            && match media::from_hex(base) {
-                Some(sha256) => store.attachment_summary(&sha256).await?.is_none(),
-                None => false,
-            };
+            && !has_row(store, base).await?;
         if (stale_temp || orphan) && media.previews().remove_file(&name).await.is_ok() {
             removed += 1;
         }

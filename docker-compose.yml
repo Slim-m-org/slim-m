@@ -325,6 +325,8 @@ services:
       - ${SLIMM_BACKUP_DIR:-slimm_backups}:/backup:ro
       # The offline identity of an encrypted backup goes here only while restoring.
       - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro
+      # Your copy of the data key, as /key; /dev/null stands in when the database is not sealed.
+      - ${SLIMM_DATA_KEY_FILE_HOST:-/dev/null}:/key:ro
     entrypoint: ["python3", "/scripts/restore.py", "--backup-root=/backup", "--data-dir=/data"]
 
   web:

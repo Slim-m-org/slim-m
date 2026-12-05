@@ -40,6 +40,8 @@ pub const DEFAULT_BUCKET: u32 = 640;
 pub enum Preview {
     /// Serve the stored original: animated, too big to decode, or no smaller as a preview.
     Original,
+    /// Serve the original this time only: there is no memory to derive the preview right now.
+    Deferred,
     /// Serve this derived blob.
     Derived(BlobRef),
 }
@@ -160,18 +162,18 @@ impl Previews {
         F: FnOnce(&BlobRef, u32) -> io::Result<Option<Vec<u8>>> + Send + 'static,
     {
         let target = self.blob(hex, variant, bucket);
-        if let Some(found) = existing(&target).await? {
+        if let Some(found) = existing_or_heal(&target, hex).await? {
             return Ok(found);
         }
         let permit = Arc::clone(&self.gate)
             .acquire_owned()
             .await
             .map_err(io::Error::other)?;
-        if let Some(found) = existing(&target).await? {
+        if let Some(found) = existing_or_heal(&target, hex).await? {
             return Ok(found);
         }
         let Ok(memory) = self.reserve(original, variant).await else {
-            return Ok(Preview::Original);
+            return Ok(Preview::Deferred);
         };
         let original = original.clone();
         let recorded = target.clone();
@@ -303,11 +305,31 @@ fn written_times(
     Ok(files)
 }
 
+/// [`existing`], except a derived file that fails authentication is logged and removed, so the
+/// caller derives it again.
+async fn existing_or_heal(blob: &BlobRef, hex: &str) -> io::Result<Option<Preview>> {
+    match existing(blob).await {
+        Err(err) if err.kind() == io::ErrorKind::InvalidData => {
+            tracing::warn!(attachment = %hex, %err, "a derived preview is damaged and will be derived again");
+            let damaged = blob.clone();
+            tokio::task::spawn_blocking(move || damaged.remove_sync())
+                .await
+                .unwrap_or_else(|e| Err(io::Error::other(e)))?;
+            Ok(None)
+        }
+        other => other,
+    }
+}
+
 async fn existing(blob: &BlobRef) -> io::Result<Option<Preview>> {
     let opened = blob.clone();
-    let len = tokio::task::spawn_blocking(move || opened.open_sync().map(|file| file.len()))
-        .await
-        .unwrap_or_else(|e| Err(io::Error::other(e)));
+    let len = tokio::task::spawn_blocking(move || {
+        let file = opened.open_sync()?;
+        file.verify()?;
+        Ok(file.len())
+    })
+    .await
+    .unwrap_or_else(|e| Err(io::Error::other(e)));
     match len {
         Ok(0) => Ok(Some(Preview::Original)),
         Ok(_) => Ok(Some(Preview::Derived(blob.clone()))),
@@ -450,7 +472,7 @@ mod tests {
                 .expect("a request is not held behind the budget's own wait")
                 .unwrap()
                 .unwrap();
-            assert!(matches!(resolved, Preview::Original));
+            assert!(matches!(resolved, Preview::Deferred));
         }
         assert!(
             previews.files().await.unwrap().is_empty(),

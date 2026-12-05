@@ -2,7 +2,7 @@
 //! Attachment and profile-image bytes, each read and written through [`super::blob_store`].
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::blob_ledger::{BlobLedger, LedgerChange};
 use super::blob_store::{self, BlobRef, OwnedName, Sealing};
@@ -58,7 +58,51 @@ impl Media {
         } else {
             ContentKind::Attachment
         };
-        seal_existing(self.content(sha256_hex, kind), keys, &self.ledger).await
+        let target = self.content(sha256_hex, kind);
+        seal_existing(target, keys, &self.ledger, &self.blobs).await
+    }
+
+    /// Removes the plain copy of content `sha256_hex` with `suffix` when its sealed copy opens end
+    /// to end under the current keys; whether it did.
+    pub async fn remove_plain_duplicate(&self, sha256_hex: &str, suffix: &str) -> io::Result<bool> {
+        let Some(keys) = self.sealing.keys_arc() else {
+            return Ok(false);
+        };
+        let name = OwnedName::content(sha256_hex, suffix);
+        let dir = self.attachments_dir.clone();
+        let _guard = self.blob_guard().await;
+        blob_store::blocking(move || {
+            let Some(keyed) = name.borrow().keyed(&keys) else {
+                return Ok(false);
+            };
+            if !blob_store::opens_whole(&dir.join(keyed), &keys, None) {
+                return Ok(false);
+            }
+            let plain = dir.join(name.borrow().plain());
+            let existed = plain.exists();
+            blob_store::remove_file(&plain)?;
+            Ok(existed)
+        })
+        .await
+    }
+
+    /// Reseals the plain copy of content `sha256_hex` with `suffix` when its sealed copy is missing
+    /// or damaged, so the plain bytes are the only copy. A plain attachment that does not hash to
+    /// its name is left alone; a kept original has no hash to check and is taken as it is.
+    pub async fn reseal_plain_twin(&self, sha256_hex: &str, suffix: &str) -> io::Result<Resealed> {
+        if suffix.is_empty() {
+            let dir = self.attachments_dir.clone();
+            let wanted = sha256_hex.to_owned();
+            let matches = blob_store::blocking(move || plain_hashes_to(&dir, &wanted)).await?;
+            if !matches {
+                return Ok(Resealed::Mismatch);
+            }
+        }
+        let original = suffix == ORIGINAL_SUFFIX;
+        Ok(match self.seal_stored_blob(sha256_hex, original).await? {
+            Some(_) => Resealed::Yes,
+            None => Resealed::No,
+        })
     }
 
     /// Seals profile picture file `name` where it is still stored plain; whether it did.
@@ -70,17 +114,22 @@ impl Media {
         {
             return Ok(false);
         }
-        let (dir, name, sealing) = self.profile_blob(name);
-        blob_store::blocking(move || {
-            let name = name.borrow();
-            if !dir.join(name.plain()).is_file() {
-                return Ok(false);
+        let (dir, key, sealing) = self.profile_blob(name);
+        let placed = blob_store::blocking(move || {
+            let key = key.borrow();
+            if !dir.join(key.plain()).is_file() {
+                return Ok(None);
             }
-            let bytes = blob_store::open_sync(&dir, name, &sealing)?.read_all()?;
-            blob_store::write_sync(&dir, name, &bytes, &sealing)?;
-            Ok(true)
+            let bytes = blob_store::open_sync(&dir, key, &sealing)?.read_all()?;
+            let stored = blob_store::write_stored_sync(&dir, key, &bytes, &sealing)?;
+            blob_store::placement_of(&dir, stored).map(Some)
         })
-        .await
+        .await?;
+        let Some(placement) = placed else {
+            return Ok(false);
+        };
+        self.record_profile(name, placement).await?;
+        Ok(true)
     }
 
     /// The sealed file name of attachment `sha256_hex`, or `None` without blob keys.
@@ -169,7 +218,7 @@ impl Media {
         Ok((blob, len))
     }
 
-    fn profile_blob(&self, key: &str) -> (PathBuf, OwnedName, Sealing) {
+    pub(super) fn profile_blob(&self, key: &str) -> (PathBuf, OwnedName, Sealing) {
         (
             self.avatars_dir.clone(),
             OwnedName::named(key),
@@ -177,9 +226,15 @@ impl Media {
         )
     }
 
+    /// Writes profile picture `key` and records the file it landed in, once that file is in place.
     pub(super) async fn write_profile(&self, key: &str, bytes: Vec<u8>) -> io::Result<()> {
         let (dir, name, sealing) = self.profile_blob(key);
-        blob_store::write(dir, name, bytes, sealing).await
+        let placement = blob_store::blocking(move || {
+            let stored = blob_store::write_stored_sync(&dir, name.borrow(), &bytes, &sealing)?;
+            blob_store::placement_of(&dir, stored)
+        })
+        .await?;
+        self.record_profile(key, placement).await
     }
 
     pub(super) async fn read_profile(&self, key: &str) -> io::Result<Vec<u8>> {
@@ -189,7 +244,8 @@ impl Media {
 
     pub(super) async fn delete_profile(&self, key: &str) -> io::Result<()> {
         let (dir, name, sealing) = self.profile_blob(key);
-        blob_store::remove(dir, name, sealing).await
+        blob_store::remove(dir, name, sealing).await?;
+        self.forget_profile(key).await
     }
 
     pub async fn write_avatar(&self, user_id: &str, bytes: Vec<u8>) -> io::Result<()> {
@@ -238,6 +294,26 @@ impl Media {
 
     pub async fn delete_space_icon(&self) -> io::Result<()> {
         self.delete_profile(SPACE_ICON_KEY).await
+    }
+}
+
+/// What [`Media::reseal_plain_twin`] did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Resealed {
+    Yes,
+    /// No plain copy was there, or sealing is off.
+    No,
+    /// The plain copy does not hash to its name.
+    Mismatch,
+}
+
+/// Whether plain attachment `sha256_hex` in `dir` hashes to its name; a missing one has nothing to
+/// contradict it.
+fn plain_hashes_to(dir: &Path, sha256_hex: &str) -> io::Result<bool> {
+    match blob_store::placement_of(dir, BlobName::content(sha256_hex).plain()) {
+        Ok(placement) => Ok(super::to_hex(&placement.stored_sha256) == sha256_hex),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(err) => Err(err),
     }
 }
 

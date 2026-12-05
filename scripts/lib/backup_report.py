@@ -4,30 +4,14 @@ import sys
 
 
 def print_report(dest_db, manifest, removed):
-    attachments, avatars, modules = manifest["attachments"], manifest["avatars"], manifest["modules"]
+    modules = manifest["modules"]
     print(
         f"snapshot: {dest_db} ({manifest['snapshot_bytes']} bytes, "
         f"{manifest['vacuum_seconds']:.3f}s)"
     )
-    print(
-        f"attachments: {attachments['copied']} copied "
-        f"({attachments['repaired']} repaired), "
-        f"{attachments['already_present']} already present, "
-        f"{len(attachments['missing_source'])} missing on disk"
-    )
-    for digest in attachments["missing_source"]:
-        print(f"  MISSING SOURCE FILE  attachments/{digest}", file=sys.stderr)
-    for reason in attachments["malformed"]:
-        print(f"  MALFORMED ID  attachments: {reason}", file=sys.stderr)
-    print(
-        f"avatars: {avatars['copied']} copied, "
-        f"{len(avatars['missing_source'])} missing on disk"
-    )
-    for name in avatars["missing_source"]:
-        print(f"  MISSING SOURCE FILE  avatars/{name}", file=sys.stderr)
-    for reason in avatars["malformed"]:
-        print(f"  MALFORMED ID  avatars: {reason}", file=sys.stderr)
-    _print_side_files(manifest["side_files"])
+    _print_group("attachments", manifest["attachments"])
+    _print_group("avatars", manifest["avatars"])
+    _print_group("banners, icons and originals", manifest["side_files"])
     print(f"modules: {len(modules['copied'])}/{modules['total']} data files copied")
     for reason in modules["failed"]:
         print(f"  FAILED  modules/{reason}", file=sys.stderr)
@@ -35,16 +19,20 @@ def print_report(dest_db, manifest, removed):
         print(f"pruned {len(removed)} older snapshot(s): {', '.join(removed)}")
 
 
-def _print_side_files(side_files):
+def _print_group(title, group):
     print(
-        f"banners, icons and originals: {side_files['copied']} copied, "
-        f"{side_files['already_present']} already present, "
-        f"{len(side_files['missing_source'])} missing on disk"
+        f"{title}: {group['copied']} copied ({group['repaired']} repaired, "
+        f"{group['kept_older']} older copies kept in versions/), "
+        f"{group['already_present']} already present, "
+        f"{len(group['missing_source'])} missing on disk"
     )
-    for name in side_files["missing_source"]:
-        print(f"  MISSING SOURCE FILE  {name}", file=sys.stderr)
-    for reason in side_files["malformed"]:
-        print(f"  MALFORMED ID  {reason}", file=sys.stderr)
+    lines = (("MISSING SOURCE FILE", group["missing_source"]),
+             ("LIVE FILE DOES NOT MATCH THE SNAPSHOT", group["mismatched"]),
+             ("SOURCE DAMAGED, MIRROR KEPT", group["damaged_source"]),
+             ("MALFORMED ID", group["malformed"]))
+    for marker, entries in lines:
+        for entry in entries:
+            print(f"  {marker}  {entry}", file=sys.stderr)
 
 
 def warnings_for(*mirrors):
@@ -61,4 +49,13 @@ def warnings_for(*mirrors):
             f"the database holds rows whose id is not a well-formed reference, "
             f"skipped rather than mirrored ({malformed})"
         )
+    damaged = sum(len(mirror["damaged_source"]) for mirror in mirrors)
+    if damaged:
+        found.append(f"{damaged} live file(s) fail the sealed format and were not mirrored over "
+                     "the copy already there")
+    mismatched = sum(len(mirror["mismatched"]) for mirror in mirrors)
+    if mismatched:
+        found.append(f"{mismatched} live file(s) do not match the digest the snapshot recorded, so "
+                     "the mirror keeps what it had: either the file was rewritten during the "
+                     "backup, so run it again, or it is damaged on disk")
     return found

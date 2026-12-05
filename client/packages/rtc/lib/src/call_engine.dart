@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The engine every call runs on, covering what livekit_client 2.13.1 leaves
-/// undone when the signal socket drops around a publish; see decision 0075.
+/// undone when the signal socket drops around a publish (see decision 0075)
+/// or a leave closes the engine mid-connect.
 library;
 
 // ignore_for_file: invalid_use_of_internal_member
@@ -18,9 +19,13 @@ import 'package:livekit_client/src/proto/livekit_models.pb.dart' as lk_models;
 // ignore: implementation_imports
 import 'package:livekit_client/src/proto/livekit_rtc.pb.dart' as lk_rtc;
 // ignore: implementation_imports
+import 'package:livekit_client/src/support/region_url_provider.dart'
+    as lk_region;
+// ignore: implementation_imports
 import 'package:livekit_client/src/types/internal.dart' as lk_internal;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
+import 'guarded_connectivity.dart';
 import 'publish_withdrawal.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
@@ -55,6 +60,40 @@ class CallEngine extends lk_engine.Engine {
       !isClosed && super.isFullReconnectInProgress;
 
   late final StuckOfferWatch _stuckOffer;
+
+  /// Dials [url], ending at once in [CallClosedWhileConnecting] when the engine closes mid-connect, as a leave does.
+  ///
+  /// livekit's own connect waits out its timeouts, 10 s each, after the engine closed, and the next join queued behind it.
+  @override
+  Future<void> connect(
+    String url,
+    String token, {
+    lk.ConnectOptions? connectOptions,
+    lk.RoomOptions? roomOptions,
+    lk.FastConnectOptions? fastConnectOptions,
+    lk_region.RegionUrlProvider? regionUrlProvider,
+  }) async {
+    GuardedConnectivity.dialling(Uri.tryParse(url));
+    final left = Completer<void>();
+    final stopWatching = events.on<lk_events.EngineClosingEvent>((_) {
+      if (!left.isCompleted) left.complete();
+    });
+    try {
+      await Future.any([
+        super.connect(
+          url,
+          token,
+          connectOptions: connectOptions,
+          roomOptions: roomOptions,
+          fastConnectOptions: fastConnectOptions,
+          regionUrlProvider: regionUrlProvider,
+        ),
+        left.future.then<void>((_) => throw const CallClosedWhileConnecting()),
+      ]);
+    } finally {
+      await stopWatching();
+    }
+  }
 
   /// A publish whose answer never comes may already be sending: its sender is
   /// taken off the publisher, so nothing leaves that no publication can mute.
@@ -121,4 +160,12 @@ class CallEngine extends lk_engine.Engine {
       ),
     );
   }
+}
+
+/// The engine closed while it was still connecting: a leave took its room, or the SFU sent this client away.
+class CallClosedWhileConnecting implements Exception {
+  const CallClosedWhileConnecting();
+
+  @override
+  String toString() => 'The call closed before it finished connecting';
 }

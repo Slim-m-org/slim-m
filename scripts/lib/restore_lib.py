@@ -33,7 +33,7 @@ except ImportError:
 
 # The uid and gid the server image runs as.
 SERVER_OWNER = "65532:65532"
-KEY_FILE = "slimm-data.key"
+KEY_FILE = restore_key.KEY_FILE
 # The server's own leftover sweep removes this prefix, should a restore be cut off mid-copy.
 PARTIAL_PREFIX = ".tmp-restore-"
 # Where SQLite keeps its pending, reserved and shared locks: one byte each, then 510 shared.
@@ -64,6 +64,9 @@ def parse_args(argv):
     parser.add_argument("--server-image", default=None,
                         help="the server image that runs `slimm-server check-data-key` "
                         f"(default {restore_key.default_image()})")
+    parser.add_argument("--skip-key-check", action="store_true",
+                        help="restore a sealed database although nothing here can check the key "
+                        "against it (the compose restore container has no docker)")
     parser.add_argument("--check-data-key-with", default=None, metavar="COMMAND",
                         help="a command that runs `slimm-server check-data-key`, with {db} and "
                         "{key} standing for the snapshot and the key file; for hosts where "
@@ -153,6 +156,8 @@ def _copy_modules(plan, modules_dir, stamp):
 
 def _place_key(key_file, data_dir):
     dest = Path(data_dir, KEY_FILE)
+    if dest.exists() and dest.samefile(key_file):
+        return
     shutil.copyfile(key_file, dest)
     dest.chmod(0o600)
 
@@ -340,6 +345,7 @@ def _run(args, backup_root):
     if key_note:
         print(key_note)
     if not (args.data_key_file or args.key_in_environment or (data_dir / KEY_FILE).is_file()):
-        print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or members with two-factor on "
-              "cannot sign in until an administrator clears their factor")
+        print(f"no {KEY_FILE} was restored: set SLIMM_DATA_KEY, or anything sealed under the old "
+              "key stays closed: sealed attachments and pictures do not load, and members with "
+              "two-factor on cannot sign in until an administrator clears their factor")
     return 0

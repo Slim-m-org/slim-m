@@ -9,7 +9,10 @@
 //! a response is dropped after [`WRITE_STALL_TIMEOUT`] without progress, which
 //! frees the file handle a streamed download holds. Live connections are
 //! capped at [`MAX_CONNECTIONS`]; past it the loop stops accepting and the
-//! kernel backlog holds new peers until a slot frees.
+//! kernel backlog holds new peers until a slot frees. A response runs at most
+//! [`UNSENT_BYTES`] ahead of its peer in the kernel and [`BUFFERED_BYTES`] in
+//! hyper, so a slow download holds a few hundred KiB, not megabytes; the
+//! measurements are in docs/internals.md, "Slow downloads".
 
 mod write_stall;
 
@@ -40,6 +43,13 @@ pub const WRITE_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The most connections served at once.
 pub const MAX_CONNECTIONS: usize = 8192;
+
+/// Response bytes a connection may queue in the kernel unsent; unbounded, a slow
+/// reader's send buffer grows to the `tcp_wmem` ceiling (4 MiB by default).
+const UNSENT_BYTES: u32 = 128 * 1024;
+
+/// Response bytes hyper buffers ahead of the socket; its default is about 400 KiB.
+const BUFFERED_BYTES: usize = 64 * 1024;
 
 /// Serves `app` on `listener` until `shutdown` resolves, then lets open requests finish.
 pub async fn serve(
@@ -128,9 +138,11 @@ async fn serve_connection(
         request
     });
     let service = TowerToHyperService::new(service.map_err(|never: Infallible| match never {}));
+    cap_unsent(&stream);
     let connection = http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(header_timeout)
+        .max_buf_size(BUFFERED_BYTES)
         .serve_connection(
             TokioIo::new(WriteStall::new(stream, write_timeout)),
             service,
@@ -145,10 +157,24 @@ async fn serve_connection(
     }
 }
 
+/// Caps the bytes the kernel queues unsent on `stream`; past it a write waits for the peer to read.
+#[cfg(target_os = "linux")]
+fn cap_unsent(stream: &TcpStream) {
+    if let Err(error) = socket2::SockRef::from(stream).set_tcp_notsent_lowat(UNSENT_BYTES) {
+        tracing::debug!(%error, "could not cap a connection's unsent bytes");
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn cap_unsent(_stream: &TcpStream) {}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use axum::routing::{get, post};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpSocket;
 
     use super::*;
 
@@ -169,11 +195,15 @@ mod tests {
                 "/peer",
                 get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move { peer.to_string() }),
             )
-            .route("/endless", get(endless))
+            .route("/endless", get(|| async { endless(Arc::default()) }))
             .route(
                 "/echo",
                 post(|body: String| async move { body.len().to_string() }),
             );
+        serve_app(app, limits).await
+    }
+
+    async fn serve_app(app: Router, limits: Limits) -> SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -183,11 +213,26 @@ mod tests {
         addr
     }
 
-    async fn endless() -> axum::response::Response {
-        let chunks = futures_util::stream::repeat_with(|| {
+    /// An endless body that counts the bytes the server has taken from it into `taken`.
+    fn endless(taken: Arc<AtomicUsize>) -> axum::response::Response {
+        let chunks = futures_util::stream::repeat_with(move || {
+            taken.fetch_add(64 * 1024, Ordering::Relaxed);
             Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(vec![0u8; 64 * 1024]))
         });
         axum::response::Response::new(axum::body::Body::from_stream(chunks))
+    }
+
+    async fn until_steady(count: &AtomicUsize) -> usize {
+        let mut last = 0;
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let now = count.load(Ordering::Relaxed);
+            if now > 0 && now == last {
+                return now;
+            }
+            last = now;
+        }
+        panic!("the count never settled: {last}");
     }
 
     async fn socket(upgrade: axum::extract::WebSocketUpgrade) -> axum::response::Response {
@@ -298,5 +343,34 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let ended = tokio::time::timeout(Duration::from_secs(10), read_to_end(&mut stalled)).await;
         assert!(ended.is_ok(), "the stalled download was never cut off");
+    }
+
+    #[tokio::test]
+    async fn a_reader_that_stops_reading_leaves_little_of_the_response_in_the_server() {
+        let taken = Arc::new(AtomicUsize::new(0));
+        let counter = taken.clone();
+        let app = Router::new().route("/endless", get(move || async move { endless(counter) }));
+        let addr = serve_app(
+            app,
+            Limits {
+                header_timeout: Duration::from_secs(30),
+                write_timeout: Duration::from_secs(60),
+                max_connections: 8,
+            },
+        )
+        .await;
+        let client = TcpSocket::new_v4().unwrap();
+        client.set_recv_buffer_size(16 * 1024).unwrap();
+        let mut stalled = client.connect(addr).await.unwrap();
+        stalled
+            .write_all(b"GET /endless HTTP/1.1\r\nHost: x\r\n\r\n")
+            .await
+            .unwrap();
+        let held = until_steady(&taken).await;
+        // Bounded it is 3 chunks; hyper's default buffer makes it 7, an autotuned send buffer ~40.
+        assert!(
+            held <= 5 * 64 * 1024,
+            "the server took {held} bytes of the response for a peer that read none"
+        );
     }
 }

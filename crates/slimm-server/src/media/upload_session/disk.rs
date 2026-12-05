@@ -66,6 +66,13 @@ pub(super) fn last_activity_ms(dir: &Path, meta: &UploadMeta) -> i64 {
         .map_or(meta.created_at, |since| since.as_millis() as i64)
 }
 
+/// Whether a session never received a byte and has been idle since before `idle_cutoff`: what a
+/// client that gave up on a create leaves behind. Says nothing about a request writing it now.
+pub(super) fn abandoned_empty(dir: &Path, meta: &UploadMeta, idle_cutoff: i64) -> bool {
+    last_activity_ms(dir, meta) < idle_cutoff
+        && read_status(dir).is_ok_and(|status| status.is_none_or(|(_, held)| held == 0))
+}
+
 pub(super) fn read_status(dir: &Path) -> io::Result<Option<(UploadMeta, u64)>> {
     let Some(meta) = read_meta(dir) else {
         return Ok(None);
@@ -113,8 +120,15 @@ pub(super) fn hash_file(mut file: impl Read) -> io::Result<FinishedUpload> {
     })
 }
 
+/// Removes a session directory, or a stray file where one should be; already gone is success.
 pub(super) fn remove_dir(dir: &Path) -> io::Result<()> {
-    match std::fs::remove_dir_all(dir) {
+    let stray_file = std::fs::symlink_metadata(dir).is_ok_and(|m| !m.is_dir());
+    let removed = if stray_file {
+        std::fs::remove_file(dir)
+    } else {
+        std::fs::remove_dir_all(dir)
+    };
+    match removed {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),

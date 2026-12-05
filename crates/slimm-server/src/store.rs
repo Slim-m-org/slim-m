@@ -48,6 +48,7 @@ use channels::{
 };
 mod code_runs;
 mod credentials;
+mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
 mod dms;
@@ -61,11 +62,14 @@ mod interactions;
 mod invite_reuse;
 mod invites;
 mod linked_accounts;
+mod lost_blobs;
 mod member_activity;
 mod member_gate;
 mod members_bulk;
 mod messages;
+mod profile_files;
 mod sealed_blobs;
+mod sealed_secrets;
 mod soundboard;
 use messages::{
     message_embeds, message_forwards, message_history, message_module_origins, message_ops,
@@ -225,6 +229,7 @@ pub use code_runs::{CodeRunRecord, CodeRunSummary, MAX_SHARED_OUTPUT_BYTES, clam
 pub use data_exports::{
     CreateExportError, DataExport, EXPORT_RETENTION_MS, ExportKind, ExportStatus,
 };
+pub use data_key_gate::KeyAdmission;
 pub use data_key_state::{DATA_KEY_ALERT_SUBJECTS, DataKeyStatus, KeyOrigin, SealOutcome};
 pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
@@ -249,6 +254,7 @@ pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normaliz
 pub use login_throttle::{
     ACCOUNT_FREE_FAILURES, ACCOUNT_MAX_DELAY_MS, FORGET_AFTER_MS, FREE_FAILURES, MAX_DELAY_MS,
 };
+pub use lost_blobs::LedgerReconcile;
 pub use media_compression::{MediaCompression, MediaCompressionUpdate, default_extensions};
 pub use member_gate::{JoinGate, MAX_RULES_CHARS, MemberGate};
 pub use message_embeds::{Embed, EmbedField, NewEmbed, NewEmbedField};

@@ -6,7 +6,7 @@ use futures_util::stream;
 use sha2::{Digest, Sha256};
 use slimm_server::data_key::DataKey;
 use slimm_server::media::sealed_blob::BlobKeys;
-use slimm_server::media::{BlobLedger, Media, Sealing, to_hex};
+use slimm_server::media::{Media, Sealing, to_hex};
 use slimm_server::store::Store;
 
 use crate::support;
@@ -14,12 +14,9 @@ use crate::support;
 fn sealed(store: &Store) -> Media {
     let sealing = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([4u8; 32])));
     sealing.set_enabled(true);
-    let recorder = store.clone();
-    let ledger = BlobLedger::new(move |change| {
-        let store = recorder.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    });
-    Media::for_tests().with_sealing(sealing).with_ledger(ledger)
+    Media::for_tests()
+        .with_sealing(sealing)
+        .with_ledger(store.blob_ledger())
 }
 
 async fn row(pool: &sqlx::SqlitePool, sha: &[u8], suffix: &str) -> Option<(String, i64, Vec<u8>)> {
@@ -71,17 +68,24 @@ async fn a_streamed_upload_and_a_kept_original_are_recorded_and_released() {
     assert!(row(&pool, &sha, ".orig").await.is_none());
 }
 
+/// An intact sealed copy is kept by a plain write (see `sealed_blob_dedupe`); a damaged one is
+/// replaced, its row going with it.
 #[tokio::test]
-async fn rewriting_a_sealed_blob_plain_drops_its_row_before_its_file() {
+async fn rewriting_a_damaged_sealed_blob_plain_drops_its_row_and_file() {
     let (store, pool, _guard) = support::new_store_with_pool("slimm-sealed-ledger-plain").await;
     let media = sealed(&store);
     let hex = to_hex(&[0x5Au8; 32]);
     media.write_attachment(&hex, b"one".to_vec()).await.unwrap();
-    assert!(row(&pool, &[0x5A; 32], "").await.is_some());
+    let (name, _, _) = row(&pool, &[0x5A; 32], "").await.expect("a row");
+    let path = media.volume_dir().join(&name);
+    let mut damaged = std::fs::read(&path).unwrap();
+    damaged[50] ^= 1;
+    std::fs::write(&path, damaged).unwrap();
 
     media.sealing().set_enabled(false);
     media.write_attachment(&hex, b"one".to_vec()).await.unwrap();
     assert!(row(&pool, &[0x5A; 32], "").await.is_none());
+    assert!(!path.exists());
     assert_eq!(on_disk(&media, &hex), b"one");
 }
 

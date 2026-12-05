@@ -101,9 +101,59 @@ class SealedRestoreTest(RestoreTestCase):
         with mock.patch.object(restore_key, "_which", return_value=None):
             code, output = self._restore("--data-key-file", str(self._key()))
 
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertIn("was not checked", output)
         self.assertIn("check-data-key", output)
+        self.assertIn("--skip-key-check", output)
+        self.assertFalse((self.data_dir / "slimm.db").exists())
+
+    def test_skip_key_check_restores_a_sealed_database_nothing_could_check(self):
+        self._setup()
+
+        with mock.patch.object(restore_key, "_which", return_value=None):
+            code, output = self._restore("--data-key-file", str(self._key()), "--skip-key-check")
+
+        self.assertEqual(code, 0)
+        self.assertIn("was not checked", output)
+        self.assertTrue((self.data_dir / "slimm.db").is_file())
+
+    def test_a_failed_check_that_is_not_a_wrong_key_is_not_called_one(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(1, "Error: reading /restore/key: Permission denied"))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 1)
+        self.assertIn("could not run", output)
+        self.assertNotIn("does not open", output)
+
+    def test_the_check_container_runs_as_the_key_files_owner(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+        key = self._key()
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            self._restore("--data-key-file", str(key))
+
+        argv = runner.call_args.args[0]
+        info = key.stat()
+        self.assertEqual(argv[argv.index("--user") + 1], f"{info.st_uid}:{info.st_gid}")
+
+    def test_a_key_this_user_cannot_read_is_named_as_unreadable_not_wrong(self):
+        self._setup()
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key.os, "access", return_value=False):
+            code, output = self._restore("--data-key-file", str(self._key()))
+
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read", output)
+        self.assertNotIn("does not open", output)
+        runner.assert_not_called()
 
     def test_a_check_command_template_is_filled_in_and_run(self):
         self._setup()
@@ -131,6 +181,65 @@ class SealedRestoreTest(RestoreTestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("may hold the raw server identity seed", output)
+
+    def _seal_only(self, sql, *parameters):
+        """A snapshot whose identity seed is raw and whose one sealed value `sql` adds (D3)."""
+        self._back_up()
+        snapshot = self._seal_the_snapshot(sealed=False)
+        conn = sqlite3.connect(str(snapshot))
+        conn.execute(sql, parameters)
+        conn.commit()
+        conn.close()
+        return snapshot
+
+    def test_sealed_attachments_are_checked_against_a_key_when_one_is_given(self):
+        self._seal_only("INSERT INTO sealed_blobs VALUES (zeroblob(32), '', ?, 56, zeroblob(32))",
+                        "0" * 64)
+        runner = mock.Mock(return_value=Completed(0))
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(self._key()))
+        self.assertEqual(code, 0, output)
+        runner.assert_called_once()
+
+    def test_a_raw_seed_with_a_sealed_factor_restores_without_any_key(self):
+        self._seal_only("INSERT INTO user_totp_factors (user_id, secret, created_at) "
+                        "VALUES (?, 'enc1:abc', 0)", self.user)
+
+        code, output = self._restore()
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("no slimm-data.key was restored", output)
+
+    def test_an_existing_key_in_the_data_dir_is_checked_and_kept_in_place(self):
+        self._seal_only("INSERT INTO user_totp_factors (user_id, secret, created_at) "
+                        "VALUES (?, 'enc1:abc', 0)", self.user)
+        self.data_dir.mkdir()
+        key = self.data_dir / "slimm-data.key"
+        key.write_text("c2VjcmV0")
+        runner = mock.Mock(return_value=Completed(0))
+
+        with mock.patch.object(restore_key.subprocess, "run", runner), \
+                mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"):
+            code, output = self._restore("--data-key-file", str(key))
+            again, output2 = self._restore("--force")
+
+        self.assertEqual((code, again), (0, 0), output + output2)
+        self.assertEqual(runner.call_count, 2)
+        self.assertEqual(key.read_text(), "c2VjcmV0")
+
+    def test_a_sealed_secret_or_picture_makes_the_database_sealed(self):
+        sealed_values = {
+            "two-factor": ("INSERT INTO user_totp_factors (user_id, secret, created_at) "
+                           "VALUES (?, 'enc1:abc', 0)", self.user),
+            "module": ("INSERT INTO module_settings VALUES (?, 'k', 'msec1:abc', 0)", "m"),
+            "picture": ("INSERT INTO profile_files VALUES (?, 'space-icon.sealed', 56, zeroblob(32))",
+                        "space-icon"),
+        }
+        for kind, (sql, parameter) in sealed_values.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.assertTrue(restore_key.is_sealed(self._seal_only(sql, parameter)))
 
     def test_the_sealed_check_reads_a_database_without_the_column_as_unsealed(self):
         plain = self.root / "plain.db"

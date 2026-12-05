@@ -183,6 +183,15 @@ class _AvatarSettingsSectionState extends ConsumerState<AvatarSettingsSection>
               ),
             ],
           ),
+          if (actionError != null)
+            SettingsCardBlock(
+              children: [
+                AppErrorState(
+                  message: actionError!,
+                  onDismiss: clearActionError,
+                ),
+              ],
+            ),
           const BannerSettingsRow(),
           IdentityRow(
             caption: 'Display name',
@@ -219,15 +228,6 @@ class _AvatarSettingsSectionState extends ConsumerState<AvatarSettingsSection>
               ),
             ],
           ),
-          if (actionError != null)
-            SettingsCardBlock(
-              children: [
-                AppErrorState(
-                  message: actionError!,
-                  onDismiss: clearActionError,
-                ),
-              ],
-            ),
         ],
       ),
     );

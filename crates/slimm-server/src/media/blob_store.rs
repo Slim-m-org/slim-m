@@ -194,60 +194,49 @@ pub async fn read(dir: PathBuf, name: OwnedName, sealing: Sealing) -> io::Result
     blocking(move || open_sync(&dir, name.borrow(), &sealing)?.read_all()).await
 }
 
-/// A whole blob written in the format sealing calls for, before the other format's copy goes.
-pub struct Written {
-    /// Where it was placed, when it was sealed.
-    pub placement: Option<Placement>,
-    /// The other format's copy, to remove once the placement is recorded.
-    pub stale: Option<PathBuf>,
-}
-
-/// Writes a whole blob, sealed when sealing is on, leaving the other format's copy for the
-/// caller to remove once it has recorded the placement.
-pub fn write_form(
-    dir: &Path,
-    name: BlobName<'_>,
-    bytes: &[u8],
-    sealing: &Sealing,
-) -> io::Result<Written> {
-    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
-    match (sealing.sealing_keys(), keyed) {
-        (Some(keys), Some(keyed)) => {
-            let sealed = sealed_blob::seal(keys, bytes);
-            durable::write_atomic(&dir.join(&keyed), &sealed)?;
-            Ok(Written {
-                placement: Some(Placement {
-                    stored_size: sealed.len() as u64,
-                    stored_sha256: Sha256::digest(&sealed).into(),
-                    stored_name: keyed,
-                }),
-                stale: Some(dir.join(name.plain())),
-            })
-        }
-        (_, keyed) => {
-            durable::write_atomic(&dir.join(name.plain()), bytes)?;
-            Ok(Written {
-                placement: None,
-                stale: keyed.map(|keyed| dir.join(keyed)),
-            })
-        }
-    }
-}
-
-/// Writes a whole blob and removes the other format's copy, for a blob with no ledger entry.
+/// Writes a whole blob in the format sealing calls for, then removes the other format's copy.
+/// For a blob with no ledger entry: a content blob is placed through `content_place`.
 pub fn write_sync(
     dir: &Path,
     name: BlobName<'_>,
     bytes: &[u8],
     sealing: &Sealing,
 ) -> io::Result<()> {
-    let written = write_form(dir, name, bytes, sealing)?;
-    written.stale.map_or(Ok(()), |stale| remove_file(&stale))
+    write_stored_sync(dir, name, bytes, sealing).map(drop)
+}
+
+/// [`write_sync`], returning the name the blob is now stored under.
+pub(super) fn write_stored_sync(
+    dir: &Path,
+    name: BlobName<'_>,
+    bytes: &[u8],
+    sealing: &Sealing,
+) -> io::Result<String> {
+    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
+    let (stored, stale) = match (sealing.sealing_keys(), keyed) {
+        (Some(keys), Some(keyed)) => {
+            durable::write_atomic(&dir.join(&keyed), &sealed_blob::seal(keys, bytes))?;
+            (keyed, Some(name.plain()))
+        }
+        (_, keyed) => {
+            durable::write_atomic(&dir.join(name.plain()), bytes)?;
+            (name.plain(), keyed)
+        }
+    };
+    if let Some(stale) = stale {
+        remove_file(&dir.join(stale))?;
+    }
+    Ok(stored)
 }
 
 /// Where the sealed file `stored_name` in `dir` was placed, read back from the file itself.
 pub fn placement_of(dir: &Path, stored_name: String) -> io::Result<Placement> {
-    let mut file = File::open(dir.join(&stored_name))?;
+    placement_at(&dir.join(&stored_name), stored_name)
+}
+
+/// The placement the file at `path` will have once it is moved to `stored_name`.
+pub(super) fn placement_at(path: &Path, stored_name: String) -> io::Result<Placement> {
+    let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let stored_size = io::copy(&mut file, &mut hasher)?;
     Ok(Placement {
@@ -255,6 +244,47 @@ pub fn placement_of(dir: &Path, stored_name: String) -> io::Result<Placement> {
         stored_size,
         stored_sha256: hasher.finalize().into(),
     })
+}
+
+/// Whether the file at `path` is the one `placement` recorded; `None` when there is no file.
+pub(super) fn holds_placement(path: &Path, placement: &Placement) -> Option<bool> {
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return None,
+        Err(_) => return Some(false),
+    };
+    if file.metadata().map(|meta| meta.len()).ok() != Some(placement.stored_size) {
+        return Some(false);
+    }
+    let mut hasher = Sha256::new();
+    let hashed = io::copy(&mut file, &mut hasher).is_ok();
+    Some(hashed && hasher.finalize()[..] == placement.stored_sha256)
+}
+
+/// Whether the sealed file at `path` opens whole under `keys`, its plaintext hashing to `sha256`
+/// when one is given. Every chunk is opened, so an empty blob has its one chunk checked too.
+pub(super) fn opens_whole(path: &Path, keys: &BlobKeys, sha256: Option<[u8; 32]>) -> bool {
+    use std::os::unix::fs::FileExt;
+    let check = || -> io::Result<bool> {
+        let file = File::open(path)?;
+        let stored_len = file.metadata()?.len();
+        let mut header = [0u8; sealed_blob::HEADER_BYTES];
+        file.read_exact_at(&mut header, 0)?;
+        let opener = sealed_blob::Opener::new(keys, &header, stored_len)?;
+        let mut hasher = Sha256::new();
+        let mut chunk = vec![0u8; sealed_blob::SEALED_CHUNK_BYTES];
+        for index in 0..opener.chunks() {
+            let start = sealed_blob::chunk_offset(index);
+            let len = stored_len
+                .saturating_sub(start)
+                .min(sealed_blob::SEALED_CHUNK_BYTES as u64);
+            let sealed = &mut chunk[..len as usize];
+            file.read_exact_at(sealed, start)?;
+            hasher.update(opener.open_chunk(index, sealed)?);
+        }
+        Ok(sha256.is_none_or(|sha| hasher.finalize()[..] == sha))
+    };
+    check().unwrap_or(false)
 }
 
 pub async fn write(

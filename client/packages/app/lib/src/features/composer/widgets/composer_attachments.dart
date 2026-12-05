@@ -111,6 +111,13 @@ class AttachmentStagingController extends ChangeNotifier {
     '$kMaxStagedAttachments files.',
   );
 
+  bool _isStaged(String attachmentId) => _items
+      .whereType<UploadedAttachment>()
+      .any((a) => a.attachment.id == attachmentId);
+
+  String _duplicateRefusal(String filename) =>
+      _refuse('$filename is already attached.');
+
   String? _refusal;
 
   /// Why the latest file offered here was not taken, shown until dismissed,
@@ -156,6 +163,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// unlike [stage]. Answers the refusal sentence once [isFull], else null.
   String? addResolved(api.Attachment attachment, Uint8List bytes) {
     if (isFull) return _fullRefusal(attachment.filename);
+    if (_isStaged(attachment.id)) return _duplicateRefusal(attachment.filename);
     final localId = 'staged-${_nextLocalId++}';
     _items.add(
       UploadedAttachment(
@@ -359,6 +367,12 @@ class AttachmentStagingController extends ChangeNotifier {
           },
         ),
       );
+      if (_isStaged(attachment.id)) {
+        // Content addressing: the same bytes came back as an id already here.
+        remove(localId);
+        _duplicateRefusal(attachment.filename);
+        return;
+      }
       _replace(
         localId,
         UploadedAttachment(
@@ -466,10 +480,10 @@ Future<api.Version?> _serverVersion(Ref ref, String whatFailed) async {
   }
 }
 
-/// What the server advertises, asked only for a file big enough to need it,
-/// and null when it cannot be learned quickly so the plain upload is used.
+/// What the server advertises, asked only for a file a session could help,
+/// and null when it cannot be learned quickly; the upload asks for itself then.
 Future<List<String>?> _serverCapabilities(Ref ref, int length) async {
-  if (length <= api.kUploadSessionThreshold) return null;
+  if (length <= api.kUploadSessionFloor) return null;
   final version = await _serverVersion(ref, "read the server's upload limits");
   return version?.capabilities;
 }

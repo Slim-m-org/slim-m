@@ -126,6 +126,12 @@ class UploadingAttachment extends StagedAttachment {
   double fractionOf(int sent) =>
       body.length == 0 ? 0 : (sent / body.length).clamp(0.0, 1.0);
 
+  /// Every byte is handed to the network and the server has not answered.
+  /// A socket buffers far ahead of a slow link, so how much has arrived is
+  /// unknown here and no percentage would be honest.
+  bool awaitingServer(UploadProgress progress) =>
+      !progress.reconnecting && progress.sent >= body.length;
+
   bool _released = false;
 
   /// A no-op once [release]d: a cancelled upload can still report a last chunk.

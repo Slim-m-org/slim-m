@@ -297,7 +297,7 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!_visible && !_playing)
+                  if (!_playing)
                     Center(child: _CenterPlayButton(onPressed: _togglePlay)),
                   AnimatedOpacity(
                     opacity: _visible ? 1 : 0,

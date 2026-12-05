@@ -168,12 +168,7 @@ async fn the_scan_keeps_sealed_blobs_the_ledger_names_even_under_another_key() {
     let (store, _pool, media, _guard) = world("slimm-blob-scan-rekeyed").await;
     let sealing = Sealing::with_keys(BlobKeys::derive(&DataKey::from_bytes([5u8; 32])));
     sealing.set_enabled(true);
-    let recorder = store.clone();
-    let ledger = slimm_server::media::BlobLedger::new(move |change| {
-        let store = recorder.clone();
-        Box::pin(async move { store.apply_ledger_change(change).await })
-    });
-    let media = media.with_sealing(sealing).with_ledger(ledger);
+    let media = media.with_sealing(sealing).with_ledger(store.blob_ledger());
     stored(&store, &media, [0x21u8; 32]).await;
     let before: Vec<String> = media
         .attachment_files()

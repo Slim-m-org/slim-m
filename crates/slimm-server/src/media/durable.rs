@@ -6,7 +6,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
@@ -22,14 +22,23 @@ pub(super) enum Name {
 /// Writes `bytes` to `path` through a same-directory temp file that is on disk before the rename.
 pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(".tmp-{}", Uuid::now_v7()));
-    let placed = write_synced(&tmp, bytes).and_then(|()| fs::rename(&tmp, path));
-    if placed.is_err() {
+    let tmp = write_temp(dir, bytes)?;
+    if let Err(err) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
-        return placed;
+        return Err(err);
     }
     sync_dir(dir);
     Ok(())
+}
+
+/// Writes `bytes` to a new temp file in `dir` that is on disk before this returns.
+pub(super) fn write_temp(dir: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+    let tmp = dir.join(format!(".tmp-{}", Uuid::now_v7()));
+    if let Err(err) = write_synced(&tmp, bytes) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(tmp)
 }
 
 /// Moves the finished file `temp` to `dest`, or drops it when `dest` already holds those bytes.
@@ -37,6 +46,11 @@ pub(super) fn place(temp: &Path, dest: &Path, name: Name) -> io::Result<()> {
     if holds_the_bytes(temp, dest, name)? {
         return fs::remove_file(temp);
     }
+    replace(temp, dest)
+}
+
+/// Moves the finished file `temp` to `dest` over whatever is stored there.
+pub(super) fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
     File::open(temp)?.sync_all()?;
     fs::rename(temp, dest)?;
     sync_dir(dest.parent().unwrap_or(Path::new(".")));
@@ -156,6 +170,18 @@ mod tests {
         place(&temp, &stored, Name::Content).unwrap();
 
         assert_eq!(fs::read(&stored).unwrap(), b"abcdef");
+        assert_eq!(dir.names(), ["final"]);
+    }
+
+    #[test]
+    fn replacing_overwrites_a_content_name_of_the_same_length() {
+        let dir = Dir::new();
+        let stored = dir.file("final", b"abcde");
+        let temp = dir.file(".tmp-1", b"vwxyz");
+
+        replace(&temp, &stored).unwrap();
+
+        assert_eq!(fs::read(&stored).unwrap(), b"vwxyz");
         assert_eq!(dir.names(), ["final"]);
     }
 

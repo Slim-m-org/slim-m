@@ -371,11 +371,14 @@ Each is copied with `VACUUM INTO` as well, to `/backup/modules/<module id>.db`; 
 It takes a `VACUUM INTO` snapshot of the database (a consistent point-in-time copy SQLite produces from inside its own read transaction, safe to take while the server keeps writing through WAL - it does not need the server stopped, and the source volume above is mounted read-only on purpose) and mirrors every attachment and avatar file referenced by that snapshot into `/backup`.
 The space banner and icon, profile banners, the pictures of linked accounts and the originals kept beside compressed photos are mirrored the same way.
 Previews are not: the server makes them again on demand.
-Attachments are content-addressed by their own sha256, so a mirrored file whose size and recomputed sha256 still match its name is never re-copied, and one that was truncated or has rotted is replaced from the live copy; avatars are small, mutable, and few, so they are simply re-copied every run.
+Each file is checked against the size and sha256 the snapshot recorded for it: a plain attachment's own name, a sealed file's ciphertext digest, or the row the server keeps for each avatar, banner and icon.
+A mirrored file that still matches is never re-copied, one that was truncated or has rotted is replaced from the live copy, and a live file that does not match is never copied over the mirror's copy.
+The server rewrites some files under the same name (an avatar replaced, or a sealed attachment deleted and uploaded again), so the copy a newer backup replaces moves to `/backup/versions`, named by its own sha256, and every older snapshot still restores the bytes it recorded.
+A picture from before the server recorded it is re-copied every run until the server's hourly sweep records it.
 Checking the mirror reads every mirrored attachment once per run.
 A run that finishes but finds database rows with no file behind them on the live volume exits 3, where a run that could not back something up exits 1.
-Nothing is ever deleted from the mirror by this script, and every copy is an independent one (never a hardlink to the live file) - a backup that could still be corrupted by whatever corrupts the original is not a backup.
-Pass `--keep N` to prune older database snapshots (the media mirror itself is never pruned).
+Nothing is ever deleted from the mirror by this script unless you pass `--prune-mirror`, and every copy is an independent one (never a hardlink to the live file) - a backup that could still be corrupted by whatever corrupts the original is not a backup.
+Pass `--keep N` to prune older database snapshots; `--prune-mirror` then removes the mirror files and versions no retained snapshot references.
 Run it on a schedule (cron, systemd timer) the same way you would Litestream.
 
 Then actually restore what you just backed up and check it, rather than trusting that a backup that has never been restored is one:
@@ -384,7 +387,7 @@ Then actually restore what you just backed up and check it, rather than trusting
 docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py --backup-root /backup
 ```
 
-It copies the newest snapshot to a fresh scratch path, runs `PRAGMA integrity_check` on that standalone copy, then checks that every attachment the database references exists in the mirror *and* that the file's real, recomputed sha256 actually matches its name (not merely that a same-named file exists), and the same existence check for every user's avatar, every banner and icon and every kept original, then runs `PRAGMA integrity_check` on every module data file in the mirror.
+It copies the newest snapshot to a fresh scratch path, runs `PRAGMA integrity_check` on that standalone copy, then checks that every attachment the database references exists in the mirror *and* that the file's real, recomputed sha256 actually matches the one the snapshot recorded (not merely that a same-named file exists), the same check for every avatar, banner, icon and kept original the server recorded a digest for and an existence check for the rest, then runs `PRAGMA integrity_check` on every module data file in the mirror.
 A snapshot too damaged to query is reported as a failed integrity check rather than a traceback, and the later checks are skipped.
 The scratch copy is deleted when the run ends; `--keep-scratch` keeps it, and a directory given with `--scratch-dir` is always yours.
 A default copy a killed run left behind is removed by the next run once it is six hours old, unless that run uses `--keep-scratch` or `--scratch-dir`.
@@ -429,11 +432,13 @@ Export it from a running deployment with `docker compose exec server slimm-serve
 Put the key back during a restore with:
 
 ```bash
-docker compose run --rm -v "$(pwd)/data-key.b64:/key:ro" restore --data-key-file /key
+SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore --data-key-file /key
 ```
 
 If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, add `--key-in-environment`: the file is then only checked and never copied into the data directory.
-The restore container has no docker, so it prints the `check-data-key` command to run before you start the server; run the restore from a host with docker to have it checked first.
+The restore container has no docker, so it cannot check the key and refuses a sealed database until you add `--skip-key-check`.
+Either run the restore from a host with docker so the key is checked first, or run the `check-data-key` command it prints yourself and then repeat the restore with `--skip-key-check`.
+Run on a host, the check runs as the key file's owner, and an unreadable key file is reported as unreadable rather than as a wrong key.
 A restore without the key works for everyone except members with two-factor on, and only while the identity is not sealed; see [The data key](../docs/OPERATING.md#the-data-key).
 
 **The database snapshot is exactly as sensitive as the live database, not merely business data.**
@@ -804,6 +809,12 @@ List only those: anything you trust here can set the address the server rate lim
 Then set `SLIMM_TRUST_PROXY_HOPS=2`, because Caddy now forwards `<caller>, <the CDN or tunnel>` and the server reads from the right.
 With two callers behind the same CDN, each lands in its own bucket; this was checked against a live Caddy and server, and with the Caddyfile left alone both callers shared one.
 `client_ip_headers CF-Connecting-IP` is not needed: the server reads `X-Forwarded-For` only.
+
+## Reverse proxy upload timeouts
+
+If you run your own proxy, its read timeout must be at least 30 minutes, because an upload is one request that can take minutes on a slow uplink; Traefik defaults to 60 seconds and answers 502.
+Traefik, Caddy and nginx settings are in [docs/OPERATING.md](../docs/OPERATING.md#reverse-proxy-timeouts-for-uploads).
+Files over 4 MiB already go as resumable sessions, in parts sized to the link's measured speed and at most 16 MiB.
 
 ## Moderating a member, and what "remove from Space" really is
 

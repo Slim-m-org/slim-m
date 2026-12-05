@@ -5,11 +5,16 @@
 //! also lose the key: the key is held outside the volume, or the operator exported it and typed
 //! its checksum back. Until then blobs stay plain and the admin view says why. The answer can
 //! change while the server runs, when the operator confirms the export, so it is re-read.
+//!
+//! [`media_for`] is the one way a process builds the media store it writes blobs through, the
+//! server and every command-line tool alike, so none can write plain where the server would seal.
 
 use std::time::Duration;
 
-use crate::media::Sealing;
-use crate::store::Store;
+use crate::config::Config;
+use crate::data_key::source;
+use crate::media::{Media, Sealing};
+use crate::store::{KeyOrigin, Store};
 
 /// How often the recoverable check is re-read.
 const RECHECK_EVERY: Duration = Duration::from_secs(60);
@@ -50,6 +55,50 @@ pub async fn apply(
     sealing.set_wanted(wanted);
     sealing.set_enabled(state == BlobSealingState::On);
     Ok(state)
+}
+
+/// The media store for `config`, sealing as [`apply`] decides and recording every sealed placement.
+pub async fn media_for(
+    config: &Config,
+    store: &Store,
+) -> anyhow::Result<(Media, BlobSealingState)> {
+    let sealing = Sealing::with_keys(store.blob_keys());
+    let state = apply(store, &sealing, config.blob_sealing).await?;
+    let media = Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
+        .with_total_ceiling(config.max_total_attachment_bytes)
+        .with_min_free_bytes(config.min_free_disk_bytes)
+        .with_sealing(sealing)
+        .with_ledger(store.blob_ledger());
+    Ok((media, state))
+}
+
+/// The store and media a command-line tool writes blobs through: the key a running server would
+/// load, admitted as the server admits it, and [`media_for`]. Never creates a key, and refuses
+/// when blobs must be sealed and no key is there to seal them.
+pub async fn open_for_tool(config: &Config) -> anyhow::Result<(Store, Media)> {
+    let store = Store::new(crate::db::connect(config).await?);
+    let found = source::read_present(
+        config.data_key.as_deref(),
+        config.data_key_file.as_deref(),
+        &config.database_path,
+    )?;
+    let store = match found {
+        Some((key, from)) => {
+            let store = store
+                .with_data_key(key)
+                .with_key_origin(KeyOrigin::of(config, from, None));
+            store.admit_data_key_for_tool().await?;
+            store
+        }
+        None if config.blob_sealing || store.has_sealed_secrets().await? => anyhow::bail!(
+            "blobs here are sealed or SLIMM_BLOB_SEALING asks for it, but there is no data key: \
+             run this where the server runs, with its SLIMM_DATA_KEY or SLIMM_DATA_KEY_FILE"
+        ),
+        None => store,
+    };
+    let (media, state) = media_for(config, &store).await?;
+    tracing::info!(state = state.as_str(), "blob sealing");
+    Ok((store, media))
 }
 
 /// The state a handle is in now, without asking the store.

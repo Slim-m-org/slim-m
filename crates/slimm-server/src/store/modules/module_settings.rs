@@ -50,28 +50,30 @@ impl Store {
         Ok(found)
     }
 
-    /// Whether `key` opens every sealed module secret.
-    pub(in crate::store) async fn probe_module_secrets(
+    /// The sealed module secrets, naming each one `key` cannot open by its module and setting.
+    pub(in crate::store) async fn module_secrets_against(
         &self,
         key: &crate::data_key::DataKey,
-    ) -> anyhow::Result<crate::data_key::source::Probe> {
-        use crate::data_key::source::Probe;
+    ) -> anyhow::Result<crate::store::sealed_secrets::SealedRows> {
         let rows = sqlx::query!(
-            "SELECT module_id, key, value FROM module_settings WHERE value LIKE 'msec1:%'"
+            r#"SELECT s.module_id, s.key, s.value, m.name AS "name?"
+               FROM module_settings s LEFT JOIN installed_modules m ON m.id = s.module_id
+               WHERE s.value LIKE 'msec1:%'
+               ORDER BY s.module_id, s.key"#
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(if rows.is_empty() {
-            Probe::NoRows
-        } else if rows.iter().all(|row| {
-            let context = setting_context(&row.module_id, &row.key);
-            key.open_prefixed(SEALED_SETTING, &context, &row.value)
-                .is_ok()
-        }) {
-            Probe::Opens
-        } else {
-            Probe::Fails
-        })
+        let sealed = rows.len();
+        let unopened = rows
+            .into_iter()
+            .filter(|row| {
+                let context = setting_context(&row.module_id, &row.key);
+                key.open_prefixed(SEALED_SETTING, &context, &row.value)
+                    .is_err()
+            })
+            .map(|row| format!("{}: {}", row.name.unwrap_or(row.module_id), row.key))
+            .collect();
+        Ok(crate::store::sealed_secrets::SealedRows { sealed, unopened })
     }
 
     /// The keys that have a stored value, secrets included; never the values.

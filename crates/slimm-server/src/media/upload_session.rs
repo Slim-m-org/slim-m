@@ -28,11 +28,16 @@ use super::durable::Name;
 use super::sealed_blob::BlobKeys;
 
 mod disk;
+mod migrate;
+mod open;
 mod sealed;
+mod sweep;
+
+pub use open::Opened;
 
 use disk::{
-    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_meta,
-    read_status, remove_dir,
+    RunningHash, activity_file, blocking, hash_file, last_activity_ms, list_sessions, read_status,
+    remove_dir,
 };
 
 /// Largest single part. Comfortably under Cloudflare's 100 MB request cap.
@@ -213,40 +218,11 @@ impl Uploads {
         })
     }
 
-    pub async fn create(&self, meta: UploadMeta) -> io::Result<Uuid> {
-        let id = Uuid::now_v7();
-        let dir = self.session_dir(id);
-        let json = serde_json::to_vec(&meta).map_err(io::Error::other)?;
-        let seal = self.sealing.upload_keys().is_some();
-        blocking(move || {
-            std::fs::create_dir_all(&dir)?;
-            if seal {
-                sealed::create(&dir)?;
-            } else {
-                std::fs::File::create(dir.join(DATA_FILE))?;
-            }
-            std::fs::write(dir.join(META_FILE), json)
-        })
-        .await?;
-        Ok(id)
-    }
-
     /// The session's metadata and how many bytes it holds, or `None` if it
     /// does not exist.
     pub async fn status(&self, id: Uuid) -> io::Result<Option<(UploadMeta, u64)>> {
         let dir = self.session_dir(id);
         blocking(move || read_status(&dir)).await
-    }
-
-    /// How many sessions `user_id` holds open.
-    pub async fn open_sessions_for(&self, user_id: String) -> io::Result<usize> {
-        let dir = self.dir.clone();
-        blocking(move || {
-            Ok(list_sessions(&dir)?
-                .filter(|(_, meta)| meta.user_id == user_id)
-                .count())
-        })
-        .await
     }
 
     /// Declared bytes of every unexpired session except `exclude`, leaving out
@@ -259,10 +235,7 @@ impl Uploads {
         blocking(move || {
             Ok(list_sessions(&dir)?
                 .filter(|(path, meta)| {
-                    let own = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .and_then(|n| Uuid::parse_str(n).ok());
+                    let own = session_id(path);
                     let writing = own.is_some_and(|id| {
                         in_flight
                             .lock()
@@ -292,9 +265,14 @@ impl Uploads {
             .await
             .map_err(AppendError::Io)?
             .ok_or(AppendError::Missing)?;
+        let expired_before = crate::store::now_ms() - UPLOAD_SESSION_TTL.as_millis() as i64;
+        if meta.created_at < expired_before {
+            return Err(AppendError::Missing);
+        }
         if held != offset {
             return Err(AppendError::OffsetMismatch(held));
         }
+        self.seal_if_plain(&dir).await.map_err(AppendError::Io)?;
         let room = meta.size.saturating_sub(offset).min(UPLOAD_PART_MAX_BYTES);
         let mut running = self.take_running(id, offset);
         if sealed::is_sealed(&dir) {
@@ -356,7 +334,8 @@ impl Uploads {
         if held != meta.size {
             return Ok(None);
         }
-        let received = if sealed::is_sealed(&dir) {
+        let sealed_session = sealed::is_sealed(&dir);
+        let received = if sealed_session {
             let keys = self.keys().map_err(AppendError::Io)?;
             let finalized = dir.clone();
             let data = blocking(move || sealed::finalize(&finalized, &keys))
@@ -366,13 +345,19 @@ impl Uploads {
         } else {
             UploadedFile::new(dir.join(DATA_FILE), None)
         };
-        if let Some(running) = self.take_running(id, held).filter(|r| r.offset == held) {
-            return Ok(Some(running.finish()));
+        let running = self.take_running(id, held).filter(|r| r.offset == held);
+        if let (Some(running), false) = (running.as_ref(), sealed_session) {
+            return Ok(Some(running.clone().finish()));
         }
-        blocking(move || hash_file(received.open_sync()?))
+        // A sealed session is re-read whole, so a damaged chunk fails here and not after publishing.
+        let stored = blocking(move || hash_file(received.open_sync()?))
             .await
-            .map(Some)
-            .map_err(AppendError::Io)
+            .map_err(AppendError::Io)?;
+        let mismatch = running.is_some_and(|r| r.finish().hex_id != stored.hex_id);
+        if mismatch {
+            return Err(AppendError::Io(io::Error::from(io::ErrorKind::InvalidData)));
+        }
+        Ok(Some(stored))
     }
 
     /// The file whose write time is session `id`'s last activity.
@@ -420,8 +405,13 @@ impl Uploads {
         if held != meta.size {
             return Err(io::Error::other("the upload session is not complete"));
         }
+        self.seal_if_plain(&dir).await?;
         let (source, keys) = if sealed::is_sealed(&dir) {
-            (dir.join(sealed::DATA_FILE), Some(self.keys()?))
+            let keys = self.keys()?;
+            let finalized = dir.clone();
+            let finalizing = keys.clone();
+            let data = blocking(move || sealed::finalize(&finalized, &finalizing)).await?;
+            (data, Some(keys))
         } else {
             (dir.join(DATA_FILE), None)
         };
@@ -441,49 +431,34 @@ impl Uploads {
         blocking(move || remove_dir(&dir)).await
     }
 
+    /// Moves session `dir` into the sealed format when it is plain and sealing is on, so no byte
+    /// reaches a content name or grows on disk in plaintext once keys exist.
+    async fn seal_if_plain(&self, dir: &std::path::Path) -> io::Result<()> {
+        let Some(keys) = self.sealing.upload_keys() else {
+            return Ok(());
+        };
+        let dir = dir.to_path_buf();
+        blocking(move || {
+            if sealed::is_sealed(&dir) && !dir.join(DATA_FILE).exists() {
+                return Ok(());
+            }
+            migrate::seal_plain_session(&dir, keys)
+        })
+        .await
+    }
+
     pub async fn discard(&self, id: Uuid) -> io::Result<()> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
         blocking(move || remove_dir(&dir)).await
     }
+}
 
-    /// Removes sessions older than [`UPLOAD_SESSION_TTL`] and any directory
-    /// without readable metadata; returns how many went.
-    pub async fn sweep_expired(&self, now_ms: i64) -> io::Result<usize> {
-        let dir = self.dir.clone();
-        let in_flight = self.in_flight.clone();
-        let running = self.running.clone();
-        let cutoff = now_ms - UPLOAD_SESSION_TTL.as_millis() as i64;
-        blocking(move || {
-            let mut removed = 0;
-            for entry in std::fs::read_dir(&dir)? {
-                let path = entry?.path();
-                let id = path
-                    .file_name()
-                    .and_then(std::ffi::OsStr::to_str)
-                    .and_then(|n| Uuid::parse_str(n).ok());
-                let busy = id.is_some_and(|id| {
-                    in_flight
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .contains(&id)
-                });
-                let expired = read_meta(&path).is_none_or(|meta| meta.created_at < cutoff);
-                if expired && !busy {
-                    remove_dir(&path)?;
-                    if let Some(id) = id {
-                        running
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .remove(&id);
-                    }
-                    removed += 1;
-                }
-            }
-            Ok(removed)
-        })
-        .await
-    }
+/// The session id a directory under the sessions root is named for.
+fn session_id(path: &std::path::Path) -> Option<Uuid> {
+    path.file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .and_then(|n| Uuid::parse_str(n).ok())
 }
 
 #[cfg(test)]

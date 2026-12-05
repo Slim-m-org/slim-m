@@ -292,6 +292,7 @@ Paths that bypass the seam today:
 - Database: a spike on SQLite3 Multiple Ciphers keyed from the data key.
   Exit criteria, all required: 24 hours of continuous Litestream 0.3.14 replication under the loadtest with health green; `backup_lib` snapshot and mirror; the restore drill; an operator read path; write p95 and FTS query p95 within budget; the `.sqlx` workflow.
   Each in the shipped images or with a named replacement image; otherwise the plan documents full-volume encryption for operators instead.
+- Plaintext until 3b, stated in OPERATING.md so no operator assumes otherwise: the database (including `attachment_text_fts`, the extracted text of uploaded files, and `space_themes.picture`, the member-uploaded theme backdrops, which 3a does not seal), freed database pages and the WAL after deletes (no `secure_delete`), module stores and logs.
 - Module data stores (`/data/modules`, one SQLite file per module with `data.store`, which can hold copies of message content through `message.created`) join the 3b scope: keyed from the data key with the same cipher as the main database if 3b adopts one, and named in its exit criteria, including the backup and restore paths that copy the modules directory; until then section 1's data-volume row covers them as plaintext.
 - `DataKey` keeps the raw key bytes to derive subkeys, with a key-version byte.
 
