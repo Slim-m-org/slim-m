@@ -166,8 +166,8 @@ async fn seal_one(
             }
             Ok(sealed)
         }
-        Checked::Damaged => {
-            tracing::error!(attachment = %hex, original, "a plain copy is not the content its row records; it was set aside as .damaged and is no longer served");
+        Checked::Damaged { aside } => {
+            tracing::error!(attachment = %hex, original, file = %aside, "a plain copy is not the content its row records; it is no longer served and was sealed aside for the operator (docs/OPERATING.md)");
             Ok(None)
         }
     }
@@ -240,8 +240,8 @@ async fn heal_plain_twin(store: &Store, media: &Media, sha256: &[u8], suffix: &s
         Ok(Resealed::Yes) => {
             tracing::info!(attachment = %hex, "resealed a plain copy whose sealed copy was lost")
         }
-        Ok(Resealed::Mismatch) => {
-            tracing::error!(attachment = %hex, suffix, "a plain copy is not the content its row records and its sealed copy is lost; it was set aside as .damaged and is no longer served")
+        Ok(Resealed::Mismatch { aside }) => {
+            tracing::error!(attachment = %hex, suffix, file = %aside, "a plain copy is not the content its row records and its sealed copy is lost; it is no longer served and was sealed aside for the operator (docs/OPERATING.md)")
         }
         Ok(Resealed::No) => {}
         Err(err) => {

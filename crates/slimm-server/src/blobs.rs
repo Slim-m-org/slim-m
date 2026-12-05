@@ -10,7 +10,8 @@
 //!
 //! The scan covers what a release cannot: a delete that failed after its rows
 //! were gone, a temp file a crash or cancelled request left behind (issues
-//! 2069, 2071, 2076).
+//! 2069, 2071, 2076). It never removes a copy the seal sweep set aside as
+//! damaged; see `media::set_aside`.
 
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
@@ -60,6 +61,10 @@ pub async fn collect_garbage(
             if age >= TEMP_FILE_GRACE && media.remove_temp_file(&name).await.is_ok() {
                 removed += 1;
             }
+            continue;
+        }
+        // A copy the seal sweep set aside is the operator's to inspect and remove.
+        if name.ends_with(media::DAMAGED_SUFFIX) {
             continue;
         }
         let base = name

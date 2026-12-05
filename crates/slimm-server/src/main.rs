@@ -14,7 +14,8 @@ pub static MALLOC_CONF: &[u8; 63] =
     b"background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:1000\0";
 
 const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
-     export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>]]";
+     export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>] | \
+     open-damaged <file> [--key-file <path>]]";
 
 fn main() -> anyhow::Result<()> {
     // Before any runtime exists: the PDF worker lives under a tight address-space limit.
@@ -53,6 +54,10 @@ async fn serve() -> anyhow::Result<()> {
             })
             .await
         }
+        Some("open-damaged") => {
+            let (file, key_file) = open_damaged_args(args)?;
+            slimm_server::open_damaged(&file, key_file.as_deref()).await
+        }
         // Refused rather than ignored: an unrecognised argument silently
         // starting a server is how a typo becomes a no-op nobody notices.
         Some(other) => anyhow::bail!("unknown argument {other:?}\n{USAGE}"),
@@ -75,5 +80,23 @@ fn check_data_key_flags(
     match (db, key_file) {
         (Some(db), Some(key_file)) => Ok((db, key_file, media_dir)),
         _ => anyhow::bail!("check-data-key needs --db and --key-file\n{USAGE}"),
+    }
+}
+
+fn open_damaged_args(
+    mut args: impl Iterator<Item = String>,
+) -> anyhow::Result<(String, Option<String>)> {
+    let (mut file, mut key_file) = (None, None);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--key-file" => key_file = args.next(),
+            other if other.starts_with("--") => anyhow::bail!("unknown flag {other:?}\n{USAGE}"),
+            _ if file.is_none() => file = Some(arg),
+            _ => anyhow::bail!("open-damaged takes one file\n{USAGE}"),
+        }
+    }
+    match file {
+        Some(file) => Ok((file, key_file)),
+        None => anyhow::bail!("open-damaged needs the file to open\n{USAGE}"),
     }
 }

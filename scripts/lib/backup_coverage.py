@@ -35,8 +35,9 @@ _PLACED = "the placement of a content name listed above, in whichever format it 
 NOT_BACKED_UP_NAMES = {
     ("attachments_dir", 'format!(".tmp-{}", Uuid::now_v7())'): "an upload still being written",
     ("attachments_dir", "name"): "remove_temp_file and remove_attachment_file, which delete a leftover",
-    ("attachments_dir", "BlobName::Content { sha256_hex, suffix }.plain()"):
-        "set_aside_plain, which renames a plain copy that is not its row's content to .damaged",
+    ("attachments_dir", "name.plain()"): "the plain copy set_aside_plain seals aside and removes",
+    ("attachments_dir", "&aside"):
+        "set_aside_plain's sealed copy of bytes that are not their row's content, kept for the operator",
     ("avatars_dir", "name"): "remove_profile_file, which only deletes an orphan the sweep found",
     ("content", "target.kind.suffix()"): _PLACED,
     ("content", "self.kind.suffix()"): _PLACED,

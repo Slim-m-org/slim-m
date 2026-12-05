@@ -12,8 +12,6 @@ use super::content_place::{
 use super::originals::ORIGINAL_SUFFIX;
 use super::{AsyncBlob, BlobFile, BlobName, Media};
 
-/// What a plain copy that is not its content is renamed to; no reader or sweep looks for it.
-const DAMAGED_SUFFIX: &str = ".damaged";
 const SPACE_BANNER_KEY: &str = "space-banner";
 const SPACE_ICON_KEY: &str = "space-icon";
 
@@ -90,20 +88,24 @@ impl Media {
 
     /// [`seal_stored_blob`](Self::seal_stored_blob) for a plain copy that is first checked against
     /// what the attachment's row records: `size` bytes, and for an attachment the hash in its name.
-    /// A copy that fails the check is not sealed under that name; it is set aside as `.damaged`.
+    /// A copy that fails the check is not sealed under that name; it is sealed aside (`set_aside`).
     pub async fn seal_checked_blob(
         &self,
         sha256_hex: &str,
         original: bool,
         size: u64,
     ) -> io::Result<Checked> {
-        if self.sealing.upload_keys().is_none() {
+        let Some(keys) = self.sealing.upload_keys() else {
             return Ok(Checked::Sealed(None));
-        }
+        };
         let suffix = if original { ORIGINAL_SUFFIX } else { "" };
         if !self.plain_agrees(sha256_hex, suffix, size).await? {
-            self.set_aside_plain(sha256_hex, suffix).await?;
-            return Ok(Checked::Damaged);
+            return Ok(
+                match self.set_aside_plain(sha256_hex, suffix, keys).await? {
+                    Some(aside) => Checked::Damaged { aside },
+                    None => Checked::Sealed(None),
+                },
+            );
         }
         Ok(Checked::Sealed(
             self.seal_stored_blob(sha256_hex, original).await?,
@@ -122,7 +124,7 @@ impl Media {
         let original = suffix == ORIGINAL_SUFFIX;
         Ok(
             match self.seal_checked_blob(sha256_hex, original, size).await? {
-                Checked::Damaged => Resealed::Mismatch,
+                Checked::Damaged { aside } => Resealed::Mismatch { aside },
                 Checked::Sealed(Some(_)) => Resealed::Yes,
                 Checked::Sealed(None) => Resealed::No,
             },
@@ -148,17 +150,6 @@ impl Media {
             }
         })
         .await
-    }
-
-    /// Renames a plain copy that is not the content it is named for, so no read serves it as that
-    /// content and no later pass seals it under that name; its bytes stay for the operator.
-    async fn set_aside_plain(&self, sha256_hex: &str, suffix: &str) -> io::Result<()> {
-        let plain = self
-            .attachments_dir
-            .join(BlobName::Content { sha256_hex, suffix }.plain());
-        let aside = plain.with_file_name(format!("{sha256_hex}{suffix}{DAMAGED_SUFFIX}"));
-        let _guard = self.blob_guard().await;
-        blob_store::blocking(move || blob_store::rename_aside(&plain, &aside)).await
     }
 
     /// Seals profile picture file `name` where it is still stored plain; whether it did.
@@ -358,8 +349,8 @@ impl Media {
 pub enum Checked {
     /// The plaintext bytes sealed, or `None` when sealing is off or no plain copy was there.
     Sealed(Option<u64>),
-    /// The plain copy is not the recorded content and was set aside.
-    Damaged,
+    /// The plain copy is not the recorded content; it was sealed aside as the file `aside`.
+    Damaged { aside: String },
 }
 
 /// What [`Media::reseal_plain_twin`] did.
@@ -368,8 +359,10 @@ pub enum Resealed {
     Yes,
     /// No plain copy was there, or sealing is off.
     No,
-    /// The plain copy is not the recorded content, so it was set aside unsealed.
-    Mismatch,
+    /// The plain copy is not the recorded content; it was sealed aside as the file `aside`.
+    Mismatch {
+        aside: String,
+    },
 }
 
 /// Whether plain attachment `sha256_hex` in `dir` hashes to its name; a missing one has nothing to

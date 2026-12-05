@@ -78,7 +78,7 @@ The server writes every log line twice: to stdout, which `docker compose logs se
   A restart appends to today's newest file.
 - They are kept for `SLIMM_LOG_KEEP_DAYS` days and at most `SLIMM_LOG_MAX_BYTES` in total, oldest deleted first.
 - The backup container does not copy them.
-- Read them with `docker compose exec server ls /data/logs`, or on the host under the `slimm_data` volume (`docker volume inspect slim-m_slimm_data` gives the path).
+- Read them on the host under the `slimm_data` volume (`docker volume inspect slim-m_slimm_data` gives the path); the server image has no shell, so `docker compose exec server ls` does not work.
   An admin can also download the newest 16 MiB from Space settings, Debug logs.
 
 How much is logged is a Space setting, under Space settings, Debug logs, and changes at once without a restart:
@@ -209,6 +209,24 @@ The server records each sealed attachment's stored name, ciphertext size and cip
 `scripts/backup.py`, the restore drill and `scripts/restore.py` read that table: they copy sealed files as they are and check them against what the server recorded, so no backup or restore container ever holds the data key.
 A restored server needs the key to open them, so keep it with the database backup as [The data key](#the-data-key) describes.
 Backups taken before sealing keep the plaintext files until their retention lapses; delete old snapshots and run `--prune-mirror` if you want them gone sooner.
+
+**A plain copy that is not its content.**
+Before the sweep seals a plain attachment or kept original, it checks the file is the size the database records and, for an attachment, that its bytes hash to its name.
+A copy that fails is never sealed or served as that content.
+Its bytes are kept for you, sealed under the data key like any other file, as the attachment's keyed name followed by `.damaged` (`.orig.damaged` for a kept original), and the plain copy is removed, so no plaintext stays under the media directory.
+The server logs an error naming the attachment and the file (`file=`), and the attachment reads as missing until you restore it from a backup taken before the damage.
+No row names a set-aside copy, so the backup does not copy it, and the orphan sweep never removes it.
+
+To inspect one, write its bytes out with the key the server loads:
+
+```bash
+docker compose exec -T server slimm-server open-damaged /data/media/attachments/<file> > damaged.bin
+```
+
+`-T` keeps the bytes intact.
+Add `--key-file <path>`, a path inside the container such as a Docker secret, when an earlier data key sealed it.
+The command checks every chunk first, so a wrong key or a damaged file prints nothing.
+To remove one, delete it under the `slimm_data` volume on the host (`docker volume inspect slim-m_slimm_data` gives the path); the server image has no shell to do it from inside.
 
 **Rollback floor.**
 The release that adds sealing also adds migration 229, the `sealed_blobs` table, which marks the blob format.

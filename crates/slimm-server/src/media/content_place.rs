@@ -306,7 +306,11 @@ pub(super) async fn seal_existing(
 }
 
 /// Streams `source` into a sealed temp file beside it; `None` when there is no `source`.
-fn seal_file(source: &Path, dir: &Path, keys: &BlobKeys) -> io::Result<Option<(PathBuf, u64)>> {
+pub(super) fn seal_file(
+    source: &Path,
+    dir: &Path,
+    keys: &BlobKeys,
+) -> io::Result<Option<(PathBuf, u64)>> {
     use std::io::{Read, Write};
     let mut plain = match std::fs::File::open(source) {
         Ok(file) => file,

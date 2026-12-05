@@ -24,6 +24,7 @@ pub mod code_runner;
 pub mod components;
 pub mod config;
 pub mod cors;
+mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
 pub mod db;
@@ -73,6 +74,7 @@ mod voice_session_sweeps;
 
 pub use attachment_text::WORKER_ARG as PDF_WORKER_ARG;
 pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_worker};
+pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub mod voice_transcripts;
 pub use sweeps::{

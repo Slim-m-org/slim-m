@@ -166,9 +166,9 @@ fn locate(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<Found
     }
 }
 
-/// Renames a file in the media root to `aside`, a name no reader or sweep looks for.
-pub(super) fn rename_aside(path: &Path, aside: &Path) -> io::Result<()> {
-    std::fs::rename(path, aside)
+/// Opens the sealed file at `path` under `keys`, whatever its name, for the operator's tools.
+pub fn open_sealed_file(path: &Path, keys: &BlobKeys) -> io::Result<BlobFile> {
+    BlobFile::sealed(File::open(path)?, keys)
 }
 
 /// Opens a blob for blocking reads.
