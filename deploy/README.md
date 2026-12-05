@@ -786,13 +786,7 @@ A proxy appends the address it saw, so the rightmost entry is the one your own p
 
 Caddy has no built-in per-IP rate limiting, so this cannot be solved in the Caddyfile instead - that needs a third-party module and a custom Caddy build.
 
-### Reverse proxy upload timeouts
-
-If you run your own proxy, its read timeout must be at least 30 minutes, because an upload is one request that can take minutes on a slow uplink; Traefik defaults to 60 seconds and answers 502.
-Traefik, Caddy and nginx settings are in [docs/OPERATING.md](../docs/OPERATING.md#reverse-proxy-timeouts-for-uploads).
-Files over 32 MiB already go as resumable sessions of 16 MiB parts.
-
-## Behind a CDN or a tunnel
+### Behind a CDN or a tunnel
 
 Caddy ignores a `X-Forwarded-For` it receives from a peer it has not been told to trust, and sends the server only the address it saw itself.
 So with a CDN (Cloudflare proxied DNS, say) or a tunnel (Cloudflare Tunnel) in front of Caddy and nothing else changed, the server sees the CDN's address for every caller, and `SLIMM_TRUST_PROXY_HOPS=2` does not help: every unauthenticated caller is still in one bucket.
@@ -812,6 +806,12 @@ List only those: anything you trust here can set the address the server rate lim
 Then set `SLIMM_TRUST_PROXY_HOPS=2`, because Caddy now forwards `<caller>, <the CDN or tunnel>` and the server reads from the right.
 With two callers behind the same CDN, each lands in its own bucket; this was checked against a live Caddy and server, and with the Caddyfile left alone both callers shared one.
 `client_ip_headers CF-Connecting-IP` is not needed: the server reads `X-Forwarded-For` only.
+
+## Reverse proxy upload timeouts
+
+If you run your own proxy, its read timeout must be at least 30 minutes, because an upload is one request that can take minutes on a slow uplink; Traefik defaults to 60 seconds and answers 502.
+Traefik, Caddy and nginx settings are in [docs/OPERATING.md](../docs/OPERATING.md#reverse-proxy-timeouts-for-uploads).
+Files over 4 MiB already go as resumable sessions, in parts sized to the link's measured speed and at most 16 MiB.
 
 ## Moderating a member, and what "remove from Space" really is
 

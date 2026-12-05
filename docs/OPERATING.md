@@ -157,7 +157,7 @@ proxy_request_buffering off;
 ```
 
 A CDN in front, Cloudflare included, has its own limits that you cannot raise.
-The client sends files over 32 MiB as resumable upload sessions in 16 MiB parts, so a dropped or cut request resumes where it stopped.
+The client sends files over 4 MiB as resumable upload sessions, in parts sized to the link's measured speed and at most 16 MiB, so a dropped or cut request resumes where it stopped.
 Smaller files go in one request, so keep the proxy timeout raised.
 
 ## Ports and voice off the LAN
