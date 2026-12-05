@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import restore_key  # noqa: E402
 import restore_lib  # noqa: E402
-from test_restore_key import Completed, SealedSnapshotCase  # noqa: E402
+from test_restore_key import Completed, SealedSnapshotTestCase  # noqa: E402
 
 REFUSED = "Error: the key in /restore/key does not open the sealed rows in /restore/db/x.db"
 PICTURE = ("INSERT INTO profile_files VALUES (?, ?, 56, zeroblob(32))",
@@ -23,7 +23,7 @@ def docker(runner):
             mock.patch.object(restore_key, "_which", return_value="/usr/bin/docker"))
 
 
-class KeyCheckAnswerTest(SealedSnapshotCase):
+class KeyCheckAnswerTest(SealedSnapshotTestCase):
     def _restore_checked(self, runner, *extra):
         run, which = docker(runner)
         with run, which:
@@ -122,7 +122,7 @@ def unreadable(key):
     return mock.patch.object(restore_key.os, "access", access)
 
 
-class KeyFileInputTest(SealedSnapshotCase):
+class KeyFileInputTest(SealedSnapshotTestCase):
     def test_an_unreadable_key_file_is_refused_before_anything_is_written(self):
         for sealed in (True, False):
             with self.subTest(sealed=sealed):

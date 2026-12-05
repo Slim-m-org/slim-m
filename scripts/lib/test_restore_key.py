@@ -18,7 +18,7 @@ class Completed:
         self.returncode, self.stderr, self.stdout = code, stderr, stdout
 
 
-class SealedSnapshotCase(RestoreTestCase):
+class SealedSnapshotTestCase(RestoreTestCase):
     """A backed-up snapshot made sealed, and a key file to restore it with."""
 
     def _seal_the_snapshot(self, sealed=True):
@@ -50,7 +50,7 @@ class SealedSnapshotCase(RestoreTestCase):
         return snapshot
 
 
-class SealedRestoreTest(SealedSnapshotCase):
+class SealedRestoreTest(SealedSnapshotTestCase):
     def test_a_sealed_database_is_refused_without_a_key_file(self):
         self._setup()
 
