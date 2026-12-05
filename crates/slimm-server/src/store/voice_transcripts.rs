@@ -145,6 +145,20 @@ impl Store {
             .collect())
     }
 
+    /// Makes every clip given up on due for its next try at once, so the cause of its failures
+    /// (a wrong key, a damaged blob) being fixed does not leave it failed for the rest of the
+    /// wait. Returns how many clips are due.
+    pub async fn retry_given_up_transcripts(&self) -> anyhow::Result<u64> {
+        let due = sqlx::query(
+            "UPDATE attachment_transcripts SET retry_at = 0
+             WHERE status = 'failed' AND retry_at IS NOT 0",
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        Ok(due)
+    }
+
     /// Marks the start of work, so readers see "transcribing". False when the clip already had a row.
     pub async fn begin_voice_transcript(&self, sha256: &[u8]) -> anyhow::Result<bool> {
         let now = now_ms();

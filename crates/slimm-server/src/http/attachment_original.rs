@@ -34,6 +34,10 @@ pub(super) async fn serve(
             tracing::error!(error = %err, attachment = %attachment_id, "failed to open a kept original");
             ApiError::Internal
         })?;
+    if i64::try_from(total_len).ok() != Some(original.size) {
+        tracing::error!(attachment = %attachment_id, stored = total_len, recorded = original.size, "a kept original is not the size its row records; not served");
+        return Err(ApiError::Internal);
+    }
     let filename = original_filename(display_name, &original.filename);
     let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
     let mut response = super::attachment_range::serve_ranged(

@@ -18,18 +18,27 @@ use crate::media::sealed_blob::BlobKeys;
 const SCRATCH_DIR: &str = "migrating";
 
 /// Seals the plain data of session `dir` and removes it; a sealed session only loses a leftover
-/// plain copy.
+/// plain copy. A failed seal removes its scratch, so its partial sealed copy holds no disk space.
 pub(super) fn seal_plain_session(dir: &Path, keys: Arc<BlobKeys>) -> io::Result<()> {
     let plain = dir.join(DATA_FILE);
-    if sealed::is_sealed(dir) {
-        return remove_file(&plain);
-    }
     let scratch = dir.join(SCRATCH_DIR);
-    super::disk::remove_dir(&scratch)?;
-    fs::create_dir(&scratch)?;
-    sealed::create(&scratch)?;
-    let mut appender = sealed::Appender::open(&scratch, keys)?;
-    let mut source = fs::File::open(&plain)?;
+    if sealed::is_sealed(dir) {
+        remove_file(&plain)?;
+        return super::disk::remove_dir(&scratch);
+    }
+    let sealed = build_sealed(dir, &plain, &scratch, keys);
+    if sealed.is_err() {
+        let _ = super::disk::remove_dir(&scratch);
+    }
+    sealed
+}
+
+fn build_sealed(dir: &Path, plain: &Path, scratch: &Path, keys: Arc<BlobKeys>) -> io::Result<()> {
+    super::disk::remove_dir(scratch)?;
+    fs::create_dir(scratch)?;
+    sealed::create(scratch)?;
+    let mut appender = sealed::Appender::open(scratch, keys)?;
+    let mut source = fs::File::open(plain)?;
     let mut buf = vec![0u8; 1024 * 1024];
     loop {
         let n = source.read(&mut buf)?;
@@ -45,6 +54,6 @@ pub(super) fn seal_plain_session(dir: &Path, keys: Arc<BlobKeys>) -> io::Result<
     )?;
     fs::rename(scratch.join(sealed::DATA_FILE), dir.join(sealed::DATA_FILE))?;
     fs::File::open(dir)?.sync_all()?;
-    remove_file(&plain)?;
-    super::disk::remove_dir(&scratch)
+    remove_file(plain)?;
+    super::disk::remove_dir(scratch)
 }

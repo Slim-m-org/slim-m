@@ -393,3 +393,61 @@ async fn the_sweep_drops_an_empty_session_left_idle_and_keeps_one_with_bytes() {
     );
     assert!(d.uploads.status(fresh).await.unwrap().is_some());
 }
+
+#[tokio::test]
+async fn startup_seals_a_plain_session_that_is_not_idle() {
+    let mut d = dirs();
+    let sealing = sealing_off_but_keyed(&mut d);
+    let id = d.uploads.create(meta(10)).await.unwrap();
+    d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
+    sealing.set_enabled(true);
+    let dir = d.root.join("uploads").join(id.to_string());
+
+    d.uploads.seal_plain_sessions_at_startup().await;
+
+    assert!(
+        !dir.join("data").exists(),
+        "no plaintext survives a restart"
+    );
+    assert_eq!(d.uploads.status(id).await.unwrap().unwrap().1, 5);
+}
+
+#[tokio::test]
+async fn startup_removes_the_plain_copy_a_crash_left_beside_a_sealed_one() {
+    let mut d = dirs();
+    let sealing = sealing_off_but_keyed(&mut d);
+    let id = d.uploads.create(meta(10)).await.unwrap();
+    d.uploads.append(id, 0, body(&[b"hello"])).await.unwrap();
+    let dir = d.root.join("uploads").join(id.to_string());
+    let plain = std::fs::read(dir.join("data")).unwrap();
+    sealing.set_enabled(true);
+    d.uploads.seal_plain_sessions_at_startup().await;
+    std::fs::write(dir.join("data"), plain).unwrap();
+
+    d.uploads
+        .sweep_expired(crate::store::now_ms())
+        .await
+        .unwrap();
+
+    assert!(
+        !dir.join("data").exists(),
+        "a leftover needs no idle wait to go"
+    );
+    assert_eq!(d.uploads.status(id).await.unwrap().unwrap().1, 5);
+}
+
+#[tokio::test]
+async fn a_failed_migration_leaves_no_sealed_scratch_behind() {
+    let mut d = dirs();
+    let sealing = sealing_off_but_keyed(&mut d);
+    let id = d.uploads.create(meta(10)).await.unwrap();
+    let dir = d.root.join("uploads").join(id.to_string());
+    std::fs::remove_file(dir.join("data")).unwrap();
+    std::fs::create_dir(dir.join("data")).unwrap();
+    sealing.set_enabled(true);
+
+    d.uploads.seal_plain_sessions_at_startup().await;
+
+    assert!(!dir.join("migrating").exists(), "the scratch is cleaned up");
+    assert!(dir.join("data").is_dir(), "the plain session is untouched");
+}

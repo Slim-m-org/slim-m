@@ -51,29 +51,38 @@ impl Uploads {
             Ok(removed)
         })
         .await?;
-        self.seal_idle_plain_sessions(now_ms).await;
+        let idle_before = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
+        self.seal_plain_sessions(Some(idle_before)).await;
         Ok(removed)
     }
 
-    async fn seal_idle_plain_sessions(&self, now_ms: i64) {
-        let Some(keys) = self.sealing.upload_keys() else {
-            return;
-        };
+    /// Seals the plain sessions left from before sealing was on, with no idle wait: nothing can
+    /// be appending to one yet, and a crash may have left plain bytes beside a sealed copy.
+    pub async fn seal_plain_sessions_at_startup(&self) {
+        self.seal_plain_sessions(None).await;
+    }
+
+    /// Seals each plain session idle since before `idle_before` (any, when `None`), and removes
+    /// the plain leftover of a sealed one, whose sealed copy is complete.
+    async fn seal_plain_sessions(&self, idle_before: Option<i64>) {
         let dir = self.dir.clone();
-        let idle_before = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
         let sessions = blocking(move || Ok(list_sessions(&dir)?.collect::<Vec<_>>())).await;
         for (path, meta) in sessions.unwrap_or_default() {
             let Some(id) = session_id(&path) else {
                 continue;
             };
-            let plain = !sealed::is_sealed(&path) || path.join(super::DATA_FILE).exists();
-            if !plain || last_activity_ms(&path, &meta) >= idle_before {
+            let leftover = sealed::is_sealed(&path) && path.join(super::DATA_FILE).exists();
+            let plain_only = !sealed::is_sealed(&path);
+            let idle = idle_before.is_none_or(|before| last_activity_ms(&path, &meta) < before);
+            if !(leftover || (plain_only && idle)) {
                 continue;
             }
+            let Some(keys) = self.sealing.upload_keys() else {
+                continue;
+            };
             let Some(_claim) = self.claim(id) else {
                 continue;
             };
-            let keys = keys.clone();
             let target = path.clone();
             if let Err(err) = blocking(move || migrate::seal_plain_session(&target, keys)).await {
                 tracing::warn!(error = %err, path = %path.display(), "could not seal a plain upload session");

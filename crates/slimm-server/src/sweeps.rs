@@ -256,6 +256,8 @@ const ATTACHMENT_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from
 /// cleans up the backing files that removal freed, which is why it needs
 /// `media` and not just `store`.
 pub(crate) fn spawn_attachment_sweep(store: store::Store, media: media::Media) {
+    let sealing = media.clone();
+    tokio::spawn(async move { sealing.uploads().seal_plain_sessions_at_startup().await });
     let sweep_store = store.clone();
     spawn_recorded_sweep(
         sweep_store,

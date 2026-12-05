@@ -53,6 +53,11 @@ impl MemoryBudget {
         self.admit_within(estimate, self.wait).await
     }
 
+    /// Whether a job of `estimate` bytes could ever be admitted, however long it waits.
+    pub fn can_ever_admit(&self, estimate: u64) -> bool {
+        usize::try_from(estimate.div_ceil(UNIT)).is_ok_and(|units| units.max(1) <= self.total_units)
+    }
+
     /// [`admit`](Self::admit) giving up after `wait` instead of the budget's own wait.
     pub async fn admit_within(
         &self,

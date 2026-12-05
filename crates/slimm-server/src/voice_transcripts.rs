@@ -415,6 +415,15 @@ pub(crate) fn spawn_voice_transcript_sweep(state: AppState) {
     };
     let engine = Arc::new(engine);
     let transcriber = Arc::new(VoiceTranscriber::new());
+    let store = state.store.clone();
+    // A restart is when a fixed key or a restored blob takes effect, so it earns one more try.
+    tokio::spawn(async move {
+        match store.retry_given_up_transcripts().await {
+            Ok(0) => {}
+            Ok(due) => tracing::info!(due, "clips voice transcription gave up on are tried again"),
+            Err(err) => tracing::warn!(error = %err, "could not make given-up voice clips due"),
+        }
+    });
     crate::sweeps::spawn_sweep(SWEEP_INTERVAL, move || {
         let (state, transcriber, engine) = (state.clone(), transcriber.clone(), engine.clone());
         async move {

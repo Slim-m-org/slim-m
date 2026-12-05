@@ -45,8 +45,8 @@ impl Retries {
         self.seen().is_empty()
     }
 
-    /// Doubles the wait after each failure, up to an hour.
-    pub fn failed(&self, sha256: &[u8]) {
+    /// Doubles the wait after each failure, up to an hour; returns how many times it has failed.
+    pub fn failed(&self, sha256: &[u8]) -> u32 {
         let mut seen = self.seen();
         let attempts = seen.get(sha256).map_or(0, |(n, _)| *n).saturating_add(1);
         let doublings = (attempts - 1).min(24);
@@ -55,6 +55,7 @@ impl Retries {
             .saturating_mul(1u32 << doublings)
             .min(MAX_BACKOFF);
         seen.insert(sha256.to_vec(), (attempts, Instant::now() + wait));
+        attempts
     }
 
     pub fn settled(&self, sha256: &[u8]) {

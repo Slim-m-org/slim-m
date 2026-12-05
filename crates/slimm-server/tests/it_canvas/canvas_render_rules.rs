@@ -459,3 +459,32 @@ fn the_rasteriser_reads_no_file_a_picture_href_names() {
         .0;
     assert_eq!(pixel[3], 0, "nothing was drawn from the file: {pixel:?}");
 }
+
+#[tokio::test]
+async fn a_picture_whose_file_cannot_be_read_is_a_box_and_leaves_a_log_line() {
+    let (logs, _guard) = crate::support::log_capture::capture();
+    let _turn = SERIAL.lock().await;
+    let mut rig = rig().await;
+    let media = slimm_server::media::Media::for_tests();
+    rig.app = crate::support::app::builder(rig.store.clone())
+        .media(media.clone())
+        .router();
+    let attachment = upload(&rig, &rig.root, solid_png(40, [0, 0, 255])).await;
+    std::fs::remove_file(media.volume_dir().join(&attachment)).unwrap();
+    rig.quick(
+        "image",
+        (100.0, 100.0, 120.0, 120.0),
+        json!({ "attachment": attachment }),
+    )
+    .await;
+
+    let png = rig.render(&format!("{REGION}&scale=1")).await;
+
+    assert_eq!(png.status, StatusCode::OK, "{}", png.text());
+    let text = logs.text();
+    assert!(
+        text.contains("a canvas picture could not be read"),
+        "{text}"
+    );
+    assert!(text.contains(&attachment), "{text}");
+}
