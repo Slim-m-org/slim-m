@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Reads what is left of a request body after the server answered early, so a proxy sees the answer.
 //!
-//! hyper closes a connection whose body is unread, the kernel resets the bytes still arriving, and a
-//! proxy still writing them reports 502 in place of the 429 or 404; see `docs/internals.md`, "Uploads over slow links".
+//! hyper closes a connection whose body is unread, the kernel resets the bytes still arriving, and
+//! a proxy still writing them reports 502 in place of the 429 or 404. See "Uploads over slow
+//! links" in `docs/internals.md`.
 
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};

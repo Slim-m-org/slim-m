@@ -108,6 +108,60 @@ Measured on a release build in a 256 MiB cgroup, with 200 readers of a 5 MB rang
 A single whole-file read over an emulated 1 Gbit LAN (0.5 ms RTT) runs at line rate, 121 MB/s, before and after, plain or sealed, and a 40 ms, 200 Mbit path is unchanged at 17 MB/s.
 A `TCP_NOTSENT_LOWAT` of 64 KiB cost about 6% on that 40 ms path, which is why it is 128 KiB.
 
+## Uploads over slow links
+
+`client/packages/api/lib/src/client_upload_sessions.dart`, `crates/slimm-server/src/http/attachment_uploads.rs` and `crates/slimm-server/src/http/upload_drain.rs`
+
+A proxy in front of the server can cut a request body that takes too long: Traefik's read timeout defaults to 60 s, and Cloudflare and other people's nginx cannot be raised.
+The client therefore sends a file in one request only when that request should finish well inside such a timeout, and resumes anything that is cut.
+
+### One request or a session
+
+- A file goes in one request when the speed the server last confirmed would carry it in 20 s, never below 64 KiB and never above 4 MiB.
+  Until the link has been measured the limit is 1 MiB, which takes about 40 s at 25 KB/s.
+- The speed comes from whole uploads and session parts, each timed to the server's answer, so bytes a socket took but has not sent never make the link look fast.
+  A measurement older than 10 minutes is dropped, since the link may have changed.
+- A single request that fails in a way a session could fix (a dropped connection, a timeout, a proxy's 502 or 504, the 499 Traefik answers when its own read timeout gives up, the server's 408) is sent again as a session.
+  A 429 is not: the session's create would meet the same limit.
+- A socket buffers far ahead of a slow link, so the progress bar never claims bytes the server has not confirmed.
+  Once every byte is handed over it shows "Waiting for the server…" with an open-ended bar, and after a failed part it goes back to the offset the server holds.
+
+### A body cut on the way
+
+A body that stops before its declared length answers 408 with code `upload_cut`, on `POST /attachments` and on a part.
+That covers a proxy cutting it, a dropped link, and a body with no byte for the 15 s body read timeout.
+Behind Traefik with a 30 s read timeout, a part that stalls now answers 408 with the bytes before the stall kept; with a read timeout under 15 s Traefik answers 499 itself first.
+It was a 400 before, which the client treated as fatal, so a part cut by Traefik after a 60 s stall failed the upload instead of resuming it.
+The client now resumes from the session's offset and halves the next part, and fails a part itself after 60 s without a byte moving instead of waiting out the 5-minute part deadline.
+A volume that fills while bytes are being written answers 507, the same as the free-space floor, instead of 500.
+
+### Creating a session twice
+
+The client mints a UUIDv7 for each session and sends it as `id` on every attempt of the create.
+A create whose answer was lost and is sent again answers with the session the first attempt opened, so a congested uplink no longer leaves a second session holding one of the member's eight open-session slots for a day.
+A create the client gives up on is discarded with a `DELETE`.
+A session that never received a byte and has been idle for 10 minutes stops counting toward the eight, and the hourly sweep removes it, for the case where the `DELETE` arrived before the create it was meant for.
+
+### Early answers turned into 502s
+
+On slim-beta on 2026-12-05, 20 parallel `PUT`s of 250 KB to a missing session over the LAN route answered 502 for 5 of 60, and 404 or 429 for the rest.
+Traefik's access log showed `OriginStatus` 502 with only 65 to 196 KB of each body forwarded.
+The server answers a refusal (a 429 from the rate limiter, a 404, a 403, a 507) before it reads the body.
+hyper then reads once more and closes the connection with the rest unread, the kernel answers the bytes still arriving with a reset, and Traefik, still writing the body, can see the reset before it has read the answer and reports 502.
+The same runs saw 502 and one 500 through Cloudflare.
+Behind a local Traefik v3.6.9, the version slim-beta runs, three rounds of the same 20 `PUT`s gave 5 to 10 answers of 502 and 2 to 6 of Traefik's own plain-text 500, so the 500 is most likely the same reset.
+
+The server now reads an unread body to its end in the background after an early answer, so the answer is delivered and the connection stays usable.
+Behind the same local Traefik, 120 of those `PUT`s then answered only 404 and 429.
+It drains at most 16 MiB for at most 10 s, with at most 64 drains running, and leaves a body declared larger than that to close as before.
+What remains the proxy's is turning a reset into a 502, which the client retries like any other gateway answer.
+
+### Previews standing in
+
+A `?w=` preview request that cannot derive or read its preview right now (an I/O error, a full disk, no memory to decode) is answered with the original and `Cache-Control: private, no-store`.
+It used to carry the year-long immutable caching of a real preview, so a client kept the full original as that URL's answer.
+An original that is the preview for good (a small, animated or undecodable picture) keeps the immutable caching.
+
 ## Code runner broker
 
 `crates/slimm-server/src/code_runner.rs`

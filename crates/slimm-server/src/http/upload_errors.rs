@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 
 use super::error::ApiError;
 
-/// The `code` of [`body_cut`]; mirrors `kUploadCutCode` in the client.
+/// The `code` of [`body_cut`]; the client goes by its 408 (`kUploadCutStatus`).
 const UPLOAD_CUT_CODE: &str = "upload_cut";
 
 /// A request body that ended before its declared length: a proxy cut it, the client's link
