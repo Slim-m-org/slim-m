@@ -150,12 +150,20 @@ impl Store {
         )
     }
 
-    /// Plaintext bytes of every stored attachment and kept original.
-    pub async fn stored_media_bytes(&self) -> anyhow::Result<u64> {
-        let total: i64 =
-            sqlx::query_scalar("SELECT COALESCE(SUM(size + original_size), 0) FROM attachments")
-                .fetch_one(&self.pool)
-                .await?;
+    /// Plaintext bytes of the attachments and kept originals with no sealed copy recorded yet.
+    pub async fn unsealed_media_bytes(&self) -> anyhow::Result<u64> {
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(
+                 CASE WHEN EXISTS (SELECT 1 FROM sealed_blobs s
+                                   WHERE s.sha256 = a.sha256 AND s.suffix = '')
+                      THEN 0 ELSE a.size END
+                 + CASE WHEN a.original_size > 0 AND NOT EXISTS (SELECT 1 FROM sealed_blobs s
+                                   WHERE s.sha256 = a.sha256 AND s.suffix = '.orig')
+                      THEN a.original_size ELSE 0 END), 0)
+             FROM attachments a",
+        )
+        .fetch_one(&self.pool)
+        .await?;
         Ok(u64::try_from(total).unwrap_or(0))
     }
 

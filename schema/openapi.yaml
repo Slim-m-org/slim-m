@@ -17568,6 +17568,36 @@ components:
         stale:
           type: boolean
           description: The last verified backup is older than 48 hours.
+        warnings:
+          type: array
+          maxItems: 5
+          description: >
+            What the newest run noted about the live deployment, such as files it
+            could not back up or files that changed while it ran; beside a failed
+            drill, its likely cause. Absent on older servers.
+          items:
+            type: string
+            maxLength: 300
+        sealing_paused:
+          description: >
+            Set while blob sealing waits for room on the backup disk, which a run
+            in the last 48 hours reported; null otherwise. Media stays unencrypted
+            at rest until there is room.
+          anyOf:
+            - $ref: "#/components/schemas/SealingPaused"
+            - type: "null"
+    SealingPaused:
+      type: object
+      required: [free_bytes, needed_bytes]
+      properties:
+        free_bytes:
+          type: integer
+          format: int64
+          description: Free bytes on the backup disk at the newest run.
+        needed_bytes:
+          type: integer
+          format: int64
+          description: Bytes of media still stored unencrypted, which the backup would mirror again once sealed.
     DataKeyStatus:
       type: object
       required: [source, recoverable, confirmed, identity_sealed, stale_file, blob_sealing]

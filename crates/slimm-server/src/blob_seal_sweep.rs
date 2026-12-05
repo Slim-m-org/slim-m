@@ -4,10 +4,11 @@
 //!
 //! It runs only while sealing is on, throttled to a byte rate, and stands aside while an upload
 //! is in progress. Before each batch it reads the backup's last status and pauses while the
-//! backup target lacks room for one more full copy of the media, since the mirror keeps the
-//! plain copies until the snapshots naming them expire. Each blob is sealed beside its plain
-//! copy and recorded before the plain copy goes, so readers and backups never miss it; its
-//! plain previews are dropped to be derived again, sealed.
+//! backup target lacks room for a second copy of the media still stored plain, since the mirror
+//! keeps the plain copies until the snapshots naming them expire. A status too old to trust holds
+//! nothing back, and the admin monitor raises an alert for as long as the pause lasts. Each blob
+//! is sealed beside its plain copy and recorded before the plain copy goes, so readers and
+//! backups never miss it; its plain previews are dropped to be derived again, sealed.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -220,14 +221,24 @@ async fn paused(
         return Ok(Some(PassOutcome::PausedForUploads));
     }
     let report = BackupReport::read(settings.backup_status_dir.as_deref());
-    if let Some(free) = report.target_free_bytes {
-        let free = u64::try_from(free).unwrap_or(0);
-        let needed = store.stored_media_bytes().await?;
-        if free < needed {
-            return Ok(Some(PassOutcome::PausedForBackupRoom { free, needed }));
-        }
-    }
-    Ok(None)
+    Ok(backup_room_shortfall(store, &report, store::now_ms())
+        .await?
+        .map(|(free, needed)| PassOutcome::PausedForBackupRoom { free, needed }))
+}
+
+/// `(free, needed)` while the backup target, by a report recent enough to trust, has less room
+/// than the media still stored plain, which the mirror would keep beside the sealed copies.
+pub async fn backup_room_shortfall(
+    store: &Store,
+    report: &BackupReport,
+    now_ms: i64,
+) -> anyhow::Result<Option<(u64, u64)>> {
+    let Some(free) = report.fresh_target_free_bytes(now_ms) else {
+        return Ok(None);
+    };
+    let free = u64::try_from(free).unwrap_or(0);
+    let needed = store.unsealed_media_bytes().await?;
+    Ok((free < needed).then_some((free, needed)))
 }
 
 /// Seals each plain profile file; returns how many failed, which a later pass retries.
@@ -277,6 +288,7 @@ pub(crate) fn spawn_blob_seal_sweep(store: Store, media: Media, settings: SweepS
 }
 
 fn log_change(outcome: &anyhow::Result<PassOutcome>, last: &mut Option<String>) {
+    let paused = matches!(outcome, Ok(PassOutcome::PausedForBackupRoom { .. }));
     let line = match outcome {
         Ok(PassOutcome::Sealed {
             blobs,
@@ -290,14 +302,19 @@ fn log_change(outcome: &anyhow::Result<PassOutcome>, last: &mut Option<String>) 
             format!("blob seal sweep: {failed} blobs failing to seal, retried with backoff")
         }
         Ok(PassOutcome::PausedForBackupRoom { free, needed }) => format!(
-            "blob sealing paused: the backup target has {free} bytes free and needs {needed} \
-             for the sealed copies it will mirror beside the plain ones"
+            "blob sealing paused, so media stays unencrypted at rest: the backup target has \
+             {free} bytes free and needs {needed} for the sealed copies it will mirror beside \
+             the plain ones"
         ),
         Ok(other) => format!("blob seal sweep: {other:?}"),
         Err(err) => format!("blob seal sweep failed: {err}"),
     };
     if last.as_deref() != Some(line.as_str()) {
-        tracing::info!(at = store::now_ms(), "{line}");
+        if paused {
+            tracing::warn!(at = store::now_ms(), "{line}");
+        } else {
+            tracing::info!(at = store::now_ms(), "{line}");
+        }
         *last = Some(line);
     }
 }

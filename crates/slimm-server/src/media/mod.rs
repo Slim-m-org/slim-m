@@ -54,6 +54,7 @@ mod preview_derive;
 mod preview_scale;
 mod profile_image;
 mod profile_record;
+pub use profile_record::PictureRecord;
 pub mod sealed_blob;
 mod stored_blobs;
 pub use stored_blobs::Resealed;
@@ -119,6 +120,8 @@ pub struct Media {
     blobs: Arc<tokio::sync::Mutex<()>>,
     /// Held across a profile picture's file and row changes, so a delete and an upload cannot interleave.
     profile_pictures: Arc<tokio::sync::Mutex<()>>,
+    /// The picture files the last reconcile could not prove whole; see [`profile_record`].
+    unproven_pictures: Arc<std::sync::Mutex<Vec<String>>>,
     memory: MemoryBudget,
     /// Keys for sealed blobs and whether new writes seal; see [`blob_store`].
     sealing: Sealing,
@@ -178,6 +181,7 @@ impl Media {
             reserved: Arc::default(),
             blobs: Arc::default(),
             profile_pictures: Arc::default(),
+            unproven_pictures: Arc::default(),
             memory: memory.clone(),
             attachments_dir,
             avatars_dir,

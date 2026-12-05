@@ -19,6 +19,10 @@ use crate::voice::VoiceService;
 /// How often conditions are re-checked; the LiveKit grace period is measured in these.
 const TICK: Duration = Duration::from_secs(30);
 
+/// The backup alert subjects beside the run itself (subject "").
+const SEALING_PAUSED: &str = "sealing_paused";
+const PROFILE_PICTURES: &str = "profile_pictures";
+
 /// What the monitor needs from the process config.
 #[derive(Debug, Clone)]
 pub struct MonitorSettings {
@@ -47,7 +51,7 @@ pub struct Monitor {
     store: Store,
     voice: VoiceService,
     push: PushSender,
-    sealing: crate::media::Sealing,
+    media: crate::media::Media,
     settings: MonitorSettings,
     livekit: LivekitWatch,
     open: HashSet<(AlertKind, String)>,
@@ -62,7 +66,7 @@ impl Monitor {
             store: state.store.clone(),
             voice: state.voice.clone(),
             push: state.push.clone(),
-            sealing: state.media.sealing().clone(),
+            media: state.media.clone(),
             settings,
             livekit: LivekitWatch::default(),
             open: HashSet::new(),
@@ -82,8 +86,15 @@ impl Monitor {
 
         self.settle_sweeps(now, uptime).await;
 
-        let backup = BackupReport::read(self.settings.backup_status_dir.as_deref()).problem(now);
-        self.settle(AlertKind::Backup, "", backup).await;
+        let report = BackupReport::read(self.settings.backup_status_dir.as_deref());
+        self.settle(AlertKind::Backup, "", report.problem(now))
+            .await;
+        if let Some(paused) = self.sealing_paused(&report, now).await {
+            self.settle(AlertKind::Backup, SEALING_PAUSED, paused).await;
+        }
+        let pictures = watch::unproven_pictures_problem(&self.media.unproven_profile_files());
+        self.settle(AlertKind::Backup, PROFILE_PICTURES, pictures)
+            .await;
 
         let relay = watch::relay_problem(self.push.relay_consecutive_failures());
         self.settle(AlertKind::PushRelay, "", relay).await;
@@ -97,6 +108,23 @@ impl Monitor {
 
         self.settle_modules().await;
         self.settle_data_key().await;
+    }
+
+    /// The problem while the seal sweep waits for room on the backup disk, or `None` when the
+    /// media still to seal could not be sized, which leaves the alert as it is.
+    async fn sealing_paused(&self, report: &BackupReport, now: i64) -> Option<Option<String>> {
+        if !self.media.sealing().enabled() {
+            return Some(None);
+        }
+        match crate::blob_seal_sweep::backup_room_shortfall(&self.store, report, now).await {
+            Ok(shortfall) => {
+                Some(shortfall.map(|(free, needed)| watch::sealing_paused_problem(free, needed)))
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "could not size the media still to seal");
+                None
+            }
+        }
     }
 
     /// Opens the data key alerts while their conditions last, and seals what the key now allows.
@@ -120,7 +148,7 @@ impl Monitor {
 
     /// The volume alert says why blobs stay plain while sealing is asked for.
     fn with_sealing_note(&self, subject: &str, detail: &str) -> String {
-        if subject == "volume" && self.sealing.wanted() {
+        if subject == "volume" && self.media.sealing().wanted() {
             format!("{detail} {}", crate::blob_sealing::WAITING_NOTE)
         } else {
             detail.to_owned()

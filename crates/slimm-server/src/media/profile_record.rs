@@ -3,15 +3,30 @@
 //!
 //! A picture keeps a fixed name and is replaced in place, so only a recorded size and sha256
 //! tell the backup a changed picture from a damaged one. Each write records the file once it is
-//! in place, each delete drops the row, and `crate::profile_sweep` records a picture written
-//! before the ledger knew about pictures.
+//! in place, each delete drops the row, and `crate::profile_sweep` brings a row in line with its
+//! file: a picture written before the ledger knew about pictures, or one a crash replaced before
+//! its row moved. Only a file that proves whole is recorded, so a damaged one never becomes the
+//! digest the backup trusts: a sealed copy must open end to end under the current keys, and a
+//! plain copy proves nothing, so it is recorded only where there was no row to contradict.
 
 use std::io;
 use std::path::Path;
+use std::sync::PoisonError;
 
 use super::Media;
 use super::blob_ledger::{LedgerChange, Placement};
 use super::blob_store::{self, BlobName, SEALED_SUFFIX, Sealing};
+
+/// What bringing one picture's row in line with its file did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PictureRecord {
+    /// There is no file, or its row already describes it.
+    Unchanged,
+    /// The file had no row, or differed from its row, and proved whole, so it is recorded now.
+    Recorded,
+    /// The file cannot be proven whole, so its row stays as it was; carries the file name.
+    Unproven(String),
+}
 
 impl Media {
     pub(super) async fn record_profile(&self, key: &str, placement: Placement) -> io::Result<()> {
@@ -28,43 +43,84 @@ impl Media {
             .await
     }
 
-    /// Records profile picture `key` as it lies on disk; whether there was a file to record. A
-    /// sealed copy must open whole under the current keys, so a damaged file never becomes the
-    /// digest the backup trusts. Hold [`Media::profile_guard`] across the call.
-    pub async fn record_existing_profile_file(&self, key: &str) -> io::Result<bool> {
+    /// Records profile picture `key` as it lies on disk when `row`, its row read under
+    /// [`Media::profile_guard`], is missing or differs and the file proves whole. Hold the guard
+    /// across the call.
+    pub async fn reconcile_profile_file(
+        &self,
+        key: &str,
+        row: Option<Placement>,
+    ) -> io::Result<PictureRecord> {
         if key.starts_with('.') || key.contains('/') || key.ends_with(SEALED_SUFFIX) {
-            return Ok(false);
+            return Ok(PictureRecord::Unchanged);
         }
         let (dir, name, sealing) = self.profile_blob(key);
-        let placed =
-            blob_store::blocking(move || existing_placement(&dir, name.borrow(), &sealing)).await?;
-        let Some(placement) = placed else {
-            return Ok(false);
-        };
-        self.record_profile(key, placement).await?;
-        Ok(true)
+        let found =
+            blob_store::blocking(move || examine(&dir, name.borrow(), &sealing, row)).await?;
+        match found {
+            Examined::Nothing => Ok(PictureRecord::Unchanged),
+            Examined::Unproven(file) => Ok(PictureRecord::Unproven(file)),
+            Examined::Whole(placement) => {
+                self.record_profile(key, placement).await?;
+                Ok(PictureRecord::Recorded)
+            }
+        }
+    }
+
+    /// The picture files the last reconcile could not prove whole, for the admin alert.
+    pub fn unproven_profile_files(&self) -> Vec<String> {
+        self.unproven_pictures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Replaces the list [`Media::unproven_profile_files`] reads; whether it changed.
+    pub fn set_unproven_profile_files(&self, files: Vec<String>) -> bool {
+        let mut held = self
+            .unproven_pictures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let changed = *held != files;
+        *held = files;
+        changed
     }
 }
 
-/// Where a fixed-name blob already lies: its sealed copy when one is there and opens whole under
-/// the keys, else its plain copy. `None` when neither is there, or the sealed copy does not open.
-fn existing_placement(
+enum Examined {
+    Nothing,
+    Whole(Placement),
+    Unproven(String),
+}
+
+/// How a fixed-name blob lies against its row: its sealed copy when one is there, else its plain
+/// copy, and whether a file the row does not describe proves whole enough to record.
+fn examine(
     dir: &Path,
     name: BlobName<'_>,
     sealing: &Sealing,
-) -> io::Result<Option<Placement>> {
-    if let Some(keys) = sealing.keys()
-        && let Some(keyed) = name.keyed(keys)
-        && dir.join(&keyed).is_file()
-    {
-        if !blob_store::opens_whole(&dir.join(&keyed), keys, None) {
-            return Ok(None);
-        }
-        return blob_store::placement_of(dir, keyed).map(Some);
+    row: Option<Placement>,
+) -> io::Result<Examined> {
+    let sealed = sealing
+        .keys()
+        .and_then(|keys| name.keyed(keys).map(|keyed| (keyed, keys)))
+        .filter(|(keyed, _)| dir.join(keyed).is_file());
+    let (file, keys) = match sealed {
+        Some((keyed, keys)) => (keyed, Some(keys)),
+        None if dir.join(name.plain()).is_file() => (name.plain(), None),
+        None => return Ok(Examined::Nothing),
+    };
+    let placement = blob_store::placement_of(dir, file.clone())?;
+    if row.as_ref() == Some(&placement) {
+        return Ok(Examined::Nothing);
     }
-    let plain = name.plain();
-    if !dir.join(&plain).is_file() {
-        return Ok(None);
-    }
-    blob_store::placement_of(dir, plain).map(Some)
+    let whole = match keys {
+        Some(keys) => blob_store::opens_whole(&dir.join(&file), keys, None),
+        None => row.is_none(),
+    };
+    Ok(if whole {
+        Examined::Whole(placement)
+    } else {
+        Examined::Unproven(file)
+    })
 }

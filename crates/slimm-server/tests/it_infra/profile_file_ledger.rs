@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use slimm_server::data_key::DataKey;
 use slimm_server::media::sealed_blob::BlobKeys;
 use slimm_server::media::{Media, Sealing};
-use slimm_server::profile_sweep::record_unrecorded_profile_files;
+use slimm_server::profile_sweep::reconcile_profile_files;
 use slimm_server::store::Store;
 use sqlx::SqlitePool;
 use tower::ServiceExt;
@@ -185,21 +185,63 @@ async fn the_sweep_records_pictures_written_before_the_ledger_but_not_a_damaged_
     std::fs::write(&banner, damaged).unwrap();
     let media = unrecorded.clone().with_ledger(store.blob_ledger());
 
-    assert_eq!(
-        record_unrecorded_profile_files(&store, &media)
-            .await
-            .unwrap(),
-        2
-    );
+    assert_eq!(reconcile_profile_files(&store, &media).await.unwrap(), 2);
 
     assert_recorded(&pool, &media, USER, &format!("{USER}.sealed")).await;
     assert_recorded(&pool, &media, "space-banner", "space-banner").await;
     assert!(row(&pool, &format!("banner-{USER}")).await.is_none());
     assert_eq!(
-        record_unrecorded_profile_files(&store, &media)
-            .await
-            .unwrap(),
+        media.unproven_profile_files(),
+        [format!("banner-{USER}.sealed")],
+        "named for the admin alert"
+    );
+    assert_eq!(
+        reconcile_profile_files(&store, &media).await.unwrap(),
         0,
         "a recorded picture is left as it is"
     );
+}
+
+/// A crash between replacing a picture and recording it left the row naming the old file, and
+/// nothing repaired it (E10). The sweep brings the row in line with a sealed file that opens.
+#[tokio::test]
+async fn the_sweep_records_a_picture_whose_row_a_crash_left_behind() {
+    let (store, pool, _db) = support::new_store_with_pool("slimm-profile-ledger-stale").await;
+    let media = sealed(Media::for_tests()).with_ledger(store.blob_ledger());
+    media.write_avatar(USER, b"face".to_vec()).await.unwrap();
+    let (_, _, before) = row(&pool, USER).await.unwrap();
+    let no_record = sealed_like(&media);
+    no_record
+        .write_avatar(USER, b"the face the crash left unrecorded".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(
+        row(&pool, USER).await.unwrap().2,
+        before,
+        "the crash left the old row"
+    );
+
+    slimm_server::run_attachment_sweep_pass(&store, &media).await;
+
+    assert_recorded(&pool, &media, USER, &format!("{USER}.sealed")).await;
+}
+
+/// A plain picture proves nothing about itself, so one that differs from its row is left for the
+/// backup to report rather than becoming the digest it trusts.
+#[tokio::test]
+async fn a_plain_picture_that_differs_from_its_row_is_not_recorded_over_it() {
+    let (store, pool, _db) = support::new_store_with_pool("slimm-profile-ledger-plain").await;
+    let media = Media::for_tests().with_ledger(store.blob_ledger());
+    media.write_space_icon(b"icon".to_vec()).await.unwrap();
+    let recorded = row(&pool, "space-icon").await.unwrap();
+    std::fs::write(avatars(&media).join("space-icon"), b"icoN").unwrap();
+
+    slimm_server::run_attachment_sweep_pass(&store, &media).await;
+
+    assert_eq!(row(&pool, "space-icon").await.unwrap(), recorded);
+}
+
+/// The same media root and keys with no ledger, as a server that died before it recorded.
+fn sealed_like(media: &Media) -> Media {
+    media.clone().with_ledger(Default::default())
 }
