@@ -113,26 +113,40 @@ A `TCP_NOTSENT_LOWAT` of 64 KiB cost about 6% on that 40 ms path, which is why i
 `client/packages/api/lib/src/client_upload_sessions.dart`, `crates/slimm-server/src/http/attachment_uploads.rs` and `crates/slimm-server/src/http/upload_drain.rs`
 
 A proxy in front of the server can cut a request body that takes too long: Traefik's read timeout defaults to 60 s, and Cloudflare and other people's nginx cannot be raised.
-The client therefore sends a file in one request only when that request should finish well inside such a timeout, and resumes anything that is cut.
+The client therefore sends a file as one plain request only when a cut would cost it a few seconds, and sends everything else in a resumable session, so a cut body carries on from what the server kept.
 
 ### One request or a session
 
-- A file goes in one request when the speed the server last confirmed would carry it in 20 s, never below 64 KiB and never above 4 MiB.
-  Until the link has been measured the limit is 1 MiB, which takes about 40 s at 25 KB/s.
+- A file goes in one plain request when its share of the link carries it in 5 s, never fewer than 64 KiB and never more than 4 MiB.
+  Until the link has been measured that is 64 KiB.
+- Anything larger goes in a session when the server offers them.
+  Its first part is the whole file when its share of the link carries it in 20 s, so a whole-file body that is cut anyway resumes from the server's offset instead of starting over.
+  Until the link has been measured that is 1 MiB, which takes about 40 s at 25 KB/s, divided among the uploads sharing the link.
+  A larger file starts with a 512 KiB probe and sizes each later part from the speed the last one measured.
+- A file's share is the measured speed divided among the uploads already under way, counted from the moment each is decided on, so files picked or dropped together see each other.
+  Round 3 picked four 900 KB files a few seconds apart on a 50 KB/s uplink; each went as one request sized for the whole link, took 50 to 66 s and was cut at 60 s.
 - The speed comes from whole uploads and session parts, each timed to the server's answer, so bytes a socket took but has not sent never make the link look fast.
-  A measurement older than 10 minutes is dropped, since the link may have changed.
-- A single request that fails in a way a session could fix (a dropped connection, a timeout, a proxy's 502 or 504, the 499 Traefik answers when its own read timeout gives up, the server's 408) is sent again as a session.
+  A slower sample takes over at once and a faster one only halfway, and a measurement older than 3 minutes is dropped, since round 3's Windows uplink swung between 20 KB/s and 3 MB/s within minutes.
+- A plain request that fails in a way a session could fix (a dropped connection, a timeout, a proxy's 502 or 504, the 499 Traefik answers when its own read timeout gives up, the server's 408) is sent again as a session, ahead of files already waiting for one.
   A 429 is not: the session's create would meet the same limit.
-- A socket buffers far ahead of a slow link, so the progress bar never claims bytes the server has not confirmed.
-  Once every byte is handed over it shows "Waiting for the server…" with an open-ended bar, and after a failed part it goes back to the offset the server holds.
+- One client holds at most three sessions at once, under the server's eight; a file waiting for one says "Waiting for other uploads…" over a still bar.
+- A voice message takes the same route.
+  Its create carries the voice mark, which the session echoes as `voice: true`; a server that does not echo it gets the clip as one marked request instead.
+- A socket buffers far ahead of a slow link, so the percent and the solid bar are only what the server confirmed holding, and a fainter stretch past them is the part still on its way.
+  Once every byte is handed over a plain request shows "Waiting for the server…" with an open-ended bar, and after a failed part the bar goes back to the offset the server holds.
 
 ### A body cut on the way
 
 A body that stops before its declared length answers 408 with code `upload_cut`, on `POST /attachments` and on a part.
 That covers a proxy cutting it, a dropped link, and a body with no byte for the 15 s body read timeout.
-Behind Traefik with a 30 s read timeout, a part that stalls now answers 408 with the bytes before the stall kept; with a read timeout under 15 s Traefik answers 499 itself first.
 It was a 400 before, which the client treated as fatal, so a part cut by Traefik after a 60 s stall failed the upload instead of resuming it.
-The client now resumes from the session's offset and halves the next part, and fails a part itself after 60 s without a byte moving instead of waiting out the 5-minute part deadline.
+
+Traefik does not pass on an answer the backend sends before the request body is complete.
+Behind a local Traefik v3.6.9 with default settings, a backend's early 408 to a body that stalled after 70 KB reached the client only at Traefik's 60 s read timeout, or at once when the client sent the rest, whether 1 KB or 530 KB of it was missing; straight to the backend it arrived after 2 s.
+Most likely this is Go's HTTP server, which Traefik is built on: it writes no answer while its proxy's copy of the body is still blocked reading the rest.
+With production's read timeout at 30 minutes, the server's 408 for a stalled part would take that long to arrive.
+The client therefore fails a part itself after 20 s without a byte moving, a little past the server's own 15 s, resumes from the session's offset, and halves the next part when a proxy cut it.
+It hands a body to the socket in 64 KiB pieces, so the socket's backpressure, not a copy into memory, is what the stall timer and the progress bar see.
 A volume that fills while bytes are being written answers 507, the same as the free-space floor, instead of 500.
 
 ### Creating a session twice
@@ -141,6 +155,18 @@ The client mints a UUIDv7 for each session and sends it as `id` on every attempt
 A create whose answer was lost and is sent again answers with the session the first attempt opened, so a congested uplink no longer leaves a second session holding one of the member's eight open-session slots for a day.
 A create the client gives up on is discarded with a `DELETE`.
 A session that never received a byte and has been idle for 10 minutes stops counting toward the eight, and the hourly sweep removes it, for the case where the `DELETE` arrived before the create it was meant for.
+
+### Sessions a run leaves behind
+
+A client that quits or crashes mid-upload cannot resume: a staged file does not outlive its run.
+The client notes each session's id in its preferences before the create goes out, forgets it when the session completes or the server confirms it gone, and the next run discards whatever an earlier run left, from the only tab on the web.
+A session that holds bytes but has gone an hour without one stops counting toward the eight, and the hourly sweep removes it, for a client that never comes back; the client gives up retrying after 10 minutes, so only a manual retry would have returned to it, and that one sends the file again.
+
+### Two requests on one session
+
+A `DELETE` takes effect at once, also while a part is arriving: the session's metadata goes first, and the part then answers 404 and logs at info instead of answering 500 from a write into the removed directory.
+Completing a session holds it from the hash until the bytes are placed and the answer is remembered, so a second completion meanwhile answers 409, which the client retries, and then the first one's attachment; it used to hash the whole file again and answer 500.
+A session whose stored bytes fail their check on completion is discarded and answers 404, so it stops holding a slot and the client sends the file again.
 
 ### Early answers turned into 502s
 

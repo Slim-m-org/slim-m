@@ -2,6 +2,8 @@
 /// The staged-attachment model: bodies, sources and the sealed staged states.
 library;
 
+import 'dart:math' as math;
+
 import 'package:desktop_drop/desktop_drop.dart' show DropItem;
 import 'package:flutter/foundation.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -89,11 +91,19 @@ sealed class StagedAttachment {
   Uint8List? get bytes => body.bytes;
 }
 
-/// What an upload has moved so far, which is what changes on every chunk.
-typedef UploadProgress = ({int sent, bool reconnecting});
+/// What an upload has moved so far, which is what changes on every chunk:
+/// [sent] the server holds, [sending] the network has taken, never less.
+/// [queued] while the file waits for other uploads to free a slot.
+typedef UploadProgress = ({
+  int sent,
+  int sending,
+  bool reconnecting,
+  bool queued,
+});
 
 /// Picked, and the upload has not yet resolved either way. [sent] is how many
-/// of the body's bytes have been handed to the network so far.
+/// of the body's bytes the server holds; for a file sent as one request, which
+/// has no acknowledgement before its answer, how many the network has taken.
 ///
 /// Progress lives in [progress] rather than in a replaced instance, so a
 /// chunk repaints the one tile that draws it and not everything listening to
@@ -106,7 +116,13 @@ class UploadingAttachment extends StagedAttachment {
     int sent = 0,
     this.meter,
     bool reconnecting = false,
-  }) : _progress = ValueNotifier((sent: sent, reconnecting: reconnecting));
+    bool queued = false,
+  }) : _progress = ValueNotifier((
+         sent: sent,
+         sending: sent,
+         reconnecting: reconnecting,
+         queued: queued,
+       ));
 
   final ValueNotifier<UploadProgress> _progress;
 
@@ -130,17 +146,27 @@ class UploadingAttachment extends StagedAttachment {
   /// A socket buffers far ahead of a slow link, so how much has arrived is
   /// unknown here and no percentage would be honest.
   bool awaitingServer(UploadProgress progress) =>
-      !progress.reconnecting && progress.sent >= body.length;
+      !progress.reconnecting &&
+      !progress.queued &&
+      progress.sent >= body.length;
 
   bool _released = false;
 
   /// A no-op once [release]d: a cancelled upload can still report a last chunk.
-  void report({int? sent, bool? reconnecting}) {
+  /// The [meter] follows what the network takes, the link's own rate, so it
+  /// keeps moving while a part waits for the server's acknowledgement.
+  void report({int? sent, int? sending, bool? reconnecting, bool? queued}) {
     if (_released) return;
+    final now = _progress.value;
+    final held = sent ?? now.sent;
+    final taken = sending ?? math.max(now.sending, held);
     _progress.value = (
-      sent: sent ?? this.sent,
-      reconnecting: reconnecting ?? this.reconnecting,
+      sent: held,
+      sending: taken,
+      reconnecting: reconnecting ?? now.reconnecting,
+      queued: queued ?? now.queued,
     );
+    if (sent != null || sending != null) meter?.record(taken);
   }
 
   /// Ends [progress]; the tile showing it detaches on its own.
@@ -158,13 +184,39 @@ class UploadReport {
     required this.resumeKey,
     required void Function(int sent) onProgress,
     required this.onRetrying,
-  }) : _onProgress = onProgress;
+    void Function(int sending)? onSending,
+    void Function(bool queued)? onQueued,
+  }) : _onProgress = onProgress,
+       _onSending = onSending,
+       _onQueued = onQueued;
+
+  /// Reports into [item]'s own progress, which only its tile draws.
+  factory UploadReport.into(
+    UploadingAttachment item, {
+    required String resumeKey,
+  }) => UploadReport(
+    resumeKey: resumeKey,
+    onProgress: (sent) => item.report(sent: sent),
+    onSending: (sending) => item.report(sending: sending),
+    onQueued: (queued) => item.report(queued: queued),
+    onRetrying: (retrying) {
+      // The old link's speed says nothing about the one after a reconnect.
+      if (retrying) item.meter?.reset();
+      item.report(reconnecting: retrying);
+    },
+  );
 
   final String resumeKey;
   final void Function(int sent) _onProgress;
+  final void Function(int sending)? _onSending;
+  final void Function(bool queued)? _onQueued;
   final void Function(bool retrying) onRetrying;
 
   void call(int sent) => _onProgress(sent);
+
+  void onSending(int sending) => _onSending?.call(sending);
+
+  void onQueued(bool queued) => _onQueued?.call(queued);
 }
 
 /// Uploaded: [attachment] is what a send may reference.

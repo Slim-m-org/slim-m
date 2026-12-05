@@ -53,9 +53,9 @@ void main() {
 
     expect(heard, 1, reason: 'only the pick itself is a staging change');
     expect(seen, [
-      (sent: 10, reconnecting: false),
-      (sent: 20, reconnecting: false),
-      (sent: 20, reconnecting: true),
+      (sent: 10, sending: 10, reconnecting: false, queued: false),
+      (sent: 20, sending: 20, reconnecting: false, queued: false),
+      (sent: 20, sending: 20, reconnecting: true, queued: false),
     ]);
     expect(item.fraction, 0.2);
     expect(staging.items.single, same(item));
@@ -65,6 +65,31 @@ void main() {
     expect(heard, 2, reason: 'the outcome is a staging change');
     expect(staging.items.single, isA<UploadedAttachment>());
   });
+
+  test(
+    'a wait for an upload slot and a part on its way reach the item',
+    () async {
+      final upload = _Upload();
+      final staging = AttachmentStagingController(upload: upload.call);
+      addTearDown(staging.dispose);
+      await staging.stageBody(_body(), 'big.iso');
+      final item = staging.items.single as UploadingAttachment;
+
+      upload.report.onQueued(true);
+      expect(item.progress.value.queued, isTrue);
+      upload.report
+        ..onQueued(false)
+        ..onSending(40)
+        ..call(10);
+
+      expect(item.progress.value, (
+        sent: 10,
+        sending: 40,
+        reconnecting: false,
+        queued: false,
+      ));
+    },
+  );
 
   test('a chunk that lands after its tile was removed is dropped', () async {
     final upload = _Upload();

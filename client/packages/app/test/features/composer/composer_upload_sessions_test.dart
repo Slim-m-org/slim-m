@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Which upload route a staged file takes, through the real staging provider:
-/// one request for small files and servers without sessions, resumable parts
-/// for a big file when the server advertises them.
+/// one request for small files and servers without sessions, a resumable
+/// session for anything a cut would cost more than a few seconds of.
 library;
 
 import 'dart:async';
@@ -156,14 +156,26 @@ void main() {
     expect(server.calls.where((c) => c.startsWith('PUT ')), isEmpty);
   });
 
-  test('a file under the threshold goes in one request', () async {
+  test('a file at the session floor goes in one request', () async {
+    final server = _Server(capabilities: ['upload_sessions']);
+    final staging = _staging(server);
+    await staging.stageFile(_file(api.kUploadSessionFloor));
+    await _settled(staging);
+
+    expect(server.calls.where((c) => c == 'POST /attachments').length, 1);
+    expect(server.calls, isNot(contains('POST /attachments/uploads')));
+  });
+
+  test('a mid-size file on an unmeasured link goes as one resumable part, '
+      'so a cut one never starts over', () async {
     final server = _Server(capabilities: ['upload_sessions']);
     final staging = _staging(server);
     await staging.stageFile(_file(api.kUploadSessionThreshold ~/ 2));
     await _settled(staging);
 
-    expect(server.calls.where((c) => c == 'POST /attachments').length, 1);
-    expect(server.calls, isNot(contains('POST /attachments/uploads')));
+    expect(server.calls, isNot(contains('POST /attachments')));
+    expect(server.calls.where((c) => c.startsWith('PUT ')), hasLength(1));
+    expect(server.held, api.kUploadSessionThreshold ~/ 2);
   });
 
   test('files staged in a row share one /version fetch', () async {
