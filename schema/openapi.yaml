@@ -595,7 +595,9 @@ paths:
       description: >
         Returns the recovery codes for this factor, once. They are stored
         hashed and are not retrievable later; each is usable once. Needs the
-        account password as well as the code.
+        account password as well as the code. A 409 with `code`
+        `totp_unreadable` means the data key cannot open the pending secret, so
+        the setup has to start again.
       requestBody:
         required: true
         content:
@@ -630,6 +632,9 @@ paths:
       description: >
         The previous set stops working. Accepts either an authenticator code or
         one of the current recovery codes, and spends whichever was presented.
+        A 409 with `code` `totp_unreadable` means the server's data key cannot
+        open this account's secret (it was sealed under another key), so only a
+        recovery code can be checked; it still counts against the failure budget.
       requestBody:
         required: true
         content:
@@ -647,6 +652,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
@@ -662,6 +669,9 @@ paths:
         both factors, so signing their other devices out would penalise
         housekeeping. Clearing somebody else's factor (the administrator path)
         does revoke, because it has no such proof.
+        A 409 with `code` `totp_unreadable` means the server's data key cannot
+        open this account's secret (it was sealed under another key), so only a
+        recovery code can be checked; it still counts against the failure budget.
       requestBody:
         required: true
         content:
@@ -675,6 +685,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
@@ -694,6 +706,9 @@ paths:
         presented. A wrong code leaves the challenge live so it can be retyped,
         while still counting against the account's failure budget. A code is
         accepted within one 30-second step either side of now, and never twice.
+        A 409 with `code` `totp_unreadable` means the server's data key cannot
+        open this account's secret (it was sealed under another key), so only a
+        recovery code can be checked; it still counts against the failure budget.
       security: []
       requestBody:
         required: true
@@ -710,6 +725,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":

@@ -55,8 +55,9 @@ pub struct TotpSignIn {
 }
 
 /// Why completing a challenge failed. Every variant except
-/// [`Self::Locked`] answers the client identically; see
-/// `crate::http::totp` for why the lock is the one exception.
+/// [`Self::Locked`] and [`Self::Unreadable`] answers the client identically; see
+/// `crate::http::totp` for why the lock is an exception. The other is no
+/// verdict on the code at all, so it cannot help a guesser.
 #[derive(Debug)]
 pub enum ChallengeError {
     /// Unknown, expired, already spent, or its account's factor has since
@@ -71,9 +72,24 @@ pub enum ChallengeError {
     Locked {
         until: i64,
     },
+    /// The code was not a recovery code, and the data key cannot open the factor's secret to
+    /// check it as an authenticator code. It counts as a failed attempt, as [`Self::BadCode`] does.
+    Unreadable {
+        locked: Option<UserId>,
+    },
     /// The account or membership went away mid-sign-in.
     Open(OpenError),
     Internal(anyhow::Error),
+}
+
+impl ChallengeError {
+    /// The account this refused code just locked, so its owner can be told.
+    pub fn locked(&self) -> Option<UserId> {
+        match self {
+            Self::BadCode { locked } | Self::Unreadable { locked } => *locked,
+            _ => None,
+        }
+    }
 }
 
 impl From<sqlx::Error> for ChallengeError {
@@ -182,13 +198,11 @@ impl Store {
             return Err(ChallengeError::Locked { until });
         }
 
-        let secret = self
-            .data_key
-            .open(&pending.user_id.to_string(), &pending.secret)?;
+        let secret = self.open_totp_secret(pending.user_id, &pending.secret);
         let proof = match spend_code(
             &mut tx,
             pending.user_id,
-            &secret,
+            secret.as_deref(),
             pending.last_step,
             code,
             now,
@@ -200,7 +214,10 @@ impl Store {
                 let locked =
                     record_failure(&mut tx, pending.user_id, pending.failed_attempts, now).await?;
                 tx.commit().await?;
-                return Err(ChallengeError::BadCode { locked });
+                return Err(match secret {
+                    Some(_) => ChallengeError::BadCode { locked },
+                    None => ChallengeError::Unreadable { locked },
+                });
             }
         };
 
@@ -276,8 +293,17 @@ impl Store {
             return Err(TotpError::Locked { until });
         }
 
-        let secret = self.data_key.open(&user_id.to_string(), &factor.secret)?;
-        match spend_code(&mut tx, user_id, &secret, factor.last_step, code, now).await? {
+        let secret = self.open_totp_secret(user_id, &factor.secret);
+        match spend_code(
+            &mut tx,
+            user_id,
+            secret.as_deref(),
+            factor.last_step,
+            code,
+            now,
+        )
+        .await?
+        {
             Some(proof) => {
                 tx.commit().await?;
                 Ok(proof)
@@ -285,7 +311,27 @@ impl Store {
             None => {
                 let locked = record_failure(&mut tx, user_id, factor.failed_attempts, now).await?;
                 tx.commit().await?;
-                Err(TotpError::BadCode { locked })
+                Err(match secret {
+                    Some(_) => TotpError::BadCode { locked },
+                    None => TotpError::Unreadable { locked },
+                })
+            }
+        }
+    }
+
+    /// The plaintext of `user_id`'s stored secret, or `None` when the data key cannot open it
+    /// because another key sealed it. Logged, since only an operator or administrator can fix it.
+    pub(super) fn open_totp_secret(&self, user_id: UserId, stored: &str) -> Option<String> {
+        match self.data_key.open(&user_id.to_string(), stored) {
+            Ok(secret) => Some(secret),
+            Err(err) => {
+                tracing::warn!(
+                    %user_id,
+                    error = %err,
+                    "the data key cannot open this member's two-factor secret; restore the key \
+                     that sealed it, or clear their two-factor (slimm-server clear-totp)"
+                );
+                None
             }
         }
     }
@@ -312,16 +358,18 @@ impl Store {
 /// single-use: a step at or below `last_step` is refused even though the HMAC
 /// matches, so a code read off somebody's screen cannot be used behind them
 /// inside its own window. On success the stored step advances, which also
-/// retires every earlier still-in-window code.
+/// retires every earlier still-in-window code. Without a `secret`, one the data
+/// key cannot open, only a recovery code can match: those are hashed, not sealed.
 async fn spend_code(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     user_id: UserId,
-    secret: &str,
+    secret: Option<&str>,
     last_step: Option<i64>,
     code: &str,
     now: i64,
 ) -> anyhow::Result<Option<TotpProof>> {
-    if let Some(step) = totp::matching_step(secret, code, now)?
+    if let Some(secret) = secret
+        && let Some(step) = totp::matching_step(secret, code, now)?
         && last_step.is_none_or(|last| step > last)
     {
         sqlx::query!(

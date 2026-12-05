@@ -285,9 +285,11 @@ To go back, either clear the factor for each affected member with `slimm-server 
 
 **Back the key up, and back it up apart from the database.**
 Litestream and `scripts/backup.py` carry the database, not this file, which is the point of keeping them separate.
-A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in.
-The server logs an error at start-up when that is the case.
+A database restored without its key cannot open the stored secrets, so those members cannot complete a two-factor sign-in with an authenticator code.
+Their sign-in answers 409 with `code` `totp_unreadable` and says so; a recovery code still works, because those are stored as hashes.
+The server logs an error at start-up when that is the case, and keeps a data key alert open that names those members, and another naming any module secrets it cannot open, until each is dealt with.
 Recovery is the same as for a lost authenticator: an administrator or `slimm-server clear-totp <username>` clears the factor and the member enrols again.
+A module secret it cannot open reads as unset until an administrator enters it again.
 With the compose deployment the file lives in the `slimm_data` volume at `/data/slimm-data.key`.
 `slimm-server export-data-key` prints the key the server would load without ever creating one; `docker compose cp server:/data/slimm-data.key ./slimm-data.key` also works while it is in the volume.
 Generate a key of your own with `openssl rand -base64 32`.

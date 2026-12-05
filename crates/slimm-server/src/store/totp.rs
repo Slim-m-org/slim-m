@@ -104,7 +104,22 @@ pub enum TotpError {
     Locked {
         until: i64,
     },
+    /// The data key cannot open the factor's secret, so only a recovery code can be checked;
+    /// see [`super::ChallengeError::Unreadable`].
+    Unreadable {
+        locked: Option<UserId>,
+    },
     Internal(anyhow::Error),
+}
+
+impl TotpError {
+    /// The account this refused code just locked, so its owner can be told.
+    pub fn locked(&self) -> Option<UserId> {
+        match self {
+            Self::BadCode { locked } | Self::Unreadable { locked } => *locked,
+            _ => None,
+        }
+    }
 }
 
 impl From<sqlx::Error> for TotpError {
@@ -267,7 +282,9 @@ impl Store {
             return Err(TotpError::Locked { until });
         }
 
-        let secret = self.data_key.open(&user_id.to_string(), &factor.secret)?;
+        let Some(secret) = self.open_totp_secret(user_id, &factor.secret) else {
+            return Err(TotpError::Unreadable { locked: None });
+        };
         let step = totp::matching_step(&secret, code, now)?
             .filter(|step| factor.last_step.is_none_or(|last| *step > last));
         let Some(step) = step else {
