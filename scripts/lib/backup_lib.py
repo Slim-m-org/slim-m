@@ -158,11 +158,8 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
             continue
         if was_present:
             repaired += 1
-        _independent_copy(src, dest)
-        if not _mirror_is_intact(dest, digest, size):
-            _independent_copy(src, dest)
-            if not _mirror_is_intact(dest, digest, size):
-                mismatched.append(name)
+        if not _copy_matching(src, dest, digest, size):
+            mismatched.append(name)
         copied += 1
     return {
         "total": len(rows),
@@ -174,6 +171,15 @@ def sync_attachments(snapshot_db, source_media_dir, mirror_dir):
         "damaged_source": damaged_source,
         "mismatched": mismatched,
     }
+
+
+def _copy_matching(src, dest, digest, size):
+    """Copies src to dest, once more if the copy misses its snapshot digest; returns whether it matches."""
+    for _ in range(2):
+        _independent_copy(src, dest)
+        if _mirror_is_intact(dest, digest, size):
+            return True
+    return False
 
 
 def _damaged(src, found, name):

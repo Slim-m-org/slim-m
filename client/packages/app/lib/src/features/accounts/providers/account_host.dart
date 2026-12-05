@@ -273,12 +273,9 @@ class AccountHost extends ChangeNotifier {
     final container = runtime.container;
     final session = container.read(sessionProvider);
     runtime.signedIn = session.isSignedIn;
-    final changes = session.changes.listen((tokens) {
-      runtime.signedIn = tokens != null;
-      if (tokens != null && runtime == _pendingAdd) _returnTo = null;
-      if (tokens != null && runtime == _active) _persistActive(runtime);
-      _changed();
-    });
+    final changes = session.changes.listen(
+      (tokens) => _onSessionChange(runtime, signedIn: tokens != null),
+    );
     runtime._cancels.add(changes.cancel);
     // See SessionStore.describeRejection for why a sign-out needs a reason.
     final endings = session.endings.listen(
@@ -308,14 +305,27 @@ class AccountHost extends ChangeNotifier {
     runtime._cancels.add(unread.close);
 
     // At once, not on the next frame: a call can start or end while the window is in the tray.
-    final voice = container.listen<VoiceFlags>(voiceFlagsAtOnce, (_, next) {
-      final live = next.state == VoiceSessionState.connected || next.rejoining;
-      if (live == runtime.inCall) return;
-      runtime.inCall = live;
-      if (live) _leaveOtherCalls(runtime);
-      _changed();
-    }, fireImmediately: true);
+    final voice = container.listen<VoiceFlags>(
+      voiceFlagsAtOnce,
+      (_, next) => _onVoiceFlags(runtime, next),
+      fireImmediately: true,
+    );
     runtime._cancels.add(voice.close);
+  }
+
+  void _onSessionChange(AccountRuntime runtime, {required bool signedIn}) {
+    runtime.signedIn = signedIn;
+    if (signedIn && runtime == _pendingAdd) _returnTo = null;
+    if (signedIn && runtime == _active) _persistActive(runtime);
+    _changed();
+  }
+
+  void _onVoiceFlags(AccountRuntime runtime, VoiceFlags next) {
+    final live = next.state == VoiceSessionState.connected || next.rejoining;
+    if (live == runtime.inCall) return;
+    runtime.inCall = live;
+    if (live) _leaveOtherCalls(runtime);
+    _changed();
   }
 
   void _leaveOtherCalls(AccountRuntime joined) =>
