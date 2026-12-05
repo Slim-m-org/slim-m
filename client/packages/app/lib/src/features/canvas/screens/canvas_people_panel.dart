@@ -74,10 +74,17 @@ Future<bool> _confirmBringEveryone(BuildContext context) =>
     );
 
 class CanvasPeopleRows extends ConsumerWidget {
-  const CanvasPeopleRows({super.key, required this.onDone});
+  const CanvasPeopleRows({
+    super.key,
+    required this.onDone,
+    this.rootOverlay = false,
+  });
 
   /// Closes the list that holds these rows, once an action has been taken.
   final VoidCallback onDone;
+
+  /// True when the rows sit in a root-overlay popover, so their menus paint above it.
+  final bool rootOverlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -107,6 +114,7 @@ class CanvasPeopleRows extends ConsumerWidget {
             key: ValueKey(person.id),
             person: person,
             session: session,
+            rootOverlay: rootOverlay,
           ),
         if (session != null && session.canBringEveryone && others) ...[
           const AppMenuDivider(),
@@ -132,16 +140,26 @@ class CanvasPeopleRows extends ConsumerWidget {
 
 /// One person: avatar with the marks a list owes them, state in words, a follow toggle, and the call menu where there is one.
 class CanvasPersonRow extends StatelessWidget {
-  const CanvasPersonRow({super.key, required this.person, this.session});
+  const CanvasPersonRow({
+    super.key,
+    required this.person,
+    this.session,
+    this.rootOverlay = false,
+  });
 
   final CanvasPerson person;
   final CanvasPeopleSession? session;
+  final bool rootOverlay;
 
   @override
   Widget build(BuildContext context) {
     final participant = person.participant;
     if (participant == null) return _row(context, null);
-    return CanvasParticipantMenu(participant: participant, builder: _row);
+    return CanvasParticipantMenu(
+      participant: participant,
+      rootOverlay: rootOverlay,
+      builder: _row,
+    );
   }
 
   Widget _row(BuildContext context, VoidCallback? open) {
