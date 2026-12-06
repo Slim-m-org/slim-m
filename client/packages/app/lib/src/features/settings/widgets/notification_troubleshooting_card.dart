@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Notifications card on the Troubleshooting pane: a test alert and, on an
-/// iPhone, a push re-registration.
+/// The Notifications card on the Troubleshooting pane: on an iPhone, a push
+/// re-registration. The test alert lives with the Notifications settings.
 library;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
@@ -21,13 +21,12 @@ class NotificationTroubleshootingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsSectionCard(
+    if (defaultTargetPlatform != TargetPlatform.iOS || kIsWeb) {
+      return const SizedBox.shrink();
+    }
+    return const SettingsSectionCard(
       title: 'Notifications',
-      children: [
-        const TestNotificationRow(),
-        if (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb)
-          const ResetPushRow(),
-      ],
+      children: [ResetPushRow()],
     );
   }
 }
@@ -40,7 +39,7 @@ class TestNotificationRow extends ConsumerStatefulWidget {
   const TestNotificationRow({super.key});
 
   // Only where a local notification actually displays (Android, Linux, Windows); a pipe test via the same LocalNotifications.show path a real alert uses.
-  static bool get _supported => isAndroidHost || isLinuxHost || isWindowsHost;
+  static bool get supported => isAndroidHost || isLinuxHost || isWindowsHost;
 
   @override
   ConsumerState<TestNotificationRow> createState() =>
@@ -91,12 +90,11 @@ class _TestNotificationRowState extends ConsumerState<TestNotificationRow> {
       children: [
         AppListRow(
           label: 'Test notification',
-          subtitle: 'Check that notifications reach you.',
           trailing: AppButton(
             label: 'Send test',
             size: AppButtonSize.sm,
             variant: AppButtonVariant.secondary,
-            onPressed: TestNotificationRow._supported && !_sending
+            onPressed: TestNotificationRow.supported && !_sending
                 ? _send
                 : null,
           ),
