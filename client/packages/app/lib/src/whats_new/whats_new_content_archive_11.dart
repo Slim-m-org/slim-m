@@ -322,4 +322,26 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.146.0',
+    headline: 'A denser call stats panel and tidier settings',
+    points: [
+      WhatsNewPoint(
+        'Call stats is shorter and grouped into Connection, Audio and Video. '
+        'It also shows whether the call goes direct or through a relay, the '
+        'round trip time and the send capacity.',
+      ),
+      WhatsNewPoint(
+        'In the microphone settings, Advanced is the last row and opens in '
+        'place.',
+      ),
+      WhatsNewPoint(
+        'The speaker test is an icon on the output device row, and the '
+        'soundboard volume takes one row.',
+      ),
+      WhatsNewPoint(
+        'The test notification button moved into the notification settings.',
+      ),
+    ],
+  ),
 ];
