@@ -39,7 +39,7 @@ void main() {
     final controller = await _joined(tester, session);
 
     expect(find.text('Audio, last minute'), findsOneWidget);
-    expect(find.text('Ann, audio'), findsOneWidget);
+    expect(find.text('Ann'), findsOneWidget);
     expect(find.textContaining('breaking up 0.0%'), findsOneWidget);
 
     await controller.leave();
@@ -52,7 +52,7 @@ void main() {
     final session = FakeSettingsSession();
     final controller = await _joined(tester, session);
 
-    expect(find.text('Waiting for audio numbers.'), findsOneWidget);
+    expect(find.text('Waiting for numbers.'), findsOneWidget);
 
     await controller.leave();
     await tester.pumpWidget(const SizedBox());
@@ -77,9 +77,9 @@ void main() {
 
       expect(
         line,
-        'breaking up 6.0%  jitter 12 ms  buffer 40 ms  loss 1.0%  round trip 42 ms',
+        'breaking up 6.0%  jitter 12 ms  buffer 40 ms  loss 1.0%  rtt 42 ms',
       );
-      expect(callStatsAudioTitle(NamedWindow('Ann', window)), 'Ann, audio');
+      expect(callStatsAudioTitle(NamedWindow('Ann', window)), 'Ann');
     });
 
     test('our own audio reads as what we send', () {
@@ -87,8 +87,8 @@ void main() {
         ..add(const HealthInterval(seconds: 10, kbps: 32.4, rttMs: 40));
       final named = NamedWindow('you', window, local: true);
 
-      expect(callStatsAudioTitle(named), 'You, sending audio');
-      expect(callStatsAudioLine(named), 'sending 32 kbps  round trip 40 ms');
+      expect(callStatsAudioTitle(named), 'You, sending');
+      expect(callStatsAudioLine(named), '32 kbps  rtt 40 ms');
     });
   });
 }
