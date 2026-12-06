@@ -10,6 +10,21 @@ import '../../../providers/providers.dart';
 /// A clip is held on the composer, so a dead link fails it soon rather than after the file limit.
 const kVoiceUploadStallLimit = Duration(seconds: 30);
 
+/// Which file a voice upload is, where it goes, and the key a retry resumes under.
+class VoiceUploadTarget {
+  const VoiceUploadTarget({
+    required this.filename,
+    required this.channelId,
+    required this.voice,
+    required this.resumeKey,
+  });
+
+  final String filename;
+  final String channelId;
+  final VoiceInfo voice;
+  final String resumeKey;
+}
+
 class ComposerActions {
   const ComposerActions(this._api);
 
@@ -47,10 +62,7 @@ class ComposerActions {
   /// send that fails partway carries on under [resumeKey] when sent again.
   Future<Attachment> uploadVoice(
     List<int> bytes, {
-    required String filename,
-    required String channelId,
-    required VoiceInfo voice,
-    required String resumeKey,
+    required VoiceUploadTarget target,
     List<String>? capabilities,
     UploadCancelToken? cancel,
     void Function(bool retrying)? onRetrying,
@@ -58,10 +70,10 @@ class ComposerActions {
     UploadSource(open: () => Stream.value(bytes)),
     length: bytes.length,
     capabilities: capabilities,
-    filename: filename,
-    channelId: channelId,
-    voice: voice,
-    resumeKey: resumeKey,
+    filename: target.filename,
+    channelId: target.channelId,
+    voice: target.voice,
+    resumeKey: target.resumeKey,
     cancel: cancel,
     onRetrying: onRetrying,
     stallLimit: kVoiceUploadStallLimit,
