@@ -16,9 +16,9 @@ import 'package:slimm_rtc/rtc.dart';
 import '../providers/voice_controller.dart';
 import '../../../routing/routes.dart';
 import '../widgets/call_stats_lines.dart';
+import '../widgets/call_stats_row.dart';
 import '../../settings/widgets/settings_empty.dart';
 import '../../settings/widgets/settings_section_header.dart';
-import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../../settings/screens/settings_screen_scaffold.dart';
 
@@ -76,6 +76,7 @@ class _StatsState extends State<_Stats> {
   Widget build(BuildContext context) {
     final sampler = widget.sampler;
     return Column(
+      key: const ValueKey('call-stats-panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionCard(
@@ -89,29 +90,48 @@ class _StatsState extends State<_Stats> {
             ),
           ],
         ),
-        _AudioCard(windows: widget.health.recentWindows()),
         StreamBuilder<CallStatsSnapshot>(
           stream: sampler.snapshots,
           initialData: sampler.latest.isEmpty ? null : sampler.latest,
           builder: (context, snapshot) {
-            final samples = snapshot.data;
-            if (samples == null) {
-              return const _StatsEmpty('Waiting for the first sample.');
-            }
-            if (samples.isEmpty) {
-              return const _StatsEmpty('Nobody is sending video yet.');
-            }
-            final ordered = [...samples]
+            final windows = widget.health.recentWindows();
+            final samples = [...?snapshot.data]
               ..sort((a, b) => a.key.compareTo(b.key));
+            final rows = callStatsConnectionRows(samples, windows);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final s in ordered) _SampleCard(sample: s)],
+              children: [
+                if (rows.isNotEmpty) _ConnectionCard(rows: rows),
+                _AudioCard(windows: windows),
+                if (samples.isNotEmpty)
+                  _VideoCard(samples: samples)
+                else
+                  _StatsEmpty(
+                    snapshot.data == null
+                        ? 'Waiting for the first sample.'
+                        : 'Nobody is sending video yet.',
+                  ),
+              ],
             );
           },
         ),
       ],
     );
   }
+}
+
+class _ConnectionCard extends StatelessWidget {
+  const _ConnectionCard({required this.rows});
+
+  final List<({String label, String value})> rows;
+
+  @override
+  Widget build(BuildContext context) => SettingsSectionCard(
+    title: 'Connection',
+    children: [
+      for (final r in rows) CallStatsRow(label: r.label, value: r.value),
+    ],
+  );
 }
 
 class _AudioCard extends StatelessWidget {
@@ -124,16 +144,13 @@ class _AudioCard extends StatelessWidget {
     title: 'Audio, last minute',
     children: [
       for (final w in windows)
-        SettingsDetailRow(
-          title: callStatsAudioTitle(w),
-          detail: callStatsAudioLine(w),
-          monoDetail: true,
+        CallStatsRow(
+          icon: AppIcons.mic,
+          label: callStatsAudioTitle(w),
+          value: callStatsAudioLine(w),
         ),
       if (windows.isEmpty)
-        const SettingsEmptyState(
-          icon: AppIcons.mic,
-          title: 'Waiting for audio numbers.',
-        ),
+        const CallStatsRow(label: 'Audio', value: 'Waiting for numbers.'),
     ],
   );
 }
@@ -149,37 +166,28 @@ class _StatsEmpty extends StatelessWidget {
   );
 }
 
-class _SampleCard extends StatelessWidget {
-  const _SampleCard({required this.sample});
+class _VideoCard extends StatelessWidget {
+  const _VideoCard({required this.samples});
 
-  final VideoStatsSample sample;
+  final List<VideoStatsSample> samples;
 
   @override
-  Widget build(BuildContext context) {
-    final transport = callStatsTransportLine(sample.transport);
-    return SettingsSectionCard(
-      title: callStatsTitle(sample),
-      children: [
-        for (final stream in sample.streams)
-          _streamRow(callStatsStreamLines(stream, local: sample.local)),
-        if (sample.streams.isEmpty)
-          const SettingsEmptyState(
-            icon: AppIcons.camera,
-            title: 'No video stream reported yet.',
-          ),
-        if (transport != null && transport.isNotEmpty)
-          SettingsDetailRow(
-            title: 'Connection',
-            detail: transport,
-            monoDetail: true,
-          ),
-      ],
-    );
-  }
-
-  Widget _streamRow(List<String> lines) => SettingsDetailRow(
-    title: lines.first,
-    detail: lines.length > 1 ? lines.skip(1).join('\n') : null,
-    monoDetail: true,
+  Widget build(BuildContext context) => SettingsSectionCard(
+    title: 'Video',
+    children: [
+      for (final s in samples)
+        CallStatsRow(
+          icon: s.source == CallStatsSource.camera
+              ? AppIcons.camera
+              : AppIcons.screenShare,
+          label: callStatsTitle(s),
+          value: s.streams.isEmpty
+              ? 'No stream reported yet.'
+              : [
+                  for (final st in s.streams)
+                    ...callStatsStreamLines(st, local: s.local),
+                ].join('\n'),
+        ),
+    ],
   );
 }
