@@ -14,6 +14,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'call_stats_harness.dart';
 import 'voice_settings_screen_harness.dart';
+import '../../support/async_wait.dart';
 
 const _sample = VideoStatsSample(
   identity: 'u2',
@@ -37,6 +38,9 @@ const _sample = VideoStatsSample(
   ],
   transport: TransportStats(rttMs: 42, localType: 'host', protocol: 'udp'),
 );
+
+/// The panel's height with these two tracks before it was made compact.
+const _previousTwoTrackHeight = 508.0;
 
 void main() {
   testWidgets('outside a call it says so and starts no sampling', (
@@ -98,7 +102,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Bo, screen share'), findsOneWidget);
-    expect(find.textContaining('1920x1080 at 60 fps'), findsOneWidget);
+    expect(find.textContaining('1920x1080 60 fps'), findsOneWidget);
     await controller.leave();
     await tester.pumpWidget(const SizedBox());
     expect(session.callStats.running, isFalse);
@@ -131,6 +135,58 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the panel is compact: one row per track, one shared route', (
+    tester,
+  ) async {
+    final session = FakeSettingsSession()
+      ..callStats = CallStatsSampler(
+        targets: () => [
+          for (final id in ['u2', 'u3'])
+            CallStatsTarget(
+              identity: id,
+              name: id,
+              source: CallStatsSource.camera,
+              local: false,
+              fetch: () async => const [
+                StatsEntry(
+                  type: 'inbound-rtp',
+                  id: 'in-1',
+                  values: {
+                    'kind': 'video',
+                    'frameWidth': 1280,
+                    'frameHeight': 720,
+                    'framesPerSecond': 30,
+                    'freezeCount': 1,
+                  },
+                ),
+              ],
+            ),
+        ],
+      );
+    await tester.pumpWidget(callStatsScreenFor(session));
+    final controller = ProviderScope.containerOf(
+      tester.element(find.text('Call stats')),
+    ).read(voiceControllerProvider.notifier);
+    await controller.join('channel-1');
+    await waitUntil(
+      tester,
+      () => controller.state.state == VoiceSessionState.connected,
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+
+    expect(find.text('u2, camera'), findsOneWidget);
+    expect(find.text('u3, camera'), findsOneWidget);
+    final height = tester.getSize(
+      find.byKey(const ValueKey('call-stats-panel')),
+    );
+    expect(height.height, lessThan(_previousTwoTrackHeight));
+    await controller.leave();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('wording', () {
     test('titles name who is sending what', () {
       expect(callStatsTitle(_sample), 'Bo, screen share');
@@ -138,8 +194,7 @@ void main() {
 
     test('a received stream reports size, rate, codec and trouble', () {
       expect(callStatsStreamLines(_sample.streams.single, local: false), [
-        '1920x1080 at 60 fps  4.20 Mbps',
-        'VP8  libvpx',
+        '1920x1080 60 fps  4.20 Mbps  VP8  libvpx',
         '2 freezes (1.5 s)  7 frames dropped  jitter 10 ms',
       ]);
     });
@@ -157,17 +212,35 @@ void main() {
         limitationResolutionChanges: 3,
       );
       expect(callStatsStreamLines(layer, local: true), [
-        'layer f  1280x720 at 15 fps  0.90 Mbps of 1.70 Mbps',
+        'layer f  1280x720 15 fps  0.90 Mbps of 1.70 Mbps',
         'lowered automatically, the connection cannot carry more  3 size changes',
       ]);
     });
 
-    test('the path line is absent when the report had none', () {
-      expect(callStatsTransportLine(null), isNull);
-      expect(
-        callStatsTransportLine(_sample.transport),
-        '42 ms round trip  host udp',
+    test('the connection rows say direct or relayed, with the round trip', () {
+      expect(callStatsConnectionRows(const [], const []), isEmpty);
+      expect(callStatsConnectionRows(const [_sample], const []), [
+        (label: 'Route', value: 'Direct  host  udp'),
+        (label: 'Round trip', value: '42 ms'),
+      ]);
+      const relayed = VideoStatsSample(
+        identity: 'u3',
+        name: 'Cy',
+        source: CallStatsSource.camera,
+        local: false,
+        streams: [],
+        transport: TransportStats(
+          rttMs: 80,
+          availableOutgoingBps: 2500000,
+          localType: 'relay',
+          protocol: 'tcp',
+        ),
       );
+      expect(callStatsConnectionRows(const [relayed], const []), [
+        (label: 'Route', value: 'Relayed via TURN  relay  tcp'),
+        (label: 'Round trip', value: '80 ms'),
+        (label: 'Can send', value: '2.50 Mbps'),
+      ]);
     });
   });
 }

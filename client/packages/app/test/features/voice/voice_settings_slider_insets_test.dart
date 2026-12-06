@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_slider_row.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_settings_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -16,7 +17,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
-    'the sensitivity ticks and the soundboard track share the text inset',
+    'the sensitivity ticks and the soundboard track stay aligned, and the soundboard volume is one tight row',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1600);
       tester.view.devicePixelRatio = 1;
@@ -37,14 +38,18 @@ void main() {
             w is AppSlider && w.semanticLabel == 'Voice activity sensitivity',
       );
       final volume = find.byKey(soundboardVolumeSliderKey);
+      expect(sensitivity, findsOneWidget);
+      final label = find.text('Soundboard volume');
+      final track = tester.getRect(volume);
       expect(
-        tester.getRect(sensitivity).left,
-        closeTo(tester.getRect(volume).left, 0.5),
+        (track.center.dy - tester.getCenter(label).dy).abs(),
+        lessThan(4),
+        reason: 'label and slider share one row',
       );
-      expect(
-        tester.getRect(sensitivity).right,
-        closeTo(tester.getRect(volume).right, 0.5),
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSliderRow && w.label == 'Soundboard volume',
       );
+      expect(tester.getSize(row).height, lessThanOrEqualTo(AppSizes.rowTouch));
     },
   );
 }

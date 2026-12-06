@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/push/providers/push_controller.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
-import 'package:slimm_app/src/features/settings/widgets/notification_troubleshooting_card.dart';
+import 'package:slimm_app/src/features/settings/widgets/personal_status_sections.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_platform/testing.dart';
@@ -57,7 +57,9 @@ Future<ProviderContainer> _pump(
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: const Scaffold(
-          body: SingleChildScrollView(child: NotificationTroubleshootingCard()),
+          body: SingleChildScrollView(
+            child: NotificationsSection(hasPushChannel: false),
+          ),
         ),
       ),
     ),

@@ -19,6 +19,7 @@ import '../providers/notification_sound_settings.dart';
 import '../../../providers/app_badge_sync.dart';
 import '../../../push/providers/push_controller.dart';
 import '../../voice/widgets/call_sounds_card.dart';
+import 'notification_troubleshooting_card.dart' show TestNotificationRow;
 import 'notification_schedule_allow_lists.dart';
 import '../providers/ui_sound_settings.dart';
 import 'notification_schedule_section.dart';
@@ -79,6 +80,7 @@ class NotificationsSection extends ConsumerWidget {
             if (isLinuxHost) const _DesktopMessageTextRow(),
             if (pushPreviewAvailable()) const PushContentPreviewRow(),
             const NotificationScheduleSection(),
+            if (TestNotificationRow.supported) const TestNotificationRow(),
           ],
         ),
         const NotificationAlwaysLetThroughSection(),

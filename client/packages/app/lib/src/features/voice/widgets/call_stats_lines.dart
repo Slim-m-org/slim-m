@@ -12,68 +12,70 @@ String callStatsTitle(VideoStatsSample s) {
   return s.local ? 'You, sending $what' : '${s.name}, $what';
 }
 
-/// The lines for one stream: size and rate first, then the codec, then what
-/// is going wrong.
+/// The lines for one stream: size, rate and codec first, then what is going
+/// wrong.
 List<String> callStatsStreamLines(VideoStreamStats s, {required bool local}) {
   final size = s.width == null || s.height == null
       ? 'unknown size'
       : '${s.width}x${s.height}';
   final head = [
     if (s.rid != null) 'layer ${s.rid}',
-    '$size at ${_fps(s.fps)}',
+    '$size ${_fps(s.fps)}',
     _rate(s),
-  ].join('  ');
-  final codec = [
     if (s.codec != null) s.codec!,
     if (s.implementation != null) s.implementation!,
     if (s.powerEfficient == true) 'hardware',
     if (s.active == false) 'not sending',
   ].join('  ');
   final trouble = local ? _sendTrouble(s) : _receiveTrouble(s);
-  return [head, if (codec.isNotEmpty) codec, if (trouble.isNotEmpty) trouble];
+  return [head, if (trouble.isNotEmpty) trouble];
 }
 
-/// The heading of one person's audio card.
-String callStatsAudioTitle(NamedWindow w) =>
-    w.local ? 'You, sending audio' : '${w.name}, audio';
+/// Who one audio row is about.
+String callStatsAudioTitle(NamedWindow w) => w.local ? 'You, sending' : w.name;
 
 /// What the last minute of one person's audio looked like.
 String callStatsAudioLine(NamedWindow w) {
   final win = w.window;
-  return (w.local
-          ? [
-              if (win.kbps != null) 'sending ${win.kbps!.round()} kbps',
-              if (win.lossShare != null) 'loss ${_pct(win.lossShare!)}',
-            ]
-          : [
-              if (win.concealShare != null)
-                'breaking up ${_pct(win.concealShare!)}',
-              if (win.jitterMs != null) 'jitter ${win.jitterMs!.round()} ms',
-              if (win.bufferMs != null) 'buffer ${win.bufferMs!.round()} ms',
-              if (win.lossShare != null) 'loss ${_pct(win.lossShare!)}',
-            ])
-      .followedBy([
-        if (win.rttMs != null) 'round trip ${win.rttMs!.round()} ms',
-      ])
-      .join('  ');
+  return [
+    if (w.local) ...[
+      if (win.kbps != null) '${win.kbps!.round()} kbps',
+    ] else ...[
+      if (win.concealShare != null) 'breaking up ${_pct(win.concealShare!)}',
+      if (win.jitterMs != null) 'jitter ${win.jitterMs!.round()} ms',
+      if (win.bufferMs != null) 'buffer ${win.bufferMs!.round()} ms',
+    ],
+    if (win.lossShare != null) 'loss ${_pct(win.lossShare!)}',
+    if (win.rttMs != null) 'rtt ${win.rttMs!.round()} ms',
+  ].join('  ');
 }
 
 String _pct(double share) => '${(share * 100).toStringAsFixed(1)}%';
 
-/// The network path line, or null when the report had none.
-String? callStatsTransportLine(TransportStats? t) {
-  if (t == null) return null;
-  final path = [
-    if (t.localType != null) t.localType!,
-    if (t.protocol != null) t.protocol!,
-    if (t.relayed) 'relayed',
-  ].join(' ');
+/// Label and value pairs for the connection section.
+///
+/// The route comes from the first video sample that has one; the round trip
+/// falls back to the audio windows when no video is flowing.
+List<({String label, String value})> callStatsConnectionRows(
+  List<VideoStatsSample> samples,
+  List<NamedWindow> windows,
+) {
+  final t = samples.map((s) => s.transport).nonNulls.firstOrNull;
+  final rtt =
+      t?.rttMs ?? windows.map((w) => w.window.rttMs).nonNulls.firstOrNull;
+  final path = t == null
+      ? null
+      : [
+          t.relayed ? 'Relayed via TURN' : 'Direct',
+          if (t.localType != null) t.localType!,
+          if (t.protocol != null) t.protocol!,
+        ].join('  ');
   return [
-    if (t.rttMs != null) '${t.rttMs!.round()} ms round trip',
-    if (t.availableOutgoingBps != null)
-      '${_mbps(t.availableOutgoingBps!)} available to send',
-    if (path.isNotEmpty) path,
-  ].join('  ');
+    if (path != null) (label: 'Route', value: path),
+    if (rtt != null) (label: 'Round trip', value: '${rtt.round()} ms'),
+    if (t?.availableOutgoingBps != null)
+      (label: 'Can send', value: _mbps(t!.availableOutgoingBps!)),
+  ];
 }
 
 String _fps(double? fps) => fps == null ? '? fps' : '${fps.round()} fps';
@@ -111,4 +113,5 @@ String _receiveTrouble(VideoStreamStats s) => [
   if ((s.framesDropped ?? 0) > 0) '${s.framesDropped} frames dropped',
   if ((s.packetsLost ?? 0) > 0) '${s.packetsLost} packets lost',
   if (s.jitterMs != null) 'jitter ${s.jitterMs!.round()} ms',
+  if (s.jitterBufferMs != null) 'buffer ${s.jitterBufferMs!.round()} ms',
 ].join('  ');

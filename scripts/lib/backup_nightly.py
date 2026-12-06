@@ -117,7 +117,10 @@ def _drill_problem(printed):
     if not problems:
         return lines[-1] if lines else "the restore drill failed"
     more = len(problems) - 1
-    return problems[0] + (f" (and {more} more problem{'s' if more > 1 else ''})" if more else "")
+    if not more:
+        return problems[0]
+    plural = "s" if more > 1 else ""
+    return f"{problems[0]} (and {more} more problem{plural})"
 
 
 def _newest_snapshot_bytes(backup_root):

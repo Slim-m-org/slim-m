@@ -5,7 +5,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_rtc/rtc.dart' show VoiceProcessing;
 
 import '../providers/voice_processing.dart';
 import '../../settings/widgets/settings_disclosure.dart';
@@ -20,7 +19,7 @@ class VoiceProcessingSection extends ConsumerWidget {
     final notifier = ref.read(voiceProcessingProvider.notifier);
     return SettingsDisclosure(
       title: 'Advanced',
-      summary: _summary(processing),
+      compact: true,
       children: [
         SettingsToggleRow(
           label: 'Echo cancellation',
@@ -48,14 +47,5 @@ class VoiceProcessingSection extends ConsumerWidget {
         ),
       ],
     );
-  }
-
-  static String _summary(VoiceProcessing p) {
-    final off = [
-      p.echoCancellation,
-      p.autoGainControl,
-      p.noiseSuppression,
-    ].where((on) => !on).length;
-    return off == 0 ? 'All on' : '$off off';
   }
 }

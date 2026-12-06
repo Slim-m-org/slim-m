@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 
 use super::tests::run;
-use super::*;
+use super::{Compressed, Kind, Metadata, container_strip, exif};
 
 const DESCRIPTION: &[u8] = b"DESCMARKER1\0";
 const ARTIST: &[u8] = b"ARTISTMARK1\0";

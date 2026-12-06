@@ -82,14 +82,12 @@ class FakeActions implements ComposerActions {
   @override
   Future<Attachment> uploadVoice(
     List<int> bytes, {
-    required String filename,
-    required String channelId,
-    required VoiceInfo voice,
-    required String resumeKey,
+    required VoiceUploadTarget target,
     List<String>? capabilities,
     UploadCancelToken? cancel,
     void Function(bool retrying)? onRetrying,
   }) async {
+    final VoiceUploadTarget(:filename, :channelId, :voice, :resumeKey) = target;
     resumeKeys.add(resumeKey);
     tokens.add(cancel);
     retrying = onRetrying;

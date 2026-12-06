@@ -67,28 +67,32 @@ def _plan_twins(plan, twins, backup_root, media_dir):
             plan.copies.append((source, dest))
 
 
+def _record_file(plan, entry, status, detail, dest):
+    directory, name, size, digest = entry
+    label = f"{directory}/{name}"
+    if status != mirror_files.OK:
+        reason = _unusable(status, detail, label)
+        if _data_directory_holds(dest, size, digest):
+            plan.kept.append(label)
+        else:
+            (plan.malformed if reason else plan.missing).append(reason or label)
+    elif size is not None and _data_directory_holds(dest, size, digest):
+        plan.in_place += 1
+    else:
+        plan.copies.append((detail, dest))
+
+
 def _plan_media(plan, snapshot, backup_root, media_dir):
     files, twins, plan.malformed = snapshot_files.referenced_files(snapshot)
     _plan_twins(plan, twins, backup_root, media_dir)
     for entry in files:
-        directory, name, size, digest = entry
-        label = f"{directory}/{name}"
         try:
             status, detail = mirror_files.check(backup_root, entry)
             dest = _destination(media_dir, entry, status, detail)
         except path_guard.PathValidationError as error:
             plan.malformed.append(str(error))
             continue
-        if status != mirror_files.OK:
-            reason = _unusable(status, detail, label)
-            if _data_directory_holds(dest, size, digest):
-                plan.kept.append(label)
-            else:
-                (plan.malformed if reason else plan.missing).append(reason or label)
-        elif size is not None and _data_directory_holds(dest, size, digest):
-            plan.in_place += 1
-        else:
-            plan.copies.append((detail, dest))
+        _record_file(plan, entry, status, detail, dest)
 
 
 def _plan_modules(plan, snapshot, backup_root, modules_dir):

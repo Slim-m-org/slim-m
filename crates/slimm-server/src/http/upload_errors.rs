@@ -40,7 +40,7 @@ fn is_storage_full(err: &io::Error) -> bool {
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
     ) || err
         .get_ref()
-        .and_then(|inner| inner.downcast_ref::<io::Error>())
+        .and_then(<dyn std::error::Error + Send + Sync>::downcast_ref::<io::Error>)
         .is_some_and(is_storage_full)
 }
 

@@ -420,13 +420,13 @@ const personalSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'troubleshooting',
     'Notifications',
-    description: 'Send a test alert or reset push on this phone.',
-    keywords: ['push', 'alert', 'test'],
+    description: 'Reset push on this phone.',
+    keywords: ['push', 'alert', 'reset'],
+    conditional: true,
   ),
   SettingsEntry(
-    'troubleshooting',
+    'notifications',
     'Test notification',
-    description: 'Check that notifications reach you.',
     keywords: ['notifications', 'push', 'alert', 'send test'],
     conditional: true,
   ),

@@ -68,7 +68,7 @@ void main() {
     final upload = api.uploadAttachmentStream(
       () => Stream.value(Uint8List(length)),
       length: length,
-      filename: 'big.bin',
+      meta: const AttachmentMeta(filename: 'big.bin'),
       onProgress: (sent) {
         reports.add(sent);
         if (!first.isCompleted) first.complete(sent);
