@@ -24,7 +24,7 @@ export '../../screen_overlay/providers/stamp_actions.dart'
     show receivedScreenStampsFromProvider, receivedScreenStampsProvider;
 
 /// The list's width as a popover.
-const _popoverWidth = 400.0;
+const _popoverWidth = 320.0;
 
 /// The tallest either list grows before it scrolls.
 const _listMaxHeight = 360.0;
@@ -43,14 +43,19 @@ Future<void> showScreenStampsReceived(
   anchor,
   above: above,
   semanticLabel: 'Pictures on your screen',
-  popoverBuilder: (context) =>
-      const AppMenu(width: _popoverWidth, children: [ScreenStampsReceived()]),
+  popoverBuilder: (context) => const AppMenu(
+    width: _popoverWidth,
+    children: [ScreenStampsReceived(inPopover: true)],
+  ),
   sheetBuilder: (context) =>
       const SafeArea(top: false, child: ScreenStampsReceived()),
 );
 
 class ScreenStampsReceived extends ConsumerStatefulWidget {
-  const ScreenStampsReceived({super.key});
+  const ScreenStampsReceived({super.key, this.inPopover = false});
+
+  /// The popover's own padding already frames the list; a sheet needs more.
+  final bool inPopover;
 
   @override
   ConsumerState<ScreenStampsReceived> createState() =>
@@ -63,7 +68,7 @@ class _ScreenStampsReceivedState extends ConsumerState<ScreenStampsReceived> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(AppSpacing.s8),
+    padding: EdgeInsets.all(widget.inPopover ? 0 : AppSpacing.s8),
     child: switch (_open) {
       null => _Senders(onOpen: (sender) => setState(() => _open = sender)),
       final sender => _SenderPictures(
@@ -92,7 +97,7 @@ class _Senders extends ConsumerWidget {
             AppSpacing.s4,
             0,
             AppSpacing.s4,
-            AppSpacing.s4,
+            AppSpacing.s8,
           ),
           child: Text(
             'Pictures on your screen',
@@ -100,18 +105,6 @@ class _Senders extends ConsumerWidget {
               fontWeight: AppWeights.semi,
               color: tokens.textPrimary,
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s4,
-            0,
-            AppSpacing.s4,
-            AppSpacing.s8,
-          ),
-          child: Text(
-            'From the last day. Report or block who sent them.',
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
         ),
         switch (senders) {
