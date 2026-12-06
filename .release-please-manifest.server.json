@@ -1,4 +1,4 @@
 {
-  "crates/slimm-server": "0.119.1",
-  ".": "0.119.1"
+  "crates/slimm-server": "0.120.0",
+  ".": "0.120.0"
 }

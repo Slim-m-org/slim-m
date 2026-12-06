@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.120.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.119.1...server-v0.120.0) (2026-12-06)
+
+
+### Features
+
+* **client:** compact call stats and settings, plus the sonar cleanup from the encryption batch ([#2550](https://github.com/Slim-m-org/slim-m/issues/2550)) ([72c2d43](https://github.com/Slim-m-org/slim-m/commit/72c2d433c5199ee8408558355dbdc6449602b160))
+
 ## [0.119.1](https://github.com/Slim-m-org/slim-m/compare/server-v0.119.0...server-v0.119.1) (2026-12-05)
 
 
