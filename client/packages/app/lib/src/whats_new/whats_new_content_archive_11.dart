@@ -296,4 +296,30 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.145.0',
+    headline: 'Smoother calls and steadier uploads',
+    points: [
+      WhatsNewPoint(
+        'Cameras in a call send 30 frames a second again, and desktop screen '
+        'shares hold their frame rate with less CPU.',
+      ),
+      WhatsNewPoint(
+        'Large files upload in parts and pick up where they left off after a '
+        'dropped connection.',
+      ),
+      WhatsNewPoint(
+        'Call transcripts group lines from the same speaker, in the call and '
+        'on the details page.',
+      ),
+      WhatsNewPoint(
+        'Animated stamps move on the screen of the person sharing, and the '
+        'People here list opens above the members panel.',
+      ),
+      WhatsNewPoint(
+        'On Windows, letting viewers draw on your screen no longer pushes the '
+        'taskbar behind other windows.',
+      ),
+    ],
+  ),
 ];
