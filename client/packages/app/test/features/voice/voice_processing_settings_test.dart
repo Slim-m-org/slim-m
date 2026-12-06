@@ -66,7 +66,10 @@ void main() {
       tester.getTopLeft(advanced).dy,
       greaterThan(tester.getBottomLeft(fallback).dy),
     );
-    final row = find.ancestor(of: advanced, matching: find.byType(InkWell));
+    final row = find.ancestor(
+      of: advanced,
+      matching: find.byWidgetPredicate((w) => w is InkWell),
+    );
     expect(tester.getSize(row.first).height, lessThan(AppSizes.rowPointer));
     expect(_toggle('Echo cancellation'), findsNothing);
 
