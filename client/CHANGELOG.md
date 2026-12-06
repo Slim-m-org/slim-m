@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.145.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.144.1...client-v0.145.0) (2026-12-06)
+
+
+### Features
+
+* **server:** seal media at rest behind SLIMM_BLOB_SEALING ([#2545](https://github.com/Slim-m-org/slim-m/issues/2545)) ([f6387c9](https://github.com/Slim-m-org/slim-m/commit/f6387c9cab1177af974624189ac97cc52e96d5cf))
+
+
+### Bug Fixes
+
+* harden encryption at rest, plus the call join and slow upload fixes the beta tests found ([#2547](https://github.com/Slim-m-org/slim-m/issues/2547)) ([491ab48](https://github.com/Slim-m-org/slim-m/commit/491ab48bb34dff30e9be3678b7a8d16f886df599))
+
 ## [0.144.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.144.0...client-v0.144.1) (2026-12-03)
 
 
