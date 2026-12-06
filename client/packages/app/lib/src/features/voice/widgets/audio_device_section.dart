@@ -37,7 +37,7 @@ import '../../settings/widgets/settings_toggle_row.dart';
 /// represented as a non-null [String] value.
 const _systemDefaultId = '';
 
-const speakerTestRowKey = ValueKey('speaker-test-row');
+const speakerTestButtonKey = ValueKey('speaker-test-button');
 const windowsMicHelpKey = ValueKey('windows-mic-enhancements-help');
 
 /// Which rows an [AudioDeviceSection] shows, so Voice settings can give the
@@ -173,10 +173,11 @@ class _AudioDeviceSectionState extends ConsumerState<AudioDeviceSection> {
           listed: _listed,
           selectedId: settings.audioOutputDeviceId,
           onChanged: settingsNotifier.setAudioOutputDevice,
+          // A test that cannot follow the chosen speaker would only test some other one.
+          trailingAction: ref.read(soundOutputRouterProvider).testable
+              ? const SpeakerTestButton()
+              : null,
         ),
-      // A test that cannot follow the chosen speaker would only test some other one.
-      if (speaker && ref.read(soundOutputRouterProvider).testable)
-        const SpeakerTestRow(),
     ];
     if (widget.embedded) return SettingsRowGroup(children: rows);
     return SettingsSectionCard(
@@ -186,8 +187,8 @@ class _AudioDeviceSectionState extends ConsumerState<AudioDeviceSection> {
   }
 }
 
-class SpeakerTestRow extends ConsumerWidget {
-  const SpeakerTestRow({super.key});
+class SpeakerTestButton extends ConsumerWidget {
+  const SpeakerTestButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -195,15 +196,14 @@ class SpeakerTestRow extends ConsumerWidget {
     ref.watch(
       voiceSettingsControllerProvider.select((s) => s.audioOutputDeviceId),
     );
-    return AppListRow(
-      key: speakerTestRowKey,
-      label: 'Test speaker',
-      trailing: AppButton(
-        size: AppButtonSize.sm,
-        label: 'Play',
-        onPressed: () => unawaited(
-          ref.read(notificationSoundControllerProvider).playSpeakerTest(),
-        ),
+    return AppIconButton(
+      key: speakerTestButtonKey,
+      icon: AppIcons.play,
+      semanticLabel: 'Test speaker',
+      tooltip: 'Test speaker',
+      size: AppIconButtonSize.sm,
+      onPressed: () => unawaited(
+        ref.read(notificationSoundControllerProvider).playSpeakerTest(),
       ),
     );
   }
@@ -246,9 +246,11 @@ class _DevicePickerRow extends StatelessWidget {
     required this.listed,
     required this.selectedId,
     required this.onChanged,
+    this.trailingAction,
   });
 
   final String label;
+  final Widget? trailingAction;
 
   /// How the unplugged warning names the device: mic or speaker.
   final String kind;
@@ -284,6 +286,7 @@ class _DevicePickerRow extends StatelessWidget {
       children: [
         SettingsSelectRow<String>(
           label: label,
+          trailingAction: trailingAction,
           sheetTitle: label,
           value: resolved?.id ?? _systemDefaultId,
           choices: [

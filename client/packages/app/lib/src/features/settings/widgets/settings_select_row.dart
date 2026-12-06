@@ -45,9 +45,13 @@ class SettingsSelectRow<T> extends StatelessWidget {
     this.unknownLabel = 'Unknown',
     this.sub = false,
     this.errorText,
+    this.trailingAction,
   });
 
   final String label;
+
+  /// A small action for the chosen value (a test button), before it.
+  final Widget? trailingAction;
 
   /// Null means "no choice known yet", not any of [choices]: a caller with
   /// nothing to read the current value back from must be able to say so
@@ -301,12 +305,20 @@ class SettingsSelectRow<T> extends StatelessWidget {
       ),
     );
     final semanticLabel = '$label, currently $_currentLabel';
+    final action = trailingAction;
+    final trailing = action == null
+        ? value
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpacing.s4,
+            children: [action, value],
+          );
     // A description wraps; AppListRow keeps one fixed-height line and cut it off.
     if (description != null) {
       return SettingsDetailRow(
         title: label,
         detail: description,
-        trailing: value,
+        trailing: trailing,
         onTap: () => _open(context),
         onTapSemanticLabel: semanticLabel,
       );
@@ -314,7 +326,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
     return AppListRow(
       label: label,
       semanticLabel: semanticLabel,
-      trailing: value,
+      trailing: trailing,
       onTap: () => _open(context),
     );
   }

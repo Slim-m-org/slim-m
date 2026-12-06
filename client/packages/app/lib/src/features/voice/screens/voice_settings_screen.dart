@@ -240,8 +240,7 @@ class _SpeakerSection extends ConsumerWidget {
             value: volume * 100,
             min: 0,
             max: 100,
-            minLabel: '0%',
-            maxLabel: '100%',
+            inline: true,
             onChanged: (v) =>
                 ref.read(soundboardVolumeProvider.notifier).setVolume(v / 100),
           ),
