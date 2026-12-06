@@ -45,6 +45,26 @@ List<int> _slice(List<int> bytes, int start, int end) => bytes is Uint8List
 String _waveformHex(VoiceInfo voice) =>
     voice.waveform.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
 
+/// What an upload says about its file: a name, the channel it is for, and
+/// the voice details when it is a voice message.
+class AttachmentMeta {
+  const AttachmentMeta({this.filename, this.channelId, this.voice});
+
+  final String? filename;
+  final String? channelId;
+  final VoiceInfo? voice;
+
+  Map<String, String> toQuery() => {
+        if (filename != null) 'filename': filename!,
+        if (channelId != null) 'channel_id': channelId!,
+        if (voice != null) ...{
+          'voice': 'true',
+          'duration_ms': '${voice!.duration.inMilliseconds}',
+          'waveform': _waveformHex(voice!),
+        },
+      };
+}
+
 /// Attachments: upload bytes once, reference the returned id in
 /// [SlimmApi.sendMessage], fetch them back. The `attachments` tag.
 extension SlimmApiAttachments on SlimmApi {
@@ -87,13 +107,11 @@ extension SlimmApiAttachments on SlimmApi {
   ///
   /// The upload fails with a [TransportException] once [stallDeadline] passes
   /// with no byte moving, and stops with [UploadCancelled] when [cancel] trips.
-  /// [voice] marks it as a voice message, as [uploadAttachment] does.
+  /// [meta] names the file and marks a voice message, as [uploadAttachment] does.
   Future<Attachment> uploadAttachmentStream(
     Stream<List<int>> Function() open, {
     required int length,
-    String? filename,
-    String? channelId,
-    VoiceInfo? voice,
+    AttachmentMeta meta = const AttachmentMeta(),
     void Function(int sent)? onProgress,
     UploadCancelToken? cancel,
     Duration stallDeadline = kUploadStallDeadline,
@@ -103,15 +121,7 @@ extension SlimmApiAttachments on SlimmApi {
       '/attachments',
       open: open,
       length: length,
-      query: {
-        if (filename != null) 'filename': filename,
-        if (channelId != null) 'channel_id': channelId,
-        if (voice != null) ...{
-          'voice': 'true',
-          'duration_ms': '${voice.duration.inMilliseconds}',
-          'waveform': _waveformHex(voice),
-        },
-      },
+      query: meta.toQuery(),
       onProgress: onProgress,
       cancel: cancel,
       stallDeadline: stallDeadline,

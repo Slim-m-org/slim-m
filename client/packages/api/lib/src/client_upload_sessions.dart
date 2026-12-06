@@ -115,6 +115,17 @@ extension SlimmApiUploadSessions on SlimmApi {
           report: report,
           cancel: cancel,
         );
+    Future<bool> offersParts(ApiException e, StackTrace stack) async {
+      final List<String>? offered;
+      try {
+        offered = await known();
+      } on ApiException {
+        Error.throwWithStackTrace(e, stack);
+      }
+      return usesUploadSessions(
+          length: length, capabilities: offered, threshold: 0);
+    }
+
     Future<Attachment> resumable({int? firstPart, bool ahead = false}) async {
       try {
         return await link.uploadSessions.run(
@@ -155,28 +166,13 @@ extension SlimmApiUploadSessions on SlimmApi {
           bytesPerSecond: share,
           unknown: kUploadSessionThreshold ~/ (others + 1),
         );
-        AppLog.debug(
-            LogTag.net,
-            'Uploading $length bytes in a session '
-            '${length <= oneBody ? 'as one part' : 'in parts'}, '
-            'beside $others other uploads, at a share of '
-            '${share == null ? 'an unmeasured link' : '${share.round()} B/s'}');
+        _logSessionChoice(length, oneBody, others, share);
         return resumable(firstPart: length <= oneBody ? length : null);
       }
       try {
         return await whole();
       } on ApiException catch (e, stack) {
-        if (!sessionMightRecover(e)) rethrow;
-        final List<String>? offered;
-        try {
-          offered = await known();
-        } on ApiException {
-          Error.throwWithStackTrace(e, stack);
-        }
-        if (!usesUploadSessions(
-            length: length, capabilities: offered, threshold: 0)) {
-          rethrow;
-        }
+        if (!sessionMightRecover(e) || !await offersParts(e, stack)) rethrow;
         AppLog.info(
             LogTag.net, 'A single upload failed ($e); sending it in parts');
         report.restartingAsSession();
@@ -184,6 +180,15 @@ extension SlimmApiUploadSessions on SlimmApi {
         return resumable(ahead: true);
       }
     });
+  }
+
+  void _logSessionChoice(int length, int oneBody, int others, double? share) {
+    final shape = length <= oneBody ? 'as one part' : 'in parts';
+    final speed = share == null ? 'an unmeasured link' : '${share.round()} B/s';
+    AppLog.debug(
+        LogTag.net,
+        'Uploading $length bytes in a session $shape, '
+        'beside $others other uploads, at a share of $speed');
   }
 
   /// Discards the session kept under [resumeKey], for a file removed rather
@@ -224,9 +229,8 @@ extension SlimmApiUploadSessions on SlimmApi {
     final attachment = await uploadAttachmentStream(
       source.open,
       length: length,
-      filename: filename,
-      channelId: channelId,
-      voice: voice,
+      meta: AttachmentMeta(
+          filename: filename, channelId: channelId, voice: voice),
       onProgress: report.whole,
       cancel: cancel,
     );
@@ -282,35 +286,14 @@ extension SlimmApiUploadSessions on SlimmApi {
     final _SessionPlan(:length, :resumeKey) = plan;
     final sizer =
         PartSizer(ceiling: partBytes, first: plan.firstPart, now: now);
-    // One id per session, the same across retries, so a create whose answer was lost is not a second session.
-    Future<UploadSession> create() async {
-      final id = newUuidV7();
-      link.uploadLedger.opened(id);
-      try {
-        final session = await _patiently(
-          () => createUploadSession(id, plan.filename, length, plan.channelId,
-              voice: plan.voice),
-          cancel: cancel,
-          backoff: backoff,
-          stallLimit: stallLimit,
-        );
-        if (plan.voice != null && !session.voice) throw const _VoiceNotKept();
-        return session;
-      } catch (error) {
-        // A refusal opened nothing; a lost or abandoned answer may have.
-        final refused = error is ApiException &&
-            classifyUploadFailure(error) != UploadFailure.transient;
-        if (refused) {
-          link.uploadLedger.closed(id);
-        } else {
-          _settle(id, error, error is _VoiceNotKept ? null : resumeKey);
-        }
-        rethrow;
-      }
-    }
-
     final kept =
         resumeKey == null ? null : link.resumableUploads.remove(resumeKey);
+    final retry = UploadRetry(
+      cancel: cancel,
+      backoff: backoff,
+      stallLimit: stallLimit,
+    );
+    Future<UploadSession> create() => _createSession(plan, retry);
     var session = await _resumeOrCreate(
       kept,
       length,
@@ -329,9 +312,7 @@ extension SlimmApiUploadSessions on SlimmApi {
             length: length,
             channelId: plan.channelId,
             report: report,
-            cancel: cancel,
-            backoff: backoff,
-            stallLimit: stallLimit,
+            retry: retry,
             sizer: sizer,
           );
         } catch (error) {
@@ -349,6 +330,35 @@ extension SlimmApiUploadSessions on SlimmApi {
       }
     } finally {
       await source.close();
+    }
+  }
+
+  /// One id per session, the same across retries, so a create whose answer was lost is not a second session.
+  Future<UploadSession> _createSession(
+      _SessionPlan plan, UploadRetry retry) async {
+    final id = newUuidV7();
+    link.uploadLedger.opened(id);
+    try {
+      final session = await _patiently(
+        () => createUploadSession(
+            id, plan.filename, plan.length, plan.channelId,
+            voice: plan.voice),
+        cancel: retry.cancel,
+        backoff: retry.backoff,
+        stallLimit: retry.stallLimit,
+      );
+      if (plan.voice != null && !session.voice) throw const _VoiceNotKept();
+      return session;
+    } catch (error) {
+      // A refusal opened nothing; a lost or abandoned answer may have.
+      final refused = error is ApiException &&
+          classifyUploadFailure(error) != UploadFailure.transient;
+      if (refused) {
+        link.uploadLedger.closed(id);
+      } else {
+        _settle(id, error, error is _VoiceNotKept ? null : plan.resumeKey);
+      }
+      rethrow;
     }
   }
 

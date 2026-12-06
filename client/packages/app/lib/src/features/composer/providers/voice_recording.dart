@@ -451,10 +451,15 @@ class VoiceRecorder
           .read(composerActionsProvider)
           .uploadVoice(
             clip.capture.bytes,
-            filename: clip.capture.filename,
-            channelId: arg,
-            voice: VoiceInfo(duration: clip.duration, waveform: clip.waveform),
-            resumeKey: clip.uploadKey,
+            target: VoiceUploadTarget(
+              filename: clip.capture.filename,
+              channelId: arg,
+              voice: VoiceInfo(
+                duration: clip.duration,
+                waveform: clip.waveform,
+              ),
+              resumeKey: clip.uploadKey,
+            ),
             capabilities: ref
                 .read(serverInfoProvider)
                 .valueOrNull

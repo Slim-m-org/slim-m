@@ -68,6 +68,20 @@ class UploadReporter {
   }
 }
 
+/// How a drive loop is stopped and paced: cancellation, retry delays, and how
+/// long it may go without progress.
+class UploadRetry {
+  const UploadRetry({
+    required this.cancel,
+    required this.backoff,
+    required this.stallLimit,
+  });
+
+  final UploadCancelToken? cancel;
+  final Duration Function(int attempt) backoff;
+  final Duration stallLimit;
+}
+
 extension UploadSessionDrive on SlimmApi {
   /// Sends [session] from its offset to the end, then completes it.
   Future<Attachment> driveUploadSession(
@@ -76,11 +90,10 @@ extension UploadSessionDrive on SlimmApi {
     required int length,
     required String? channelId,
     required UploadReporter report,
-    required UploadCancelToken? cancel,
-    required Duration Function(int attempt) backoff,
-    required Duration stallLimit,
+    required UploadRetry retry,
     required PartSizer sizer,
   }) async {
+    final UploadRetry(:cancel, :backoff, :stallLimit) = retry;
     final progress = _DriveProgress(session.offset, report.onRetrying);
     report.held(session.offset);
     while (true) {

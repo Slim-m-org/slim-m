@@ -52,6 +52,7 @@ export 'src/client.dart'
         SlimmApiSpaceSetup,
         SlimmApiAdminAudit,
         SlimmApiDebugLogs,
+        AttachmentMeta,
         SlimmApiAttachments,
         SlimmApiUploadSessions,
         kUploadSessionThreshold,

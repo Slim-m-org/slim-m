@@ -47,7 +47,7 @@ void main() {
         [3, 4, 5, 6],
       ]),
       length: 6,
-      filename: 'big.iso',
+      meta: const AttachmentMeta(filename: 'big.iso'),
       onProgress: progress.add,
     );
     expect(sentBytes, [1, 2, 3, 4, 5, 6]);
