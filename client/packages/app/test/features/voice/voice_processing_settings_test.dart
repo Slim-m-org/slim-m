@@ -49,7 +49,7 @@ Future<void> _open(WidgetTester tester) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('it is folded, says all on, and lists the three filters', (
+  testWidgets('it is a compact last row, folded, and lists the three filters', (
     tester,
   ) async {
     await _pump(tester);
@@ -58,7 +58,16 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('All on'), findsOneWidget);
+    expect(find.text('All on'), findsNothing);
+    final fallback = find.text('Switch if mic stops working');
+    expect(fallback, findsOneWidget);
+    final advanced = find.text('Advanced');
+    expect(
+      tester.getTopLeft(advanced).dy,
+      greaterThan(tester.getBottomLeft(fallback).dy),
+    );
+    final row = find.ancestor(of: advanced, matching: find.byType(InkWell));
+    expect(tester.getSize(row.first).height, lessThan(AppSizes.rowPointer));
     expect(_toggle('Echo cancellation'), findsNothing);
 
     await _open(tester);
@@ -82,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<AppToggle>(_toggle('Automatic gain')).value, isFalse);
-    expect(find.text('1 off'), findsOneWidget);
+    expect(find.text('1 off'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('slimm.voice.auto_gain'), isFalse);
     expect(prefs.getBool('slimm.voice.echo_cancellation'), isTrue);

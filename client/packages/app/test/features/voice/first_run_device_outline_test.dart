@@ -11,18 +11,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/first_run/widgets/first_run_device_steps.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
-import 'package:slimm_app/src/features/voice/widgets/audio_device_section.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/fake_mic_preview.dart';
 import 'voice_settings_screen_harness.dart';
 
+final _outputRow = find.byWidgetPredicate(
+  (w) => w is AppListRow && w.label == 'Speaker',
+);
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('the outline survives hovering the Test speaker row', (
-    tester,
-  ) async {
+  testWidgets('the outline survives hovering the Speaker row', (tester) async {
     FocusManager.instance.highlightStrategy =
         FocusHighlightStrategy.alwaysTraditional;
     addTearDown(
@@ -49,13 +50,11 @@ void main() {
     await tester.pumpAndSettle();
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(find.byKey(speakerTestRowKey)));
+    await mouse.moveTo(tester.getCenter(_outputRow));
     await tester.pumpAndSettle();
 
-    final rowBox = tester.getRect(find.byKey(speakerTestRowKey));
-    final tokens = Theme.of(
-      tester.element(find.byKey(speakerTestRowKey)),
-    ).extension<AppTokens>()!;
+    final rowBox = tester.getRect(_outputRow);
+    final tokens = Theme.of(tester.element(_outputRow)).extension<AppTokens>()!;
     final edge = await tester.runAsync(() async {
       final render = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(boundary),

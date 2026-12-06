@@ -24,9 +24,10 @@ class SettingsSliderRow extends StatelessWidget {
     required this.value,
     required this.min,
     required this.max,
-    required this.minLabel,
-    required this.maxLabel,
+    this.minLabel = '',
+    this.maxLabel = '',
     required this.onChanged,
+    this.inline = false,
     this.divisions,
     this.sliderKey,
   });
@@ -42,6 +43,11 @@ class SettingsSliderRow extends StatelessWidget {
   final Key? sliderKey;
   final ValueChanged<double> onChanged;
 
+  /// One tight row, label then track then value, for a range that needs no
+  /// end labels.
+  final bool inline;
+
+  static const _inlineTrack = 180.0;
   static const _inset = AppSpacing.s16;
   static const _top = AppSpacing.s12;
   static const _bottom = 14.0;
@@ -52,6 +58,7 @@ class SettingsSliderRow extends StatelessWidget {
 
   Widget _content(BuildContext context) {
     final parts = _Parts(this, Theme.of(context).extension<AppTokens>()!);
+    if (inline) return _inlineLayout(parts);
     final column = SettingsControlColumn.widthOf(context);
     if (column == null) return _layout(parts, trackLeft: _inset);
     return LayoutBuilder(
@@ -63,6 +70,32 @@ class SettingsSliderRow extends StatelessWidget {
       ),
     );
   }
+
+  Widget _inlineLayout(_Parts parts) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: _inset,
+      vertical: AppSpacing.s4,
+    ),
+    child: Row(
+      spacing: AppSpacing.s8,
+      children: [
+        Expanded(flex: 3, child: parts.label),
+        Expanded(
+          flex: 2,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _inlineTrack),
+              child: _TouchReach(child: parts.slider),
+            ),
+          ),
+        ),
+        SizedBox(width: _inlineValue, child: parts.value),
+      ],
+    ),
+  );
+
+  static const _inlineValue = 40.0;
 
   /// The label and value across the row, then the track from [trackLeft] to
   /// the right inset with its ends flush under it.

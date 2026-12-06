@@ -4,12 +4,16 @@
 /// that opens that sender's own pictures, and plain words for none and a failure.
 library;
 
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/voice/widgets/screen_stamps_received_sheet.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -177,6 +181,36 @@ void main() {
   testWidgets('none in the last day says so', (tester) async {
     await _pump(tester, () async => const []);
     expect(find.text('No pictures in the last day.'), findsOneWidget);
+  });
+
+  testWidgets('the popover is a compact menu with no caption', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpInApp(
+      tester,
+      Builder(
+        builder: (context) => Align(
+          alignment: Alignment.topRight,
+          child: AppButton(
+            label: 'Review',
+            onPressed: () => unawaited(showScreenStampsReceived(context)),
+          ),
+        ),
+      ),
+      settle: false,
+      overrides: [
+        receivedScreenStampsProvider.overrideWith((ref) async => const []),
+      ],
+    );
+    await tester.tap(find.text('Review'));
+    await _frames(tester);
+
+    expect(find.textContaining('From the last day'), findsNothing);
+    expect(find.text('No pictures in the last day.'), findsOneWidget);
+    final title = tester.getRect(find.text('Pictures on your screen'));
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(title.left, greaterThanOrEqualTo(0));
+    expect(title.right, lessThanOrEqualTo(screen.width));
+    expect(title.width, lessThanOrEqualTo(320));
   });
 
   testWidgets('a failed load offers a retry', (tester) async {

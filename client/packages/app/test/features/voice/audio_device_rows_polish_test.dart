@@ -77,19 +77,23 @@ void main() {
     );
   });
 
-  testWidgets('Test speaker has a Play button when it can play there', (
+  testWidgets('Test speaker is an icon on the Output device row', (
     tester,
   ) async {
     await _open(tester, part: AudioDevicePart.speaker);
-    expect(find.byKey(speakerTestRowKey), findsOneWidget);
-    expect(find.text('Play'), findsOneWidget);
+    final test = find.byKey(speakerTestButtonKey);
+    expect(test, findsOneWidget);
+    expect(find.text('Play'), findsNothing);
+    expect(find.bySemanticsLabel('Test speaker'), findsOneWidget);
+    final row = tester.getRect(find.text('Output device'));
+    expect((tester.getCenter(test).dy - row.center.dy).abs(), lessThan(4));
   });
 
   testWidgets('Test speaker is left out when it cannot reach the pick', (
     tester,
   ) async {
     await _open(tester, part: AudioDevicePart.speaker, testable: false);
-    expect(find.byKey(speakerTestRowKey), findsNothing);
+    expect(find.byKey(speakerTestButtonKey), findsNothing);
   });
 
   testWidgets('a long speaker name leaves the label its room', (tester) async {

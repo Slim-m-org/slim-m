@@ -14,8 +14,9 @@ class SettingsDisclosure extends StatefulWidget {
   const SettingsDisclosure({
     super.key,
     required this.title,
-    required this.summary,
+    this.summary = '',
     required this.children,
+    this.compact = false,
     this.initiallyExpanded = false,
     this.toggleKey,
     this.onExpandedChanged,
@@ -33,6 +34,10 @@ class SettingsDisclosure extends StatefulWidget {
   final String summary;
   final List<Widget> children;
 
+  /// A short chevron row with no summary, for a fold that is a footnote to
+  /// its card rather than a setting of its own.
+  final bool compact;
+
   /// For a host that shows what the row opens somewhere other than [children].
   final ValueChanged<bool>? onExpandedChanged;
 
@@ -46,6 +51,7 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    if (widget.compact) return _compactGroup(context, tokens);
     return LayoutBuilder(
       builder: (context, box) =>
           _group(context, tokens, _summaryRoom(context, box.maxWidth)),
@@ -69,6 +75,52 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
     const chrome =
         2 * AppCardRowScope.inset + AppSizes.icon16 + 2 * AppSpacing.s8;
     return math.max(0, width - titleWidth - chrome);
+  }
+
+  Widget _compactGroup(BuildContext context, AppTokens tokens) {
+    return SettingsRowGroup(
+      children: [
+        Semantics(
+          button: true,
+          expanded: _expanded,
+          label: widget.title,
+          excludeSemantics: true,
+          onTap: _toggle,
+          child: InkWell(
+            key: widget.toggleKey,
+            onTap: _toggle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppCardRowScope.inset,
+                vertical: AppSpacing.s4,
+              ),
+              child: Row(
+                spacing: AppSpacing.s4,
+                children: [
+                  Text(
+                    widget.title,
+                    style: AppText.caption.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                  Icon(
+                    _expanded ? AppIcons.chevronDown : AppIcons.chevronRight,
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_expanded) ...widget.children,
+      ],
+    );
+  }
+
+  void _toggle() {
+    setState(() => _expanded = !_expanded);
+    widget.onExpandedChanged?.call(_expanded);
   }
 
   Widget _group(BuildContext context, AppTokens tokens, double summaryRoom) {
@@ -101,10 +153,7 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
               ),
             ],
           ),
-          onTap: () {
-            setState(() => _expanded = !_expanded);
-            widget.onExpandedChanged?.call(_expanded);
-          },
+          onTap: _toggle,
         ),
         if (_expanded) ...widget.children,
       ],
