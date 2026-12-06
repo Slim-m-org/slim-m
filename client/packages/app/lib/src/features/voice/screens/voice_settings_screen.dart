@@ -154,11 +154,11 @@ class _MicrophoneSection extends ConsumerWidget {
           AutoSensitivityToggle(),
           NoiseSuppressionSection(),
           EvenOutLoudSoundsToggle(),
-          VoiceProcessingSection(),
           AudioDeviceSection(
             embedded: true,
             part: AudioDevicePart.microphoneOptions,
           ),
+          VoiceProcessingSection(),
         ],
       );
     }
