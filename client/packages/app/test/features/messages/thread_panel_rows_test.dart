@@ -68,6 +68,20 @@ void main() {
         await settleRig(tester);
       });
 
+      testWidgets('a thread reply to an earlier message quotes it', (
+        tester,
+      ) async {
+        final messages = [
+          rigMessage('m1', 1, 'nick'),
+          rigMessage('m2', 2, 'taka'),
+          rigMessage('m3', 3, 'nick'),
+          rigMessage('m4', 4, 'taka', replyTo: 'm2'),
+        ];
+        await pumpRig(tester, messages, width: width);
+        expect(find.byKey(ReplyQuote.quoteKey), findsOneWidget);
+        await settleRig(tester);
+      });
+
       testWidgets(
         'chips sit flush under the body and the next row follows flush',
         (tester) async {

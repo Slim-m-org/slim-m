@@ -20,16 +20,21 @@ const messageGroupWindow = Duration(minutes: 1);
 /// [messageGroupWindow] drops its avatar and header. A webhook posting under a
 /// different username starts a new group so its label shows, and so does a
 /// reply, whose context line joins to its own avatar. Inside a thread
-/// ([inThread]) no reply draws that line, so a reply groups like any message.
+/// ([inThread]) a reply to the line just above, or to the thread's first
+/// message [threadRootId], draws no context line, so it groups like any message.
 bool isGrouped(
   Message message,
   Message? previous, {
   String? webhookUsername,
   String? previousWebhookUsername,
   bool inThread = false,
+  String? threadRootId,
 }) =>
     previous != null &&
-    (inThread || message.replyToId == null) &&
+    (message.replyToId == null ||
+        (inThread &&
+            (message.replyToId == previous.id ||
+                message.replyToId == threadRootId))) &&
     previous.authorId == message.authorId &&
     webhookUsername?.trim() == previousWebhookUsername?.trim() &&
     (message.createdAt - previous.createdAt).abs() <

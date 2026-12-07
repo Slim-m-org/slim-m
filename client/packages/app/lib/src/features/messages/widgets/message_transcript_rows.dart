@@ -37,6 +37,7 @@ Widget transcriptMessageRow(
   required bool editing,
   required ({String? previous, String? next}) webhooks,
 }) {
+  final threadRootId = transcript.messages.firstOrNull?.id;
   final newDay = isNewDay(
     message,
     n.above,
@@ -52,6 +53,7 @@ Widget transcriptMessageRow(
           webhookUsername: extras.webhookUsername,
           previousWebhookUsername: webhooks.previous,
           inThread: transcript.channelIsThread,
+          threadRootId: threadRootId,
         ) &&
         !newDay,
     showNewDivider: startsUnread(
@@ -78,7 +80,9 @@ Widget transcriptMessageRow(
         extras.call?.callerId == transcript.selfId,
     // A null replyToId is a null map key here, which is a null lookup - the same "no parent" the row renders as nothing.
     replyTo: byId[message.replyToId],
-    replyParentAdjacent: message.replyToId == n.previous?.id,
+    replyParentAdjacent:
+        message.replyToId == n.previous?.id ||
+        (transcript.channelIsThread && message.replyToId == threadRootId),
     editing: editing,
     inThread: transcript.channelIsThread,
     actions: transcript.actionsFor(message, extras.threadChannelId != null),
@@ -99,6 +103,7 @@ bool _groupContinues(
     webhookUsername: nextWebhookUsername,
     previousWebhookUsername: extras.webhookUsername,
     inThread: transcript.channelIsThread,
+    threadRootId: transcript.messages.firstOrNull?.id,
   );
   return grouped &&
       !isNewDay(next, message, historyKnown: transcript.historyKnown);
