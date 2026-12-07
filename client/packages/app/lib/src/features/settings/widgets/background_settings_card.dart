@@ -137,7 +137,7 @@ class _State extends ConsumerState<BackgroundSettingsCard>
   ) => Builder(
     builder: (row) => AppListRow(
       key: BackgroundSettingsCard.pictureRowKey,
-      label: 'Picture',
+      label: 'Background image',
       meta: settings.hasImage ? 'Custom' : 'None',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

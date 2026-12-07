@@ -131,6 +131,13 @@ void main() {
     });
   }
 
+  testWidgets('the picture row is labelled Background image', (tester) async {
+    await _mount(tester, width: 390, column: true);
+
+    expect(find.text('Background image'), findsOneWidget);
+    expect(find.text('Picture'), findsNothing);
+  });
+
   testWidgets('the two sliders sit together, then the vignette', (
     tester,
   ) async {
