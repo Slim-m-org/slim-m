@@ -62,7 +62,7 @@ Future<void> startHarnessMedia(
           'SLIMM_HARNESS encode source=${s.source.name} rid=${l.rid} '
           'w=${l.width} h=${l.height} fps=${l.fps?.toStringAsFixed(1)} '
           'bps=${l.bitrateBps?.round()} target=${l.targetBitrateBps?.round()} '
-          'limit=${l.limitationReason}',
+          'limit=${l.limitationReason} codec=${l.codec} impl=${l.implementation} keyframes=${l.keyFrames} pli=${l.pliCount} fir=${l.firCount} nack=${l.nackCount}',
         );
       }
     }
