@@ -11,6 +11,13 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'screen_share.dart';
 import 'video_quality.dart' show CameraQuality;
 
+/// Publish codec for camera and screen share; `h264` lets the desktop build use
+/// the GPU encoder, `vp8` is the software default.
+const _videoCodec = String.fromEnvironment(
+  'SLIMM_VIDEO_CODEC',
+  defaultValue: 'h264',
+);
+
 /// A camera on a weak uplink should lose sharpness, not smoothness.
 const cameraDegradationPreference = lk.DegradationPreference.maintainFramerate;
 
@@ -55,6 +62,8 @@ lk.VideoPublishOptions screenSharePublishOptionsFor(
         maxBitrate: quality.maxBitrate,
         maxFramerate: quality.fps,
       ),
+      videoCodec: _videoCodec,
+      backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
       simulcast: true,
       degradationPreference: screenShareDegradationPreference,
     );
