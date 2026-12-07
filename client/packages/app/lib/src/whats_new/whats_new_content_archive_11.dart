@@ -355,4 +355,24 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.147.0',
+    headline: 'Video encoding on your graphics card',
+    points: [
+      WhatsNewPoint(
+        'Screen shares and camera video now use your graphics card to encode '
+        'H.264 when it can, which cuts the processor load of a 1080p 60 fps '
+        'share a lot. This works with NVIDIA cards on linux and with '
+        'Media Foundation encoders on Windows.',
+      ),
+      WhatsNewPoint(
+        'A new Hardware acceleration setting turns it off. Without a usable '
+        'encoder the app keeps using VP8 as before.',
+      ),
+      WhatsNewPoint(
+        'A small icon on a live share and the call stats say whether the '
+        'video is encoded or decoded on the processor or the graphics card.',
+      ),
+    ],
+  ),
 ];
