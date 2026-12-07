@@ -12,7 +12,7 @@ dependency_overrides:
   flutter_webrtc:
     git:
       url: https://github.com/Slim-m-org/flutter-webrtc.git
-      ref: 7e9150c12d452823e5bfaba2e01f3ad3253b34c9
+      ref: f11c0802d438f50f52db8164d6f19cc90a881b13
   # Drops libsecret from the Linux bundle; sign-in lives in a file there (decision 0042).
   flutter_secure_storage_linux:
     path: third_party/flutter_secure_storage_linux
