@@ -63,8 +63,8 @@ class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
       return HardwareEncoderProbeResult.unavailable;
     } on Object catch (error, stack) {
       AppLog.swallowed(
-        LogTag.media,
-        'The hardware encoder probe failed; treated as unavailable',
+        LogTag.voice,
+        'probe the hardware video encoder',
         error,
         stack,
       );

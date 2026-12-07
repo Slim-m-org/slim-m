@@ -17,6 +17,7 @@ VideoCodecDecision _decide({
   SpaceCodecPreference space = SpaceCodecPreference.auto,
   VideoSource source = VideoSource.camera,
   int bitrate = 2000000,
+  int capKbps = 0,
 }) =>
     decideVideoCodec(
       platform: platform,
@@ -25,6 +26,7 @@ VideoCodecDecision _decide({
       space: space,
       source: source,
       requestedBitrate: bitrate,
+      spaceMaxBitrateKbps: capKbps,
     );
 
 void main() {
@@ -116,6 +118,46 @@ void main() {
         bitrate: 500000,
       );
       expect(d.maxBitrate, 500000);
+    });
+  });
+
+  group('space bitrate cap', () {
+    test('clamps a vp8 and an h264 publish to the cap', () {
+      for (final probe in [
+        HardwareEncoderProbeResult.unavailable,
+        _nvenc,
+      ]) {
+        final d = _decide(probe: probe, bitrate: 8000000, capKbps: 2500);
+        expect(d.maxBitrate, 2500000);
+      }
+    });
+
+    test('leaves a bitrate under the cap alone', () {
+      expect(_decide(bitrate: 1000000, capKbps: 2500).maxBitrate, 1000000);
+    });
+
+    test('zero means automatic', () {
+      expect(_decide(bitrate: 8000000).maxBitrate, 8000000);
+    });
+
+    test('beats the h264 screen share floor', () {
+      final d = _decide(
+        source: VideoSource.screenShare,
+        bitrate: 800000,
+        capKbps: 1000,
+      );
+      expect(d.codec, VideoCodec.h264);
+      expect(d.maxBitrate, 1000000);
+    });
+
+    test('a software space preference keeps vp8 under the cap', () {
+      final d = _decide(
+        space: SpaceCodecPreference.software,
+        bitrate: 6000000,
+        capKbps: 3000,
+      );
+      expect(d.codec, VideoCodec.vp8);
+      expect(d.maxBitrate, 3000000);
     });
   });
 

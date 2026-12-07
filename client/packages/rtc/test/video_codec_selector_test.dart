@@ -43,6 +43,25 @@ void main() {
     }
   });
 
+  test('the space limits reach the publish options of camera and share',
+      () async {
+    final sel = await _warm(_on(VideoPlatform.macos))
+      ..space = SpaceCodecPreference.software
+      ..spaceMaxBitrateKbps = 1000;
+    final cam = cameraPublishOptionsFor(
+      CameraQuality.balanced,
+      codec: sel.decide(VideoSource.camera, 2500000),
+    );
+    final screen = screenSharePublishOptionsFor(
+      ScreenShareQuality.standard,
+      codec: sel.decide(VideoSource.screenShare, 4000000),
+    );
+    expect(cam.videoCodec, 'vp8');
+    expect(screen.videoCodec, 'vp8');
+    expect(screen.screenShareEncoding?.maxBitrate, 1000000);
+    expect(cam.videoEncoding?.maxBitrate, 1000000);
+  });
+
   test('iOS and macOS publish h264 with a vp8 backup', () async {
     for (final p in [VideoPlatform.ios, VideoPlatform.macos]) {
       final d = (await _warm(_on(p))).decide(VideoSource.camera, 2500000);

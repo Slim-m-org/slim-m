@@ -137,6 +137,7 @@ mod space_owner;
 mod space_settings_patch;
 mod space_setup;
 mod space_themes;
+mod space_video_limits;
 mod space_welcome;
 mod stamp_reports;
 mod storage;
@@ -330,6 +331,10 @@ pub use space_owner::{Handoff, Ownership};
 pub use space_settings_patch::SpaceSettingsPatch;
 pub use space_setup::SpaceSetup;
 pub use space_themes::{PublishError, SpaceTheme, ThemePicture};
+pub use space_video_limits::{
+    MAX_VIDEO_BITRATE_KBPS, MIN_VIDEO_BITRATE_KBPS, VideoCodecPreference, VideoLimits,
+    bitrate_in_range,
+};
 pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, SpaceWelcome};
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};

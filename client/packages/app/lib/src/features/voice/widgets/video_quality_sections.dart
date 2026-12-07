@@ -32,6 +32,7 @@ import '../../settings/widgets/settings_detail_row.dart' show SettingsActionRow;
 import '../../canvas/providers/armed_stamp.dart'
     show canvasStampsSupportedProvider;
 import 'screen_stamps_received_sheet.dart';
+import '../../../providers/server_info.dart';
 import 'share_resolution_support.dart';
 import 'video_quality_labels.dart';
 
@@ -52,6 +53,9 @@ class VideoQualitySection extends ConsumerWidget {
       ref,
       settings.screenShareQuality.resolution,
     );
+    final spaceBitrateCapKbps =
+        ref.watch(serverInfoProvider).valueOrNull?.videoLimits.maxBitrateKbps ??
+        0;
     final cameraReach = ref.watch(cameraReachProvider);
     final stamps = ref.watch(canvasStampsSupportedProvider);
     final supportsAudio = ref
@@ -117,6 +121,10 @@ class VideoQualitySection extends ConsumerWidget {
             _QualityRow<ScreenShareFps>(
               label: 'Frame rate',
               description: note,
+              footnote: shareBitrateCapNote(
+                settings.screenShareQuality,
+                spaceBitrateCapKbps,
+              ),
               values: ScreenShareFps.values,
               selected: settings.screenShareQuality.frameRate,
               nameOf: (f) => f.label,

@@ -299,6 +299,12 @@ final spaceScreenShareCeilingProvider = FutureProvider.autoDispose<int>(
   (ref) => ref.watch(apiProvider).spaceScreenShareMaxHeight(),
 );
 
+/// The space's codec preference and bitrate cap, `GET /space/video-limits`.
+final spaceVideoLimitsProvider =
+    FutureProvider.autoDispose<api.SpaceVideoLimits>(
+      (ref) => ref.watch(apiProvider).spaceVideoLimits(),
+    );
+
 /// Whether this space unfurls pasted links, `GET /space/link-previews`.
 final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(apiProvider).spaceLinkPreviews(),

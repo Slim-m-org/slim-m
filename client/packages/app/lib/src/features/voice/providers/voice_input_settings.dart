@@ -9,6 +9,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
 import 'noise_suppression.dart';
+import 'space_video_limits.dart';
 import 'voice_processing.dart';
 import 'voice_settings_controller.dart';
 import 'voice_state.dart';
@@ -182,6 +183,17 @@ class VoiceInputSettings {
         prefs.getString(VoiceSettingKeys.hardwareAcceleration),
         HardwareAcceleration.auto,
       ),
+    );
+  }
+
+  /// Rereads the space's codec preference and bitrate cap, which an admin may
+  /// have changed since the last call. A failed read keeps what was applied.
+  Future<void> refreshSpaceVideoLimits() async {
+    final limits = await fetchSpaceVideoLimits(_ref);
+    if (limits == null) return;
+    _session.setSpaceVideoLimits(
+      codec: spaceCodecPreferenceFrom(limits.codec),
+      maxBitrateKbps: limits.maxBitrateKbps,
     );
   }
 

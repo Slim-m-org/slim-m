@@ -66,6 +66,11 @@ pub(super) struct Version {
     /// own capture, the same reason `invite_required` rides on `/version`
     /// rather than staying behind `/space/settings`.
     screen_share_max_height: i64,
+    /// The space's codec preference for outgoing video, on `/version` because
+    /// every sender applies it, not only one with MANAGE_SERVER.
+    video_codec_preference: &'static str,
+    /// The space's cap on a video track's bitrate in kbps, 0 for none; on `/version` for the same reason.
+    video_max_bitrate_kbps: i64,
     /// Whether members' microphones default to the stronger noise
     /// suppression, on `/version` for the reason `screen_share_max_height` is.
     strong_noise_suppression: bool,
@@ -189,6 +194,7 @@ pub(super) async fn version(
 ) -> Result<Json<Version>, ApiError> {
     let identity = state.store.server_identity().await?;
     let landing = state.store.space_landing().await?;
+    let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
     Ok(Json(Version {
         name: "slim-m",
@@ -207,6 +213,8 @@ pub(super) async fn version(
         discord_link_enabled: discord.is_some(),
         steam_link_enabled: steam.is_some(),
         screen_share_max_height: state.store.screen_share_max_height().await?,
+        video_codec_preference: video_limits.codec.as_str(),
+        video_max_bitrate_kbps: video_limits.max_bitrate_kbps,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
         members_can_invite: state.store.members_can_invite().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,

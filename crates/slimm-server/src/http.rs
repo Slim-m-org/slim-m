@@ -184,6 +184,7 @@ mod space_link_previews;
 mod space_owner;
 mod space_setup;
 mod space_themes;
+mod space_video_limits;
 mod space_voice_commands;
 mod still_picture;
 mod storage;
@@ -355,6 +356,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(space::routes())
         .merge(join_gate::routes())
         .merge(space_banner::routes())
+        .merge(space_video_limits::routes())
         .merge(space_icon::routes())
         .merge(totp::routes())
         .merge(storage::routes())
