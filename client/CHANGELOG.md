@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.146.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.146.0...client-v0.146.1) (2026-12-07)
+
+
+### Performance Improvements
+
+* **client:** desktop screen shares hold 60 fps with the pacing-fixed libwebrtc ([#2554](https://github.com/Slim-m-org/slim-m/issues/2554)) ([985757c](https://github.com/Slim-m-org/slim-m/commit/985757c0bbb3e77c199307c20f88d2efa3e187ab))
+
 ## [0.146.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.145.0...client-v0.146.0) (2026-12-06)
 
 
