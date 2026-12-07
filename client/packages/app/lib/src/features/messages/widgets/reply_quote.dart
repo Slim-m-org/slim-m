@@ -36,8 +36,8 @@ const int _quoteMaxRunes = 120;
 /// Whether [message] draws its reply context at all.
 ///
 /// A bot answering a command it was just sent drops the echo: the command is
-/// already the line above it. Inside a thread no reply draws one: the whole
-/// panel is the conversation, so a quote only repeats what sits just above.
+/// already the line above it. Inside a thread a reply draws one only when its
+/// parent is a different message in view, not the line just above.
 bool showsReplyQuote({
   required Message message,
   required Message? parent,
@@ -46,7 +46,7 @@ bool showsReplyQuote({
   bool inThread = false,
 }) =>
     message.replyToId != null &&
-    !inThread &&
+    !(inThread && (parentAdjacent || parent == null)) &&
     !(authorIsBot && parentAdjacent && _isCommand(parent));
 
 bool _isCommand(Message? parent) {
