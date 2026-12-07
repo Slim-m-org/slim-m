@@ -288,7 +288,7 @@ async fn message_preview(
             return None;
         }
     };
-    // A DM's and a thread's channel row both carry an empty name by design.
+    // A DM's channel row carries an empty name by design; a thread is labelled by its parent.
     let channel_name = match super::channel_label::resolve(store, channel_id).await {
         Ok(label) => label.unwrap_or_default(),
         Err(err) => {

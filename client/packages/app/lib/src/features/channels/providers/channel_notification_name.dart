@@ -11,6 +11,9 @@ String channelNameWithCategory(String name, String? categoryName) =>
     ? name
     : '$name · $categoryName';
 
+/// `general · thread` for a reply in a thread off `general`, the same label a phone push carries.
+String threadNotificationName(String parentName) => '$parentName · thread';
+
 /// [row]'s name for a notification, with its category when it has one.
 Future<String> notificationChannelName(MessageStore store, Channel row) async {
   final categoryId = row.categoryId;
