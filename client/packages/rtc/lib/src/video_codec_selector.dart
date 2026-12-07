@@ -79,7 +79,13 @@ Future<void> checkEncoderFallback({
           .whereType<String>()
           .where((n) => n.isNotEmpty)
           .firstOrNull;
-    } on Object {
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.media,
+        'Reading the sender stats for the encoder check failed; retrying',
+        error,
+        stack,
+      );
       continue;
     }
     if (name == null) continue;
