@@ -102,6 +102,9 @@ class _ComposerPickerButtonState extends State<ComposerPickerButton> {
 
   void _close() => _controller.hide();
 
+  // A menu opened from inside the panel shares this group, so its taps are not outside the panel.
+  final _tapGroup = Object();
+
   /// This widget's own top-right corner, in the overlay's coordinate space:
   /// [ComposerPickerLayout] lands the panel's bottom-right there, its own
   /// gap above it.
@@ -139,16 +142,20 @@ class _ComposerPickerButtonState extends State<ComposerPickerButton> {
             controller: _controller,
             alignment: Alignment.bottomRight,
             child: TapRegion(
+              groupId: _tapGroup,
               onTapOutside: (_) => _close(),
-              child: ComposerPickerPanel(
-                key: ValueKey((_tab, _gifQuery)),
-                initialTab: _tab,
-                gifQuery: _gifQuery,
-                channelId: widget.channelId,
-                showGifTab: widget.gifSearchEnabled,
-                onSelectEmoji: _selectEmoji,
-                onPickedGif: _pickedGif,
-                onClose: _close,
+              child: AppMenuTapGroup(
+                groupId: _tapGroup,
+                child: ComposerPickerPanel(
+                  key: ValueKey((_tab, _gifQuery)),
+                  initialTab: _tab,
+                  gifQuery: _gifQuery,
+                  channelId: widget.channelId,
+                  showGifTab: widget.gifSearchEnabled,
+                  onSelectEmoji: _selectEmoji,
+                  onPickedGif: _pickedGif,
+                  onClose: _close,
+                ),
               ),
             ),
           ),
