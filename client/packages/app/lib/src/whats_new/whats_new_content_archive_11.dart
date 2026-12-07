@@ -344,4 +344,15 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.146.1',
+    headline: 'Smoother desktop screen shares',
+    points: [
+      WhatsNewPoint(
+        'Sharing your screen from the desktop app now holds its frame rate. '
+        'A 1080p 60 fps share was stuck around 40 and now stays near 60 on '
+        'linux.',
+      ),
+    ],
+  ),
 ];
