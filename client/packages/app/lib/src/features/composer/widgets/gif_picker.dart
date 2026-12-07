@@ -501,6 +501,7 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
         final result = results[index];
         return ContextMenuRegion(
           ownsFocusNode: false,
+          tapRegionGroupId: AppMenuTapGroup.maybeOf(context),
           itemsBuilder: (context, close) => [
             AppMenuItem(
               label: 'Add to favorites',
