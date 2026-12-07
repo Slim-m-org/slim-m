@@ -45,6 +45,11 @@ abstract final class AppIcons {
   /// fixed setting or a tally.
   static const IconData requestLatency = LucideIcons.activity300;
 
+  /// Where video encode or decode runs: the CPU, the GPU, or straight through.
+  static const IconData codecCpu = LucideIcons.cpu300;
+  static const IconData codecGpu = LucideIcons.microchip300;
+  static const IconData codecDirect = LucideIcons.zap300;
+
   static const IconData back = LucideIcons.arrowLeft300;
   static const IconData add = LucideIcons.plus300;
   static const IconData search = LucideIcons.search300;

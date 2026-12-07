@@ -67,6 +67,7 @@ class VideoStreamStats {
     this.codec,
     this.implementation,
     this.powerEfficient,
+    this.direct,
     this.limitationReason,
     this.limitationResolutionChanges,
     this.active,
@@ -103,6 +104,9 @@ class VideoStreamStats {
   /// The encoder or decoder, for example `libvpx`.
   final String? implementation;
   final bool? powerEfficient;
+
+  /// A native flag that frames never touch the CPU; no platform sets it yet.
+  final bool? direct;
 
   /// Sending only: `none`, `bandwidth`, `cpu` or `other`.
   final String? limitationReason;
