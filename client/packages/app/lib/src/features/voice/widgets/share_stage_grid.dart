@@ -12,6 +12,7 @@ import 'share_stage_controls.dart';
 import 'stream_quality_chip.dart';
 import 'stream_quality_row.dart';
 import 'stream_volume_pill.dart';
+import 'video_codec_indicator.dart';
 
 /// The strip's inline volume for [sharer]'s share.
 Widget shareStripVolume(
@@ -29,11 +30,29 @@ Widget shareStripQuality(
   VoiceParticipant sharer,
   VoiceController controller,
   ValueChanged<bool> hold,
-) => StreamQualityChip(
-  sampler: controller.callStats,
-  identity: sharer.identity,
-  onHold: hold,
+) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    VideoCodecIndicator(
+      sampler: controller.callStats,
+      identity: sharer.identity,
+      local: false,
+    ),
+    StreamQualityChip(
+      sampler: controller.callStats,
+      identity: sharer.identity,
+      onHold: hold,
+    ),
+  ],
 );
+
+/// The strip's encode indicator for our own share.
+Widget shareStripEncode(VoiceParticipant sharer, VoiceController controller) =>
+    VideoCodecIndicator(
+      sampler: controller.callStats,
+      identity: sharer.identity,
+      local: true,
+    );
 
 /// One share's stage tile, with the opt-out and focus controls bound to it.
 Widget shareStageTile(
@@ -93,7 +112,7 @@ Widget _stageTile(
       ? (hold) => shareStripVolume(sharer, controller, hold)
       : null,
   stripQuality: sharer.isLocal
-      ? null
+      ? (_) => shareStripEncode(sharer, controller)
       : (hold) => shareStripQuality(sharer, controller, hold),
   quality: sharer.isLocal
       ? null

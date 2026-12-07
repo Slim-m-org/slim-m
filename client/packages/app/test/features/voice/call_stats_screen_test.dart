@@ -194,7 +194,8 @@ void main() {
 
     test('a received stream reports size, rate, codec and trouble', () {
       expect(callStatsStreamLines(_sample.streams.single, local: false), [
-        '1920x1080 60 fps  4.20 Mbps  VP8  libvpx',
+        '1920x1080 60 fps  4.20 Mbps  VP8',
+        'Decode: CPU (libvpx VP8)',
         '2 freezes (1.5 s)  7 frames dropped  jitter 10 ms',
       ]);
     });
@@ -208,11 +209,14 @@ void main() {
         fps: 15,
         bitrateBps: 900000,
         targetBitrateBps: 1700000,
+        implementation: 'NVENC',
+        codec: 'H264',
         limitationReason: 'bandwidth',
         limitationResolutionChanges: 3,
       );
       expect(callStatsStreamLines(layer, local: true), [
-        'layer f  1280x720 15 fps  0.90 Mbps of 1.70 Mbps',
+        'layer f  1280x720 15 fps  0.90 Mbps of 1.70 Mbps  H264',
+        'Encode: GPU (NVENC H.264)',
         'lowered automatically, the connection cannot carry more  3 size changes',
       ]);
     });
