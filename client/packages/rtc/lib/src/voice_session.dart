@@ -43,6 +43,7 @@ import 'screen_share_audio.dart' as rtc_share_audio;
 import 'screen_share_local.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
+import 'video_codec_policy.dart' show HardwareAcceleration;
 import 'video_quality.dart';
 import 'video_stall_watchdog.dart';
 import 'video_subscription_culler.dart';
@@ -409,6 +410,10 @@ class VoiceSession {
   /// camera to apply a change.
   void setCameraQuality(CameraQuality quality) =>
       _core.camera.quality = quality;
+
+  /// Whether outgoing video may use a hardware encoder. Read at each publish.
+  void setHardwareAcceleration(HardwareAcceleration value) =>
+      _core.codec.acceleration = value;
 
   /// The camera a join asked for opens after "connected"; this reports its start, failure and end.
   Stream<CameraJoinOpen> get cameraJoinOpens => _core.camera.joinOpens;

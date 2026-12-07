@@ -2,14 +2,19 @@
 /// The camera half of a voice session: toggle, picker, join-time open and view.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'camera_devices.dart';
 import 'camera_join.dart';
 import 'camera_switching.dart';
 import 'camera_view.dart';
+import 'video_codec_policy.dart';
+import 'video_codec_selector.dart';
 import 'video_publish_options.dart';
 import 'video_quality.dart';
 import 'voice_models.dart';
@@ -20,6 +25,7 @@ class VoiceCamera {
   VoiceCamera(
     this._host,
     this._density, {
+    required this.codec,
     required bool Function() connecting,
     CameraDevices? devices,
     CameraTrackFactory? createTrack,
@@ -32,6 +38,7 @@ class VoiceCamera {
         _join = CameraJoin(timeout: joinTimeout);
 
   final VoiceScreenShareHost _host;
+  final VideoCodecSelector codec;
 
   /// Whether the call is still connecting, when a toggle cannot reach a room yet.
   final bool Function() _connecting;
@@ -106,16 +113,44 @@ class VoiceCamera {
       room.roomOptions.defaultCameraCaptureOptions,
       quality,
     );
+    final decision = enabled
+        ? codec.decide(
+            VideoSource.camera,
+            cameraPublishOptionsFor(quality).videoEncoding?.maxBitrate ?? 0,
+          )
+        : null;
     final result = await switching.setEnabled(
       room.localParticipant,
       enabled,
       options: saved == null ? base : base.copyWith(deviceId: saved),
-      publishOptions: cameraPublishOptionsFor(quality),
+      publishOptions: cameraPublishOptionsFor(quality, codec: decision),
     );
+    if (decision != null && result.ok) _watchEncoder(room, decision);
     // Off only mutes, and the next enable reopens the capture front-facing: reset now.
     if (!enabled && result.ok) switching.resetFacing();
     _host.refresh();
     return result;
+  }
+
+  void _watchEncoder(lk.Room room, VideoCodecDecision decision) {
+    unawaited(
+      checkEncoderFallback(
+        track: () => room.localParticipant
+            ?.getTrackPublicationBySource(lk.TrackSource.camera)
+            ?.track as lk.LocalVideoTrack?,
+        decision: decision,
+        onFallback: (reason) async {
+          AppLog.info(LogTag.voice, 'Camera falls back to vp8: $reason');
+          codec.forceSoftware();
+          final pub = room.localParticipant
+              ?.getTrackPublicationBySource(lk.TrackSource.camera);
+          if (pub != null) {
+            await room.localParticipant?.removePublishedTrack(pub.sid);
+          }
+          await _setEnabled(room, true);
+        },
+      ),
+    );
   }
 
   /// Opens the camera a join asked for once the call is connected; a leave or

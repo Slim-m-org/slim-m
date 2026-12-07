@@ -291,6 +291,10 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
 
   Future<void> setHardwareAcceleration(HardwareAcceleration value) async {
     state = state.copyWith(hardwareAcceleration: value);
+    _ref
+        .read(voiceControllerProvider.notifier)
+        .input
+        .setHardwareAcceleration(value);
     final prefs = await _ref.read(preferencesProvider.future);
     await prefs.setString(VoiceSettingKeys.hardwareAcceleration, value.name);
   }
