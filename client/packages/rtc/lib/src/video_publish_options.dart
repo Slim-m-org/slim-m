@@ -9,6 +9,7 @@ library;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'screen_share.dart';
+import 'video_codec_policy.dart';
 import 'video_quality.dart' show CameraQuality;
 
 /// A camera on a weak uplink should lose sharpness, not smoothness.
@@ -17,6 +18,14 @@ const cameraDegradationPreference = lk.DegradationPreference.maintainFramerate;
 /// Quietly lowers size or rate together when the machine or the link cannot
 /// keep up, instead of stuttering or asking the sharer to change a setting.
 const screenShareDegradationPreference = lk.DegradationPreference.balanced;
+
+const _defaultCodec = 'vp8';
+
+lk.BackupVideoCodec _backupFor(VideoCodecDecision? codec) {
+  final backup = codec?.backupCodec;
+  if (backup == null) return lk.VideoPublishOptions.defualtBackupVideoCodec;
+  return lk.BackupVideoCodec(codec: backup.wire);
+}
 
 /// Room-wide defaults, before a camera has picked its own quality.
 lk.VideoPublishOptions cameraPublishOptions() =>
@@ -38,9 +47,21 @@ const cameraSimulcastLayers = [
 
 /// Carries [quality]'s top-layer bitrate and frame rate to the encoder, over
 /// [cameraSimulcastLayers], which LiveKit clamps to the top layer's rate.
-lk.VideoPublishOptions cameraPublishOptionsFor(CameraQuality quality) =>
+///
+/// [codec] is the policy's choice; null keeps LiveKit's default (VP8).
+lk.VideoPublishOptions cameraPublishOptionsFor(
+  CameraQuality quality, {
+  VideoCodecDecision? codec,
+}) =>
     lk.VideoPublishOptions(
-      videoEncoding: quality.params.encoding,
+      videoEncoding: codec == null
+          ? quality.params.encoding
+          : lk.VideoEncoding(
+              maxBitrate: codec.maxBitrate,
+              maxFramerate: quality.params.encoding?.maxFramerate ?? 30,
+            ),
+      videoCodec: codec?.codec.wire ?? _defaultCodec,
+      backupVideoCodec: _backupFor(codec),
       simulcast: true,
       videoSimulcastLayers: cameraSimulcastLayers,
       degradationPreference: cameraDegradationPreference,
@@ -48,11 +69,14 @@ lk.VideoPublishOptions cameraPublishOptionsFor(CameraQuality quality) =>
 
 /// Carries [quality]'s bitrate and frame rate to the encoder.
 lk.VideoPublishOptions screenSharePublishOptionsFor(
-  ScreenShareQuality quality,
-) =>
+  ScreenShareQuality quality, {
+  VideoCodecDecision? codec,
+}) =>
     lk.VideoPublishOptions(
+      videoCodec: codec?.codec.wire ?? _defaultCodec,
+      backupVideoCodec: _backupFor(codec),
       screenShareEncoding: lk.VideoEncoding(
-        maxBitrate: quality.maxBitrate,
+        maxBitrate: codec?.maxBitrate ?? quality.maxBitrate,
         maxFramerate: quality.fps,
       ),
       simulcast: true,

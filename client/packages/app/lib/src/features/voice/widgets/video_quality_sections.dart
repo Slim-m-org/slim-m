@@ -16,6 +16,7 @@ import '../../screen_overlay/providers/screen_overlay_controller.dart'
 import '../providers/live_quality_restart.dart'
     show shareSettingsPendingNote, shareSettingsPendingProvider;
 import '../providers/video_pause.dart';
+import 'hardware_acceleration_row.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_settings_controller.dart';
 import '../providers/camera_reach.dart';
@@ -91,6 +92,7 @@ class VideoQualitySection extends ConsumerWidget {
             ),
             if (ref.watch(pauseOnUnfocusedAppliesProvider))
               const PauseVideoRow(),
+            const HardwareAccelerationRow(),
           ],
         ),
         SettingsSectionCard(

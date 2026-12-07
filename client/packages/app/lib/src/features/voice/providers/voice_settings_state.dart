@@ -40,6 +40,7 @@ class VoiceSettingsState {
     this.callOverlayCorner = OverlayCorner.topLeft,
     this.callOverlayScreen,
     this.pauseVideoWhenMinimised = true,
+    this.hardwareAcceleration = HardwareAcceleration.auto,
     this.micFallbackEnabled = true,
     this.speakerPreferred = true,
     this.audioInputDeviceId,
@@ -138,6 +139,9 @@ class VoiceSettingsState {
 
   /// Whether incoming video stops while the desktop window is visible but not focused.
   final bool pauseVideoWhenMinimised;
+
+  /// Whether video encoding may use the GPU; off forces software codecs.
+  final HardwareAcceleration hardwareAcceleration;
   final bool micFallbackEnabled;
 
   /// Whether calls play through the loudspeaker rather than the earpiece;
@@ -181,6 +185,7 @@ class VoiceSettingsState {
     OverlayCorner? callOverlayCorner,
     String? Function()? callOverlayScreen,
     bool? pauseVideoWhenMinimised,
+    HardwareAcceleration? hardwareAcceleration,
     bool? micFallbackEnabled,
     bool? speakerPreferred,
     String? audioInputDeviceId,
@@ -221,6 +226,7 @@ class VoiceSettingsState {
         : callOverlayScreen(),
     pauseVideoWhenMinimised:
         pauseVideoWhenMinimised ?? this.pauseVideoWhenMinimised,
+    hardwareAcceleration: hardwareAcceleration ?? this.hardwareAcceleration,
     micFallbackEnabled: micFallbackEnabled ?? this.micFallbackEnabled,
     speakerPreferred: speakerPreferred ?? this.speakerPreferred,
     audioInputDeviceId: clearAudioInputDeviceId

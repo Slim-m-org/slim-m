@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Asks the native side whether a hardware video encoder can be used.
+library;
+
+import 'package:flutter/services.dart';
+
+enum HardwareEncoderStatus { available, unavailable, unknown }
+
+class HardwareEncoderProbeResult {
+  const HardwareEncoderProbeResult(this.status, [this.name]);
+
+  const HardwareEncoderProbeResult.available(String this.name)
+      : status = HardwareEncoderStatus.available;
+  static const unavailable =
+      HardwareEncoderProbeResult(HardwareEncoderStatus.unavailable);
+  static const unknown =
+      HardwareEncoderProbeResult(HardwareEncoderStatus.unknown);
+
+  final HardwareEncoderStatus status;
+
+  /// The encoder implementation name, only set when [status] is available.
+  final String? name;
+}
+
+abstract interface class HardwareEncoderProbe {
+  Future<HardwareEncoderProbeResult> probe();
+}
+
+/// The probe that reports nothing available, which keeps today's behaviour.
+class UnavailableHardwareEncoderProbe implements HardwareEncoderProbe {
+  const UnavailableHardwareEncoderProbe();
+
+  @override
+  Future<HardwareEncoderProbeResult> probe() async =>
+      HardwareEncoderProbeResult.unavailable;
+}
+
+/// Asks the `slimm/hardware_encoder` channel on the flutter-webrtc fork.
+///
+/// A missing plugin or any error is "unavailable", and the answer is cached
+/// for the app run because the encoder set does not change under us.
+class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
+  ChannelHardwareEncoderProbe([
+    this._channel = const MethodChannel('slimm/hardware_encoder'),
+  ]);
+
+  final MethodChannel _channel;
+  Future<HardwareEncoderProbeResult>? _cached;
+
+  @override
+  Future<HardwareEncoderProbeResult> probe() => _cached ??= _ask();
+
+  Future<HardwareEncoderProbeResult> _ask() async {
+    try {
+      final reply = await _channel.invokeMapMethod<String, Object?>('probe');
+      final name = reply?['name'];
+      if (reply?['available'] == true && name is String && name.isNotEmpty) {
+        return HardwareEncoderProbeResult.available(name);
+      }
+      return HardwareEncoderProbeResult.unavailable;
+    } on MissingPluginException {
+      return HardwareEncoderProbeResult.unavailable;
+    } on Object {
+      return HardwareEncoderProbeResult.unavailable;
+    }
+  }
+}
