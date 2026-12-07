@@ -9,7 +9,7 @@ use super::envelope::{MAX_PREVIEW_CATEGORY_CHARS, MAX_PREVIEW_NAME_CHARS, trunca
 const SEPARATOR: &str = " \u{b7} ";
 
 /// `chat · Gaming` for a channel in a category, `chat` for a top-level one, and empty when
-/// the name is (a DM or a thread), since there is nothing to place. The category is the part
+/// the name is (a DM), since there is nothing to place. The category is the part
 /// that is cut first because the name is what the member recognises.
 pub(super) fn channel_label(name: &str, category: Option<&str>) -> String {
     let name = name.trim();
@@ -26,6 +26,15 @@ pub(super) fn channel_label(name: &str, category: Option<&str>) -> String {
     }
 }
 
+/// `chat · thread` for a reply in a thread off `chat`, so the member knows where it is.
+pub(super) fn thread_label(parent_name: &str) -> String {
+    let parent = channel_label(parent_name, None);
+    if parent.is_empty() {
+        return String::new();
+    }
+    format!("{parent}{SEPARATOR}thread")
+}
+
 /// The label for `channel_id`, or `None` when the channel no longer resolves.
 pub(super) async fn resolve(
     store: &Store,
@@ -34,6 +43,15 @@ pub(super) async fn resolve(
     let Some(channel) = store.channel(channel_id).await? else {
         return Ok(None);
     };
+    if channel.parent_message_id.is_some() {
+        let Some(parent) = store.thread_parent(channel_id).await? else {
+            return Ok(None);
+        };
+        let Some(parent_channel) = store.channel(parent.parent_channel_id).await? else {
+            return Ok(None);
+        };
+        return Ok(Some(thread_label(&parent_channel.name)));
+    }
     let category = match channel.category_id {
         Some(id) if !channel.name.trim().is_empty() => store.category(id).await?.map(|c| c.name),
         _ => None,
@@ -48,6 +66,12 @@ mod tests {
     #[test]
     fn a_categorised_channel_names_its_category_after_it() {
         assert_eq!(channel_label("chat", Some("Gaming")), "chat \u{b7} Gaming");
+    }
+
+    #[test]
+    fn a_thread_names_its_parent_channel() {
+        assert_eq!(thread_label("chat"), "chat \u{b7} thread");
+        assert_eq!(thread_label("  "), "");
     }
 
     #[test]

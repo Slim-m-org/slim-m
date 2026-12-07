@@ -181,6 +181,12 @@ class MessageAlertPolicy {
     return (await store.channelRow(parentId))?.categoryId;
   }
 
+  /// What [channelId] hangs off when it is a thread, from the same cache [evaluate] fills.
+  Future<api.ThreadParent?> threadParentOf(String channelId) async {
+    await _parentChannelId(null, channelId);
+    return _parents[channelId];
+  }
+
   /// A thread's parent channel, null for any other channel or when the parent
   /// cannot be found (the thread then follows the account). A thread is never
   /// listed, so this device usually holds no row for it; the server then says

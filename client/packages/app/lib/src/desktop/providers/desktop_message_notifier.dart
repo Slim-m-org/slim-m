@@ -211,7 +211,19 @@ class _DesktopMessageNotifier {
   Future<String?> _channelName(String channelId) async {
     final store = await _ref.read(storeProvider.future);
     final row = await store.channelRow(channelId);
-    return row == null ? null : notificationChannelName(store, row);
+    if (row != null && row.parentMessageId == null) {
+      return notificationChannelName(store, row);
+    }
+    final parent = await _ref
+        .read(messageAlertPolicyProvider)
+        .threadParentOf(channelId);
+    final parentId = parent?.parentChannelId;
+    if (parentId == null) return null;
+    final name =
+        parent?.parentChannelName ?? (await store.channelRow(parentId))?.name;
+    return name == null || name.trim().isEmpty
+        ? null
+        : threadNotificationName(name);
   }
 
   void _present(
