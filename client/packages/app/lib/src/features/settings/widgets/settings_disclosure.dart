@@ -89,26 +89,36 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
           child: InkWell(
             key: widget.toggleKey,
             onTap: _toggle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppCardRowScope.inset,
-                vertical: AppSpacing.s4,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: AppTouchTargets.of(context) ? AppSizes.rowTouch : 0,
               ),
-              child: Row(
-                spacing: AppSpacing.s4,
-                children: [
-                  Text(
-                    widget.title,
-                    style: AppText.caption.copyWith(
-                      color: tokens.textSecondary,
-                    ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppCardRowScope.inset,
+                    vertical: AppSpacing.s4,
                   ),
-                  Icon(
-                    _expanded ? AppIcons.chevronDown : AppIcons.chevronRight,
-                    size: AppSizes.icon16,
-                    color: tokens.textSecondary,
+                  child: Row(
+                    spacing: AppSpacing.s4,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: AppText.caption.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                      Icon(
+                        _expanded
+                            ? AppIcons.chevronDown
+                            : AppIcons.chevronRight,
+                        size: AppSizes.icon16,
+                        color: tokens.textSecondary,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

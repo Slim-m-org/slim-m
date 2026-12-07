@@ -68,4 +68,31 @@ void main() {
     expect(renderTitle.didExceedMaxLines, isFalse);
     expect(title.width, greaterThan(250));
   });
+
+  testWidgets('the compact row grows to a touch target at touch widths', (
+    tester,
+  ) async {
+    Future<double> compactHeight({required bool touch}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: Scaffold(
+            body: AppTouchTargets(
+              enabled: touch,
+              child: const SettingsDisclosure(
+                title: 'Advanced',
+                compact: true,
+                toggleKey: Key('toggle'),
+                children: [],
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.byKey(const Key('toggle'))).height;
+    }
+
+    expect(await compactHeight(touch: true), AppSizes.rowTouch);
+    expect(await compactHeight(touch: false), lessThan(AppSizes.rowPointer));
+  });
 }
