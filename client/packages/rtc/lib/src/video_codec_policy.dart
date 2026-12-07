@@ -3,6 +3,7 @@
 library;
 
 import 'hardware_encoder_probe.dart';
+import 'video_codec_path.dart';
 
 enum VideoPlatform { linux, windows, macos, ios, android, web }
 
@@ -90,8 +91,6 @@ VideoCodecDecision decideVideoCodec({
   );
 }
 
-const _softwareEncoderMarkers = ['libvpx', 'openh264', 'libaom', 'ffmpeg'];
-
 /// Whether to republish with the backup codec.
 ///
 /// True when an H.264 publish failed, or the encoder that came up is software
@@ -105,6 +104,6 @@ bool shouldFallBackToBackupCodec({
     return false;
   }
   if (publishFailed) return true;
-  final name = implementation?.toLowerCase();
-  return name != null && _softwareEncoderMarkers.any(name.contains);
+  return classifyVideoCodecPath(implementation: implementation) ==
+      VideoCodecPath.software;
 }

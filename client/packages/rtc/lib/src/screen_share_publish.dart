@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'screen_share.dart';
 import 'screen_share_audio_options.dart';
+import 'screen_share_codec_fallback.dart';
 import 'screen_share_cursor.dart';
 import 'screen_share_source_size.dart';
 import 'video_codec_policy.dart';
@@ -66,6 +67,9 @@ Future<void> publishScreenShare(
           track,
           publishOptions: screenSharePublishOptionsFor(fitted, codec: decision),
         );
+        if (codec != null && decision != null) {
+          watchShareEncoder(participant, codec, decision);
+        }
       } else if (track is lk.LocalAudioTrack) {
         await publishScreenShareAudio(participant, track);
       }
