@@ -86,6 +86,16 @@ Future<void> _release(WidgetTester tester, TestGesture gesture) async {
 }
 
 void main() {
+  testWidgets('a drag that starts 28px in from the edge pulls the rail', (
+    tester,
+  ) async {
+    final fixture = await _pump(tester);
+    final gesture = await _holdAt(tester, const Offset(28, 300), 120);
+    expect(_railLeft(tester), greaterThan(-304 + 60));
+    await gesture.up();
+    await teardownFixture(tester, fixture.container, fixture.db);
+  });
+
   for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
     final kind = platform == TargetPlatform.linux
         ? PointerDeviceKind.mouse

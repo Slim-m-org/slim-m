@@ -25,11 +25,11 @@ import '../desktop/window_resize_frame.dart';
 
 /// The band at each side edge where a horizontal drag means "pull the drawer".
 ///
-/// Deliberately not wider than 24 past the system's own claim: a compact row
-/// puts its avatar at x=10 through 46 (`paneGutterCompact` plus the avatar
-/// size), so a wider zone would swallow most of it. A tap is never affected,
-/// only a drag that starts here.
-const double kDrawerEdgeZoneWidth = 24;
+/// Wide enough for a thumb that starts a little in from the bezel; two members
+/// swiped from a message's avatar and got a reply instead. A compact row puts
+/// its avatar at x=10 through 46, so a wider zone would swallow most of it. A
+/// tap is never affected, only a drag that starts here.
+const double kDrawerEdgeZoneWidth = 32;
 
 /// The drag width to hand `Scaffold.drawerEdgeDragWidth` at [context].
 ///
