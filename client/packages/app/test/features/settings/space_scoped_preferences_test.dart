@@ -244,6 +244,7 @@ const _deviceKeys = <String>{
   'slimm.voice.echo_cancellation',
   'slimm.voice.call_keybinds_enabled',
   'slimm.voice.even_out_loud',
+  'slimm.voice.hardware_acceleration',
   'slimm.voice.hidden_cameras',
   'slimm.voice.input_threshold_auto',
   'slimm.voice.input_threshold_db',
