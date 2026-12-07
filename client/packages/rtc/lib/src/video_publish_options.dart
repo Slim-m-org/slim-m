@@ -63,6 +63,7 @@ lk.VideoPublishOptions screenSharePublishOptionsFor(
         maxFramerate: quality.fps,
       ),
       videoCodec: _videoCodec,
+      backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
       simulcast: true,
       degradationPreference: screenShareDegradationPreference,
     );
