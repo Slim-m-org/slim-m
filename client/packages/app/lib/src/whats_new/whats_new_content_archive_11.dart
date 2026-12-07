@@ -373,6 +373,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'A small icon on a live share and the call stats say whether the '
         'video is encoded or decoded on the processor or the graphics card.',
       ),
+      WhatsNewPoint(
+        'Space admins can set the video codec the Space prefers and a '
+        'maximum video bitrate in the voice settings.',
+      ),
     ],
   ),
 ];
