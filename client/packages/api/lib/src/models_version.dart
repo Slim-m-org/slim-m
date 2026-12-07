@@ -5,6 +5,7 @@ library;
 
 import 'models_identity.dart';
 import 'models_server_logs.dart';
+import 'models_space_video_limits.dart';
 
 /// What a server says about the safety tools slim-m's model depends on.
 ///
@@ -35,6 +36,7 @@ class Version {
     this.discordLinkEnabled,
     this.steamLinkEnabled,
     this.screenShareMaxHeight,
+    this.videoLimits = const SpaceVideoLimits(),
     this.strongNoiseSuppression = false,
     this.membersCanInvite = false,
     this.hideBotsInMemberList = false,
@@ -113,6 +115,10 @@ class Version {
   /// screen-share capture before starting a share, not only one that could
   /// reach the MANAGE_SERVER-gated `GET /space/screen-share`.
   final int? screenShareMaxHeight;
+
+  /// The space's codec preference and bitrate cap for outgoing video; automatic
+  /// on a server older than these fields. On `/version` so every sender reads it.
+  final SpaceVideoLimits videoLimits;
 
   /// Whether members' microphones use the stronger noise suppression when
   /// they leave Voice settings on "Space default". False on a server older
@@ -244,6 +250,10 @@ class Version {
         discordLinkEnabled: json['discord_link_enabled'] as bool?,
         steamLinkEnabled: json['steam_link_enabled'] as bool?,
         screenShareMaxHeight: json['screen_share_max_height'] as int?,
+        videoLimits: SpaceVideoLimits(
+          codec: json['video_codec_preference'] as String? ?? 'auto',
+          maxBitrateKbps: json['video_max_bitrate_kbps'] as int? ?? 0,
+        ),
         strongNoiseSuppression:
             json['strong_noise_suppression'] as bool? ?? false,
         membersCanInvite: json['members_can_invite'] as bool? ?? false,

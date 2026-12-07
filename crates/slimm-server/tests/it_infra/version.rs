@@ -9,7 +9,7 @@ use serde_json::Value;
 use slimm_server::config::Config;
 use slimm_server::http::gifs::GifSearch;
 use slimm_server::push::PushSender;
-use slimm_server::store::{MAX_SCREEN_SHARE_MAX_HEIGHT, Store};
+use slimm_server::store::{MAX_SCREEN_SHARE_MAX_HEIGHT, Store, VideoCodecPreference, VideoLimits};
 use tower::ServiceExt;
 
 use crate::support;
@@ -95,6 +95,22 @@ async fn version_reports_the_screen_share_ceiling_with_no_auth_required() {
     let (store, _guard) = support::new_store("slimm-version-test").await;
     let body = get_version(app(store, PushSender::disabled(), GifSearch::disabled())).await;
     assert_eq!(body["screen_share_max_height"], MAX_SCREEN_SHARE_MAX_HEIGHT);
+}
+
+/// Every sender applies the limits, so members read them here, not behind MANAGE_SERVER.
+#[tokio::test]
+async fn version_reports_the_video_limits_with_no_auth_required() {
+    let (store, _guard) = support::new_store("slimm-version-test").await;
+    store
+        .set_video_limits(VideoLimits {
+            codec: VideoCodecPreference::H264,
+            max_bitrate_kbps: 3000,
+        })
+        .await
+        .unwrap();
+    let body = get_version(app(store, PushSender::disabled(), GifSearch::disabled())).await;
+    assert_eq!(body["video_codec_preference"], "h264");
+    assert_eq!(body["video_max_bitrate_kbps"], 3000);
 }
 
 #[tokio::test]

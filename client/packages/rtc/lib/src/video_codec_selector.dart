@@ -38,6 +38,9 @@ class VideoCodecSelector {
   /// The user's Hardware acceleration setting.
   HardwareAcceleration acceleration = HardwareAcceleration.auto;
   SpaceCodecPreference space = SpaceCodecPreference.auto;
+
+  /// The space's cap on a track's bitrate in kbps; 0 leaves it automatic.
+  int spaceMaxBitrateKbps = 0;
   bool _softwareForced = false;
 
   /// Keeps this session on software codecs after a hardware encoder failed.
@@ -51,6 +54,7 @@ class VideoCodecSelector {
       space: space,
       source: source,
       requestedBitrate: bitrate,
+      spaceMaxBitrateKbps: spaceMaxBitrateKbps,
     );
     AppLog.info(
         LogTag.voice, 'Video codec for ${source.name}: ${decision.reason}');
@@ -79,7 +83,13 @@ Future<void> checkEncoderFallback({
           .whereType<String>()
           .where((n) => n.isNotEmpty)
           .firstOrNull;
-    } on Object {
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'read the video encoder name',
+        error,
+        stack,
+      );
       continue;
     }
     if (name == null) continue;

@@ -159,6 +159,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "PATCH /space/retention",
             "PATCH /space/canvas-cap",
             "PATCH /space/screen-share",
+            "PATCH /space/video-limits",
             "PATCH /space/attachment-limit",
             "PATCH /space/media-compression",
             "PATCH /space/link-previews",

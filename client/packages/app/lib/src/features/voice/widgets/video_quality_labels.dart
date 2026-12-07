@@ -28,3 +28,16 @@ String cameraQualityLabel(CameraQuality q) => switch (q) {
   CameraQuality.balanced => '720p',
   CameraQuality.high => '1080p',
 };
+
+/// A bitrate cap in kbps as a person reads it: Automatic for 0, else megabits.
+String videoBitrateLabel(int kbps) {
+  if (kbps == 0) return 'Automatic';
+  final mbps = kbps / 1000;
+  return '${mbps == mbps.roundToDouble() ? mbps.round() : mbps} Mbps';
+}
+
+/// The one line shown when the space's bitrate cap holds [quality] below its own ceiling.
+String? shareBitrateCapNote(ScreenShareQuality quality, int capKbps) =>
+    capKbps > 0 && quality.maxBitrate > capKbps * 1000
+    ? 'Your space limits video to ${videoBitrateLabel(capKbps)}.'
+    : null;

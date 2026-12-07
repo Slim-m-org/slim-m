@@ -19,7 +19,7 @@ enum VideoCodec {
 /// The user's own Hardware acceleration setting.
 enum HardwareAcceleration { auto, off }
 
-/// A space's codec preference. A placeholder until the server carries one.
+/// A space's codec preference for outgoing video.
 enum SpaceCodecPreference { auto, software, h264 }
 
 enum VideoSource { screenShare, camera }
@@ -60,11 +60,14 @@ VideoCodecDecision decideVideoCodec({
   required SpaceCodecPreference space,
   required VideoSource source,
   required int requestedBitrate,
+  int spaceMaxBitrateKbps = 0,
 }) {
+  final capBps = spaceMaxBitrateKbps * 1000;
+  int capped(int bitrate) => capBps > 0 && bitrate > capBps ? capBps : bitrate;
   VideoCodecDecision vp8(String why) => VideoCodecDecision(
         codec: VideoCodec.vp8,
         backupCodec: null,
-        maxBitrate: requestedBitrate,
+        maxBitrate: capped(requestedBitrate),
         reason: why,
       );
   if (acceleration == HardwareAcceleration.off) {
@@ -85,7 +88,7 @@ VideoCodecDecision decideVideoCodec({
   return VideoCodecDecision(
     codec: VideoCodec.h264,
     backupCodec: VideoCodec.vp8,
-    maxBitrate: bitrate,
+    maxBitrate: capped(bitrate),
     reason: 'h264: hardware encoder ${probe.name ?? 'built in'}',
   );
 }

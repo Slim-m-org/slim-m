@@ -43,7 +43,8 @@ import 'screen_share_audio.dart' as rtc_share_audio;
 import 'screen_share_local.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
-import 'video_codec_policy.dart' show HardwareAcceleration;
+import 'video_codec_policy.dart'
+    show HardwareAcceleration, SpaceCodecPreference;
 import 'video_quality.dart';
 import 'video_stall_watchdog.dart';
 import 'video_subscription_culler.dart';
@@ -414,6 +415,16 @@ class VoiceSession {
   /// Whether outgoing video may use a hardware encoder. Read at each publish.
   void setHardwareAcceleration(HardwareAcceleration value) =>
       _core.codec.acceleration = value;
+
+  /// The space's codec preference and bitrate cap (kbps, 0 for none) for outgoing video. Read at each publish.
+  void setSpaceVideoLimits({
+    required SpaceCodecPreference codec,
+    required int maxBitrateKbps,
+  }) {
+    _core.codec
+      ..space = codec
+      ..spaceMaxBitrateKbps = maxBitrateKbps;
+  }
 
   /// The camera a join asked for opens after "connected"; this reports its start, failure and end.
   Stream<CameraJoinOpen> get cameraJoinOpens => _core.camera.joinOpens;

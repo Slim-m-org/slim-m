@@ -40,6 +40,7 @@ mod soundboard_starter;
 mod strong_noise_suppression;
 mod tts;
 mod uplink_test;
+mod video_limits;
 mod voice;
 mod voice_access_revoked;
 mod voice_call_history;

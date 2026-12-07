@@ -164,6 +164,12 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
 
   @override
   void setHardwareAcceleration(HardwareAcceleration value) {}
+
+  @override
+  void setSpaceVideoLimits({
+    required SpaceCodecPreference codec,
+    required int maxBitrateKbps,
+  }) {}
   @override
   Future<ScreenShareOutcome> setScreenShareEnabled(
     bool enabled, {

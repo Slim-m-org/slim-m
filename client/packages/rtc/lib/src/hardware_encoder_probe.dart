@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/services.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 enum HardwareEncoderStatus { available, unavailable, unknown }
 
@@ -60,7 +61,13 @@ class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
       return HardwareEncoderProbeResult.unavailable;
     } on MissingPluginException {
       return HardwareEncoderProbeResult.unavailable;
-    } on Object {
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'probe the hardware video encoder',
+        error,
+        stack,
+      );
       return HardwareEncoderProbeResult.unavailable;
     }
   }

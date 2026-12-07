@@ -78,6 +78,25 @@ pub(super) async fn space_settings_calls(c: &mut Contract, root: &str) {
     )
     .await;
 
+    c.bare("getSpaceVideoLimits", "GET", "/space/video-limits", root)
+        .await;
+    c.json(
+        "updateSpaceVideoLimits",
+        "PATCH",
+        "/space/video-limits",
+        root,
+        json!({"codec": "software", "max_bitrate_kbps": 2500}),
+    )
+    .await;
+    c.json(
+        "updateSpaceVideoLimits",
+        "PATCH",
+        "/space/video-limits",
+        root,
+        json!({"codec": "auto", "max_bitrate_kbps": 0}),
+    )
+    .await;
+
     c.bare("getSpaceScreenShareCap", "GET", "/space/screen-share", root)
         .await;
     // Change it and set it back, so the rest of the pass keeps the default.
