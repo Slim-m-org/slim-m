@@ -104,7 +104,7 @@ class _AfkSectionState extends ConsumerState<AfkSection>
                   SettingsSelectRow<String>(
                     label: 'AFK channel',
                     description:
-                        'Members are muted there. With none, they are disconnected.',
+                        'Members are muted there, or disconnected if none is set.',
                     value:
                         voiceChannels.any(
                           (c) => c.value == (current.channelId ?? _noChannel),
