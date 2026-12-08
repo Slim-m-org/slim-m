@@ -43,7 +43,7 @@ final _now = DateTime(2026, 10, 14, 10, 0).millisecondsSinceEpoch;
 Map<String, dynamic> _wireLine(int seq) => {
   'seq': seq,
   'speaker_id': 'kiki',
-  'at': _start + seq * 1000,
+  'at': _start + seq * 10000,
   'text': 'line number $seq',
 };
 

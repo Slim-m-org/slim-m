@@ -221,4 +221,31 @@ void main() {
     expect(find.bySemanticsLabel('Someone'), findsNothing);
     handle.dispose();
   });
+
+  testWidgets(
+    'a merged paragraph is one row with each segment in its tooltip',
+    (tester) async {
+      final block = TranscriptBlock([
+        api.TranscriptLine(seq: 1, speakerId: 'pp', at: 0, text: 'we went out'),
+        api.TranscriptLine(
+          seq: 2,
+          speakerId: 'pp',
+          at: 2000,
+          text: 'and came back',
+        ),
+      ]);
+      await _pump(
+        tester,
+        body: TranscriptLineRow(block: block, highlighted: false),
+      );
+
+      expect(find.text('we went out and came back'), findsOneWidget);
+      expect(find.text('Someone'), findsOneWidget);
+      expect(find.byKey(transcriptLineKey(2)), findsNothing);
+      expect(
+        find.byTooltip(RegExp('we went out\\n.*and came back')),
+        findsOneWidget,
+      );
+    },
+  );
 }
