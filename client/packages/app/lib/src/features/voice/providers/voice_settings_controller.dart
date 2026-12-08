@@ -309,11 +309,18 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
     await prefs.setBool(VoiceSettingKeys.micFallback, enabled);
   }
 
-  Future<void> setSpeakerPreferred(bool preferred) async {
+  Future<void> setSpeakerPreferred(
+    bool preferred, {
+    bool fromCallControls = false,
+  }) async {
     state = state.copyWith(speakerPreferred: preferred);
     final prefs = await _ref.read(preferencesProvider.future);
     await prefs.setBool(VoiceSettingKeys.speakerPreferred, preferred);
-    await applySpeakerPreference(_ref.read(speakerRouteProvider), preferred);
+    await applySpeakerPreference(
+      _ref.read(speakerRouteProvider),
+      preferred,
+      fromCallControls: fromCallControls,
+    );
   }
 
   /// Persists the microphone choice and applies it live, [setCameraOnJoin]'s

@@ -69,3 +69,8 @@ Each reported call owns a timeout that is cancelled when the call is answered, e
 `DmCallRingController` also ignores an end event whose id is not the call it is tracking.
 Showing the caller would mean compiling `PushSealedBox`, `PushKeychain` and `PushEnvelope` into the Runner (it already holds the push keychain group).
 That stays an open product call, not part of this change.
+
+## Channels are not CallKit calls (amended 2026-12-07)
+
+Only a DM call is reported to CallKit now; a voice channel runs on the `audio` background mode alone.
+See [0148](0148-mobile-call-model.md).

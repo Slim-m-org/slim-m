@@ -11,6 +11,10 @@
 /// it ended; a hangup from the system call UI comes back the other way as
 /// [endCallRequests].
 ///
+/// Only a DM call is reported (`direct`); a voice channel is plain app audio
+/// that the native side leaves alone, and gets lock-screen controls instead
+/// (see [CallPresentation]). The rule lives in [isSystemCall].
+///
 /// `docs/research/appstore.md` and its adversarial review already ruled out
 /// `UIBackgroundModes: audio` as a shortcut for this: it is a named App Store
 /// 2.5.4 rejection risk when used to keep a call alive rather than for
@@ -23,12 +27,17 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'call_presentation.dart';
 import 'call_system_event.dart';
 import 'host_platform.dart';
 import 'method_channel_hub.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 const _channelName = 'top.npcserver.slimm/call_lifecycle';
+
+/// `AVAudioSession.InterruptionType.ended` and `.shouldResume` as iOS reports them.
+const _interruptionEnded = 0;
+const _shouldResume = 1;
 
 /// A clean no-op everywhere but iOS and Android. On Android the native side
 /// (`CallLifecycleBridge.kt`) keeps one self-managed Telecom call in step with
@@ -51,8 +60,12 @@ class CallLifecycleChannel {
   final _endCalls = StreamController<void>.broadcast();
   final _systemEvents = StreamController<String>.broadcast();
   final _muteRequests = StreamController<bool>.broadcast();
+  final _controls = StreamController<CallControl>.broadcast();
+  final _interruptionEnds = StreamController<bool>.broadcast();
   StreamSubscription<MethodCall>? _calls;
   String? _reportedCallId;
+  bool _systemCall = false;
+  CallPresentation? _presented;
 
   /// Fires whenever the system call UI ends this call (Dynamic Island, the
   /// lock screen, and so on). CallKit has already told the native side and
@@ -68,6 +81,12 @@ class CallLifecycleChannel {
   /// The system call UI, AirPods or CarPlay asked to mute (true) or unmute (false) the call.
   Stream<bool> get muteRequests => _muteRequests.stream;
 
+  /// A button pressed on the lock screen or in the notification shade.
+  Stream<CallControl> get controls => _controls.stream;
+
+  /// A phone call or alarm let go of the audio session; true when iOS says to resume.
+  Stream<bool> get interruptionEnds => _interruptionEnds.stream;
+
   void _onCall(MethodCall call) {
     switch (call.method) {
       case 'endCall':
@@ -76,11 +95,26 @@ class CallLifecycleChannel {
         final args = call.arguments;
         final muted = args is Map ? args['muted'] : null;
         if (muted is bool && !_muteRequests.isClosed) _muteRequests.add(muted);
+      case 'callControl':
+        final args = call.arguments;
+        final control =
+            CallControl.fromWire(args is Map ? args['action'] : null);
+        if (control != null && !_controls.isClosed) _controls.add(control);
       case 'callEvent':
         final args = call.arguments;
+        _noteInterruption(args);
         final line = args is Map ? describeCallSystemEvent(args) : null;
         if (line != null && !_systemEvents.isClosed) _systemEvents.add(line);
     }
+  }
+
+  void _noteInterruption(Object? event) {
+    if (event is! Map || event['kind'] != 'interruption') return;
+    if (event['type'] != _interruptionEnded || _interruptionEnds.isClosed) {
+      return;
+    }
+    final options = event['options'];
+    _interruptionEnds.add(options is int && options & _shouldResume != 0);
   }
 
   /// The shared audio session right now as one phrase, or null off iOS or
@@ -113,6 +147,7 @@ class CallLifecycleChannel {
   }) async {
     if (!_native) return;
     _reportedCallId = callId;
+    _systemCall = isSystemCall(direct: direct);
     try {
       await _channel.invokeMethod<void>('callStarted', {
         'callId': callId,
@@ -153,7 +188,7 @@ class CallLifecycleChannel {
 
   /// The app muted or unmuted the microphone, so the system call UI agrees.
   Future<void> callMuted({required bool muted}) async {
-    if (!_isIOS || _reportedCallId == null) return;
+    if (!_isIOS || _reportedCallId == null || !_systemCall) return;
     try {
       await _channel.invokeMethod<void>('callMuted', {'muted': muted});
     } on PlatformException catch (error, stack) {
@@ -172,6 +207,7 @@ class CallLifecycleChannel {
     final callId = _reportedCallId;
     if (!_native || callId == null) return;
     _reportedCallId = null;
+    _presented = null;
     try {
       await _channel.invokeMethod<void>('callEnded', {'callId': callId});
     } on PlatformException catch (error, stack) {
@@ -187,8 +223,32 @@ class CallLifecycleChannel {
     }
   }
 
+  /// Draws the live call on the lock screen and in the notification shade;
+  /// null takes it down. A repeat sends nothing, and a DM call on iOS keeps
+  /// the CallKit screen instead.
+  Future<void> present(CallPresentation? presentation) async {
+    if (!_native || _reportedCallId == null) return;
+    if (!presentsCallControls(isIOS: _isIOS, direct: _systemCall)) return;
+    if (presentation == _presented) return;
+    _presented = presentation;
+    try {
+      await _channel.invokeMethod<void>(
+        presentation == null ? 'callPresentationEnded' : 'callPresentation',
+        presentation?.toMap(),
+      );
+    } on PlatformException catch (error, stack) {
+      AppLog.swallowed(LogTag.voice,
+          'The lock screen controls are not available', error, stack);
+    } on MissingPluginException catch (error, stack) {
+      AppLog.swallowed(LogTag.voice,
+          'This build has no lock screen call controls', error, stack);
+    }
+  }
+
   void dispose() {
     unawaited(_calls?.cancel());
+    unawaited(_controls.close());
+    unawaited(_interruptionEnds.close());
     unawaited(_endCalls.close());
     unawaited(_systemEvents.close());
     unawaited(_muteRequests.close());

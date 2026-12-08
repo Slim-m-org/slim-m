@@ -14,6 +14,7 @@ import 'audio_gain.dart' as rtc_gain;
 import 'join_timings.dart';
 import 'video_orphans.dart';
 import 'voice_disconnect_reason.dart';
+import 'voice_audio_session.dart';
 import 'voice_first_audio.dart';
 import 'voice_models.dart';
 import 'voice_reconnect_tracker.dart';
@@ -96,6 +97,7 @@ class VoiceCallFlow {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) {
     final leavesAtAsk = _leavesAsked;
     final previous = _joining ?? Future<void>.value();
@@ -109,6 +111,7 @@ class VoiceCallFlow {
             microphoneEnabled: microphoneEnabled,
             cameraEnabled: cameraEnabled,
             canPublish: canPublish,
+            audio: audio,
             leavesAtAsk: leavesAtAsk,
           ),
         );
@@ -196,6 +199,7 @@ class VoiceCallFlow {
     required bool microphoneEnabled,
     required bool cameraEnabled,
     required bool canPublish,
+    required CallAudioPlan audio,
     required int leavesAtAsk,
   }) async {
     // A leave asked while this queued behind another join is the newer ask.
@@ -214,6 +218,8 @@ class VoiceCallFlow {
     _setState(VoiceSessionState.connecting);
     final generation = _generation;
     await _core.devices.forgetUnplugged();
+    if (disposed || generation != _generation) return;
+    await _core.audioSession.begin(audio);
     if (disposed || generation != _generation) return;
     final joining = _core.createRoom();
     room = joining;
@@ -468,6 +474,7 @@ class VoiceCallFlow {
       await teardownStep(() => leaving.disconnect().timeout(kLeaveGoodbyeWait));
       await teardownStep(leaving.dispose);
     }
+    await _step(_core.audioSession.end);
     // After the disconnect, so winding share audio down never keeps the microphone live.
     await teardownStep(_core.share.control.dispose);
     // The disconnect stops only published tracks.

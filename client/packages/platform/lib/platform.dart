@@ -12,6 +12,7 @@ export 'src/upload_keep_alive.dart';
 export 'src/orientation_channel.dart';
 export 'src/biometric_auth_channel.dart';
 export 'src/call_lifecycle_channel.dart';
+export 'src/call_presentation.dart';
 export 'src/call_notifications.dart';
 export 'src/call_service.dart';
 export 'src/clipboard_image_png.dart' show isPng, toPng;

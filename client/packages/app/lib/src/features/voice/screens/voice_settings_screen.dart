@@ -16,6 +16,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/mic_preview.dart';
 import '../providers/voice_controller.dart';
+import '../providers/other_audio_setting.dart';
 import '../providers/soundboard_settings.dart';
 import '../providers/voice_settings_controller.dart';
 import '../widgets/audio_device_section.dart';
@@ -245,6 +246,14 @@ class _SpeakerSection extends ConsumerWidget {
             inline: true,
             onChanged: (v) =>
                 ref.read(soundboardVolumeProvider.notifier).setVolume(v / 100),
+          ),
+        if (ref.watch(otherAudioSettingAvailableProvider))
+          SettingsToggleRow(
+            label: 'Keep other audio playing',
+            description: 'Music gets quieter in a voice channel, not stopped.',
+            value: ref.watch(letOtherAudioPlayProvider),
+            semanticLabel: 'Keep other audio playing in voice channels',
+            onChanged: ref.read(letOtherAudioPlayProvider.notifier).set,
           ),
         SettingsToggleRow(
           label: 'Show captions',

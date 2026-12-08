@@ -23,7 +23,9 @@ class CallLifecycleBridge(private val context: Context, messenger: BinaryMesseng
                         ActiveCall.start(context, id, call.argument<String>("displayName").orEmpty())
                     }
                 "callConnected" -> if (id != null) ActiveCall.connected(id)
-                "callEnded" -> if (id != null) ActiveCall.end(id)
+                "callEnded" -> if (id != null) endCall(id)
+                "callPresentation" -> present(call.arguments as? Map<*, *>)
+                "callPresentationEnded" -> present(null)
                 else -> {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -31,6 +33,16 @@ class CallLifecycleBridge(private val context: Context, messenger: BinaryMesseng
             }
             result.success(null)
         }
+    }
+
+    private fun endCall(id: String) {
+        ActiveCall.end(id)
+        present(null)
+    }
+
+    private fun present(args: Map<*, *>?) {
+        if (args == null) CallPresentation.clear() else CallPresentation.set(args)
+        CallForegroundService.redraw(context)
     }
 
     fun dispose() {
@@ -41,6 +53,11 @@ class CallLifecycleBridge(private val context: Context, messenger: BinaryMesseng
     companion object {
         private val bridges = mutableSetOf<CallLifecycleBridge>()
         private val main = Handler(Looper.getMainLooper())
+
+        /** A button on the ongoing-call notification, for every engine's Dart side to act on. */
+        fun control(action: String) {
+            main.post { bridges.toList().forEach { it.channel.invokeMethod("callControl", mapOf("action" to action)) } }
+        }
 
         /** Tells every engine's Dart side to leave the room; an engine with no listener ignores it. */
         fun requestEnd() {

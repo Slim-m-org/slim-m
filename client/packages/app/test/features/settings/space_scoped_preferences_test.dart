@@ -265,6 +265,7 @@ const _deviceKeys = <String>{
   'slimm.voice.share_hint_seen',
   'slimm.voice.shortcut_overrides',
   'slimm.voice.speaker_preferred',
+  'slimm.voice.let_other_audio_play',
   'slimm.voice.webrtc_noise_suppression',
   'slimm.whats_new.last_seen_version',
 };

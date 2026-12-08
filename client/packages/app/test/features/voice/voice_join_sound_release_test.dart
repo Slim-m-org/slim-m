@@ -10,6 +10,7 @@ import 'package:slimm_app/src/audio/call_start_yields.dart';
 import 'package:slimm_app/src/audio/sound_session_release.dart';
 
 import 'voice_controller_harness.dart';
+import 'package:slimm_rtc/rtc.dart' show CallAudioPlan;
 
 class _LoggingSession extends FakeSession {
   _LoggingSession(this.log);
@@ -23,6 +24,7 @@ class _LoggingSession extends FakeSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) {
     log.add('connect');
     return super.join(

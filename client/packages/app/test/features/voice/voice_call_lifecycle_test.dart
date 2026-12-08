@@ -64,7 +64,7 @@ void main() {
     session.emitState(VoiceSessionState.connected);
     await Future<void>.delayed(Duration.zero);
 
-    expect(calls.map((c) => c.method), ['callStarted', 'callConnected']);
+    expect(_system(calls), ['callStarted', 'callConnected']);
     expect(calls.first.arguments, {
       'callId': 'channel-1',
       'displayName': 'Voice call',
@@ -109,7 +109,7 @@ void main() {
     await controller.leave();
     await Future<void>.delayed(Duration.zero);
 
-    expect(calls.map((c) => c.method), ['callEnded']);
+    expect(_system(calls), ['callEnded']);
   });
 
   test('a call the SFU drops reports it ended', () async {
@@ -133,7 +133,7 @@ void main() {
     session.dropWith(VoiceDisconnect.removed);
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
-    expect(calls.map((c) => c.method), ['callEnded']);
+    expect(_system(calls), ['callEnded']);
   });
 
   Future<void> systemHangup() => TestDefaultBinaryMessengerBinding
@@ -155,6 +155,8 @@ void main() {
       voiceApi(),
       callLifecycle: lifecycle,
     );
+    // CallKit only hears of a DM call, which is what these tests are about.
+    harness.container.read(dmCallOpenProvider.notifier).state = 'channel-1';
     unawaited(controller.join('channel-1'));
     await Future<void>.delayed(Duration.zero);
     session.emitState(VoiceSessionState.connecting);
@@ -186,6 +188,8 @@ void main() {
       voiceApi(),
       callLifecycle: lifecycle,
     );
+    // CallKit only hears of a DM call, which is what these tests are about.
+    harness.container.read(dmCallOpenProvider.notifier).state = 'channel-1';
     unawaited(controller.join('channel-1'));
     await Future<void>.delayed(Duration.zero);
     session.emitState(VoiceSessionState.connecting);
@@ -218,6 +222,8 @@ void main() {
       voiceApi(),
       callLifecycle: lifecycle,
     );
+    // CallKit only hears of a DM call, which is what these tests are about.
+    harness.container.read(dmCallOpenProvider.notifier).state = 'channel-1';
     unawaited(controller.join('channel-1'));
     await Future<void>.delayed(Duration.zero);
     session.emitState(VoiceSessionState.connecting);
@@ -269,7 +275,7 @@ void main() {
     await controller.toggleMicrophone();
     await Future<void>.delayed(Duration.zero);
 
-    expect(calls.map((c) => c.method), ['callMuted']);
+    expect(_system(calls), ['callMuted']);
     expect(calls.single.arguments, {'muted': true});
   });
 
@@ -287,3 +293,9 @@ void main() {
     },
   );
 }
+
+/// The lifecycle calls only; the lock screen's own presentation calls ride the same channel.
+List<String> _system(List<MethodCall> calls) => [
+  for (final c in calls)
+    if (!c.method.startsWith('callPresentation')) c.method,
+];

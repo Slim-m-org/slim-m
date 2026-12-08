@@ -172,9 +172,15 @@ Future<bool> loadSpeakerPreferred(Ref ref) async {
 }
 
 /// A refused route change leaves the choice saved and the call as it was.
-Future<void> applySpeakerPreference(SpeakerRoute route, bool preferred) async {
+Future<void> applySpeakerPreference(
+  SpeakerRoute route,
+  bool preferred, {
+  bool fromCallControls = false,
+}) async {
   try {
-    await route.set(preferred);
+    await (fromCallControls
+        ? route.setFromCallControls(preferred)
+        : route.set(preferred));
   } on Object catch (e, stack) {
     AppLog.swallowed(LogTag.voice, 'Could not route the call audio', e, stack);
   }

@@ -26,6 +26,7 @@ import '../../support/async_wait.dart';
 import '../../support/dead_voice_session.dart';
 import '../../support/fake_api.dart';
 import '../../support/fake_sync.dart';
+import 'package:slimm_rtc/rtc.dart' show CallAudioPlan;
 
 const _tokens = TokenPair(
   userId: 'user-1',
@@ -44,6 +45,7 @@ class _MicSession extends DeadVoiceSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async => micAtJoin.add(microphoneEnabled);
 }
 
