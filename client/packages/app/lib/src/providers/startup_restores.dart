@@ -91,6 +91,7 @@ restorablePreferences = {
   'group spacing': (c) => c.read(groupSpacingControllerProvider.notifier),
   'continuation marker': (c) =>
       c.read(continuationMarkerControllerProvider.notifier),
+  'reaction size': (c) => c.read(reactionSizeControllerProvider.notifier),
   'ui scale': (c) => c.read(uiScaleControllerProvider.notifier),
   'app lock': (c) => c.read(appLockPreferenceProvider.notifier),
   'rail width': (c) => c.read(railWidthControllerProvider.notifier),
