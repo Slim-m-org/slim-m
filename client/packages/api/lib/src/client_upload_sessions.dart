@@ -155,40 +155,16 @@ extension SlimmApiUploadSessions on SlimmApi {
       }
     }
 
-    return link.uplink.sharing((share, others) async {
-      final quick =
-          quickRequestLimit(bytesPerSecond: share, unknown: sessionThreshold);
-      if (length > quick) {
-        final offered = usesUploadSessions(
-            length: length, capabilities: await known(), threshold: 0);
-        if (!offered) return whole();
-        final oneBody = singleRequestLimit(
-          bytesPerSecond: share,
-          unknown: kUploadSessionThreshold ~/ (others + 1),
-        );
-        _logSessionChoice(length, oneBody, others, share);
-        return resumable(firstPart: length <= oneBody ? length : null);
-      }
-      try {
-        return await whole();
-      } on ApiException catch (e, stack) {
-        if (!sessionMightRecover(e) || !await offersParts(e, stack)) rethrow;
-        AppLog.info(
-            LogTag.net, 'A single upload failed ($e); sending it in parts');
-        report.restartingAsSession();
-        // It was sending already, so it waits for a session slot ahead of files that were not.
-        return resumable(ahead: true);
-      }
-    });
-  }
-
-  void _logSessionChoice(int length, int oneBody, int others, double? share) {
-    final shape = length <= oneBody ? 'as one part' : 'in parts';
-    final speed = share == null ? 'an unmeasured link' : '${share.round()} B/s';
-    AppLog.debug(
-        LogTag.net,
-        'Uploading $length bytes in a session $shape, '
-        'beside $others other uploads, at a share of $speed');
+    final route = _UploadRoute(
+      length: length,
+      sessionThreshold: sessionThreshold,
+      known: known,
+      whole: whole,
+      offersParts: offersParts,
+      resumable: resumable,
+      report: report,
+    );
+    return link.uplink.sharing(route.choose);
   }
 
   /// Discards the session kept under [resumeKey], for a file removed rather
@@ -294,7 +270,7 @@ extension SlimmApiUploadSessions on SlimmApi {
       stallLimit: stallLimit,
     );
     Future<UploadSession> create() => _createSession(plan, retry);
-    var session = await _resumeOrCreate(
+    final session = await _resumeOrCreate(
       kept,
       length,
       create,
@@ -304,32 +280,53 @@ extension SlimmApiUploadSessions on SlimmApi {
       stallLimit: stallLimit,
     );
     try {
-      for (var restarted = false;; restarted = true) {
-        try {
-          return await driveUploadSession(
-            session,
-            source,
-            length: length,
-            channelId: plan.channelId,
-            report: report,
-            retry: retry,
-            sizer: sizer,
-          );
-        } catch (error) {
-          // The server lost the session (swept, or its disk was reset): start over once.
-          final gone = error is ApiException &&
-              classifyUploadFailure(error) == UploadFailure.gone;
-          if (!gone || restarted) {
-            _settle(session.id, error, resumeKey);
-            rethrow;
-          }
-          link.uploadLedger.closed(session.id);
-        }
-        await source.close();
-        session = await create();
-      }
+      return await _driveRestarting(
+        session,
+        source,
+        plan,
+        report: report,
+        retry: retry,
+        sizer: sizer,
+        create: create,
+      );
     } finally {
       await source.close();
+    }
+  }
+
+  /// Drives [first]; a session the server lost (swept, or its disk was reset) is recreated once.
+  Future<Attachment> _driveRestarting(
+    UploadSession first,
+    UploadSource source,
+    _SessionPlan plan, {
+    required UploadReporter report,
+    required UploadRetry retry,
+    required PartSizer sizer,
+    required Future<UploadSession> Function() create,
+  }) async {
+    var session = first;
+    for (var restarted = false;; restarted = true) {
+      try {
+        return await driveUploadSession(
+          session,
+          source,
+          length: plan.length,
+          channelId: plan.channelId,
+          report: report,
+          retry: retry,
+          sizer: sizer,
+        );
+      } catch (error) {
+        final gone = error is ApiException &&
+            classifyUploadFailure(error) == UploadFailure.gone;
+        if (!gone || restarted) {
+          _settle(session.id, error, plan.resumeKey);
+          rethrow;
+        }
+        link.uploadLedger.closed(session.id);
+      }
+      await source.close();
+      session = await create();
     }
   }
 
@@ -397,6 +394,64 @@ extension SlimmApiUploadSessions on SlimmApi {
       discardUploadSession(kept);
     }
     return create();
+  }
+}
+
+void _logSessionChoice(int length, int oneBody, int others, double? share) {
+  final shape = length <= oneBody ? 'as one part' : 'in parts';
+  final speed = share == null ? 'an unmeasured link' : '${share.round()} B/s';
+  AppLog.debug(
+      LogTag.net,
+      'Uploading $length bytes in a session $shape, '
+      'beside $others other uploads, at a share of $speed');
+}
+
+/// Picks plain request or session for one file once the link's share is known.
+class _UploadRoute {
+  const _UploadRoute({
+    required this.length,
+    required this.sessionThreshold,
+    required this.known,
+    required this.whole,
+    required this.offersParts,
+    required this.resumable,
+    required this.report,
+  });
+
+  final int length;
+  final int sessionThreshold;
+  final Future<List<String>?> Function() known;
+  final Future<Attachment> Function() whole;
+  final Future<bool> Function(ApiException e, StackTrace stack) offersParts;
+  final Future<Attachment> Function({int? firstPart, bool ahead}) resumable;
+  final UploadReporter report;
+
+  Future<Attachment> choose(double? share, int others) async {
+    final quick =
+        quickRequestLimit(bytesPerSecond: share, unknown: sessionThreshold);
+    if (length > quick) return _large(share, others);
+    try {
+      return await whole();
+    } on ApiException catch (e, stack) {
+      if (!sessionMightRecover(e) || !await offersParts(e, stack)) rethrow;
+      AppLog.info(
+          LogTag.net, 'A single upload failed ($e); sending it in parts');
+      report.restartingAsSession();
+      // It was sending already, so it waits for a session slot ahead of files that were not.
+      return resumable(ahead: true);
+    }
+  }
+
+  Future<Attachment> _large(double? share, int others) async {
+    final offered = usesUploadSessions(
+        length: length, capabilities: await known(), threshold: 0);
+    if (!offered) return whole();
+    final oneBody = singleRequestLimit(
+      bytesPerSecond: share,
+      unknown: kUploadSessionThreshold ~/ (others + 1),
+    );
+    _logSessionChoice(length, oneBody, others, share);
+    return resumable(firstPart: length <= oneBody ? length : null);
   }
 }
 

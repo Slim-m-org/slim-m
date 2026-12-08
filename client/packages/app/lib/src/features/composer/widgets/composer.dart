@@ -11,13 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../members/providers/bot_commands.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
 import '../../modules/providers/module_panels.dart';
 import '../../modules/providers/app_launch.dart';
-import '../../../routing/breakpoints.dart';
 import '../providers/slash_command.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 import '../../messages/providers/typing_controller.dart';
@@ -42,7 +40,7 @@ import 'composer_send_focus.dart';
 import 'composer_send_gate.dart';
 import 'composer_drop_registration.dart';
 import 'composer_extras.dart';
-import 'composer_footer.dart';
+import 'composer_frame.dart';
 import 'composer_edit_last.dart';
 import 'composer_key_handler.dart';
 import 'composer_focus_registration.dart';
@@ -421,40 +419,17 @@ class _ComposerState extends ConsumerState<Composer> {
       slowModeRemainingSecondsProvider(widget.channelId),
     );
 
-    // An open panel reaches the screen edge and pads its own last row past the home indicator.
-    final panelOpen = watchComposerPanelOpen(
-      ref,
-      widget.channelId,
-      MediaQuery.sizeOf(context).width,
+    return ComposerFrame(
+      channelId: widget.channelId,
+      fields: _fields(touch),
+      charCount: _stats.charCount,
+      stageFile: _actions.stageFile,
+      onBrowse: () =>
+          unawaited(_actions.pickAttachment(AttachmentSource.mediaLibrary)),
+      showGifTab: _gifSearchEnabled,
+      onSelectEmoji: _insert,
+      onPickedGif: _pickedGifFromPanel,
     );
-    final body = Padding(
-      padding: EdgeInsets.only(bottom: panelOpen ? 0 : 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
-            padding: EdgeInsets.symmetric(horizontal: paneGutterOf(context)),
-            child: _fields(touch),
-          ),
-          // Outside the gutter, so an open panel runs the full screen width.
-          ComposerFooter(
-            channelId: widget.channelId,
-            charCount: _stats.charCount,
-            stageFile: _actions.stageFile,
-            onBrowse: () => unawaited(
-              _actions.pickAttachment(AttachmentSource.mediaLibrary),
-            ),
-            showGifTab: _gifSearchEnabled,
-            // No focus request: the panel stays open for the next pick and the keyboard stays away.
-            onSelectEmoji: _insert,
-            onPickedGif: _pickedGifFromPanel,
-          ),
-        ],
-      ),
-    );
-    // The padding self-cancels when the keyboard covers the home indicator.
-    return BottomEdgeSafeArea(bottom: !panelOpen, child: body);
   }
 
   /// Everything above the footer: mention help, banners, autocomplete and the action bar.

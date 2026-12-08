@@ -19,9 +19,9 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
-import '../../../providers/server_info.dart';
 import '../../../format.dart';
 import '../../../widgets/transfer_meter.dart';
+import 'composer_attachment_server.dart';
 import 'picker_temp_files.dart';
 import 'staged_attachment_model.dart';
 import 'unload_guard.dart';
@@ -426,7 +426,7 @@ final attachmentStagingProvider =
       final controller = AttachmentStagingController(
         upload: (body, filename, report) async {
           final client = ref.read(composerActionsProvider);
-          final capabilities = await _serverCapabilities(ref, body.length);
+          final capabilities = await serverUploadCapabilities(ref, body.length);
           return ref
               .read(uploadActivityProvider.notifier)
               .track(
@@ -454,7 +454,7 @@ final attachmentStagingProvider =
         onAbandon: (key) =>
             ref.read(composerActionsProvider).abandonUpload(key),
         tempFiles: ref.read(pickerTempFilesProvider),
-        maxBytes: () => _attachmentLimit(ref),
+        maxBytes: () => serverAttachmentLimit(ref),
         onFailure: (filename, error) => api.AppLog.warning(
           api.LogTag.media,
           'Could not upload $filename',
@@ -472,40 +472,3 @@ final attachmentStagingProvider =
       });
       return controller;
     });
-
-/// The server's `/version` from the cache the rest of the app shares, or null
-/// when it cannot be learned quickly, so a flaky link never holds a pick up.
-///
-/// The subscription keeps the provider alive across the wait; a failed fetch
-/// is dropped so the next file asks again rather than reusing the error.
-Future<api.Version?> _serverVersion(Ref ref, String whatFailed) async {
-  final hold = ref.listen(serverInfoProvider, (_, _) {});
-  try {
-    return await ref
-        .read(serverInfoProvider.future)
-        .timeout(const Duration(seconds: 3));
-  } on Object catch (error, stack) {
-    api.reportFailure(api.LogTag.media, whatFailed, error, stack);
-    if (error is! TimeoutException) ref.invalidate(serverInfoProvider);
-    return null;
-  } finally {
-    hold.close();
-  }
-}
-
-/// What the server advertises, asked only for a file a session could help,
-/// and null when it cannot be learned quickly; the upload asks for itself then.
-Future<List<String>?> _serverCapabilities(Ref ref, int length) async {
-  if (length <= api.kUploadSessionFloor) return null;
-  final version = await _serverVersion(ref, "read the server's upload limits");
-  return version?.capabilities;
-}
-
-/// The server's per-file ceiling, or null when it cannot be learned quickly.
-Future<int?> _attachmentLimit(Ref ref) async {
-  final version = await _serverVersion(
-    ref,
-    "read the server's attachment size limit",
-  );
-  return version?.maxAttachmentBytes;
-}
