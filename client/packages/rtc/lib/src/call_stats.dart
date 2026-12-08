@@ -81,6 +81,8 @@ class VideoStreamStats {
     this.firCount,
     this.nackCount,
     this.packetsLost,
+    this.lossShare,
+    this.rttMs,
     this.jitterMs,
     this.jitterBufferMs,
     this.bytes,
@@ -122,6 +124,12 @@ class VideoStreamStats {
   final double? freezeSeconds;
   final int? pauseCount;
   final int? packetsLost;
+
+  /// The share of packets lost, 0 to 1: measured here when receiving, reported back by the viewer when sending.
+  final double? lossShare;
+
+  /// Round trip to the other end as the viewer's reports measure it; sending only.
+  final double? rttMs;
   final double? jitterMs;
   final double? jitterBufferMs;
 
@@ -235,6 +243,9 @@ VideoStreamStats _parseStream(
   final jitterBufferEmitted = e.number('jitterBufferEmittedCount');
   final jitterBufferDelay = e.number('jitterBufferDelay');
   final codec = byId[e.text('codecId')]?.text('mimeType');
+  final echo = local ? _remoteInbound(e, byId.values) : null;
+  final link = echo ?? e;
+  final rtt = echo?.number('roundTripTime');
   return VideoStreamStats(
     id: e.id,
     rid: e.text('rid'),
@@ -263,8 +274,11 @@ VideoStreamStats _parseStream(
     pliCount: e.number('pliCount')?.toInt(),
     firCount: e.number('firCount')?.toInt(),
     nackCount: e.number('nackCount')?.toInt(),
-    packetsLost: e.number('packetsLost')?.toInt(),
-    jitterMs: e.number('jitter') == null ? null : e.number('jitter')! * 1000,
+    packetsLost: link.number('packetsLost')?.toInt(),
+    lossShare: _lossShare(e, echo),
+    rttMs: rtt == null ? null : rtt * 1000,
+    jitterMs:
+        link.number('jitter') == null ? null : link.number('jitter')! * 1000,
     jitterBufferMs: jitterBufferDelay == null ||
             jitterBufferEmitted == null ||
             jitterBufferEmitted == 0
@@ -273,6 +287,27 @@ VideoStreamStats _parseStream(
     bytes: bytes,
     timestampMs: e.timestampMs,
   );
+}
+
+/// The report the viewer sent back about [sent], which carries the loss and jitter the viewer saw.
+StatsEntry? _remoteInbound(
+        StatsEntry sent, Iterable<StatsEntry> entries) =>
+    entries
+        .where((r) =>
+            r.type == 'remote-inbound-rtp' &&
+            (r.text('localId') == sent.id ||
+                (sent.number('ssrc') != null &&
+                    r.number('ssrc') == sent.number('ssrc'))))
+        .firstOrNull;
+
+double? _lossShare(StatsEntry stream, StatsEntry? echo) {
+  final reported = echo?.number('fractionLost');
+  if (reported != null) return reported.toDouble().clamp(0, 1);
+  final lost = stream.number('packetsLost');
+  final received = stream.number('packetsReceived');
+  if (echo != null || lost == null || received == null) return null;
+  final total = lost + received;
+  return total <= 0 ? null : (lost / total).clamp(0, 1).toDouble();
 }
 
 double? _bitrate(num? bytes, num timestampMs, VideoStreamStats? previous) {

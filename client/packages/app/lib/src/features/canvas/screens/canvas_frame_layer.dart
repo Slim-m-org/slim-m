@@ -4,6 +4,8 @@
 /// It opens when something sets `CanvasDocument.frameTitleEdit`: a new frame, a double click or second tap on the strip, Enter on a selected frame, or Rename in its menu.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -144,7 +146,10 @@ class _CanvasFrameLayerState extends ConsumerState<CanvasFrameLayer> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final camera = widget.document.camera;
     final band = frameTitleBandHeight(bounds.h, camera.zoom) * camera.zoom;
-    final fontSize = frameTitleWorldSize(camera.zoom) * camera.zoom;
+    final fontSize = math.max(
+      frameTitleFitSize(bounds.h, camera.zoom) * camera.zoom,
+      minFrameTitleScreenPx,
+    );
     return Positioned(
       left: (bounds.x - camera.x) * camera.zoom,
       top: (bounds.y - camera.y) * camera.zoom,

@@ -39,8 +39,8 @@ const _sample = VideoStatsSample(
   transport: TransportStats(rttMs: 42, localType: 'host', protocol: 'udp'),
 );
 
-/// The panel's height with these two tracks before it was made compact.
-const _previousTwoTrackHeight = 508.0;
+/// The panel's height with these two tracks before the numbers were grouped into one card.
+const _previousTwoTrackHeight = 293.0;
 
 void main() {
   testWidgets('outside a call it says so and starts no sampling', (
@@ -182,7 +182,7 @@ void main() {
     final height = tester.getSize(
       find.byKey(const ValueKey('call-stats-panel')),
     );
-    expect(height.height, lessThan(_previousTwoTrackHeight));
+    expect(height.height, lessThan(_previousTwoTrackHeight * 0.8));
     await controller.leave();
     await tester.pumpWidget(const SizedBox());
   });
@@ -195,8 +195,8 @@ void main() {
     test('a received stream reports size, rate, codec and trouble', () {
       expect(callStatsStreamLines(_sample.streams.single, local: false), [
         '1920x1080 60 fps  4.20 Mbps  VP8',
-        'Decode: CPU (libvpx VP8)',
-        '2 freezes (1.5 s)  7 frames dropped  jitter 10 ms',
+        'Decode: CPU (libvpx VP8)  jitter 10 ms',
+        '2 freezes (1.5 s)  7 frames dropped',
       ]);
     });
 
@@ -219,6 +219,59 @@ void main() {
         'Encode: GPU (NVENC H.264)',
         'lowered automatically, the connection cannot carry more  3 size changes',
       ]);
+    });
+
+    test(
+      'a sent layer shows the loss, jitter and round trip the viewer saw',
+      () {
+        final sample = parseVideoStats(
+          const [
+            StatsEntry(
+              type: 'outbound-rtp',
+              id: 'out-1',
+              values: {'kind': 'video', 'frameWidth': 1280, 'frameHeight': 720},
+            ),
+            StatsEntry(
+              type: 'remote-inbound-rtp',
+              id: 'echo-1',
+              values: {
+                'localId': 'out-1',
+                'fractionLost': 0.012,
+                'jitter': 0.004,
+                'roundTripTime': 0.031,
+              },
+            ),
+          ],
+          identity: 'me',
+          name: 'Me',
+          source: CallStatsSource.screenShare,
+          local: true,
+        );
+        expect(callStatsStreamLines(sample.streams.single, local: true), [
+          '1280x720 ? fps  ...',
+          'loss 1.2%  jitter 4 ms  rtt 31 ms',
+        ]);
+      },
+    );
+
+    test('a received stream shows its loss as a share of the packets', () {
+      final sample = parseVideoStats(
+        const [
+          StatsEntry(
+            type: 'inbound-rtp',
+            id: 'in-1',
+            values: {'kind': 'video', 'packetsLost': 5, 'packetsReceived': 495},
+          ),
+        ],
+        identity: 'u2',
+        name: 'Bo',
+        source: CallStatsSource.camera,
+        local: false,
+      );
+      expect(
+        callStatsStreamLines(sample.streams.single, local: false),
+        contains('loss 1.0%'),
+      );
     });
 
     test('the connection rows say direct or relayed, with the round trip', () {

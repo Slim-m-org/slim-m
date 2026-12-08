@@ -27,11 +27,11 @@ List<String> callStatsStreamLines(VideoStreamStats s, {required bool local}) {
   ].join('  ');
   final trouble = local ? _sendTrouble(s) : _receiveTrouble(s);
   final path = videoCodecPathLabel(s);
-  return [
-    head,
+  final second = [
     if (path != null) '${local ? 'Encode' : 'Decode'}: $path',
-    if (trouble.isNotEmpty) trouble,
-  ];
+    _link(s),
+  ].where((part) => part.isNotEmpty).join('  ');
+  return [head, if (second.isNotEmpty) second, if (trouble.isNotEmpty) trouble];
 }
 
 /// Who one audio row is about.
@@ -110,11 +110,19 @@ String _limitText(String reason) => switch (reason) {
   _ => 'lowered automatically ($reason)',
 };
 
+/// How the packets of one stream fared on the way: loss, jitter, buffer and, when sending, the viewer's round trip.
+String _link(VideoStreamStats s) => [
+  if (s.lossShare != null)
+    'loss ${_pct(s.lossShare!)}'
+  else if ((s.packetsLost ?? 0) > 0)
+    '${s.packetsLost} packets lost',
+  if (s.jitterMs != null) 'jitter ${s.jitterMs!.round()} ms',
+  if (s.jitterBufferMs != null) 'buffer ${s.jitterBufferMs!.round()} ms',
+  if (s.rttMs != null) 'rtt ${s.rttMs!.round()} ms',
+].join('  ');
+
 String _receiveTrouble(VideoStreamStats s) => [
   if ((s.freezeCount ?? 0) > 0)
     '${s.freezeCount} freezes (${(s.freezeSeconds ?? 0).toStringAsFixed(1)} s)',
   if ((s.framesDropped ?? 0) > 0) '${s.framesDropped} frames dropped',
-  if ((s.packetsLost ?? 0) > 0) '${s.packetsLost} packets lost',
-  if (s.jitterMs != null) 'jitter ${s.jitterMs!.round()} ms',
-  if (s.jitterBufferMs != null) 'buffer ${s.jitterBufferMs!.round()} ms',
 ].join('  ');

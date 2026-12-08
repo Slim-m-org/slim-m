@@ -90,7 +90,10 @@ class _CanvasToolWheelLayerState extends State<CanvasToolWheelLayer> {
   }
 
   RenderBox? get _overlayBox {
-    final box = Overlay.of(context).context.findRenderObject();
+    final box = Overlay.of(
+      context,
+      rootOverlay: true,
+    ).context.findRenderObject();
     return box is RenderBox ? box : null;
   }
 
@@ -198,6 +201,7 @@ class _CanvasToolWheelLayerState extends State<CanvasToolWheelLayer> {
 
   @override
   Widget build(BuildContext context) => OverlayPortal(
+    overlayLocation: OverlayChildLocation.rootOverlay,
     controller: _portal,
     overlayChildBuilder: (context) => CanvasToolWheel(
       center: _center,

@@ -228,7 +228,10 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
 
   /// Always has a pointer behind it, so the anchor is a plain global-to-local conversion.
   void _openEmptySpace(Offset world, Offset pointerGlobal) {
-    final overlayObject = Overlay.of(context).context.findRenderObject();
+    final overlayObject = Overlay.of(
+      context,
+      rootOverlay: true,
+    ).context.findRenderObject();
     final overlay = overlayObject is RenderBox ? overlayObject : null;
     setState(() {
       _inGroup = false;
@@ -241,7 +244,10 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
 
   /// Overlay-local, as [MessageMenuLayout] expects: the pointer, or the object's own centre for a keyboard request.
   Offset _anchorOffset(String id, Offset? pointerGlobal) {
-    final overlayObject = Overlay.of(context).context.findRenderObject();
+    final overlayObject = Overlay.of(
+      context,
+      rootOverlay: true,
+    ).context.findRenderObject();
     final overlay = overlayObject is RenderBox ? overlayObject : null;
     if (overlay == null) return Offset.zero;
     if (pointerGlobal != null) return overlay.globalToLocal(pointerGlobal);
@@ -331,6 +337,7 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
   @override
   Widget build(BuildContext context) {
     return OverlayPortal(
+      overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _controller,
       overlayChildBuilder: (context) => Positioned.fill(
         child: Stack(

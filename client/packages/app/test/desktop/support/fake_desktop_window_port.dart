@@ -146,7 +146,13 @@ class FakeDesktopWindowPort implements DesktopWindowPort {
   @override
   Future<void> center() async => centerCalls++;
   @override
-  Future<void> setFullScreen(bool value) async => fullScreen = value;
+  Future<void> setFullScreen(bool value) async {
+    fullScreenCalls.add(value);
+    fullScreen = value;
+  }
+
+  /// Every value [setFullScreen] was asked for, in order.
+  final fullScreenCalls = <bool>[];
   WindowRunState? deferredRunState;
 
   @override
