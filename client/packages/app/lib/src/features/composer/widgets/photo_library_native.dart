@@ -58,6 +58,7 @@ class _PluginPhotoLibrary implements PhotoLibrary {
       asset.id,
       isVideo: isVideo,
       bytes: isVideo ? await _sizeOf(asset) : null,
+      duration: isVideo ? asset.videoDuration : null,
     );
   }
 

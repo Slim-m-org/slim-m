@@ -28,11 +28,14 @@ enum PhotoAccess {
 
 /// One recent photo; its bytes load on demand.
 class RecentPhoto {
-  const RecentPhoto(this.id, {this.isVideo = false, this.bytes});
+  const RecentPhoto(this.id, {this.isVideo = false, this.bytes, this.duration});
   final String id;
 
   /// The original's size when the library can tell it without downloading; read for videos only.
   final int? bytes;
+
+  /// A video's length, shown on its badge when the library reports it.
+  final Duration? duration;
 
   /// A video shows a badge on its tile and attaches like any other file.
   final bool isVideo;

@@ -38,6 +38,7 @@ import '../../messages/providers/message_jump.dart';
 import '../../messages/providers/repost_blocks.dart';
 import '../providers/pins_controller.dart';
 import '../../../providers/providers.dart';
+import '../../composer/widgets/composer_attachments.dart';
 import '../../../providers/sync_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../widgets/dismiss_keyboard_on_drag.dart';
@@ -142,9 +143,13 @@ class ChannelTranscriptPane extends ConsumerWidget {
   void _submitEdit(BuildContext context, Message message, String content) =>
       unawaited(submitMessageEdit(context, message, content));
 
-  void _onEditFailed(WidgetRef ref, Message message) {
+  Future<void> _onEditFailed(WidgetRef ref, Message message) async {
     composer.text = message.content;
-    unawaited(discardMessage(ref.read, message));
+    final read = ref.read;
+    final staging = read(attachmentStagingProvider(channelId));
+    final store = await read(storeProvider.future);
+    staging.restore(await store.pendingAttachmentInfo(message.id));
+    await discardMessage(read, message);
   }
 
   @override
@@ -271,7 +276,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
             ),
           ),
           // Failed text lands back in the composer to fix and resend; the row is then discarded, so nothing typed is lost.
-          onEditFailed: (m) => _onEditFailed(ref, m),
+          onEditFailed: (m) => unawaited(_onEditFailed(ref, m)),
           onPickReaction: (m, emoji) => unawaited(
             setReaction(
               ref,

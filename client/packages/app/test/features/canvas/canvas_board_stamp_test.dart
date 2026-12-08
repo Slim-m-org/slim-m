@@ -132,6 +132,16 @@ void main() {
       expect((body['w'], body['h']), (300.0, 100.0));
     });
 
+    test('an animated picture is marked so the board plays it', () async {
+      await placement.placeStamp(
+        const Offset(300, 300),
+        const PictureStamp('abc', animated: true),
+        side: 130,
+        onError: (_) {},
+      );
+      expect(posted.single['props'], {'attachment': 'abc', 'animated': true});
+    });
+
     test('a tap uses the default side and a drag is held to the cap', () async {
       final sides = <double>[];
       final stamping = CanvasStampPlacement(

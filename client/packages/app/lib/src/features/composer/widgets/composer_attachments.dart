@@ -177,6 +177,16 @@ class AttachmentStagingController extends ChangeNotifier {
     return null;
   }
 
+  /// Puts back the files of a failed send the person chose to edit: already
+  /// uploaded, so there are no bytes for a preview, and their spoiler marks stay.
+  void restore(List<api.Attachment> attachments) {
+    for (final attachment in attachments) {
+      if (addResolved(attachment, Uint8List(0)) != null) continue;
+      if (attachment.spoiler) _spoilers.add(_items.last.localId);
+    }
+    notifyListeners();
+  }
+
   /// Stages [bytes] and returns once it is in [items], before the upload
   /// this starts has any chance to resolve - a caller awaiting this sees the
   /// pending entry, never a gap where nothing is staged at all. Answers the
@@ -273,6 +283,7 @@ class AttachmentStagingController extends ChangeNotifier {
       await send(
         StagedSend(
           [for (final a in taken) a.attachment.id],
+          attachments: [for (final a in taken) a.attachment],
           spoilerIds: [
             for (final a in taken)
               if (_spoilers.contains(a.localId)) a.attachment.id,

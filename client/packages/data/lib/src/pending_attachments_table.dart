@@ -26,6 +26,10 @@ class PendingAttachments extends Table {
   /// honours the choice. Null for every send that has nothing to remember.
   BoolColumn get mentionReply => boolean().nullable()();
 
+  /// What each staged file was called, its type and size, as a JSON array, so
+  /// Edit can rebuild the chips. Null for rows written before it existed.
+  TextColumn get attachmentInfo => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {messageId};
 }

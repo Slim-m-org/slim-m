@@ -254,6 +254,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
       content: sent,
       attachmentIds: attachmentIds,
       spoilerIds: attachments.spoilerIds,
+      attachmentInfo: attachments.attachments,
       replyToId: replyToId,
       mentionReply: mentionReply,
       onQueued: _scrollToLatest,
