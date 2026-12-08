@@ -3,7 +3,6 @@ package top.npcserver.slimm.platform
 
 import android.Manifest
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -13,7 +12,6 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
@@ -87,36 +85,42 @@ class CallForegroundService : Service() {
     }
 
     private fun buildNotification(call: Boolean, share: Boolean): Notification {
-        val text = when {
-            call && share -> "In a call, sharing your screen"
-            share -> "Sharing your screen"
-            else -> "In a voice call"
-        }
-        val openApp = PendingIntent.getActivity(
-            this,
-            NOTIFICATION_ID,
-            IncomingCallNotifier.openAppIntent(this),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(smallIcon(this))
-            .setContentTitle("slim-m")
-            .setContentText(text)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(openApp)
-            .build()
+        shownCall = call
+        shownShare = share
+        return CallNotificationFactory.build(this, smallIcon(this), call, share)
+    }
+
+    override fun onDestroy() {
+        shownCall = false
+        shownShare = false
+        super.onDestroy()
     }
 
     companion object {
         const val EXTRA_CALL = "call"
         const val EXTRA_CAMERA = "camera"
         const val EXTRA_SHARE = "share"
-        const val CHANNEL_ID = "call_ongoing_v1"
+        const val CHANNEL_ID = CallNotificationFactory.CHANNEL_ID
         const val NOTIFICATION_ID = 0x51a1
         private const val TAG = "SlimmCallService"
+
+        /** What the running service last drew, so a presentation change can redraw it in place. */
+        @Volatile
+        private var shownCall = false
+
+        @Volatile
+        private var shownShare = false
+
+        /** Draws the notification again from the current presentation; nothing when no service runs. */
+        fun redraw(context: Context) {
+            if (!shownCall && !shownShare) return
+            val notification = CallNotificationFactory.build(context, smallIcon(context), shownCall, shownShare)
+            try {
+                NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            } catch (error: SecurityException) {
+                Log.w(TAG, "Could not redraw the call notification", error)
+            }
+        }
 
         /**
          * The foreground service types this start may declare. A type is
