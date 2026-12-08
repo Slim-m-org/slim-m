@@ -21,6 +21,10 @@ class AccountCallPill extends ConsumerWidget {
 
   static const Key pillKey = Key('account_call_pill');
 
+  /// The pill's height, which a pill stacked under it clears.
+  static double heightOf(BuildContext context) =>
+      AppTouchTargets.of(context) ? 44.0 : 36.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entry = ref.watch(accountsSnapshotProvider).callElsewhere;
@@ -65,7 +69,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final height = AppTouchTargets.of(context) ? 44.0 : 36.0;
+    final height = AccountCallPill.heightOf(context);
     return Material(
       type: MaterialType.transparency,
       child: Semantics(

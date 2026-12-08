@@ -61,6 +61,7 @@ class Composer extends ConsumerStatefulWidget {
     required this.channelId,
     required this.channelName,
     required this.onSend,
+    this.onQueueSend,
     this.replyToId,
     this.onCommandPosted,
     this.clipboardPasteStart = startClipboardImagePaste,
@@ -80,6 +81,10 @@ class Composer extends ConsumerStatefulWidget {
   /// an id yet, so this never receives fewer ids than what is visibly
   /// attached.
   final Future<void> Function(StagedSend attachments) onSend;
+
+  /// Takes the composed text now and returns the send to run once the staged
+  /// uploads finish, so Send pressed mid-upload still goes out on its own.
+  final Future<void> Function(StagedSend) Function()? onQueueSend;
 
   /// The message a slash command's output replies to, and what runs once it posted.
   final String? replyToId;
@@ -358,7 +363,17 @@ class _ComposerState extends ConsumerState<Composer> {
     unawaited(_actions.stageGif(gif));
   }
 
+  bool get _queuesSend =>
+      widget.onQueueSend != null &&
+      _gate.canQueue &&
+      !widget.controller.text.trimLeft().startsWith('/');
+
   Future<void> _send() async {
+    if (_queuesSend) {
+      _attachments.queueSend(widget.onQueueSend!());
+      setState(() {});
+      return;
+    }
     if (!_gate.canSend) return;
     final staging = _attachments;
     final done = _commands.run(
@@ -494,7 +509,7 @@ class _ComposerState extends ConsumerState<Composer> {
         channelId: widget.channelId,
         channelName: widget.channelName,
         hasText: _stats.hasText,
-        canSend: _gate.canSend,
+        canSend: _gate.canSend || _queuesSend,
         sendBlockedReason: attachmentSendBlockReason(_attachments),
         canRecord: _gate.canRecord,
         onVoiceSent: _sendVoice,

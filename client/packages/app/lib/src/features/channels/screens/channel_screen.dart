@@ -224,7 +224,15 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   /// calls in one turn cannot both read the same text: the second finds it
   /// empty and returns.
   Future<void> _send(StagedSend attachments) async {
-    final attachmentIds = attachments.ids;
+    final go = _takeSend(hasFiles: attachments.ids.isNotEmpty);
+    if (go != null) await go(attachments);
+  }
+
+  /// Send pressed while files still upload: takes the text now, sends when they are done.
+  Future<void> Function(StagedSend) _queueSend() => _takeSend(hasFiles: true)!;
+
+  /// Takes the composed text and reply out of the composer and returns the send itself; null when there is nothing to send.
+  Future<void> Function(StagedSend)? _takeSend({required bool hasFiles}) {
     final text = _composer.text.trim();
     final sent = canonicalCustomEmojiText(
       text,
@@ -232,7 +240,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     );
     // A staged file is a message on its own, so only a send carrying neither
     // text nor attachment is the one to drop.
-    if (text.isEmpty && attachmentIds.isEmpty) return;
+    if (text.isEmpty && !hasFiles) return null;
     // The sent row lands in the live window, so a context window would hide it.
     leaveContextWindow(ref, widget.channelId, _scrollTracker);
     _composer.clear();
@@ -246,20 +254,24 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
 
     // The container outlives this screen, which a send can be left behind by.
     final container = ProviderScope.containerOf(context, listen: false);
-    await sendOptimistically(
-      container.read,
-      id: newMessageId(),
-      channelId: widget.channelId,
-      authorId: container.read(sessionProvider).tokens?.userId ?? '',
-      content: sent,
-      attachmentIds: attachmentIds,
-      spoilerIds: attachments.spoilerIds,
-      attachmentInfo: attachments.attachments,
-      replyToId: replyToId,
-      mentionReply: mentionReply,
-      onQueued: _scrollToLatest,
-    );
-    _scrollToLatest();
+    return (attachments) async {
+      await sendOptimistically(
+        container.read,
+        id: newMessageId(),
+        channelId: widget.channelId,
+        authorId: container.read(sessionProvider).tokens?.userId ?? '',
+        content: sent,
+        attachmentIds: attachments.ids,
+        spoilerIds: attachments.spoilerIds,
+        attachmentInfo: attachments.attachments,
+        replyToId: replyToId,
+        mentionReply: mentionReply,
+        onQueued: () {
+          if (mounted) _scrollToLatest();
+        },
+      );
+      if (mounted) _scrollToLatest();
+    };
   }
 
   void _startReply(Message message) {
@@ -409,6 +421,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
                   controller: _composer,
                   channelName: hashChannelName ?? '',
                   onSend: _send,
+                  onQueueSend: _queueSend,
                   replyingTo: _replyingTo,
                   onCancelReply: _cancelReply,
                   autofocus: widget.autofocusComposer,

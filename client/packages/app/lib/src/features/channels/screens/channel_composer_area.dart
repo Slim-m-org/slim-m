@@ -63,6 +63,7 @@ class ChannelComposerArea extends ConsumerStatefulWidget {
     required this.controller,
     required this.channelName,
     required this.onSend,
+    this.onQueueSend,
     required this.replyingTo,
     required this.onCancelReply,
     this.autofocus = false,
@@ -75,6 +76,7 @@ class ChannelComposerArea extends ConsumerStatefulWidget {
   final TextEditingController controller;
   final String channelName;
   final Future<void> Function(StagedSend) onSend;
+  final Future<void> Function(StagedSend) Function()? onQueueSend;
   final Message? replyingTo;
   final VoidCallback onCancelReply;
 
@@ -206,6 +208,7 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
       channelId: channelId,
       channelName: widget.channelName,
       onSend: widget.onSend,
+      onQueueSend: widget.onQueueSend,
       replyToId: widget.replyingTo?.id,
       onCommandPosted: widget.onCancelReply,
     );
