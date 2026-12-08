@@ -7,17 +7,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_platform/platform.dart' show CrossTab;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart'
-    show
-        databaseProvider,
-        keyStoreProvider,
-        sessionProvider,
-        sessionRestoreNoteProvider;
+    show databaseProvider, keyStoreProvider, sessionProvider;
 import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../providers/session_media_caches.dart';
 import '../../voice/providers/jellyfin_credential_store.dart';
@@ -25,24 +20,14 @@ import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import 'account.dart';
 import 'account_index_writer.dart';
+import 'account_runtime.dart';
+import 'account_runtime_watch.dart';
+import 'container_retirement.dart';
 import 'account_slot.dart';
 import 'account_store.dart';
-import 'account_unread.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
 
-/// One account's container with the live facts the switcher shows about it.
-class AccountRuntime {
-  AccountRuntime(this.slot, this.container);
-
-  final AccountSlot slot;
-  final ProviderContainer container;
-  AccountUnread unread = AccountUnread.none;
-  bool inCall = false;
-  bool signedIn = false;
-  final List<void Function()> _cancels = [];
-
-  Account? get account => slot.account;
-}
+export 'account_runtime.dart';
 
 typedef RuntimeHook = Future<void> Function(AccountRuntime runtime);
 
@@ -268,50 +253,13 @@ class AccountHost extends ChangeNotifier {
     _retire(duplicate);
   }
 
-  void _watch(AccountRuntime runtime) {
-    if (runtime._cancels.isNotEmpty) return;
-    final container = runtime.container;
-    final session = container.read(sessionProvider);
-    runtime.signedIn = session.isSignedIn;
-    final changes = session.changes.listen(
-      (tokens) => _onSessionChange(runtime, signedIn: tokens != null),
-    );
-    runtime._cancels.add(changes.cancel);
-    // See SessionStore.describeRejection for why a sign-out needs a reason.
-    final endings = session.endings.listen(
-      (reason) => AppLog.info(LogTag.auth, reason),
-    );
-    runtime._cancels.add(endings.cancel);
-    final restoreNotes = container.listen<String?>(sessionRestoreNoteProvider, (
-      _,
-      note,
-    ) {
-      if (note != null) {
-        AppLog.info(LogTag.auth, note);
-      }
-    });
-    runtime._cancels.add(restoreNotes.close);
-
-    final unread = container.listen<AsyncValue<AccountUnread>>(
-      accountUnreadProvider,
-      (_, next) {
-        final value = next.valueOrNull ?? AccountUnread.none;
-        if (value == runtime.unread) return;
-        runtime.unread = value;
-        _changed();
-      },
-      fireImmediately: true,
-    );
-    runtime._cancels.add(unread.close);
-
-    // At once, not on the next frame: a call can start or end while the window is in the tray.
-    final voice = container.listen<VoiceFlags>(
-      voiceFlagsAtOnce,
-      (_, next) => _onVoiceFlags(runtime, next),
-      fireImmediately: true,
-    );
-    runtime._cancels.add(voice.close);
-  }
+  void _watch(AccountRuntime runtime) => watchRuntime(
+    runtime,
+    onSessionChange: (signedIn) =>
+        _onSessionChange(runtime, signedIn: signedIn),
+    onUnread: _changed,
+    onVoiceFlags: (next) => _onVoiceFlags(runtime, next),
+  );
 
   void _onSessionChange(AccountRuntime runtime, {required bool signedIn}) {
     runtime.signedIn = signedIn;
@@ -358,7 +306,7 @@ class AccountHost extends ChangeNotifier {
     if (previous == next) return;
     previous?.container.read(accountActiveProvider.notifier).state = false;
     next.container.read(accountActiveProvider.notifier).state = true;
-    if (previous != null) _stillMounted.add(previous.container);
+    if (previous != null) _shown.markOnScreen(previous.container);
     _active = next;
     try {
       if (next.slot.restoreFailed) await readSession(next);
@@ -366,7 +314,7 @@ class AccountHost extends ChangeNotifier {
       _persistActive(next);
       _changed();
     } finally {
-      if (previous != null) _releaseAfterSwap(previous.container);
+      if (previous != null) _shown.releaseAfterSwap(previous.container);
     }
   }
 
@@ -464,38 +412,15 @@ class AccountHost extends ChangeNotifier {
 
   void _retire(AccountRuntime runtime) {
     if (!_runtimes.remove(runtime)) return;
-    for (final cancel in runtime._cancels) {
+    for (final cancel in runtime.cancels) {
       cancel();
     }
-    runtime._cancels.clear();
-    _closeWhenUnshown(runtime.container);
+    runtime.cancels.clear();
+    _shown.closeWhenUnshown(runtime.container);
     _changed();
   }
 
-  /// Closes after the frame that stops showing it, so no widget builds or
-  /// reads from a closed container. A hidden window draws no frame, so there a
-  /// container with no widgets under it is closed at once instead: waiting
-  /// would keep a removed account's socket and timers alive until it is shown.
-  void _closeWhenUnshown(ProviderContainer container) {
-    final scheduler = SchedulerBinding.instance;
-    if (!scheduler.framesEnabled && !_stillMounted.contains(container)) {
-      Timer.run(container.dispose);
-      return;
-    }
-    scheduler.addPostFrameCallback((_) => container.dispose());
-    scheduler.ensureVisualUpdate();
-  }
-
-  /// Containers that were on screen and whose widgets no frame has unmounted yet.
-  final Set<ProviderContainer> _stillMounted = {};
-
-  /// Released by the first frame after the notify that swaps the tree; a
-  /// frame drawn while the activation was still awaiting showed it unchanged.
-  void _releaseAfterSwap(ProviderContainer container) {
-    SchedulerBinding.instance.addPostFrameCallback(
-      (_) => _stillMounted.remove(container),
-    );
-  }
+  final _shown = ContainerRetirement();
 
   late final AccountIndexWriter _writer = AccountIndexWriter(store, crossTab);
 
@@ -519,7 +444,7 @@ class AccountHost extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     for (final r in _runtimes) {
-      for (final cancel in r._cancels) {
+      for (final cancel in r.cancels) {
         cancel();
       }
     }

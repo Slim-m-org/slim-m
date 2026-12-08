@@ -19,6 +19,7 @@ import 'voice_models.dart';
 import 'voice_reconnect_tracker.dart';
 import 'voice_roster_snapshot.dart';
 import 'voice_session_core.dart';
+import 'voice_teardown_step.dart';
 
 /// How long a hang-up waits for the SFU to acknowledge the leave it was sent.
 ///
@@ -420,8 +421,8 @@ class VoiceCallFlow {
 
   /// Stops capture the room's own disconnect leaves running: the microphone and any video a failed republish orphaned.
   Future<void> _releaseCapture(List<lk.LocalTrack> videos) async {
-    await _step(_core.mic.stopUnpublished);
-    await _step(() => stopCapturing(videos));
+    await teardownStep(_core.mic.stopUnpublished);
+    await teardownStep(() => stopCapturing(videos));
   }
 
   /// Drops this session's room, and everything holding it open, in the order
@@ -457,18 +458,18 @@ class VoiceCallFlow {
     _stopArrivalWatch = null;
     final cancelEvents = _cancelEvents;
     _cancelEvents = null;
-    if (cancelEvents != null) await _step(cancelEvents);
+    if (cancelEvents != null) await teardownStep(cancelEvents);
     // Not every call-ending path resets it; this one covers all of them.
     _core.camera.switching.resetFacing();
     _core.share.watch.stop();
     // Awaited before the room disconnects below: the SFU has no bearing on iOS.
-    await _step(_core.share.control.stopActiveBroadcast);
+    await teardownStep(_core.share.control.stopActiveBroadcast);
     if (leaving != null) {
-      await _step(() => leaving.disconnect().timeout(kLeaveGoodbyeWait));
-      await _step(leaving.dispose);
+      await teardownStep(() => leaving.disconnect().timeout(kLeaveGoodbyeWait));
+      await teardownStep(leaving.dispose);
     }
     // After the disconnect, so winding share audio down never keeps the microphone live.
-    await _step(_core.share.control.dispose);
+    await teardownStep(_core.share.control.dispose);
     // The disconnect stops only published tracks.
     await _releaseCapture(videos);
   }
@@ -489,30 +490,5 @@ class VoiceCallFlow {
       gate.gate.stop();
     }
     if (!_states.isClosed) _states.add(next);
-  }
-}
-
-/// Runs one teardown step, absorbing its failure so it cannot abandon the
-/// steps after it.
-///
-/// Hanging up has to reach the room disconnect whatever a platform said about
-/// a broadcast it was already asked to stop, and has to reach the room
-/// dispose whatever the disconnect said - a room already gone is the state
-/// this wanted anyway. Before this, only `disconnect` was guarded, so a throw
-/// from either step ahead of it left the room connected,
-/// [VoiceCallFlow.leave] throwing rather than settling, and whatever the
-/// caller resets on a hang-up unreached - which reads on screen as a hang-up
-/// that did nothing.
-///
-/// Deliberately does not record the failure as the session's last error: that
-/// field is what a join, camera or share failure turns into visible copy, and
-/// a teardown has no caller left that could act on one.
-Future<void> _step(Future<void> Function() run) async {
-  try {
-    await run();
-  } catch (error, stack) {
-    AppLog.swallowed(LogTag.voice,
-        'A call cleanup step failed; carrying on with the rest', error, stack);
-    // See this function's own doc comment for why nothing is kept.
   }
 }
