@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.147.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.146.1...client-v0.147.0) (2026-12-08)
+
+
+### Features
+
+* hardware video encoding with a codec policy and Space video limits ([#2564](https://github.com/Slim-m-org/slim-m/issues/2564)) ([5b635f9](https://github.com/Slim-m-org/slim-m/commit/5b635f9131781ee29a82e048958dd0e5199f53f9))
+
+
+### Bug Fixes
+
+* **client:** a picked GIF stages at once from its picker thumbnail ([#2567](https://github.com/Slim-m-org/slim-m/issues/2567)) ([2b3578f](https://github.com/Slim-m-org/slim-m/commit/2b3578feca0790b0d4bb3bfe4921c7318f02036b))
+* **client:** a thread reply to an earlier message shows what it replies to ([#2563](https://github.com/Slim-m-org/slim-m/issues/2563)) ([a74b10f](https://github.com/Slim-m-org/slim-m/commit/a74b10fb202093ae718dd651b1a36a78f96056c6))
+* **client:** favouriting a GIF keeps the picker open, and a wider edge swipe zone ([#2565](https://github.com/Slim-m-org/slim-m/issues/2565)) ([bec5287](https://github.com/Slim-m-org/slim-m/commit/bec52870ee44bc434a11be9285b21fafbfdfcf2f))
+* **client:** the compact Advanced row is a 44dp touch target on phones ([#2558](https://github.com/Slim-m-org/slim-m/issues/2558)) ([24a19f3](https://github.com/Slim-m-org/slim-m/commit/24a19f3c9b13b5527e1ec24d16fe75ad455a9cf8))
+
 ## [0.146.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.146.0...client-v0.146.1) (2026-12-07)
 
 
