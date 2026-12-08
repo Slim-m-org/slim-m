@@ -9,12 +9,15 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_api/api.dart';
+import 'package:slimm_platform/platform.dart' show isSystemCall;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import 'bluetooth_permission_provider.dart';
+import 'dm_call.dart';
 import 'join_timings_provider.dart';
+import 'other_audio_setting.dart';
 import 'voice_input_settings.dart';
 import 'voice_join_muted.dart';
 import 'voice_rejoin.dart';
@@ -179,9 +182,15 @@ class VoiceSfuConnect {
       lifecycle: WidgetsBinding.instance.lifecycleState,
     );
     if (superseded()) return;
+    final audio = CallAudioPlan(
+      systemCall: isSystemCall(direct: isDirectCall(_ref, channelId)),
+      letOthersPlay: await loadLetOtherAudioPlay(_ref),
+    );
+    if (superseded()) return;
     await _session.join(
       url: token.url,
       token: token.token,
+      audio: audio,
       // A token that cannot publish gets no mic or camera request, which would only fail.
       microphoneEnabled: microphoneAtJoin,
       cameraEnabled: _current.cameraEnabled && token.canPublish,

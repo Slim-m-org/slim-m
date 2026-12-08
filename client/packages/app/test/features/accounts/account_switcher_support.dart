@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/accounts/providers/account_host.dart';
@@ -49,11 +50,12 @@ class HostRoot extends StatelessWidget {
 Future<AccountHarness> twoServers(
   WidgetTester tester, {
   Size size = const Size(1280, 800),
+  List<Override> extraOverrides = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final h = AccountHarness();
+  final h = AccountHarness(extraOverrides: extraOverrides);
   await tester.runAsync(() async {
     await h.seed('https://first.example', user: 'ann', active: true);
     await h.seed('https://second.example', user: 'bea');

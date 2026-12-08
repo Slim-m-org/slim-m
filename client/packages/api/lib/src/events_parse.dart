@@ -322,9 +322,11 @@ ServerEvent? rosterFrame(Map<String, dynamic> decoded) {
       ),
     'voice.removed' when decoded['channel_id'] is String => VoiceRemoved(
         channelId: decoded['channel_id'] as String,
-        reason: decoded['reason'] == 'other_device'
-            ? VoiceRemovalReason.otherDevice
-            : VoiceRemovalReason.unknown,
+        reason: switch (decoded['reason']) {
+          'other_device' => VoiceRemovalReason.otherDevice,
+          'afk_timeout' => VoiceRemovalReason.afkTimeout,
+          _ => VoiceRemovalReason.unknown,
+        },
       ),
     'voice.notice'
         when decoded['channel_id'] is String &&

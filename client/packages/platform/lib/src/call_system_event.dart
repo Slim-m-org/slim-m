@@ -58,6 +58,7 @@ String _callKit(Map<Object?, Object?> event) {
     'skipped' => 'skipped, a call is already reported',
     'noCall' => 'skipped, no call is reported',
     'adopted' => 'took over the answered call',
+    'plain' => 'not a system call, plain app audio',
     'system' => 'from the system call screen',
     final other => '$other',
   };

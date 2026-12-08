@@ -16,6 +16,42 @@ void main() {
     },
   );
 
+  test('an application share says what it sends', () {
+    const app = ScreenShareSource(
+      id: 'app:7',
+      name: 'Notepad (2 windows)',
+      isApplication: true,
+    );
+    expect(
+      screenSourceCaption([screen, app], windows: true),
+      contains('shares all its windows and only its sound'),
+    );
+    expect(
+      screenSourceCaption([screen, app], windows: false),
+      isNot(contains('only its sound')),
+    );
+  });
+
+  test('the title names the kinds of source the list holds', () {
+    const app = ScreenShareSource(id: 'app:7', name: 'a', isApplication: true);
+    expect(screenSourceTitle([screen]), 'Share a screen');
+    expect(screenSourceTitle([screen, window]), 'Share a screen or window');
+    expect(screenSourceTitle([screen, app]), 'Share a screen or application');
+    expect(
+      screenSourceTitle([screen, app, window]),
+      'Share a screen, application or window',
+    );
+  });
+
+  test('an application has its own icon and a blank name still reads', () {
+    const app = ScreenShareSource(id: 'app:7', name: ' ', isApplication: true);
+    expect(screenSourceIcon(app), isNot(screenSourceIcon(window)));
+    expect(screenSourceIcon(app), isNot(screenSourceIcon(screen)));
+    expect(screenSourceLabel(app), 'Untitled application');
+    expect(app.isScreen, isFalse);
+    expect(screen.isScreen, isTrue);
+  });
+
   test('a screens-only list or another platform keeps the plain caption', () {
     const plain = 'Everyone in the call sees it until you stop.';
     expect(screenSourceCaption([screen], windows: true), plain);

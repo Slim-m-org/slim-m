@@ -28,6 +28,7 @@ class _RejoiningSession extends FakeSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {
     micAtJoin.add(microphoneEnabled);
     lastDisconnect = null;

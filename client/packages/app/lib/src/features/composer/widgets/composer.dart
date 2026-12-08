@@ -11,13 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../members/providers/bot_commands.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
 import '../../modules/providers/module_panels.dart';
 import '../../modules/providers/app_launch.dart';
-import '../../../routing/breakpoints.dart';
 import '../providers/slash_command.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 import '../../messages/providers/typing_controller.dart';
@@ -42,7 +40,7 @@ import 'composer_send_focus.dart';
 import 'composer_send_gate.dart';
 import 'composer_drop_registration.dart';
 import 'composer_extras.dart';
-import 'composer_footer.dart';
+import 'composer_frame.dart';
 import 'composer_edit_last.dart';
 import 'composer_key_handler.dart';
 import 'composer_focus_registration.dart';
@@ -61,6 +59,7 @@ class Composer extends ConsumerStatefulWidget {
     required this.channelId,
     required this.channelName,
     required this.onSend,
+    this.onQueueSend,
     this.replyToId,
     this.onCommandPosted,
     this.clipboardPasteStart = startClipboardImagePaste,
@@ -80,6 +79,10 @@ class Composer extends ConsumerStatefulWidget {
   /// an id yet, so this never receives fewer ids than what is visibly
   /// attached.
   final Future<void> Function(StagedSend attachments) onSend;
+
+  /// Takes the composed text now and returns the send to run once the staged
+  /// uploads finish, so Send pressed mid-upload still goes out on its own.
+  final Future<void> Function(StagedSend) Function()? onQueueSend;
 
   /// The message a slash command's output replies to, and what runs once it posted.
   final String? replyToId;
@@ -358,7 +361,17 @@ class _ComposerState extends ConsumerState<Composer> {
     unawaited(_actions.stageGif(gif));
   }
 
+  bool get _queuesSend =>
+      widget.onQueueSend != null &&
+      _gate.canQueue &&
+      !widget.controller.text.trimLeft().startsWith('/');
+
   Future<void> _send() async {
+    if (_queuesSend) {
+      _attachments.queueSend(widget.onQueueSend!());
+      setState(() {});
+      return;
+    }
     if (!_gate.canSend) return;
     final staging = _attachments;
     final done = _commands.run(
@@ -421,40 +434,17 @@ class _ComposerState extends ConsumerState<Composer> {
       slowModeRemainingSecondsProvider(widget.channelId),
     );
 
-    // An open panel reaches the screen edge and pads its own last row past the home indicator.
-    final panelOpen = watchComposerPanelOpen(
-      ref,
-      widget.channelId,
-      MediaQuery.sizeOf(context).width,
+    return ComposerFrame(
+      channelId: widget.channelId,
+      fields: _fields(touch),
+      charCount: _stats.charCount,
+      stageFile: _actions.stageFile,
+      onBrowse: () =>
+          unawaited(_actions.pickAttachment(AttachmentSource.mediaLibrary)),
+      showGifTab: _gifSearchEnabled,
+      onSelectEmoji: _insert,
+      onPickedGif: _pickedGifFromPanel,
     );
-    final body = Padding(
-      padding: EdgeInsets.only(bottom: panelOpen ? 0 : 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
-            padding: EdgeInsets.symmetric(horizontal: paneGutterOf(context)),
-            child: _fields(touch),
-          ),
-          // Outside the gutter, so an open panel runs the full screen width.
-          ComposerFooter(
-            channelId: widget.channelId,
-            charCount: _stats.charCount,
-            stageFile: _actions.stageFile,
-            onBrowse: () => unawaited(
-              _actions.pickAttachment(AttachmentSource.mediaLibrary),
-            ),
-            showGifTab: _gifSearchEnabled,
-            // No focus request: the panel stays open for the next pick and the keyboard stays away.
-            onSelectEmoji: _insert,
-            onPickedGif: _pickedGifFromPanel,
-          ),
-        ],
-      ),
-    );
-    // The padding self-cancels when the keyboard covers the home indicator.
-    return BottomEdgeSafeArea(bottom: !panelOpen, child: body);
   }
 
   /// Everything above the footer: mention help, banners, autocomplete and the action bar.
@@ -494,7 +484,7 @@ class _ComposerState extends ConsumerState<Composer> {
         channelId: widget.channelId,
         channelName: widget.channelName,
         hasText: _stats.hasText,
-        canSend: _gate.canSend,
+        canSend: _gate.canSend || _queuesSend,
         sendBlockedReason: attachmentSendBlockReason(_attachments),
         canRecord: _gate.canRecord,
         onVoiceSent: _sendVoice,

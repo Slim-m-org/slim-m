@@ -2,7 +2,6 @@
 //! `slimm-server export-data-key` and `slimm-server check-data-key`: the operator's two tools for
 //! getting the data key out of the data volume and proving the copy works.
 
-mod pictures;
 mod verdict;
 
 use std::path::Path;
@@ -12,7 +11,8 @@ use sqlx::sqlite::SqliteConnectOptions;
 
 use crate::data_key::source;
 use crate::data_key::{DataKey, parse_key};
-use verdict::{Pictures, Verdict};
+use crate::store::Pictures;
+use verdict::Verdict;
 
 /// Prints the key this server would load, base64 on stdout and its checksum on stderr, so the
 /// output can be redirected to a file without the checksum landing in it. Never creates a key.
@@ -66,7 +66,14 @@ pub async fn check_data_key(check: KeyCheck<'_>) -> anyhow::Result<()> {
     let store = crate::store::Store::new(pool.clone()).with_data_key(key.clone());
     let read = async {
         let standing = store.data_key_standing().await?;
-        let pictures = pictures::try_key(&pool, media_dir.map(Path::new), &key).await?;
+        let pictures = crate::store::try_sealed_pictures(
+            &pool,
+            media_dir
+                .map(|dir| Path::new(dir).join("avatars"))
+                .as_deref(),
+            &key,
+        )
+        .await?;
         anyhow::Ok((standing, pictures))
     };
     let (standing, pictures) = read.await.with_context(|| match in_wal {

@@ -46,6 +46,7 @@ mod member_activity;
 mod member_bulk_moderation;
 mod member_ladder;
 mod member_ladder_takeover;
+mod member_last_online;
 mod member_moderation_evicts_concurrently;
 mod member_moderation_routes;
 mod member_nicknames;

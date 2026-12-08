@@ -20,6 +20,9 @@ abstract final class ActionLabels {
   static const removeMembers = 'Remove members';
   static const removeFromSpace = 'Remove from Space...';
 
+  /// The confirm button of that dialog, without the ellipsis.
+  static const confirmRemoveFromSpace = 'Remove from Space';
+
   /// This device's media and cache options, not the Space's limits.
   static const mediaAndCache = 'Media and cache';
 

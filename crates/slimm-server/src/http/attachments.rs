@@ -339,6 +339,7 @@ pub(super) async fn serve_for(
     if params.original == Some(true) {
         return super::attachment_original::serve(
             state,
+            user_id,
             &attachment_id,
             &sha256,
             &meta.filename,

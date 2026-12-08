@@ -197,17 +197,39 @@ void main() {
     expect(frames.canHold('f', 'm0'), isTrue, reason: 'already inside');
   });
 
-  test(
-      'the title strip stays readable when zoomed out and scales when zoomed in',
-      () {
-    for (final zoom in [0.25, 0.5, 1.0]) {
-      final world = frameTitleWorldSize(zoom);
-      expect(world * zoom, greaterThanOrEqualTo(12), reason: 'zoom $zoom');
-      expect(world * zoom, lessThan(40), reason: 'zoom $zoom');
+  test('the title is a steady 12 to 24 screen pixels at every zoom', () {
+    for (final zoom in [minZoom, 0.5, 0.75, 1.0, 2.0, maxZoom]) {
+      final screen = frameTitleWorldSize(zoom) * zoom;
+      expect(screen, inInclusiveRange(12 - 1e-9, 24 + 1e-9),
+          reason: 'zoom $zoom');
     }
-    expect(frameTitleWorldSize(4), 16,
-        reason: 'zoomed in it is plain 16 world');
-    expect(frameTitleBandHeight(40, 1), 20,
-        reason: 'never past half the frame');
+    expect(frameTitleWorldSize(1), 16, reason: 'plain 16 world in between');
+  });
+
+  test('zooming never makes the title size jump', () {
+    var last = frameTitleWorldSize(minZoom) * minZoom;
+    for (var zoom = minZoom; zoom <= maxZoom; zoom += 0.01) {
+      final screen = frameTitleWorldSize(zoom) * zoom;
+      expect((screen - last).abs(), lessThan(0.5), reason: 'zoom $zoom');
+      last = screen;
+    }
+  });
+
+  test('a title stays inside its strip, and the strip inside half its frame',
+      () {
+    for (final zoom in [minZoom, 1.0, maxZoom]) {
+      for (final height in [10.0, 40.0, 120.0, 600.0]) {
+        final band = frameTitleBandHeight(height, zoom);
+        final fit = frameTitleFitSize(height, zoom);
+        expect(band, lessThanOrEqualTo(height * 0.5), reason: '$zoom $height');
+        expect(fit * 1.6, lessThanOrEqualTo(band + 1e-9),
+            reason: '$zoom $height');
+        if (fit > 0) {
+          expect(fit * zoom, greaterThanOrEqualTo(minFrameTitleScreenPx));
+        }
+      }
+    }
+    expect(frameTitleFitSize(10, minZoom), 0,
+        reason: 'a frame too small for a readable title shows none');
   });
 }

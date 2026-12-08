@@ -38,6 +38,7 @@ import '../features/settings/screens/admin/customize_screen.dart';
 import '../features/settings/screens/admin/performance_screen.dart';
 import '../features/settings/screens/admin/space_voice_screen.dart';
 import '../features/settings/screens/admin/reports_screen.dart';
+import '../features/settings/screens/admin/last_online_pane.dart';
 import '../features/settings/screens/admin/removed_members_screen.dart';
 import '../features/settings/screens/admin/role_detail_screen.dart';
 import '../features/settings/screens/admin/roles_screen.dart';
@@ -49,6 +50,7 @@ import '../features/settings/screens/admin/storage_screen.dart';
 import '../features/settings/screens/admin/webhooks_screen.dart';
 import '../features/share/providers/incoming_share.dart';
 import '../features/share/screens/share_to_screen.dart';
+import '../features/messages/screens/unreads_screen.dart';
 import '../features/channels/screens/channel_settings_screen.dart';
 import '../screens/home_shell.dart';
 import '../features/messages/screens/message_deep_link.dart';
@@ -144,6 +146,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: Routes.unreads,
+        pageBuilder: (context, state) =>
+            modalPage(context, const UnreadsScreen()),
+      ),
+      GoRoute(
         path: Routes.share,
         pageBuilder: (context, state) =>
             modalPage(context, const ShareToScreen()),
@@ -200,6 +207,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.adminRemovedMembers,
         pageBuilder: (context, state) =>
             modalPage(context, const RemovedMembersScreen()),
+      ),
+      GoRoute(
+        path: Routes.adminLastOnline,
+        pageBuilder: (context, state) =>
+            modalPage(context, const LastOnlineScreen()),
       ),
       GoRoute(
         path: Routes.adminOverwrites,

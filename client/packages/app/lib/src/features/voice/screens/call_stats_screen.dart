@@ -75,84 +75,94 @@ class _StatsState extends State<_Stats> {
   @override
   Widget build(BuildContext context) {
     final sampler = widget.sampler;
-    return Column(
+    return StreamBuilder<CallStatsSnapshot>(
       key: const ValueKey('call-stats-panel'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsSectionCard(
+      stream: sampler.snapshots,
+      initialData: sampler.latest.isEmpty ? null : sampler.latest,
+      builder: (context, snapshot) {
+        final windows = widget.health.recentWindows();
+        final samples = [...?snapshot.data]
+          ..sort((a, b) => a.key.compareTo(b.key));
+        final rows = callStatsConnectionRows(samples, windows);
+        return SettingsSectionCard(
+          topGap: AppSpacing.s8,
           children: [
+            if (rows.isNotEmpty) ...[
+              const _Group('Connection'),
+              for (final r in rows)
+                CallStatsRow(label: r.label, value: r.value),
+            ],
+            const _Group('Audio, last minute'),
+            for (final w in windows)
+              CallStatsRow(
+                icon: AppIcons.mic,
+                label: callStatsAudioTitle(w),
+                value: callStatsAudioLine(w),
+              ),
+            if (windows.isEmpty)
+              const CallStatsRow(label: 'Audio', value: 'Waiting for numbers.'),
+            const _Group('Video'),
+            if (samples.isEmpty)
+              CallStatsRow(
+                label: 'Video',
+                value: snapshot.data == null
+                    ? 'Waiting for the first sample.'
+                    : 'Nobody is sending video yet.',
+              )
+            else
+              for (final s in samples) _videoRow(s),
+            const SizedBox(height: AppSpacing.s4),
             SettingsToggleRow(
               label: 'Log every sample',
-              description: 'Write each sample to the debug log.',
               value: sampler.logging,
               semanticLabel: 'Log every call stats sample to the debug log',
               onChanged: (on) => setState(() => sampler.setLogging(on)),
             ),
           ],
-        ),
-        StreamBuilder<CallStatsSnapshot>(
-          stream: sampler.snapshots,
-          initialData: sampler.latest.isEmpty ? null : sampler.latest,
-          builder: (context, snapshot) {
-            final windows = widget.health.recentWindows();
-            final samples = [...?snapshot.data]
-              ..sort((a, b) => a.key.compareTo(b.key));
-            final rows = callStatsConnectionRows(samples, windows);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (rows.isNotEmpty) _ConnectionCard(rows: rows),
-                _AudioCard(windows: windows),
-                if (samples.isNotEmpty)
-                  _VideoCard(samples: samples)
-                else
-                  _StatsEmpty(
-                    snapshot.data == null
-                        ? 'Waiting for the first sample.'
-                        : 'Nobody is sending video yet.',
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
+        );
+      },
     );
   }
-}
 
-class _ConnectionCard extends StatelessWidget {
-  const _ConnectionCard({required this.rows});
-
-  final List<({String label, String value})> rows;
-
-  @override
-  Widget build(BuildContext context) => SettingsSectionCard(
-    title: 'Connection',
-    children: [
-      for (final r in rows) CallStatsRow(label: r.label, value: r.value),
-    ],
+  Widget _videoRow(VideoStatsSample s) => CallStatsRow(
+    icon: s.source == CallStatsSource.camera
+        ? AppIcons.camera
+        : AppIcons.screenShare,
+    label: callStatsTitle(s),
+    value: s.streams.isEmpty
+        ? 'No stream reported yet.'
+        : [
+            for (final st in s.streams)
+              ...callStatsStreamLines(st, local: s.local),
+          ].join('\n'),
   );
 }
 
-class _AudioCard extends StatelessWidget {
-  const _AudioCard({required this.windows});
+/// A small heading that splits one card into the parts of a call's numbers.
+class _Group extends StatelessWidget {
+  const _Group(this.title);
 
-  final List<NamedWindow> windows;
+  final String title;
 
   @override
-  Widget build(BuildContext context) => SettingsSectionCard(
-    title: 'Audio, last minute',
-    children: [
-      for (final w in windows)
-        CallStatsRow(
-          icon: AppIcons.mic,
-          label: callStatsAudioTitle(w),
-          value: callStatsAudioLine(w),
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s12,
+        AppSpacing.s8,
+        AppSpacing.s12,
+        0,
+      ),
+      child: Text(
+        title,
+        style: AppText.caption.copyWith(
+          color: tokens.textPrimary,
+          fontWeight: FontWeight.w600,
         ),
-      if (windows.isEmpty)
-        const CallStatsRow(label: 'Audio', value: 'Waiting for numbers.'),
-    ],
-  );
+      ),
+    );
+  }
 }
 
 class _StatsEmpty extends StatelessWidget {
@@ -163,31 +173,5 @@ class _StatsEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsSectionCard(
     children: [SettingsEmptyState(icon: AppIcons.camera, title: message)],
-  );
-}
-
-class _VideoCard extends StatelessWidget {
-  const _VideoCard({required this.samples});
-
-  final List<VideoStatsSample> samples;
-
-  @override
-  Widget build(BuildContext context) => SettingsSectionCard(
-    title: 'Video',
-    children: [
-      for (final s in samples)
-        CallStatsRow(
-          icon: s.source == CallStatsSource.camera
-              ? AppIcons.camera
-              : AppIcons.screenShare,
-          label: callStatsTitle(s),
-          value: s.streams.isEmpty
-              ? 'No stream reported yet.'
-              : [
-                  for (final st in s.streams)
-                    ...callStatsStreamLines(st, local: s.local),
-                ].join('\n'),
-        ),
-    ],
   );
 }

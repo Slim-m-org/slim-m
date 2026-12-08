@@ -91,6 +91,13 @@ class HoldMusicController {
     }
   }
 
+  /// A pause is the person's choice for this call, so people joining and leaving never undo it.
+  bool get _pauseSurvives {
+    final voice = _ref.read(voiceControllerProvider);
+    return voice.state == VoiceSessionState.connected &&
+        _ref.read(voiceSettingsControllerProvider).holdMusicEnabled;
+  }
+
   /// Holds the track where it is, or holds back a start still in its grace.
   void pause() {
     if (_paused) return;
@@ -142,7 +149,7 @@ class HoldMusicController {
       _pending = null;
       _releaseTimer?.cancel();
       _releaseTimer = null;
-      _setPaused(false);
+      if (!_pauseSurvives) _setPaused(false);
       if (_playing) {
         _playing = false;
         unawaited(_player.stop());

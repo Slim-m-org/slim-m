@@ -55,11 +55,11 @@ class _Transcribing extends CallAudioController {
   }
 }
 
-api.TranscriptLine _line(int seq, String speaker, String text) =>
+api.TranscriptLine _line(int seq, String speaker, String text, {int? atMs}) =>
     api.TranscriptLine(
       seq: seq,
       speakerId: speaker,
-      at: seq * 1000,
+      at: atMs ?? seq * 10000,
       text: text,
     );
 
@@ -81,7 +81,7 @@ class _Speaking extends CallTranscriptController {
               'Yes, the second one failed on the lint step, I think it is the new rule about one line comments.',
             ),
             _line(4, 'user-nick', 'I will fix it after this.'),
-            _line(5, 'user-nick', 'It should only take a minute.'),
+            _line(5, 'user-nick', 'It should only take a minute.', atMs: 41500),
           ],
         ),
       ),
@@ -245,9 +245,15 @@ void main() {
             await tester.pump(const Duration(milliseconds: 350));
           }
           expect(find.byKey(voiceTextTabsKey), findsOneWidget);
-          for (final seq in [1, 2, 3, 4, 5]) {
+          for (final seq in [1, 2, 3, 4]) {
             expect(find.byKey(transcriptLineKey(seq)), findsOneWidget);
           }
+          expect(
+            find.text(
+              'I will fix it after this. It should only take a minute.',
+            ),
+            findsOneWidget,
+          );
         },
       );
     });

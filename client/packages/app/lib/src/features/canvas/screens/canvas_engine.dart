@@ -36,6 +36,7 @@ import 'canvas_emoji_hydrator.dart';
 import 'canvas_engine_state.dart';
 import 'canvas_forbidden_message.dart';
 import 'canvas_fullscreen.dart';
+import 'canvas_gif_player.dart';
 import 'canvas_image_hydrator.dart';
 import 'canvas_live_event_dispatch.dart';
 import 'canvas_load_retry.dart';
@@ -223,6 +224,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
   late final CanvasImageHydrator hydrator = CanvasImageHydrator(
     client: _client,
     document: document,
+    gifs: boardGifPlayer(_ref, document),
     emoji: CanvasEmojiHydrator(
       document: document,
       bake: _bakeEmoji,

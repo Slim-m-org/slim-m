@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../format.dart';
 import 'photo_library.dart';
 
 /// The widest a tile gets, so a phone shows three columns and a narrow one two.
@@ -69,10 +70,26 @@ class _PhotoStripTileState extends ConsumerState<PhotoStripTile> {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(AppSpacing.s4),
-                        child: Icon(
-                          AppIcons.camera,
-                          size: AppSizes.icon16,
-                          color: tokens.textPrimary,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              AppIcons.camera,
+                              size: AppSizes.icon16,
+                              color: tokens.textPrimary,
+                            ),
+                            if (widget.photo.duration case final length?) ...[
+                              const SizedBox(width: AppSpacing.s4),
+                              ExcludeSemantics(
+                                child: Text(
+                                  formatPlaybackTime(length),
+                                  style: AppText.caption.copyWith(
+                                    color: tokens.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),

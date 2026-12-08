@@ -169,6 +169,6 @@ class _RealProbe implements MediaDevicesProbe {
   @override
   Future<int> countScreenSources() async {
     final sources = await const WebrtcDesktopSources().list();
-    return sources.where((source) => !source.isWindow).length;
+    return sources.where((source) => source.isScreen).length;
   }
 }

@@ -28,6 +28,10 @@ class VoiceMoveFollower {
           .read(voiceControllerProvider.notifier)
           .noteMovedAway(event.channelId);
     }
+    if (event is api.VoiceRemoved &&
+        event.reason == api.VoiceRemovalReason.afkTimeout) {
+      _onAfkDisconnect(event.channelId);
+    }
     if (event is! api.VoiceMoved) return;
     final controller = _ref.read(voiceControllerProvider.notifier);
     // Another device of this account may be the one in that call.
@@ -38,6 +42,16 @@ class VoiceMoveFollower {
     _ref
         .read(toastsProvider.notifier)
         .show('${event.movedByName} moved you to ${event.toChannelName}.');
+  }
+
+  /// The call ended for silence, so it must not rejoin itself; say why.
+  void _onAfkDisconnect(String channelId) {
+    final controller = _ref.read(voiceControllerProvider.notifier);
+    if (_ref.read(voiceControllerProvider).channelId != channelId) return;
+    controller.noteMovedAway(channelId);
+    _ref
+        .read(toastsProvider.notifier)
+        .show('You were disconnected for being silent too long.');
   }
 }
 

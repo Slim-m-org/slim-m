@@ -181,10 +181,12 @@ impl Store {
         // length and SQLite has no array binding.
         let mut builder = QueryBuilder::new(
             "SELECT ma.message_id, a.sha256, COALESCE(ma.filename, a.filename) AS filename, \
-                    a.content_type, a.size, a.original_size, a.original_filename, ma.spoiler, \
+                    a.content_type, a.size, CASE WHEN a.original_uploaded_by = m.author_id THEN a.original_size ELSE 0 END AS original_size, \
+                    a.original_filename, ma.spoiler, \
                     ma.voice_duration_ms AS voice_ms, ma.voice_waveform AS voice_waveform, \
                     t.status AS transcript_status, t.text AS transcript_text \
              FROM message_attachments ma \
+             JOIN messages m ON m.id = ma.message_id \
              JOIN attachments a ON a.sha256 = ma.sha256 \
              LEFT JOIN attachment_transcripts t ON t.sha256 = a.sha256 \
                   AND ma.voice_duration_ms IS NOT NULL \

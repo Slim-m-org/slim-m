@@ -12,6 +12,7 @@ library;
 // Split for the line budget; each is exported here so importing this one file
 // still surfaces every model, as if they had all been written in one place.
 export 'models_admin.dart';
+export 'models_space_afk.dart';
 export 'models_space_video_limits.dart';
 export 'models_app_surface.dart';
 export 'models_bot_commands.dart';

@@ -318,7 +318,10 @@ async fn replay_completed(
         return Err(missing);
     };
     match state.store.attachment_summary(&sha256).await? {
-        Some(summary) => Ok((StatusCode::CREATED, Json(AttachmentDto::from(summary)))),
+        Some(mut summary) => {
+            summary.original = state.store.original_info_of(&sha256, user_id).await?;
+            Ok((StatusCode::CREATED, Json(AttachmentDto::from(summary))))
+        }
         None => Err(missing),
     }
 }

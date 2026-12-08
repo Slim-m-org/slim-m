@@ -168,7 +168,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
         .lastShareSource;
     return flags.screenSharing &&
         flags.channelId != null &&
-        !(share?.isWindow ?? false);
+        (share?.isScreen ?? true);
   }
 
   /// Viewers may draw: the setting is on and something is being shared, a window included.

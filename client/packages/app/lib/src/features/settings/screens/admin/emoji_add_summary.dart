@@ -9,7 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'emoji_bulk_plan.dart';
 import 'emoji_name.dart';
 
-/// One planned image and how its upload ended.
+/// One planned emoji and how its upload ended.
 class EmojiAddResult {
   const EmojiAddResult({
     required this.upload,
@@ -67,8 +67,9 @@ class EmojiAddSummary extends StatelessWidget {
                 ? AppCalloutTone.accent
                 : AppCalloutTone.warn,
             child: Text(
-              'Added ${succeeded.length} of $total '
-              'image${total == 1 ? '' : 's'}.',
+              succeeded.length == total
+                  ? 'Added ${succeeded.length} emoji.'
+                  : 'Added ${succeeded.length} of $total emoji.',
             ),
           ),
         for (final entry in groups.entries)
@@ -95,7 +96,7 @@ class EmojiSkippedLine extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final label = fileNames.length == 1
         ? '${fileNames.single}: $reason'
-        : '${fileNames.length} images could not be added: $reason';
+        : '${fileNames.length} emoji could not be added: $reason';
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s8),
       child: Text(

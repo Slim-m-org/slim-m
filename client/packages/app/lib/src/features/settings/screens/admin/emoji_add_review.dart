@@ -182,6 +182,9 @@ double _offsetNear(
   );
 }
 
+/// The band an overlay scrollbar draws in at its widest, kept clear so it never covers a row's remove button.
+const double _scrollbarBand = AppSpacing.s12;
+
 class EmojiReviewList extends StatelessWidget {
   const EmojiReviewList({
     super.key,
@@ -208,6 +211,7 @@ class EmojiReviewList extends StatelessWidget {
         key: const ValueKey('emoji-review-list'),
         controller: scroll,
         shrinkWrap: true,
+        padding: const EdgeInsets.only(right: _scrollbarBand),
         itemCount: items.length,
         itemBuilder: (context, i) => _ReviewRow(
           key: items[i].rowKey,

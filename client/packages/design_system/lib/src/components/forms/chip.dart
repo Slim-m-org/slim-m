@@ -19,6 +19,7 @@ class AppChip extends StatelessWidget {
     required this.count,
     required this.active,
     this.glyph,
+    this.scale = 1,
     this.onTap,
   });
 
@@ -45,6 +46,9 @@ class AppChip extends StatelessWidget {
   /// [AppSegmentedControl.inline]'s own doc comment already uses.
   final bool active;
 
+  /// Scales the emoji, the count and the chip's own height and padding.
+  final double scale;
+
   final VoidCallback? onTap;
 
   @override
@@ -62,8 +66,8 @@ class AppChip extends StatelessWidget {
       ringRadius: AppRadii.full,
       builder: (context, focused, hovered) {
         return Container(
-          constraints: const BoxConstraints(minHeight: 24),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
+          constraints: BoxConstraints(minHeight: 24 * scale),
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.s4 * scale),
           decoration: BoxDecoration(
             color: active ? tokens.accentSoft : tokens.surfaceRaised,
             // Constant regardless of [active]: FocusableTapTarget's own ring is the only one this chip draws.
@@ -78,11 +82,12 @@ class AppChip extends StatelessWidget {
               // AppText scale (nearest steps are caption 12 and ui 14).
               glyph ??
                   Text(emoji ?? '',
-                      style: const TextStyle(fontSize: 13, height: 1)),
-              const SizedBox(width: AppSpacing.s4),
+                      style: TextStyle(fontSize: 13 * scale, height: 1)),
+              SizedBox(width: AppSpacing.s4 * scale),
               Text(
                 '$count',
                 style: AppText.caption.copyWith(
+                  fontSize: AppText.caption.fontSize! * scale,
                   color: active ? tokens.accent : tokens.textSecondary,
                   fontWeight: active ? AppWeights.semi : AppWeights.regular,
                   fontFamily: AppFonts.sans,

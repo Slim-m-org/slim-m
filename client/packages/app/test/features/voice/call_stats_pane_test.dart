@@ -46,6 +46,13 @@ final _full = api.CallStats(
       api.CallStatsPhrase(phrase: 'um', count: 4),
     ],
   ),
+  vocabulary: [
+    const api.CallStatsWord(word: 'the', count: 410, filler: false),
+    const api.CallStatsWord(word: 'like', count: 18, filler: false),
+    const api.CallStatsWord(word: 'um', count: 4, filler: true),
+    for (var i = 0; i < 30; i++)
+      api.CallStatsWord(word: 'word$i', count: 300 - i * 9, filler: false),
+  ],
   languages: const [
     api.CallStatsLanguage(
       code: 'en',
@@ -119,7 +126,7 @@ void main() {
       expect(find.text('Calls you spoke in'), findsOneWidget);
       expect(find.text('140.4'), findsOneWidget);
       expect(find.text('Filler words'), findsOneWidget);
-      expect(find.text('you know'), findsOneWidget);
+      expect(find.text('the'), findsOneWidget);
       expect(find.text('English'), findsOneWidget);
       expect(find.text('Japanese'), findsOneWidget);
       expect(find.text('Other languages'), findsOneWidget);

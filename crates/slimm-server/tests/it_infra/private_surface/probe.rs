@@ -280,6 +280,8 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"x": 0.0, "y": 0.0})
     } else if template.ends_with("/ephemeral-messages") {
         json!({"in_reply_to_id": message})
+    } else if template.ends_with("/voice/speaking") {
+        json!({"speaking": true})
     } else {
         json!({})
     }

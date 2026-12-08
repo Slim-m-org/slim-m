@@ -75,6 +75,13 @@ struct FillersDto {
 }
 
 #[derive(Serialize)]
+struct VocabularyDto {
+    word: String,
+    count: i64,
+    filler: bool,
+}
+
+#[derive(Serialize)]
 struct LanguageDto {
     code: String,
     talk_ms: i64,
@@ -106,6 +113,7 @@ struct CallStatsDto {
     words_per_minute: Option<f64>,
     fillers: Option<FillersDto>,
     languages: Vec<LanguageDto>,
+    vocabulary: Vec<VocabularyDto>,
     buckets: BucketsDto,
     retention_days: Option<i64>,
 }
@@ -136,6 +144,15 @@ fn dto(stats: Stats, retention_days: Option<i64>) -> CallStatsDto {
                 share: l.share,
                 pace: l.pace,
                 unit: l.unit,
+            })
+            .collect(),
+        vocabulary: stats
+            .vocabulary
+            .into_iter()
+            .map(|v| VocabularyDto {
+                word: v.word,
+                count: v.count,
+                filler: v.filler,
             })
             .collect(),
         buckets: BucketsDto {

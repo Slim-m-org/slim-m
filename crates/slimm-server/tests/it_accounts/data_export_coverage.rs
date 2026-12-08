@@ -57,6 +57,13 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Exported("attachments.jsonl"),
     ),
     (
+        "attachments",
+        "original_uploaded_by",
+        Fate::Excluded(
+            "which upload's original was kept; the uploads themselves export through attachment_uploaders",
+        ),
+    ),
+    (
         "bot_command_registrations",
         "bot_user_id",
         Fate::Excluded(BOT_CONFIG),

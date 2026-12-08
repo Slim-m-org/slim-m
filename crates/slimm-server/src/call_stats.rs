@@ -2,7 +2,7 @@
 //! Talk statistics worked out from one member's own transcript lines (decision 0113).
 //! The tally holds only counters: it never keeps a line's text, and it knows no other member.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -18,6 +18,10 @@ const OWN_LANGUAGE_MS: i64 = 2 * MINUTE_MS;
 /// A window up to this long is bucketed by day, a longer one by week.
 pub const DAY_BUCKET_LIMIT_DAYS: i64 = 92;
 pub const OTHER: &str = "other";
+/// The most words the vocabulary lists, commonest first.
+const VOCABULARY_LIMIT: usize = 2000;
+/// A longer run of letters is a transcriber glitch, not a word.
+const WORD_MAX_CHARS: usize = 40;
 
 /// Languages written without spaces between words, counted by character.
 const CHARACTER_LANGUAGES: [&str; 8] = ["zh", "yue", "ja", "th", "lo", "km", "my", "bo"];
@@ -64,6 +68,7 @@ pub struct Tally {
     word_talk_ms: i64,
     english_words: i64,
     fillers: BTreeMap<&'static str, i64>,
+    vocabulary: HashMap<String, i64>,
     languages: BTreeMap<String, Language>,
     days: BTreeMap<Date, Day>,
     /// The civil day last looked up as `[start, end)` in ms, since lines arrive in runs.
@@ -87,6 +92,13 @@ pub struct FillerStats {
 }
 
 #[derive(Debug, PartialEq)]
+pub struct VocabularyWord {
+    pub word: String,
+    pub count: i64,
+    pub filler: bool,
+}
+
+#[derive(Debug, PartialEq)]
 pub struct Bucket {
     pub date: String,
     pub talk_ms: i64,
@@ -103,6 +115,7 @@ pub struct Stats {
     pub words_per_minute: Option<f64>,
     pub fillers: Option<FillerStats>,
     pub languages: Vec<LanguageStat>,
+    pub vocabulary: Vec<VocabularyWord>,
     pub weekly: bool,
     pub buckets: Vec<Bucket>,
 }
@@ -119,6 +132,7 @@ impl Tally {
             word_talk_ms: 0,
             english_words: 0,
             fillers: BTreeMap::new(),
+            vocabulary: HashMap::new(),
             languages: BTreeMap::new(),
             days: BTreeMap::new(),
             day_span: None,
@@ -149,6 +163,9 @@ impl Tally {
             self.words += units;
             self.word_talk_ms += talk_ms;
             day.words += units;
+        }
+        if !by_character {
+            self.count_vocabulary(line.text);
         }
         if code == "en" {
             self.english_words += units;
@@ -184,6 +201,31 @@ impl Tally {
         date
     }
 
+    fn count_vocabulary(&mut self, text: &str) {
+        let lowered = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
+        for word in words_of(&lowered).filter(|w| w.chars().count() <= WORD_MAX_CHARS) {
+            if let Some(count) = self.vocabulary.get_mut(word) {
+                *count += 1;
+                continue;
+            }
+            self.vocabulary.insert(word.to_owned(), 1);
+        }
+    }
+
+    fn vocabulary_stats(&self) -> Vec<VocabularyWord> {
+        let mut words: Vec<_> = self.vocabulary.iter().collect();
+        words.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        words
+            .into_iter()
+            .take(VOCABULARY_LIMIT)
+            .map(|(word, count)| VocabularyWord {
+                word: word.clone(),
+                count: *count,
+                filler: FILLER_WORDS.contains(&word.as_str()),
+            })
+            .collect()
+    }
+
     fn count_fillers(&mut self, text: &str) {
         let lowered = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
         for word in words_of(&lowered) {
@@ -205,6 +247,7 @@ impl Tally {
     pub fn finish(self, weekly: bool) -> Stats {
         let fillers = self.fillers_stats();
         let languages = self.language_stats();
+        let vocabulary = self.vocabulary_stats();
         let buckets = self.buckets(weekly);
         Stats {
             since: self.since,
@@ -215,6 +258,7 @@ impl Tally {
             words_per_minute: pace(self.words, self.word_talk_ms),
             fillers,
             languages,
+            vocabulary,
             weekly,
             buckets,
         }

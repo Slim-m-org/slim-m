@@ -33,6 +33,7 @@ import 'start_bitrate_room.dart';
 import 'video_orphans.dart';
 import 'video_quality.dart';
 import 'voice_audio_devices.dart';
+import 'voice_audio_session.dart';
 import 'voice_call_flow.dart';
 import 'voice_health_watch.dart';
 import 'voice_input_gate.dart';
@@ -77,7 +78,9 @@ class VoiceSessionCore {
     ShareAudioIsolation? shareAudioIsolation,
     Duration cameraJoinTimeout = kJoinCameraTimeout,
     SignalSocketOpen? signalOpen,
-  })  : joinTimings = joinTimings ?? JoinTimings(),
+    VoiceAudioSession? audioSession,
+  })  : audioSession = audioSession ?? VoiceAudioSession(),
+        joinTimings = joinTimings ?? JoinTimings(),
         signal = signalOpen == null ? null : SignalRoute(signalOpen) {
     createRoom = roomFactory ?? _buildRoom;
     listener = VoiceListenerAudio(
@@ -234,6 +237,9 @@ class VoiceSessionCore {
 
   late final RoomFactory createRoom;
   late final VoiceCallFlow flow;
+
+  /// Lets other audio keep playing in a call that asks for it.
+  final VoiceAudioSession audioSession;
   late final VoiceListenerAudio listener;
   late final VoiceHealthWatch healthWatch;
   late final MicPort mic;

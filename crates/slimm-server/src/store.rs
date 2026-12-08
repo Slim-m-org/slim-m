@@ -69,6 +69,7 @@ mod members_bulk;
 mod messages;
 mod profile_files;
 mod sealed_blobs;
+mod sealed_pictures;
 mod sealed_secrets;
 mod soundboard;
 use messages::{
@@ -121,6 +122,7 @@ mod call_transcript_marks;
 mod call_transcripts;
 mod favorites;
 mod hold_music;
+mod last_online;
 mod login_throttle;
 mod media_compression;
 mod safety;
@@ -129,6 +131,7 @@ mod screen_stamps;
 mod sessions;
 mod sign_in_alert;
 mod space;
+mod space_afk;
 mod space_landing;
 mod space_link_previews;
 mod space_log_mode;
@@ -317,6 +320,7 @@ pub use saved_messages::{MAX_SAVED_MESSAGES, SaveError, SavedMessage};
 pub use screen_stamps::{
     NewScreenStamp, ReportPicture, SCREEN_STAMP_TTL_MS, ScreenStamp, StampInsert, StampSender,
 };
+pub use sealed_pictures::{Pictures, try_key as try_sealed_pictures};
 pub use sessions::{
     Account, ConnectorGrant, IssuedTokens, OpenError, RegisterError, SessionContext, SweptTokens,
 };
@@ -325,6 +329,7 @@ pub use soundboard::{
     StarterSeeded,
 };
 pub use space::{JoinPolicy, MAX_SCREEN_SHARE_MAX_HEIGHT, MIN_SCREEN_SHARE_MAX_HEIGHT};
+pub use space_afk::{AfkAction, AfkSettings, MAX_AFK_TIMEOUT_MINUTES, afk_timeout_in_range};
 pub use space_landing::{MAX_SPACE_DESCRIPTION_CHARS, SpaceLanding};
 pub use space_module_display::ModuleDisplay;
 pub use space_owner::{Handoff, Ownership};
@@ -404,6 +409,8 @@ pub struct Store {
     key_origin: Option<Arc<KeyOrigin>>,
     /// Where module data files live; see [`Store::modules_dir`].
     modules_dir: Option<Arc<std::path::PathBuf>>,
+    /// Where profile pictures live; only the start gate reads it, to try the key on a sealed one.
+    avatars_dir: Option<Arc<std::path::PathBuf>>,
     /// Bumped by every change to what modules are installed or hooked; see [`Store::module_epoch`].
     module_epoch: Arc<std::sync::atomic::AtomicU64>,
     /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
@@ -420,6 +427,7 @@ impl Store {
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
             key_origin: None,
             modules_dir: None,
+            avatars_dir: None,
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),

@@ -279,7 +279,8 @@ void main() {
     );
 
     test(
-      'someone joining while paused releases the player and clears the pause',
+      'someone joining while paused stops the player, and the pause outlasts '
+      'them leaving',
       () {
         fakeAsync((async) {
           final rig = _Rig(enabled: true);
@@ -296,10 +297,32 @@ void main() {
           );
           async.flushMicrotasks();
           expect(rig.player.calls, ['start', 'stop']);
-          expect(rig.container.read(holdMusicPausedProvider), isFalse);
+          expect(rig.container.read(holdMusicPausedProvider), isTrue);
+
+          rig.voice.set(_alone);
+          _settle(async);
+          expect(rig.player.calls, ['start', 'stop'], reason: 'stays paused');
+          expect(rig.container.read(holdMusicPausedProvider), isTrue);
+
+          rig.container.read(holdMusicControllerProvider).resume();
+          async.flushMicrotasks();
+          expect(rig.player.calls, ['start', 'stop', 'start']);
         });
       },
     );
+
+    test('leaving the call clears the pause', () {
+      fakeAsync((async) {
+        final rig = _Rig(enabled: true);
+        _settle(async);
+        rig.container.read(holdMusicControllerProvider).pause();
+        async.flushMicrotasks();
+
+        rig.voice.set(const VoiceState());
+        async.flushMicrotasks();
+        expect(rig.container.read(holdMusicPausedProvider), isFalse);
+      });
+    });
 
     test(
       'a long pause frees the player, and resuming then restarts the track',

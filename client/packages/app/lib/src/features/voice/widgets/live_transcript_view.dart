@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../messages/widgets/jump_to_latest_button.dart';
 import '../providers/call_transcript.dart';
 import '../providers/call_transcript_marks.dart';
+import 'transcript_blocks.dart';
 import 'transcript_line_row.dart';
 import 'transcript_mark_chips.dart';
 
@@ -118,27 +119,31 @@ class _LiveTranscriptViewState extends ConsumerState<LiveTranscriptView> {
         ),
       );
     }
+    final blocks = mergeTranscriptLines(model.lines);
     final lines = Stack(
       children: [
         ListView.builder(
           controller: _scroll,
           padding: const EdgeInsets.all(AppSpacing.s16),
-          itemCount: model.lines.length,
+          itemCount: blocks.length,
           itemBuilder: (context, i) {
-            final line = model.lines[i];
+            final block = blocks[i];
             return Column(
-              key: ValueKey(line.seq),
+              key: ValueKey(block.seq),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TranscriptLineRow(
-                  line: line,
+                  block: block,
                   highlighted: false,
                   grouped: transcriptLineGroups(
-                    i == 0 ? null : model.lines[i - 1],
-                    line,
+                    i == 0 ? null : blocks[i - 1],
+                    block,
                   ),
                 ),
-                TranscriptMarkChips(marks: marks.onLine(line.seq).toList()),
+                for (final segment in block.segments)
+                  TranscriptMarkChips(
+                    marks: marks.onLine(segment.seq).toList(),
+                  ),
               ],
             );
           },

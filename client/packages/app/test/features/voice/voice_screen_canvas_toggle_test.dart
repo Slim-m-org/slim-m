@@ -65,6 +65,7 @@ class _ConnectedSession extends DeadVoiceSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {
     _participants.add([
       const VoiceParticipant(

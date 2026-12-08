@@ -104,6 +104,9 @@ impl PresenceGuard {
         let sockets = viewing.sockets().clone();
         let closed_at = crate::store::now_ms();
         runtime.spawn(async move {
+            if let Err(error) = store.stamp_last_online(user_id, closed_at).await {
+                tracing::warn!(?error, "could not stamp when an account was last online");
+            }
             if let Err(error) = store
                 .report_socket_closed_unless_reopened(&sockets, user_id, device_id, closed_at)
                 .await

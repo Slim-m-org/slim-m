@@ -45,6 +45,7 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     route(Method::PATCH, "/space/analytics", "space.analytics", None),
     route(Method::PATCH, "/space/retention", "space.retention", None),
     route(Method::PATCH, "/space/canvas-cap", "space.canvas_cap", None),
+    route(Method::PATCH, "/space/afk", "space.afk", None),
     route(
         Method::PATCH,
         "/space/video-limits",

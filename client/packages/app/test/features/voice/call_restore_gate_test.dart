@@ -19,7 +19,7 @@ import 'package:slimm_app/src/features/voice/widgets/transcription_notice.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
-import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
+import 'package:slimm_rtc/rtc.dart' show CallAudioPlan, VoiceSessionState;
 
 import '../../support/fake_api.dart';
 import 'fake_voice_session.dart';
@@ -47,6 +47,7 @@ class _CountingSession extends FakeSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {
     joins.add(microphoneEnabled);
     await super.join(

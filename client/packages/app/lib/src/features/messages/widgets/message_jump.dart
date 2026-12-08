@@ -7,6 +7,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -109,12 +111,42 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
       curve: AppMotion.entrance,
     );
     if (!mounted) return;
+    _keepCentred();
     final reduced = AppMotion.isReduced(context);
     await Future<void>.delayed(reduced ? _reducedHold : _hold);
     if (mounted) setState(() => _lit = false);
     // Let the fade actually play first, or consuming this now unmounts the wrapper mid-fade rather than letting the tint finish.
     if (!reduced) await Future<void>.delayed(_fadeOut);
     _reportArrived();
+  }
+
+  /// Rows around the target finish loading after the jump (pictures, polls,
+  /// reactions), which would push it away from where it landed; until the
+  /// reader scrolls or the flash ends, each frame puts it back.
+  void _keepCentred() {
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position == null) return;
+    var expected = position.pixels;
+    final until = DateTime.now().add(_hold + _fadeOut);
+    void check(Duration _) {
+      if (!mounted || _arrived || DateTime.now().isAfter(until)) return;
+      if ((position.pixels - expected).abs() > 1) return;
+      final box = context.findRenderObject();
+      final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
+      if (box != null && viewport != null) {
+        final centred = viewport
+            .getOffsetToReveal(box, 0.5)
+            .offset
+            .clamp(position.minScrollExtent, position.maxScrollExtent);
+        if ((centred - position.pixels).abs() > 2) {
+          position.jumpTo(centred);
+          expected = position.pixels;
+        }
+      }
+      SchedulerBinding.instance.addPostFrameCallback(check);
+    }
+
+    SchedulerBinding.instance.addPostFrameCallback(check);
   }
 
   bool _claimArrival() {

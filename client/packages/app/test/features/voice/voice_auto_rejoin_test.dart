@@ -39,6 +39,7 @@ class _RejoiningSession extends FakeSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {
     joins++;
     // The real join clears this; keeping it would leak a stale reason into the next drop.

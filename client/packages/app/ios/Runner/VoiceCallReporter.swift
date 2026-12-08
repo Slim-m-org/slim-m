@@ -88,6 +88,10 @@ final class OutgoingCallLifecycle {
 
   private(set) var activeCallId: UUID?
 
+  /// The call Dart named that is not a system call: a voice channel, plain app audio.
+  /// CallKit never hears of it, so it owns no audio hand-off and no call screen.
+  private(set) var plainCallId: UUID?
+
   /// The id Dart named for [activeCallId]: the same call, unless it adopted an answered ring.
   private var namedByDart: UUID?
   private var adopted: Set<UUID> = []
@@ -127,13 +131,22 @@ final class OutgoingCallLifecycle {
   /// older call is ended first and its own late end is then ignored.
   ///
   /// A join that follows an answered ring takes over that ring's call instead of starting a second one.
-  func callStarted(id: UUID, displayName: String) {
+  ///
+  /// Only a DM call is a system call: [direct] false is a voice channel, which is remembered and
+  /// otherwise left alone, so WebRTC keeps its own audio session and no call screen appears.
+  func callStarted(id: UUID, displayName: String, direct: Bool = true) {
     if activeCallId != nil {
       guard namedByDart != id else {
         report("start", result: "skipped")
         return
       }
       callEnded()
+    }
+    plainCallId = nil
+    guard direct else {
+      plainCallId = id
+      report("start", result: "plain")
+      return
     }
     namedByDart = id
     muted = false
@@ -181,7 +194,7 @@ final class OutgoingCallLifecycle {
   /// The room actually connected; [callId] names the call, so a late report for a replaced call is dropped.
   func callConnected(callId: UUID? = nil) {
     guard let id = activeCallId, isCurrent(callId) else {
-      report("connected", result: "noCall")
+      report("connected", result: isPlain(callId) ? "plain" : "noCall")
       return
     }
     // An answered ring is connected as far as CallKit is concerned from the moment it was answered.
@@ -198,6 +211,10 @@ final class OutgoingCallLifecycle {
   /// [callId] names the call that ended: an end for any call but the active
   /// one is stale (the app has moved on to another) and is ignored.
   func callEnded(callId: UUID? = nil) {
+    if isPlain(callId) {
+      plainCallId = nil
+      report("end", result: "plain")
+    }
     guard let id = activeCallId else { return }
     guard isCurrent(callId) else {
       report("end", result: "stale")
@@ -265,6 +282,10 @@ final class OutgoingCallLifecycle {
     activeCallId = nil
     namedByDart = nil
     muted = false
+  }
+
+  private func isPlain(_ callId: UUID?) -> Bool {
+    plainCallId != nil && (callId == nil || callId == plainCallId)
   }
 
   private func isCurrent(_ callId: UUID?) -> Bool {
@@ -351,6 +372,7 @@ final class VoiceCallChannel: NSObject {
 
   let lifecycle: OutgoingCallLifecycle
   private let audioSession = AudioSessionObserver()
+  private let lockScreen = LockScreenCallControls()
   private var flutterChannel: FlutterMethodChannel?
 
   init(provider: CXProvider) {
@@ -367,6 +389,9 @@ final class VoiceCallChannel: NSObject {
     }
     lifecycle.onEvent = sendEvent
     audioSession.onEvent = sendEvent
+    lockScreen.onControl = { [weak self] action in
+      self?.flutterChannel?.invokeMethod("callControl", arguments: ["action": action])
+    }
   }
 
   func attach(to messenger: FlutterBinaryMessenger) {
@@ -387,6 +412,13 @@ final class VoiceCallChannel: NSObject {
       result(nil)
     case "callEnded":
       lifecycle.callEnded(callId: Self.callId(from: call))
+      lockScreen.end()
+      result(nil)
+    case "callPresentation":
+      if let args = call.arguments as? [String: Any] { lockScreen.present(args) }
+      result(nil)
+    case "callPresentationEnded":
+      lockScreen.end()
       result(nil)
     case "callMuted":
       let args = call.arguments as? [String: Any]
@@ -413,7 +445,7 @@ final class VoiceCallChannel: NSObject {
       result(FlutterError(code: "bad_args", message: "callId/displayName missing or invalid", details: nil))
       return
     }
-    lifecycle.callStarted(id: id, displayName: displayName)
+    lifecycle.callStarted(id: id, displayName: displayName, direct: args["direct"] as? Bool ?? false)
     result(nil)
   }
 }

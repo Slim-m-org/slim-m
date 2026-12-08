@@ -24,7 +24,7 @@ import '../../support/fake_sync.dart';
 Map<String, dynamic> _wireLine(int seq) => {
   'seq': seq,
   'speaker_id': 'kiki',
-  'at': seq * 1000,
+  'at': seq * 10000,
   'text': 'line number $seq',
 };
 

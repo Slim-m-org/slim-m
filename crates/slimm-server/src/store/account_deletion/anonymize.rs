@@ -34,6 +34,12 @@ pub(super) async fn anonymize_authored_content(
         "UPDATE canvas_comments SET author_id = NULL WHERE author_id = ?",
         user_id
     );
+    // A kept original with no owner is served to no one.
+    exec!(
+        tx,
+        "UPDATE attachments SET original_uploaded_by = NULL WHERE original_uploaded_by = ?",
+        user_id
+    );
     exec!(
         tx,
         "UPDATE canvas_audit_log SET actor_id = NULL WHERE actor_id = ?",

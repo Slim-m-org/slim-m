@@ -37,7 +37,12 @@ class _Library implements PhotoLibrary {
   @override
   Future<List<RecentPhoto>> recent(int count) async => [
     const RecentPhoto('p0'),
-    RecentPhoto('v1', isVideo: true, bytes: videoBytes),
+    RecentPhoto(
+      'v1',
+      isVideo: true,
+      bytes: videoBytes,
+      duration: const Duration(minutes: 1, seconds: 5),
+    ),
   ];
 
   @override
@@ -100,6 +105,13 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  testWidgets('a video tile shows its length on the badge', (tester) async {
+    await pump(tester, _Library((_) async => null));
+
+    expect(find.text('1:05'), findsOneWidget);
+    expect(find.bySemanticsLabel('Attach video'), findsOneWidget);
+  });
 
   testWidgets('a second tap while the original loads attaches it once', (
     tester,

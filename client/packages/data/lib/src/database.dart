@@ -279,7 +279,7 @@ class SlimmDatabase extends _$SlimmDatabase {
   SlimmDatabase(super.e);
 
   @override
-  int get schemaVersion => 35;
+  int get schemaVersion => 36;
 
   /// An older build that opens this cache stamps its own lower version on it
   /// and keeps the newer columns, so the next upgrade meets columns it already has.
@@ -418,6 +418,12 @@ class SlimmDatabase extends _$SlimmDatabase {
           await _addColumnOnce(m, channels, channels.canvasEnabled);
           await _addColumnOnce(m, channels, channels.voiceEnabled);
         }),
+        _UpgradeStep(
+          36,
+          minFrom: 21,
+          () => _addColumnOnce(
+              m, pendingAttachments, pendingAttachments.attachmentInfo),
+        ),
       ];
 
   /// How each schema version is reached. Most add a column in place that the

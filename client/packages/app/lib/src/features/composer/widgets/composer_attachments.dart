@@ -19,13 +19,14 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
-import '../../../providers/server_info.dart';
 import '../../../format.dart';
 import '../../../widgets/transfer_meter.dart';
+import 'composer_attachment_server.dart';
 import 'picker_temp_files.dart';
 import 'staged_attachment_model.dart';
 import 'unload_guard.dart';
 import '../providers/composer_actions.dart';
+import '../providers/upload_activity.dart';
 
 export 'staged_attachment_model.dart';
 
@@ -47,8 +48,19 @@ class AttachmentStagingController extends ChangeNotifier {
     this.onAbandon,
     this.maxBytes,
     this.tempFiles,
+    this.holdKeepAlive,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
+
+  /// Holds the process alive while a queued send waits and runs; returns its release.
+  final void Function() Function()? holdKeepAlive;
+  void Function()? _releaseKeepAlive;
+
+  void _releaseHold() {
+    final release = _releaseKeepAlive;
+    _releaseKeepAlive = null;
+    release?.call();
+  }
 
   /// Told the resume key of a failed upload that was removed, not retried.
   final void Function(String resumeKey)? onAbandon;
@@ -99,6 +111,26 @@ class AttachmentStagingController extends ChangeNotifier {
   bool get hasBlockingAttachment => _items.any((a) => a is! UploadedAttachment);
 
   int get uploadingCount => _items.whereType<UploadingAttachment>().length;
+
+  Future<void> Function(StagedSend staged)? _queuedSend;
+
+  /// Whether a send was pressed while uploads ran and waits for them.
+  bool get hasQueuedSend => _queuedSend != null;
+
+  /// Sends through [send] once nothing staged is uploading or failed, with the
+  /// files that uploaded; the closure carries its own text, so it outlives the composer.
+  void queueSend(Future<void> Function(StagedSend staged) send) {
+    _queuedSend = send;
+    _releaseKeepAlive ??= holdKeepAlive?.call();
+    notifyListeners();
+  }
+
+  void _flushQueuedSend() {
+    final send = _queuedSend;
+    if (send == null || hasBlockingAttachment) return;
+    _queuedSend = null;
+    unawaited(sendReady(send).whenComplete(_releaseHold));
+  }
 
   int get failedCount => _items.whereType<FailedAttachment>().length;
 
@@ -175,6 +207,16 @@ class AttachmentStagingController extends ChangeNotifier {
     );
     notifyListeners();
     return null;
+  }
+
+  /// Puts back the files of a failed send the person chose to edit: already
+  /// uploaded, so there are no bytes for a preview, and their spoiler marks stay.
+  void restore(List<api.Attachment> attachments) {
+    for (final attachment in attachments) {
+      if (addResolved(attachment, Uint8List(0)) != null) continue;
+      if (attachment.spoiler) _spoilers.add(_items.last.localId);
+    }
+    notifyListeners();
   }
 
   /// Stages [bytes] and returns once it is in [items], before the upload
@@ -273,6 +315,7 @@ class AttachmentStagingController extends ChangeNotifier {
       await send(
         StagedSend(
           [for (final a in taken) a.attachment.id],
+          attachments: [for (final a in taken) a.attachment],
           spoilerIds: [
             for (final a in taken)
               if (_spoilers.contains(a.localId)) a.attachment.id,
@@ -327,10 +370,13 @@ class AttachmentStagingController extends ChangeNotifier {
   void notifyListeners() {
     guardUnload(this, active: _items.isNotEmpty);
     super.notifyListeners();
+    if (_queuedSend != null) scheduleMicrotask(_flushQueuedSend);
   }
 
   @override
   void dispose() {
+    _queuedSend = null;
+    _releaseHold();
     _items.forEach(_stopIfUploading);
     guardUnload(this, active: false);
     _items.clear();
@@ -339,6 +385,8 @@ class AttachmentStagingController extends ChangeNotifier {
   }
 
   void clear() {
+    _queuedSend = null;
+    _releaseHold();
     _items.forEach(_drop);
     _items.clear();
     _spoilers.clear();
@@ -412,26 +460,38 @@ class AttachmentStagingController extends ChangeNotifier {
 final attachmentStagingProvider =
     Provider.family<AttachmentStagingController, String>((ref, channelId) {
       final controller = AttachmentStagingController(
+        holdKeepAlive: () => ref.read(uploadActivityProvider.notifier).hold(),
         upload: (body, filename, report) async {
           final client = ref.read(composerActionsProvider);
-          return client.uploadAttachmentAuto(
-            body.source,
-            length: body.length,
-            capabilities: await _serverCapabilities(ref, body.length),
-            filename: filename,
-            channelId: channelId,
-            onProgress: report.call,
-            onSending: report.onSending,
-            onQueued: report.onQueued,
-            onRetrying: report.onRetrying,
-            resumeKey: report.resumeKey,
-            cancel: body.cancel,
-          );
+          final capabilities = await serverUploadCapabilities(ref, body.length);
+          return ref
+              .read(uploadActivityProvider.notifier)
+              .track(
+                report.resumeKey,
+                channelId: channelId,
+                total: body.length,
+                upload: (tracked) => client.uploadAttachmentAuto(
+                  body.source,
+                  length: body.length,
+                  capabilities: capabilities,
+                  filename: filename,
+                  channelId: channelId,
+                  onProgress: report.call,
+                  onSending: (sending) {
+                    report.onSending(sending);
+                    tracked(sending);
+                  },
+                  onQueued: report.onQueued,
+                  onRetrying: report.onRetrying,
+                  resumeKey: report.resumeKey,
+                  cancel: body.cancel,
+                ),
+              );
         },
         onAbandon: (key) =>
             ref.read(composerActionsProvider).abandonUpload(key),
         tempFiles: ref.read(pickerTempFilesProvider),
-        maxBytes: () => _attachmentLimit(ref),
+        maxBytes: () => serverAttachmentLimit(ref),
         onFailure: (filename, error) => api.AppLog.warning(
           api.LogTag.media,
           'Could not upload $filename',
@@ -449,40 +509,3 @@ final attachmentStagingProvider =
       });
       return controller;
     });
-
-/// The server's `/version` from the cache the rest of the app shares, or null
-/// when it cannot be learned quickly, so a flaky link never holds a pick up.
-///
-/// The subscription keeps the provider alive across the wait; a failed fetch
-/// is dropped so the next file asks again rather than reusing the error.
-Future<api.Version?> _serverVersion(Ref ref, String whatFailed) async {
-  final hold = ref.listen(serverInfoProvider, (_, _) {});
-  try {
-    return await ref
-        .read(serverInfoProvider.future)
-        .timeout(const Duration(seconds: 3));
-  } on Object catch (error, stack) {
-    api.reportFailure(api.LogTag.media, whatFailed, error, stack);
-    if (error is! TimeoutException) ref.invalidate(serverInfoProvider);
-    return null;
-  } finally {
-    hold.close();
-  }
-}
-
-/// What the server advertises, asked only for a file a session could help,
-/// and null when it cannot be learned quickly; the upload asks for itself then.
-Future<List<String>?> _serverCapabilities(Ref ref, int length) async {
-  if (length <= api.kUploadSessionFloor) return null;
-  final version = await _serverVersion(ref, "read the server's upload limits");
-  return version?.capabilities;
-}
-
-/// The server's per-file ceiling, or null when it cannot be learned quickly.
-Future<int?> _attachmentLimit(Ref ref) async {
-  final version = await _serverVersion(
-    ref,
-    "read the server's attachment size limit",
-  );
-  return version?.maxAttachmentBytes;
-}

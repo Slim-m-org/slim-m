@@ -16,6 +16,25 @@ class CallStatsPhrase {
       );
 }
 
+/// One word the caller said, how often, and whether it is a filler word.
+class CallStatsWord {
+  const CallStatsWord({
+    required this.word,
+    required this.count,
+    required this.filler,
+  });
+
+  final String word;
+  final int count;
+  final bool filler;
+
+  factory CallStatsWord.fromJson(Map<String, dynamic> json) => CallStatsWord(
+        word: json['word'] as String,
+        count: json['count'] as int,
+        filler: json['filler'] as bool,
+      );
+}
+
 /// Filler words on English lines; the wire sends null when none were spoken.
 class CallStatsFillers {
   const CallStatsFillers({
@@ -106,6 +125,7 @@ class CallStats {
     required this.weekly,
     required this.buckets,
     required this.retentionDays,
+    this.vocabulary = const [],
   });
 
   /// When the first counted line began, in epoch milliseconds; null with nothing counted.
@@ -117,6 +137,9 @@ class CallStats {
   final double? wordsPerMinute;
   final CallStatsFillers? fillers;
   final List<CallStatsLanguage> languages;
+
+  /// The caller's own words, commonest first; empty from a server that predates it.
+  final List<CallStatsWord> vocabulary;
 
   /// Whether [buckets] are weeks rather than days.
   final bool weekly;
@@ -143,6 +166,10 @@ class CallStats {
       languages: [
         for (final raw in json['languages'] as List<dynamic>)
           CallStatsLanguage.fromJson(raw as Map<String, dynamic>),
+      ],
+      vocabulary: [
+        for (final raw in json['vocabulary'] as List<dynamic>? ?? const [])
+          CallStatsWord.fromJson(raw as Map<String, dynamic>),
       ],
       weekly: buckets['size'] == 'week',
       buckets: [

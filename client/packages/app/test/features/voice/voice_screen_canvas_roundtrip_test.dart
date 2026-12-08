@@ -71,6 +71,7 @@ class _ConnectableSession extends DeadVoiceSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {
     joinCount++;
     _state = VoiceSessionState.connected;

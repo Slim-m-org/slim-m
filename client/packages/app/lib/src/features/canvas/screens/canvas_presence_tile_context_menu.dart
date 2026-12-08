@@ -113,7 +113,10 @@ class _CanvasPresenceTileContextMenuState
   }
 
   void _open(Offset globalPosition) {
-    final overlayObject = Overlay.of(context).context.findRenderObject();
+    final overlayObject = Overlay.of(
+      context,
+      rootOverlay: true,
+    ).context.findRenderObject();
     final overlay = overlayObject is RenderBox ? overlayObject : null;
     if (overlay == null) return;
     setState(() => _anchor = overlay.globalToLocal(globalPosition));
@@ -157,6 +160,7 @@ class _CanvasPresenceTileContextMenuState
   @override
   Widget build(BuildContext context) {
     return OverlayPortal(
+      overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _overlay,
       overlayChildBuilder: (context) => Positioned.fill(
         child: CustomSingleChildLayout(

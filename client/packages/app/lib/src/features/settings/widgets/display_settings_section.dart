@@ -70,6 +70,17 @@ class DisplaySettingsSection extends ConsumerWidget {
               .read(continuationMarkerControllerProvider.notifier)
               .select(next),
         ),
+        SettingsSegmentedRow<ReactionSize>(
+          label: 'Reaction size',
+          description: 'How large reactions and their emoji look.',
+          value: ref.watch(reactionSizeControllerProvider),
+          choices: [
+            for (final option in ReactionSize.values)
+              SettingsChoice(value: option, label: _reactionLabel(option)),
+          ],
+          onChanged: (next) =>
+              ref.read(reactionSizeControllerProvider.notifier).select(next),
+        ),
         const PersonalModuleToggle(ModuleDisplayKind.memberBadges),
         const PersonalModuleToggle(ModuleDisplayKind.profileSections),
       ],
@@ -80,6 +91,13 @@ class DisplaySettingsSection extends ConsumerWidget {
     ContinuationMarker.none => 'None',
     ContinuationMarker.clean => 'Clean',
     ContinuationMarker.tree => 'Tree',
+  };
+
+  String _reactionLabel(ReactionSize s) => switch (s) {
+    ReactionSize.small => 'Small',
+    ReactionSize.normal => 'Default',
+    ReactionSize.large => 'Large',
+    ReactionSize.extraLarge => 'Extra large',
   };
 
   String _label(AppDensity d) => switch (d) {

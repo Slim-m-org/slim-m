@@ -109,6 +109,9 @@ enum VoiceRemovalReason {
   /// The account joined a call on another device.
   otherDevice,
 
+  /// The space's AFK timeout ran out with the account silent.
+  afkTimeout,
+
   /// A reason newer than this client.
   unknown,
 }

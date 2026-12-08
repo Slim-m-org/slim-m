@@ -76,12 +76,17 @@ abstract class DesktopSources {
 const _webrtcChannel = MethodChannel('FlutterWebRTC.Method');
 
 class WebrtcDesktopSources implements DesktopSources {
-  /// [isLinux] exists so a test can drive the Linux branch.
-  const WebrtcDesktopSources({bool? isLinux}) : _isLinux = isLinux;
+  /// [isLinux] and [isWindows] exist so a test can drive those branches.
+  const WebrtcDesktopSources({bool? isLinux, bool? isWindows})
+      : _isLinux = isLinux,
+        _isWindows = isWindows;
 
   final bool? _isLinux;
+  final bool? _isWindows;
 
   bool get _linux => _isLinux ?? lk.lkPlatformIs(lk.PlatformType.linux);
+
+  bool get _windows => _isWindows ?? lk.lkPlatformIs(lk.PlatformType.windows);
 
   @override
   bool get required => lk.lkPlatformIsDesktop();
@@ -109,7 +114,7 @@ class WebrtcDesktopSources implements DesktopSources {
     }
   }
 
-  /// Windows are listed too except on Linux ([ScreenShareSource]); screens first, untitled windows and the app's own overlay left out.
+  /// Windows are listed too except on Linux, and on Windows the applications that have one; screens first, then applications, then windows ([ScreenShareSource]); untitled windows and the app's own overlay left out.
   /// On Wayland the plugin must hold back libwebrtc's portal session for this list, or the first share shows the chooser twice (`scripts/linux-portal-probe/run.sh`).
   @override
   Future<List<ScreenShareSource>> list() async {
@@ -118,12 +123,22 @@ class WebrtcDesktopSources implements DesktopSources {
     final types = [
       webrtc.SourceType.Screen,
       if (!_linux) webrtc.SourceType.Window,
+      if (_windows) webrtc.SourceType.Application,
     ];
     final sources = await webrtc.desktopCapturer.getSources(types: types);
     final screens = <ScreenShareSource>[];
+    final applications = <ScreenShareSource>[];
     final windows = <ScreenShareSource>[];
     for (final source in sources) {
-      if (source.type == webrtc.SourceType.Window) {
+      if (source.type == webrtc.SourceType.Application) {
+        applications.add(
+          ScreenShareSource(
+            id: source.id,
+            name: source.name,
+            isApplication: true,
+          ),
+        );
+      } else if (source.type == webrtc.SourceType.Window) {
         final title = source.name.trim();
         if (title.isEmpty || title == ownOverlayWindowTitle) continue;
         windows.add(
@@ -133,6 +148,6 @@ class WebrtcDesktopSources implements DesktopSources {
         screens.add(ScreenShareSource(id: source.id, name: source.name));
       }
     }
-    return [...screens, ...windows];
+    return [...screens, ...applications, ...windows];
   }
 }

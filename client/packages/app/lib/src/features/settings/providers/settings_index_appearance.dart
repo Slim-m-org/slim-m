@@ -60,8 +60,16 @@ const appearanceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'appearance',
     'Background',
-    description: 'A picture behind the chat, kept on this device.',
-    keywords: ['wallpaper', 'image', 'picture', 'vignette', 'blur', 'dim'],
+    description: 'Behind the chat, kept on this device.',
+    keywords: [
+      'wallpaper',
+      'image',
+      'background image',
+      'picture',
+      'vignette',
+      'blur',
+      'dim',
+    ],
   ),
   SettingsEntry(
     'appearance',
@@ -75,6 +83,11 @@ const appearanceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry('appearance', 'Density', keywords: ['compact', 'spacing']),
   SettingsEntry('appearance', 'Thread lines'),
+  SettingsEntry(
+    'appearance',
+    'Reaction size',
+    keywords: ['emoji', 'bigger', 'smaller', 'accessibility'],
+  ),
   SettingsEntry('appearance', 'Space between groups', keywords: ['spacing']),
   SettingsEntry(
     'appearance',

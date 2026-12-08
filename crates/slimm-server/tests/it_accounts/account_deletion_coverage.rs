@@ -85,6 +85,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
             "an id with no profile, so a blocker's block keeps covering a bot's re-post of the account",
         ),
     ),
+    ("attachments", "original_uploaded_by", OnDelete::Anonymize),
     ("attachment_uploaders", "uploaded_by", OnDelete::Purge),
     ("bot_command_registrations", "bot_user_id", OnDelete::Purge),
     ("bot_commands", "bot_user_id", OnDelete::Purge),

@@ -14,6 +14,7 @@ pub(in crate::http) async fn push_if_changed(
     channel_id: ChannelId,
     held: Permissions,
 ) {
+    let held = without_speak_in_afk(state, channel_id, held).await;
     let grants = Grants::from_permissions(held);
     if !state
         .voice
@@ -32,7 +33,24 @@ pub(in crate::http) async fn push_for_renewed_token(
     channel_id: ChannelId,
     held: Permissions,
 ) {
+    let held = without_speak_in_afk(state, channel_id, held).await;
     push(state, user_id, channel_id, Grants::from_permissions(held)).await;
+}
+
+/// Nobody speaks in the AFK channel: members sit there muted, whatever their Speak right says.
+pub(in crate::http) async fn without_speak_in_afk(
+    state: &AppState,
+    channel_id: ChannelId,
+    held: Permissions,
+) -> Permissions {
+    match state.store.afk_settings().await {
+        Ok(settings) if settings.channel_id == Some(channel_id) => held.remove(Permissions::SPEAK),
+        Ok(_) => held,
+        Err(err) => {
+            tracing::warn!(%err, "could not read the afk settings for a voice grant");
+            held
+        }
+    }
 }
 
 async fn push(state: &AppState, user_id: UserId, channel_id: ChannelId, grants: Grants) {

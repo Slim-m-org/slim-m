@@ -51,9 +51,11 @@ class WindowFullscreenHold {
     _chromeHidden.state = true;
     try {
       final port = _shell.port;
-      _holds.alreadyFullScreen[_chromeHidden] = await port.isFullScreen();
+      final already = await port.isFullScreen();
+      _holds.alreadyFullScreen[_chromeHidden] = already;
       if (!_held) return;
-      await port.setFullScreen(true);
+      // Asking a window that is already fullscreen again makes Windows keep its fullscreen style as the one to restore, and the window freezes.
+      if (!already) await port.setFullScreen(true);
     } catch (error, stack) {
       if ((_holds.owners[_chromeHidden] ?? 0) <= 1) {
         _chromeHidden.state = false;

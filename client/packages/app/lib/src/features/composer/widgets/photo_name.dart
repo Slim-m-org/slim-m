@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// The name a picked library photo is attached under.
+library;
+
+final _generated = RegExp(r'^[0-9a-f]{16,}$', caseSensitive: false);
+
+/// [title] when the library gave a readable one, else "Photo 2026-12-01 21.14"
+/// from when it was taken, keeping the extension of [cacheName].
+///
+/// The cached copy is named by a content hash, which says nothing to the person
+/// reading the tile.
+String readablePhotoName({
+  required String? title,
+  required String cacheName,
+  required DateTime taken,
+  bool isVideo = false,
+}) {
+  final given = title?.trim();
+  if (given != null && given.isNotEmpty && !_generated.hasMatch(_stem(given))) {
+    return given;
+  }
+  final dot = cacheName.lastIndexOf('.');
+  final extension = dot > 0 ? cacheName.substring(dot) : '';
+  String two(int v) => v.toString().padLeft(2, '0');
+  final stamp =
+      '${taken.year}-${two(taken.month)}-${two(taken.day)} '
+      '${two(taken.hour)}.${two(taken.minute)}';
+  return '${isVideo ? 'Video' : 'Photo'} $stamp$extension';
+}
+
+String _stem(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot > 0 ? name.substring(0, dot) : name;
+}

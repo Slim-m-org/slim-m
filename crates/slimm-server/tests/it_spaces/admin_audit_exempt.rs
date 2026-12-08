@@ -35,6 +35,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/webhooks/{webhook_id}/{token}", WEBHOOK_TOKEN),
     ("POST", "/space/dock/packages/preview", MEMBER_OWN),
     ("POST", "/space/rules/accept", MEMBER_OWN),
+    ("POST", "/channels/{channel_id}/voice/speaking", MEMBER_OWN),
     ("POST", "/space/themes", MEMBER_OWN),
     ("PUT", "/space/alerts/mute", MEMBER_OWN),
     ("POST", "/space/data-key/confirm", KEY_EXPORT),

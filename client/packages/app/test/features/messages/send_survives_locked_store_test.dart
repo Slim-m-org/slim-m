@@ -32,6 +32,7 @@ class _LockedStore extends MessageStore {
     bool mentionReply = true,
     List<String> attachmentIds = const [],
     List<String> spoilerIds = const [],
+    List<api.Attachment> attachmentInfo = const [],
   }) async {
     if (failAdd-- > 0) throw StateError('database is locked');
     return super.addPending(
@@ -44,6 +45,7 @@ class _LockedStore extends MessageStore {
       mentionReply: mentionReply,
       attachmentIds: attachmentIds,
       spoilerIds: spoilerIds,
+      attachmentInfo: attachmentInfo,
     );
   }
 

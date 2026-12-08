@@ -23,4 +23,30 @@ void main() {
 
     expect(applied, isEmpty);
   });
+
+  test('the call controls switch a phone that has an output picker', () async {
+    final applied = <bool>[];
+    final route = SpeakerRoute(
+        supported: false,
+        switchable: true,
+        apply: (on) async => applied.add(on));
+
+    await route.set(false);
+    await route.setFromCallControls(false);
+
+    expect(applied, [false]);
+  });
+
+  test('the call controls do nothing where speakerphone cannot switch',
+      () async {
+    final applied = <bool>[];
+    final route = SpeakerRoute(
+        supported: false,
+        switchable: false,
+        apply: (on) async => applied.add(on));
+
+    await route.setFromCallControls(true);
+
+    expect(applied, isEmpty);
+  });
 }

@@ -10,6 +10,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 
 import '../../../providers/providers.dart';
+import '../../channels/providers/channel_notification_overrides_controller.dart';
+import '../providers/inbox.dart' show unreadChannelIds;
 import '../providers/unread_indicator_rules.dart';
 import '../providers/message_api_actions.dart';
 
@@ -51,6 +53,18 @@ Future<void> markChannelsRead(
       );
     }
   }
+}
+
+/// Reads every channel [container]'s account shows as unread, the server on screen or not.
+///
+/// Counted by the rule the account's badge uses, so the badge clears exactly.
+Future<void> markAccountRead(ProviderContainer container) async {
+  final store = await container.read(storeProvider.future);
+  final ids = unreadChannelIds(
+    await store.allChannels(),
+    container.read(channelNotificationOverridesProvider),
+  );
+  if (ids.isNotEmpty) await markChannelsRead(container, ids);
 }
 
 /// The most ids one `POST /read-states/read` accepts.

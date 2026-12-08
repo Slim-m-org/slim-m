@@ -189,6 +189,7 @@ async fn fetchable_by_both(
         let summary = state.store.attachment_summary(id).await?;
         match summary {
             Some(mut summary) if allowed => {
+                summary.original = None;
                 summary.voice = state.store.uploaded_voice(id, bot_id).await?;
                 summaries.push(summary);
             }

@@ -16,6 +16,7 @@ import '../../../channels/providers/channel_permissions.dart';
 import '../../providers/call_transcript.dart';
 import '../../providers/call_transcript_marks.dart';
 import '../../providers/voice_call_history.dart';
+import '../../widgets/transcript_blocks.dart';
 import '../../widgets/transcript_line_row.dart';
 import '../../widgets/transcript_mark_chips.dart';
 import '../../widgets/your_talk_line.dart';
@@ -70,7 +71,13 @@ class _CallTranscriptSectionState extends ConsumerState<CallTranscriptSection> {
     ref.read(transcriptFocusProvider.notifier).state = null;
     setState(() => _highlighted = focus.seq);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _lineKeys[focus.seq]?.currentContext;
+      final blocks = mergeTranscriptLines(
+        ref.read(callTranscriptProvider(widget.transcriptId)).lines,
+      );
+      final block = blocks.where((b) => b.contains(focus.seq)).firstOrNull;
+      final target = block == null
+          ? null
+          : _lineKeys[block.seq]?.currentContext;
       if (target == null) return;
       unawaited(
         Scrollable.ensureVisible(
@@ -113,10 +120,11 @@ class _CallTranscriptSectionState extends ConsumerState<CallTranscriptSection> {
     final canDelete = ref
         .watch(myChannelPermissionsProvider(widget.channelId))
         .hasPermission(Perm.manageMessages);
-    final folded = !_expanded && model.lines.length > transcriptCollapsedLines;
+    final blocks = mergeTranscriptLines(model.lines);
+    final folded = !_expanded && blocks.length > transcriptCollapsedLines;
     final shown = folded
-        ? model.lines.take(transcriptCollapsedLines).toList()
-        : model.lines;
+        ? blocks.take(transcriptCollapsedLines).toList()
+        : blocks;
     final showAll = folded || (!_expanded && model.hasMore);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -151,14 +159,15 @@ class _CallTranscriptSectionState extends ConsumerState<CallTranscriptSection> {
           channelId: widget.channelId,
           transcriptId: widget.transcriptId,
         ),
-        for (final (i, line) in shown.indexed) ...[
+        for (final (i, block) in shown.indexed) ...[
           TranscriptLineRow(
-            grouped: transcriptLineGroups(i == 0 ? null : shown[i - 1], line),
-            key: _keyFor(line.seq),
-            line: line,
-            highlighted: line.seq == _highlighted,
+            grouped: transcriptLineGroups(i == 0 ? null : shown[i - 1], block),
+            key: _keyFor(block.seq),
+            block: block,
+            highlighted: _highlighted != null && block.contains(_highlighted!),
           ),
-          TranscriptMarkChips(marks: marks.onLine(line.seq).toList()),
+          for (final segment in block.segments)
+            TranscriptMarkChips(marks: marks.onLine(segment.seq).toList()),
         ],
         if (model.loaded && model.error == null && model.lines.isEmpty)
           Text(

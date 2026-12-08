@@ -35,6 +35,16 @@ class ComposerSendGate {
       stats.overBy == null &&
       slowModeRemaining <= 0;
 
+  /// Send pressed while files still upload: the message goes out when they finish.
+  bool get canQueue =>
+      !commandRunning &&
+      (stats.hasSendableText || !attachments.isEmpty) &&
+      attachments.uploadingCount > 0 &&
+      attachments.failedCount == 0 &&
+      !attachments.hasQueuedSend &&
+      stats.overBy == null &&
+      slowModeRemaining <= 0;
+
   /// The mic stands in for Send only while there is nothing to send and nothing pending.
   bool get canRecord =>
       !commandRunning &&

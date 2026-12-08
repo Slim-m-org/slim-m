@@ -44,7 +44,7 @@ void main() {
 
     expect(h.bulks, hasLength(1));
     expect(bulkNames(h.bulks.single), ['party_blob', 'zorg', 'quux']);
-    expect(find.textContaining('Added 3 of 3'), findsOneWidget);
+    expect(find.textContaining('Added 3 emoji.'), findsOneWidget);
     expect(_nameFields, findsNothing);
   });
 
@@ -225,16 +225,13 @@ void main() {
 
     expect(calls, 2);
     expect(find.textContaining('Added 50 of 60'), findsOneWidget);
-    expect(
-      find.textContaining('10 images could not be added:'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('10 emoji could not be added:'), findsOneWidget);
     await tester.ensureVisible(find.text('Create 10 emoji'));
     await tester.tap(find.text('Create 10 emoji'));
     await tester.pumpAndSettle();
 
     expect(calls, 3);
-    expect(find.textContaining('Added 60 of 60'), findsOneWidget);
+    expect(find.textContaining('Added 60 emoji.'), findsOneWidget);
     expect(find.text('Create 10 emoji'), findsNothing);
   });
 
