@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT video_codec_preference AS \"codec!: String\",\n                      video_max_bitrate_kbps AS \"kbps!: i64\"\n               FROM space_settings WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "codec!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "video_codec_preference"
+          }
+        }
+      },
+      {
+        "name": "kbps!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "video_max_bitrate_kbps"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f24680fbe212822b931a7bb12c4f50a698bd3acc9f22845c7523c3ad66aa3365"
+}

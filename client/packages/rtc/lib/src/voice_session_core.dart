@@ -43,6 +43,7 @@ import 'voice_mic_recovery.dart';
 import 'voice_models.dart';
 import 'voice_processing_control.dart';
 import 'voice_roster.dart';
+import 'video_codec_selector.dart';
 import 'voice_session_camera.dart';
 import 'voice_session_screen_share.dart';
 import 'voice_stall_wiring.dart';
@@ -171,6 +172,7 @@ class VoiceSessionCore {
       ),
       broadcast: broadcast ?? const MethodChannelBroadcastBridge(),
       desktopSources: desktopSources ?? const WebrtcDesktopSources(),
+      codec: codec,
       isolation: shareAudioIsolation ?? ShareAudioIsolation(),
     );
     stats = VoiceStatsWiring(
@@ -205,6 +207,7 @@ class VoiceSessionCore {
     camera = VoiceCamera(
       share.host,
       video.density,
+      codec: codec,
       connecting: () => flow.state == VoiceSessionState.connecting,
       devices: cameraDevices,
       createTrack: cameraTrackFactory,
@@ -243,6 +246,7 @@ class VoiceSessionCore {
   late final VoiceVideoReceive video;
   late final VoiceStallWiring stall;
   late final VoiceCamera camera;
+  final codec = VideoCodecSelector();
   late final VoiceRoster roster;
   late final setupLog = LiveKitSetupLog(diag);
   final videoOrphans = VideoOrphans();

@@ -141,6 +141,7 @@ class _Describer {
     'space.analytics' => 'changed usage analytics',
     'space.retention' => 'changed message retention',
     'space.canvas_cap' => 'changed the canvas limit',
+    'space.video_limits' => 'changed the video limits',
     'space.screen_share' => 'changed the screen share limit',
     'space.link_previews' => 'changed link previews',
     'space.server_logs_download' => 'downloaded the server logs',

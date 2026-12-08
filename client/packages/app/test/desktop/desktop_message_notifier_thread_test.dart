@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_notification_overrides_controller.dart';
 import 'package:slimm_app/src/features/channels/providers/mounted_channels.dart';
 import 'package:slimm_platform/platform.dart';
+
 import '../support/desktop_message_notifier_harness.dart';
 
 void main() {
@@ -65,7 +66,9 @@ void main() {
       expect(setup.notifications.shown, isEmpty);
 
       await reply(setup, mention: true);
-      expect(setup.notifications.shown, ['Alice: a reply']);
+      expect(setup.notifications.shown, [
+        'Alice in #general · thread: a reply',
+      ]);
     },
   );
 
@@ -75,7 +78,7 @@ void main() {
 
     await reply(setup);
 
-    expect(setup.notifications.shown, ['Alice: a reply']);
+    expect(setup.notifications.shown, ['Alice in #general · thread: a reply']);
   });
 
   test('a focused window stays silent for the thread on screen', () async {

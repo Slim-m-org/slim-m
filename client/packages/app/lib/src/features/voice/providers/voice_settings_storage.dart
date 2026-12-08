@@ -31,6 +31,7 @@ abstract final class VoiceSettingKeys {
   static const evenOutLoud = 'slimm.voice.even_out_loud';
   // Key kept from when this paused on focus loss, so saved values carry over.
   static const pauseVideoUnfocused = 'slimm.voice.pause_video_when_unfocused';
+  static const hardwareAcceleration = 'slimm.voice.hardware_acceleration';
   static const micFallback = 'slimm.voice.mic_fallback_enabled';
   static const speakerPreferred = 'slimm.voice.speaker_preferred';
   static const receiveQuality = 'slimm.voice.receive_video_quality';

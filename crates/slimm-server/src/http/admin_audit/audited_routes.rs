@@ -47,6 +47,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     route(Method::PATCH, "/space/canvas-cap", "space.canvas_cap", None),
     route(
         Method::PATCH,
+        "/space/video-limits",
+        "space.video_limits",
+        None,
+    ),
+    route(
+        Method::PATCH,
         "/space/screen-share",
         "space.screen_share",
         None,

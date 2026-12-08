@@ -13,6 +13,7 @@ import 'call_transcripts_section.dart';
 import 'noise_suppression_default_section.dart';
 import 'screen_share_cap_section.dart';
 import 'uplink_test_section.dart';
+import 'video_limits_section.dart';
 import 'voice_message_transcripts_section.dart';
 
 class SpaceVoiceScreen extends StatelessWidget {
@@ -36,6 +37,7 @@ class SpaceVoicePane extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       ScreenShareCapSection(),
+      VideoLimitsSection(),
       NoiseSuppressionDefaultSection(),
       CallTranscriptsSection(),
       VoiceMessageTranscriptsSection(),

@@ -45,6 +45,7 @@ void main() {
     (_change('space.analytics'), 'changed usage analytics'),
     (_change('space.retention'), 'changed message retention'),
     (_change('space.canvas_cap'), 'changed the canvas limit'),
+    (_change('space.video_limits'), 'changed the video limits'),
     (_change('space.screen_share'), 'changed the screen share limit'),
     (_change('space.link_previews'), 'changed link previews'),
     (_change('space.server_logs_download'), 'downloaded the server logs'),

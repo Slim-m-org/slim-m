@@ -13015,6 +13015,59 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /space/video-limits:
+    get:
+      operationId: getSpaceVideoLimits
+      tags: [space]
+      summary: Read the space's video limits.
+      description: >
+        Gated on MANAGE_SERVER. Every member's client reads the effective
+        values from `GET /version` instead, because each sender applies them
+        to what it publishes. There is no server-side track inspection.
+      responses:
+        "200":
+          description: The current limits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceVideoLimits"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateSpaceVideoLimits
+      tags: [space]
+      summary: Change the space's video limits.
+      description: >
+        A codec other than auto, software or h264, or a bitrate that is
+        neither 0 nor between 100 and 50000 kbps, is refused rather than
+        clamped. Limits apply to the next video a client publishes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceVideoLimits"
+      responses:
+        "200":
+          description: The limits after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceVideoLimits"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /space/screen-share:
     get:
       operationId: getSpaceScreenShareCap
@@ -16173,6 +16226,19 @@ components:
             Whether members can link Steam and show the game they play
             (SLIMM_STEAM_API_KEY and SLIMM_STEAM_REDIRECT_URI are set). Absent
             on older servers, which a client reads as false.
+        video_codec_preference:
+          type: string
+          enum: [auto, software, h264]
+          description: >
+            The space's codec preference for outgoing video. Rides on
+            `/version` so every sender can apply it. Absent on older servers,
+            which a client reads as auto.
+        video_max_bitrate_kbps:
+          type: integer
+          format: int64
+          description: >
+            The space's cap on a video track's bitrate in kbps, 0 for none.
+            Absent on older servers, which a client reads as 0.
         screen_share_max_height:
           type: integer
           format: int64
@@ -17932,6 +17998,22 @@ components:
             Present, and true, when the session completes into a voice message.
             A client that asked for one and finds it absent is talking to a
             server that ignores the mark.
+    SpaceVideoLimits:
+      type: object
+      required: [codec, max_bitrate_kbps]
+      properties:
+        codec:
+          type: string
+          enum: [auto, software, h264]
+          description: >
+            Which video codec senders prefer. software keeps every sender on
+            VP8; h264 asks for a hardware encoder where one exists.
+        max_bitrate_kbps:
+          type: integer
+          format: int64
+          description: >
+            The most a camera or screen share track may publish at, in kbps.
+            0 leaves it automatic. Settable range is 100 to 50000.
     SpaceScreenShareCap:
       type: object
       required: [max_height]

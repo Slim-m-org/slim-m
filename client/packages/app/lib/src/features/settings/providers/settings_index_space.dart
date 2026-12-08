@@ -178,6 +178,12 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     _voicePage,
+    'Video limits',
+    description: 'Applied by every sender, camera and screen share.',
+    keywords: ['codec', 'bitrate', 'h264', 'vp8'],
+  ),
+  SettingsEntry(
+    _voicePage,
     'Uplink test',
     description: 'Measure what this server can send.',
     keywords: ['upload', 'speed', 'bandwidth'],

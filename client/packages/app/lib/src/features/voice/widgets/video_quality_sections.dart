@@ -16,6 +16,7 @@ import '../../screen_overlay/providers/screen_overlay_controller.dart'
 import '../providers/live_quality_restart.dart'
     show shareSettingsPendingNote, shareSettingsPendingProvider;
 import '../providers/video_pause.dart';
+import 'hardware_acceleration_row.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_settings_controller.dart';
 import '../providers/camera_reach.dart';
@@ -31,6 +32,7 @@ import '../../settings/widgets/settings_detail_row.dart' show SettingsActionRow;
 import '../../canvas/providers/armed_stamp.dart'
     show canvasStampsSupportedProvider;
 import 'screen_stamps_received_sheet.dart';
+import '../../../providers/server_info.dart';
 import 'share_resolution_support.dart';
 import 'video_quality_labels.dart';
 
@@ -51,6 +53,9 @@ class VideoQualitySection extends ConsumerWidget {
       ref,
       settings.screenShareQuality.resolution,
     );
+    final spaceBitrateCapKbps =
+        ref.watch(serverInfoProvider).valueOrNull?.videoLimits.maxBitrateKbps ??
+        0;
     final cameraReach = ref.watch(cameraReachProvider);
     final stamps = ref.watch(canvasStampsSupportedProvider);
     final supportsAudio = ref
@@ -91,6 +96,7 @@ class VideoQualitySection extends ConsumerWidget {
             ),
             if (ref.watch(pauseOnUnfocusedAppliesProvider))
               const PauseVideoRow(),
+            const HardwareAccelerationRow(),
           ],
         ),
         SettingsSectionCard(
@@ -115,6 +121,10 @@ class VideoQualitySection extends ConsumerWidget {
             _QualityRow<ScreenShareFps>(
               label: 'Frame rate',
               description: note,
+              footnote: shareBitrateCapNote(
+                settings.screenShareQuality,
+                spaceBitrateCapKbps,
+              ),
               values: ScreenShareFps.values,
               selected: settings.screenShareQuality.frameRate,
               nameOf: (f) => f.label,

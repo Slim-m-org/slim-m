@@ -11,8 +11,11 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'screen_share.dart';
 import 'screen_share_audio_options.dart';
+import 'screen_share_codec_fallback.dart';
 import 'screen_share_cursor.dart';
 import 'screen_share_source_size.dart';
+import 'video_codec_policy.dart';
+import 'video_codec_selector.dart';
 import 'video_publish_options.dart';
 // ignore: implementation_imports
 import 'package:livekit_client/src/managers/broadcast_manager.dart'
@@ -27,6 +30,7 @@ Future<void> publishScreenShare(
   required bool includeAudio,
   required ScreenShareQuality quality,
   int? maxHeight,
+  VideoCodecSelector? codec,
   Future<({int width, int height})?> Function(rtc.MediaStream stream)?
       measureSource,
 }) async {
@@ -55,10 +59,17 @@ Future<void> publishScreenShare(
           maxHeight,
           measureSource ?? measureCapturedSize,
         );
+        final decision = codec?.decide(
+          VideoSource.screenShare,
+          fitted.maxBitrate,
+        );
         await participant.publishVideoTrack(
           track,
-          publishOptions: screenSharePublishOptionsFor(fitted),
+          publishOptions: screenSharePublishOptionsFor(fitted, codec: decision),
         );
+        if (codec != null && decision != null) {
+          watchShareEncoder(participant, codec, decision);
+        }
       } else if (track is lk.LocalAudioTrack) {
         await publishScreenShareAudio(participant, track);
       }

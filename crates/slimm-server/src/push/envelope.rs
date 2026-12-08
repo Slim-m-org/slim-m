@@ -137,9 +137,9 @@ impl PushKind {
 /// truncated. Built only by [`MessagePreview::new`], so nothing can construct
 /// one carrying an unbounded body.
 ///
-/// `channel` is absent for a DM and for a thread, both of which carry a
-/// deliberately empty channel name: there is no name worth showing, and the
-/// sender's own name already says where it came from.
+/// `channel` is absent for a DM, whose channel name is deliberately empty:
+/// the sender's own name already says where it came from. A thread is named
+/// after the channel it hangs off.
 pub(super) struct MessagePreview {
     sender: String,
     channel: Option<String>,
@@ -148,8 +148,7 @@ pub(super) struct MessagePreview {
 
 impl MessagePreview {
     /// Truncates each field to its cap. `channel` collapses to `None` when it
-    /// is empty or whitespace-only, which is what a DM's and a thread's own
-    /// channel row actually holds.
+    /// is empty or whitespace-only, which is what a DM's channel row holds.
     pub(super) fn new(sender: &str, channel: &str, body: &str) -> Self {
         Self {
             sender: truncate(sender, MAX_PREVIEW_NAME_CHARS, false),

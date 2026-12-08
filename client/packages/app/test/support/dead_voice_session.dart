@@ -161,6 +161,15 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
   Future<bool> setMicrophoneEnabled(bool enabled) async => true;
   @override
   Future<bool> setCameraEnabled(bool enabled) async => true;
+
+  @override
+  void setHardwareAcceleration(HardwareAcceleration value) {}
+
+  @override
+  void setSpaceVideoLimits({
+    required SpaceCodecPreference codec,
+    required int maxBitrateKbps,
+  }) {}
   @override
   Future<ScreenShareOutcome> setScreenShareEnabled(
     bool enabled, {

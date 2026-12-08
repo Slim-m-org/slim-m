@@ -204,6 +204,12 @@ const voiceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'voice',
+    'Hardware acceleration',
+    description: 'Use the GPU to encode your video when it can.',
+    keywords: ['gpu', 'nvenc', 'h264', 'encoder', 'cpu'],
+  ),
+  SettingsEntry(
+    'voice',
     'Resolution',
     keywords: ['screen share', 'stream', 'quality', '1080p', '720p'],
   ),

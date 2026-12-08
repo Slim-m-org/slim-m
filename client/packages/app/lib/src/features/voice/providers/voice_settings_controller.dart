@@ -112,6 +112,11 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
           prefs.getString(VoiceSettingKeys.callOverlayScreen),
       pauseVideoWhenMinimised:
           prefs.getBool(VoiceSettingKeys.pauseVideoUnfocused) ?? true,
+      hardwareAcceleration: enumByName(
+        HardwareAcceleration.values,
+        prefs.getString(VoiceSettingKeys.hardwareAcceleration),
+        HardwareAcceleration.auto,
+      ),
       micFallbackEnabled: prefs.getBool(VoiceSettingKeys.micFallback) ?? true,
       speakerPreferred:
           prefs.getBool(VoiceSettingKeys.speakerPreferred) ?? true,
@@ -282,6 +287,16 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
     state = state.copyWith(pauseVideoWhenMinimised: enabled);
     final prefs = await _ref.read(preferencesProvider.future);
     await prefs.setBool(VoiceSettingKeys.pauseVideoUnfocused, enabled);
+  }
+
+  Future<void> setHardwareAcceleration(HardwareAcceleration value) async {
+    state = state.copyWith(hardwareAcceleration: value);
+    _ref
+        .read(voiceControllerProvider.notifier)
+        .input
+        .setHardwareAcceleration(value);
+    final prefs = await _ref.read(preferencesProvider.future);
+    await prefs.setString(VoiceSettingKeys.hardwareAcceleration, value.name);
   }
 
   Future<void> setMicFallbackEnabled(bool enabled) async {

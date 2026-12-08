@@ -146,6 +146,7 @@ Future<NotifierSetup> wireNotifier({List<Override> extra = const []}) async {
         if (request.url.path == '/channels/thread-1/thread-parent') {
           return _json({
             'parent_channel_id': 'group-1',
+            'parent_channel_name': 'general',
             'parent_message_id': 'pm1',
             'parent_deleted': false,
           });

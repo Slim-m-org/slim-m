@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE space_settings SET video_codec_preference = ?, video_max_bitrate_kbps = ?, updated_at = ? WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "e16ac894428205352639c4fbfa268e31e1dd03b821815dd8fb27e3169c0ece3f"
+}

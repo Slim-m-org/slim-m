@@ -284,3 +284,54 @@ async fn a_categorised_channel_names_its_category_and_a_top_level_one_does_not()
     let envelope = unseal(entry_for(&body, "reader-token"), &secret);
     assert_eq!(envelope["channel"], SENTINEL_CHANNEL);
 }
+
+/// A reply in a thread names the channel the thread hangs off, so the member knows where it is.
+#[tokio::test]
+async fn a_thread_reply_names_the_channel_its_thread_hangs_off() {
+    let world = world().await;
+    let recipient = account(&world.store, "reader", "Reader").await;
+    let secret = register_push(&world.app, &recipient, "reader-token", true).await;
+    let post = |token: String, path: String, payload: serde_json::Value| {
+        let app = world.app.clone();
+        async move {
+            let response = app
+                .oneshot(request("POST", &path, Some(&token), Some(payload)))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), axum::http::StatusCode::OK);
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+        }
+    };
+    let new_message = || json!({ "id": uuid::Uuid::now_v7().to_string(), "content": "hi" });
+    let parent = post(
+        recipient.clone(),
+        format!("/channels/{}/messages", world.channel_id),
+        new_message(),
+    )
+    .await;
+    let parent_id = parent["id"].as_str().unwrap().to_owned();
+    let thread = post(
+        world.author_token.clone(),
+        format!("/channels/{}/messages/{parent_id}/thread", world.channel_id),
+        json!({}),
+    )
+    .await;
+    *world.captured.lock().await = None;
+
+    let thread_id = thread["id"].as_str().unwrap().to_owned();
+    post(
+        world.author_token.clone(),
+        format!("/channels/{thread_id}/messages"),
+        new_message(),
+    )
+    .await;
+    let body = wait_for_capture(&world.captured).await;
+    let envelope = unseal(entry_for(&body, "reader-token"), &secret);
+    assert_eq!(
+        envelope["channel"],
+        format!("{SENTINEL_CHANNEL} \u{b7} thread")
+    );
+}

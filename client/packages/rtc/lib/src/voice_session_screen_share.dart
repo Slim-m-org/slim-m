@@ -20,6 +20,7 @@ import 'screen_share_publish.dart';
 import 'screen_share_source_size.dart';
 import 'screen_share_watch.dart';
 import 'screen_share_view.dart';
+import 'video_codec_selector.dart';
 import 'share_audio_isolation.dart';
 import 'voice_roster_snapshot.dart';
 
@@ -63,6 +64,7 @@ class VoiceScreenShare {
     required BroadcastBridge broadcast,
     required this.desktopSources,
     required ShareAudioIsolation isolation,
+    required this.codec,
   }) : control = ScreenShareControl(broadcast, isolation: isolation) {
     watch = ScreenShareWatch(
       participant: () => host.room()?.localParticipant,
@@ -79,6 +81,7 @@ class VoiceScreenShare {
 
   final VoiceScreenShareHost host;
   final DesktopSources desktopSources;
+  final VideoCodecSelector codec;
   final ScreenShareControl control;
   late final ScreenShareWatch watch;
   late final ShareSourceWatch sourceWatch;
@@ -129,6 +132,7 @@ class VoiceScreenShare {
         quality: quality,
         maxHeight: maxHeight,
         measureSource: _measureAndKeep,
+        codec: codec,
       ),
       isSharing: () => isSharingScreen(room.localParticipant),
       onSettled: (error) {

@@ -23,12 +23,15 @@ List<String> callStatsStreamLines(VideoStreamStats s, {required bool local}) {
     '$size ${_fps(s.fps)}',
     _rate(s),
     if (s.codec != null) s.codec!,
-    if (s.implementation != null) s.implementation!,
-    if (s.powerEfficient == true) 'hardware',
     if (s.active == false) 'not sending',
   ].join('  ');
   final trouble = local ? _sendTrouble(s) : _receiveTrouble(s);
-  return [head, if (trouble.isNotEmpty) trouble];
+  final path = videoCodecPathLabel(s);
+  return [
+    head,
+    if (path != null) '${local ? 'Encode' : 'Decode'}: $path',
+    if (trouble.isNotEmpty) trouble,
+  ];
 }
 
 /// Who one audio row is about.
@@ -102,7 +105,7 @@ String _sendTrouble(VideoStreamStats s) {
 
 /// Why the encoder sent less than asked: it lowers quality by itself.
 String _limitText(String reason) => switch (reason) {
-  'cpu' => 'lowered automatically, this computer cannot keep up',
+  'cpu' => 'CPU limited, lowered automatically',
   'bandwidth' => 'lowered automatically, the connection cannot carry more',
   _ => 'lowered automatically ($reason)',
 };
