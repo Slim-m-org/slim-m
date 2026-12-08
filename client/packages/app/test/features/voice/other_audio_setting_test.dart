@@ -3,6 +3,8 @@
 /// join reads to tell the session how the call may share the phone's audio.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +47,7 @@ List<Override> _overrides(_JoinSession session) => [
     ref.onDispose(api.close);
     return api;
   }),
+  otherAudioSettingAvailableProvider.overrideWithValue(true),
   channelJoinMutedProvider.overrideWithValue((_) async => false),
   voiceControllerProvider.overrideWith(
     (ref) => VoiceController(ref, session: session),
@@ -63,7 +66,9 @@ void main() {
   test(
     'it is on until the person turns it off, and the choice is saved',
     () async {
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [otherAudioSettingAvailableProvider.overrideWithValue(true)],
+      );
       addTearDown(container.dispose);
       await container.read(preferencesProvider.future);
 
@@ -74,6 +79,26 @@ void main() {
       expect(
         await loadLetOtherAudioPlay(container.read(Provider((r) => r))),
         isFalse,
+      );
+    },
+  );
+
+  test(
+    'a host with no shared audio session never waits for the preferences',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          otherAudioSettingAvailableProvider.overrideWithValue(false),
+          preferencesProvider.overrideWith(
+            (ref) => Completer<SharedPreferences>().future,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(
+        await loadLetOtherAudioPlay(container.read(Provider((r) => r))),
+        isTrue,
       );
     },
   );

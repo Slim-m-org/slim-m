@@ -10,7 +10,9 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/providers.dart' show storeProvider;
 import '../../channels/providers/channel_by_id_provider.dart';
+import 'other_audio_setting.dart';
 
 final dmCallOpenProvider = StateProvider<String?>((ref) => null);
 
@@ -26,6 +28,12 @@ void Function() watchCallTitle(
   String channelId,
   void Function(String title) onTitle,
 ) {
+  // Only a phone draws the call's name, so elsewhere there is no row to watch.
+  if (!ref.read(otherAudioSettingAvailableProvider) ||
+      ref.read(storeProvider).valueOrNull == null) {
+    onTitle('Voice call');
+    return () {};
+  }
   final subscription = ref.listen(channelByIdProvider(channelId), (_, next) {
     final name = next.valueOrNull?.name.trim() ?? '';
     onTitle(name.isEmpty ? 'Voice call' : name);

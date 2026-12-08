@@ -17,6 +17,7 @@ final otherAudioSettingAvailableProvider = Provider<bool>(
 
 /// The saved choice, read once the preferences are open so a join never races the load.
 Future<bool> loadLetOtherAudioPlay(Ref ref) async {
+  if (!ref.read(otherAudioSettingAvailableProvider)) return true;
   final prefs = await ref.read(preferencesProvider.future);
   return prefs.getBool(letOtherAudioPlayKey) ?? true;
 }
