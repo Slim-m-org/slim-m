@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript_marks.dart';
 import 'package:slimm_app/src/features/voice/widgets/live_transcript_view.dart';
+import 'package:slimm_app/src/features/voice/widgets/transcript_blocks.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcript_line_row.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcript_mark_chips.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -119,9 +120,12 @@ Widget _rows(int highlighted) => Column(
   children: [
     for (final (i, line) in _lines.take(4).indexed)
       TranscriptLineRow(
-        line: line,
+        block: TranscriptBlock.single(line),
         highlighted: line.seq == highlighted,
-        grouped: transcriptLineGroups(i == 0 ? null : _lines[i - 1], line),
+        grouped: transcriptLineGroups(
+          i == 0 ? null : TranscriptBlock.single(_lines[i - 1]),
+          TranscriptBlock.single(line),
+        ),
       ),
   ],
 );
@@ -217,4 +221,31 @@ void main() {
     expect(find.bySemanticsLabel('Someone'), findsNothing);
     handle.dispose();
   });
+
+  testWidgets(
+    'a merged paragraph is one row with each segment in its tooltip',
+    (tester) async {
+      const block = TranscriptBlock([
+        api.TranscriptLine(seq: 1, speakerId: 'pp', at: 0, text: 'we went out'),
+        api.TranscriptLine(
+          seq: 2,
+          speakerId: 'pp',
+          at: 2000,
+          text: 'and came back',
+        ),
+      ]);
+      await _pump(
+        tester,
+        body: const TranscriptLineRow(block: block, highlighted: false),
+      );
+
+      expect(find.text('we went out and came back'), findsOneWidget);
+      expect(find.text('Someone'), findsOneWidget);
+      expect(find.byKey(transcriptLineKey(2)), findsNothing);
+      expect(
+        find.byTooltip(RegExp('we went out\\n.*and came back')),
+        findsOneWidget,
+      );
+    },
+  );
 }

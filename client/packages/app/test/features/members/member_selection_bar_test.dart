@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/features/members/providers/member_selection.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/widgets/member_selection_bar.dart';
@@ -115,12 +116,12 @@ void main() {
     container.read(memberSelectionProvider.notifier).enter();
     await tester.pumpAndSettle();
 
-    expect(find.text('Remove'), findsNothing);
+    expect(find.text(ActionLabels.removeFromSpace), findsNothing);
     expect(find.text('Cancel'), findsOneWidget);
 
     container.read(memberSelectionProvider.notifier).toggle('u1');
     await tester.pumpAndSettle();
-    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
   });
 
   testWidgets('a moderator holding only KICK_MEMBERS is offered no remove', (
@@ -131,7 +132,7 @@ void main() {
     selection.toggle('u1');
     await tester.pumpAndSettle();
 
-    expect(find.text('Remove'), findsNothing);
+    expect(find.text(ActionLabels.removeFromSpace), findsNothing);
     // The timeout chips are still there, so the bar is not simply empty.
     expect(find.text('5m'), findsOneWidget);
   });
@@ -145,7 +146,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('5m'), findsNothing);
-    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
   });
 
   testWidgets('cancel leaves the mode', (tester) async {
@@ -188,7 +189,7 @@ void main() {
     selection.toggle('u3');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text(ActionLabels.removeFromSpace));
     await tester.pumpAndSettle();
 
     expect(removes, 1);
@@ -255,7 +256,7 @@ void main() {
       await phone(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('5m'), findsNothing);
-      expect(find.text('Remove'), findsNothing);
+      expect(find.text(ActionLabels.removeFromSpace), findsNothing);
       expect(
         tester.getSize(find.byType(MemberSelectionBar)).height,
         lessThan(110),
@@ -296,11 +297,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final gap =
-          tester.getTopLeft(find.text('Remove')).dy -
+          tester.getTopLeft(find.text(ActionLabels.removeFromSpace)).dy -
           tester.getBottomLeft(find.text('24h')).dy;
       expect(gap, greaterThan(32), reason: 'divider plus padding between');
 
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.text(ActionLabels.removeFromSpace));
       await tester.pumpAndSettle();
       expect(removes, 1);
     });

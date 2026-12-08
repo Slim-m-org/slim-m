@@ -14,7 +14,7 @@ Ask them for both before you start.
 | Anything with a browser | Open the space's web address, if it has one. No install at all. |
 | Fedora | `sudo dnf copr enable nc1107/slim-m` then `sudo dnf install slim-m-client` |
 | Other Linux | The `.flatpak` or the `.tar.gz` from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
-| Windows | `slim-m-setup-<version>.exe`, or the `-windows-x64.zip`, from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
+| Windows | `slim-m-setup-<version>.exe`, or the `-windows-x64.zip`, from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest). If Windows warns, choose "More info" then "Run anyway". |
 | macOS | The `-macos.zip` from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
 | Android | Google Play internal testing, or an `-android-*.apk` from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
 | iPhone | Ask the space's owner for a TestFlight invite |

@@ -31,6 +31,23 @@ api.CallStats _populated() => const api.CallStats(
       api.CallStatsPhrase(phrase: 'like', count: 45),
     ],
   ),
+  vocabulary: [
+    api.CallStatsWord(word: 'the', count: 410, filler: false),
+    api.CallStatsWord(word: 'and', count: 300, filler: false),
+    api.CallStatsWord(word: 'um', count: 96, filler: true),
+    api.CallStatsWord(word: 'you', count: 280, filler: false),
+    api.CallStatsWord(word: 'know', count: 71, filler: false),
+    api.CallStatsWord(word: 'like', count: 45, filler: false),
+    api.CallStatsWord(word: 'that', count: 260, filler: false),
+    api.CallStatsWord(word: 'was', count: 240, filler: false),
+    api.CallStatsWord(word: 'really', count: 120, filler: false),
+    api.CallStatsWord(word: 'actually', count: 33, filler: true),
+    api.CallStatsWord(word: 'basically', count: 12, filler: true),
+    api.CallStatsWord(word: 'so', count: 190, filler: false),
+    api.CallStatsWord(word: 'just', count: 170, filler: false),
+    api.CallStatsWord(word: 'well', count: 88, filler: false),
+    api.CallStatsWord(word: 'maybe', count: 40, filler: false),
+  ],
   languages: [
     api.CallStatsLanguage(
       code: 'en',

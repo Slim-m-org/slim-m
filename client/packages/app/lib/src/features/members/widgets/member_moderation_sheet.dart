@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
+import '../../../action_labels.dart';
 
 import 'member_profile_sections.dart' show timeoutDurationOptions;
 
@@ -89,7 +90,7 @@ class _ModerationSheet extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.s16),
             AppButton(
-              label: 'Remove',
+              label: ActionLabels.removeFromSpace,
               variant: AppButtonVariant.danger,
               icon: AppIcons.revoke,
               onPressed: onRemove,

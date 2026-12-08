@@ -237,6 +237,8 @@ void main() {
   testWidgets('starts at None with no controls', (tester) async {
     await _mount(tester);
     expect(find.text('None'), findsOneWidget);
+    expect(find.text('Background image'), findsOneWidget);
+    expect(find.text('Picture'), findsNothing);
     expect(find.byKey(BackgroundSettingsCard.dimSliderKey), findsNothing);
     expect(find.byKey(BackgroundSettingsCard.pictureRowKey), findsOneWidget);
   });

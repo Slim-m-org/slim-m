@@ -23882,6 +23882,21 @@ components:
           description: Ranked by talk time. Small ones are folded into `other`.
           items:
             $ref: "#/components/schemas/CallStatsLanguage"
+        vocabulary:
+          type: array
+          description: The caller's own most-used words in languages written with spaces, commonest first, capped at 2000.
+          items:
+            type: object
+            required: [word, count, filler]
+            properties:
+              word:
+                type: string
+              count:
+                type: integer
+                format: int64
+              filler:
+                type: boolean
+                description: Whether the word is one of the filler words.
         buckets:
           $ref: "#/components/schemas/CallStatsBuckets"
         retention_days:

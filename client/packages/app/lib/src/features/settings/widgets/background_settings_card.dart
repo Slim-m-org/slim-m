@@ -102,7 +102,7 @@ class _State extends ConsumerState<BackgroundSettingsCard>
             inColumn != null && SettingsControlColumn.besideAt(box.maxWidth);
         return SettingsSectionCard(
           title: 'Background',
-          description: 'A picture behind the chat, kept on this device.',
+          description: 'Behind the chat, kept on this device.',
           children: [
             _pictureRow(tokens, settings),
             if (actionError != null)
@@ -137,7 +137,7 @@ class _State extends ConsumerState<BackgroundSettingsCard>
   ) => Builder(
     builder: (row) => AppListRow(
       key: BackgroundSettingsCard.pictureRowKey,
-      label: 'Picture',
+      label: 'Background image',
       meta: settings.hasImage ? 'Custom' : 'None',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -148,8 +148,8 @@ class _State extends ConsumerState<BackgroundSettingsCard>
               key: BackgroundSettingsCard.removeKey,
               icon: AppIcons.dismiss,
               size: AppIconButtonSize.sm,
-              semanticLabel: 'Remove picture',
-              tooltip: 'Remove picture',
+              semanticLabel: 'Remove background image',
+              tooltip: 'Remove background image',
               onPressed: () {
                 clearActionError();
                 unawaited(_remove());

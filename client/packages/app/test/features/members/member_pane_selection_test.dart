@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
@@ -197,7 +198,7 @@ void main() {
 
     expect(container.read(memberSelectionProvider).contains('1'), isTrue);
     // The profile sheet would have put the member's own name in a heading.
-    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
   });
 
   testWidgets('the affordance goes away while the mode is already running', (

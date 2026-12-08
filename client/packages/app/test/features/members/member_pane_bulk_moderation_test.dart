@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -94,9 +95,13 @@ void main() {
     await tester.tap(find.text('Kess'));
     await _settle(tester);
 
-    await tester.tap(find.widgetWithText(AppButton, 'Remove'));
+    await tester.tap(
+      find.widgetWithText(AppButton, ActionLabels.removeFromSpace),
+    );
     await _settle(tester);
-    await tester.tap(find.widgetWithText(AppButton, 'Remove').last);
+    await tester.tap(
+      find.widgetWithText(AppButton, ActionLabels.confirmRemoveFromSpace).last,
+    );
     await _settle(tester);
 
     expect(find.text('Priya'), findsNothing);

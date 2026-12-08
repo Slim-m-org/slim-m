@@ -168,3 +168,31 @@ fn nothing_counted_gives_an_empty_answer() {
     assert_eq!((stats.since, stats.calls, stats.talk_ms), (None, 0, 0));
     assert!(stats.buckets.is_empty() && stats.languages.is_empty() && stats.fillers.is_none());
 }
+
+#[test]
+fn the_vocabulary_counts_every_spaced_word_and_marks_fillers() {
+    let lines = [
+        line(
+            1,
+            "2026-10-24T10:00:00Z",
+            10,
+            Some("en"),
+            "Um, the cat. The CAT sat",
+        ),
+        line(1, "2026-10-24T10:01:00Z", 10, Some("ja"), "こんにちは世界"),
+    ];
+    let vocabulary = tally("UTC", &lines).finish(false).vocabulary;
+    let listed: Vec<_> = vocabulary
+        .iter()
+        .map(|v| (v.word.as_str(), v.count, v.filler))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("cat", 2, false),
+            ("the", 2, false),
+            ("sat", 1, false),
+            ("um", 1, true)
+        ]
+    );
+}
