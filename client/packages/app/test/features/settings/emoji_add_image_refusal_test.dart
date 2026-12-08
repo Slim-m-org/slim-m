@@ -105,7 +105,7 @@ void main() {
     await tester.tap(find.text('Create 4 emoji'));
     await _settle(tester);
     expect(bulkNames(h.bulks.last), ['aaa', 'bbb', 'eee', 'fff']);
-    expect(find.textContaining('Added 4 of 4'), findsOneWidget);
+    expect(find.textContaining('Added 4 emoji.'), findsOneWidget);
   });
 
   testWidgets('a refusal about the whole batch stays in the summary, not on a '

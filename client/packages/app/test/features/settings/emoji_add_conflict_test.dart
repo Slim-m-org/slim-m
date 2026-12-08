@@ -91,7 +91,7 @@ void main() {
     await tester.tap(find.text('Create 3 emoji'));
     await _settle(tester);
     expect(bulkNames(h.bulks.last), ['aaa', 'zorg_two', 'ccc']);
-    expect(find.textContaining('Added 3 of 3'), findsOneWidget);
+    expect(find.textContaining('Added 3 emoji.'), findsOneWidget);
   });
 
   testWidgets('every name the server refuses in one answer is flagged on its '
@@ -147,7 +147,7 @@ void main() {
       await _settle(tester);
 
       expect(calls, 3, reason: 'the chunks around the refused one still land');
-      const summary = 'Added 70 of 120 images.';
+      const summary = 'Added 70 of 120 emoji.';
       expect(find.text(summary), findsOneWidget);
       expect(
         tester
