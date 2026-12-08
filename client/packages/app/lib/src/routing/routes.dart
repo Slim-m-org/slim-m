@@ -42,6 +42,9 @@ abstract final class Routes {
 
   /// Where a share from the OS sheet picks its conversation; see `ShareToScreen`.
   static const share = '/share';
+
+  /// Every channel with something new, read through in one place; see `UnreadsScreen`.
+  static const unreads = '/unreads';
   static const personalSettings = '/settings';
 
   /// [personalSettings] opened on one pane; see [settingsPaneQuery].

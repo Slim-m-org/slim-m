@@ -70,6 +70,14 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
           showInboxSheet(context);
         },
       ),
+      AppMenuItem(
+        label: 'Unreads',
+        leading: AppIcons.unread,
+        onTap: () {
+          close();
+          context.push(Routes.unreads);
+        },
+      ),
       markSpaceReadMenuItem(
         context,
         ProviderScope.containerOf(context, listen: false),

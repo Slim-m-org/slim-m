@@ -12,6 +12,10 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
+import '../../../widgets/context_menu_region.dart';
+import '../../../widgets/menu_outcome.dart';
+import '../../../widgets/run_guarded.dart';
+import '../../messages/widgets/mark_read_action.dart';
 import '../providers/account_host.dart';
 import '../providers/account_providers.dart';
 import 'account_server_label.dart';
@@ -184,28 +188,74 @@ class _ServerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ServerIdentity(
       entry: entry,
-      builder: (context, name, iconUpdatedAt) => AppListRow(
-        label: name,
-        subtitle: _subtitle,
-        selected: entry.active,
-        stateDescription: entry.active ? 'Current server' : null,
-        leading: ServerIconTile(
-          entry: entry,
-          name: name,
-          iconUpdatedAt: iconUpdatedAt,
-          size: AppSizes.icon20,
+      builder: (context, name, iconUpdatedAt) => _MarkReadMenu(
+        entry: entry,
+        child: AppListRow(
+          label: name,
+          subtitle: _subtitle,
+          selected: entry.active,
+          stateDescription: entry.active ? 'Current server' : null,
+          leading: ServerIconTile(
+            entry: entry,
+            name: name,
+            iconUpdatedAt: iconUpdatedAt,
+            size: AppSizes.icon20,
+          ),
+          trailing: entry.active
+              ? null
+              : AccountUnreadBadge(unread: entry.unread),
+          trailingExtra: AppIconButton(
+            icon: AppIcons.signOut,
+            semanticLabel: entry.signedIn
+                ? 'Sign out of $name'
+                : 'Remove $name',
+            size: AppIconButtonSize.sm,
+            onPressed: onSignOut,
+          ),
+          onTap: onSelect,
         ),
-        trailing: entry.active
-            ? null
-            : AccountUnreadBadge(unread: entry.unread),
-        trailingExtra: AppIconButton(
-          icon: AppIcons.signOut,
-          semanticLabel: entry.signedIn ? 'Sign out of $name' : 'Remove $name',
-          size: AppIconButtonSize.sm,
-          onPressed: onSignOut,
-        ),
-        onTap: onSelect,
       ),
+    );
+  }
+}
+
+/// Right-click or long-press on a server: "Mark as read" clears it without switching to it.
+class _MarkReadMenu extends StatelessWidget {
+  const _MarkReadMenu({required this.entry, required this.child});
+
+  final AccountEntry entry;
+  final Widget child;
+
+  static const itemKey = Key('account_switcher_mark_read');
+
+  Future<void> _markRead(BuildContext context) async {
+    final failure = await runGuarded(
+      whatFailed: 'mark this server read',
+      action: () => markAccountRead(entry.container),
+    );
+    if (failure != null && context.mounted) showMenuFailure(context, failure);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!entry.signedIn) return child;
+    return ContextMenuRegion(
+      // AppListRow is already its own tab stop; see ContextMenuFocus.ownsFocusNode.
+      ownsFocusNode: false,
+      itemsBuilder: (menuContext, close) => [
+        AppMenuItem(
+          key: itemKey,
+          label: 'Mark as read',
+          leading: AppIcons.check,
+          onTap: entry.unread.any
+              ? () {
+                  close();
+                  unawaited(_markRead(context));
+                }
+              : null,
+        ),
+      ],
+      child: child,
     );
   }
 }

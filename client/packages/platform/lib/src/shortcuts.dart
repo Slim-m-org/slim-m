@@ -35,6 +35,9 @@ enum AppAction {
   /// Open the inbox of mentions and unread channels.
   openInbox,
 
+  /// Open Unreads, the catch-up view of every unread channel.
+  openUnreads,
+
   /// Open Notes, the personal space.
   openNotes,
 
@@ -68,6 +71,7 @@ enum AppAction {
         AppAction.previousChannel => 'Previous channel',
         AppAction.openSettings => 'Open settings',
         AppAction.openInbox => 'Open the inbox',
+        AppAction.openUnreads => 'Open Unreads',
         AppAction.openNotes => 'Open Notes',
         AppAction.toggleMuteCall => 'Mute or unmute (in a call)',
         AppAction.toggleDeafenCall => 'Deafen or undeafen (in a call)',
@@ -149,6 +153,7 @@ Map<ShortcutActivator, AppAction> defaultBindings({bool forWeb = kIsWeb}) => {
       _primary(LogicalKeyboardKey.keyL): AppAction.focusComposer,
       _primary(LogicalKeyboardKey.comma): AppAction.openSettings,
       _primary(LogicalKeyboardKey.keyI, shift: true): AppAction.openInbox,
+      _primary(LogicalKeyboardKey.keyU, shift: true): AppAction.openUnreads,
       _openNotesKey(forWeb: forWeb): AppAction.openNotes,
       const SingleActivator(LogicalKeyboardKey.escape): AppAction.escape,
       (forWeb ? _cycleChannelKeyWeb : _cycleChannelKey)():
