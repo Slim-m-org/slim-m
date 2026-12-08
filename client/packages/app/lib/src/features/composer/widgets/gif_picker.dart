@@ -22,7 +22,9 @@ import '../../../providers/toasts.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../favorites/providers/favorites_controller.dart';
 import '../../favorites/widgets/favorites_grid.dart';
+import '../providers/gif_preview_bytes.dart';
 import '../providers/gif_trending.dart';
+import '../providers/picked_gif_previews.dart';
 import 'composer_attachments.dart';
 import 'gif_tile.dart';
 import '../providers/composer_actions.dart';
@@ -82,9 +84,9 @@ Future<void> showGifPickerSheet(
   );
 }
 
-/// Fetches a freshly picked GIF's own bytes back once (`selectGif` already
-/// stored them server side; this is only for the newly staged tile's own
-/// local preview) and stages it - or hands [onError] a sentence, never a
+/// Stages a freshly picked GIF with the thumbnail its picker tile showed, or
+/// else fetches its own bytes back once (`selectGif` already stored them
+/// server side; this is only for the newly staged tile's own local preview) - or hands [onError] a sentence, never a
 /// raw exception, if that last step fails. Shared by [pickGif]'s sheet flow
 /// and the desktop anchored panel `composer_picker_panel.dart` opens instead.
 Future<void> stageGif({
@@ -94,6 +96,11 @@ Future<void> stageGif({
   required ValueChanged<String?> onError,
   required api.Attachment attachment,
 }) async {
+  final preview = ref.read(pickedGifPreviewsProvider).take(attachment.id);
+  if (preview != null) {
+    attachments.addResolved(attachment, preview);
+    return;
+  }
   try {
     final bytes = await ref
         .read(composerActionsProvider)
@@ -290,6 +297,17 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
             forStamp: widget.forStamp,
           );
       if (!mounted) return;
+      final preview = ref
+          .read(
+            gifPreviewBytesProvider((
+              gifId: result.id,
+              channelId: widget.channelId,
+            )),
+          )
+          .value;
+      if (preview != null) {
+        ref.read(pickedGifPreviewsProvider).remember(attachment.id, preview);
+      }
       widget.onPicked(attachment);
     } on api.NotFoundException catch (error, stack) {
       api.AppLog.swallowed(

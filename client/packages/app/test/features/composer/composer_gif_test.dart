@@ -38,6 +38,7 @@ api.SlimmApi Function(Ref) _apiWithGifs({
   bool emptyResults = false,
   bool searchFails = false,
   bool trendingFails = false,
+  List<String>? fullFetches,
 }) {
   return (ref) => testApi((request) async {
     final path = request.url.path;
@@ -128,6 +129,7 @@ api.SlimmApi Function(Ref) _apiWithGifs({
       }
     }
     if (request.method == 'GET' && path == '/attachments/gif-attachment-id') {
+      fullFetches?.add(path);
       return http.Response.bytes(
         _gifBytes,
         200,
@@ -376,36 +378,42 @@ void main() {
     );
   });
 
-  testWidgets('picking a GIF puts the cursor back in the composer', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      composerHarness(
-        controller: controller,
-        sends: sends,
-        platform: TargetPlatform.linux,
-        apiBuilder: _apiWithGifs(gifSearchEnabled: true),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'picking a GIF stages it from its thumbnail and puts the cursor back',
+    (tester) async {
+      final fullFetches = <String>[];
+      await tester.pumpWidget(
+        composerHarness(
+          controller: controller,
+          sends: sends,
+          platform: TargetPlatform.linux,
+          apiBuilder: _apiWithGifs(
+            gifSearchEnabled: true,
+            fullFetches: fullFetches,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    // The mouse route: open the panel, type in its search, pick.
-    await openGifTab(tester);
-    await tester.tap(find.byType(TextField).last);
-    await tester.enterText(find.byType(TextField).last, 'cat');
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-    expect(composerField(tester).focusNode.hasFocus, isFalse);
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) => w is Semantics && w.properties.label == 'Pick: a cat waving',
-      ),
-    );
-    await tester.pumpAndSettle();
+      // The mouse route: open the panel, type in its search, pick.
+      await openGifTab(tester);
+      await tester.tap(find.byType(TextField).last);
+      await tester.enterText(find.byType(TextField).last, 'cat');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(composerField(tester).focusNode.hasFocus, isFalse);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == 'Pick: a cat waving',
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('gif.gif'), findsOneWidget);
-    expect(composerField(tester).focusNode.hasFocus, isTrue);
-  });
+      expect(find.text('gif.gif'), findsOneWidget);
+      expect(fullFetches, isEmpty, reason: 'the full GIF is never downloaded');
+      expect(composerField(tester).focusNode.hasFocus, isTrue);
+    },
+  );
 
   testWidgets('with no GIF provider, /gif is just text', (tester) async {
     await tester.pumpWidget(
