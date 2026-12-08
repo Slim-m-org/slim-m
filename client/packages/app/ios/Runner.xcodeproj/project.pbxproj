@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A11C0DE000D000000000004 /* ChannelCallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000D000000000003 /* ChannelCallTests.swift */; };
+		7A11C0DE000D000000000002 /* LockScreenCallControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000D000000000001 /* LockScreenCallControls.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		7A11C0DE0001000000000002 /* VoipCallHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0001000000000001 /* VoipCallHandler.swift */; };
@@ -136,6 +138,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7A11C0DE000D000000000003 /* ChannelCallTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChannelCallTests.swift; sourceTree = "<group>"; };
+		7A11C0DE000D000000000001 /* LockScreenCallControls.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LockScreenCallControls.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -245,6 +249,7 @@
 			children = (
 				7A11C0DE0001000000000003 /* VoipCallHandlerTests.swift */,
 				7A11C0DE0003000000000003 /* VoiceCallReporterTests.swift */,
+				7A11C0DE000D000000000003 /* ChannelCallTests.swift */,
 				7A11C0DE000600000000000B /* PushSealedBoxTests.swift */,
 				7A11C0DE000600000000000C /* push_envelope_cases.json */,
 				7A11C0DE000600000000000E /* NotificationSoundTests.swift */,
@@ -365,6 +370,7 @@
 				7A11C0DE0005000000000001 /* ClipboardPasteBridge.m */,
 				7A11C0DE0005000000000003 /* ClipboardPasteBridge.h */,
 				7A11C0DE0003000000000001 /* VoiceCallReporter.swift */,
+				7A11C0DE000D000000000001 /* LockScreenCallControls.swift */,
 				7A11C0DE000200000000000A /* BroadcastChannel.swift */,
 				7A11C0DE000B000000000003 /* AppBadgeChannel.swift */,
 				7A11C0DE000C00000000000B /* ShareIntakeChannel.swift */,
@@ -620,6 +626,7 @@
 			files = (
 				7A11C0DE0001000000000004 /* VoipCallHandlerTests.swift in Sources */,
 				7A11C0DE0003000000000004 /* VoiceCallReporterTests.swift in Sources */,
+				7A11C0DE000D000000000004 /* ChannelCallTests.swift in Sources */,
 				7A11C0DE0006000000000021 /* PushSealedBoxTests.swift in Sources */,
 				7A11C0DE0006000000000022 /* PushSealedBox.swift in Sources */,
 				7A11C0DE0006000000000023 /* PushEnvelope.swift in Sources */,
@@ -646,6 +653,7 @@
 				7A11C0DE0004000000000002 /* ClipboardImagePlugin.swift in Sources */,
 				7A11C0DE0005000000000002 /* ClipboardPasteBridge.m in Sources */,
 				7A11C0DE0003000000000002 /* VoiceCallReporter.swift in Sources */,
+				7A11C0DE000D000000000002 /* LockScreenCallControls.swift in Sources */,
 				7A11C0DE0002000000000018 /* BroadcastChannel.swift in Sources */,
 				7A11C0DE000B000000000014 /* AppBadgeChannel.swift in Sources */,
 				7A11C0DE000B000000000091 /* ProtectedDataChannel.swift in Sources */,
