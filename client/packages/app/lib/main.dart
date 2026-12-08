@@ -25,6 +25,7 @@ import 'src/deep_links.dart';
 import 'src/features/share/providers/share_intake.dart';
 import 'src/features/accounts/providers/account_host_factory.dart';
 import 'src/features/accounts/widgets/account_call_pill.dart';
+import 'src/features/composer/widgets/upload_activity_pill.dart';
 import 'src/features/accounts/widgets/account_root.dart';
 import 'src/features/accounts/providers/account_providers.dart';
 import 'src/features/accounts/providers/account_restore.dart';
@@ -489,6 +490,7 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
                     const Positioned.fill(child: ToastOverlay()),
                     const Positioned.fill(child: WebUpdatePill()),
                     const Positioned.fill(child: AccountCallPill()),
+                    const Positioned.fill(child: UploadActivityPill()),
                     const Positioned.fill(child: IncomingCallOverlay()),
                     const Positioned.fill(child: CallAudioPrompt()),
                   ],

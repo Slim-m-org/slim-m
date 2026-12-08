@@ -261,15 +261,16 @@ class ApnsTokenChannel {
   /// Runs [work] inside a native background task assertion, so iOS keeps the
   /// process alive until it finishes instead of suspending mid-request.
   Future<T> whileKeptAlive<T>(Future<T> Function() work) async {
-    final id = await _beginBackgroundTask();
+    final id = await beginBackgroundTask();
     try {
       return await work();
     } finally {
-      if (id != null) await _endBackgroundTask(id);
+      if (id != null) await endBackgroundTask(id);
     }
   }
 
-  Future<int?> _beginBackgroundTask() async {
+  /// Asks iOS for background time, answering the task to end; null where it cannot.
+  Future<int?> beginBackgroundTask() async {
     if (!_isIOS) return null;
     try {
       return await _channel.invokeMethod<int>('beginBackgroundTask');
@@ -280,7 +281,8 @@ class ApnsTokenChannel {
     }
   }
 
-  Future<void> _endBackgroundTask(int id) async {
+  /// Ends a task [beginBackgroundTask] answered; harmless when iOS already did.
+  Future<void> endBackgroundTask(int id) async {
     try {
       await _channel.invokeMethod<void>('endBackgroundTask', id);
     } on MissingPluginException {

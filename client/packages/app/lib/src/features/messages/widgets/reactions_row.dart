@@ -62,6 +62,7 @@ class ReactionsRow extends StatefulWidget {
     required this.onReactionTap,
     this.messageId,
     this.customEmoji = const {},
+    this.scale = 1,
   });
 
   /// The message these chips sit under. With it, holding a chip (or
@@ -76,6 +77,9 @@ class ReactionsRow extends StatefulWidget {
   /// set is loading or unfetchable, which leaves a shortcode reaction as the
   /// literal text it already was, exactly as a message body degrades.
   final Map<String, String> customEmoji;
+
+  /// The reaction-size setting's factor for this width; 1 is the design size.
+  final double scale;
 
   /// Renders existing reactions and nothing else.
   ///
@@ -143,10 +147,13 @@ class _ReactionsRowState extends State<ReactionsRow> {
           : reaction.emoji,
       count: reaction.count,
       active: reaction.reacted,
+      scale: widget.scale,
       glyph: switch (customId) {
         final String id => CustomEmojiImage(
           emojiId: id,
-          size: MediaQuery.textScalerOf(context).scale(_reactionEmojiSize),
+          size: MediaQuery.textScalerOf(
+            context,
+          ).scale(_reactionEmojiSize * widget.scale),
         ),
         null => null,
       },

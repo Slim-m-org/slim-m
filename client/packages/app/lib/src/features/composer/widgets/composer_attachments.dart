@@ -26,6 +26,7 @@ import 'picker_temp_files.dart';
 import 'staged_attachment_model.dart';
 import 'unload_guard.dart';
 import '../providers/composer_actions.dart';
+import '../providers/upload_activity.dart';
 
 export 'staged_attachment_model.dart';
 
@@ -425,19 +426,30 @@ final attachmentStagingProvider =
       final controller = AttachmentStagingController(
         upload: (body, filename, report) async {
           final client = ref.read(composerActionsProvider);
-          return client.uploadAttachmentAuto(
-            body.source,
-            length: body.length,
-            capabilities: await _serverCapabilities(ref, body.length),
-            filename: filename,
-            channelId: channelId,
-            onProgress: report.call,
-            onSending: report.onSending,
-            onQueued: report.onQueued,
-            onRetrying: report.onRetrying,
-            resumeKey: report.resumeKey,
-            cancel: body.cancel,
-          );
+          final capabilities = await _serverCapabilities(ref, body.length);
+          return ref
+              .read(uploadActivityProvider.notifier)
+              .track(
+                report.resumeKey,
+                channelId: channelId,
+                total: body.length,
+                upload: (tracked) => client.uploadAttachmentAuto(
+                  body.source,
+                  length: body.length,
+                  capabilities: capabilities,
+                  filename: filename,
+                  channelId: channelId,
+                  onProgress: report.call,
+                  onSending: (sending) {
+                    report.onSending(sending);
+                    tracked(sending);
+                  },
+                  onQueued: report.onQueued,
+                  onRetrying: report.onRetrying,
+                  resumeKey: report.resumeKey,
+                  cancel: body.cancel,
+                ),
+              );
         },
         onAbandon: (key) =>
             ref.read(composerActionsProvider).abandonUpload(key),

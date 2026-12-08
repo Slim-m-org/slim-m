@@ -8,6 +8,7 @@ export 'src/app_badge_channel.dart';
 export 'src/callkit_incoming_channel.dart';
 export 'src/app_lock_window_channel.dart';
 export 'src/bluetooth_permission_channel.dart';
+export 'src/upload_keep_alive.dart';
 export 'src/orientation_channel.dart';
 export 'src/biometric_auth_channel.dart';
 export 'src/call_lifecycle_channel.dart';

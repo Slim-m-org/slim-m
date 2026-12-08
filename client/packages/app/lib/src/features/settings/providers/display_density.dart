@@ -16,10 +16,30 @@ const messageDensityKey = 'slimm.appearance.message_density';
 const groupSpacingKey = 'slimm.appearance.group_spacing';
 const uiScaleKey = 'slimm.appearance.ui_scale';
 const continuationMarkerKey = 'slimm.appearance.continuation_marker';
+const reactionSizeKey = 'slimm.appearance.reaction_size';
 
 /// What marks a run of same-author follow-up messages: nothing, a single rail
 /// beside the avatar column, or the rail with an elbow into each message.
 enum ContinuationMarker { none, clean, tree }
+
+/// How large the reaction chips under a message, and the emoji in them, draw.
+enum ReactionSize {
+  small(0.85),
+  normal(1),
+  large(1.3),
+  extraLarge(1.6);
+
+  const ReactionSize(this.factor);
+
+  final double factor;
+
+  /// Default on a phone draws a notch larger, so a reaction is easy to read
+  /// and to hit; the explicit steps are the same on every width.
+  double scaleFor(double width) =>
+      this == normal && width < kCompactWidth ? phoneDefaultFactor : factor;
+
+  static const phoneDefaultFactor = 1.15;
+}
 
 /// Extra dp above a new group: 0 to 16 in steps of 4, so every value is a
 /// spacing token.
@@ -115,3 +135,17 @@ final uiScaleControllerProvider = StateNotifierProvider<UiScaleController, int>(
 
 /// The factor [uiScaleControllerProvider] applies at the app root.
 double uiScaleFactor(int percent) => percent / 100;
+
+class ReactionSizeController extends EnumPreferenceController<ReactionSize> {
+  ReactionSizeController(super.ref)
+    : super(
+        storageKey: reactionSizeKey,
+        choices: ReactionSize.values,
+        fallback: ReactionSize.normal,
+      );
+}
+
+final reactionSizeControllerProvider =
+    StateNotifierProvider<ReactionSizeController, ReactionSize>(
+      ReactionSizeController.new,
+    );
