@@ -63,18 +63,20 @@ A share's lower layer is half its size at the tier's frame rate, which LiveKit a
 
 ## Desktop share capture rate
 
-libwebrtc's Windows and Linux screen capturer waits a whole 1000/rate ms after each capture and its conversion, so asked for 30 it delivers about 1000 / (33 + capture time).
-That loop is in the prebuilt libwebrtc that the flutter_webrtc fork downloads (`rtc_desktop_capturer_impl.cc` in webrtc-sdk/libwebrtc), so the fork makes up for it one layer above.
-The app asks for the tier's rate on every platform.
-On Windows and Linux the fork starts the capturer at twice that rate, at most 60 (`PacedCaptureRate`), and its share limiter drops the frames above the tier's rate as they arrive, before they are scaled, copied or encoded (`FrameRateGate`).
-A dropped frame costs only its capture and conversion inside libwebrtc.
-A 60 fps tier still falls short, because the capturer never waits less than 16 ms and the capture comes on top of that; reaching 60 needs a libwebrtc built with the wait shortened by the time the capture took.
+The libwebrtc build the flutter_webrtc fork downloads (`rtc_desktop_capturer_impl.cc` in `Slim-m-org/libwebrtc-wrapper`) schedules each capture so that the capture and conversion time is part of the frame interval, not added to it.
+Upstream waits a whole 1000/rate ms after each capture, so asked for 30 it delivers about 1000 / (33 + capture time).
+The app asks for the tier's rate on every platform and the fork starts the capturer at that rate, at most 60 (`CapturerRate`).
+The capturer truncates its interval to whole milliseconds, so it runs a little fast, and the share limiter drops the frames above the tier's rate as they arrive, before they are scaled, copied or encoded (`FrameRateGate`).
 
-Measured on 2026-12-05 with the native Linux build on a private 1920x1080 Xvfb showing a moving 60 fps pattern, on a dev box at load 22 to 42, against the app asking for twice the rate:
+Measured on 2026-12-07 with `capture_rate_bench` (the capturer alone, no encoder) on a private 1920x1080 Xvfb showing a moving 60 fps pattern, on a dev box at load 20, for 12 s:
 
-- 1080p30: 30 fps before and after, but the encoder thread went from 122 to 150% of a core down to 79 to 87%, because the frames above the rate no longer reach it.
-- 1080p60: 36 to 42 fps before and after, the capturer's 16 ms floor.
-- 720p30, scaled down from 1080p: 29 to 31 fps before and after.
+| Case | Capturer fps | Kept fps | CPU per kept frame |
+| --- | --- | --- | --- |
+| Upstream loop, asked for 30 | 27.4 | 27.4 | 2.5 ms |
+| Upstream loop, asked for 60 | 49 to 52 | 49 to 52 | 2.3 to 3.0 ms |
+| Deadline loop, asked for 60 for a 30 fps share (the old 2x) | 62.1 | 30.0 | 5.1 ms |
+| Deadline loop, asked for 30 for a 30 fps share | 30.1 | 30.0 | 2.4 to 3.5 ms |
+| Deadline loop, asked for 60 for a 60 fps share | 62.0 | 60.0 | 2.9 ms |
 
 ## Measuring frame rate
 
