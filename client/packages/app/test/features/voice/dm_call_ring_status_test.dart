@@ -97,7 +97,10 @@ _Rig _rig({Map<String, Object> response = _ringing}) {
       apiProvider.overrideWith(
         (ref) => testApi(
           (request) async => http.Response(
-            jsonEncode({...response, 'ring_id': 'ring-${++rings}'}),
+            // The call's own speech report must not take a ring number.
+            request.url.path.endsWith('/voice/speaking')
+                ? ''
+                : jsonEncode({...response, 'ring_id': 'ring-${++rings}'}),
             200,
             headers: {'content-type': 'application/json'},
           ),

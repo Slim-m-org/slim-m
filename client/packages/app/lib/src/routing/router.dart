@@ -38,6 +38,7 @@ import '../features/settings/screens/admin/customize_screen.dart';
 import '../features/settings/screens/admin/performance_screen.dart';
 import '../features/settings/screens/admin/space_voice_screen.dart';
 import '../features/settings/screens/admin/reports_screen.dart';
+import '../features/settings/screens/admin/last_online_pane.dart';
 import '../features/settings/screens/admin/removed_members_screen.dart';
 import '../features/settings/screens/admin/role_detail_screen.dart';
 import '../features/settings/screens/admin/roles_screen.dart';
@@ -200,6 +201,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.adminRemovedMembers,
         pageBuilder: (context, state) =>
             modalPage(context, const RemovedMembersScreen()),
+      ),
+      GoRoute(
+        path: Routes.adminLastOnline,
+        pageBuilder: (context, state) =>
+            modalPage(context, const LastOnlineScreen()),
       ),
       GoRoute(
         path: Routes.adminOverwrites,

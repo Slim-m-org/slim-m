@@ -300,6 +300,10 @@ final spaceScreenShareCeilingProvider = FutureProvider.autoDispose<int>(
 );
 
 /// The space's codec preference and bitrate cap, `GET /space/video-limits`.
+final spaceAfkProvider = FutureProvider.autoDispose<api.SpaceAfk>(
+  (ref) => ref.watch(apiProvider).spaceAfk(),
+);
+
 final spaceVideoLimitsProvider =
     FutureProvider.autoDispose<api.SpaceVideoLimits>(
       (ref) => ref.watch(apiProvider).spaceVideoLimits(),

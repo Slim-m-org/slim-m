@@ -71,7 +71,10 @@ Future<(TextEditingController, _TextSends, List<String>)> _pump(
       platform: TargetPlatform.linux,
       apiBuilder: (ref) => testApi((request) async {
         if (request.method == 'POST') {
-          log.add('POST ${request.url.path} ${request.body}');
+          // The call's own speech report is not what these tests are about.
+          if (!request.url.path.endsWith('/voice/speaking')) {
+            log.add('POST ${request.url.path} ${request.body}');
+          }
         }
         return answer(request);
       }, session: ref.watch(sessionProvider)),

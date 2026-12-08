@@ -101,6 +101,17 @@ extension SlimmApiRoles on SlimmApi {
     };
   }
 
+  /// When each member was last connected, as Unix milliseconds by user id.
+  /// Requires MANAGE_SERVER; a member never seen is absent.
+  Future<Map<String, int>> listMemberLastOnline() async {
+    final json = await send('GET', '/members/last-online');
+    return {
+      for (final entry in (json as List<dynamic>).cast<Map<String, dynamic>>())
+        if (entry['last_online_at'] is int)
+          entry['user_id'] as String: entry['last_online_at'] as int,
+    };
+  }
+
   /// Sets the deployment's role order. Requires MANAGE_ROLES. [roleIds] must
   /// name exactly the live non-`@everyone` roles, top to bottom; `@everyone`
   /// never reorders. Refused unless every role that would actually move sits

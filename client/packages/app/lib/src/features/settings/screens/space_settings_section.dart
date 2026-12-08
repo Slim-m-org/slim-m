@@ -42,6 +42,7 @@ import 'admin/invites_screen.dart';
 import 'admin/customize_screen.dart';
 import 'admin/performance_screen.dart';
 import 'admin/space_voice_screen.dart';
+import 'admin/last_online_pane.dart';
 import 'admin/removed_members_screen.dart';
 import 'admin/reports_screen.dart';
 import 'admin/roles_screen.dart';
@@ -155,6 +156,14 @@ SettingsPaneGroup _accessGroup(_SpaceAccess access) {
           icon: AppIcons.invite,
           compactRoute: Routes.adminInvites,
           builder: (_) => const InvitesPane(),
+        ),
+      if (access.canManageServer)
+        SettingsPane(
+          id: 'last-online',
+          label: 'Last online',
+          icon: AppIcons.clock,
+          compactRoute: Routes.adminLastOnline,
+          builder: (_) => const LastOnlinePane(),
         ),
       // ADMINISTRATOR, matching the route it opens; see AccountRecoveryPane.
       if (access.canIssueResetCodes)

@@ -83,6 +83,13 @@ const spaceSettingsIndex = <SettingsEntry>[
     keywords: ['export', 'backup', 'archive'],
   ),
   SettingsEntry(
+    'last-online',
+    'Members',
+    description: 'Hidden presence does not hide a member from admins.',
+    keywords: ['inactive', 'purge', 'activity', 'last seen', 'last online'],
+  ),
+  SettingsEntry('last-online', 'Order', keywords: ['sort', 'longest ago']),
+  SettingsEntry(
     'account-recovery',
     'Reset codes',
     description:
@@ -181,6 +188,12 @@ const spaceSettingsIndex = <SettingsEntry>[
     'Video limits',
     description: 'Applied by every sender, camera and screen share.',
     keywords: ['codec', 'bitrate', 'h264', 'vp8'],
+  ),
+  SettingsEntry(
+    _voicePage,
+    'AFK timeout',
+    description: 'Acts on members who stay silent in a call.',
+    keywords: ['idle', 'away', 'inactive', 'disconnect', 'move'],
   ),
   SettingsEntry(
     _voicePage,
