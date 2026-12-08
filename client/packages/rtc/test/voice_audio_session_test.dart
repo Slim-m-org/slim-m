@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
 
+import 'support/no_audio_devices.dart';
 import 'support/session_fakes.dart';
 
 // ignore_for_file: experimental_member_use
@@ -240,6 +241,7 @@ void sessionFlowTests() {
     final events = <String>[];
     final session = VoiceSession(
       roomFactory: () => _RecordingRoom(events),
+      audioDevices: const NoAudioDevices(),
       inputGate: InputGateMonitor.disabled(),
       audioSession: VoiceAudioSession(
         port: _OrderPort(events),
@@ -263,6 +265,7 @@ void sessionFlowTests() {
     final events = <String>[];
     final session = VoiceSession(
       roomFactory: () => _RecordingRoom(events),
+      audioDevices: const NoAudioDevices(),
       inputGate: InputGateMonitor.disabled(),
       audioSession: VoiceAudioSession(
         port: _OrderPort(events),
