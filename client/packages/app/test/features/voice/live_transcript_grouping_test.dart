@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript_marks.dart';
 import 'package:slimm_app/src/features/voice/widgets/live_transcript_view.dart';
+import 'package:slimm_app/src/features/voice/widgets/transcript_blocks.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcript_line_row.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcript_mark_chips.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -119,9 +120,12 @@ Widget _rows(int highlighted) => Column(
   children: [
     for (final (i, line) in _lines.take(4).indexed)
       TranscriptLineRow(
-        line: line,
+        block: TranscriptBlock.single(line),
         highlighted: line.seq == highlighted,
-        grouped: transcriptLineGroups(i == 0 ? null : _lines[i - 1], line),
+        grouped: transcriptLineGroups(
+          i == 0 ? null : TranscriptBlock.single(_lines[i - 1]),
+          TranscriptBlock.single(line),
+        ),
       ),
   ],
 );

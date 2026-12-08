@@ -5,7 +5,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
@@ -15,28 +14,26 @@ import '../../messages/widgets/message_transcript_dividers.dart'
     show messageGroupWindow;
 import '../../settings/providers/display_density.dart';
 import '../../settings/providers/display_preferences.dart';
+import 'transcript_blocks.dart';
 
 Key transcriptLineKey(int seq) => ValueKey('transcript-line-$seq');
 
-/// Whether [line] continues [previous]'s group: the same speaker inside the
+/// Whether [block] continues [previous]'s group: the same speaker inside the
 /// chat grouping window, so it drops its avatar and header like a chat message.
-bool transcriptLineGroups(
-  api.TranscriptLine? previous,
-  api.TranscriptLine line,
-) =>
+bool transcriptLineGroups(TranscriptBlock? previous, TranscriptBlock block) =>
     previous != null &&
-    previous.speakerId == line.speakerId &&
-    (line.at - previous.at).abs() < messageGroupWindow.inMilliseconds;
+    previous.speakerId == block.speakerId &&
+    (block.at - previous.at).abs() < messageGroupWindow.inMilliseconds;
 
 class TranscriptLineRow extends ConsumerWidget {
   const TranscriptLineRow({
     super.key,
-    required this.line,
+    required this.block,
     required this.highlighted,
     this.grouped = false,
   });
 
-  final api.TranscriptLine line;
+  final TranscriptBlock block;
   final bool highlighted;
 
   /// A continuation of the line above: text only, under that line's name.
@@ -44,6 +41,7 @@ class TranscriptLineRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final line = block.first;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final name =
         ref
@@ -63,7 +61,7 @@ class TranscriptLineRow extends ConsumerWidget {
       ),
       child: Semantics(
         container: true,
-        label: '$name, $time: ${line.text}',
+        label: '$name, $time: ${block.text}',
         excludeSemantics: true,
         child: Stack(
           clipBehavior: Clip.none,
@@ -100,10 +98,7 @@ class TranscriptLineRow extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (!grouped) _header(tokens, name, time),
-                      Text(
-                        line.text,
-                        style: AppText.body.copyWith(color: tokens.textPrimary),
-                      ),
+                      _body(ref, context, tokens),
                     ],
                   ),
                 ),
@@ -112,6 +107,22 @@ class TranscriptLineRow extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _body(WidgetRef ref, BuildContext context, AppTokens tokens) {
+    final text = Text(
+      block.text,
+      style: AppText.body.copyWith(color: tokens.textPrimary),
+    );
+    if (block.segments.length == 1) return text;
+    final use24Hour = watchUse24Hour(ref, context);
+    return Tooltip(
+      message: [
+        for (final s in block.segments)
+          '${formatClock(DateTime.fromMillisecondsSinceEpoch(s.at), use24Hour: use24Hour)}  ${s.text}',
+      ].join('\n'),
+      child: text,
     );
   }
 
