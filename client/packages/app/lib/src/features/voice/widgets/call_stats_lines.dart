@@ -28,11 +28,16 @@ List<String> callStatsStreamLines(VideoStreamStats s, {required bool local}) {
   final trouble = local ? _sendTrouble(s) : _receiveTrouble(s);
   final path = videoCodecPathLabel(s);
   final second = [
-    if (path != null) '${local ? 'Encode' : 'Decode'}: $path',
+    if (path != null) videoCodecPathLine(path, local: local),
     _link(s),
   ].where((part) => part.isNotEmpty).join('  ');
   return [head, if (second.isNotEmpty) second, if (trouble.isNotEmpty) trouble];
 }
+
+/// How a stream is coded: our own encoder, or this device's decoder for one we
+/// watch, which says nothing about how the sender encodes.
+String videoCodecPathLine(String path, {required bool local}) =>
+    local ? 'Encoding: $path' : 'Decoded here: $path';
 
 /// Who one audio row is about.
 String callStatsAudioTitle(NamedWindow w) => w.local ? 'You, sending' : w.name;

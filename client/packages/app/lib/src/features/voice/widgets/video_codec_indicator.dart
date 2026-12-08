@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'call_stats_lines.dart';
+
 /// Nothing until a sample names a known encoder or decoder.
 class VideoCodecIndicator extends StatefulWidget {
   const VideoCodecIndicator({
@@ -21,7 +23,7 @@ class VideoCodecIndicator extends StatefulWidget {
   final CallStatsSampler sampler;
   final String identity;
 
-  /// True for our own share (encode), false for one we watch (decode).
+  /// True for our own share (encode), false for one we watch (this device's decode).
   final bool local;
   final CallStatsSource source;
 
@@ -67,7 +69,7 @@ class _VideoCodecIndicatorState extends State<VideoCodecIndicator> {
     if (stream == null || label == null) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final limited = widget.local && stream.cpuLimited;
-    final message = '${widget.local ? 'Encode' : 'Decode'}: $label';
+    final message = videoCodecPathLine(label, local: widget.local);
     return Semantics(
       label: limited ? '$message, CPU limited' : message,
       container: true,

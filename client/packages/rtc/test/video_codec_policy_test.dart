@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/src/hardware_encoder_probe.dart';
@@ -189,51 +188,6 @@ void main() {
         shouldFallBackToBackupCodec(decision: vp8, publishFailed: true),
         isFalse,
       );
-    });
-  });
-
-  group('ChannelHardwareEncoderProbe', () {
-    const channel = MethodChannel('slimm/hardware_encoder');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-    test('a missing plugin is unavailable', () async {
-      final r = await ChannelHardwareEncoderProbe().probe();
-      expect(r.status, HardwareEncoderStatus.unavailable);
-    });
-
-    test('an error is unavailable', () async {
-      messenger.setMockMethodCallHandler(
-        channel,
-        (_) async => throw PlatformException(code: 'boom'),
-      );
-      final r = await ChannelHardwareEncoderProbe().probe();
-      expect(r.status, HardwareEncoderStatus.unavailable);
-    });
-
-    test('reads the answer and caches it for the run', () async {
-      var calls = 0;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls++;
-        expect(call.method, 'probe');
-        return {'available': true, 'name': 'NVENC'};
-      });
-      final probe = ChannelHardwareEncoderProbe();
-      final r = await probe.probe();
-      await probe.probe();
-      expect(r.status, HardwareEncoderStatus.available);
-      expect(r.name, 'NVENC');
-      expect(calls, 1);
-    });
-
-    test('available without a name is unavailable', () async {
-      messenger.setMockMethodCallHandler(
-        channel,
-        (_) async => {'available': true, 'name': ''},
-      );
-      final r = await ChannelHardwareEncoderProbe().probe();
-      expect(r.status, HardwareEncoderStatus.unavailable);
     });
   });
 

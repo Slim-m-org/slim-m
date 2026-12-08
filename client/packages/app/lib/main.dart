@@ -10,7 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show TokenPair;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
-import 'package:slimm_rtc/rtc.dart' show MirrorSelfViewScope;
+import 'package:slimm_rtc/rtc.dart'
+    show MirrorSelfViewScope, forwardNativeWebrtcLogs;
 
 export 'src/desktop/startup_state.dart';
 
@@ -117,6 +118,8 @@ Future<void> main([List<String> args = const []]) async {
   final container = host.createFirst();
   // Before anything that can throw, so startup failures land in the log too.
   installDiagnostics(container);
+  // Before anything reaches the plugin: libwebrtc says why it turned a GPU encoder down only while starting.
+  forwardNativeWebrtcLogs();
   // The window's state is one for the process, so the clock follows whichever account is on screen.
   SecondClock.instance.follow(container);
   host.addListener(() => SecondClock.instance.follow(host.active?.container));
