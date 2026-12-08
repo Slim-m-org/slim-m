@@ -225,7 +225,7 @@ void main() {
   testWidgets(
     'a merged paragraph is one row with each segment in its tooltip',
     (tester) async {
-      final block = TranscriptBlock([
+      const block = TranscriptBlock([
         api.TranscriptLine(seq: 1, speakerId: 'pp', at: 0, text: 'we went out'),
         api.TranscriptLine(
           seq: 2,
