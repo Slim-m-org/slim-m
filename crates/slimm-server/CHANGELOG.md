@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.121.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.120.1...server-v0.121.0) (2026-12-08)
+
+
+### Features
+
+* hardware video encoding with a codec policy and Space video limits ([#2564](https://github.com/Slim-m-org/slim-m/issues/2564)) ([5b635f9](https://github.com/Slim-m-org/slim-m/commit/5b635f9131781ee29a82e048958dd0e5199f53f9))
+
 ## [0.120.1](https://github.com/Slim-m-org/slim-m/compare/server-v0.120.0...server-v0.120.1) (2026-12-07)
 
 
