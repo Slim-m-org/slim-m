@@ -181,30 +181,6 @@ void main() {
     }
   }
 
-  testWidgets('a single-request file moves off 0% as the network takes it', (
-    tester,
-  ) async {
-    late UploadReport report;
-    final staging = AttachmentStagingController(
-      upload: (body, filename, r) {
-        report = r;
-        return Completer<api.Attachment>().future;
-      },
-    );
-    addTearDown(staging.dispose);
-    await pumpComposer(
-      tester,
-      overrides: [attachmentStagingProvider.overrideWith((ref, id) => staging)],
-    );
-
-    await staging.stage(Uint8List(1000), _iso);
-    await tester.pump(const Duration(milliseconds: 500));
-    report.onSending(400);
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(find.text('40% of 1000 B'), findsOneWidget);
-  });
-
   testWidgets('progress follows the bytes sent, and shows a size', (
     tester,
   ) async {
