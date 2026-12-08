@@ -152,6 +152,25 @@ void main() {
   });
 
   test(
+    'a window already fullscreen is never fullscreened a second time',
+    () async {
+      shell = shellFor(port, active: true, frameless: true);
+      port.fullScreen = true;
+      final h = hold();
+
+      await h.enter();
+      expect(port.fullScreenCalls, isEmpty, reason: 'it is already there');
+      expect(container.read(fullscreenVideoActiveProvider), isTrue);
+
+      h.release();
+      await Future<void>.delayed(Duration.zero);
+      expect(port.fullScreenCalls, isEmpty);
+      expect(port.fullScreen, isTrue, reason: 'left as found');
+      expect(container.read(fullscreenVideoActiveProvider), isFalse);
+    },
+  );
+
+  test(
     'releasing while isFullScreen is still in flight does not fullscreen the window',
     () async {
       shell = shellFor(port, active: true, frameless: true);
