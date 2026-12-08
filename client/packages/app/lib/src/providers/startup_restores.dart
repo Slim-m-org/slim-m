@@ -30,6 +30,7 @@ import '../desktop/providers/close_to_tray_preference.dart';
 import '../desktop/providers/desktop_splash_preference.dart';
 import '../features/settings/providers/display_density.dart';
 import '../features/settings/providers/display_preferences.dart';
+import '../features/settings/providers/reaction_size.dart';
 import '../features/messages/providers/image_cache_preference.dart';
 import '../features/messages/providers/media_preferences.dart';
 import '../features/messages/providers/message_page_size.dart';
@@ -91,6 +92,7 @@ restorablePreferences = {
   'group spacing': (c) => c.read(groupSpacingControllerProvider.notifier),
   'continuation marker': (c) =>
       c.read(continuationMarkerControllerProvider.notifier),
+  'reaction size': (c) => c.read(reactionSizeControllerProvider.notifier),
   'ui scale': (c) => c.read(uiScaleControllerProvider.notifier),
   'app lock': (c) => c.read(appLockPreferenceProvider.notifier),
   'rail width': (c) => c.read(railWidthControllerProvider.notifier),

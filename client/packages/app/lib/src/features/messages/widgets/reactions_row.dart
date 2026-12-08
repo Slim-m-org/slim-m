@@ -12,12 +12,13 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../emoji/widgets/custom_emoji_image.dart';
+import '../../settings/providers/reaction_size.dart';
 import 'reaction_chip_who.dart';
 import '../../emoji/providers/standard_emoji.dart';
 
-/// 16, not the 13 the chip's text glyph uses: 13 is a font size, and an emoji
-/// face draws well inside its em box while an image fills whatever box it gets.
-const double _reactionEmojiSize = 16;
+/// A custom emoji image is this much larger than the text glyph: an emoji face
+/// draws well inside its em box while an image fills whatever box it gets.
+const double _customEmojiExtra = 3;
 
 /// Every chip in [ReactionsRow]'s [Wrap] is a [FocusableTapTarget], which
 /// reserves [focusRingGap] plus [focusRingWidth] of invisible margin on
@@ -62,7 +63,10 @@ class ReactionsRow extends StatefulWidget {
     required this.onReactionTap,
     this.messageId,
     this.customEmoji = const {},
+    this.size = ReactionSize.standard,
   });
+
+  final ReactionSize size;
 
   /// The message these chips sit under. With it, holding a chip (or
   /// right-clicking it) lists who left that reaction; without it the chips are
@@ -136,7 +140,11 @@ class _ReactionsRowState extends State<ReactionsRow> {
 
   Widget _chip(api.ReactionSummary reaction, {required bool exiting}) {
     final customId = customEmojiIdFor(reaction.emoji, widget.customEmoji);
+    final emojiSize = widget.size.emojiSize(
+      compact: MediaQuery.sizeOf(context).width < kCompactWidth,
+    );
     final chip = AppChip.reaction(
+      emojiSize: emojiSize,
       // The deployment's own emoji wins a name clash; the key stays the tap target.
       emoji: customId == null
           ? standardEmojiFor(reaction.emoji) ?? reaction.emoji
@@ -146,7 +154,9 @@ class _ReactionsRowState extends State<ReactionsRow> {
       glyph: switch (customId) {
         final String id => CustomEmojiImage(
           emojiId: id,
-          size: MediaQuery.textScalerOf(context).scale(_reactionEmojiSize),
+          size: MediaQuery.textScalerOf(
+            context,
+          ).scale(emojiSize + _customEmojiExtra),
         ),
         null => null,
       },

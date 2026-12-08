@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/display_density.dart';
+import '../providers/reaction_size.dart';
 import 'display_density_preview.dart';
 import 'personal_module_toggle.dart';
 import 'settings_section_header.dart';
@@ -70,11 +71,28 @@ class DisplaySettingsSection extends ConsumerWidget {
               .read(continuationMarkerControllerProvider.notifier)
               .select(next),
         ),
+        SettingsSegmentedRow<ReactionSize>(
+          label: 'Reaction size',
+          value: ref.watch(reactionSizeControllerProvider),
+          choices: [
+            for (final option in ReactionSize.values)
+              SettingsChoice(value: option, label: _reactionLabel(option)),
+          ],
+          onChanged: (next) =>
+              ref.read(reactionSizeControllerProvider.notifier).select(next),
+        ),
         const PersonalModuleToggle(ModuleDisplayKind.memberBadges),
         const PersonalModuleToggle(ModuleDisplayKind.profileSections),
       ],
     );
   }
+
+  String _reactionLabel(ReactionSize s) => switch (s) {
+    ReactionSize.small => 'Small',
+    ReactionSize.standard => 'Normal',
+    ReactionSize.large => 'Large',
+    ReactionSize.extraLarge => 'Huge',
+  };
 
   String _markerLabel(ContinuationMarker m) => switch (m) {
     ContinuationMarker.none => 'None',

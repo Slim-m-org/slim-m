@@ -19,8 +19,12 @@ class AppChip extends StatelessWidget {
     required this.count,
     required this.active,
     this.glyph,
+    this.emojiSize = defaultEmojiSize,
     this.onTap,
   });
+
+  /// The emoji's font size when the chip is not scaled.
+  static const double defaultEmojiSize = 13;
 
   /// the emoji glyph. User content, so it is a runtime string
   /// rather than a literal typed into source.
@@ -45,6 +49,9 @@ class AppChip extends StatelessWidget {
   /// [AppSegmentedControl.inline]'s own doc comment already uses.
   final bool active;
 
+  /// The emoji's font size; the chip grows with it.
+  final double emojiSize;
+
   final VoidCallback? onTap;
 
   @override
@@ -62,7 +69,7 @@ class AppChip extends StatelessWidget {
       ringRadius: AppRadii.full,
       builder: (context, focused, hovered) {
         return Container(
-          constraints: const BoxConstraints(minHeight: 24),
+          constraints: BoxConstraints(minHeight: emojiSize + 11),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
           decoration: BoxDecoration(
             color: active ? tokens.accentSoft : tokens.surfaceRaised,
@@ -74,11 +81,10 @@ class AppChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // 13px, lineHeight 1: the design's own literal, not on the
-              // AppText scale (nearest steps are caption 12 and ui 14).
+              // The design's own literal, not on the AppText scale.
               glyph ??
                   Text(emoji ?? '',
-                      style: const TextStyle(fontSize: 13, height: 1)),
+                      style: TextStyle(fontSize: emojiSize, height: 1)),
               const SizedBox(width: AppSpacing.s4),
               Text(
                 '$count',

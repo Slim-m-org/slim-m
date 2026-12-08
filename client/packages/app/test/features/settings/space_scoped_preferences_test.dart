@@ -198,6 +198,7 @@ const _deviceKeys = <String>{
   'slimm.appearance.high_contrast',
   'slimm.appearance.motion',
   'slimm.appearance.ui_scale',
+  'slimm.appearance.reaction_size',
   'slimm.appearance.background.blur',
   'slimm.appearance.background.dim',
   'slimm.appearance.background.has_image',

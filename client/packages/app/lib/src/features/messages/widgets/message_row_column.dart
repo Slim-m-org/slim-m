@@ -35,6 +35,7 @@ import 'message_row_parts.dart';
 import 'poll_vote_failure_line.dart';
 import 'message_text.dart';
 import '../../composer/widgets/poll_view.dart';
+import '../../settings/providers/reaction_size.dart';
 import 'reactions_row.dart';
 import 'toolbar_clearance.dart';
 
@@ -85,7 +86,7 @@ class MessageRowColumn extends ConsumerWidget {
         ..._header(),
         ..._body(ref, edited),
         ..._cards(edited),
-        ..._footer(),
+        ..._footer(ref),
         if (_endsInCard) const SizedBox(height: kCardBottomGap),
       ],
     );
@@ -254,7 +255,7 @@ class MessageRowColumn extends ConsumerWidget {
     );
   }
 
-  List<Widget> _footer() => [
+  List<Widget> _footer(WidgetRef ref) => [
     // A forward's attachments are part of what was forwarded, and are drawn inside its card instead.
     if (message.forwarded == null && extras.attachments.isNotEmpty)
       MessageAttachments(
@@ -267,6 +268,7 @@ class MessageRowColumn extends ConsumerWidget {
         reactions: extras.reactions,
         onReactionTap: callbacks.onReactionTap,
         customEmoji: customEmoji,
+        size: ref.watch(reactionSizeControllerProvider),
       ),
     if ((extras.threadReplyCount ?? 0) > 0)
       ThreadReplySummary(
