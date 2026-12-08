@@ -60,6 +60,9 @@ void main() {
     await expectSettled(tester, 'codec-indicator-decode', allowNoText: true);
     expect(tester.getSize(_icon(AppIcons.codecCpu)), const Size(16, 16));
     expect(find.text('CPU limited'), findsNothing);
+    // The viewer's own decoder, so it must not read as the sender's encoder.
+    expect(find.byTooltip('Decoded here: CPU (libvpx)'), findsOneWidget);
+    expect(find.bySemanticsLabel('Decoded here: CPU (libvpx)'), findsOneWidget);
     await sampler.dispose();
   });
 
@@ -73,6 +76,14 @@ void main() {
     await tester.pump();
     await expectSettled(tester, 'codec-indicator-encode');
     expect(find.text('CPU limited'), findsOneWidget);
+    expect(
+      find.byTooltip('Encoding: GPU (NVENC). CPU limited'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Encoding: GPU (NVENC), CPU limited'),
+      findsOneWidget,
+    );
     await sampler.dispose();
   });
 
