@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE attachments SET original_uploaded_by = NULL WHERE original_uploaded_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "468c72db78b027f5613c9b3138f496b2b62a7941cbced32653a2e1ddbe2ee6ce"
+}
