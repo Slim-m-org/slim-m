@@ -78,7 +78,7 @@ pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub mod voice_transcripts;
 pub use sweeps::{
-    flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
+    afk_pass_at, flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
     run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_token_sweep_pass,
     run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush, sweep_stale_call_rings,
     sweep_stale_call_rings_at, sweep_stale_voice_calls, sweep_stale_voice_calls_at,
@@ -236,6 +236,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let push = push::PushSender::new(&config)?;
     let voice = voice::VoiceService::new(&config)?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
+    sweeps::spawn_afk_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());
     voice_session_sweeps::spawn_retention_sweep(store.clone());
     sweeps::spawn_call_history_sweep(store.clone());

@@ -88,6 +88,10 @@ _Rig _rig({
       ),
       apiProvider.overrideWith(
         (ref) => testApi((request) async {
+          // The call's own speech report is not a ring.
+          if (request.url.path.endsWith('/voice/speaking')) {
+            return http.Response('', 204);
+          }
           rings.add(request.url.path);
           return http.Response(
             jsonEncode({...response, 'ring_id': 'ring-${rings.length}'}),

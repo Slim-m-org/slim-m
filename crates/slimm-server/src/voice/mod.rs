@@ -40,6 +40,7 @@ use serde::Serialize;
 use crate::config::Config;
 use crate::ids::{ChannelId, UserId};
 
+mod afk;
 mod asked_calls;
 mod call_record;
 mod heartbeat;
@@ -56,6 +57,7 @@ mod stale_calls;
 mod token;
 mod watch_viewing;
 mod webhook;
+pub use afk::AfkTracker;
 pub use asked_calls::{AskedCalls, Grants};
 pub(crate) use call_record::{push_if_heard, record_finished_call};
 use heartbeat::{CallHeartbeats, IN_CALL_WITHIN};
@@ -159,6 +161,8 @@ pub struct VoiceService {
     notice_windows: NoticeWindows,
     /// Ephemeral like its siblings; see `voice::asked_calls`'s own doc.
     asked_calls: AskedCalls,
+    /// Ephemeral like its siblings; see `voice::afk`'s own doc.
+    afk: AfkTracker,
     /// Ephemeral like its siblings; see `voice::recent_joins`'s own doc.
     recent_joins: RecentJoins,
 }
@@ -187,6 +191,7 @@ impl VoiceService {
             watch_viewing: watch_viewing::WatchViewing::default(),
             notice_windows: NoticeWindows::default(),
             asked_calls: AskedCalls::default(),
+            afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
         }
     }
@@ -242,6 +247,10 @@ impl VoiceService {
     }
 
     /// The call each member last asked a token for.
+    pub fn afk(&self) -> &AfkTracker {
+        &self.afk
+    }
+
     pub fn asked_calls(&self) -> &AskedCalls {
         &self.asked_calls
     }

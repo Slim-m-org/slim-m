@@ -78,6 +78,24 @@ pub(super) async fn space_settings_calls(c: &mut Contract, root: &str) {
     )
     .await;
 
+    c.bare("getSpaceAfk", "GET", "/space/afk", root).await;
+    c.json(
+        "updateSpaceAfk",
+        "PATCH",
+        "/space/afk",
+        root,
+        json!({"timeout_minutes": 10, "action": "move", "channel_id": null}),
+    )
+    .await;
+    c.json(
+        "updateSpaceAfk",
+        "PATCH",
+        "/space/afk",
+        root,
+        json!({"timeout_minutes": 0, "action": "disconnect", "channel_id": null}),
+    )
+    .await;
+
     c.bare("getSpaceVideoLimits", "GET", "/space/video-limits", root)
         .await;
     c.json(

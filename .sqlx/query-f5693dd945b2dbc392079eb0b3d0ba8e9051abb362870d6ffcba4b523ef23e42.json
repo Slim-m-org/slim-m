@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT afk_timeout_minutes AS \"minutes!: i64\",\n                      afk_action AS \"action!: String\",\n                      afk_channel_id AS \"channel_id: ChannelId\"\n               FROM space_settings WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "minutes!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "afk_timeout_minutes"
+          }
+        }
+      },
+      {
+        "name": "action!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "afk_action"
+          }
+        }
+      },
+      {
+        "name": "channel_id: ChannelId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "afk_channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f5693dd945b2dbc392079eb0b3d0ba8e9051abb362870d6ffcba4b523ef23e42"
+}

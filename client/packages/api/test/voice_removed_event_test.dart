@@ -18,6 +18,11 @@ void main() {
     expect(removed.reason, VoiceRemovalReason.otherDevice);
   });
 
+  test('a call ended for silence says so', () {
+    final removed = _parse({'channel_id': 'a', 'reason': 'afk_timeout'})!;
+    expect(removed.reason, VoiceRemovalReason.afkTimeout);
+  });
+
   test('a reason newer than this client is still a removal', () {
     final removed = _parse({'channel_id': 'a', 'reason': 'kicked'})!;
     expect(removed.reason, VoiceRemovalReason.unknown);

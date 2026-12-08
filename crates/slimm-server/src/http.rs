@@ -95,7 +95,7 @@ mod participant;
 pub mod steam_api;
 pub mod steam_link;
 pub mod steam_presence;
-use members::{member_activity, member_nicknames, members_bulk, members_list};
+use members::{member_activity, member_last_online, member_nicknames, members_bulk, members_list};
 mod messages;
 use messages::{
     message_components, message_dto, message_enrich, message_mentions, message_validation,
@@ -178,6 +178,7 @@ mod server_logs;
 mod session_revocation;
 mod sign_in_alert;
 mod space;
+mod space_afk;
 mod space_banner;
 mod space_icon;
 mod space_link_previews;
@@ -322,6 +323,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(members::routes())
         .merge(member_permissions::routes())
         .merge(member_activity::routes())
+        .merge(member_last_online::routes())
         .merge(member_nicknames::routes())
         .merge(members_bulk::routes())
         .merge(messages::routes())
@@ -356,6 +358,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(space::routes())
         .merge(join_gate::routes())
         .merge(space_banner::routes())
+        .merge(space_afk::routes())
         .merge(space_video_limits::routes())
         .merge(space_icon::routes())
         .merge(totp::routes())

@@ -186,6 +186,24 @@ extension SlimmApiSpace on SlimmApi {
     return (json as Map<String, dynamic>)['max_height'] as int;
   }
 
+  Future<SpaceAfk> spaceAfk() async {
+    final json = await send('GET', '/space/afk');
+    return SpaceAfk.fromJson(json as Map<String, dynamic>);
+  }
+
+  Future<SpaceAfk> setSpaceAfk(SpaceAfk afk) async {
+    final json = await send(
+      'PATCH',
+      '/space/afk',
+      body: {
+        'timeout_minutes': afk.timeoutMinutes,
+        'action': afk.action,
+        'channel_id': afk.channelId,
+      },
+    );
+    return SpaceAfk.fromJson(json as Map<String, dynamic>);
+  }
+
   Future<SpaceVideoLimits> spaceVideoLimits() async {
     final json = await send('GET', '/space/video-limits');
     return SpaceVideoLimits.fromJson(json as Map<String, dynamic>);

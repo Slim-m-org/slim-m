@@ -4343,6 +4343,34 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/last-online:
+    get:
+      operationId: listMemberLastOnline
+      tags: [moderation]
+      summary: When each member was last connected. Requires MANAGE_SERVER.
+      description: >
+        The groundwork for finding members who have gone quiet. A member
+        connected now reads as the present moment, otherwise the newest of
+        the moment their last socket closed and their newest device sign-in
+        or refresh. It is the account's real last connection, so hidden
+        presence does not hide a member from this admin view. Bots and
+        deleted accounts are absent. Rate limited like other aggregate reads.
+      responses:
+        "200":
+          description: One entry per member, in no particular order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberLastOnline"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /members/removed:
     get:
       operationId: listRemovedMembers
@@ -10598,6 +10626,51 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /channels/{channelId}/voice/speaking:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: reportVoiceSpeaking
+      tags: [voice]
+      summary: Tell the server whether the caller is speaking.
+      description: >
+        Only clients know who is speaking, so a client reports it for the
+        space's AFK timeout (`GET /space/afk`). A report with `speaking`
+        false starts the caller's silence clock if it is not already running,
+        which is how a client says it will report speech; one with `speaking`
+        true resets it. A client sends one when it joins and then at most
+        about every ten seconds while speaking. A member who never reports is
+        never moved or disconnected for silence. Needs VIEW_CHANNEL and
+        CONNECT, on a voice channel or a direct message. A no-op when the
+        caller has no call on record in the channel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [speaking]
+              properties:
+                speaking:
+                  type: boolean
+      responses:
+        "204":
+          description: The report was taken.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /channels/{channelId}/voice/muted:
     parameters:
       - name: channelId
@@ -13007,6 +13080,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpaceMediaCompression"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /space/afk:
+    get:
+      operationId: getSpaceAfk
+      tags: [space]
+      summary: Read the space's AFK timeout.
+      description: >
+        Gated on MANAGE_SERVER. The server enforces it, so no client reads it
+        to act on it.
+      responses:
+        "200":
+          description: The current AFK settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceAfk"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateSpaceAfk
+      tags: [space]
+      summary: Change the space's AFK timeout.
+      description: >
+        A timeout above 240 minutes, an action other than disconnect or move,
+        or a channel that is not a voice channel is refused rather than
+        clamped. A move with no channel set, or whose channel has since been
+        deleted, disconnects instead. Members in the AFK channel are muted
+        there.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceAfk"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceAfk"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -16829,6 +16956,20 @@ components:
           format: int64
           description: Unix milliseconds of the member's newest live message.
 
+    MemberLastOnline:
+      type: object
+      required: [user_id, last_online_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        last_online_at:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Unix milliseconds of the member's last connection, the present
+            moment for one connected now, or null for one never seen.
+
     SpaceRemoval:
       type: object
       required: [user_id, username, display_name, removed_at]
@@ -18000,6 +18141,27 @@ components:
             Present, and true, when the session completes into a voice message.
             A client that asked for one and finds it absent is talking to a
             server that ignores the mark.
+    SpaceAfk:
+      type: object
+      required: [timeout_minutes, action, channel_id]
+      properties:
+        timeout_minutes:
+          type: integer
+          format: int64
+          description: >
+            Minutes in a call without speaking before the action. 0 turns the
+            timeout off. Settable range is 0 to 240. A member sharing their
+            screen or showing a camera is not idle.
+        action:
+          type: string
+          enum: [disconnect, move]
+          description: >
+            disconnect ends the call; move puts the member in the AFK channel,
+            muted, and falls back to disconnect when none is usable.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: The voice channel a move goes to, or null for none.
     SpaceVideoLimits:
       type: object
       required: [codec, max_bitrate_kbps]
@@ -26993,7 +27155,8 @@ components:
       description: >
         The server ended this account's call in `channel_id`. Delivered only to that account's
         connections, after the SFU was told to remove it, so the device that was in the call can
-        say why it ended. `other_device` means the account joined a call on another device. A
+        say why it ended. `other_device` means the account joined a call on another device and `afk_timeout`
+        that the space's AFK timeout ran out with the member silent. A
         client shows an unknown `reason` as a plain removal.
       properties:
         type:
@@ -27004,7 +27167,7 @@ components:
           format: uuid
         reason:
           type: string
-          description: Why, open-ended so later reasons stay additive; `other_device` today.
+          description: Why, open-ended so later reasons stay additive; `other_device` or `afk_timeout` today.
 
     VoiceNotice:
       type: object

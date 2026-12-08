@@ -74,6 +74,7 @@ abstract final class Routes {
   /// inside the first.
   static String adminRole(String roleId) => '$adminRoles/$roleId';
   static const adminRemovedMembers = '/settings/removed-members';
+  static const adminLastOnline = '/settings/last-online';
   static const adminOverwrites = '/settings/permissions';
   static const channelSettings = '/settings/channel';
   static const adminEmoji = '/settings/emoji';

@@ -97,6 +97,18 @@ extension SlimmApiVoice on SlimmApi {
         expectNoContent: true,
       );
 
+  /// Tells the server whether this client is speaking in a channel's call, which
+  /// the space's AFK timeout counts silence against. A report of `false` only
+  /// starts the silence clock, which is how this client says it reports speech.
+  Future<void> reportVoiceSpeaking(String channelId,
+          {required bool speaking}) =>
+      send(
+        'POST',
+        '/channels/$channelId/voice/speaking',
+        body: {'speaking': speaking},
+        expectNoContent: true,
+      );
+
   /// Tells the server this client left a channel's call cleanly, so its
   /// heartbeat entry is dropped now rather than left for the server's sweep
   /// to rediscover once it goes stale and call the SFU about a participant

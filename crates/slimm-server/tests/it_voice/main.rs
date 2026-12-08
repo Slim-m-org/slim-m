@@ -4,6 +4,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod afk_timeout;
 mod block_evicts_shared_call;
 mod call_audio;
 mod call_audio_privacy;

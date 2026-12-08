@@ -27,6 +27,7 @@ use crate::store::{Channel, DM_CHANNEL_KIND};
 use crate::voice::{CallRingOutcome, Grants, RoomToken, VoiceDevice, VoiceError};
 
 pub(super) mod voice_access;
+pub(super) mod voice_afk;
 pub(super) mod voice_call_audio;
 pub(super) mod voice_calls;
 pub(super) mod voice_grants;
@@ -91,6 +92,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/channels/{channel_id}/voice/deafened",
             put(voice_self_state::set_deafened),
+        )
+        .route(
+            "/channels/{channel_id}/voice/speaking",
+            post(voice_afk::report_speaking),
         )
         .route(
             "/channels/{channel_id}/voice/muted",
@@ -180,6 +185,7 @@ async fn token(
         true => permissions,
         false => permissions.remove(Permissions::USE_CANVAS),
     };
+    let permissions = voice_grants::without_speak_in_afk(&state, channel_id, permissions).await;
     self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
     super::module_hooks::check_permission(
         &state,

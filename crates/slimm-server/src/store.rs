@@ -122,6 +122,7 @@ mod call_transcript_marks;
 mod call_transcripts;
 mod favorites;
 mod hold_music;
+mod last_online;
 mod login_throttle;
 mod media_compression;
 mod safety;
@@ -130,6 +131,7 @@ mod screen_stamps;
 mod sessions;
 mod sign_in_alert;
 mod space;
+mod space_afk;
 mod space_landing;
 mod space_link_previews;
 mod space_log_mode;
@@ -327,6 +329,7 @@ pub use soundboard::{
     StarterSeeded,
 };
 pub use space::{JoinPolicy, MAX_SCREEN_SHARE_MAX_HEIGHT, MIN_SCREEN_SHARE_MAX_HEIGHT};
+pub use space_afk::{AfkAction, AfkSettings, MAX_AFK_TIMEOUT_MINUTES, afk_timeout_in_range};
 pub use space_landing::{MAX_SPACE_DESCRIPTION_CHARS, SpaceLanding};
 pub use space_module_display::ModuleDisplay;
 pub use space_owner::{Handoff, Ownership};

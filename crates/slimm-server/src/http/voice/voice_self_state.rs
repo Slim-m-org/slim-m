@@ -113,7 +113,7 @@ async fn until_the_sfu_shows(
 }
 
 /// The gate both reports share: `VIEW_CHANNEL` and `CONNECT` on a channel that can host a call.
-async fn may_report(
+pub(super) async fn may_report(
     state: &AppState,
     ctx: &SessionContext,
     channel_id: ChannelId,

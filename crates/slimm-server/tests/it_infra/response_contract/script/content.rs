@@ -370,6 +370,8 @@ pub(super) async fn message_calls(c: &mut Contract, root: &str, channel: &str) -
     let message = text(&sent, "id");
     let seq = sent["seq"].as_i64().unwrap_or(0);
     c.get("listMemberActivity", "/members/activity", root).await;
+    c.get("listMemberLastOnline", "/members/last-online", root)
+        .await;
     // Only fetchable once a live message references it, so not before now.
     c.get("getAttachment", &format!("/attachments/{attachment}"), root)
         .await;

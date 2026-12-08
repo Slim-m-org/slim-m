@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE space_settings\n             SET afk_timeout_minutes = ?, afk_action = ?, afk_channel_id = ?, updated_at = ?\n             WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "aec666593986d90b1cfdfa296cdc0764010d702992d99164d639cba0944fd4bb"
+}
