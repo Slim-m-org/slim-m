@@ -381,6 +381,7 @@ Future<void> sendOptimistically(
   required String content,
   List<String> attachmentIds = const [],
   List<String> spoilerIds = const [],
+  List<api.Attachment> attachmentInfo = const [],
   String? replyToId,
   bool mentionReply = true,
   VoidCallback? onQueued,
@@ -406,6 +407,7 @@ Future<void> sendOptimistically(
         mentionReply: mentionReply,
         attachmentIds: attachmentIds,
         spoilerIds: spoilerIds,
+        attachmentInfo: attachmentInfo,
       ),
     );
     onQueued?.call();
@@ -502,6 +504,7 @@ Future<void> retryMessage(ProviderReader read, Message message) async {
     content: message.content,
     attachmentIds: await store.pendingAttachmentIds(message.id),
     spoilerIds: await store.pendingSpoilerIds(message.id),
+    attachmentInfo: await store.pendingAttachmentInfo(message.id),
     replyToId: message.replyToId,
     mentionReply: await store.pendingMentionReply(message.id),
   );

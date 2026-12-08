@@ -347,6 +347,7 @@ class MessageStore {
     bool mentionReply = true,
     List<String> attachmentIds = const [],
     List<String> spoilerIds = const [],
+    List<api.Attachment> attachmentInfo = const [],
   }) async {
     await pending_impl.savePendingAttachments(
       this,
@@ -354,6 +355,7 @@ class MessageStore {
       attachmentIds,
       spoilerIds,
       mentionReply: mentionReply || replyToId == null,
+      info: attachmentInfo,
     );
     await db.into(db.messages).insertOnConflictUpdate(
           MessagesCompanion.insert(
@@ -404,6 +406,10 @@ class MessageStore {
   /// The attachment ids a send was queued with, for a retry to carry again.
   Future<List<String>> pendingAttachmentIds(String id) =>
       pending_impl.pendingAttachmentIds(this, id);
+
+  /// What a queued send's files were, for Edit to restage them.
+  Future<List<api.Attachment>> pendingAttachmentInfo(String id) =>
+      pending_impl.pendingAttachmentInfo(this, id);
 
   /// False only when a queued reply opted out of mentioning its author.
   Future<bool> pendingMentionReply(String id) =>

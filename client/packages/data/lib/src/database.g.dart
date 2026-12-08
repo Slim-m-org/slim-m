@@ -3225,9 +3225,15 @@ class $PendingAttachmentsTable extends PendingAttachments
       requiredDuringInsert: false,
       defaultConstraints: GeneratedColumn.constraintIsAlways(
           'CHECK ("mention_reply" IN (0, 1))'));
+  static const VerificationMeta _attachmentInfoMeta =
+      const VerificationMeta('attachmentInfo');
+  @override
+  late final GeneratedColumn<String> attachmentInfo = GeneratedColumn<String>(
+      'attachment_info', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns =>
-      [messageId, attachmentIds, mentionReply];
+      [messageId, attachmentIds, mentionReply, attachmentInfo];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3251,6 +3257,12 @@ class $PendingAttachmentsTable extends PendingAttachments
           mentionReply.isAcceptableOrUnknown(
               data['mention_reply']!, _mentionReplyMeta));
     }
+    if (data.containsKey('attachment_info')) {
+      context.handle(
+          _attachmentInfoMeta,
+          attachmentInfo.isAcceptableOrUnknown(
+              data['attachment_info']!, _attachmentInfoMeta));
+    }
     return context;
   }
 
@@ -3267,6 +3279,8 @@ class $PendingAttachmentsTable extends PendingAttachments
               DriftSqlType.string, data['${effectivePrefix}attachment_ids'])!),
       mentionReply: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}mention_reply']),
+      attachmentInfo: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}attachment_info']),
     );
   }
 
@@ -3289,10 +3303,15 @@ class PendingAttachmentRow extends DataClass
   /// False when a queued reply opted out of mentioning its author, so a retry
   /// honours the choice. Null for every send that has nothing to remember.
   final bool? mentionReply;
+
+  /// What each staged file was called, its type and size, as a JSON array, so
+  /// Edit can rebuild the chips. Null for rows written before it existed.
+  final String? attachmentInfo;
   const PendingAttachmentRow(
       {required this.messageId,
       required this.attachmentIds,
-      this.mentionReply});
+      this.mentionReply,
+      this.attachmentInfo});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -3305,6 +3324,9 @@ class PendingAttachmentRow extends DataClass
     if (!nullToAbsent || mentionReply != null) {
       map['mention_reply'] = Variable<bool>(mentionReply);
     }
+    if (!nullToAbsent || attachmentInfo != null) {
+      map['attachment_info'] = Variable<String>(attachmentInfo);
+    }
     return map;
   }
 
@@ -3315,6 +3337,9 @@ class PendingAttachmentRow extends DataClass
       mentionReply: mentionReply == null && nullToAbsent
           ? const Value.absent()
           : Value(mentionReply),
+      attachmentInfo: attachmentInfo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachmentInfo),
     );
   }
 
@@ -3325,6 +3350,7 @@ class PendingAttachmentRow extends DataClass
       messageId: serializer.fromJson<String>(json['messageId']),
       attachmentIds: serializer.fromJson<List<String>>(json['attachmentIds']),
       mentionReply: serializer.fromJson<bool?>(json['mentionReply']),
+      attachmentInfo: serializer.fromJson<String?>(json['attachmentInfo']),
     );
   }
   @override
@@ -3334,18 +3360,22 @@ class PendingAttachmentRow extends DataClass
       'messageId': serializer.toJson<String>(messageId),
       'attachmentIds': serializer.toJson<List<String>>(attachmentIds),
       'mentionReply': serializer.toJson<bool?>(mentionReply),
+      'attachmentInfo': serializer.toJson<String?>(attachmentInfo),
     };
   }
 
   PendingAttachmentRow copyWith(
           {String? messageId,
           List<String>? attachmentIds,
-          Value<bool?> mentionReply = const Value.absent()}) =>
+          Value<bool?> mentionReply = const Value.absent(),
+          Value<String?> attachmentInfo = const Value.absent()}) =>
       PendingAttachmentRow(
         messageId: messageId ?? this.messageId,
         attachmentIds: attachmentIds ?? this.attachmentIds,
         mentionReply:
             mentionReply.present ? mentionReply.value : this.mentionReply,
+        attachmentInfo:
+            attachmentInfo.present ? attachmentInfo.value : this.attachmentInfo,
       );
   PendingAttachmentRow copyWithCompanion(PendingAttachmentsCompanion data) {
     return PendingAttachmentRow(
@@ -3356,6 +3386,9 @@ class PendingAttachmentRow extends DataClass
       mentionReply: data.mentionReply.present
           ? data.mentionReply.value
           : this.mentionReply,
+      attachmentInfo: data.attachmentInfo.present
+          ? data.attachmentInfo.value
+          : this.attachmentInfo,
     );
   }
 
@@ -3364,20 +3397,23 @@ class PendingAttachmentRow extends DataClass
     return (StringBuffer('PendingAttachmentRow(')
           ..write('messageId: $messageId, ')
           ..write('attachmentIds: $attachmentIds, ')
-          ..write('mentionReply: $mentionReply')
+          ..write('mentionReply: $mentionReply, ')
+          ..write('attachmentInfo: $attachmentInfo')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(messageId, attachmentIds, mentionReply);
+  int get hashCode =>
+      Object.hash(messageId, attachmentIds, mentionReply, attachmentInfo);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PendingAttachmentRow &&
           other.messageId == this.messageId &&
           other.attachmentIds == this.attachmentIds &&
-          other.mentionReply == this.mentionReply);
+          other.mentionReply == this.mentionReply &&
+          other.attachmentInfo == this.attachmentInfo);
 }
 
 class PendingAttachmentsCompanion
@@ -3385,17 +3421,20 @@ class PendingAttachmentsCompanion
   final Value<String> messageId;
   final Value<List<String>> attachmentIds;
   final Value<bool?> mentionReply;
+  final Value<String?> attachmentInfo;
   final Value<int> rowid;
   const PendingAttachmentsCompanion({
     this.messageId = const Value.absent(),
     this.attachmentIds = const Value.absent(),
     this.mentionReply = const Value.absent(),
+    this.attachmentInfo = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PendingAttachmentsCompanion.insert({
     required String messageId,
     required List<String> attachmentIds,
     this.mentionReply = const Value.absent(),
+    this.attachmentInfo = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : messageId = Value(messageId),
         attachmentIds = Value(attachmentIds);
@@ -3403,12 +3442,14 @@ class PendingAttachmentsCompanion
     Expression<String>? messageId,
     Expression<String>? attachmentIds,
     Expression<bool>? mentionReply,
+    Expression<String>? attachmentInfo,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (messageId != null) 'message_id': messageId,
       if (attachmentIds != null) 'attachment_ids': attachmentIds,
       if (mentionReply != null) 'mention_reply': mentionReply,
+      if (attachmentInfo != null) 'attachment_info': attachmentInfo,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3417,11 +3458,13 @@ class PendingAttachmentsCompanion
       {Value<String>? messageId,
       Value<List<String>>? attachmentIds,
       Value<bool?>? mentionReply,
+      Value<String?>? attachmentInfo,
       Value<int>? rowid}) {
     return PendingAttachmentsCompanion(
       messageId: messageId ?? this.messageId,
       attachmentIds: attachmentIds ?? this.attachmentIds,
       mentionReply: mentionReply ?? this.mentionReply,
+      attachmentInfo: attachmentInfo ?? this.attachmentInfo,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3440,6 +3483,9 @@ class PendingAttachmentsCompanion
     if (mentionReply.present) {
       map['mention_reply'] = Variable<bool>(mentionReply.value);
     }
+    if (attachmentInfo.present) {
+      map['attachment_info'] = Variable<String>(attachmentInfo.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3452,6 +3498,7 @@ class PendingAttachmentsCompanion
           ..write('messageId: $messageId, ')
           ..write('attachmentIds: $attachmentIds, ')
           ..write('mentionReply: $mentionReply, ')
+          ..write('attachmentInfo: $attachmentInfo, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5078,6 +5125,7 @@ typedef $$PendingAttachmentsTableCreateCompanionBuilder
   required String messageId,
   required List<String> attachmentIds,
   Value<bool?> mentionReply,
+  Value<String?> attachmentInfo,
   Value<int> rowid,
 });
 typedef $$PendingAttachmentsTableUpdateCompanionBuilder
@@ -5085,6 +5133,7 @@ typedef $$PendingAttachmentsTableUpdateCompanionBuilder
   Value<String> messageId,
   Value<List<String>> attachmentIds,
   Value<bool?> mentionReply,
+  Value<String?> attachmentInfo,
   Value<int> rowid,
 });
 
@@ -5107,6 +5156,10 @@ class $$PendingAttachmentsTableFilterComposer
 
   ColumnFilters<bool> get mentionReply => $composableBuilder(
       column: $table.mentionReply, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get attachmentInfo => $composableBuilder(
+      column: $table.attachmentInfo,
+      builder: (column) => ColumnFilters(column));
 }
 
 class $$PendingAttachmentsTableOrderingComposer
@@ -5128,6 +5181,10 @@ class $$PendingAttachmentsTableOrderingComposer
   ColumnOrderings<bool> get mentionReply => $composableBuilder(
       column: $table.mentionReply,
       builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get attachmentInfo => $composableBuilder(
+      column: $table.attachmentInfo,
+      builder: (column) => ColumnOrderings(column));
 }
 
 class $$PendingAttachmentsTableAnnotationComposer
@@ -5148,6 +5205,9 @@ class $$PendingAttachmentsTableAnnotationComposer
 
   GeneratedColumn<bool> get mentionReply => $composableBuilder(
       column: $table.mentionReply, builder: (column) => column);
+
+  GeneratedColumn<String> get attachmentInfo => $composableBuilder(
+      column: $table.attachmentInfo, builder: (column) => column);
 }
 
 class $$PendingAttachmentsTableTableManager extends RootTableManager<
@@ -5182,24 +5242,28 @@ class $$PendingAttachmentsTableTableManager extends RootTableManager<
             Value<String> messageId = const Value.absent(),
             Value<List<String>> attachmentIds = const Value.absent(),
             Value<bool?> mentionReply = const Value.absent(),
+            Value<String?> attachmentInfo = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               PendingAttachmentsCompanion(
             messageId: messageId,
             attachmentIds: attachmentIds,
             mentionReply: mentionReply,
+            attachmentInfo: attachmentInfo,
             rowid: rowid,
           ),
           createCompanionCallback: ({
             required String messageId,
             required List<String> attachmentIds,
             Value<bool?> mentionReply = const Value.absent(),
+            Value<String?> attachmentInfo = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               PendingAttachmentsCompanion.insert(
             messageId: messageId,
             attachmentIds: attachmentIds,
             mentionReply: mentionReply,
+            attachmentInfo: attachmentInfo,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

@@ -69,6 +69,7 @@ class _LockedOnce extends MessageStore {
     bool mentionReply = true,
     List<String> attachmentIds = const [],
     List<String> spoilerIds = const [],
+    List<api.Attachment> attachmentInfo = const [],
   }) async {
     if (id == lockedId && _locked) {
       _locked = false;
@@ -84,6 +85,7 @@ class _LockedOnce extends MessageStore {
       mentionReply: mentionReply,
       attachmentIds: attachmentIds,
       spoilerIds: spoilerIds,
+      attachmentInfo: attachmentInfo,
     );
   }
 }

@@ -269,8 +269,15 @@ bool looksLikeImage(String filename) {
 /// What a send takes from the staging: the uploaded ids in display order,
 /// and which of them go behind a spoiler.
 class StagedSend {
-  const StagedSend(this.ids, {this.spoilerIds = const []});
+  const StagedSend(
+    this.ids, {
+    this.spoilerIds = const [],
+    this.attachments = const [],
+  });
 
   final List<String> ids;
+
+  /// The uploaded files behind [ids], kept so Edit can rebuild their chips.
+  final List<api.Attachment> attachments;
   final List<String> spoilerIds;
 }
