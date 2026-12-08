@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
+import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
@@ -125,9 +126,11 @@ void main() {
     container.read(memberSelectionProvider.notifier).start('1');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(AppButton, 'Remove'));
+    await tester.tap(
+      find.widgetWithText(AppButton, ActionLabels.removeFromSpace),
+    );
     await tester.pumpAndSettle();
-    await _confirmDialog(tester, 'Remove');
+    await _confirmDialog(tester, ActionLabels.confirmRemoveFromSpace);
 
     _expectPersistentError(tester, 'remove the member');
   });

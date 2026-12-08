@@ -31,6 +31,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
+import '../../../action_labels.dart';
 
 import '../providers/member_selection.dart';
 import 'member_moderation_sheet.dart';
@@ -94,7 +95,7 @@ class MemberSelectionBar extends ConsumerWidget {
               if (any && canRemove) ...[
                 const SizedBox(height: AppSpacing.s8),
                 AppButton(
-                  label: 'Remove',
+                  label: ActionLabels.removeFromSpace,
                   variant: AppButtonVariant.danger,
                   icon: AppIcons.revoke,
                   onPressed: onRemove,

@@ -60,8 +60,16 @@ const appearanceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'appearance',
     'Background',
-    description: 'A picture behind the chat, kept on this device.',
-    keywords: ['wallpaper', 'image', 'picture', 'vignette', 'blur', 'dim'],
+    description: 'Behind the chat, kept on this device.',
+    keywords: [
+      'wallpaper',
+      'image',
+      'background image',
+      'picture',
+      'vignette',
+      'blur',
+      'dim',
+    ],
   ),
   SettingsEntry(
     'appearance',

@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/member_moderation_error.dart';
 import '../providers/member_presence.dart';
 import '../providers/member_selection.dart';
+import '../../../action_labels.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/member_actions.dart';
@@ -35,11 +36,13 @@ Future<void> confirmAndRemoveSelectedMembers(BuildContext context) async {
   if (ids.isEmpty) return;
   final confirmed = await confirmDangerousAction(
     context,
-    title: ids.length == 1 ? 'Remove member?' : 'Remove ${ids.length} members?',
+    title: ids.length == 1
+        ? 'Remove member from Space?'
+        : 'Remove ${ids.length} members from Space?',
     message:
         'They lose access and their invites are revoked. Everything they '
         'wrote stays, still attributed to them.',
-    confirmLabel: 'Remove',
+    confirmLabel: ActionLabels.confirmRemoveFromSpace,
   );
   if (!confirmed || !context.mounted) return;
 
