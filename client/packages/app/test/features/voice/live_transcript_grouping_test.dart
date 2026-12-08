@@ -236,7 +236,7 @@ void main() {
       ]);
       await _pump(
         tester,
-        body: TranscriptLineRow(block: block, highlighted: false),
+        body: const TranscriptLineRow(block: block, highlighted: false),
       );
 
       expect(find.text('we went out and came back'), findsOneWidget);
