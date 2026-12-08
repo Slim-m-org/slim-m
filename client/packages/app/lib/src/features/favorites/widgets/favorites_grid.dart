@@ -14,6 +14,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../api_failure.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../composer/providers/composer_actions.dart';
+import '../../composer/providers/picked_gif_previews.dart';
+import '../providers/favorite_preview_bytes.dart';
 import '../providers/favorites_controller.dart';
 import 'favorite_tile.dart';
 
@@ -60,6 +62,14 @@ class _FavoritesGridState extends ConsumerState<FavoritesGrid> {
             forStamp: widget.forStamp,
           );
       if (!mounted) return;
+      final preview = favorite.isGif
+          ? container.read(favoritePreviewBytesProvider(favorite.id)).value
+          : null;
+      if (preview != null) {
+        container
+            .read(pickedGifPreviewsProvider)
+            .remember(attachment.id, preview);
+      }
       widget.onPicked(attachment);
     } on api.ConflictException catch (e, stack) {
       api.AppLog.swallowed(api.LogTag.media, 'Favorite unavailable', e, stack);
