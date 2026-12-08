@@ -4,10 +4,14 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_platform/platform.dart' show isLinuxHost;
 import 'package:slimm_rtc/rtc.dart' show MicPreviewStatus;
+
+import 'process_cpu_time_stub.dart'
+    if (dart.library.io) 'process_cpu_time_io.dart'
+    as proc;
 
 import 'mic_preview.dart';
 import 'noise_suppression.dart';
@@ -35,12 +39,9 @@ Duration? parseProcStatCpu(String stat) {
 }
 
 Duration? readProcessCpuTime() {
-  if (!Platform.isLinux) return null;
-  try {
-    return parseProcStatCpu(File('/proc/self/stat').readAsStringSync());
-  } on FileSystemException {
-    return null;
-  }
+  if (!isLinuxHost) return null;
+  final line = proc.readProcStatLine();
+  return line == null ? null : parseProcStatCpu(line);
 }
 
 final processCpuReaderProvider = Provider<ProcessCpuReader>(
