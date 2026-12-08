@@ -446,3 +446,38 @@ No iPhone is available to the agents, and iOS only builds in CI, so none of the 
 9. After the call: leave, and check the app's other sounds and music from another app still play normally.
 
 If the route changes, the mic cuts or the call ducks, the likely cause is `AVAudioEngine.start()` reconfiguring the shared session; the fallback is to play through the call's own LiveKit engine from the rtc layer.
+
+---
+
+## 24. Mobile call model: voice channels are plain app audio (needs real phones, 2026-12-07)
+
+Decision [0148](decisions/0148-mobile-call-model.md): only a ringing DM call is a CallKit or Telecom call, and a voice channel is plain app audio that ducks other audio and has lock-screen controls.
+The Dart side, the Android notification and the audio focus were run on the emulator; the iOS side is only unit tested.
+Each check below needs a phone.
+
+*iPhone, a TestFlight build:*
+
+1. Join a voice channel: no green pill, no call screen on the lock screen, and the orange microphone indicator shows.
+2. Start music first, then join: it gets quieter and keeps playing, and leaving brings it back to full volume.
+3. Turn "Keep other audio playing" off, join: the music stops, as before.
+4. On the loudspeaker with the setting on, ask the other person whether they hear an echo.
+5. Lock the phone for ten minutes in a channel, with nobody speaking and with someone speaking: audio carries on.
+6. The lock screen card shows the channel name and a running clock; pause mutes, play unmutes, and a muted call reads as paused.
+7. A cellular call or FaceTime during a channel: the call comes back by itself when it ends.
+8. The same in a DM call, which CallKit handles; and a DM call from a killed app still rings and answers.
+9. AirPods: quality, microphone, and that the double press does not hang the call up.
+10. Soundboard clips and hold music still play in a channel with no CallKit call.
+
+*Android, a Pixel or Samsung, ideally Android 14 and 15:*
+
+1. Join a channel and background it: the notification shows the channel name and a clock, and audio carries on.
+2. Mute, Speaker and Hang up work from the notification and from the lock screen; the lock screen shows the channel name.
+3. Music playing first gets quieter and keeps playing with the setting on, and stops with it off.
+4. Bluetooth headset and car audio; a cellular call during a channel and during a DM call.
+5. Power saver and maker battery limits do not kill the service.
+
+*Decisions for the owner:*
+
+- Whether the iOS lock screen needs a real hang-up button, which means an ActivityKit Live Activity (a new widget extension target), or the now-playing card is enough.
+- Whether the iOS DM ring should show the caller's name: a cleartext name in the VoIP push, or opening the seal during the push handler.
+- Whether the lock screen may show the channel name.
