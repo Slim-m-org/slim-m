@@ -137,7 +137,10 @@ void main() {
         Uint8List(0),
       );
     }
-    await tester.enterText(find.byType(TextField), 'the files');
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField),
+      'the files',
+    );
     await _flush(tester);
     await tester.tap(sendButton);
     await _flush(tester);
