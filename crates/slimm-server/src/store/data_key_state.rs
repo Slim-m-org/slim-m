@@ -178,8 +178,8 @@ impl Store {
         found
     }
 
-    /// Whether the key opens every sealed row: two-factor and module secrets, the identity seed
-    /// and the sealed blobs.
+    /// Whether the key opens every sealed row: two-factor and module secrets, the identity seed,
+    /// the sealed blobs and the profile pictures.
     pub async fn probe_sealed_rows(&self, key: &DataKey) -> anyhow::Result<Probe> {
         let probes = self.sealed_row_probes(key).await?.map(|(_, probe)| probe);
         Ok(if probes.contains(&Probe::Fails) {
@@ -195,18 +195,24 @@ impl Store {
     pub(super) async fn sealed_row_probes(
         &self,
         key: &DataKey,
-    ) -> anyhow::Result<[(&'static str, Probe); 4]> {
+    ) -> anyhow::Result<[(&'static str, Probe); 5]> {
+        let totp = self.totp_secrets_against(key).await?.probe();
+        let modules = self.module_secrets_against(key).await?.probe();
+        let identity = seed::probe(&self.pool, key).await?;
+        let blobs = self.probe_sealed_blobs(key).await?;
+        let others = [totp, modules, identity, blobs];
+        let others_prove = if others.contains(&Probe::Opens) {
+            Probe::Opens
+        } else {
+            Probe::NoRows
+        };
+        let pictures = self.probe_sealed_pictures(key, others_prove).await?;
         Ok([
-            (
-                "two-factor secrets",
-                self.totp_secrets_against(key).await?.probe(),
-            ),
-            (
-                "module secrets",
-                self.module_secrets_against(key).await?.probe(),
-            ),
-            (IDENTITY_ROWS, seed::probe(&self.pool, key).await?),
-            ("sealed attachments", self.probe_sealed_blobs(key).await?),
+            ("two-factor secrets", totp),
+            ("module secrets", modules),
+            (IDENTITY_ROWS, identity),
+            ("sealed attachments", blobs),
+            ("profile pictures", pictures),
         ])
     }
 
