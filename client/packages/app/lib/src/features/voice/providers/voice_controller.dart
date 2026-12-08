@@ -18,6 +18,7 @@ import '../../../audio/call_start_yields.dart';
 import '../../../audio/sound_session_release.dart';
 import '../../../push/providers/push_channel_providers.dart';
 import '../../../providers/sync_controller.dart';
+import 'call_controls_bridge.dart';
 import 'call_foreground_keeper.dart';
 import 'dm_call.dart';
 import 'call_owner.dart';
@@ -31,7 +32,6 @@ import 'voice_audio_devices.dart';
 import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_call_heartbeat.dart';
-import 'voice_call_lifecycle_report.dart';
 import 'voice_camera_failure.dart';
 import 'voice_camera_hiding.dart';
 import 'voice_server_presence.dart';
@@ -129,13 +129,13 @@ class VoiceController extends StateNotifier<VoiceState> {
     _endCallRequests = _callLifecycle.endCallRequests.listen((_) {
       if (state.channelId != null) unawaited(leave());
     });
-    _muteBridge = CallMuteBridge(
+    _disposeBridges = attachSystemCallBridges(
+      _ref,
       _callLifecycle,
-      inCall: () => state.channelId != null,
-      microphoneEnabled: () => state.microphoneEnabled,
-      toggleMicrophone: toggleMicrophone,
+      this,
+      state: () => state,
+      resumeAudio: _session.resumeAudio,
     );
-    addListener((s) => _muteBridge.reflect(s.microphoneEnabled));
     _session.audioSessionReader = _callLifecycle.audioSessionLine;
     _callSystemEvents = _callLifecycle.systemEvents.listen(
       _session.noteCallSystemEvent,
@@ -224,7 +224,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   late final StreamSubscription<String> _shareSourceLost;
   late final StreamSubscription<CameraJoinOpen> _cameraJoinOpens;
   late final StreamSubscription<void> _endCallRequests;
-  late final CallMuteBridge _muteBridge;
+  late final void Function() _disposeBridges;
   late final StreamSubscription<String> _callSystemEvents;
 
   /// Bumped by every [join] and [leave], so a stale call's continuation can tell it was superseded.
@@ -541,7 +541,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     unawaited(_shareSourceLost.cancel());
     unawaited(_cameraJoinOpens.cancel());
     unawaited(_endCallRequests.cancel());
-    _muteBridge.dispose();
+    _disposeBridges();
     unawaited(_callSystemEvents.cancel());
     unawaited(_session.dispose());
     _callLifecycle.dispose();

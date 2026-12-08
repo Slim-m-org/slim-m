@@ -26,6 +26,7 @@ class _LoggedSession extends FakeSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) {
     events.add('$name joined');
     return super.join(url: url, token: token);

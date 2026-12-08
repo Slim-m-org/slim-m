@@ -154,7 +154,10 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {}
+  @override
+  Future<void> resumeAudio() async {}
   @override
   Future<void> leave() async {}
   @override

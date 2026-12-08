@@ -223,7 +223,8 @@ void main() {
       await lifecycle.callMuted(muted: true);
       expect(calls, isEmpty);
 
-      await lifecycle.callStarted(callId: 'c', displayName: 'Voice call');
+      await lifecycle.callStarted(
+          callId: 'c', displayName: 'Voice call', direct: true);
       await lifecycle.callMuted(muted: true);
       expect(calls.last.method, 'callMuted');
       expect(calls.last.arguments, {'muted': true});

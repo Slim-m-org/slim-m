@@ -55,6 +55,7 @@ class _SecondJoinFails extends FakeSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) async {
     if (_joins++ == 0) return emitState(VoiceSessionState.connected);
     emitState(VoiceSessionState.connecting);

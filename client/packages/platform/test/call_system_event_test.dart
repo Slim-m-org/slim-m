@@ -83,6 +83,14 @@ void main() {
       );
     });
 
+    test('a voice channel is said to be plain app audio', () {
+      expect(
+        describeCallSystemEvent(
+            {'kind': 'callKit', 'step': 'start', 'result': 'plain'}),
+        'CallKit start request: not a system call, plain app audio',
+      );
+    });
+
     test('CallKit taking and handing back the audio session reads as such', () {
       expect(
         describeCallSystemEvent(

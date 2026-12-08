@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import '../../channels/providers/channel_by_id_provider.dart';
 
@@ -19,3 +20,17 @@ bool isDirectCall(Ref ref, String channelId) =>
     ref.read(dmCallOpenProvider) == channelId ||
     (ref.exists(channelIsDmProvider(channelId)) &&
         ref.read(channelIsDmProvider(channelId)));
+
+/// What the lock screen calls the call: the channel's name, or a plain "Voice call" when it has none yet.
+Future<String> callTitle(Ref ref, String channelId) async {
+  try {
+    final channel = await ref
+        .read(channelByIdProvider(channelId).future)
+        .timeout(const Duration(seconds: 2));
+    final name = channel?.name.trim() ?? '';
+    return name.isEmpty ? 'Voice call' : name;
+  } on Object catch (error, stack) {
+    AppLog.swallowed(LogTag.voice, 'No name for the call yet', error, stack);
+    return 'Voice call';
+  }
+}

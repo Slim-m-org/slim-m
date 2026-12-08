@@ -50,6 +50,7 @@ import 'video_stall_watchdog.dart';
 import 'video_subscription_culler.dart';
 import 'voice_health.dart';
 import 'voice_log.dart';
+import 'voice_audio_session.dart';
 import 'voice_models.dart';
 import 'voice_processing.dart';
 import 'voice_session_core.dart';
@@ -85,6 +86,7 @@ class VoiceSession {
     ShareAudioIsolation? shareAudioIsolation,
     Duration cameraJoinTimeout = kJoinCameraTimeout,
     SignalSocketOpen? signalOpen,
+    VoiceAudioSession? audioSession,
   }) : _core = VoiceSessionCore(
           roomFactory: roomFactory,
           broadcast: broadcast,
@@ -106,6 +108,7 @@ class VoiceSession {
           shareAudioIsolation: shareAudioIsolation,
           cameraJoinTimeout: cameraJoinTimeout,
           signalOpen: signalOpen,
+          audioSession: audioSession,
         );
 
   final VoiceSessionCore _core;
@@ -135,6 +138,7 @@ class VoiceSession {
     bool microphoneEnabled = true,
     bool cameraEnabled = false,
     bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
   }) =>
       _core.flow.join(
         url: url,
@@ -142,7 +146,11 @@ class VoiceSession {
         microphoneEnabled: microphoneEnabled,
         cameraEnabled: cameraEnabled,
         canPublish: canPublish,
+        audio: audio,
       );
+
+  /// Brings the call's audio back after a phone call or alarm let go of the session.
+  Future<void> resumeAudio() => _core.audioSession.resumeAfterInterruption();
 
   /// Leaves the call and resets deafen and mutes with it. Safe to call when not in one.
   Future<void> leave() => _core.flow.leave();
