@@ -26,6 +26,7 @@ mod fixtures;
 mod forward_links;
 mod location_strip;
 mod message_filenames;
+mod original_owner;
 mod overwrite_allow;
 mod pdf_worker;
 mod previews;

@@ -115,7 +115,7 @@ impl Store {
     ) -> anyhow::Result<Probe> {
         let pictures = try_key(
             &self.pool,
-            self.avatars_dir.as_deref().map(|d| d.as_path()),
+            self.avatars_dir.as_deref().map(std::path::PathBuf::as_path),
             key,
         )
         .await?;

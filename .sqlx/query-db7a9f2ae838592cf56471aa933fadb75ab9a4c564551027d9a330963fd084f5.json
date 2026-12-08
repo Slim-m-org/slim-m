@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT original_size AS \"size!\", original_content_type AS \"content_type!\",\n                      original_filename AS \"filename!\"\n               FROM attachments WHERE sha256 = ? AND original_size > 0",
+  "query": "SELECT original_size AS \"size!\", original_content_type AS \"content_type!\",\n                      original_filename AS \"filename!\",\n                      original_uploaded_by AS \"owner: UserId\"\n               FROM attachments WHERE sha256 = ? AND original_size > 0",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "original_filename"
           }
         }
+      },
+      {
+        "name": "owner: UserId",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "original_uploaded_by"
+          }
+        }
       }
     ],
     "parameters": {
@@ -43,8 +54,9 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "35ad044dae55e806d92ca7a59d2b4a0d64b3e59d5f2c1a7f59e1b3f8d7e0ce22"
+  "hash": "db7a9f2ae838592cf56471aa933fadb75ab9a4c564551027d9a330963fd084f5"
 }

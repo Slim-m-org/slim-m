@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT m.channel_id AS \"channel_id!: ChannelId\"\n               FROM message_attachments ma\n               JOIN messages m ON m.id = ma.message_id\n               WHERE ma.sha256 = ? AND m.author_id = ? AND m.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2f6300d53d54a5144e5e881369e96b7201e3f8f70b4e943807d48fc72471c8af"
+}

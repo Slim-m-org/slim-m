@@ -114,7 +114,7 @@ pub(super) struct Space {
     pub(super) app: Router,
     pub(super) store: Store,
     admin: String,
-    member: String,
+    pub(super) member: String,
     _guard: crate::support::TestDbGuard,
 }
 

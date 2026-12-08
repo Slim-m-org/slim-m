@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT original_size AS \"size!\", original_filename AS \"filename!\"\n               FROM attachments\n               WHERE sha256 = ? AND original_size > 0 AND original_uploaded_by = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "size!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "original_size"
+          }
+        }
+      },
+      {
+        "name": "filename!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachments",
+            "name": "original_filename"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5c1a8eae08dc01f430fc17c223635eae56e6ce47717c21db38a56412d5e043c5"
+}
