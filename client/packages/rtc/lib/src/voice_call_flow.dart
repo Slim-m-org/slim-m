@@ -474,7 +474,7 @@ class VoiceCallFlow {
       await teardownStep(() => leaving.disconnect().timeout(kLeaveGoodbyeWait));
       await teardownStep(leaving.dispose);
     }
-    await _step(_core.audioSession.end);
+    await teardownStep(_core.audioSession.end);
     // After the disconnect, so winding share audio down never keeps the microphone live.
     await teardownStep(_core.share.control.dispose);
     // The disconnect stops only published tracks.
