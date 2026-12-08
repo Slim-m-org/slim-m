@@ -135,9 +135,9 @@ class StagedAttachmentTile extends StatelessWidget {
 /// moving and when it will finish, and an open-ended bar once every byte is
 /// out and the server has yet to answer.
 ///
-/// The percent and the solid bar are what the server holds; a fainter stretch
-/// past it is the part still on its way, so a slow part shows it is moving
-/// without claiming bytes that have not arrived. A file waiting for other
+/// The solid bar is what the server holds; a fainter stretch past it is the
+/// part still on its way. The percent follows the bytes sent, so a file that
+/// goes as one request moves from the first chunk instead of sitting at 0%. A file waiting for other
 /// uploads to finish says so, over a bar that does not move.
 ///
 /// It listens to the upload's own progress, so a chunk repaints this and
@@ -151,7 +151,7 @@ class _UploadProgress extends StatelessWidget {
     if (progress.queued) return 'Waiting for other uploads…';
     if (upload.awaitingServer(progress)) return 'Waiting for the server…';
     return formatTransferLine(
-      sent: progress.sent,
+      sent: progress.reconnecting ? progress.sent : progress.sending,
       total: upload.body.length,
       meter: upload.meter,
       reconnecting: progress.reconnecting,

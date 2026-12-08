@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import 'file_source_io.dart';
 import 'photo_library.dart';
+import 'photo_name.dart';
 import 'staged_attachment_model.dart';
 
 /// Only iOS has a strip; every Android entry opens the one system photo picker, with no photo permission.
@@ -83,14 +84,26 @@ class _PluginPhotoLibrary implements PhotoLibrary {
   @override
   Future<FileSource?> original(String id) async {
     final File? file;
+    final asset = _assets[id];
     try {
-      file = await _assets[id]?.file;
+      file = await asset?.file;
     } on Object catch (error, stack) {
       api.reportFailure(api.LogTag.media, 'read a library photo', error, stack);
       return null;
     }
     if (file == null) return null;
-    return fileSourceOf(file, name: file.uri.pathSegments.last);
+    final cacheName = file.uri.pathSegments.last;
+    return fileSourceOf(
+      file,
+      name: asset == null
+          ? cacheName
+          : readablePhotoName(
+              title: await asset.titleAsync,
+              cacheName: cacheName,
+              taken: asset.createDateTime,
+              isVideo: asset.type == AssetType.video,
+            ),
+    );
   }
 
   @override
