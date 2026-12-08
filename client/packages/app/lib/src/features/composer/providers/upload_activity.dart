@@ -51,18 +51,26 @@ class _Entry {
 /// The keep-alive is refreshed when the file count changes or the percentage
 /// moves, and at most once per [minInterval], so a fast upload does not
 /// rewrite a notification on every chunk.
-class UploadActivity extends StateNotifier<UploadActivitySummary> {
-  UploadActivity(
-    this._keepAlive, {
+class UploadActivity extends Notifier<UploadActivitySummary> {
+  UploadActivity({
     this.minInterval = const Duration(seconds: 1),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now,
-       super(const UploadActivitySummary());
+  }) : _clock = clock ?? DateTime.now;
 
-  final UploadKeepAlive _keepAlive;
   final Duration minInterval;
   final DateTime Function() _clock;
+  late final UploadKeepAlive _keepAlive;
   final Map<String, _Entry> _entries = {};
+
+  @override
+  UploadActivitySummary build() {
+    _keepAlive = ref.watch(uploadKeepAliveProvider);
+    ref.onDispose(() {
+      if (_entries.isNotEmpty) _keepAlive.hide();
+    });
+    return const UploadActivitySummary();
+  }
+
   DateTime? _lastShown;
   String? _lastLabel;
 
@@ -123,12 +131,6 @@ class UploadActivity extends StateNotifier<UploadActivitySummary> {
     _lastLabel = summary.label;
     _keepAlive.show(text: summary.label, percent: summary.percent);
   }
-
-  @override
-  void dispose() {
-    if (_entries.isNotEmpty) _keepAlive.hide();
-    super.dispose();
-  }
 }
 
 final uploadKeepAliveProvider = Provider<UploadKeepAlive>((ref) {
@@ -140,6 +142,4 @@ final uploadKeepAliveProvider = Provider<UploadKeepAlive>((ref) {
 });
 
 final uploadActivityProvider =
-    StateNotifierProvider<UploadActivity, UploadActivitySummary>(
-      (ref) => UploadActivity(ref.watch(uploadKeepAliveProvider)),
-    );
+    NotifierProvider<UploadActivity, UploadActivitySummary>(UploadActivity.new);

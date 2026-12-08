@@ -296,6 +296,7 @@ Widget composerHarness({
   List<api.CustomEmoji>? customEmoji,
   FakeClipboardPaste? clipboardPaste,
   api.SlimmApi Function(Ref)? apiBuilder,
+  Future<void> Function(StagedSend) Function()? onQueueSend,
 
   /// A sibling of the real [Composer] in the same `ProviderScope`, for a
   /// suite that needs to reach provider state the composer registers into
@@ -349,6 +350,7 @@ Widget composerHarness({
                   channelId: channelId,
                   channelName: channelName,
                   onSend: sends.call,
+                  onQueueSend: onQueueSend,
                   clipboardPasteStart:
                       clipboardPaste?.start ?? startClipboardImagePaste,
                   clipboardPasteStop:

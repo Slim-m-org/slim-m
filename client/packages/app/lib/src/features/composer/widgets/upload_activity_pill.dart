@@ -9,6 +9,9 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/router.dart';
 import '../../../routing/routes.dart';
+import '../../accounts/providers/account_providers.dart';
+import '../../accounts/providers/call_elsewhere_shown.dart';
+import '../../accounts/widgets/account_call_pill.dart';
 import '../../channels/widgets/channel_rail.dart' show routedChannelId;
 import '../../channels/widgets/compact_channel_app_bar.dart';
 import '../providers/upload_activity.dart';
@@ -25,12 +28,18 @@ class UploadActivityPill extends ConsumerWidget {
     final summary = ref.watch(uploadActivityProvider);
     if (!summary.isActive) return const SizedBox.shrink();
     final router = ref.watch(routerProvider);
+    final callPill = ref.watch(accountsSnapshotProvider).callElsewhere != null;
+    final callShown = ref.watch(callElsewhereShownProvider);
     final clearOfHeader = MediaQuery.sizeOf(context).width < kCompactWidth
         ? CompactChannelAppBar.height
         : 0.0;
     return ListenableBuilder(
-      listenable: router.routerDelegate,
+      listenable: Listenable.merge([router.routerDelegate, callShown]),
       builder: (context, _) {
+        // Stacked under the call pill, which sits in the same spot while it shows.
+        final belowCall = callPill && !callShown.shown
+            ? AccountCallPill.heightOf(context) + AppSpacing.s8
+            : 0.0;
         final here = routedChannelId(router);
         final elsewhere = summary.channelIds.where((id) => id != here);
         if (elsewhere.isEmpty) return const SizedBox.shrink();
@@ -40,7 +49,7 @@ class UploadActivityPill extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(
                 AppSpacing.s16,
-              ).copyWith(top: AppSpacing.s16 + clearOfHeader),
+              ).copyWith(top: AppSpacing.s16 + clearOfHeader + belowCall),
               child: _Pill(
                 label: summary.label,
                 onTap: () => router.go(Routes.channel(elsewhere.first)),

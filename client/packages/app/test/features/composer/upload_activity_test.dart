@@ -40,6 +40,18 @@ _Calls _recordCalls() {
 UploadKeepAlive _keepAlive() =>
     UploadKeepAlive(channel: _channel, isAndroid: true, isIOS: false);
 
+UploadActivity _activity({DateTime Function()? clock}) {
+  final container = ProviderContainer(
+    overrides: [
+      uploadKeepAliveProvider.overrideWithValue(_keepAlive()),
+      uploadActivityProvider.overrideWith(() => UploadActivity(clock: clock)),
+    ],
+  );
+  addTearDown(container.dispose);
+  container.listen(uploadActivityProvider, (_, _) {});
+  return container.read(uploadActivityProvider.notifier);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -47,8 +59,7 @@ void main() {
   group('UploadActivity', () {
     test('sums files and bytes into one line', () {
       final calls = _recordCalls();
-      final activity = UploadActivity(_keepAlive());
-      addTearDown(activity.dispose);
+      final activity = _activity();
 
       activity.begin('a', channelId: 'c1', total: 100);
       expect(activity.state.label, 'Uploading 1 file, 0%');
@@ -69,8 +80,7 @@ void main() {
     test('the notification refreshes at most once per interval', () {
       final calls = _recordCalls();
       var now = DateTime(2026);
-      final activity = UploadActivity(_keepAlive(), clock: () => now);
-      addTearDown(activity.dispose);
+      final activity = _activity(clock: () => now);
       activity.begin('a', channelId: 'c1', total: 100);
       calls.clear();
 
@@ -88,8 +98,7 @@ void main() {
 
     test('the hold ends when the last upload does, even by failing', () async {
       final calls = _recordCalls();
-      final activity = UploadActivity(_keepAlive());
-      addTearDown(activity.dispose);
+      final activity = _activity();
 
       await expectLater(
         activity.track<void>(

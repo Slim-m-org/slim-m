@@ -101,6 +101,25 @@ class AttachmentStagingController extends ChangeNotifier {
 
   int get uploadingCount => _items.whereType<UploadingAttachment>().length;
 
+  Future<void> Function(StagedSend staged)? _queuedSend;
+
+  /// Whether a send was pressed while uploads ran and waits for them.
+  bool get hasQueuedSend => _queuedSend != null;
+
+  /// Sends through [send] once nothing staged is uploading or failed, with the
+  /// files that uploaded; the closure carries its own text, so it outlives the composer.
+  void queueSend(Future<void> Function(StagedSend staged) send) {
+    _queuedSend = send;
+    notifyListeners();
+  }
+
+  void _flushQueuedSend() {
+    final send = _queuedSend;
+    if (send == null || hasBlockingAttachment) return;
+    _queuedSend = null;
+    unawaited(sendReady(send));
+  }
+
   int get failedCount => _items.whereType<FailedAttachment>().length;
 
   /// Whether another file would take this message past what the server takes.
@@ -339,10 +358,12 @@ class AttachmentStagingController extends ChangeNotifier {
   void notifyListeners() {
     guardUnload(this, active: _items.isNotEmpty);
     super.notifyListeners();
+    if (_queuedSend != null) scheduleMicrotask(_flushQueuedSend);
   }
 
   @override
   void dispose() {
+    _queuedSend = null;
     _items.forEach(_stopIfUploading);
     guardUnload(this, active: false);
     _items.clear();
@@ -351,6 +372,7 @@ class AttachmentStagingController extends ChangeNotifier {
   }
 
   void clear() {
+    _queuedSend = null;
     _items.forEach(_drop);
     _items.clear();
     _spoilers.clear();
