@@ -10,7 +10,6 @@ import 'package:slimm_app/src/features/accounts/widgets/account_call_pill.dart';
 import 'package:slimm_app/src/features/composer/providers/upload_activity.dart';
 import 'package:slimm_app/src/features/composer/widgets/upload_activity_pill.dart';
 import 'package:slimm_app/src/routing/router.dart';
-import 'package:slimm_platform/platform.dart';
 
 import '../../ui_snapshot_support.dart';
 import 'account_host_harness.dart';
@@ -39,14 +38,7 @@ void main() {
             dark: dark,
             boundary: snapshotBoundary,
             child: ProviderScope(
-              overrides: [
-                routerProvider.overrideWithValue(router),
-                uploadActivityProvider.overrideWith(
-                  (ref) => UploadActivity(
-                    UploadKeepAlive(isAndroid: false, isIOS: false),
-                  )..begin('a', channelId: 'c1', total: 100),
-                ),
-              ],
+              overrides: [routerProvider.overrideWithValue(router)],
               child: const Stack(
                 children: [
                   Positioned.fill(child: AccountCallPill()),
@@ -66,6 +58,12 @@ void main() {
         await h.host.switchTo('https://second.example');
         await tester.pump(const Duration(seconds: 1));
 
+        ProviderScope.containerOf(
+              tester.element(find.byKey(AccountCallPill.pillKey)),
+            )
+            .read(uploadActivityProvider.notifier)
+            .begin('a', channelId: 'c1', total: 100);
+        await tester.pump(const Duration(seconds: 1));
         final call = tester.getRect(find.byKey(AccountCallPill.pillKey));
         final upload = tester.getRect(find.byKey(UploadActivityPill.pillKey));
         expect(upload.top, greaterThanOrEqualTo(call.bottom));

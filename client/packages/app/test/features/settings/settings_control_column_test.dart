@@ -79,8 +79,8 @@ void main() {
       final sliders = _each(_sliders);
       expect(
         segments,
-        hasLength(4),
-        reason: 'Clock, Motion, Density, Thread lines',
+        hasLength(5),
+        reason: 'Clock, Motion, Density, Thread lines, Reaction size',
       );
       expect(sliders, hasLength(4), reason: 'Dim, Blur, scale and spacing');
 
@@ -139,7 +139,7 @@ void main() {
   testWidgets('on a phone every control spans its card', (tester) async {
     await _render(tester, 'phone-portrait', (tester) async {
       final controls = [..._each(_segments), ..._each(_sliders)];
-      expect(controls, hasLength(8));
+      expect(controls, hasLength(9));
       for (final c in _each(_segments)) {
         final inner = _cardInner(tester, c);
         final rect = tester.getRect(c);
