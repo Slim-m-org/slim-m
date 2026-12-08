@@ -49,6 +49,7 @@ import '../features/settings/screens/admin/storage_screen.dart';
 import '../features/settings/screens/admin/webhooks_screen.dart';
 import '../features/share/providers/incoming_share.dart';
 import '../features/share/screens/share_to_screen.dart';
+import '../features/messages/screens/unreads_screen.dart';
 import '../features/channels/screens/channel_settings_screen.dart';
 import '../screens/home_shell.dart';
 import '../features/messages/screens/message_deep_link.dart';
@@ -142,6 +143,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           const SignInScreen(),
           key: const ValueKey('sign-in'),
         ),
+      ),
+      GoRoute(
+        path: Routes.unreads,
+        pageBuilder: (context, state) =>
+            modalPage(context, const UnreadsScreen()),
       ),
       GoRoute(
         path: Routes.share,

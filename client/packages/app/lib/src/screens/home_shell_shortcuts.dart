@@ -35,6 +35,7 @@ Map<ShortcutActivator, VoidCallback> shellShortcutBindings(
   final focusComposer = activatorFor(AppAction.focusComposer);
   final openSettings = activatorFor(AppAction.openSettings);
   final openInbox = activatorFor(AppAction.openInbox);
+  final openUnreads = activatorFor(AppAction.openUnreads);
   final notes = activatorFor(AppAction.openNotes);
   final nextChannel = activatorFor(AppAction.nextChannel);
   final previousChannel = activatorFor(AppAction.previousChannel);
@@ -53,6 +54,7 @@ Map<ShortcutActivator, VoidCallback> shellShortcutBindings(
         focusComposer: () =>
             ref.read(composerFocusNodeProvider)?.requestFocus(),
       if (openInbox != null) openInbox: () => showInboxSheet(context),
+      if (openUnreads != null) openUnreads: () => context.push(Routes.unreads),
       if (notes != null)
         notes: () => unawaited(
           openNotes(
