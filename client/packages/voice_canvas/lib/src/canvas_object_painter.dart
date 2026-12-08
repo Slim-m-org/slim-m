@@ -230,10 +230,11 @@ class ObjectPainter {
       _noteStroke..color = fill.withValues(alpha: 0.32),
     );
     final title = stroke.text;
-    final fontSize = frameTitleWorldSize(camera.zoom);
+    final fontSize = frameTitleFitSize(stroke.h, camera.zoom);
     if (editing ||
         title == null ||
         title.isEmpty ||
+        fontSize == 0 ||
         stroke.w <= noteWorldPad * 2) {
       return;
     }

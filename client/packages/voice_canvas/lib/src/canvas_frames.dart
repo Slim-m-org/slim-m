@@ -15,21 +15,33 @@ const int maxFrameDepth = 8;
 const int maxFrameSubtree = 198;
 
 const double _minTitleScreenPx = 12;
-const double _maxTitleWorld = 256;
+const double _maxTitleScreenPx = 24;
+const double _titleBaseWorld = 16;
+const double _titleBandPerSize = 1.6;
 
-/// The text size a frame title paints at, in world units: 16 until the board is zoomed out far enough
-/// that it would be a smudge, then doubled until it reads. Stepped, so a zoom never relays out the title.
-double frameTitleWorldSize(double zoom) {
-  var size = 16.0;
-  while (size * zoom < _minTitleScreenPx && size < _maxTitleWorld) {
-    size *= 2;
-  }
-  return size;
-}
+/// Below this on screen a title would be a smudge, so a frame too small for it shows none.
+const double minFrameTitleScreenPx = 8;
+
+/// The text size a frame title wants, in world units: 16 world, held between 12 and 24 on screen so it
+/// never turns into a smudge far out or a banner close in. Continuous, so no zoom makes it jump.
+double frameTitleWorldSize(double zoom) =>
+    (_titleBaseWorld * zoom).clamp(_minTitleScreenPx, _maxTitleScreenPx) / zoom;
 
 /// How tall the strip holding a frame's title is, in world units, never more than half the frame.
-double frameTitleBandHeight(double frameHeight, double zoom) =>
-    math.min(frameTitleWorldSize(zoom) * 1.6, frameHeight * 0.5);
+double frameTitleBandHeight(double frameHeight, double zoom) => math.min(
+      frameTitleWorldSize(zoom) * _titleBandPerSize,
+      frameHeight * 0.5,
+    );
+
+/// The text size a frame's title paints at, in world units: the wanted size, shrunk to fit its strip.
+/// It is 0 when the frame is too small to carry a readable title, so a title never spills out of its strip.
+double frameTitleFitSize(double frameHeight, double zoom) {
+  final fit = math.min(
+    frameTitleWorldSize(zoom),
+    frameTitleBandHeight(frameHeight, zoom) / _titleBandPerSize,
+  );
+  return fit * zoom < minFrameTitleScreenPx ? 0 : fit;
+}
 
 /// Whether [world] lands on a frame the way a person grabs one: its title strip or its border.
 /// The body stays open, so a drag across it still draws a box or picks objects up inside.
