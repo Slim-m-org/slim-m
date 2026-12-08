@@ -44,6 +44,7 @@ use crate::voice::VoiceError;
 
 pub(super) mod deleted_account;
 pub(super) mod member_activity;
+pub(super) mod member_last_online;
 pub(super) mod member_nicknames;
 pub(super) mod members_bulk;
 pub(super) mod members_list;

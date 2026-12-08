@@ -6,12 +6,15 @@
 pub enum VoiceRemovalReason {
     /// The member joined a call on another device.
     OtherDevice,
+    /// The space's AFK timeout ran out with the member silent.
+    AfkTimeout,
 }
 
 impl VoiceRemovalReason {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::OtherDevice => "other_device",
+            Self::AfkTimeout => "afk_timeout",
         }
     }
 }

@@ -29,6 +29,14 @@ pub(super) async fn voice_session_calls(c: &mut Contract, root: &str, channel: C
         json!({ "muted": true }),
     )
     .await;
+    c.json(
+        "reportVoiceSpeaking",
+        "POST",
+        &format!("/channels/{channel}/voice/speaking"),
+        root,
+        json!({ "speaking": false }),
+    )
+    .await;
     c.bare(
         "forgetVoiceHeartbeat",
         "DELETE",

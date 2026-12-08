@@ -13,6 +13,7 @@ mod canvas_viewers;
 #[cfg(test)]
 mod tests;
 mod voice;
+mod voice_afk;
 pub use canvas_viewers::{
     flush_canvas_viewers, flush_canvas_viewers_at, spawn_canvas_viewer_flush,
 };
@@ -23,6 +24,8 @@ pub use voice::{
     sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
     sweep_stale_voice_calls_at,
 };
+pub use voice_afk::afk_pass_at;
+pub(crate) use voice_afk::spawn_afk_sweep;
 
 use crate::{hub, media, store};
 
