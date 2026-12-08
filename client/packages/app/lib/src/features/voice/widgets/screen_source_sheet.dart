@@ -12,18 +12,42 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'device_choice_sheet.dart';
 
-/// The line under the title; on Windows, where a window share can lose its source, it says which windows those are.
+/// The line under the title; on Windows it says what an application share sends and which windows cannot be shared.
 String screenSourceCaption(List<ScreenShareSource> sources, {bool? windows}) {
   const base = 'Everyone in the call sees it until you stop.';
   final onWindows = windows ?? defaultTargetPlatform == TargetPlatform.windows;
-  if (!onWindows || !sources.any((s) => s.isWindow)) return base;
-  return '$base Minimized windows and fullscreen games cannot be shared as '
-      'a window.';
+  if (!onWindows) return base;
+  return [
+    base,
+    if (sources.any((s) => s.isApplication))
+      'An application shares all its windows and only its sound.',
+    if (sources.any((s) => s.isWindow))
+      'Minimized windows and fullscreen games cannot be shared as a window.',
+  ].join(' ');
+}
+
+/// The picker's title, naming only the kinds of source it lists.
+String screenSourceTitle(List<ScreenShareSource> sources) {
+  final kinds = [
+    'screen',
+    if (sources.any((s) => s.isApplication)) 'application',
+    if (sources.any((s) => s.isWindow)) 'window',
+  ];
+  if (kinds.length == 1) return 'Share a screen';
+  final last = kinds.removeLast();
+  return 'Share a ${kinds.join(', ')} or $last';
+}
+
+/// The icon that tells a screen, an application and a window apart.
+IconData screenSourceIcon(ScreenShareSource source) {
+  if (source.isApplication) return AppIcons.shareApplication;
+  return source.isWindow ? AppIcons.windowRestore : AppIcons.screenShare;
 }
 
 /// Some windows report no title; a blank row cannot be told from its neighbours.
 String screenSourceLabel(ScreenShareSource source) {
   if (source.name.trim().isNotEmpty) return source.name;
+  if (source.isApplication) return 'Untitled application';
   return source.isWindow ? 'Untitled window' : 'Untitled screen';
 }
 
@@ -41,12 +65,10 @@ Future<ScreenShareSource?> showScreenSourceSheet(
 }) {
   return showDeviceChoice<ScreenShareSource>(
     context,
-    title: sources.any((s) => s.isWindow)
-        ? 'Share a screen or window'
-        : 'Share a screen',
+    title: screenSourceTitle(sources),
     caption: screenSourceCaption(sources),
     icon: AppIcons.screenShare,
-    iconOf: (s) => s.isWindow ? AppIcons.windowRestore : AppIcons.screenShare,
+    iconOf: screenSourceIcon,
     items: sources,
     labelOf: screenSourceLabel,
     anchorRect: anchorRect,
