@@ -24,7 +24,7 @@ class CallControlsHost {
     required this.microphoneEnabled,
     required this.speakerOn,
     required this.isSystemCall,
-    required this.titleOf,
+    required this.watchTitle,
     required this.toggleMicrophone,
     required this.setSpeaker,
     required this.leave,
@@ -39,7 +39,13 @@ class CallControlsHost {
 
   /// Whether the call is reported to CallKit or Telecom, which handle an interruption themselves.
   final bool Function(String channelId) isSystemCall;
-  final Future<String> Function(String channelId) titleOf;
+
+  /// Calls the callback with the call's name now and whenever it changes; the result stops watching.
+  final void Function() Function(
+    String channelId,
+    void Function(String title) onTitle,
+  )
+  watchTitle;
   final Future<void> Function() toggleMicrophone;
   final Future<void> Function(bool on) setSpeaker;
   final Future<void> Function() leave;
@@ -58,6 +64,7 @@ class CallControlsBridge {
   late final StreamSubscription<bool> _interruptions;
   String? _titleChannel;
   String _title = '';
+  void Function()? _stopTitle;
 
   /// The call's state changed; the lock screen follows it.
   void refresh() {
@@ -70,16 +77,14 @@ class CallControlsBridge {
       unawaited(_present());
       return;
     }
+    _stopTitle?.call();
     _titleChannel = channelId;
     _title = '';
-    unawaited(_resolveTitle(channelId));
-  }
-
-  Future<void> _resolveTitle(String channelId) async {
-    final title = await _host.titleOf(channelId);
-    if (_titleChannel != channelId) return;
-    _title = title;
-    await _present();
+    _stopTitle = _host.watchTitle(channelId, (title) {
+      if (_titleChannel != channelId) return;
+      _title = title;
+      if (_host.connected()) unawaited(_present());
+    });
   }
 
   Future<void> _present() => _lifecycle.present(
@@ -114,6 +119,7 @@ class CallControlsBridge {
   }
 
   void dispose() {
+    _stopTitle?.call();
     unawaited(_controls.cancel());
     unawaited(_interruptions.cancel());
   }
@@ -146,7 +152,7 @@ void Function() attachSystemCallBridges(
       speakerOn: () =>
           ref.read(voiceSettingsControllerProvider).speakerPreferred,
       isSystemCall: (id) => isDirectCall(ref, id),
-      titleOf: (id) => callTitle(ref, id),
+      watchTitle: (id, onTitle) => watchCallTitle(ref, id, onTitle),
       toggleMicrophone: controller.toggleMicrophone,
       setSpeaker: (on) => ref
           .read(voiceSettingsControllerProvider.notifier)

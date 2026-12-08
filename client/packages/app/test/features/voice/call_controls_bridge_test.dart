@@ -27,6 +27,7 @@ class _Call {
   bool speaker = true;
   bool system = false;
   final actions = <String>[];
+  int titlesStopped = 0;
 
   CallControlsHost host() => CallControlsHost(
     channelId: () => channelId,
@@ -35,7 +36,10 @@ class _Call {
     microphoneEnabled: () => mic,
     speakerOn: () => speaker,
     isSystemCall: (_) => system,
-    titleOf: (_) async => 'General',
+    watchTitle: (_, onTitle) {
+      onTitle('General');
+      return () => titlesStopped++;
+    },
     toggleMicrophone: () async {
       actions.add('mute');
       mic = !mic;
@@ -178,5 +182,14 @@ void main() {
     await settle();
 
     expect(call.actions, isEmpty);
+  });
+
+  test('the name is no longer watched once the bridge goes', () async {
+    bridge.refresh();
+    await settle();
+
+    bridge.dispose();
+
+    expect(call.titlesStopped, 1);
   });
 }
