@@ -95,11 +95,11 @@ void main() {
 
     controller.requestOpen();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(CanvasToolWheel), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is CanvasToolWheel), findsOneWidget);
 
     final icons = find.descendant(
-      of: find.byType(CanvasToolWheel),
-      matching: find.byType(Icon),
+      of: find.byWidgetPredicate((w) => w is CanvasToolWheel),
+      matching: find.byWidgetPredicate((w) => w is Icon),
     );
     expect(icons, findsAtLeastNWidgets(CanvasWheelItem.values.length));
     for (final icon in icons.evaluate()) {

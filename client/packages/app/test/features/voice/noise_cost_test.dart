@@ -97,7 +97,7 @@ void main() {
   ) async {
     final rig = await _pump(tester);
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(NoiseCostRow)),
+      tester.element(find.byWidgetPredicate((w) => w is NoiseCostRow)),
     );
     container.read(noiseSuppressionProvider);
     await tester.runAsync(
@@ -149,6 +149,6 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(AppButton), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is AppButton), findsNothing);
   });
 }
