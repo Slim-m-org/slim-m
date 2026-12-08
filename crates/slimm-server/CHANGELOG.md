@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.122.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.121.0...server-v0.122.0) (2026-12-08)
+
+
+### Features
+
+* unreads, AFK, mobile call model, application share and batch 50 fixes ([#2568](https://github.com/Slim-m-org/slim-m/issues/2568)) ([c056dc6](https://github.com/Slim-m-org/slim-m/commit/c056dc63cc939fa20614dd1cb2378fb9a4ef0fe8))
+
 ## [0.121.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.120.1...server-v0.121.0) (2026-12-08)
 
 
