@@ -29,6 +29,11 @@ class _MenuSession extends InertSession {
         sources: Future.value(const [
           ScreenShareSource(id: 's1', name: 'Screen 1'),
           ScreenShareSource(id: 's2', name: 'Screen 2'),
+          ScreenShareSource(
+            id: 'app:42',
+            name: 'Firefox (3 windows)',
+            isApplication: true,
+          ),
           ScreenShareSource(id: 'w1', name: 'Slim-m - Firefox', isWindow: true),
         ]),
         supportsInputGate: true,

@@ -23,7 +23,7 @@ import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart';
 import '../providers/voice_state.dart' show ShareAudio;
-import 'screen_source_sheet.dart' show screenSourceLabel;
+import 'screen_source_sheet.dart' show screenSourceIcon, screenSourceLabel;
 import 'share_resolution_support.dart';
 
 /// What a pick in the share menu does.
@@ -224,9 +224,7 @@ class _SourceListState extends State<_SourceList> {
             for (final source in sources)
               AppMenuItem(
                 label: screenSourceLabel(source),
-                leading: source.isWindow
-                    ? AppIcons.windowRestore
-                    : AppIcons.screenShare,
+                leading: screenSourceIcon(source),
                 selected: source.id == widget.selectedId,
                 onTap: () => widget.onPick(source),
               ),

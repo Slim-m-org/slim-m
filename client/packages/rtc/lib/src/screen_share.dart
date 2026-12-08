@@ -176,6 +176,7 @@ class ScreenShareSource {
     required this.id,
     required this.name,
     this.isWindow = false,
+    this.isApplication = false,
   });
 
   /// Opaque to us, and the only thing `getDisplayMedia` matches on.
@@ -186,6 +187,12 @@ class ScreenShareSource {
 
   /// A single window rather than a whole screen.
   final bool isWindow;
+
+  /// Every window of one program, and only that program's audio.
+  final bool isApplication;
+
+  /// A whole screen, neither one window nor one program.
+  bool get isScreen => !isWindow && !isApplication;
 }
 
 /// What asking to share a screen actually did.

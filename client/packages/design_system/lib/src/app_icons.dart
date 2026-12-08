@@ -499,6 +499,9 @@ abstract final class AppIcons {
   /// A button that opens another site in the browser, as a bot's link button does.
   static const IconData externalLink = LucideIcons.externalLink300;
 
+  /// One program's windows in a share picker, apart from [windowRestore]'s single window.
+  static const IconData shareApplication = LucideIcons.appWindow300;
+
   /// The custom title bar's own three window controls, decision 0012.
   /// [windowMaximize] shares [expand]'s glyph on purpose - one shape, two
   /// call sites - and [windowRestore] is what the same button becomes once
