@@ -5625,7 +5625,9 @@ paths:
         `original=true` asks for the file as it was uploaded, kept beside the
         compressed copy when the space keeps originals (`original` on the
         attachment). It is always a download and answers 404 when no original
-        was kept. It takes precedence over `w`.
+        was kept, or when the one kept is another member's and the caller
+        cannot see a message from that member carrying it. It takes
+        precedence over `w`.
       parameters:
         - name: w
           in: query

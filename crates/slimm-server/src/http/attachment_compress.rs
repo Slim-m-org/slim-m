@@ -13,7 +13,7 @@ use super::storage_room::reserve_room;
 use crate::ids::UserId;
 use crate::media::compress::{self, Compressed, Policy};
 use crate::media::{self, PendingAttachment, UploadedFile, Uploads};
-use crate::store::{AttachmentSummary, KeptOriginal, OriginalInfo};
+use crate::store::{AttachmentSummary, KeptOriginal};
 
 /// Where the bytes as uploaded wait, until they are kept as the original or dropped.
 pub(super) enum Received {
@@ -280,18 +280,20 @@ impl Replacement {
         };
         let sha256 = media::from_hex(&hex_id).expect("a hex id from sha256 is well-formed hex");
         let placing = state.media.blob_guard().await;
+        let keep_new =
+            original.is_some() && !state.store.attachment_keeps_original(&sha256).await?;
         let stored = async {
             state
                 .media
                 .write_attachment(&hex_id, compressed.bytes)
                 .await?;
-            match (&original, original_bytes) {
-                (Some(_), Some(bytes)) => {
+            match (keep_new, original_bytes) {
+                (true, Some(bytes)) => {
                     state.media.write_original(&hex_id, bytes).await?;
                     received.discard().await
                 }
-                (Some(_), None) => received.keep_as_original_of(&hex_id).await,
-                (None, _) => received.discard().await,
+                (true, None) => received.keep_as_original_of(&hex_id).await,
+                (false, _) => received.discard().await,
             }
         }
         .await;
@@ -299,7 +301,7 @@ impl Replacement {
             super::upload_errors::storage_error(err, "failed to store a compressed attachment")
         })?;
         match &original {
-            Some(original) => {
+            Some(original) if keep_new => {
                 state
                     .store
                     .store_attachment_with_original(
@@ -312,7 +314,7 @@ impl Replacement {
                     )
                     .await?;
             }
-            None => {
+            _ => {
                 state
                     .store
                     .store_attachment(
@@ -337,10 +339,7 @@ impl Replacement {
             spoiler: false,
             voice: None,
             transcript: None,
-            original: original.map(|o| OriginalInfo {
-                size: o.size,
-                filename: o.filename,
-            }),
+            original: state.store.original_info_of(&sha256, uploader).await?,
         })
     }
 }

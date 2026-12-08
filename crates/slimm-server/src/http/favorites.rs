@@ -329,6 +329,7 @@ async fn select(
                 .await?
                 .ok_or(ApiError::Conflict(UNAVAILABLE))?;
             // What the caller's own send of these bytes would carry.
+            summary.original = state.store.original_info_of(&sha256, ctx.user_id).await?;
             summary.voice = state.store.uploaded_voice(&sha256, ctx.user_id).await?;
             Ok((StatusCode::OK, Json(AttachmentDto::from(summary))))
         }

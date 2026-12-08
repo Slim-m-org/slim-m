@@ -108,3 +108,69 @@ async fn a_blank_volume_key_file_with_sealed_rows_stops_the_start_and_is_left_al
         );
     }
 }
+
+const PICTURE_USER: &str = "0190a000-0000-7000-8000-000000000001";
+
+/// A database whose only sealed data is one profile picture, sealed under its key.
+async fn sealed_picture_only() -> Rig {
+    let rig = rig(outside()).await;
+    let sealing = Sealing::with_keys(BlobKeys::derive(&rig.key));
+    sealing.set_enabled(true);
+    let media = Media::new(rig.dir.join("media"), 1 << 20)
+        .unwrap()
+        .with_sealing(sealing)
+        .with_ledger(rig.store.blob_ledger());
+    media
+        .write_avatar(PICTURE_USER, b"a picture".to_vec())
+        .await
+        .unwrap();
+    assert!(rig.store.has_sealed_pictures().await.unwrap());
+    rig.pool.close().await;
+    rig
+}
+
+/// A wrong key over a database whose only sealed data is a profile picture stops the start.
+#[tokio::test]
+async fn a_wrong_key_over_sealed_profile_pictures_stops_the_start() {
+    let rig = sealed_picture_only().await;
+    let (dir, right) = (&rig.dir, &rig.key);
+    let (secrets, _secrets_guard) = support::TestDirGuard::new("slimm-startup-pictures");
+
+    let wrong = key_file(&secrets.join("wrong"), &DataKey::ephemeral());
+    let refused = start(dir, &[("SLIMM_DATA_KEY_FILE", &wrong)]);
+    assert!(!refused.status.success());
+    let text = stderr(&refused);
+    assert!(text.contains("does not open"), "{text}");
+    assert!(text.contains("profile pictures"), "{text}");
+    assert!(!text.contains("binding to"), "it got past the key: {text}");
+
+    let good = key_file(&secrets.join("right"), right);
+    let started = start(dir, &[("SLIMM_DATA_KEY_FILE", &good)]);
+    let text = stderr(&started);
+    assert!(
+        text.contains("binding to"),
+        "the right key must start: {text}"
+    );
+
+    let allowed = start(
+        dir,
+        &[
+            ("SLIMM_DATA_KEY_FILE", &wrong),
+            ("SLIMM_DATA_KEY_ALLOW_NEW", "1"),
+        ],
+    );
+    let text = stderr(&allowed);
+    assert!(text.contains("binding to"), "ALLOW_NEW must start: {text}");
+}
+
+/// With no key file at all, sealed pictures count as sealed data, so no new key is minted.
+#[tokio::test]
+async fn a_missing_key_over_sealed_profile_pictures_is_not_replaced() {
+    let rig = sealed_picture_only().await;
+    let refused = start(&rig.dir, &[]);
+    assert!(!refused.status.success());
+    assert!(
+        !rig.dir.join("slimm-data.key").exists(),
+        "a new key was minted"
+    );
+}

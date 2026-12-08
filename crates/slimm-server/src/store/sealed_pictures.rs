@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Trying a key on the sealed profile pictures a database records. A sealed picture keeps its
 //! fixed name, so unlike an attachment's keyed name its row cannot tell the key: only opening can.
+//! The server's start gate and `check-data-key` both judge a key by it.
 
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
-use super::verdict::Pictures;
+use super::Store;
 use crate::data_key::DataKey;
+use crate::data_key::source::Probe;
 use crate::media::sealed_blob::{self, BlobKeys};
 
 /// Pictures opened at most: one that opens proves the key, and a large space has thousands.
@@ -16,18 +18,26 @@ const TRIED_AT_MOST: usize = 16;
 /// Far past any picture the server accepts, so a stray large file is never read into memory.
 const LARGEST_PICTURE: u64 = 64 << 20;
 
+/// The sealed profile pictures a database records, and how many of them a key was tried on.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Pictures {
+    pub sealed: usize,
+    pub opened: usize,
+    pub failed: usize,
+}
+
 type Row = (String, i64, Vec<u8>);
 
-/// The recorded sealed pictures, and how many of those under `media`/avatars that still hold
-/// their recorded bytes `key` opens; with no `media` none is tried.
+/// The recorded sealed pictures, and how many of those under `avatars` that still hold their
+/// recorded bytes `key` opens; with no `avatars` none is tried.
 pub async fn try_key(
     pool: &SqlitePool,
-    media: Option<&Path>,
+    avatars: Option<&Path>,
     key: &DataKey,
 ) -> anyhow::Result<Pictures> {
     let rows = sealed_rows(pool).await?;
     let sealed = rows.len();
-    let Some(avatars) = media.map(|media| media.join("avatars")) else {
+    let Some(avatars) = avatars.map(Path::to_path_buf) else {
         return Ok(Pictures {
             sealed,
             ..Pictures::default()
@@ -52,7 +62,7 @@ pub async fn try_key(
     Ok(tried)
 }
 
-async fn sealed_rows(pool: &SqlitePool) -> anyhow::Result<Vec<Row>> {
+pub(super) async fn sealed_rows(pool: &SqlitePool) -> anyhow::Result<Vec<Row>> {
     let ledger: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'profile_files')",
     )
@@ -82,4 +92,37 @@ fn recorded_bytes(avatars: &Path, (stored_name, size, digest): &Row) -> Option<V
     }
     let bytes = std::fs::read(&path).ok()?;
     (Sha256::digest(&bytes).as_slice() == digest.as_slice()).then_some(bytes)
+}
+
+impl Store {
+    /// The same store reading the sealed profile pictures under `avatars`.
+    pub fn with_avatars_dir(mut self, avatars: std::path::PathBuf) -> Self {
+        self.avatars_dir = Some(std::sync::Arc::new(avatars));
+        self
+    }
+
+    /// Whether any profile picture is recorded as sealed, so a missing data key would lock it.
+    pub async fn has_sealed_pictures(&self) -> anyhow::Result<bool> {
+        Ok(!sealed_rows(&self.pool).await?.is_empty())
+    }
+
+    /// What `key` makes of the sealed profile pictures: they prove or disprove it only when
+    /// `others` (what it makes of every other sealed row) does not already prove it.
+    pub(super) async fn probe_sealed_pictures(
+        &self,
+        key: &DataKey,
+        others: Probe,
+    ) -> anyhow::Result<Probe> {
+        let pictures = try_key(
+            &self.pool,
+            self.avatars_dir.as_deref().map(std::path::PathBuf::as_path),
+            key,
+        )
+        .await?;
+        Ok(match (pictures.opened, pictures.failed) {
+            (opened, _) if opened > 0 => Probe::Opens,
+            (_, failed) if failed > 0 && others != Probe::Opens => Probe::Fails,
+            _ => Probe::NoRows,
+        })
+    }
 }

@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! What `check-data-key` concludes about a key: what the server's start gate would. The gate never
-//! opens a profile picture, so pictures decide only when nothing else sealed could prove the key.
+//! What `check-data-key` concludes about a key: what the server's start gate would. Profile pictures
+//! decide only when nothing else sealed could prove the key.
 
-use crate::store::KeyStanding;
-
-/// The sealed profile pictures a database records, and how many of them a key was tried on.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct Pictures {
-    pub sealed: usize,
-    pub opened: usize,
-    pub failed: usize,
-}
+use crate::store::{KeyStanding, Pictures};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Verdict {

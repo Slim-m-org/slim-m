@@ -12,6 +12,7 @@ use super::error::ApiError;
 
 pub(super) async fn serve(
     state: &AppState,
+    reader: crate::ids::UserId,
     attachment_id: &str,
     sha256: &[u8],
     display_name: &str,
@@ -19,7 +20,7 @@ pub(super) async fn serve(
 ) -> Result<Response, ApiError> {
     let original = state
         .store
-        .attachment_original(sha256)
+        .attachment_original_for(reader, sha256)
         .await?
         .ok_or(ApiError::NotFound("original not kept"))?;
     let (file, total_len) = state

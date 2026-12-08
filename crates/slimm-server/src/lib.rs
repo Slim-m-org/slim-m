@@ -160,7 +160,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     log_fd_limit(fd_limit);
     let pool = db::connect(&config).await?;
 
-    let store = store::Store::new(pool);
+    let store = store::Store::new(pool)
+        .with_avatars_dir(std::path::Path::new(&config.attachments_dir).join("avatars"));
     let allow_new_key = std::env::var("SLIMM_DATA_KEY_ALLOW_NEW").is_ok_and(|v| v == "1");
     let inputs = data_key::source::KeyInputs {
         env_key: config.data_key.as_deref(),
