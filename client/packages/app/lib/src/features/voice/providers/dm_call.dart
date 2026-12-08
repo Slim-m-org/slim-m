@@ -11,6 +11,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart' show storeProvider;
+import '../../../push/providers/push_content_preview_settings.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import 'other_audio_setting.dart';
 
@@ -22,7 +23,12 @@ bool isDirectCall(Ref ref, String channelId) =>
     (ref.exists(channelIsDmProvider(channelId)) &&
         ref.read(channelIsDmProvider(channelId)));
 
-/// Tells [onTitle] what the lock screen calls the call, now and as it changes: the channel's name, or a plain "Voice call" when it has none.
+/// Whether the lock screen may name a call's channel: only while the member shows message text there.
+final callTitleShowsChannelProvider = Provider<bool>(
+  (ref) => ref.watch(pushContentPreviewSettingsProvider) == true,
+);
+
+/// Tells [onTitle] what the lock screen calls the call, now and as it changes: the channel's name, or a plain "Voice call" when it has none or the member hides message text on the lock screen.
 void Function() watchCallTitle(
   Ref ref,
   String channelId,
@@ -34,9 +40,24 @@ void Function() watchCallTitle(
     onTitle('Voice call');
     return () {};
   }
-  final subscription = ref.listen(channelByIdProvider(channelId), (_, next) {
-    final name = next.valueOrNull?.name.trim() ?? '';
-    onTitle(name.isEmpty ? 'Voice call' : name);
-  }, fireImmediately: true);
-  return subscription.close;
+  String current() {
+    if (!ref.read(callTitleShowsChannelProvider)) return 'Voice call';
+    final channel = ref.read(channelByIdProvider(channelId)).valueOrNull;
+    final name = channel?.name.trim() ?? '';
+    return name.isEmpty ? 'Voice call' : name;
+  }
+
+  final channel = ref.listen(
+    channelByIdProvider(channelId),
+    (_, _) => onTitle(current()),
+  );
+  final privacy = ref.listen(
+    callTitleShowsChannelProvider,
+    (_, _) => onTitle(current()),
+  );
+  onTitle(current());
+  return () {
+    channel.close();
+    privacy.close();
+  };
 }

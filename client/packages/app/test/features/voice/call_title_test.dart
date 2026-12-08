@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The lock screen names the call after the channel, and follows a rename.
+/// The lock screen names the call after the channel, follows a rename, and hides it with message text.
 library;
 
 import 'dart:async';
@@ -17,6 +17,7 @@ api.Channel _channel(String name) =>
     api.Channel(id: 'c1', name: name, kind: 'voice', createdAt: 0);
 
 final _refProvider = Provider((ref) => ref);
+final _showsText = StateProvider<bool>((ref) => true);
 
 void main() {
   late MessageStore store;
@@ -30,6 +31,9 @@ void main() {
       overrides: [
         storeProvider.overrideWith((ref) async => store),
         otherAudioSettingAvailableProvider.overrideWithValue(true),
+        callTitleShowsChannelProvider.overrideWith(
+          (ref) => ref.watch(_showsText),
+        ),
       ],
     );
     await container.read(storeProvider.future);
@@ -64,6 +68,30 @@ void main() {
 
     expect(titles.last, 'Voice call');
   });
+
+  test(
+    'hiding message text on the lock screen hides the channel name too',
+    () async {
+      container.read(_showsText.notifier).state = false;
+      final titles = <String>[];
+      final stop = watchCallTitle(
+        container.read(_refProvider),
+        'c1',
+        titles.add,
+      );
+      addTearDown(stop);
+      await settle();
+      expect(titles, everyElement('Voice call'));
+
+      container.read(_showsText.notifier).state = true;
+      await settle();
+      expect(titles.last, 'lounge');
+
+      container.read(_showsText.notifier).state = false;
+      await settle();
+      expect(titles.last, 'Voice call');
+    },
+  );
 
   test('stopping the watch stops the titles', () async {
     final titles = <String>[];
