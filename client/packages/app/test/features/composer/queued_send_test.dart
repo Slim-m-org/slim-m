@@ -57,6 +57,34 @@ void main() {
     },
   );
 
+  test('the keep-alive hold lasts until the queued send has gone', () async {
+    final upload = Completer<api.Attachment>();
+    final events = <String>[];
+    final staging = AttachmentStagingController(
+      upload: (body, filename, report) => upload.future,
+      holdKeepAlive: () {
+        events.add('hold');
+        return () => events.add('release');
+      },
+    );
+    addTearDown(staging.dispose);
+    final sending = Completer<void>();
+    await staging.stage(Uint8List(4), 'a.png');
+
+    staging.queueSend((s) {
+      events.add('send');
+      return sending.future;
+    });
+    upload.complete(_done('a.png'));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ['hold', 'send']);
+
+    sending.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ['hold', 'send', 'release']);
+  });
+
   test('a failed upload holds the queued send until it is retried', () async {
     final results = [Completer<api.Attachment>(), Completer<api.Attachment>()];
     var call = 0;

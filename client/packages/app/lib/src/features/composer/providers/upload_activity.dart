@@ -73,6 +73,20 @@ class UploadActivity extends Notifier<UploadActivitySummary> {
 
   DateTime? _lastShown;
   String? _lastLabel;
+  int _holds = 0;
+
+  /// Keeps the keep-alive up past the last upload until the returned release
+  /// runs, so a send queued behind the uploads finishes inside it.
+  void Function() hold() {
+    _holds++;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      _holds--;
+      if (_holds == 0 && _entries.isEmpty) _keepAlive.hide();
+    };
+  }
 
   void begin(String id, {required String channelId, required int total}) {
     _entries[id] = _Entry(channelId, total);
@@ -118,7 +132,7 @@ class UploadActivity extends Notifier<UploadActivitySummary> {
     if (!summary.isActive) {
       _lastLabel = null;
       _lastShown = null;
-      _keepAlive.hide();
+      if (_holds == 0) _keepAlive.hide();
       return;
     }
     final now = _clock();

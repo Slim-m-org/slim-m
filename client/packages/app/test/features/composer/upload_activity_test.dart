@@ -113,6 +113,27 @@ void main() {
       expect(activity.state.isActive, isFalse);
       expect(calls.map((c) => c.method), ['show', 'hide']);
     });
+
+    test(
+      'a hold keeps the process past the last upload until released',
+      () async {
+        final calls = _recordCalls();
+        final activity = _activity();
+        final release = activity.hold();
+
+        await activity.track<void>(
+          'a',
+          channelId: 'c1',
+          total: 10,
+          upload: (_) async {},
+        );
+        expect(calls.map((c) => c.method), ['show']);
+
+        release();
+        release();
+        expect(calls.map((c) => c.method), ['show', 'hide']);
+      },
+    );
   });
 
   testWidgets('a staged file holds the process until it is uploaded', (

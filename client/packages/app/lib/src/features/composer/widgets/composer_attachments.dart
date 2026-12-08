@@ -48,8 +48,19 @@ class AttachmentStagingController extends ChangeNotifier {
     this.onAbandon,
     this.maxBytes,
     this.tempFiles,
+    this.holdKeepAlive,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
+
+  /// Holds the process alive while a queued send waits and runs; returns its release.
+  final void Function() Function()? holdKeepAlive;
+  void Function()? _releaseKeepAlive;
+
+  void _releaseHold() {
+    final release = _releaseKeepAlive;
+    _releaseKeepAlive = null;
+    release?.call();
+  }
 
   /// Told the resume key of a failed upload that was removed, not retried.
   final void Function(String resumeKey)? onAbandon;
@@ -110,6 +121,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// files that uploaded; the closure carries its own text, so it outlives the composer.
   void queueSend(Future<void> Function(StagedSend staged) send) {
     _queuedSend = send;
+    _releaseKeepAlive ??= holdKeepAlive?.call();
     notifyListeners();
   }
 
@@ -117,7 +129,7 @@ class AttachmentStagingController extends ChangeNotifier {
     final send = _queuedSend;
     if (send == null || hasBlockingAttachment) return;
     _queuedSend = null;
-    unawaited(sendReady(send));
+    unawaited(sendReady(send).whenComplete(_releaseHold));
   }
 
   int get failedCount => _items.whereType<FailedAttachment>().length;
@@ -364,6 +376,7 @@ class AttachmentStagingController extends ChangeNotifier {
   @override
   void dispose() {
     _queuedSend = null;
+    _releaseHold();
     _items.forEach(_stopIfUploading);
     guardUnload(this, active: false);
     _items.clear();
@@ -373,6 +386,7 @@ class AttachmentStagingController extends ChangeNotifier {
 
   void clear() {
     _queuedSend = null;
+    _releaseHold();
     _items.forEach(_drop);
     _items.clear();
     _spoilers.clear();
@@ -446,6 +460,7 @@ class AttachmentStagingController extends ChangeNotifier {
 final attachmentStagingProvider =
     Provider.family<AttachmentStagingController, String>((ref, channelId) {
       final controller = AttachmentStagingController(
+        holdKeepAlive: () => ref.read(uploadActivityProvider.notifier).hold(),
         upload: (body, filename, report) async {
           final client = ref.read(composerActionsProvider);
           final capabilities = await serverUploadCapabilities(ref, body.length);
