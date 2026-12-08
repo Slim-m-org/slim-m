@@ -188,7 +188,10 @@ class CanvasQuickPlacement {
     h: aspect >= 1 ? side / aspect : side,
     props: switch (stamp) {
       EmojiStamp(:final key) => {'emoji': key},
-      PictureStamp(:final attachmentId) => {'attachment': attachmentId},
+      PictureStamp(:final attachmentId, :final animated) => {
+        'attachment': attachmentId,
+        if (animated) 'animated': true,
+      },
     },
     onError: onError,
   );

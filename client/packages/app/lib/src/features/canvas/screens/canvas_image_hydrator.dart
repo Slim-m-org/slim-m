@@ -26,6 +26,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../../providers/rate_limit_retry.dart';
 import '../../../providers/bounded_image_decode.dart';
 import 'canvas_emoji_hydrator.dart';
+import 'canvas_gif_player.dart';
 
 /// A crude bound on total decoded pixel bytes, not a byte-accurate cache.
 ///
@@ -102,6 +103,7 @@ class CanvasImageHydrator {
     this.maxDecodedBytes = defaultMaxDecodedImageBytes,
     this.wait = sleepFor,
     this.emoji,
+    this.gifs,
   });
 
   final api.SlimmApi client;
@@ -109,6 +111,9 @@ class CanvasImageHydrator {
 
   /// Emoji stamps, which are baked rather than fetched.
   final CanvasEmojiHydrator? emoji;
+
+  /// Plays the animated GIF stamps once their still frame is in.
+  final CanvasGifPlayer? gifs;
   final int maxDecodedBytes;
   final RateLimitWait wait;
 
@@ -155,6 +160,7 @@ class CanvasImageHydrator {
     final attachmentId = object.props['attachment'];
     if (attachmentId is! String) return;
     if (document.idsOutsideBoard.contains(object.id)) return;
+    if (object.props['animated'] == true) gifs?.track(object.id, attachmentId);
     _request(object.id, attachmentId);
   }
 
@@ -168,6 +174,7 @@ class CanvasImageHydrator {
       _request(image.id, image.attachmentId);
     }
     _swapTiers();
+    gifs?.sync();
   }
 
   /// Re-fetches a held bitmap that is too coarse for how large it now draws.
@@ -198,7 +205,10 @@ class CanvasImageHydrator {
 
   bool _wantsBitmap(String id, int? tier) =>
       document.imageAwaitsBitmap(id) ||
-      (tier != null && document.hasImageBitmap(id) && _tierById[id] != tier);
+      (tier != null &&
+          document.hasImageBitmap(id) &&
+          _tierById[id] != tier &&
+          !(gifs?.plays(id) ?? false));
 
   void _startWaiting() {
     while (!_disposed &&
@@ -289,6 +299,7 @@ class CanvasImageHydrator {
       }
       document.setImageBitmap(id, image);
       _remember(id, image, tier);
+      gifs?.sync();
     } on api.ApiException catch (error, stack) {
       api.reportFailure(api.LogTag.media, 'load a canvas image', error, stack);
       _pending.remove(id);
@@ -352,5 +363,6 @@ class CanvasImageHydrator {
     _disposed = true;
     _waiting.clear();
     emoji?.dispose();
+    gifs?.dispose();
   }
 }
