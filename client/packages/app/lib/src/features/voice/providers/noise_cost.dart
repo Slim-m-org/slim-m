@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_platform/platform.dart' show isLinuxHost;
 import 'package:slimm_rtc/rtc.dart' show MicPreviewStatus;
 
@@ -112,7 +113,13 @@ class NoiseCostController extends Notifier<NoiseCost> {
             (after - before).inMicroseconds / timing.window.inMicroseconds;
       }
       state = NoiseCost(shares: shares);
-    } on Object {
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'Noise cost measurement failed',
+        error,
+        stack,
+      );
       if (!_disposed) state = const NoiseCost(failed: true);
     } finally {
       input.setNoiseSuppression(saved);

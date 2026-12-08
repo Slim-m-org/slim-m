@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/messages/providers/image_cache_preference
 import 'package:slimm_app/src/features/messages/providers/media_preferences.dart';
 import 'package:slimm_app/src/features/settings/widgets/appearance_settings_section.dart';
 import 'package:slimm_app/src/features/settings/widgets/performance_settings_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_segmented_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_select_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -59,7 +60,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.read(messageDensityControllerProvider), AppDensity.spacious);
 
-    await tester.tap(find.text('Default'));
+    final densityRow = find.widgetWithText(
+      SettingsSegmentedRow<AppDensity>,
+      'Density',
+    );
+    await tester.tap(
+      find.descendant(of: densityRow, matching: find.text('Default')),
+    );
     await tester.pumpAndSettle();
     expect(c.read(messageDensityControllerProvider), AppDensity.normal);
   });
