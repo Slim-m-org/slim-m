@@ -19,6 +19,7 @@ import '../../settings/widgets/settings_section_header.dart';
 import '../providers/call_stats.dart';
 import '../widgets/call_stats_format.dart';
 import '../widgets/call_stats_ghost.dart';
+import '../widgets/call_stats_words_card.dart';
 
 const _windows = <({String label, int? days})>[
   (label: '7 days', days: 7),
@@ -116,7 +117,8 @@ class _StatsView extends StatelessWidget {
             ],
           ],
         ),
-        if (stats.fillers case final fillers?) _FillerCard(fillers: fillers),
+        if (stats.fillers case final fillers?)
+          CallStatsWordsCard(fillers: fillers, vocabulary: stats.vocabulary),
         if (stats.languages.isNotEmpty)
           _LanguageCard(languages: stats.languages),
         if (stats.buckets.isNotEmpty) _ByDayCard(stats: stats),
@@ -124,27 +126,6 @@ class _StatsView extends StatelessWidget {
       ],
     );
   }
-}
-
-class _FillerCard extends StatelessWidget {
-  const _FillerCard({required this.fillers});
-
-  final api.CallStatsFillers fillers;
-
-  @override
-  Widget build(BuildContext context) => SettingsSectionCard(
-    title: 'Filler words',
-    description:
-        'English only, as the transcriber leaves out most ums and uhs.',
-    children: [
-      SettingsMeterRow(
-        label: 'Per 100 words',
-        value: formatPace(fillers.per100Words),
-      ),
-      for (final phrase in fillers.phrases)
-        SettingsMeterRow(label: phrase.phrase, value: '${phrase.count}'),
-    ],
-  );
 }
 
 class _LanguageCard extends StatelessWidget {
