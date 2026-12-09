@@ -71,4 +71,84 @@ void main() {
     expect(subtitle.left, greaterThanOrEqualTo(timer.right));
     await tester.pumpWidget(const SizedBox());
   });
+
+  final cases = <(String, VoiceState, String)>[
+    (
+      'camera only',
+      VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        connectedAt: DateTime.now(),
+        cameraEnabled: true,
+      ),
+      ' - camera on',
+    ),
+    (
+      'share only',
+      VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        connectedAt: DateTime.now(),
+        screenSharing: true,
+      ),
+      ' - sharing',
+    ),
+    (
+      'camera and share',
+      VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        connectedAt: DateTime.now(),
+        cameraEnabled: true,
+        screenSharing: true,
+      ),
+      ' - camera and sharing',
+    ),
+    (
+      'nothing visual',
+      VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        connectedAt: DateTime.now(),
+      ),
+      ' - audio only',
+    ),
+    (
+      'reconnecting wins over a live camera',
+      VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        connectedAt: DateTime.now(),
+        cameraEnabled: true,
+        reconnecting: true,
+      ),
+      ' - reconnecting',
+    ),
+  ];
+  for (final (name, voice, label) in cases) {
+    testWidgets('with a timer, $name reads "$label"', (tester) async {
+      await _pumpStrip(tester, voice);
+      expect(_texts(tester), contains(label));
+      if (label != ' - audio only') {
+        expect(_texts(tester), isNot(contains(' - audio only')));
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('without a timer a live camera reads "Camera on"', (
+    tester,
+  ) async {
+    await _pumpStrip(
+      tester,
+      const VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        cameraEnabled: true,
+      ),
+    );
+    expect(_texts(tester), contains('Camera on'));
+    expect(_texts(tester), isNot(contains('Audio only')));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

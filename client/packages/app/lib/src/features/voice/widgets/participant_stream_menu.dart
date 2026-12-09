@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/call_mini_player.dart';
+import '../providers/call_share_memory.dart';
 import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
@@ -103,7 +104,9 @@ List<Widget> _screenRows(
           ? () => showFullscreenVideo(
               context,
               identity: p.identity,
-              label: p.isLocal ? 'Your screen' : "${p.name}'s screen",
+              label: p.isLocal
+                  ? localShareNoun(ref.read(localShareSourceProvider))
+                  : "${p.name}'s screen",
               kind: FullscreenVideoKind.screenShare,
             )
           : null,
