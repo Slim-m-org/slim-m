@@ -29,6 +29,7 @@ class SettingsSegmentedBlock extends StatelessWidget {
   Widget build(BuildContext context) => SettingsCardBlock(
     children: [
       AppSegmentedControl.inline(
+        wrapWhenTight: true,
         semanticLabel: semanticLabel,
         options: [
           for (final label in labels)

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/widgets/anchored_menu.dart';
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_app/src/widgets/animated_menu_portal.dart';
 
 import '../support/mid_flight_capture.dart';
@@ -52,4 +53,52 @@ void main() {
     expect(menu.top, greaterThanOrEqualTo(0));
     expect(menu.bottom, lessThanOrEqualTo(screen.height));
   });
+
+  for (final size in [const Size(360, 640), const Size(1280, 500)]) {
+    testWidgets('a tall menu stays inside a ${size.width.toInt()}x'
+        '${size.height.toInt()} window and scrolls to its last item', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = AnimatedMenuController();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.center,
+              child: AnchoredMenu(
+                controller: controller,
+                menu: AppMenu(
+                  key: _menuKey,
+                  width: 240,
+                  children: [
+                    for (var i = 0; i < 46; i++)
+                      AppMenuItem(label: 'role-$i', onTap: () {}),
+                  ],
+                ),
+                child: TextButton(
+                  key: _triggerKey,
+                  onPressed: controller.show,
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(_triggerKey));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final menu = tester.getRect(find.byKey(_menuKey));
+      expect(menu.top, greaterThanOrEqualTo(0));
+      expect(menu.bottom, lessThanOrEqualTo(size.height));
+      await tester.dragFrom(menu.center, Offset(0, -size.height * 20));
+      await tester.pump();
+      final last = tester.getRect(find.text('role-45'));
+      expect(menu.contains(last.center), isTrue);
+    });
+  }
 }

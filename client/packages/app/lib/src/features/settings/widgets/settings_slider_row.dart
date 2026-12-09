@@ -171,6 +171,8 @@ class _Parts {
       max: row.max,
       divisions: row.divisions,
       semanticLabel: row.label,
+      valueLabel: (_) => row.valueLabel,
+      valueBubble: false,
       onChanged: row.onChanged,
     ),
   );

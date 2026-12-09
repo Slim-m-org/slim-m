@@ -17,6 +17,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/attachment_limit_section.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import '../../support/async_wait.dart';
 import '../../support/toast_host.dart';
 
 const _mib = 1024 * 1024;
@@ -147,5 +148,26 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('10 GB'), findsOneWidget);
+  });
+
+  testWidgets('every choice, Server maximum included, sits on screen at 360', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(_server(serverMax: 20480 * _mib, current: 7 * 1024 * _mib)),
+    );
+    await pumpFrames(tester);
+
+    for (final label in ['25 MB', '10 GB', '7 GB', 'Server maximum']) {
+      final rect = tester.getRect(find.text(label));
+      expect(rect.left, greaterThanOrEqualTo(0), reason: label);
+      expect(rect.right, lessThanOrEqualTo(360), reason: label);
+    }
+    final selected = tester.getRect(find.text('7 GB'));
+    expect(selected.height, greaterThan(0));
+    expect(tester.takeException(), isNull);
   });
 }

@@ -8,6 +8,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import 'animated_menu_portal.dart';
 import 'context_menu_focus.dart';
@@ -42,27 +43,33 @@ class AnchoredMenu extends StatefulWidget {
 }
 
 const double _kMinRoomBelow = 320;
+const double _kScreenMargin = 8;
 
 Alignment _flipped(Alignment a) => Alignment(a.x, -a.y);
 
 class _AnchoredMenuState extends State<AnchoredMenu> {
   final _link = LayerLink();
 
-  /// A trigger near the window's bottom opens its menu upward rather than
-  /// letting the window edge clip it.
-  bool _opensUpward() {
+  /// Which side of the trigger the menu opens on and how tall it may be there.
+  ({bool upward, double? room}) _placement() {
     final opensDownward = widget.followerAnchor.y < widget.targetAnchor.y;
-    if (!opensDownward) return false;
+    if (!opensDownward) return (upward: false, room: null);
     final trigger = context.findRenderObject();
     final overlay = Overlay.maybeOf(context)?.context.findRenderObject();
-    if (trigger is! RenderBox || overlay is! RenderBox) return false;
-    if (!trigger.hasSize || !overlay.hasSize) return false;
+    if (trigger is! RenderBox || overlay is! RenderBox) {
+      return (upward: false, room: null);
+    }
+    if (!trigger.hasSize || !overlay.hasSize) {
+      return (upward: false, room: null);
+    }
     final rect = MatrixUtils.transformRect(
       trigger.getTransformTo(overlay),
       Offset.zero & trigger.size,
     );
     final below = overlay.size.height - rect.bottom;
-    return below < _kMinRoomBelow && rect.top > below;
+    final upward = below < _kMinRoomBelow && rect.top > below;
+    final side = (upward ? rect.top : below) - widget.offset.dy.abs();
+    return (upward: upward, room: side - _kScreenMargin);
   }
 
   @override
@@ -74,7 +81,8 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
         controller: controller.portal,
         // Positioned so the follower sizes to its content, not the whole screen a Column would otherwise fill it against.
         overlayChildBuilder: (_) {
-          final flip = _opensUpward();
+          final placement = _placement();
+          final flip = placement.upward;
           final follower = flip
               ? _flipped(widget.followerAnchor)
               : widget.followerAnchor;
@@ -99,7 +107,12 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
                   // Escape closes it and Tab reaches every item once open.
                   child: ContextMenuKeyboardScope(
                     onDismiss: controller.hide,
-                    child: widget.menu,
+                    child: placement.room == null
+                        ? widget.menu
+                        : AppMenuRoom(
+                            height: placement.room!,
+                            child: widget.menu,
+                          ),
                   ),
                 ),
               ),
