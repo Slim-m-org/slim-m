@@ -152,7 +152,10 @@ void main() {
         tapped: (server: Uri.parse(officialServer), code: 'C1'),
       );
 
-      expect(find.text('Joining slim.npc-server.top'), findsOneWidget);
+      expect(
+        find.text('Joining ${Uri.parse(officialServer).host}'),
+        findsOneWidget,
+      );
       expect(find.byType(TextField), findsOneWidget, reason: 'the code only');
       await writeSnapshot(tester, 'join-3-official-invite-dialog-$name');
 
