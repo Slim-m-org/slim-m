@@ -21,6 +21,7 @@ import '../features/palette/widgets/command_palette.dart';
 import '../features/screen_overlay/widgets/call_overlay_shortcut.dart';
 import '../features/voice/providers/call_mark_actions.dart';
 import '../features/voice/providers/call_shortcut_registry.dart';
+import '../features/voice/providers/channel_look_route.dart';
 import '../features/voice/providers/push_to_talk_gate.dart';
 import '../providers/providers.dart';
 import '../routing/routes.dart';
@@ -101,10 +102,12 @@ Future<void> _cycleChannel(
 ) async {
   final store = ref.read(storeProvider).valueOrNull;
   if (store == null) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  // A lobby opens a room of its own when visited, so cycling steps over it.
   final ordered = orderedChannels(
     await store.allChannels(),
     await store.allCategories(),
-  );
+  ).where((c) => c.createsRooms != true).toList();
   if (ordered.isEmpty || !context.mounted) return;
   final current = selectedChannelId(context);
   final index = ordered.indexWhere((c) => c.id == current);
@@ -112,5 +115,5 @@ Future<void> _cycleChannel(
   final target = index == -1
       ? (direction > 0 ? ordered.first : ordered.last)
       : ordered[(index + direction) % ordered.length];
-  context.go(Routes.channel(target.id));
+  context.go(channelLookRoute(target, container));
 }
