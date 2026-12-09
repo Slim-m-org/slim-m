@@ -1094,7 +1094,7 @@
 "test/features/members/profile_banner_geometry_test.dart": 1.0,
 "test/features/members/profile_banner_layout_test.dart": 1.4,
 "test/features/members/profile_banner_test.dart": 1.1,
-"test/features/members/profile_colour_banner_order_test.dart": 1.1,
+"test/features/members/profile_colour_keeps_banner_test.dart": 1.1,
 "test/features/members/profile_colour_rapid_picks_test.dart": 1.0,
 "test/features/members/profile_colour_swatch_labels_test.dart": 0.8,
 "test/features/members/profile_custom_colour_test.dart": 1.4,

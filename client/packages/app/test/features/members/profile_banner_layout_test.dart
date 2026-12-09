@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The member profile sheet and the Settings banner row, asserted from render
 /// boxes: the name clears the banner, presence shows once, there is no banner
-/// swatch beside the preview, the image is a tile in the colour row, and the
+/// swatch beside the preview, the colour swatches sit below the banner row, and the
 /// Picture title never meets its thumbnail.
 library;
 
@@ -104,12 +104,17 @@ void main() {
         ],
       );
       expect(find.byKey(const Key('banner-settings-preview')), findsNothing);
-      final image = tester.getRect(find.byKey(const Key('banner-image-tile')));
+      final bannerRow = tester.getRect(
+        find.bySemanticsLabel(
+          banner == null
+              ? 'Add profile banner image'
+              : 'Change profile banner image',
+        ),
+      );
       final colour = tester.getRect(
         find.bySemanticsLabel('Profile colour: Pink'),
       );
-      expect((image.center.dy - colour.center.dy).abs(), lessThan(1));
-      expect(image.right, lessThanOrEqualTo(colour.left));
+      expect(colour.top, greaterThanOrEqualTo(bannerRow.bottom));
       final title = tester.getRect(find.text('Picture'));
       final thumb = tester.getRect(find.byType(UserAvatar).first);
       expect(title.left, greaterThanOrEqualTo(thumb.right));

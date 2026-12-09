@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The profile colour swatches: `PATCH /me` with the preset index, or with the
 /// rgb a custom pick adds. A swatch saves the moment it is tapped; the Custom
-/// swatch saves once its picker does.
+/// swatch saves once its picker does. The banner image is a separate choice and is never touched.
 library;
 
 import 'package:flutter/material.dart';
@@ -21,13 +21,7 @@ typedef _Save = Future<Object?> Function(MemberActions actions);
 const _colourNames = ['Pink', 'Purple', 'Blue', 'Orange', 'Green', 'Magenta'];
 
 class ProfileColourField extends ConsumerStatefulWidget {
-  const ProfileColourField({super.key, this.leading, this.imageSet = false});
-
-  /// A tile ahead of the colours for the banner image.
-  final Widget? leading;
-
-  /// A banner image is showing, so no colour is the current choice, and picking one swaps the image out.
-  final bool imageSet;
+  const ProfileColourField({super.key});
 
   @override
   ConsumerState<ProfileColourField> createState() => _ProfileColourFieldState();
@@ -110,17 +104,16 @@ class _ProfileColourFieldState extends ConsumerState<ProfileColourField> {
   /// Runs one save; the sentence saying why it failed, or null.
   Future<String?> _send(ProviderContainer container, _Save save) async {
     final actions = container.read(memberActionsProvider);
-    var whatFailed = 'save the profile colour';
     try {
       await save(actions);
-      // The image goes only after the colour is safe, so a failed save loses neither.
-      if (widget.imageSet) {
-        whatFailed = 'remove the banner image';
-        await actions.deleteBanner();
-      }
       return null;
     } on api.ApiException catch (e, stack) {
-      return reportFailureSentence(api.LogTag.ui, whatFailed, e, stack);
+      return reportFailureSentence(
+        api.LogTag.ui,
+        'save the profile colour',
+        e,
+        stack,
+      );
     }
   }
 
@@ -140,16 +133,11 @@ class _ProfileColourFieldState extends ConsumerState<ProfileColourField> {
           label: 'Profile colour',
           colors: AppCanvasColors.cursors,
           names: _colourNames,
-          selected:
-              _shown ??
-              (custom == null && !widget.imageSet ? me?.profileColor : null),
+          selected: _shown ?? (custom == null ? me?.profileColor : null),
           onSelect: me == null ? null : _setColor,
-          leading: widget.leading,
           custom: CustomSwatch(
             label: 'Custom',
-            colour: custom == null || widget.imageSet
-                ? null
-                : profileColourOf(rgb: custom),
+            colour: custom == null ? null : profileColourOf(rgb: custom),
             onTap: me == null ? null : () => _pickCustom(me),
           ),
         ),

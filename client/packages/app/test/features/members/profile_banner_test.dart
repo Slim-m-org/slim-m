@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The profile banner: an image (or gif) when set, the profile colour when
-/// not, paused with the window like every animation, and removable from the
-/// Identity card.
+/// not, paused with the window like every animation.
 library;
 
 import 'dart:convert';
@@ -10,24 +9,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/providers/banner_bytes.dart';
-import 'package:slimm_app/src/features/members/widgets/avatar_settings_section.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_banner.dart';
-import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
-import 'package:slimm_platform/testing.dart';
-import 'package:slimm_test_support/slimm_test_support.dart';
-
-import '../../support/fake_api.dart';
-
-const _tokens = TokenPair(
-  userId: 'self',
-  accessToken: 'access',
-  refreshToken: 'refresh',
-  accessExpiresAt: 0,
-);
 
 final _gif = base64Decode(
   'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
@@ -41,15 +25,6 @@ Widget _scope(ProviderContainer container, Widget child) =>
         home: Scaffold(body: child),
       ),
     );
-
-Map<String, dynamic> _me(int? bannerUpdatedAt) => {
-  'id': 'self',
-  'username': 'self',
-  'display_name': 'Self',
-  'created_at': 0,
-  'permissions': 0,
-  if (bannerUpdatedAt != null) 'banner_updated_at': bannerUpdatedAt,
-};
 
 void main() {
   testWidgets(
@@ -174,91 +149,4 @@ void main() {
 
     expect(ticking(), isFalse, reason: 'an unfocused window stops the gif');
   });
-
-  testWidgets('the Identity card has no Remove: picking a colour drops the '
-      'image banner', (tester) async {
-    var banner = 5;
-    final calls = <String>[];
-    final container = ProviderContainer(
-      overrides: [
-        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-        sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
-        mockApiOverride((request) async {
-          calls.add('${request.method} ${request.url.path}');
-          if (request.url.path == '/me/banner') {
-            banner = 0;
-            return http.Response('', 204);
-          }
-          if (request.url.path == '/me') {
-            return http.Response(
-              jsonEncode(_me(banner == 0 ? null : banner)),
-              200,
-              headers: {'content-type': 'application/json'},
-            );
-          }
-          return jsonHttpResponse({'error': 'user has no banner'}, 404);
-        }),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    await tester.pumpWidget(_scope(container, const AvatarSettingsSection()));
-    await tester.pumpAndSettle();
-    expect(find.text('Image'), findsOneWidget);
-    expect(find.bySemanticsLabel('Remove profile banner'), findsNothing);
-
-    calls.clear();
-    await tester.tap(find.bySemanticsLabel('Profile colour: Blue'));
-    await tester.pumpAndSettle();
-
-    expect(calls.take(2), ['PATCH /me', 'DELETE /me/banner']);
-    expect(find.text('Colour'), findsOneWidget);
-    expect(find.text('Image'), findsNothing);
-  });
-
-  testWidgets(
-    'the banner image tile shows the image and a colour swaps it out',
-    (tester) async {
-      final patches = <Map<String, dynamic>>[];
-      final container = ProviderContainer(
-        overrides: [
-          keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-          sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
-          bannerBytesProvider.overrideWith(
-            (ref, key) async => Uint8List.fromList(_gif),
-          ),
-          mockApiOverride((request) async {
-            if (request.method == 'PATCH' && request.url.path == '/me') {
-              patches.add(jsonDecode(request.body) as Map<String, dynamic>);
-            }
-            return http.Response(
-              jsonEncode(_me(5)),
-              200,
-              headers: {'content-type': 'application/json'},
-            );
-          }),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(_scope(container, const AvatarSettingsSection()));
-      await tester.pumpAndSettle();
-
-      final preview = find.descendant(
-        of: find.byKey(const Key('banner-image-tile')),
-        matching: find.byType(Image),
-      );
-      expect(
-        preview,
-        findsOneWidget,
-        reason: 'the image tile shows a thumbnail',
-      );
-
-      await tester.tap(find.bySemanticsLabel('Profile colour: Green'));
-      await tester.pumpAndSettle();
-      expect(patches, [
-        {'profile_color': 4},
-      ]);
-    },
-  );
 }
