@@ -85,6 +85,7 @@ class MemoryDownloadTarget implements DownloadTarget {
   @override
   Future<bool> finish() async {
     final saved = await FilePicker.saveFile(
+      dialogTitle: 'Save download',
       fileName: filename,
       bytes: _bytes.takeBytes(),
     );
