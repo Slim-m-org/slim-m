@@ -213,6 +213,12 @@ final class _CatalogEntry {
   final String shortName;
   final List<String> keywords;
 
+  /// 0 for an exact name, 1 for a prefix, 2 for any other match.
+  int rank(String q) {
+    if (shortName == q || name == q) return 0;
+    return shortName.startsWith(q) || name.startsWith(q) ? 1 : 2;
+  }
+
   bool matches(String q) =>
       name.contains(q) ||
       shortName.contains(q) ||
@@ -258,12 +264,15 @@ List<PickerEmoji> pickerResults({
   };
 }
 
-/// Case-insensitive substring match over name, short name, and keywords; [q]
-/// is already lower-cased.
-List<PickerEmoji> _searchUnicode(String q) => [
-  for (final entry in _catalog)
-    if (entry.matches(q)) entry.tile,
-];
+/// Case-insensitive substring match over name, short name, and keywords, exact
+/// names first and prefixes next; [q] is already lower-cased.
+List<PickerEmoji> _searchUnicode(String q) {
+  final ranked = <List<PickerEmoji>>[[], [], []];
+  for (final entry in _catalog) {
+    if (entry.matches(q)) ranked[entry.rank(q)].add(entry.tile);
+  }
+  return [for (final tier in ranked) ...tier];
+}
 
 /// Whether a custom emoji named [name] belongs in a list filtered by
 /// [query]: a case-insensitive substring match with any typed colons
