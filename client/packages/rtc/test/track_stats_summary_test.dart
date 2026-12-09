@@ -199,6 +199,17 @@ void main() {
     expect(t.lines.single, endsWith('no frame seen'));
   });
 
+  test('names a layer that never produced a frame instead of printing ?', () {
+    final t = _tracker();
+    const silent = VideoStreamStats(id: 'o-h', rid: 'h', bitrateBps: 0);
+    t.summary
+      ..observe(_sample([silent]), at: _t0)
+      ..endAll();
+
+    expect(t.lines.single, contains('| h no frames from the encoder |'));
+    expect(t.lines.single, isNot(contains('?')));
+  });
+
   test('a received track reports its freezes, a sent one does not', () {
     final incoming = _tracker();
     incoming.summary

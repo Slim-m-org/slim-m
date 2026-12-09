@@ -196,6 +196,10 @@ String _reasons(_Run run) => run.secondsByReason.entries
 
 String _layer(MapEntry<String, _Layer> e, {required bool local}) {
   final l = e.value;
+  final prefix = e.key.isEmpty ? '' : '${e.key} ';
+  if (l.width == null && l.height == null && l.fpsCount == 0) {
+    return '${prefix}no frames ${local ? 'from the encoder' : 'received'}';
+  }
   final size =
       l.width == null || l.height == null ? '?' : '${l.width}x${l.height}';
   final fps =
@@ -208,7 +212,7 @@ String _layer(MapEntry<String, _Layer> e, {required bool local}) {
     l.processing.describe('proc'),
   ].whereType<String>();
   return [
-    '${e.key.isEmpty ? '' : '${e.key} '}$size mean ${fps}fps ${mbps}Mbps',
+    '$prefix$size mean ${fps}fps ${mbps}Mbps',
     ...costs,
   ].join(' ');
 }

@@ -20,12 +20,25 @@ class _FixedProbe implements HardwareEncoderProbe {
 }
 
 class _Track extends Fake implements lk.LocalVideoTrack {
-  _Track(this.encoder);
+  _Track(this.encoder, {this.frames = const [30], this.fails = false});
   final String? encoder;
 
+  /// framesSent per read; the last value repeats.
+  final List<int> frames;
+  final bool fails;
+  int reads = 0;
+
   @override
-  Future<List<VideoSenderStats>> getSenderStats() async =>
-      [VideoSenderStats('s', 0)..encoderImplementation = encoder];
+  Future<List<VideoSenderStats>> getSenderStats() async {
+    if (fails) throw StateError('stats unavailable');
+    final sent = frames[reads < frames.length ? reads : frames.length - 1];
+    reads++;
+    return [
+      VideoSenderStats('s', 0)
+        ..encoderImplementation = encoder
+        ..framesSent = sent,
+    ];
+  }
 }
 
 class _Records implements LogSink {
@@ -144,11 +157,23 @@ void main() {
     });
     tearDown(() => AppLog.install(null));
 
-    Future<List<String>> check(String? encoder, {bool gone = false}) async {
+    Future<List<String>> check(
+      String? encoder, {
+      bool gone = false,
+      List<int> frames = const [30],
+      bool fails = false,
+      lk.LocalVideoTrack? Function(_Track track, int call)? serve,
+    }) async {
       final fallbacks = <String>[];
+      final stable = _Track(encoder, frames: frames, fails: fails);
+      var calls = 0;
       await checkEncoderFallback(
         source: VideoSource.screenShare,
-        track: () => gone ? null : _Track(encoder),
+        track: () => gone
+            ? null
+            : serve != null
+                ? serve(stable, calls++)
+                : stable,
         decision: h264,
         onFallback: (reason) async => fallbacks.add(reason),
         interval: Duration.zero,
@@ -180,8 +205,67 @@ void main() {
     });
 
     test('an encoder that never names itself still logs', () async {
-      expect((await check(null)).single,
-          contains('keeps h264: no encoder name after 3 reads'));
+      expect(
+          (await check(null)).single, contains('keeps h264: no encoder name'));
+    });
+
+    test('a hardware encoder that never produces a frame falls back once',
+        () async {
+      final lines =
+          await check('MediaFoundation (AMDh264Encoder)', frames: const [0]);
+      expect(lines, hasLength(2));
+      expect(
+          lines.first,
+          'h264 encoder produced no frames '
+          '(MediaFoundation (AMDh264Encoder) after 0s); '
+          'h264: hardware encoder built in');
+      expect(
+          lines.last,
+          contains(
+              'fell back: no frames from MediaFoundation (AMDh264Encoder) after'));
+    });
+
+    test('an encoder that never names itself or sends falls back too',
+        () async {
+      final lines = await check(null, frames: const [0]);
+      expect(lines.first, contains('no frames (the encoder after'));
+    });
+
+    test('a first frame late in the window keeps h264', () async {
+      final lines = await check('NVENC', frames: const [0, 0, 12]);
+      expect(lines.single,
+          contains('keeps h264: encoder NVENC reads as hardware'));
+    });
+
+    test('unreadable stats never count as silence', () async {
+      final lines = await check('NVENC', fails: true);
+      expect(lines.single, contains('keeps h264: no sender stats'));
+    });
+
+    test('a track that goes away mid-check stops without a fallback', () async {
+      final lines = await check('NVENC',
+          frames: const [0], serve: (t, call) => call < 2 ? t : null);
+      expect(lines.single, contains('stopped: the track is gone'));
+    });
+
+    test('a replaced track ends the check without a fallback', () async {
+      final lines = await check('NVENC',
+          frames: const [0],
+          serve: (t, call) =>
+              call < 2 ? t : _Track('NVENC', frames: const [0]));
+      expect(lines.single, contains('stopped: the track is gone'));
+    });
+
+    test('sampling stops after the verdict', () async {
+      final track = _Track('NVENC', frames: const [5]);
+      await checkEncoderFallback(
+        source: VideoSource.screenShare,
+        track: () => track,
+        decision: h264,
+        onFallback: (_) async {},
+        interval: Duration.zero,
+      );
+      expect(track.reads, 1);
     });
 
     test('a track that is gone logs that the check stopped', () async {
