@@ -382,7 +382,8 @@ async fn decline(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// [`crate::voice::record_finished_call`] for a handler holding the whole `AppState`.
+/// [`crate::voice::record_finished_call`] for a handler holding the whole `AppState`, which also
+/// remembers an answered call so [`finish_call`] can give its record a length.
 pub(crate) async fn record_call(
     state: &AppState,
     channel_id: ChannelId,
@@ -390,7 +391,7 @@ pub(crate) async fn record_call(
     caller_id: crate::ids::UserId,
     outcome: CallRingOutcome,
 ) {
-    crate::voice::record_finished_call(
+    let open = crate::voice::record_finished_call(
         &state.store,
         &state.hub,
         &state.push,
@@ -400,4 +401,12 @@ pub(crate) async fn record_call(
         outcome,
     )
     .await;
+    if let Some(open) = open {
+        state.voice.open_calls().begin(channel_id, open);
+    }
+}
+
+/// [`crate::voice::finish_answered_call`] for a handler holding the whole `AppState`.
+pub(crate) async fn finish_call(state: &AppState, channel_id: ChannelId) {
+    crate::voice::finish_answered_call(&state.store, &state.hub, &state.voice, channel_id).await;
 }
