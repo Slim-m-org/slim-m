@@ -319,7 +319,6 @@ async fn forget_heartbeat(
             .publish(Event::VoiceActivityChanged { channel_id });
         // A bot's watch session ends with its place on the call.
         super::watch_session::end_for_departed(&state, ctx.user_id, channel_id).await?;
-        voice_ring::finish_call(&state, channel_id).await;
     }
     // See this function's own doc for why this runs regardless of the above.
     if let Some(canceled) = state.voice.rings().cancel(channel_id, ctx.user_id) {
@@ -410,9 +409,8 @@ async fn roster(
         .collect();
     let visibilities = state.store.presence_visibility_many(&other_ids).await?;
 
-    let call_start = voice_calls::call_start(&state, ctx.user_id, channel_id, &connected).await?;
     let now = crate::store::now_ms();
-    let mut earliest_join = call_start;
+    let mut earliest_join: Option<i64> = None;
     let mut participants = Vec::with_capacity(connected.len());
     let my_device = state.voice.device_tag(channel_id, device);
     for participant in connected {
@@ -421,10 +419,10 @@ async fn roster(
         {
             continue;
         }
-        earliest_join = earliest_join
-            .into_iter()
-            .chain(participant.joined_at_ms)
-            .min();
+        earliest_join = match (earliest_join, participant.joined_at_ms) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         let this_device = participant.user_id == ctx.user_id
             && voice_one_call::is_device(&participant, my_device.as_deref(), ctx.device_id);
         participants.push(RosterParticipantDto {
@@ -439,9 +437,7 @@ async fn roster(
     }
 
     // An age rather than a start time, so a client with a skewed clock still reads the same call length.
-    let call_age_ms = earliest_join
-        .filter(|_| !participants.is_empty())
-        .map(|began| (now - began).max(0));
+    let call_age_ms = earliest_join.map(|joined| (now - joined).max(0));
     Ok(Json(RosterResponse {
         participants,
         call_age_ms,

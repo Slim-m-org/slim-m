@@ -48,7 +48,6 @@ mod in_call;
 mod live_state;
 mod mint;
 mod notice_windows;
-mod open_calls;
 mod recent_joins;
 mod ring;
 mod room_admin;
@@ -60,12 +59,11 @@ mod watch_viewing;
 mod webhook;
 pub use afk::AfkTracker;
 pub use asked_calls::{AskedCalls, Grants};
-pub(crate) use call_record::{finish_answered_call, push_if_heard, record_finished_call};
+pub(crate) use call_record::{push_if_heard, record_finished_call};
 use heartbeat::{CallHeartbeats, IN_CALL_WITHIN};
 pub use in_call::Listing;
 pub use live_state::RoomLiveState;
 pub use notice_windows::{NOTICE_WINDOW_MS, NoticeWindows};
-pub use open_calls::{OpenCall, OpenCalls};
 pub use recent_joins::RecentJoins;
 pub use ring::{CallRingOutcome, CallRings, Canceled, Declined, RING_TIMEOUT, StaleRing};
 pub use roster::{RoomParticipant, RosterCache};
@@ -167,8 +165,6 @@ pub struct VoiceService {
     afk: AfkTracker,
     /// Ephemeral like its siblings; see `voice::recent_joins`'s own doc.
     recent_joins: RecentJoins,
-    /// Ephemeral like its siblings; see `voice::open_calls`'s own doc.
-    open_calls: OpenCalls,
 }
 
 struct Enabled {
@@ -197,7 +193,6 @@ impl VoiceService {
             asked_calls: AskedCalls::default(),
             afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
-            open_calls: OpenCalls::default(),
         }
     }
 
@@ -258,11 +253,6 @@ impl VoiceService {
 
     pub fn asked_calls(&self) -> &AskedCalls {
         &self.asked_calls
-    }
-
-    /// The answered DM call each channel has going.
-    pub fn open_calls(&self) -> &OpenCalls {
-        &self.open_calls
     }
 
     /// When join tokens were last minted per channel.

@@ -192,7 +192,7 @@ pub use call_transcripts::{
     CallTranscript, HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, MAX_TRANSCRIPT_RETENTION_DAYS, NewTranscript,
     NewTranscriptLine, TranscriptCursor, TranscriptHit, TranscriptLine, TranscriptionMode,
 };
-pub use calls::{CallLength, CallRecord};
+pub use calls::CallRecord;
 pub use canvas::canvas_batch::{BatchError, BatchItem};
 pub use canvas::canvas_export::{CanvasExport, ExportError, ExportRequest, MAX_EXPORT_OBJECTS};
 pub use canvas::canvas_ops_batch::OpBatchError;

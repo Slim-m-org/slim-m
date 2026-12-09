@@ -127,8 +127,6 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
                 }
             })
             .collect(),
-        // A call record's length landing is no edit a module made or should see.
-        Event::Message(MessageEvent::Edited { call: Some(_), .. }) => Vec::new(),
         Event::Message(MessageEvent::Edited {
             message, op_seq, ..
         }) => {

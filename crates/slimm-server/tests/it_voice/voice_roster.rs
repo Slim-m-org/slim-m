@@ -13,9 +13,8 @@ use axum::http::{Request, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::permissions::Permissions;
-use slimm_server::store::{Store, VoiceEventKind};
+use slimm_server::store::Store;
 use slimm_server::voice::VoiceService;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
@@ -381,68 +380,6 @@ async fn the_roster_reports_the_call_age_from_the_earliest_listed_join() {
     assert!(
         (60_000..70_000).contains(&age),
         "the age is the earliest join's, not the viewer's own: {age}"
-    );
-}
-
-/// The roster as one viewer reads it, with the room service listing `listed` as connected.
-async fn call_age_for(store: &Store, channel: ChannelId, token: &str, listed: Value) -> i64 {
-    let app = app(store.clone(), voice_at(&spawn_room_service(listed).await));
-    let response = app
-        .oneshot(request(
-            "GET",
-            &format!("/channels/{channel}/voice/roster"),
-            Some(token),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    json_body(response).await["call_age_ms"].as_i64().unwrap()
-}
-
-#[tokio::test]
-async fn the_call_age_survives_the_starter_leaving_and_rejoining() {
-    let (store, _guard) = support::new_store("slimm-voice-roster-test").await;
-    store
-        .create_role("everyone", Permissions::VIEW_CHANNEL, true)
-        .await
-        .unwrap();
-    let channel = store.create_channel("general", "voice").await.unwrap();
-    let (ivo_token, ivo_id) = member(&store, "ivo").await;
-    let (juno_token, juno_id) = member(&store, "juno").await;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
-    let minutes = |m: i64| now - m * 60_000;
-    let record = |at: i64, who: &str, kind: VoiceEventKind| {
-        store.record_voice_event(channel.id, UserId(who.parse().unwrap()), kind, at)
-    };
-    record(minutes(6), &ivo_id, VoiceEventKind::Joined)
-        .await
-        .unwrap();
-    record(minutes(5), &juno_id, VoiceEventKind::Joined)
-        .await
-        .unwrap();
-    record(minutes(2), &ivo_id, VoiceEventKind::Left)
-        .await
-        .unwrap();
-    record(minutes(1), &ivo_id, VoiceEventKind::Joined)
-        .await
-        .unwrap();
-    let listed = json!([
-        { "identity": juno_id, "name": "juno", "joinedAtMs": minutes(5).to_string() },
-        { "identity": ivo_id, "name": "ivo", "joinedAtMs": minutes(1).to_string() },
-    ]);
-
-    let as_ivo = call_age_for(&store, channel.id, &ivo_token, listed.clone()).await;
-    let as_juno = call_age_for(&store, channel.id, &juno_token, listed).await;
-    assert!(
-        (360_000..370_000).contains(&as_ivo),
-        "the call began six minutes ago, whoever is still in it: {as_ivo}"
-    );
-    assert!(
-        as_ivo.abs_diff(as_juno) < 5_000,
-        "both read the same age: {as_ivo} vs {as_juno}"
     );
 }
 

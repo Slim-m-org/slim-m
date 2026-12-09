@@ -102,7 +102,6 @@ pub(in crate::http) async fn evict_refused_heartbeat(
 ) {
     forget_call(state, user_id, channel_id);
     remove_from_room(state, user_id, channel_id).await;
-    super::voice_ring::finish_call(state, channel_id).await;
 }
 
 /// Removes someone the SFU just let in who holds no View and Connect in the channel, whose
