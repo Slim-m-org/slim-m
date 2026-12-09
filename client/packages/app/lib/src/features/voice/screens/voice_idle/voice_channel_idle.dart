@@ -66,8 +66,10 @@ class VoiceChannelIdle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final compact = LayoutClass.of(context) == LayoutClass.compact;
-    final now = (clock ?? () => DateTime.now().millisecondsSinceEpoch)();
+    final deviceNow = (clock ?? () => DateTime.now().millisecondsSinceEpoch)();
     final history = ref.watch(voiceCallHistoryProvider(channelId));
+    // The device clock can be hours off; a call still going is measured on the server's.
+    final now = history.valueOrNull?.serverNow(deviceNow) ?? deviceNow;
     // Newest first, so a call still going (someone stayed after you left) leads.
     final calls = history.valueOrNull?.calls ?? const <api.VoiceCall>[];
     final finished = _finishedCalls(calls);
