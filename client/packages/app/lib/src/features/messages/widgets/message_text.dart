@@ -406,13 +406,13 @@ class _MessageTextRunState extends ConsumerState<_MessageTextRun> {
             ),
           ),
           if (widget.trailing case final trailing?)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: Padding(
+            inlineWidgetSpan(
+              Padding(
                 padding: const EdgeInsets.only(left: AppSpacing.s4),
                 child: trailing,
               ),
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
             ),
         ],
       ),
