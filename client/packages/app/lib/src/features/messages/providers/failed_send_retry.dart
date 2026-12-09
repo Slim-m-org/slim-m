@@ -8,7 +8,7 @@ library;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_data/data.dart';
 
-import 'message_actions.dart' show retryMessage;
+import 'message_actions.dart' show retryMessage, unreachableSendReason;
 import 'message_search.dart' show ProviderReader;
 
 /// A send that failed only because the connection was down is safe to
@@ -26,32 +26,72 @@ import 'message_search.dart' show ProviderReader;
 /// checkpoint in `SyncController.start` uses, so a run superseded by a later
 /// sign-out or reconnect stops rather than writing into a store a newer run
 /// has since moved past.
+///
+/// Each row is re-read just before its retry: one the person discarded or
+/// retried by hand while an earlier send was in flight is skipped, never revived.
+/// [transportOnly] limits the pass to rows that failed for lack of a connection,
+/// so the backoff path does not hammer sends the server refused.
+/// A call that lands while a pass runs makes it go round once more.
 Future<void> retryFailedSends(
   ProviderReader read,
   MessageStore store, {
   required bool Function() isCurrent,
+  bool transportOnly = false,
 }) async {
-  // A reconnect and the resender can land together; one pass at a time keeps each message to one resend.
-  if (_running.contains(store)) return;
-  _running.add(store);
+  final pass = _passes.putIfAbsent(store, _Pass.new);
+  if (pass.running) {
+    pass.again = true;
+    pass.againAll = pass.againAll || !transportOnly;
+    return;
+  }
+  pass.running = true;
   try {
-    final failed = await store.failedMessages();
-    for (final message in failed) {
-      if (!isCurrent()) return;
-      try {
-        await retryMessage(read, message);
-      } on Object catch (error, stack) {
-        AppLog.swallowed(
-          LogTag.sync,
-          'Could not resend an unsent message',
-          error,
-          stack,
-        );
-      }
-    }
+    var onlyTransport = transportOnly;
+    do {
+      pass.again = false;
+      pass.againAll = false;
+      await _runOnce(read, store, isCurrent, onlyTransport);
+      onlyTransport = !pass.againAll;
+    } while (pass.again && isCurrent());
   } finally {
-    _running.remove(store);
+    pass.running = false;
+    _passes.remove(store);
   }
 }
 
-final _running = Set<MessageStore>.identity();
+Future<void> _runOnce(
+  ProviderReader read,
+  MessageStore store,
+  bool Function() isCurrent,
+  bool transportOnly,
+) async {
+  final failed = await store.failedMessages();
+  for (final queued in failed) {
+    if (!isCurrent()) return;
+    final message = (await store.failedMessages())
+        .where((m) => m.id == queued.id)
+        .firstOrNull;
+    if (message == null) continue;
+    if (transportOnly && message.failureReason != unreachableSendReason) {
+      continue;
+    }
+    try {
+      await retryMessage(read, message);
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.sync,
+        'Could not resend an unsent message',
+        error,
+        stack,
+      );
+    }
+  }
+}
+
+class _Pass {
+  bool running = false;
+  bool again = false;
+  bool againAll = false;
+}
+
+final _passes = Map<MessageStore, _Pass>.identity();
