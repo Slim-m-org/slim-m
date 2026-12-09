@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/call_mini_player.dart';
+import '../providers/call_share_memory.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../messages/widgets/media_label.dart';
 import '../providers/popout_window.dart';
@@ -248,7 +249,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                     child: MediaLabelChip(
                       icon: AppIcons.screenShare,
                       label: widget.isLocal
-                          ? 'You are sharing your screen'
+                          ? 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}'
                           : "${widget.sharerName}'s screen",
                     ),
                   )
