@@ -450,8 +450,19 @@ class SyncController extends StateNotifier<SyncStatus> {
     _events = null;
     _frames?.clear();
     _frames = null;
-    await _connection?.close();
+    final connection = _connection;
     _connection = null;
+    try {
+      await connection?.close();
+    } on Object catch (error, stack) {
+      // An uncaught throw here would end start() before its retry is scheduled, leaving the client offline for good.
+      AppLog.swallowed(
+        LogTag.sync,
+        'Closing the old socket failed',
+        error,
+        stack,
+      );
+    }
   }
 
   /// Stops synchronising, for sign-out.
