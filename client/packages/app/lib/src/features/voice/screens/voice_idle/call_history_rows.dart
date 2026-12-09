@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// "Earlier in #channel": the calls before the one on show, one 40px row
+/// "Earlier in #channel": the calls other than the one on show, one 40px row
 /// each (design 13), tapping one swaps it into the timeline.
 library;
 
@@ -18,7 +18,6 @@ class CallHistoryRows extends StatelessWidget {
   const CallHistoryRows({
     super.key,
     required this.calls,
-    required this.selectedStartedAt,
     required this.onSelect,
     required this.now,
     this.compact = false,
@@ -28,7 +27,6 @@ class CallHistoryRows extends StatelessWidget {
   /// narrower than [_clockRangeWidth] drops it too.
   final bool compact;
   final List<api.VoiceCall> calls;
-  final int? selectedStartedAt;
   final ValueChanged<int> onSelect;
   final int now;
 
@@ -44,7 +42,6 @@ class CallHistoryRows extends StatelessWidget {
             _HistoryRow(
               key: ValueKey('call-history-row-${call.startedAt}'),
               model: CallTimelineModel.from(call, now: now),
-              selected: call.startedAt == selectedStartedAt,
               onTap: () => onSelect(call.startedAt),
               now: now,
               compact: compact,
@@ -62,7 +59,6 @@ class _HistoryRow extends ConsumerStatefulWidget {
   const _HistoryRow({
     super.key,
     required this.model,
-    required this.selected,
     required this.onTap,
     required this.now,
     required this.compact,
@@ -70,7 +66,6 @@ class _HistoryRow extends ConsumerStatefulWidget {
 
   final CallTimelineModel model;
   final bool compact;
-  final bool selected;
   final VoidCallback onTap;
   final int now;
 
@@ -100,7 +95,6 @@ class _HistoryRowState extends ConsumerState<_HistoryRow> {
     final day = callDayLabel(model.startedAt, now: widget.now, short: true);
     return Semantics(
       button: true,
-      selected: widget.selected,
       label:
           'Call on ${callDayLabel(model.startedAt, now: widget.now)}, '
           '${formatSpan(model.lengthMs)}',
@@ -125,9 +119,7 @@ class _HistoryRowState extends ConsumerState<_HistoryRow> {
             ),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
             decoration: BoxDecoration(
-              color: widget.selected || _hovered
-                  ? _fill(context, tokens)
-                  : Colors.transparent,
+              color: _hovered ? _fill(context, tokens) : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.control),
               border: _focused ? Border.all(color: tokens.focusRing) : null,
             ),
