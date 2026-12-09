@@ -73,6 +73,29 @@ Future<void> _pump(
 final _times = find.textContaining(RegExp(r'^\d+:\d\d'));
 
 void main() {
+  for (final span in [
+    const Duration(seconds: 20),
+    const Duration(minutes: 1),
+    const Duration(minutes: 3),
+  ]) {
+    testWidgets('a ${span.inSeconds} second call never repeats a label', (
+      tester,
+    ) async {
+      final start = DateTime(2026, 12, 8, 20, 32, 5).millisecondsSinceEpoch;
+      await _pump(
+        tester,
+        _call(start, start + span.inMilliseconds),
+        compact: false,
+        width: 640,
+      );
+      final labels = [
+        for (final time in tester.widgetList<Text>(_times)) time.data!,
+      ];
+      expect(labels.length, greaterThanOrEqualTo(2));
+      expect(labels.toSet().length, labels.length, reason: '$labels');
+    });
+  }
+
   testWidgets('a call still going ends its axis on now, not the clock', (
     tester,
   ) async {
