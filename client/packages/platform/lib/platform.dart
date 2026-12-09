@@ -36,6 +36,7 @@ export 'src/key_store.dart';
 export 'src/linux_desktop_bus_stub.dart'
     if (dart.library.io) 'src/linux_desktop_bus_io.dart';
 export 'src/local_notifications.dart';
+export 'src/windows_toast_icon.dart';
 export 'src/notification_tap_channel.dart';
 export 'src/now_playing.dart';
 export 'src/global_hotkeys.dart';
