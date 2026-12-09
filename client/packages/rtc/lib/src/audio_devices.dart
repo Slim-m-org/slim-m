@@ -249,6 +249,13 @@ List<AudioDevice> withoutPseudoDefaults(List<AudioDevice> devices) => [
       for (final device in devices)
         if (device.id.isNotEmpty &&
             device.id != 'default' &&
-            device.id != 'communications')
+            device.id != 'communications' &&
+            !_isPulseAlias(device))
           device,
     ];
+
+/// libwebrtc's pulse module lists the server's own `@DEFAULT_SOURCE@` and `@DEFAULT_SINK@` tokens as devices.
+final _pulseAlias = RegExp(r'@DEFAULT_(SOURCE|SINK|MONITOR)@');
+
+bool _isPulseAlias(AudioDevice device) =>
+    _pulseAlias.hasMatch(device.id) || _pulseAlias.hasMatch(device.label);

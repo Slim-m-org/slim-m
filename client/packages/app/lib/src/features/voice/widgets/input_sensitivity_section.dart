@@ -47,6 +47,7 @@ class InputSensitivityMeter extends ConsumerWidget {
       (true, _, _) => InputLevelStatus.muted,
       (_, null, _) => InputLevelStatus.waiting,
       (_, _, true) => InputLevelStatus.sending,
+      (_, final db?, _) when db >= threshold => InputLevelStatus.notVoice,
       _ => InputLevelStatus.notSent,
     };
     return MicPreviewHold(

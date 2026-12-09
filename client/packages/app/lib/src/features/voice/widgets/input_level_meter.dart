@@ -14,6 +14,7 @@ enum InputLevelStatus {
   waiting('No signal yet'),
   muted('Muted'),
   notSent('Below the line, not sent'),
+  notVoice('Not voice, not sent'),
   sending('Sending');
 
   const InputLevelStatus(this.label);
