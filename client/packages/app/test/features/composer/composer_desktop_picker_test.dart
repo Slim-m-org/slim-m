@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_picker_panel.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_app/src/features/emoji/widgets/emoji_picker_grid.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -47,9 +48,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ComposerPickerPanel), findsOneWidget);
-      expect(find.byType(AppSegmentedControl), findsOneWidget);
-      expect(find.text('Emoji'), findsOneWidget);
-      expect(find.text('GIFs'), findsOneWidget);
+      expect(find.byKey(ComposerPickerSwitch.emojiKey), findsOneWidget);
+      expect(find.byKey(ComposerPickerSwitch.gifKey), findsOneWidget);
       expect(find.text('Stickers'), findsNothing);
       // The core complaint: native emoji reachable, not just the Space's own.
       expect(find.text('Search emoji'), findsOneWidget);
@@ -80,12 +80,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Search emoji'), findsOneWidget);
 
-    await tester.tap(find.text('GIFs'));
+    await tester.tap(find.byKey(ComposerPickerSwitch.gifKey));
     await tester.pumpAndSettle();
     expect(find.text('Search emoji'), findsNothing);
     expect(find.text('Search GIFs'), findsOneWidget);
 
-    await tester.tap(find.text('Emoji'));
+    await tester.tap(find.byKey(ComposerPickerSwitch.emojiKey));
     await tester.pumpAndSettle();
     expect(find.text('Search emoji'), findsOneWidget);
   });
@@ -136,7 +136,8 @@ void main() {
     await tester.tap(emojiButton);
     await tester.pumpAndSettle();
 
-    expect(find.byType(AppSegmentedControl), findsNothing);
+    expect(find.byKey(ComposerPickerSwitch.emojiKey), findsNothing);
+    expect(find.byKey(ComposerPickerSwitch.gifKey), findsNothing);
     expect(find.text('Search emoji'), findsOneWidget);
   });
 
