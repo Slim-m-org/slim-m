@@ -74,6 +74,7 @@ class CallTimelineView extends ConsumerWidget {
 
 /// Up to [most] of the call's times, fewer when the widest one would not fit
 /// that many across, so a 12-hour clock at 10 to 12 o'clock never overflows.
+/// A call too short for minutes to tell its times apart reads in seconds.
 class _TimeAxis extends StatelessWidget {
   const _TimeAxis({
     required this.model,
@@ -87,24 +88,33 @@ class _TimeAxis extends StatelessWidget {
   final bool use24Hour;
   final TextStyle style;
 
-  String _label(int at) => model.ongoing && at == model.endedAt
+  String _label(int at, {required bool seconds}) =>
+      model.ongoing && at == model.endedAt
       ? 'now'
       : formatClock(
           DateTime.fromMillisecondsSinceEpoch(at),
           use24Hour: use24Hour,
+          seconds: seconds,
         );
 
-  double _widest(BuildContext context, List<int> ticks) {
+  List<String> _labels(List<int> ticks, {required bool seconds}) => [
+    for (final at in ticks) _label(at, seconds: seconds),
+  ];
+
+  static bool _distinct(List<String> labels) =>
+      labels.toSet().length == labels.length;
+
+  double _widest(BuildContext context, List<String> labels) {
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     );
     var widest = 0.0;
-    for (final at in ticks) {
+    for (final label in labels) {
       painter
         ..text = TextSpan(
-          text: _label(at),
+          text: label,
           style: DefaultTextStyle.of(context).style.merge(style),
         )
         ..layout();
@@ -117,21 +127,24 @@ class _TimeAxis extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final seconds = !_distinct(_labels(model.ticks(most), seconds: false));
       var count = most;
-      var ticks = model.ticks(count);
-      while (count > 2 &&
-          count * _widest(context, ticks) + (count - 1) * AppSpacing.s8 >
-              constraints.maxWidth) {
+      var labels = _labels(model.ticks(count), seconds: seconds);
+      bool crowded() =>
+          count * _widest(context, labels) + (count - 1) * AppSpacing.s8 >
+              constraints.maxWidth ||
+          !_distinct(labels);
+      while (count > 2 && crowded()) {
         count--;
-        ticks = model.ticks(count);
+        labels = _labels(model.ticks(count), seconds: seconds);
       }
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          for (final at in ticks)
+          for (final label in labels)
             Flexible(
               child: Text(
-                _label(at),
+                label,
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,

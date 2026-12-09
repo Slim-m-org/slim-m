@@ -19,12 +19,18 @@ String formatDateTime(int epochMs, {required bool use24Hour}) {
 
 /// `HH:mm` or `h:mm AM/PM` following [use24Hour]. The 12-hour form joins its
 /// suffix with a no-break space so a line never wraps inside the time.
-String formatClock(DateTime dt, {required bool use24Hour}) {
+/// [seconds] adds `:ss` for spans too short for minutes to tell apart.
+String formatClock(
+  DateTime dt, {
+  required bool use24Hour,
+  bool seconds = false,
+}) {
   final minute = dt.minute.toString().padLeft(2, '0');
-  if (use24Hour) return '${dt.hour.toString().padLeft(2, '0')}:$minute';
+  final tail = seconds ? ':${dt.second.toString().padLeft(2, '0')}' : '';
+  if (use24Hour) return '${dt.hour.toString().padLeft(2, '0')}:$minute$tail';
   final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
   final suffix = dt.hour < 12 ? 'AM' : 'PM';
-  return '$hour12:$minute\u00A0$suffix';
+  return '$hour12:$minute$tail\u00A0$suffix';
 }
 
 /// The hours/minutes/seconds a [Duration] breaks into, shared by

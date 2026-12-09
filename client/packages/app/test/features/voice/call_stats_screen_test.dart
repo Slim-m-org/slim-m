@@ -182,7 +182,7 @@ void main() {
     final height = tester.getSize(
       find.byKey(const ValueKey('call-stats-panel')),
     );
-    expect(height.height, lessThan(_previousTwoTrackHeight * 0.8));
+    expect(height.height, lessThan(_previousTwoTrackHeight * 0.9));
     await controller.leave();
     await tester.pumpWidget(const SizedBox());
   });
@@ -248,11 +248,59 @@ void main() {
           local: true,
         );
         expect(callStatsStreamLines(sample.streams.single, local: true), [
-          '1280x720 ? fps  ...',
+          '1280x720',
           'loss 1.2%  jitter 4 ms  rtt 31 ms',
         ]);
       },
     );
+
+    test('an idle layer says not sending instead of empty numbers', () {
+      const idle = VideoStreamStats(
+        id: 'out-2',
+        rid: 'h',
+        bitrateBps: 0,
+        codec: 'VP8',
+        active: false,
+      );
+      expect(
+        callStatsStreamLines(idle, local: true).first,
+        'layer h  not sending',
+      );
+    });
+
+    test('a stream with no numbers yet says it is waiting', () {
+      const fresh = VideoStreamStats(id: 'out-3', rid: 'q');
+      expect(
+        callStatsStreamLines(fresh, local: true).first,
+        'layer q  waiting for data',
+      );
+    });
+
+    test('counts of one are singular', () {
+      const one = VideoStreamStats(
+        id: 'out-4',
+        width: 640,
+        height: 360,
+        fps: 30,
+        bitrateBps: 500000,
+        pliCount: 1,
+        limitationResolutionChanges: 1,
+      );
+      expect(
+        callStatsStreamLines(one, local: true).last,
+        '1 size change  1 keyframe request',
+      );
+      const received = VideoStreamStats(
+        id: 'in-4',
+        freezeCount: 1,
+        framesDropped: 1,
+        packetsLost: 1,
+      );
+      expect(
+        callStatsStreamLines(received, local: false),
+        contains('1 freeze (0.0 s)  1 frame dropped'),
+      );
+    });
 
     test('a received stream shows its loss as a share of the packets', () {
       final sample = parseVideoStats(

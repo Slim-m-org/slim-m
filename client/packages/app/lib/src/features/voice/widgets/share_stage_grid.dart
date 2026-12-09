@@ -3,8 +3,10 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:slimm_rtc/rtc.dart';
 
+import '../providers/call_share_memory.dart';
 import '../providers/voice_controller.dart';
 import 'fullscreen_video_overlay.dart';
 import 'screen_share_stage.dart';
@@ -124,7 +126,14 @@ Widget _stageTile(
   onExpand: () => showFullscreenVideo(
     context,
     identity: sharer.identity,
-    label: sharer.isLocal ? 'Your screen' : "${sharer.name}'s screen",
+    label: sharer.isLocal
+        ? localShareNoun(
+            ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(localShareSourceProvider),
+          )
+        : "${sharer.name}'s screen",
     kind: FullscreenVideoKind.screenShare,
   ),
   child: controller.screenShareViewFor(sharer.identity),
