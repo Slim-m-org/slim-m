@@ -49,4 +49,35 @@ void main() {
       expect(hit.height, greaterThanOrEqualTo(44), reason: label);
     }
   });
+
+  testWidgets('the reason keeps a gap before Retry when both share a line', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: FailedRow(
+            onRetry: () {},
+            onDiscard: () {},
+            reason: 'Could not reach the server.',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final reason = tester.getRect(find.text('Could not reach the server.'));
+    final retry = tester.getRect(
+      find.ancestor(
+        of: find.text('Retry'),
+        matching: find.byWidgetPredicate((w) => w is AppButton),
+      ),
+    );
+    expect(reason.center.dy, closeTo(retry.center.dy, 1));
+    expect(retry.left - reason.right, greaterThanOrEqualTo(4));
+  });
 }

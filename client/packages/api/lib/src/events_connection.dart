@@ -90,7 +90,7 @@ class EventConnection {
     try {
       first = await handshake;
     } on TimeoutException {
-      await channel.sink.close();
+      await _closeSink(channel);
       throw const EventConnectionRefused(
         'the server did not answer the handshake',
       );
@@ -107,22 +107,22 @@ class EventConnection {
           interval: keepaliveInterval,
           onSilent: () {
             unawaited(subscription.cancel());
-            unawaited(channel.sink.close());
+            unawaited(_closeSink(channel));
             unawaited(events.close());
           },
         );
         liveness = live..start();
         return EventConnection._(channel, events.stream, live);
       case HelloEvent(:final protocol):
-        await channel.sink.close();
+        await _closeSink(channel);
         throw EventConnectionRefused(
           'the server speaks protocol $protocol, this client speaks $protocolVersion',
         );
       case ErrorEvent(:final message):
-        await channel.sink.close();
+        await _closeSink(channel);
         throw EventConnectionRefused(message);
       default:
-        await channel.sink.close();
+        await _closeSink(channel);
         throw const EventConnectionRefused(
           'the server did not open with a hello',
         );
@@ -326,8 +326,14 @@ class EventConnection {
   Future<void> close() {
     _closed = true;
     _liveness.stop();
-    return _channel.sink.close();
+    return _closeSink(_channel);
   }
+
+  /// A browser socket that lost its network can take minutes to finish closing, and a reconnect must not wait on it.
+  static Future<void> _closeSink(WebSocketChannel channel) => channel.sink
+      .close()
+      .timeout(const Duration(seconds: 2), onTimeout: () {})
+      .catchError((Object _) {});
 }
 
 /// The socket could not be established or the handshake was rejected.

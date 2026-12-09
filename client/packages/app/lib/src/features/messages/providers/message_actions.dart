@@ -19,6 +19,7 @@ import 'package:slimm_data/data.dart';
 import '../../../api_failure.dart';
 import '../../../permissions.dart';
 import 'channel_send_queue.dart';
+import 'failed_send_resender.dart';
 import 'message_extras.dart';
 import 'message_notes.dart';
 import 'poll_vote_failure.dart';
@@ -442,6 +443,9 @@ Future<void> sendOptimistically(
       api.reportFailure(api.LogTag.ui, _sendAction, e, stack);
       if (stillSender()) {
         await store.markFailed(id, reason: _sendFailureReason(e));
+        if (e is api.TransportException) {
+          read(failedSendResenderProvider).request();
+        }
       }
     } on Object catch (e, stack) {
       api.reportFailure(api.LogTag.ui, _sendAction, e, stack);

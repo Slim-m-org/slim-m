@@ -31,18 +31,27 @@ Future<void> retryFailedSends(
   MessageStore store, {
   required bool Function() isCurrent,
 }) async {
-  final failed = await store.failedMessages();
-  for (final message in failed) {
-    if (!isCurrent()) return;
-    try {
-      await retryMessage(read, message);
-    } on Object catch (error, stack) {
-      AppLog.swallowed(
-        LogTag.sync,
-        'Could not resend an unsent message',
-        error,
-        stack,
-      );
+  // A reconnect and the resender can land together; one pass at a time keeps each message to one resend.
+  if (_running.contains(store)) return;
+  _running.add(store);
+  try {
+    final failed = await store.failedMessages();
+    for (final message in failed) {
+      if (!isCurrent()) return;
+      try {
+        await retryMessage(read, message);
+      } on Object catch (error, stack) {
+        AppLog.swallowed(
+          LogTag.sync,
+          'Could not resend an unsent message',
+          error,
+          stack,
+        );
+      }
     }
+  } finally {
+    _running.remove(store);
   }
 }
+
+final _running = Set<MessageStore>.identity();
