@@ -40,18 +40,28 @@ StageBlock? _better(StageBlock? a, StageBlock? b) {
 
 /// Memoises [bestContent] for one [fitStage] call, where many plans share a region.
 class ContentFits {
-  ContentFits(this.items, this.gap);
+  ContentFits(this.items, this.gap, {this.balanced = false});
 
   final List<StageItem> items;
   final double gap;
+
+  /// Shares keep at least [stageMinShareRatio] of the largest share's area.
+  final bool balanced;
   final Map<Rect, StageBlock?> _byRegion = {};
 
-  StageBlock? best(Rect region) =>
-      _byRegion.putIfAbsent(region, () => bestContent(items, region, gap));
+  StageBlock? best(Rect region) => _byRegion.putIfAbsent(
+    region,
+    () => bestContent(items, region, gap, balanced: balanced),
+  );
 }
 
 /// The best layout of [items] in [box]; the first item is the pinned one.
-StageBlock? bestContent(List<StageItem> items, Rect box, double gap) {
+StageBlock? bestContent(
+  List<StageItem> items,
+  Rect box,
+  double gap, {
+  bool balanced = false,
+}) {
   if (items.isEmpty || box.width <= 0 || box.height <= 0) return null;
   final all = <StageBlock?>[
     justified(items, box, gap, StageShape.grid),
@@ -61,7 +71,13 @@ StageBlock? bestContent(List<StageItem> items, Rect box, double gap) {
     bento(items, box, gap),
   ];
   var pool = [for (final b in all) ?b];
-  for (final keep in [_pinnedIsLargest, _uniform(items), _legible]) {
+  final filters = [
+    if (balanced) _balancedShares(items),
+    _pinnedIsLargest,
+    _uniform(items),
+    _legible,
+  ];
+  for (final keep in filters) {
     final kept = [
       for (final b in pool)
         if (keep(b)) b,
@@ -89,6 +105,20 @@ bool Function(StageBlock) _uniform(List<StageItem> items) => (b) {
     if (areas.reduce(math.max) > lo * stageMaxKindSpread) return false;
   }
   return true;
+};
+
+/// With no share chosen, the smallest share keeps this fraction of the largest's area.
+const double stageMinShareRatio = 0.25;
+
+bool Function(StageBlock) _balancedShares(List<StageItem> items) => (b) {
+  final areas = [
+    for (var i = 0; i < items.length; i++)
+      if (items[i].kind == StageKind.share)
+        b.rects[i].width * b.rects[i].height,
+  ];
+  if (areas.length < 2) return true;
+  final lo = areas.reduce(math.min);
+  return lo >= areas.reduce(math.max) * stageMinShareRatio - 1e-6;
 };
 
 /// The narrowest a content tile may get while a roomier layout exists.
