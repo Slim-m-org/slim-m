@@ -120,11 +120,11 @@ void main() {
     );
   });
 
-  testWidgets('a finger on the author name opens the profile', (tester) async {
+  testWidgets('a finger does not press the 22pt author name', (tester) async {
     await _pump(tester, Scaffold(body: _row()), overrides: _resolved);
     await tester.tap(find.text('Priya').first);
     await tester.pumpAndSettle();
-    expect(find.text('Message'), findsWidgets);
+    expect(find.text('Message'), findsNothing);
   });
 
   testWidgets('the reply quote keeps its height at touch density', (
