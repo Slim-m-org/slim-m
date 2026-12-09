@@ -15,6 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/dms.dart';
 import '../../channels/widgets/new_group_dm_sheet.dart';
+import '../../voice/providers/channel_look_route.dart';
 import '../../../routing/routes.dart';
 import '../../settings/screens/space_settings_section.dart';
 
@@ -194,7 +195,12 @@ List<PaletteResultItem> buildChannelItems(
       channel: channel,
       categoryName: categoryNames[channel.categoryId],
       isCurrent: channel.id == currentChannelId,
-      onSelect: (context, ref) async => context.go(Routes.channel(channel.id)),
+      onSelect: (context, ref) async => context.go(
+        channelLookRoute(
+          channel,
+          ProviderScope.containerOf(context, listen: false),
+        ),
+      ),
     ),
 ];
 
