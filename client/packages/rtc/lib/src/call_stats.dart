@@ -87,6 +87,12 @@ class VideoStreamStats {
     this.jitterBufferMs,
     this.bytes,
     this.timestampMs,
+    this.codecSeconds,
+    this.framesCoded,
+    this.processingSeconds,
+    this.codecMsPerFrame,
+    this.processingMsPerFrame,
+    this.framesDroppedInWindow,
   });
 
   final String id;
@@ -141,6 +147,24 @@ class VideoStreamStats {
   /// Counter behind [bitrateBps], kept so the next sample can diff against it.
   final num? bytes;
   final num? timestampMs;
+
+  /// Lifetime `totalEncodeTime` or `totalDecodeTime` in seconds, kept for the next sample's diff.
+  final num? codecSeconds;
+
+  /// Lifetime `framesEncoded` or `framesDecoded`, kept for the next sample's diff.
+  final num? framesCoded;
+
+  /// Lifetime `totalProcessingDelay` in seconds; receiving only.
+  final num? processingSeconds;
+
+  /// Mean encode or decode time per frame since the previous sample; null when either side lacks the counters.
+  final double? codecMsPerFrame;
+
+  /// Mean receive-to-render time per frame since the previous sample; receiving only.
+  final double? processingMsPerFrame;
+
+  /// Frames dropped since the previous sample; receiving only.
+  final int? framesDroppedInWindow;
 }
 
 /// The network path the stream rides.
@@ -246,6 +270,11 @@ VideoStreamStats _parseStream(
   final echo = local ? _remoteInbound(e, byId.values) : null;
   final link = echo ?? e;
   final rtt = echo?.number('roundTripTime');
+  final codecSeconds = e.number(local ? 'totalEncodeTime' : 'totalDecodeTime');
+  final framesCoded = e.number(local ? 'framesEncoded' : 'framesDecoded');
+  final processingSeconds = local ? null : e.number('totalProcessingDelay');
+  final dropped = e.number('framesDropped')?.toInt();
+  final lastDropped = previous?.framesDropped;
   return VideoStreamStats(
     id: e.id,
     rid: e.text('rid'),
@@ -264,7 +293,7 @@ VideoStreamStats _parseStream(
     limitationResolutionChanges:
         e.number('qualityLimitationResolutionChanges')?.toInt(),
     active: e.flag('active'),
-    framesDropped: e.number('framesDropped')?.toInt(),
+    framesDropped: dropped,
     framesDecoded: local ? null : e.number('framesDecoded')?.toInt(),
     freezeCount: e.number('freezeCount')?.toInt(),
     freezeSeconds: e.number('totalFreezesDuration')?.toDouble(),
@@ -286,7 +315,33 @@ VideoStreamStats _parseStream(
         : jitterBufferDelay / jitterBufferEmitted * 1000,
     bytes: bytes,
     timestampMs: e.timestampMs,
+    codecSeconds: codecSeconds,
+    framesCoded: framesCoded,
+    processingSeconds: processingSeconds,
+    codecMsPerFrame: _msPerFrame(
+        codecSeconds, previous?.codecSeconds, framesCoded, previous),
+    processingMsPerFrame: _msPerFrame(
+        processingSeconds, previous?.processingSeconds, framesCoded, previous),
+    framesDroppedInWindow:
+        dropped == null || lastDropped == null || dropped < lastDropped
+            ? null
+            : dropped - lastDropped,
   );
+}
+
+double? _msPerFrame(
+  num? seconds,
+  num? lastSeconds,
+  num? frames,
+  VideoStreamStats? previous,
+) {
+  final lastFrames = previous?.framesCoded;
+  if (seconds == null || lastSeconds == null) return null;
+  if (frames == null || lastFrames == null) return null;
+  final newFrames = frames - lastFrames;
+  final spent = seconds - lastSeconds;
+  if (newFrames <= 0 || spent < 0) return null;
+  return spent / newFrames * 1000;
 }
 
 /// The report the viewer sent back about [sent], which carries the loss and jitter the viewer saw.
@@ -354,7 +409,9 @@ TransportStats? parseTransportStats(List<StatsEntry> entries) {
 /// One line per sample, for the console.
 String statsLogLine(VideoStatsSample s) {
   final who = '${s.local ? 'out' : 'in'} ${s.source.name} ${s.identity}';
-  final layers = [for (final st in s.streams) _streamLogPart(st)];
+  final layers = [
+    for (final st in s.streams) _streamLogPart(st, local: s.local)
+  ];
   final t = s.transport;
   final path = t == null
       ? ''
@@ -362,16 +419,22 @@ String statsLogLine(VideoStatsSample s) {
   return '[call-stats] $who ${layers.join(' ; ')}$path';
 }
 
-String _streamLogPart(VideoStreamStats st) => [
+String _streamLogPart(VideoStreamStats st, {required bool local}) => [
       if (st.rid != null) st.rid!,
       '${st.width ?? '?'}x${st.height ?? '?'}@${_fixed(st.fps, 0)}',
       '${_mbps(st.bitrateBps)}Mbps',
       if (st.targetBitrateBps != null) 'target=${_mbps(st.targetBitrateBps)}',
       if (st.codec != null) st.codec!,
       if (st.implementation != null) st.implementation!,
+      if (st.codecMsPerFrame case final ms?)
+        '${local ? 'enc' : 'dec'} ${ms.toStringAsFixed(1)}ms/f',
+      if (st.processingMsPerFrame case final ms?)
+        'proc ${ms.toStringAsFixed(1)}ms/f',
       if (st.limitationReason != null) 'limit=${st.limitationReason}',
       if (st.freezeCount != null) 'freezes=${st.freezeCount}',
-      if (st.framesDropped != null) 'dropped=${st.framesDropped}',
+      if (st.framesDropped != null)
+        'dropped=${st.framesDropped}'
+            '${st.framesDroppedInWindow == null ? '' : '(+${st.framesDroppedInWindow})'}',
     ].join(' ');
 
 String _fixed(num? v, int digits) =>

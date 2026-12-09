@@ -2,6 +2,7 @@
 /// Asks the native side whether a hardware video encoder can be used.
 library;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
@@ -39,7 +40,9 @@ class UnavailableHardwareEncoderProbe implements HardwareEncoderProbe {
 /// Asks the `slimm/hardware_encoder` channel on the flutter-webrtc fork.
 ///
 /// A missing plugin or any error is "unavailable", and the answer is cached
-/// for the app run because the encoder set does not change under us.
+/// for the app run because the encoder set does not change under us. The
+/// first answer of the run is logged, so a debug log names the GPU encoder
+/// even when the member never shared.
 class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
   ChannelHardwareEncoderProbe([
     this._channel = const MethodChannel('slimm/hardware_encoder'),
@@ -47,9 +50,25 @@ class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
 
   final MethodChannel _channel;
   Future<HardwareEncoderProbeResult>? _cached;
+  static bool _logged = false;
+
+  @visibleForTesting
+  static void resetLogged() => _logged = false;
 
   @override
-  Future<HardwareEncoderProbeResult> probe() => _cached ??= _ask();
+  Future<HardwareEncoderProbeResult> probe() => _cached ??= _ask().then(_log);
+
+  static HardwareEncoderProbeResult _log(HardwareEncoderProbeResult result) {
+    if (_logged) return result;
+    _logged = true;
+    // The encoder is the device's, so it goes to the on-screen account, not the session that asked.
+    AppLog.scoped(
+      () => null,
+      () => AppLog.info(
+          LogTag.voice, 'Hardware video encoder: ${result.name ?? 'none'}'),
+    );
+    return result;
+  }
 
   Future<HardwareEncoderProbeResult> _ask() async {
     try {

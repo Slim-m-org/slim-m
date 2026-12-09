@@ -7,8 +7,8 @@ import 'package:slimm_api/api.dart';
 import 'debug_log.dart';
 
 /// Records stamped with an origin reach only that account's [DebugLog]; the
-/// rest reach the on-screen account's. Until a first log exists, records wait
-/// in a bounded buffer and go to the first one added.
+/// rest reach the on-screen account's. Records logged before any log exists
+/// describe the device, not an account, so every log added receives them.
 class DebugLogRouter implements DebugLogSink {
   DebugLogRouter({String? Function()? onScreenOrigin})
     : _onScreenOrigin = onScreenOrigin;
@@ -23,9 +23,7 @@ class DebugLogRouter implements DebugLogSink {
 
   void add(DebugLog log) {
     _logs.add(log);
-    final early = List.of(_early);
-    _early.clear();
-    early.forEach(log.write);
+    List.of(_early).forEach(log.write);
   }
 
   void remove(DebugLog log) => _logs.remove(log);

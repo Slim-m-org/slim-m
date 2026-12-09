@@ -19,6 +19,8 @@ VideoStreamStats _layer({
   int? freezes,
   double? freezeSeconds,
   bool? active = true,
+  double? codecMs,
+  double? processingMs,
 }) =>
     VideoStreamStats(
       id: 'o-${rid ?? 'x'}',
@@ -34,6 +36,8 @@ VideoStreamStats _layer({
       freezeCount: freezes,
       freezeSeconds: freezeSeconds,
       active: active,
+      codecMsPerFrame: codecMs,
+      processingMsPerFrame: processingMs,
     );
 
 VideoStatsSample _sample(
@@ -155,6 +159,35 @@ void main() {
     expect(line, contains('libvpx VP8'));
     expect(line, contains('keyframe requests=3'));
     expect(line, contains('first frame 6.2s'));
+  });
+
+  test('reports the mean and worst per-frame codec cost of each layer', () {
+    final t = _tracker();
+    t.summary
+      ..observe(_sample([_layer(codecMs: 2)]), at: _t0)
+      ..observe(_sample([_layer(codecMs: 8)]),
+          at: _t0.add(const Duration(seconds: 5)))
+      ..observe(_sample([_layer()]), at: _t0.add(const Duration(seconds: 10)))
+      ..endAll();
+    expect(t.lines.single,
+        contains('mean 30.0fps 3.00Mbps enc 5.0ms/f worst 8.0'));
+  });
+
+  test('a received track reports decode and processing cost', () {
+    final t = _tracker();
+    t.summary
+      ..observe(_sample([_layer(codecMs: 7.4, processingMs: 30)], local: false),
+          at: _t0)
+      ..endAll();
+    expect(t.lines.single, contains('dec 7.4ms/f worst 7.4 proc 30.0ms/f'));
+  });
+
+  test('a track with no cost counters prints no cost', () {
+    final t = _tracker();
+    t.summary
+      ..observe(_sample([_layer()]), at: _t0)
+      ..endAll();
+    expect(t.lines.single, isNot(contains('ms/f')));
   });
 
   test('says so when no frame was ever seen', () {

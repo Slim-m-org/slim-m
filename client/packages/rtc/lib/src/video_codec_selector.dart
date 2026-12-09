@@ -8,6 +8,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'hardware_encoder_probe.dart';
+import 'video_codec_path.dart';
 import 'video_codec_policy.dart';
 
 VideoPlatform currentVideoPlatform() {
@@ -64,7 +65,10 @@ class VideoCodecSelector {
 
 /// Reads the encoder name of a freshly published [track], polling while it is
 /// still empty, and calls [onFallback] once if it is a software encoder.
+///
+/// Every outcome logs one line naming [source], the decision and the encoder seen.
 Future<void> checkEncoderFallback({
+  required VideoSource source,
   required lk.LocalVideoTrack? Function() track,
   required VideoCodecDecision decision,
   required Future<void> Function(String reason) onFallback,
@@ -72,10 +76,15 @@ Future<void> checkEncoderFallback({
   int attempts = 3,
 }) async {
   if (decision.codec != VideoCodec.h264) return;
+  void outcome(String what) => AppLog.info(LogTag.voice,
+      'Encoder check for ${source.name} $what (${decision.reason})');
   for (var i = 0; i < attempts; i++) {
     await Future<void>.delayed(interval);
     final current = track();
-    if (current == null) return;
+    if (current == null) {
+      outcome('stopped: the track is gone');
+      return;
+    }
     final String? name;
     try {
       name = (await current.getSenderStats())
@@ -94,8 +103,26 @@ Future<void> checkEncoderFallback({
     }
     if (name == null) continue;
     if (shouldFallBackToBackupCodec(decision: decision, implementation: name)) {
-      await onFallback('h264 encoder is software ($name)');
+      await onFallback('h264 encoder is software ($name); ${decision.reason}');
+    } else {
+      final path = classifyVideoCodecPath(implementation: name).name;
+      outcome('keeps h264: encoder $name reads as $path');
     }
     return;
   }
+  outcome('keeps h264: no encoder name after $attempts reads');
+}
+
+/// Logs an H.264 publish that threw, with the decision behind it.
+void logCodecPublishFailed(
+  VideoSource source,
+  VideoCodecDecision? decision,
+  Object error,
+) {
+  if (decision?.codec != VideoCodec.h264) return;
+  AppLog.info(
+    LogTag.voice,
+    'Video publish failed for ${source.name} on h264 (${decision!.reason}): '
+    '$error',
+  );
 }

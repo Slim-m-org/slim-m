@@ -19,6 +19,7 @@ import 'desktop_quit_shortcut.dart';
 import 'self_update/self_update_controller.dart' show countLaunch;
 import 'desktop_window_port.dart' show WindowManagerDesktopWindowPort;
 import 'desktop_window_shell.dart';
+import 'previous_crash.dart';
 import 'popout/popout_windowing.dart' show claimNativeMainWindow;
 
 /// Claims the native main window, brings up the platform services that must precede the first account, and returns the window shell.
@@ -37,6 +38,7 @@ Future<DesktopWindowShell> startPlatform(WidgetsBinding binding) async {
   installWindowsRootFetching();
   // First, so a launch that dies in any later step still counts toward a rollback.
   await countLaunch();
+  reportPreviousCrash();
   // The browser's own menu otherwise lands on top of every in-app one.
   if (kIsWeb) unawaited(BrowserContextMenu.disableContextMenu());
   // Registers media_kit's player backend; every inline video attachment goes through it (attachment_video_player.dart).
