@@ -46,8 +46,25 @@ class VideoCodecSelector {
   int spaceMaxBitrateKbps = 0;
   bool _softwareForced = false;
 
+  /// An encoder name that opened but sent no video on an earlier run.
+  String? distrustedEncoder;
+
+  /// Called once per run with the encoder that sent no video.
+  void Function(String encoder)? onEncoderDistrusted;
+  bool _noFramesReported = false;
+
   /// Keeps this session on software codecs after a hardware encoder failed.
   void forceSoftware() => _softwareForced = true;
+
+  /// Records that [seen] (or the probed encoder) sent no video; reports once.
+  void reportNoFrames(String? seen) {
+    final name =
+        (seen?.trim().isNotEmpty ?? false) ? seen!.trim() : _known.name;
+    if (name == null || _noFramesReported) return;
+    _noFramesReported = true;
+    distrustedEncoder = name;
+    onEncoderDistrusted?.call(name);
+  }
 
   VideoCodecDecision decide(VideoSource source, int bitrate) {
     final decision = decideVideoCodec(
@@ -58,6 +75,7 @@ class VideoCodecSelector {
       source: source,
       requestedBitrate: bitrate,
       spaceMaxBitrateKbps: spaceMaxBitrateKbps,
+      distrustedEncoder: distrustedEncoder,
     );
     AppLog.info(
         LogTag.voice, 'Video codec for ${source.name}: ${decision.reason}');
@@ -75,6 +93,7 @@ Future<void> checkEncoderFallback({
   required lk.LocalVideoTrack? Function() track,
   required VideoCodecDecision decision,
   required Future<void> Function(String reason) onFallback,
+  void Function(String? encoder)? onNoFrames,
   Duration interval = const Duration(seconds: 2),
   int attempts = 4,
 }) async {
@@ -129,6 +148,7 @@ Future<void> checkEncoderFallback({
   final seconds = (interval * attempts).inSeconds;
   final who = name ?? 'the encoder';
   outcome('fell back: no frames from $who after ${seconds}s');
+  onNoFrames?.call(name);
   await onFallback(
     'h264 encoder produced no frames ($who after ${seconds}s); '
     '${decision.reason}',

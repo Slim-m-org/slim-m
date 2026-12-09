@@ -143,6 +143,7 @@ class VoiceCamera {
             ?.getTrackPublicationBySource(lk.TrackSource.camera)
             ?.track as lk.LocalVideoTrack?,
         decision: decision,
+        onNoFrames: codec.reportNoFrames,
         onFallback: (reason) async {
           AppLog.info(LogTag.voice, 'Camera falls back to vp8: $reason');
           codec.forceSoftware();

@@ -17,6 +17,7 @@ VideoCodecDecision _decide({
   VideoSource source = VideoSource.camera,
   int bitrate = 2000000,
   int capKbps = 0,
+  String? distrusted,
 }) =>
     decideVideoCodec(
       platform: platform,
@@ -26,10 +27,36 @@ VideoCodecDecision _decide({
       source: source,
       requestedBitrate: bitrate,
       spaceMaxBitrateKbps: capKbps,
+      distrustedEncoder: distrusted,
     );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  group('a distrusted encoder', () {
+    const amd = HardwareEncoderProbeResult.available(
+      'MediaFoundation (AMDh264Encoder)',
+    );
+    VideoCodecDecision pick(String? distrusted) => _decide(
+          platform: VideoPlatform.windows,
+          probe: amd,
+          distrusted: distrusted,
+        );
+
+    test('a match picks vp8 and names the encoder, ignoring case and spaces',
+        () {
+      final d = pick('  mediafoundation (amdh264encoder) ');
+      expect(d.codec, VideoCodec.vp8);
+      expect(d.backupCodec, isNull);
+      expect(d.reason,
+          'vp8: MediaFoundation (AMDh264Encoder) produced no video on this device');
+    });
+
+    test('another name or none keeps h264', () {
+      expect(pick('NVENC').codec, VideoCodec.h264);
+      expect(pick(null).codec, VideoCodec.h264);
+      expect(pick('').codec, VideoCodec.h264);
+    });
+  });
   group('decideVideoCodec', () {
     test('picks h264 with a vp8 backup when hardware is available', () {
       final d = _decide();

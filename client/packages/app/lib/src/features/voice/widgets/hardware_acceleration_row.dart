@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart' show HardwareAcceleration;
 
 import '../../settings/widgets/settings_toggle_row.dart';
+import '../providers/encoder_verdict.dart';
 import '../providers/voice_settings_controller.dart';
 
 class HardwareAccelerationRow extends ConsumerWidget {
@@ -17,9 +18,14 @@ class HardwareAccelerationRow extends ConsumerWidget {
     final value = ref.watch(
       voiceSettingsControllerProvider.select((s) => s.hardwareAcceleration),
     );
+    final silent = ref.watch(distrustedEncoderProvider);
+    final auto = value == HardwareAcceleration.auto;
     return SettingsToggleRow(
       label: 'Hardware acceleration',
-      description: 'Use the GPU to encode your video when it can.',
+      description: auto && silent != null
+          ? 'Not used on this device: $silent sent no video. '
+                'Turn it off and on to try again.'
+          : 'Use the GPU to encode your video when it can.',
       value: value == HardwareAcceleration.auto,
       semanticLabel: 'Use hardware acceleration for outgoing video',
       onChanged: (on) => ref

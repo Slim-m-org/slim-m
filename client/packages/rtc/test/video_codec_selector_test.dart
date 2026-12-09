@@ -290,4 +290,62 @@ void main() {
       ]);
     });
   });
+
+  group('a no-frames verdict', () {
+    const amd = HardwareEncoderProbeResult.available('AMDh264Encoder');
+
+    Future<List<String?>> watch(
+      String? encoder, {
+      List<int> frames = const [0],
+      bool gone = false,
+    }) async {
+      final selector = await _warm(_on(VideoPlatform.windows, amd));
+      final d = selector.decide(VideoSource.screenShare, 1);
+      final track = _Track(encoder, frames: frames);
+      final reported = <String?>[];
+      await checkEncoderFallback(
+        source: VideoSource.screenShare,
+        track: () => gone ? null : track,
+        decision: d,
+        onFallback: (_) async {},
+        onNoFrames: reported.add,
+        interval: Duration.zero,
+      );
+      return reported;
+    }
+
+    test('reports the encoder the stats named, once', () async {
+      expect(await watch('MediaFoundation (AMDh264Encoder)'),
+          ['MediaFoundation (AMDh264Encoder)']);
+    });
+
+    test('reports null when the stats had no name', () async {
+      expect(await watch(null), [null]);
+    });
+
+    test('stays quiet for a software encoder, a healthy one and a gone track',
+        () async {
+      expect(await watch('OpenH264'), isEmpty);
+      expect(await watch('NVENC', frames: const [30]), isEmpty);
+      expect(await watch('NVENC', gone: true), isEmpty);
+    });
+
+    test('the selector falls back to the probe name and reports once',
+        () async {
+      final selector = await _warm(_on(VideoPlatform.windows, amd));
+      final heard = <String>[];
+      selector.onEncoderDistrusted = heard.add;
+      selector.reportNoFrames(null);
+      selector.reportNoFrames('Other');
+      expect(heard, ['AMDh264Encoder']);
+      expect(selector.decide(VideoSource.camera, 1).codec, VideoCodec.vp8);
+    });
+
+    test('a distrusted probe name decides vp8 without trying h264', () async {
+      final selector = await _warm(_on(VideoPlatform.windows, amd));
+      selector.distrustedEncoder = 'amdh264encoder';
+      expect(selector.decide(VideoSource.camera, 1).reason,
+          'vp8: AMDh264Encoder produced no video on this device');
+    });
+  });
 }
