@@ -23,6 +23,7 @@ import '../../messages/widgets/image_downscale.dart'
 import 'avatar_crop_sheet.dart';
 import 'avatar_photo_menu.dart';
 import 'banner_settings_row.dart';
+import 'profile_colour_row.dart';
 import 'identity_row.dart';
 import 'edit_display_name_sheet.dart';
 import '../../../widgets/run_guarded.dart';
@@ -193,6 +194,7 @@ class _AvatarSettingsSectionState extends ConsumerState<AvatarSettingsSection>
               ],
             ),
           const BannerSettingsRow(),
+          const ProfileColourRow(),
           IdentityRow(
             caption: 'Display name',
             title: me?.displayName ?? '',

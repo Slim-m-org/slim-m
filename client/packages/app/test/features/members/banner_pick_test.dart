@@ -98,7 +98,7 @@ Future<List<String>> _open(
   );
   await tester.pumpAndSettle();
   await tester.runAsync(() async {
-    await tester.tap(find.byKey(const Key('banner-image-tile')));
+    await tester.tap(find.bySemanticsLabel('Add profile banner image'));
     for (var i = 0; i < 20; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 25));
       await tester.pump(const Duration(milliseconds: 50));
