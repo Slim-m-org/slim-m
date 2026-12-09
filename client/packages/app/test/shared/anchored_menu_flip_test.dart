@@ -101,4 +101,93 @@ void main() {
       expect(menu.contains(last.center), isTrue);
     });
   }
+
+  testWidgets('a menu ends above the keyboard and still scrolls to its last '
+      'item', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+    final controller = AnimatedMenuController();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.center,
+            child: AnchoredMenu(
+              controller: controller,
+              menu: AppMenu(
+                key: _menuKey,
+                width: 240,
+                children: [
+                  for (var i = 0; i < 46; i++)
+                    AppMenuItem(label: 'role-$i', onTap: () {}),
+                ],
+              ),
+              child: TextButton(
+                key: _triggerKey,
+                onPressed: controller.show,
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(_triggerKey));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final menu = tester.getRect(find.byKey(_menuKey));
+    expect(menu.bottom, lessThanOrEqualTo(340));
+    await tester.dragFrom(menu.center, Offset(0, -640.0 * 20));
+    await tester.pump();
+    expect(menu.contains(tester.getRect(find.text('role-45')).center), isTrue);
+  });
+
+  testWidgets('a small menu near the bottom still opens at its own height', (
+    tester,
+  ) async {
+    await _open(tester, Alignment.bottomCenter);
+    expect(tester.getSize(find.byKey(_menuKey)).height, 200);
+  });
+
+  testWidgets('a submenu is not capped by its parent menu room', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: AppMenuRoom(
+              height: 100,
+              child: AppMenu(
+                width: 240,
+                maxHeight: 100,
+                children: [
+                  AppSubmenuItem(
+                    label: 'more',
+                    itemsBuilder: (_) => [
+                      for (var i = 0; i < 8; i++)
+                        AppMenuItem(label: 'sub-$i', onTap: () {}),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('more'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final panel = tester.getRect(find.byKey(const Key('menu-submenu-panel')));
+    expect(panel.height, greaterThan(150));
+  });
 }

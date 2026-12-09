@@ -35,10 +35,11 @@ import 'menu_cascade.dart';
 /// The height the screen leaves a menu, set by whatever places it.
 ///
 /// An [AppMenu] with no `maxHeight` of its own scrolls inside this.
+/// A null [height] lifts any room set above, for a panel that sizes itself.
 class AppMenuRoom extends InheritedWidget {
   const AppMenuRoom({super.key, required this.height, required super.child});
 
-  final double height;
+  final double? height;
 
   static double? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppMenuRoom>()?.height;

@@ -7,6 +7,8 @@
 /// because its own items close the menu through it.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -66,9 +68,17 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
       trigger.getTransformTo(overlay),
       Offset.zero & trigger.size,
     );
-    final below = overlay.size.height - rect.bottom;
-    final upward = below < _kMinRoomBelow && rect.top > below;
-    final side = (upward ? rect.top : below) - widget.offset.dy.abs();
+    // Measured at the overlay: a Scaffold above the trigger already consumed its own insets.
+    final overlayContext = Overlay.of(context).context;
+    final unsafe = MediaQuery.paddingOf(overlayContext);
+    final keyboard = MediaQuery.viewInsetsOf(overlayContext);
+    final floor =
+        overlay.size.height - math.max(unsafe.bottom, keyboard.bottom);
+    final ceiling = unsafe.top;
+    final below = floor - rect.bottom;
+    final above = rect.top - ceiling;
+    final upward = below < _kMinRoomBelow && above > below;
+    final side = (upward ? above : below) - widget.offset.dy.abs();
     return (upward: upward, room: side - _kScreenMargin);
   }
 
