@@ -165,10 +165,11 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(SafeArea), findsOneWidget);
-      final safeArea = tester.widget<SafeArea>(find.byType(SafeArea));
-      expect(safeArea.bottom, isTrue);
-      expect(safeArea.top, isFalse);
+      final screenBottom = _phone.height;
+      expect(
+        tester.getBottomLeft(find.text('sheet body')).dy,
+        lessThanOrEqualTo(screenBottom - 34),
+      );
     },
   );
 

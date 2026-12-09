@@ -125,6 +125,8 @@ Future<T?> showAppSheet<T>(
       // A nested navigator (the phone shell's) can end above the home indicator, leaving a strip of page under the sheet.
       useRootNavigator: true,
       isScrollControlled: true,
+      // A tall sheet otherwise grows under the status bar and camera cutout, hiding its handle.
+      useSafeArea: true,
       enableDrag: enableDrag,
       // Material's handle reserves a 48dp box above every sheet; this one is a slim bar.
       showDragHandle: false,
