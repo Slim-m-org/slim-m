@@ -15,16 +15,7 @@ String callStatsTitle(VideoStatsSample s) {
 /// The lines for one stream: size, rate and codec first, then what is going
 /// wrong.
 List<String> callStatsStreamLines(VideoStreamStats s, {required bool local}) {
-  final size = s.width == null || s.height == null
-      ? 'unknown size'
-      : '${s.width}x${s.height}';
-  final head = [
-    if (s.rid != null) 'layer ${s.rid}',
-    '$size ${_fps(s.fps)}',
-    _rate(s),
-    if (s.codec != null) s.codec!,
-    if (s.active == false) 'not sending',
-  ].join('  ');
+  final head = (s.active == false ? _idleHead(s) : _activeHead(s)).join('  ');
   final trouble = local ? _sendTrouble(s) : _receiveTrouble(s);
   final path = videoCodecPathLabel(s);
   final second = [
@@ -32,6 +23,27 @@ List<String> callStatsStreamLines(VideoStreamStats s, {required bool local}) {
     _link(s),
   ].where((part) => part.isNotEmpty).join('  ');
   return [head, if (second.isNotEmpty) second, if (trouble.isNotEmpty) trouble];
+}
+
+List<String> _idleHead(VideoStreamStats s) => [
+  if (s.rid != null) 'layer ${s.rid}',
+  'not sending',
+];
+
+List<String> _activeHead(VideoStreamStats s) {
+  final size = s.width == null || s.height == null
+      ? null
+      : '${s.width}x${s.height}';
+  final fps = s.fps == null ? null : '${s.fps!.round()} fps';
+  final measures = [
+    if (size != null || fps != null) [?size, ?fps].join(' '),
+    if (s.bitrateBps != null) _rate(s),
+    ?s.codec,
+  ];
+  return [
+    if (s.rid != null) 'layer ${s.rid}',
+    if (measures.isEmpty) 'waiting for data' else ...measures,
+  ];
 }
 
 /// How a stream is coded: our own encoder, or this device's decoder for one we
@@ -86,10 +98,10 @@ List<({String label, String value})> callStatsConnectionRows(
   ];
 }
 
-String _fps(double? fps) => fps == null ? '? fps' : '${fps.round()} fps';
+String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 
 String _rate(VideoStreamStats s) {
-  final measured = s.bitrateBps == null ? '...' : _mbps(s.bitrateBps!);
+  final measured = _mbps(s.bitrateBps!);
   final target = s.targetBitrateBps == null
       ? ''
       : ' of ${_mbps(s.targetBitrateBps!)}';
@@ -103,8 +115,9 @@ String _sendTrouble(VideoStreamStats s) {
   return [
     if (reason != null && reason != 'none') _limitText(reason),
     if ((s.limitationResolutionChanges ?? 0) > 0)
-      '${s.limitationResolutionChanges} size changes',
-    if ((s.pliCount ?? 0) > 0) '${s.pliCount} keyframe requests',
+      _count(s.limitationResolutionChanges!, 'size change', 'size changes'),
+    if ((s.pliCount ?? 0) > 0)
+      _count(s.pliCount!, 'keyframe request', 'keyframe requests'),
   ].join('  ');
 }
 
@@ -120,7 +133,7 @@ String _link(VideoStreamStats s) => [
   if (s.lossShare != null)
     'loss ${_pct(s.lossShare!)}'
   else if ((s.packetsLost ?? 0) > 0)
-    '${s.packetsLost} packets lost',
+    '${_count(s.packetsLost!, 'packet', 'packets')} lost',
   if (s.jitterMs != null) 'jitter ${s.jitterMs!.round()} ms',
   if (s.jitterBufferMs != null) 'buffer ${s.jitterBufferMs!.round()} ms',
   if (s.rttMs != null) 'rtt ${s.rttMs!.round()} ms',
@@ -128,6 +141,7 @@ String _link(VideoStreamStats s) => [
 
 String _receiveTrouble(VideoStreamStats s) => [
   if ((s.freezeCount ?? 0) > 0)
-    '${s.freezeCount} freezes (${(s.freezeSeconds ?? 0).toStringAsFixed(1)} s)',
-  if ((s.framesDropped ?? 0) > 0) '${s.framesDropped} frames dropped',
+    '${_count(s.freezeCount!, 'freeze', 'freezes')} (${(s.freezeSeconds ?? 0).toStringAsFixed(1)} s)',
+  if ((s.framesDropped ?? 0) > 0)
+    '${_count(s.framesDropped!, 'frame', 'frames')} dropped',
 ].join('  ');

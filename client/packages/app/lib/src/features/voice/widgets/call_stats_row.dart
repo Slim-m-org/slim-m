@@ -29,19 +29,28 @@ class CallStatsRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.s12,
-          vertical: AppSpacing.s4,
+          vertical: AppSpacing.s8,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpacing.s8,
           children: [
-            if (icon != null)
-              Icon(icon, size: AppSizes.icon16, color: tokens.textSecondary),
+            // Every row reserves the icon slot, so the labels and values line up whether or not it has one.
+            SizedBox(
+              width: AppSizes.icon16,
+              child: icon == null
+                  ? null
+                  : Icon(
+                      icon,
+                      size: AppSizes.icon16,
+                      color: tokens.textSecondary,
+                    ),
+            ),
             Expanded(
               flex: 2,
               child: Text(
                 label,
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
+                style: AppText.ui.copyWith(color: tokens.textSecondary),
               ),
             ),
             Expanded(
