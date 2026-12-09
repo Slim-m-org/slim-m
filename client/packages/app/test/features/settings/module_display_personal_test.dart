@@ -107,6 +107,8 @@ void main() {
 
       expect(_row(tester, 'Badges in member list').onChanged, isNull);
       expect(_row(tester, 'Sections on profiles').onChanged, isNull);
+      expect(_row(tester, 'Badges in member list').value, isFalse);
+      expect(_row(tester, 'Sections on profiles').value, isFalse);
       expect(find.text('Turned off for this Space.'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox());
     },
