@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.149.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.148.0...client-v0.149.0) (2026-12-09)
+
+
+### Features
+
+* **client:** windows crash records, native webrtc logs and codec timing in the debug log ([#2571](https://github.com/Slim-m-org/slim-m/issues/2571)) ([44c03cd](https://github.com/Slim-m-org/slim-m/commit/44c03cd51b65322bda7f09ab8ea9cfda4575a975))
+
 ## [0.148.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.147.0...client-v0.148.0) (2026-12-08)
 
 
