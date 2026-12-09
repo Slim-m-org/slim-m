@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 import 'call_diagnostics.dart';
 import 'call_stats.dart';
 import 'call_stats_sampler.dart';
+import 'codec_identity_watch.dart';
 import 'endpoint_effects.dart';
 import 'track_stats_summary.dart';
 import 'voice_models.dart';
@@ -49,6 +50,7 @@ class VoiceStatsWiring {
       onSample: _onSample,
     );
     _summaries = TrackStatsSummary(onSummary: _recordSummary);
+    _codecs = CodecIdentityWatch(log: (line) => _host.diag(line));
   }
 
   final VoiceStatsWiringHost _host;
@@ -57,6 +59,7 @@ class VoiceStatsWiring {
   /// Per-track video stats, sampled while somebody watches, listens or we publish video.
   late final CallStatsSampler sampler;
   late final TrackStatsSummary _summaries;
+  late final CodecIdentityWatch _codecs;
 
   List<CallStatsTarget> _targets() {
     final room = _host.room();
@@ -71,6 +74,7 @@ class VoiceStatsWiring {
   void _onSample(VideoStatsSample sample) {
     diagnostics.noteStats(sample);
     _summaries.observe(sample);
+    _codecs.observe(sample);
   }
 
   void _recordSummary(String line) {
@@ -90,12 +94,14 @@ class VoiceStatsWiring {
         ..._trackKeys(peer, local: false),
     };
     _summaries.endExcept({...local, ...remote});
+    _codecs.forgetExcept({...local, ...remote});
   }
 
   /// Stops holding the sampler and reports every open summary, for the end of a call.
   void release() {
     sampler.setHeld(false);
     _summaries.endAll();
+    _codecs.forgetExcept(const {});
   }
 
   Set<String> _trackKeys(lk.Participant? who, {required bool local}) => {
