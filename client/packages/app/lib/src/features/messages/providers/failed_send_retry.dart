@@ -36,8 +36,13 @@ Future<void> retryFailedSends(
   _running.add(store);
   try {
     final failed = await store.failedMessages();
-    for (final message in failed) {
+    for (final queued in failed) {
       if (!isCurrent()) return;
+      // Re-read: a row discarded or retried by hand since the list was read must not be resent.
+      final message = (await store.failedMessages())
+          .where((m) => m.id == queued.id)
+          .firstOrNull;
+      if (message == null) continue;
       try {
         await retryMessage(read, message);
       } on Object catch (error, stack) {
