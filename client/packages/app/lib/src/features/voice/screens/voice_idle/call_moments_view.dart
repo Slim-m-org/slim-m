@@ -125,6 +125,8 @@ class _MomentRow extends ConsumerWidget {
               semanticsLabel: repeated
                   ? '$sentence ${run.count} times, last at ${clock(run.lastAt)}'
                   : null,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppText.ui.copyWith(color: tokens.textPrimary),
             ),
           ),

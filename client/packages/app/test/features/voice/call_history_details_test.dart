@@ -18,6 +18,37 @@ api.VoiceCallHistory _history(List<api.VoiceCall> calls, {int offsetMs = 0}) =>
     );
 
 void main() {
+  testWidgets('a long name keeps its moment to one line', (tester) async {
+    final start = historyNow - 90 * historyMin;
+    final call = api.VoiceCall(
+      startedAt: start,
+      endedAt: start + 60 * historyMin,
+      canvas: const [],
+      events: [
+        historyEvent(start, 'kiki', api.VoiceCallEventKind.joined),
+        historyEvent(
+          start + 10 * historyMin,
+          'long',
+          api.VoiceCallEventKind.joined,
+        ),
+        historyEvent(
+          start + 60 * historyMin,
+          'kiki',
+          api.VoiceCallEventKind.left,
+        ),
+        historyEvent(
+          start + 60 * historyMin,
+          'long',
+          api.VoiceCallEventKind.left,
+        ),
+      ],
+    );
+    await pumpHistoryIdle(tester, history: _history([call]), width: 520);
+    final short = tester.getSize(find.text('Kiki started the call'));
+    final long = tester.getSize(find.textContaining('Bartholomew').last);
+    expect(long.height, short.height, reason: 'one line, not four');
+  });
+
   testWidgets('a device clock 3 hours ahead does not stretch a live call', (
     tester,
   ) async {
