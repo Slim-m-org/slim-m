@@ -53,6 +53,17 @@ void main() {
       expect(kept, [real]);
     });
 
+    test('drops libwebrtc pulse aliases whatever id they carry', () {
+      const real = AudioDevice(id: 'abc', label: 'Headset');
+      final kept = withoutPseudoDefaults(const [
+        AudioDevice(id: 'x1', label: 'default: @DEFAULT_SOURCE@'),
+        AudioDevice(id: 'x2', label: 'default: @DEFAULT_SINK@'),
+        AudioDevice(id: '@DEFAULT_MONITOR@', label: 'Monitor'),
+        real,
+      ]);
+      expect(kept, [real]);
+    });
+
     test('drops the unnamed entries a browser lists before it has the mic', () {
       const real = AudioDevice(id: 'abc', label: 'Headset');
       expect(
