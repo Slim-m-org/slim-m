@@ -62,6 +62,7 @@ final failedSendResenderProvider = Provider<FailedSendResender>((ref) {
         ref.read,
         store,
         isCurrent: () => ref.read(sessionProvider).isSignedIn,
+        transportOnly: true,
       );
     },
   );

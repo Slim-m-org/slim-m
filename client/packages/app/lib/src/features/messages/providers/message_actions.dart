@@ -461,10 +461,14 @@ Future<void> sendOptimistically(
   }
 }
 
+/// The reason stored on a send that failed for lack of a connection; the automatic resender matches it.
+const unreachableSendReason =
+    'Could not reach the server. Retry, or it is sent again when you reconnect.';
+
 /// `retryFailedSends` resends on the next reconnect, so this must not read as final; a proxy page or one
 /// dropped request leaves the socket up with no reconnect coming, so it points to Retry too.
 String _sendFailureReason(api.ApiException e) => e is api.TransportException
-    ? 'Could not reach the server. Retry, or it is sent again when you reconnect.'
+    ? unreachableSendReason
     : describeApiFailure(_sendAction, e);
 
 /// Retries a local write that lost a lock race, then logs and goes on: the
