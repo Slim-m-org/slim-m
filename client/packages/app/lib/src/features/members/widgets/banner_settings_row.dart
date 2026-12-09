@@ -108,7 +108,7 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IdentityRow(
-          title: isSet ? 'Image' : 'Profile colour',
+          title: isSet ? 'Image' : 'Follows profile colour',
           caption: 'Banner',
           trailing: [
             if (isSet)
