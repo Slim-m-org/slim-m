@@ -59,8 +59,9 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
     if (trigger is! RenderBox || overlay is! RenderBox) {
       return (upward: false, room: null);
     }
-    if (!trigger.hasSize || !overlay.hasSize)
+    if (!trigger.hasSize || !overlay.hasSize) {
       return (upward: false, room: null);
+    }
     final rect = MatrixUtils.transformRect(
       trigger.getTransformTo(overlay),
       Offset.zero & trigger.size,

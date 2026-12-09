@@ -21,6 +21,7 @@ Future<void> _pump(WidgetTester tester, double value) => tester.pumpWidget(
         minLabel: '0 px',
         maxLabel: '16 px',
         divisions: 16,
+        sliderKey: const Key('slider'),
         onChanged: (_) {},
       ),
     ),
@@ -49,6 +50,15 @@ void main() {
     expect(_said(tester, '0 px'), 1);
     expect(_said(tester, '16 px'), 1);
     expect(_said(tester, '8 px'), 1);
+    handle.dispose();
+  });
+
+  testWidgets('a screen reader hears the shown value, not the track position', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, 8);
+    expect(find.semantics.byValue('8 px'), findsOneWidget);
     handle.dispose();
   });
 }
