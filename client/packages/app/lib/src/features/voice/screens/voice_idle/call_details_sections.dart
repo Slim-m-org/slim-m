@@ -80,6 +80,11 @@ class CallDetailsSections extends ConsumerWidget {
     final focused = _focusedCall(ref, calls);
     final shown = focused ?? _selectedCall(calls, selectedAt);
     if (focused != null) _adoptFocus(ref, focused);
+    // The call on show has its own section, so the list holds only the rest.
+    final others = [
+      for (final call in calls)
+        if (call.startedAt != shown?.startedAt) call,
+    ];
     final sections = <Widget>[
       ...lead,
       // History is secondary: a failed load leaves it out rather than stacking a second error under a join failure.
@@ -104,11 +109,10 @@ class CallDetailsSections extends ConsumerWidget {
             transcriptId: transcriptId,
           ),
       ],
-      if (calls.length > 1)
+      if (others.isNotEmpty)
         _Earlier(
           channelId: channelId,
-          calls: calls,
-          selectedAt: shown?.startedAt,
+          calls: others,
           retentionDays: history.valueOrNull?.retentionDays ?? 30,
           now: now,
           compact: compact,
@@ -265,7 +269,6 @@ class _Earlier extends ConsumerWidget {
   const _Earlier({
     required this.channelId,
     required this.calls,
-    required this.selectedAt,
     required this.retentionDays,
     required this.now,
     required this.compact,
@@ -273,7 +276,6 @@ class _Earlier extends ConsumerWidget {
 
   final String channelId;
   final List<api.VoiceCall> calls;
-  final int? selectedAt;
   final int retentionDays;
   final int now;
   final bool compact;
@@ -293,7 +295,6 @@ class _Earlier extends ConsumerWidget {
         CallHistoryRows(
           compact: compact,
           calls: calls,
-          selectedStartedAt: selectedAt,
           now: now,
           onSelect: (startedAt) =>
               ref.read(selectedVoiceCallProvider(channelId).notifier).state =

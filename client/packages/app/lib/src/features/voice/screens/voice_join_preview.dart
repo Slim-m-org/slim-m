@@ -265,6 +265,12 @@ class VoiceRejoinScreen extends ConsumerWidget {
         );
     final rosterAsync = ref.watch(currentVoiceRosterProvider(channelId));
     final rosterConfirmedEmpty = rosterAsync.valueOrNull?.isEmpty ?? false;
+    final callOver =
+        wasInCall &&
+        errorMessage == null &&
+        ringEnd == null &&
+        rosterConfirmedEmpty &&
+        (recap?.isWorthShowing ?? false);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
@@ -303,6 +309,7 @@ class VoiceRejoinScreen extends ConsumerWidget {
                       _WhoIsHere(
                         rosterAsync: rosterAsync,
                         mergeLeftNotice: showsPlainLeftNotice,
+                        callOver: callOver,
                       ),
                       const SizedBox(height: AppSpacing.s16),
                     ],
@@ -315,7 +322,7 @@ class VoiceRejoinScreen extends ConsumerWidget {
                     ),
                     // No button for a failure a retry cannot fix.
                     if (canRetry) ...[
-                      _retryButton(tokens),
+                      _retryButton(tokens, callOver: callOver),
                       const SizedBox(height: AppSpacing.s8),
                     ],
                     AppButton(
@@ -374,12 +381,13 @@ class VoiceRejoinScreen extends ConsumerWidget {
     ];
   }
 
-  String get _retryLabel {
+  String _retryLabel({required bool callOver}) {
     if (errorMessage != null) return 'Try again';
+    if (callOver) return 'Call again';
     return wasInCall ? 'Rejoin call' : 'Join call';
   }
 
-  Widget _retryButton(AppTokens tokens) {
+  Widget _retryButton(AppTokens tokens, {required bool callOver}) {
     return FilledButton(
       onPressed: onRetry,
       style: FilledButton.styleFrom(
@@ -387,7 +395,7 @@ class VoiceRejoinScreen extends ConsumerWidget {
         foregroundColor: tokens.accentOn,
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
       ),
-      child: Text(_retryLabel),
+      child: Text(_retryLabel(callOver: callOver)),
     );
   }
 }
@@ -421,10 +429,17 @@ String _ringEndLine(OutgoingRingEndReason reason, String? callee) {
 /// into one sentence with it, rather than sitting as two independently-true
 /// but contradictory-sounding lines (nobody is here / you just were here).
 class _WhoIsHere extends StatelessWidget {
-  const _WhoIsHere({required this.rosterAsync, required this.mergeLeftNotice});
+  const _WhoIsHere({
+    required this.rosterAsync,
+    required this.mergeLeftNotice,
+    required this.callOver,
+  });
 
   final AsyncValue<List<api.VoiceRosterParticipant>> rosterAsync;
   final bool mergeLeftNotice;
+
+  /// The call you were in has finished and nobody is in the room.
+  final bool callOver;
 
   @override
   Widget build(BuildContext context) {
@@ -447,7 +462,7 @@ class _WhoIsHere extends StatelessWidget {
         );
       }
       return Text(
-        'Nobody is in this call yet.',
+        callOver ? 'The call ended.' : 'Nobody is in this call yet.',
         textAlign: TextAlign.center,
         style: AppText.caption.copyWith(color: tokens.textSecondary),
       );
