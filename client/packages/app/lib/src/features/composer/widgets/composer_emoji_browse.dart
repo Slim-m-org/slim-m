@@ -40,6 +40,7 @@ class ComposerEmojiPicker extends ConsumerStatefulWidget {
     required this.onSelect,
     required this.onClose,
     this.autofocusSearch = true,
+    this.trailing,
   });
 
   /// Exposed so a test can find this exact node rather than any other
@@ -51,6 +52,9 @@ class ComposerEmojiPicker extends ConsumerStatefulWidget {
 
   /// Off in a touch sheet, where the soft keyboard would rise over the grid before it is seen.
   final bool autofocusSearch;
+
+  /// Ends the search row; the composer's picker puts its Emoji/GIF switch here.
+  final Widget? trailing;
 
   @override
   ConsumerState<ComposerEmojiPicker> createState() =>
@@ -260,19 +264,29 @@ class _ComposerEmojiPickerState extends ConsumerState<ComposerEmojiPicker> {
           ),
           Padding(
             padding: const EdgeInsets.all(AppSpacing.s8),
-            child: AppInput(
-              controller: _searchController,
-              focusNode: _searchFocus,
-              autofocus: widget.autofocusSearch,
-              placeholder: 'Search emoji',
-              icon: Icon(
-                AppIcons.search,
-                size: AppSizes.icon16,
-                color: tokens.textSecondary,
-              ),
-              onChanged: _onQueryChanged,
-              onSubmitted: (_) => _pickHighlighted(),
-              semanticLabel: 'Search emoji',
+            child: Row(
+              children: [
+                Expanded(
+                  child: AppInput(
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    autofocus: widget.autofocusSearch,
+                    placeholder: 'Search emoji',
+                    icon: Icon(
+                      AppIcons.search,
+                      size: AppSizes.icon16,
+                      color: tokens.textSecondary,
+                    ),
+                    onChanged: _onQueryChanged,
+                    onSubmitted: (_) => _pickHighlighted(),
+                    semanticLabel: 'Search emoji',
+                  ),
+                ),
+                if (widget.trailing != null) ...[
+                  const SizedBox(width: AppSpacing.s4),
+                  widget.trailing!,
+                ],
+              ],
             ),
           ),
           const AppMenuDivider(),

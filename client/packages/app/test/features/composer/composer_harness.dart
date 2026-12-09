@@ -28,6 +28,7 @@ import 'package:slimm_app/src/features/composer/widgets/composer_attachments.dar
     show FileSource, StagedSend;
 import 'package:slimm_app/src/features/composer/widgets/composer.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_clipboard_image.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_app/src/features/emoji/widgets/emoji_picker_grid.dart';
 import 'package:slimm_app/src/features/composer/widgets/photo_library.dart';
 import 'package:slimm_app/src/features/messages/widgets/system_photo_picker.dart';
@@ -430,13 +431,13 @@ Finder get emojiButton => find.byWidgetPredicate(
 Future<void> openGifTab(WidgetTester tester) async {
   await tester.tap(emojiButton);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('GIFs'));
+  await tester.tap(gifTab);
   await tester.pumpAndSettle();
 }
 
 /// Whether this deployment's picker offers gifs at all: the tab is absent
 /// without a provider, which is what the vanished GIF button used to show.
-Finder get gifTab => find.text('GIFs');
+Finder get gifTab => find.byKey(ComposerPickerSwitch.gifKey);
 
 Finder get moreActionsButton => find.byWidgetPredicate(
   (w) => w is AppIconButton && w.semanticLabel == 'More actions',

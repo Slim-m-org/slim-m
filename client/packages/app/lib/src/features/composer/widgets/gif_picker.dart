@@ -180,7 +180,7 @@ class GifPickerBody extends ConsumerStatefulWidget {
   /// The phone panel's dense layout: one top row, small gutters, a grid that scrolls to the screen edge.
   final bool compact;
 
-  /// Ends the top row, after the favorites star; the panel puts its tab switch here.
+  /// Ends the top row, after the favorites star; the pickers put their Emoji/GIF switch here.
   final Widget? trailing;
 
   /// Wraps the top row, so the panel can make it a swipe-down zone.
@@ -410,10 +410,12 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
         ],
       ],
     );
+    // The switch's own row sits at the emoji tab's inset, so it holds still across tabs.
+    final headed = !widget.compact && widget.trailing != null;
     return Padding(
       padding: widget.compact
           ? EdgeInsets.zero
-          : const EdgeInsets.all(AppSpacing.s12),
+          : EdgeInsets.all(headed ? AppSpacing.s8 : AppSpacing.s12),
       child: Column(
         mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -430,7 +432,7 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
             )
           else ...[
             row,
-            const SizedBox(height: AppSpacing.s12),
+            SizedBox(height: headed ? AppSpacing.s8 : AppSpacing.s12),
           ],
           if (tab == _PickerTab.favorites)
             _grid(

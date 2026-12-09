@@ -23,6 +23,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
 import 'composer_emoji_browse.dart';
+import 'composer_picker_switch.dart';
 import '../../emoji/widgets/emoji_picker_panel.dart' show pickerWidth;
 import 'gif_picker.dart' show GifPickerBody;
 import '../providers/gif_preview_bytes.dart';
@@ -89,6 +90,8 @@ class _ComposerPickerPanelState extends State<ComposerPickerPanel> {
     return FocusScope(
       node: _scope,
       child: FocusTraversalGroup(
+        // The switch is ordered first, then the search and grid read in their own order.
+        policy: OrderedTraversalPolicy(),
         child: CallbackShortcuts(
           // The emoji tab's own search/grid nav lives inside ComposerEmojiPicker.
           bindings: {if (close != null) close: widget.onClose},
@@ -99,7 +102,8 @@ class _ComposerPickerPanelState extends State<ComposerPickerPanel> {
               onSelectTab: _selectTab,
               showGifTab: widget.showGifTab,
               // The richer pointer view; the phone's inline panel hosts SpaceEmojiSheetBody instead.
-              emojiBody: ComposerEmojiPicker(
+              emojiBody: (switcher) => ComposerEmojiPicker(
+                trailing: switcher,
                 onSelect: widget.onSelectEmoji,
                 onClose: widget.onClose,
               ),
@@ -115,50 +119,42 @@ class _ComposerPickerPanelState extends State<ComposerPickerPanel> {
   }
 }
 
-/// The tabs and whichever half they select, with no card around them.
+/// Whichever half the tab selects, each with the Emoji/GIF switch at the end of its own search row, and no card around them.
 ///
 /// The pointer-anchored panel wraps this in [AppMenu]'s floating card; the
-/// phone's keyboard-space panel has its own one-row layout in
-/// `ComposerInlinePicker`, over the same two bodies.
+/// phone's keyboard-space panel lays the same row out in
+/// `ComposerInlinePicker`, over the same two bodies and the same switch.
 List<Widget> composerPickerBody({
   required ComposerPickerTab tab,
   required ValueChanged<int> onSelectTab,
   required bool showGifTab,
-  required Widget emojiBody,
+  required Widget Function(Widget? switcher) emojiBody,
   required ValueChanged<api.Attachment> onPickedGif,
   required bool focusGifSearch,
   String? channelId,
   String gifQuery = '',
-}) => [
-  if (showGifTab) WarmTrendingGifs(channelId: channelId),
-  if (showGifTab)
-    Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s8,
-        AppSpacing.s8,
-        AppSpacing.s8,
-        AppSpacing.s4,
+}) {
+  final switcher = showGifTab
+      ? ComposerPickerSwitch(
+          tab: tab,
+          onSelect: (next) =>
+              onSelectTab(ComposerPickerTab.values.indexOf(next)),
+        )
+      : null;
+  return [
+    if (showGifTab) WarmTrendingGifs(channelId: channelId),
+    switch (tab) {
+      ComposerPickerTab.emoji => emojiBody(switcher),
+      ComposerPickerTab.gif => GifPickerBody(
+        channelId: channelId,
+        onPicked: onPickedGif,
+        initialQuery: gifQuery,
+        focusSearch: focusGifSearch,
+        trailing: switcher,
       ),
-      child: AppSegmentedControl.inline(
-        options: const [
-          AppSegmentedOption(label: 'Emoji'),
-          AppSegmentedOption(label: 'GIFs'),
-        ],
-        selectedIndex: ComposerPickerTab.values.indexOf(tab),
-        onSegmentSelected: onSelectTab,
-        semanticLabel: 'Emoji or GIFs',
-      ),
-    ),
-  switch (tab) {
-    ComposerPickerTab.emoji => emojiBody,
-    ComposerPickerTab.gif => GifPickerBody(
-      channelId: channelId,
-      onPicked: onPickedGif,
-      initialQuery: gifQuery,
-      focusSearch: focusGifSearch,
-    ),
-  },
-];
+    },
+  ];
+}
 
 /// How many trending thumbnails to fetch before the GIFs tab opens: about one row.
 const _warmThumbnails = 6;

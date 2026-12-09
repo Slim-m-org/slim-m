@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_app/src/features/composer/widgets/gif_tile.dart';
 
 import '../../composer_picker_api.dart';
@@ -32,7 +33,7 @@ void main() {
     await pumpFrames(tester);
     await tester.tap(emojiButton);
     await pumpFrames(tester);
-    await tester.tap(find.text('GIFs'));
+    await tester.tap(find.byKey(ComposerPickerSwitch.gifKey));
     final tile = find.byWidgetPredicate((w) => w is GifTile);
     await pumpFrames(tester, frames: 30);
     await waitUntil(tester, () => tile.evaluate().isNotEmpty);
