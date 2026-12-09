@@ -26204,7 +26204,13 @@ components:
             This edit's place in the channel's message-op stream, a different
             sequence from `seq`. Absent from a server with no op stream.
         message:
-          $ref: "#/components/schemas/Message"
+          allOf:
+            - $ref: "#/components/schemas/Message"
+          description: >
+            The edited message. For a DM call record this frame is also how a
+            finished call's length arrives: `call.duration_ms` is set once the
+            last participant has left, and the message's content and
+            `edited_at` do not change.
 
     MessageDeleted:
       type: object
