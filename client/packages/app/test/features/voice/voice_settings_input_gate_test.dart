@@ -20,6 +20,7 @@ import 'package:slimm_app/src/features/voice/widgets/input_level_meter.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/async_wait.dart' show pumpFrames;
 import '../../ui_snapshot_support.dart' show loadRealFonts;
 import 'voice_settings_screen_harness.dart';
 
@@ -168,7 +169,21 @@ void main() {
     await tester.pumpAndSettle();
     final meter = tester.widget<InputLevelMeter>(_meter());
     expect(meter.levelDb, -30);
-    expect(meter.status, InputLevelStatus.notSent);
+    expect(
+      meter.status,
+      InputLevelStatus.notVoice,
+      reason: 'past the -50 dB line, so the detector is why nothing is sent',
+    );
+    expect(InputLevelStatus.notVoice.label, 'Not voice, not sent');
+
+    session.inputGateController.add(
+      const InputGateReading(levelDb: -70, voice: false),
+    );
+    await pumpFrames(tester);
+    expect(
+      tester.widget<InputLevelMeter>(_meter()).status,
+      InputLevelStatus.notSent,
+    );
     await controller.leave();
   });
 
