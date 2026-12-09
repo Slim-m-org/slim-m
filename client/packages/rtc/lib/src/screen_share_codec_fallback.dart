@@ -53,6 +53,7 @@ void watchShareEncoder(
   final share = LiveKitShareRepublisher(participant);
   unawaited(
     checkEncoderFallback(
+      source: VideoSource.screenShare,
       track: share.track,
       decision: decision,
       onFallback: (reason) async {
