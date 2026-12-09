@@ -26,6 +26,27 @@ class _Layer {
   int bitrateCount = 0;
   int? width;
   int? height;
+  final codec = _Cost();
+  final processing = _Cost();
+}
+
+/// Milliseconds per frame across the sampling windows: their mean and the worst one.
+class _Cost {
+  double sum = 0;
+  int count = 0;
+  double worst = 0;
+
+  void add(double? ms) {
+    if (ms == null) return;
+    sum += ms;
+    count += 1;
+    if (ms > worst) worst = ms;
+  }
+
+  String? describe(String label) => count == 0
+      ? null
+      : '$label ${(sum / count).toStringAsFixed(1)}ms/f '
+          'worst ${worst.toStringAsFixed(1)}';
 }
 
 class _Run {
@@ -122,6 +143,8 @@ class TrackStatsSummary {
         layer.bitrateSum += bps;
         layer.bitrateCount += 1;
       }
+      layer.codec.add(s.codecMsPerFrame);
+      layer.processing.add(s.processingMsPerFrame);
     }
     if (keyframes > run.keyframeRequests) run.keyframeRequests = keyframes;
     if (freezes > run.freezes) run.freezes = freezes;
@@ -154,7 +177,8 @@ String _line(_Run run) {
   final parts = [
     'over ${span}s',
     if (run.secondsByReason.isNotEmpty) 'limit ${_reasons(run)}',
-    if (run.layers.isNotEmpty) run.layers.entries.map(_layer).join(' ; '),
+    if (run.layers.isNotEmpty)
+      run.layers.entries.map((e) => _layer(e, local: run.local)).join(' ; '),
     if (run.encoder != null || run.codec != null)
       [if (run.encoder != null) run.encoder!, if (run.codec != null) run.codec!]
           .join(' '),
@@ -170,7 +194,7 @@ String _reasons(_Run run) => run.secondsByReason.entries
     .map((e) => '${e.key}=${e.value.round()}s')
     .join(' ');
 
-String _layer(MapEntry<String, _Layer> e) {
+String _layer(MapEntry<String, _Layer> e, {required bool local}) {
   final l = e.value;
   final size =
       l.width == null || l.height == null ? '?' : '${l.width}x${l.height}';
@@ -179,7 +203,14 @@ String _layer(MapEntry<String, _Layer> e) {
   final mbps = l.bitrateCount == 0
       ? '?'
       : (l.bitrateSum / l.bitrateCount / 1e6).toStringAsFixed(2);
-  return '${e.key.isEmpty ? '' : '${e.key} '}$size mean ${fps}fps ${mbps}Mbps';
+  final costs = [
+    l.codec.describe(local ? 'enc' : 'dec'),
+    l.processing.describe('proc'),
+  ].whereType<String>();
+  return [
+    '${e.key.isEmpty ? '' : '${e.key} '}$size mean ${fps}fps ${mbps}Mbps',
+    ...costs,
+  ].join(' ');
 }
 
 String _firstFrame(_Run run) {
