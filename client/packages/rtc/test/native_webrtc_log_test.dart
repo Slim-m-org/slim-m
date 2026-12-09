@@ -38,6 +38,16 @@ void main() {
       expect(lines, ['webrtc: WMF H.264 encoder is not used: no adapter']);
     });
 
+    test('drops the uninitialised filler Windows error lookups leave', () {
+      limiter.add(
+        'webrtc: (audio_device_core_win.cc:4217): Error details: '
+        '${'ꪪ' * 250}\n',
+      );
+      expect(lines, [
+        'webrtc: (audio_device_core_win.cc:4217): Error details:',
+      ]);
+    });
+
     test('ignores blank messages', () {
       limiter.add('webrtc:  \n');
       expect(lines, isEmpty);

@@ -61,8 +61,12 @@ class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
   static HardwareEncoderProbeResult _log(HardwareEncoderProbeResult result) {
     if (_logged) return result;
     _logged = true;
-    AppLog.info(
-        LogTag.voice, 'Hardware video encoder: ${result.name ?? 'none'}');
+    // The encoder is the device's, so it goes to the on-screen account, not the session that asked.
+    AppLog.scoped(
+      () => null,
+      () => AppLog.info(
+          LogTag.voice, 'Hardware video encoder: ${result.name ?? 'none'}'),
+    );
     return result;
   }
 

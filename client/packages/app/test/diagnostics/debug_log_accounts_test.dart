@@ -54,15 +54,33 @@ void main() {
     expect(b.state, hasLength(1));
   });
 
-  test('records logged before any log exists reach the first one added', () {
+  test('records logged before any log exists reach every log added', () {
     final router = DebugLogRouter();
     AppLog.install(router);
-    AppLog.error(LogTag.auth, 'read the saved accounts failed');
+    AppLog.error(LogTag.platform, 'The previous run crashed');
 
     final a = _log('https://a.example');
+    final b = _log('https://b.example');
     router.add(a);
+    router.add(b);
 
-    expect(a.asReport(), contains('read the saved accounts failed'));
+    expect(a.asReport(), contains('The previous run crashed'));
+    expect(b.asReport(), contains('The previous run crashed'));
+  });
+
+  test('records after the first log reach only their account', () {
+    final router = DebugLogRouter();
+    AppLog.install(router);
+    final a = _log('https://a.example');
+    router.add(a);
+    AppLog.scoped(() => 'https://a.example', () {
+      AppLog.info(LogTag.ui, 'a only');
+    });
+    final b = _log('https://b.example');
+    router.add(b);
+
+    expect(a.asReport(), contains('a only'));
+    expect(b.asReport(), isNot(contains('a only')));
   });
 
   test('a removed log stops receiving records', () {

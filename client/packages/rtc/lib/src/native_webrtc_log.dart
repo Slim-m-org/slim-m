@@ -67,10 +67,14 @@ class NativeLogLimiter {
     _seen.clear();
   }
 
+  // libwebrtc prints FormatMessage's untouched 0xAA-filled buffer when the lookup fails.
+  static final _uninitialisedFill = RegExp('\uAAAA{2,}');
+
   String _clean(String raw) {
     final text = (raw.startsWith(nativeWebrtcLogPrefix)
             ? raw.substring(nativeWebrtcLogPrefix.length)
             : raw)
+        .replaceAll(_uninitialisedFill, '')
         .trim();
     return text.length > maxLength
         ? '${text.substring(0, maxLength)}...'
