@@ -43,6 +43,9 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 /// The title of the app's own screen overlay and call panel windows, as the Windows runner names them.
 const ownOverlayWindowTitle = 'slim-m screen overlay';
 
+/// The title of the app's main window, as the Windows runner names it.
+const ownMainWindowTitle = 'slim-m';
+
 /// The seam. The default implementation talks to libwebrtc's desktop
 /// capturer; a test supplies its own.
 abstract class DesktopSources {
@@ -142,7 +145,12 @@ class WebrtcDesktopSources implements DesktopSources {
         final title = source.name.trim();
         if (title.isEmpty || title == ownOverlayWindowTitle) continue;
         windows.add(
-          ScreenShareSource(id: source.id, name: source.name, isWindow: true),
+          ScreenShareSource(
+            id: source.id,
+            name: source.name,
+            isWindow: true,
+            isOwnWindow: _windows && title == ownMainWindowTitle,
+          ),
         );
       } else {
         screens.add(ScreenShareSource(id: source.id, name: source.name));

@@ -78,6 +78,7 @@ class DesktopChrome extends ConsumerWidget {
                       platform:
                           currentDesktopPlatform() ?? DesktopPlatform.linux,
                       onRequestClose: shell.requestClose,
+                      onRequestMinimize: shell.requestMinimize,
                     ),
                   if (!videoFullscreen) ...[
                     const FirstRunTrayNoticeBanner(),

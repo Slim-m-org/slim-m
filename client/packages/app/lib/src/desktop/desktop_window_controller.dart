@@ -42,6 +42,8 @@ class DesktopWindowController {
     this.fullscreenHeld = _never,
     this.keepInTray = _always,
     this.quit,
+    this.beforeLeavingScreen,
+    this.onScreenChanged,
     this.debounce = desktopGeometryDebounce,
     this.trayHostWait = const Duration(seconds: 20),
     this.trayHostPoll = const Duration(milliseconds: 500),
@@ -73,6 +75,12 @@ class DesktopWindowController {
 
   /// The "Close to tray" setting; off routes a close to [quit] instead.
   final bool Function() keepInTray;
+
+  /// Awaited before the app itself hides or minimizes the window, so a share of that window can end while it is still capturable.
+  final Future<void> Function()? beforeLeavingScreen;
+
+  /// Told whether the window is on screen, as its own events say.
+  final void Function(bool onScreen)? onScreenChanged;
 
   /// How long, and how often, a login launch looks for a tray host.
   final Duration trayHostWait;
@@ -166,12 +174,15 @@ class DesktopWindowController {
         await requestClose();
       case DesktopWindowEventKind.minimize:
       case DesktopWindowEventKind.hide:
+        onScreenChanged?.call(false);
       case DesktopWindowEventKind.focus:
+        onScreenChanged?.call(true);
       case DesktopWindowEventKind.blur:
       case DesktopWindowEventKind.suspend:
       case DesktopWindowEventKind.unsuspend:
         break;
       case DesktopWindowEventKind.show:
+        onScreenChanged?.call(true);
         onShow?.call(_lastCloseAction);
     }
   }
@@ -286,6 +297,32 @@ class DesktopWindowController {
     await _hideWindow(awaitTrayHost: true);
   }
 
+  /// The title bar's and tray's own hide and minimize, which end a share of this window first.
+  Future<void> minimize() async {
+    await _leavingScreen();
+    await port.minimize();
+  }
+
+  Future<void> hide() async {
+    await _leavingScreen();
+    await port.hide();
+  }
+
+  Future<void> _leavingScreen() async {
+    final before = beforeLeavingScreen;
+    if (before == null) return;
+    try {
+      await before();
+    } catch (error, stack) {
+      AppLog.warning(
+        LogTag.platform,
+        'Could not end a share of this window before hiding it',
+        error: error,
+        stack: stack,
+      );
+    }
+  }
+
   Future<void> _routeClose() async {
     final quit = this.quit;
     if (quit != null && !keepInTray()) return quit();
@@ -301,9 +338,9 @@ class DesktopWindowController {
     _lastCloseAction = action;
     switch (action) {
       case CloseAction.hideToTray:
-        await port.hide();
+        await hide();
       case CloseAction.minimizeToTaskbar:
-        await port.minimize();
+        await minimize();
     }
   }
 
@@ -311,7 +348,7 @@ class DesktopWindowController {
   /// into the tray only if the user has not brought the window back by then.
   Future<void> _minimizeUntilTray() async {
     _lastCloseAction = CloseAction.minimizeToTaskbar;
-    await port.minimize();
+    await minimize();
     final found = await waitForTray(
       trayAvailable,
       timeout: trayHostWait,
@@ -319,6 +356,6 @@ class DesktopWindowController {
     );
     if (!found || !port.windowQueryable || !await port.isMinimized()) return;
     _lastCloseAction = CloseAction.hideToTray;
-    await port.hide();
+    await hide();
   }
 }

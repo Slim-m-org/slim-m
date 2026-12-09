@@ -54,10 +54,14 @@ class TitleBar extends ConsumerStatefulWidget {
     required this.port,
     required this.platform,
     required this.onRequestClose,
+    this.onRequestMinimize,
   });
 
   final DesktopWindowPort port;
   final DesktopPlatform platform;
+
+  /// What the minimize button calls; the port's own minimize when null.
+  final Future<void> Function()? onRequestMinimize;
 
   /// Routes through [DesktopWindowController.requestClose] rather than
   /// [DesktopWindowPort.hide] directly - the close button drawn here has no
@@ -142,6 +146,8 @@ class _TitleBarState extends ConsumerState<TitleBar> {
                 port: widget.port,
                 maximized: _maximized,
                 onRequestClose: widget.onRequestClose,
+                onRequestMinimize:
+                    widget.onRequestMinimize ?? widget.port.minimize,
                 closeAtEdge: platform == DesktopPlatform.windows,
               ),
           ],
@@ -181,12 +187,14 @@ class _WindowControls extends StatelessWidget {
     required this.port,
     required this.maximized,
     required this.onRequestClose,
+    required this.onRequestMinimize,
     required this.closeAtEdge,
   });
 
   final DesktopWindowPort port;
   final WindowMaximizedTracker maximized;
   final Future<void> Function() onRequestClose;
+  final Future<void> Function() onRequestMinimize;
 
   /// Windows puts close in the corner, so a maximized window closes from a fling to the top right.
   final bool closeAtEdge;
@@ -205,7 +213,7 @@ class _WindowControls extends StatelessWidget {
         icon: AppIcons.windowMinimize,
         semanticLabel: 'Minimize',
         size: AppIconButtonSize.sm,
-        onPressed: port.minimize,
+        onPressed: onRequestMinimize,
       ),
       AppIconButton(
         icon: maximized.maximized

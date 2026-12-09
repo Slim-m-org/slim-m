@@ -177,6 +177,7 @@ class ScreenShareSource {
     required this.name,
     this.isWindow = false,
     this.isApplication = false,
+    this.isOwnWindow = false,
   });
 
   /// Opaque to us, and the only thing `getDisplayMedia` matches on.
@@ -190,6 +191,9 @@ class ScreenShareSource {
 
   /// Every window of one program, and only that program's audio.
   final bool isApplication;
+
+  /// The app's own main window, which cannot be captured safely once it is hidden.
+  final bool isOwnWindow;
 
   /// A whole screen, neither one window nor one program.
   bool get isScreen => !isWindow && !isApplication;

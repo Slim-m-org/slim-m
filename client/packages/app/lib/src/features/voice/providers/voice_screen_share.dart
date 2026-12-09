@@ -141,6 +141,25 @@ class VoiceScreenShare {
     );
   }
 
+  /// Tells the share watch whether the app's window is hidden or minimized.
+  void noteWindowHidden(bool hidden) => _session.windowHidden = hidden;
+
+  /// Ends a share of the app's own window before that window is hidden, and says why.
+  Future<bool> endOwnWindowShare() async {
+    final ended = await _session.endOwnWindowShare();
+    if (!ended) return false;
+    _log(
+      'Sharing the slim-m window stopped because the window is being hidden',
+    );
+    _access.state = _current.copyWith(
+      screenSharing: false,
+      shareAudio: ShareAudio.none,
+      error:
+          'Sharing stopped because slim-m was hidden. Share a screen to keep sharing while it is in the tray.',
+    );
+    return true;
+  }
+
   ShareAudio shareAudioNow() {
     if (!_session.screenShareHasAudio) return ShareAudio.none;
     return _session.screenShareAudioMuted ? ShareAudio.muted : ShareAudio.on;
