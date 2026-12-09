@@ -18,9 +18,7 @@ import '../../support/mid_flight_capture.dart';
 import 'voice_settings_screen_harness.dart';
 
 const _amd = 'MediaFoundation (AMDh264Encoder)';
-const _noVideo =
-    'Not used on this device: $_amd sent no video. '
-    'Turn it off and on to try again.';
+const _noVideo = 'Skipped: $_amd sent no video, turn off and on to retry.';
 
 class _RecordingSession extends FakeSettingsSession {
   String? distrusted = 'unset';

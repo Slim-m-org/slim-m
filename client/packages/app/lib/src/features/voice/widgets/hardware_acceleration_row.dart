@@ -23,8 +23,7 @@ class HardwareAccelerationRow extends ConsumerWidget {
     return SettingsToggleRow(
       label: 'Hardware acceleration',
       description: auto && silent != null
-          ? 'Not used on this device: $silent sent no video. '
-                'Turn it off and on to try again.'
+          ? 'Skipped: $silent sent no video, turn off and on to retry.'
           : 'Use the GPU to encode your video when it can.',
       value: value == HardwareAcceleration.auto,
       semanticLabel: 'Use hardware acceleration for outgoing video',

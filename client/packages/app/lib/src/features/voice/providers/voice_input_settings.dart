@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferences;
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
@@ -202,7 +203,13 @@ class VoiceInputSettings {
   Future<String?> _appVersion() async {
     try {
       return (await _ref.read(appInfoProvider.future)).version;
-    } on Object {
+    } on Object catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.voice,
+        'App version unreadable, so no encoder verdict is kept',
+        error,
+        stack,
+      );
       return null;
     }
   }
