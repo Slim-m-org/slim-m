@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.149.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.0...client-v0.149.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **client:** profile ring colour, compact picker header, tray share hang mitigation and the official space button ([#2575](https://github.com/Slim-m-org/slim-m/issues/2575)) ([7bb6555](https://github.com/Slim-m-org/slim-m/commit/7bb65558287830da51adff6294bb661abd2efd9e))
+
 ## [0.149.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.148.0...client-v0.149.0) (2026-12-09)
 
 
