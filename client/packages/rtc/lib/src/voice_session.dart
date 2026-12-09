@@ -394,6 +394,12 @@ class VoiceSession {
   /// The source id of a share that stopped because its window or screen went away.
   Stream<String> get screenShareSourceLost => _core.share.sourceWatch.lost;
 
+  /// Ends a share of the app's own window before it is hidden; true when it did.
+  Future<bool> endOwnWindowShare() => _core.share.endOwnWindowShare();
+
+  /// Whether the app's window is hidden or minimized, so its own capture is never restarted then.
+  set windowHidden(bool hidden) => _core.share.windowHidden = hidden;
+
   /// Whether the running share carries an audio track to switch.
   bool get screenShareHasAudio => _core.share.hasAudio;
 

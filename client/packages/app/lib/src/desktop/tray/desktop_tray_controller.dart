@@ -56,6 +56,7 @@ class DesktopTrayController with TrayListener {
     required this.port,
     required this.container,
     this.host,
+    this.requestHide,
     bool? windows,
     bool? toolTipSupported,
   }) : _windows = windows ?? isWindowsHost,
@@ -69,6 +70,9 @@ class DesktopTrayController with TrayListener {
   /// The container used when there is no [host] to say which account is current.
   final ProviderContainer container;
   final AccountHost? host;
+
+  /// Hides the window from the tray's Show/Hide item; the port's own hide when null.
+  final Future<void> Function()? requestHide;
 
   /// Call controls act on the account in a call, the rest on the one on screen.
   ProviderContainer get _callContainer =>
@@ -292,7 +296,7 @@ class DesktopTrayController with TrayListener {
 
   Future<void> _toggleVisibility() async {
     if (await port.isVisible()) {
-      await port.hide();
+      await (requestHide ?? port.hide)();
     } else {
       await port.show();
     }

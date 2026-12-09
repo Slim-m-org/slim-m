@@ -8,9 +8,10 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_platform/platform.dart';
 
-/// The official instance. Someone with no invite and no server of their own
-/// still needs somewhere to land.
-const officialServer = 'https://slim.npc-server.top';
+/// The official public instance. Someone with no invite and no server of their
+/// own still needs somewhere to land. Accounts already signed in keep the
+/// server they chose; this only decides where the join button goes.
+const officialServer = 'https://official.npc-server.top';
 
 /// Where Firebase Test Lab devices land instead: Google's automated runs tap
 /// "Join the official Space" and must never create accounts or ring members on

@@ -29,6 +29,7 @@ import 'providers/close_to_tray_preference.dart';
 import 'display_server.dart';
 import 'first_run_tray_notice.dart';
 import 'linux_window_presenter.dart';
+import 'own_window_share_guard.dart';
 import 'second_instance_channel.dart';
 import 'splash_mapped_wait.dart';
 import 'startup_state.dart' show startupLeavingProvider;
@@ -176,6 +177,12 @@ class DesktopWindowShell {
   /// `Ctrl+Q` (`desktop_quit_shortcut.dart`) is the fallback for that gap.
   Future<void> requestClose() =>
       _controller?.requestClose() ?? Future<void>.value();
+
+  /// Minimizes the window, ending a share of it first; the title bar's button.
+  Future<void> requestMinimize() => _controller?.minimize() ?? port.minimize();
+
+  /// Hides the window into the tray, ending a share of it first.
+  Future<void> requestHide() => _controller?.hide() ?? port.hide();
 
   /// Sends a login launch to the tray or taskbar without ever quitting; it
   /// waits a bounded time for the tray host before settling for the taskbar.
@@ -434,6 +441,7 @@ class DesktopWindowShell {
     );
 
     _accounts = container.read(accountHostProvider);
+    final shareGuard = OwnWindowShareGuard.forCall(() => _accounts);
     _controller = DesktopWindowController(
       port: port,
       store: store,
@@ -444,6 +452,8 @@ class DesktopWindowShell {
       fullscreenHeld: () => fullscreenHolds.any,
       keepInTray: () => _onScreen(container).read(closeToTrayProvider),
       quit: () => quit(port),
+      beforeLeavingScreen: shareGuard.beforeLeavingScreen,
+      onScreenChanged: shareGuard.onScreenChanged,
     )..start();
     // Read now so the stored choice has loaded before the first close.
     container.read(closeToTrayProvider);
@@ -455,6 +465,7 @@ class DesktopWindowShell {
       port: port,
       container: container,
       host: _accounts,
+      requestHide: requestHide,
     );
     await _trayController!.start();
   }

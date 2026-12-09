@@ -16,6 +16,24 @@ void main() {
     },
   );
 
+  test('Windows warns that sharing the own window ends when it hides', () {
+    const own = ScreenShareSource(
+      id: '1',
+      name: 'slim-m',
+      isWindow: true,
+      isOwnWindow: true,
+    );
+
+    expect(
+      screenSourceCaption([screen, own], windows: true),
+      contains('slim-m window ends when you minimize it'),
+    );
+    expect(
+      screenSourceCaption([screen, window], windows: true),
+      isNot(contains('slim-m window')),
+    );
+  });
+
   test('an application share says what it sends', () {
     const app = ScreenShareSource(
       id: 'app:7',
