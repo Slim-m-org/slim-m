@@ -139,4 +139,10 @@ void main() {
     expect(texts, isNot(contains('butler')));
     expect(texts, contains(spoilerPlaceholder));
   });
+
+  test('a code-only preview strips bidi overrides like any other preview', () {
+    final preview = plainPreview('```\nlet a = \u{202E}1\n```');
+    expect(preview, 'let a = 1');
+    expect(preview.contains('\u{202E}'), isFalse);
+  });
 }
