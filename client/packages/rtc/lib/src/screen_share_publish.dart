@@ -63,10 +63,16 @@ Future<void> publishScreenShare(
           VideoSource.screenShare,
           fitted.maxBitrate,
         );
-        await participant.publishVideoTrack(
-          track,
-          publishOptions: screenSharePublishOptionsFor(fitted, codec: decision),
-        );
+        try {
+          await participant.publishVideoTrack(
+            track,
+            publishOptions:
+                screenSharePublishOptionsFor(fitted, codec: decision),
+          );
+        } on Object catch (e) {
+          logCodecPublishFailed(VideoSource.screenShare, decision, e);
+          rethrow;
+        }
         if (codec != null && decision != null) {
           watchShareEncoder(participant, codec, decision);
         }

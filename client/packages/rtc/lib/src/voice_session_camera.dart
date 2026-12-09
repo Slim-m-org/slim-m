@@ -126,6 +126,9 @@ class VoiceCamera {
       publishOptions: cameraPublishOptionsFor(quality, codec: decision),
     );
     if (decision != null && result.ok) _watchEncoder(room, decision);
+    if (!result.ok) {
+      logCodecPublishFailed(VideoSource.camera, decision, result.cause!);
+    }
     // Off only mutes, and the next enable reopens the capture front-facing: reset now.
     if (!enabled && result.ok) switching.resetFacing();
     _host.refresh();
@@ -135,6 +138,7 @@ class VoiceCamera {
   void _watchEncoder(lk.Room room, VideoCodecDecision decision) {
     unawaited(
       checkEncoderFallback(
+        source: VideoSource.camera,
         track: () => room.localParticipant
             ?.getTrackPublicationBySource(lk.TrackSource.camera)
             ?.track as lk.LocalVideoTrack?,

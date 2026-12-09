@@ -37,6 +37,18 @@ void main() {
     }
   });
 
+  test('a Windows MediaFoundation encoder is read by the MFT it opened', () {
+    for (final name in [
+      'MediaFoundation (NVIDIA H.264 Encoder MFT)',
+      'MediaFoundation (AMDh264Encoder)',
+      'MediaFoundation (Intel\u00ae Quick Sync Video H.264 Encoder MFT)',
+      'MediaFoundation',
+    ]) {
+      expect(_of(name), VideoCodecPath.hardware, reason: name);
+    }
+    expect(_of('MediaFoundation (H264 Encoder MFT)'), VideoCodecPath.software);
+  });
+
   test('power efficient means hardware, false proves nothing', () {
     expect(_of('libvpx', efficient: true), VideoCodecPath.hardware);
     expect(_of('ExternalDecoder', efficient: true), VideoCodecPath.hardware);

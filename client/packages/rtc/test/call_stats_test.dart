@@ -197,6 +197,60 @@ void main() {
       expect(sample.key, 'in/u2/screenShare');
     });
 
+    test('measures encode time per frame over the window, not the lifetime',
+        () {
+      StatsEntry at(num encodeSeconds, num frames, num ms) => StatsEntry(
+            type: 'outbound-rtp',
+            id: 'o',
+            timestampMs: ms,
+            values: {
+              'kind': 'video',
+              'totalEncodeTime': encodeSeconds,
+              'framesEncoded': frames,
+            },
+          );
+      final first = _parse([at(10, 1000, 0)]);
+      expect(first.streams.single.codecMsPerFrame, isNull);
+      // 150 frames took 0.465 s more: 3.1 ms each, though the lifetime mean is 10.
+      final second = _parse([at(10.465, 1150, 5000)], previous: first);
+      expect(second.streams.single.codecMsPerFrame, closeTo(3.1, 1e-9));
+      expect(statsLogLine(second), contains('enc 3.1ms/f'));
+    });
+
+    test('measures decode and processing time per frame when receiving', () {
+      StatsEntry at(num decode, num processing, num frames) => StatsEntry(
+            type: 'inbound-rtp',
+            id: 'in-1',
+            values: {
+              'kind': 'video',
+              'totalDecodeTime': decode,
+              'totalProcessingDelay': processing,
+              'framesDecoded': frames,
+              'framesDropped': frames ~/ 10,
+            },
+          );
+      final first = _parseIn(at(1, 2, 100));
+      final second = _parseIn(at(1.74, 5, 200), previous: first);
+      final s = second.streams.single;
+      expect(s.codecMsPerFrame, closeTo(7.4, 1e-9));
+      expect(s.processingMsPerFrame, closeTo(30, 1e-9));
+      expect(statsLogLine(second), contains('dec 7.4ms/f proc 30.0ms/f'));
+      expect(s.framesDroppedInWindow, 10);
+      expect(statsLogLine(second), contains('dropped=20(+10)'));
+    });
+
+    test('prints no cost when the counters are missing or did not move', () {
+      const bare = StatsEntry(
+        type: 'inbound-rtp',
+        id: 'in-1',
+        values: {'kind': 'video', 'framesDecoded': 100},
+      );
+      final second = _parseIn(bare, previous: _parseIn(bare));
+      expect(second.streams.single.codecMsPerFrame, isNull);
+      expect(second.streams.single.processingMsPerFrame, isNull);
+      expect(statsLogLine(second), isNot(contains('ms/f')));
+    });
+
     test('skips audio streams and an empty report', () {
       expect(
         _parse(const [

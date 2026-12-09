@@ -46,8 +46,18 @@ VideoCodecPath classifyVideoCodecPath({
   if (name == null) return VideoCodecPath.unknown;
   if (_hardwareMarkers.any(name.contains)) return VideoCodecPath.hardware;
   if (_softwareMarkers.any(name.contains)) return VideoCodecPath.software;
+  final outer = implementation!.trim().toLowerCase();
+  if (outer.startsWith('mediafoundation')) {
+    return name == _microsoftSoftwareMft
+        ? VideoCodecPath.software
+        : VideoCodecPath.hardware;
+  }
   return VideoCodecPath.unknown;
 }
+
+/// The friendly name of Windows' own CPU H.264 MFT; every other MFT the
+/// wrapper opens was enumerated as hardware.
+const _microsoftSoftwareMft = 'h264 encoder mft';
 
 /// `SimulcastEncoderAdapter (NVENC, NVENC)` is `NVENC`; a bare name is itself.
 String? _innerName(String? implementation) {
