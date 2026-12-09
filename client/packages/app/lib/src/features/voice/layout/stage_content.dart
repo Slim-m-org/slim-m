@@ -49,7 +49,7 @@ StageContent buildStageContent({
   required bool directPlaying,
   double? sceneAspect,
   bool focusChosen = false,
-  double Function(String id)? aspectOf,
+  double? Function(String id)? aspectOf,
 }) {
   double aspect(String id) => aspectOf?.call(id) ?? stageDefaultAspect;
   final sharing = {for (final s in shares) s.identity};

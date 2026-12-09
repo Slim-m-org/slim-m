@@ -57,6 +57,12 @@ A share is sized to its aspect, so it is never cropped and has no black bars.
 A camera may be cropped by at most 15% to line a row up with the box width, and never more.
 Aspects come from the track when known and fall back to 16:9.
 
+Amended 2026-12-09: every share was laid out as 16:9, so an ultrawide or a tall window sat letterboxed inside its tile, which is the black bars the owner did not want.
+The rule: each share tile reports the shape of its decoded frames, and the stage lays that share out at that aspect, local and remote alike.
+The aspect is clamped between 9:16 and 32:9 and rounded to steps of 0.1, and a shape within 3% of 16:9 snaps to 16:9, so a window being resized re-runs the layout only when the shape moves a step.
+A share that has not decoded a frame yet, and every camera, keep 16:9.
+The balanced-shares floor above is unchanged and is measured on areas, so a 32:9 share and two 16:9 shares still get comparable room.
+
 ### Audio-only people
 
 On a landscape stage at least 640px wide, up to four of them join the bento as one column at the content's right: 20% of the stage wide (160 to 320px), flush with the content's top, and stretched to its full height when there are several (never taller than 1.25 times their width).
@@ -79,4 +85,4 @@ Tapping a smaller share pins it.
 
 - Tab order follows the stage order, cameras before audio-only people.
 - A leaver's tile disappears at once; the old roster wrap's exit fade is not used here.
-- Real track dimensions are not read yet; every share and camera lays out at 16:9 until a roster field carries them.
+- Share dimensions come from the decoded frames; cameras still lay out at 16:9.

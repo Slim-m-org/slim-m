@@ -7,9 +7,11 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../layout/stage_aspects.dart';
 import '../layout/stage_content.dart';
 import '../layout/stage_fit.dart';
 import '../providers/voice_controller.dart';
@@ -66,6 +68,8 @@ class _CallStageFitViewState extends State<CallStageFitView> {
   final List<String> _seen = [];
   String? _fitKey;
   StageFit? _fit;
+  final StageAspects _aspects = StageAspects();
+  final Map<String, ValueChanged<double>> _reporters = {};
 
   String? get _pinned {
     final ids = [for (final s in widget.shares) s.identity];
@@ -79,6 +83,26 @@ class _CallStageFitViewState extends State<CallStageFitView> {
     );
     if (remote.isNotEmpty) return remote.last;
     return _seen.isEmpty ? null : _seen.last;
+  }
+
+  ValueChanged<double> _reporterFor(String itemId) => _reporters.putIfAbsent(
+    itemId,
+    () =>
+        (raw) => _onShape(itemId, raw),
+  );
+
+  // Reports arrive during build, so the layout moves on the next frame.
+  void _onShape(String itemId, double raw) {
+    if (!mounted || !_aspects.report(itemId, raw)) return;
+    final binding = WidgetsBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.idle) {
+      setState(() {});
+      return;
+    }
+    binding.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+    binding.scheduleFrame();
   }
 
   StageFit _fitFor(Size box, StageContent content) {
@@ -101,6 +125,9 @@ class _CallStageFitViewState extends State<CallStageFitView> {
 
   @override
   Widget build(BuildContext context) {
+    final shareIds = [for (final s in widget.shares) shareItemId(s.identity)];
+    _aspects.retainOnly(shareIds);
+    _reporters.removeWhere((id, _) => !shareIds.contains(id));
     final content = buildStageContent(
       participants: widget.participants,
       shares: widget.shares,
@@ -108,6 +135,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       directPlaying: widget.directStage != null,
       sceneAspect: widget.callScene?.aspect,
       focusChosen: widget.shares.any((s) => s.identity == widget.focused),
+      aspectOf: (id) => _aspects[id],
     );
     final byId = {for (final p in widget.participants) p.identity: p};
     return LayoutBuilder(
@@ -190,7 +218,10 @@ class _CallStageFitViewState extends State<CallStageFitView> {
           ? () => unawaited(widget.controller.share.setScreenShare(false))
           : null,
     );
-    final entering = AppFadeIn(offset: 0, child: tile);
+    final entering = AppFadeIn(
+      offset: 0,
+      child: VideoShapeScope(onShape: _reporterFor(item.id), child: tile),
+    );
     if (pinned) return entering;
     return GestureDetector(
       onTap: () => widget.onFocus(identity),
