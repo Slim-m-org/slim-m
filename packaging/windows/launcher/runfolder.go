@@ -58,6 +58,33 @@ func runFrom(root, dir string, wait bool) string {
 	return run
 }
 
+// stepOutOfRunFolder moves this process's working directory to root when it sits in
+// the run folder: a launcher the app spawned inherits it, and Windows refuses to
+// rename a folder that is any process's working directory, so the swap never worked.
+func stepOutOfRunFolder(root string) {
+	if wd, err := os.Getwd(); err == nil && within(wd, filepath.Join(root, runFolder)) {
+		_ = os.Chdir(root)
+	}
+}
+
+// within reports whether dir is folder or below it, by identity so a junctioned or differently cased path still matches.
+func within(dir, folder string) bool {
+	want, err := os.Stat(folder)
+	if err != nil {
+		return false
+	}
+	for {
+		if have, err := os.Stat(dir); err == nil && os.SameFile(want, have) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
