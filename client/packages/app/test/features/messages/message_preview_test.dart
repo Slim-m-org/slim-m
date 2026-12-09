@@ -26,6 +26,13 @@ void main() {
       );
     });
 
+    test('a message of only code previews its first code line', () {
+      expect(
+        plainPreview('```dart\n\nvoid main() => print(1);\nmore\n```'),
+        'void main() => print(1);',
+      );
+    });
+
     test('an unterminated fence does not leak its backticks', () {
       expect(plainPreview('look:\n```dart\nclass A {'), 'look: [code]');
     });
