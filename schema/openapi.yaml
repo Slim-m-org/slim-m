@@ -23526,9 +23526,12 @@ components:
           format: int64
           nullable: true
           description: >-
-            How long the longest-present listed participant has been in the
-            room, in milliseconds - the call's age. An age rather than a start
-            time so every client reads the same length whatever its clock says.
+            How long the call has been going, in milliseconds: since the room
+            last went from empty to occupied, so it holds when the person who
+            started it leaves and rejoins. Where the call history has no open
+            call it falls back to how long the longest-present listed
+            participant has been in the room. An age rather than a start time
+            so every client reads the same length whatever its clock says.
             Null when nobody is listed.
 
     VoiceRosterParticipant:
