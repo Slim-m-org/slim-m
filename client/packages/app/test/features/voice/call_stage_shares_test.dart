@@ -18,6 +18,7 @@ import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/async_wait.dart';
 import '../../support/menu_gestures.dart';
 import 'voice_controller_harness.dart';
 
@@ -183,7 +184,8 @@ void main() {
     ], _wide);
     expect(find.byKey(const Key('fake-share-view-me')), findsOneWidget);
     expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
-    expect(_area(tester, _tile('a')), greaterThan(_area(tester, _tile('me'))));
+    final peer = _area(tester, _tile('a'));
+    expect((peer - _area(tester, _tile('me'))).abs() / peer, lessThan(0.01));
     await _leave(call);
   });
 
@@ -249,13 +251,43 @@ void main() {
     final call = await _connected(tester, [
       for (final id in ['a', 'b', 'c']) _p(id),
     ], _wide);
-    expect(_area(tester, _tile('c')), lessThan(_area(tester, _tile('a'))));
+    final before = _area(tester, _tile('c'));
     await tester.tapAt(tester.getCenter(_tile('c')));
     await tester.pumpAndSettle();
+    expect(_area(tester, _tile('c')), greaterThan(before));
     expect(
       _area(tester, _tile('c')),
       greaterThanOrEqualTo(_area(tester, _tile('a'))),
     );
+    await _leave(call);
+  });
+
+  testWidgets('unfocused shares are balanced, focusing one gives it the room', (
+    tester,
+  ) async {
+    final call = await _connected(tester, [
+      for (final id in ['a', 'b', 'c']) _p(id),
+    ], const Size(1700, 900));
+    double smallest() => [
+      'a',
+      'b',
+      'c',
+    ].map((id) => _area(tester, _tile(id))).reduce((a, b) => a < b ? a : b);
+    final balanced = smallest();
+    expect(balanced, greaterThanOrEqualTo(_area(tester, _tile('a')) * 0.25));
+    expect(tester.getRect(_tile('c')).width, greaterThanOrEqualTo(400));
+    await rightClickMenu(tester, find.byKey(_stage('c')));
+    await tester.tap(find.text("Focus c's screen"));
+    await pumpFrames(tester, frames: 30);
+    expect(
+      _area(tester, _tile('c')),
+      greaterThanOrEqualTo(_area(tester, _tile('a'))),
+    );
+    await rightClickMenu(tester, find.byKey(_stage('c')));
+    await tester.tap(find.text('Show all shares'));
+    await pumpFrames(tester, frames: 30);
+    expect(smallest(), greaterThanOrEqualTo(_area(tester, _tile('c')) * 0.25));
+    expect(tester.getRect(_tile('c')).width, greaterThanOrEqualTo(400));
     await _leave(call);
   });
 

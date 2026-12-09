@@ -84,6 +84,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
   StageFit _fitFor(Size box, StageContent content) {
     final key =
         '${box.width}x${box.height}|${content.people.length}|'
+        '${content.focusChosen}|'
         '${[for (final i in content.items) '${i.id}@${i.aspect}']}';
     if (key != _fitKey) {
       _fitKey = key;
@@ -92,6 +93,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
         gap: stageGap,
         content: content.items,
         people: content.people.length,
+        balanced: !content.focusChosen,
       );
     }
     return _fit!;
@@ -105,6 +107,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       pinned: _pinned,
       directPlaying: widget.directStage != null,
       sceneAspect: widget.callScene?.aspect,
+      focusChosen: widget.shares.any((s) => s.identity == widget.focused),
     );
     final byId = {for (final p in widget.participants) p.identity: p};
     return LayoutBuilder(
@@ -167,6 +170,8 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       return _animatedTile(person);
     }
     final pinned = identity == content.pinnedIdentity;
+    final several =
+        content.items.where((i) => i.kind == StageKind.share).length > 1;
     final tile = shareStageTile(
       context,
       person,
@@ -174,7 +179,12 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       onStopWatching: person.isLocal
           ? null
           : () => widget.onStopWatching(identity),
-      onFocus: pinned ? null : () => widget.onFocus(identity),
+      onFocus: !several
+          ? null
+          : pinned && content.focusChosen
+          ? () => widget.onFocus(null)
+          : () => widget.onFocus(identity),
+      focused: pinned && content.focusChosen,
       personItems: person.isLocal ? null : _personItems(context, person),
       onStopSharing: person.isLocal
           ? () => unawaited(widget.controller.share.setScreenShare(false))
