@@ -296,6 +296,8 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (now.justLeftChannelId != widget.channelId || now.justLeftAt == null) {
       return;
     }
+    // The details under the recap are for the call just ended, not one picked earlier.
+    ref.read(selectedVoiceCallProvider(widget.channelId).notifier).state = null;
     if (LayoutClass.of(context) != LayoutClass.compact) return;
     final last = ref.read(lastTextChannelProvider);
     context.go(last == null ? Routes.channels : Routes.channel(last));
