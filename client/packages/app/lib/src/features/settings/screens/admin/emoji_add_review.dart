@@ -19,11 +19,14 @@ import '../../../../widgets/image_decode.dart';
 import '../../../emoji/providers/standard_emoji.dart';
 import '../../widgets/settings_file_thumb.dart';
 import 'emoji_bulk_plan.dart';
+import 'emoji_image_sniff.dart';
 import 'emoji_name.dart';
 
 const nameTakenProblem = 'Already taken.';
 const _standardEmojiProblem = 'That is a standard emoji.';
 const _unusableNameProblem = 'Use letters, numbers and underscores.';
+
+final _droppedCharacters = RegExp(r'[^A-Za-z0-9_ -]');
 
 const _nameRefusals = {
   'name_taken': nameTakenProblem,
@@ -47,16 +50,22 @@ String? problemForRefusal(String code) =>
 /// One planned image whose name the admin may still change.
 class EmojiReviewItem {
   EmojiReviewItem(this.upload)
-    : name = TextEditingController(text: upload.name);
+    : name = TextEditingController(text: upload.name),
+      _imageProblem = sniffEmojiImageProblem(upload.bytes);
 
   final PlannedEmojiUpload upload;
   final TextEditingController name;
+  final focus = FocusNode();
 
   /// Identifies this item's row, so the list can be scrolled to it.
   final rowKey = GlobalKey();
 
   ({String name, String problem})? _refused;
   String? _imageProblem;
+
+  /// Whether the typed name holds a character the server would silently drop.
+  bool get _hasDroppedCharacters =>
+      _droppedCharacters.hasMatch(name.text.trim());
 
   /// The name the server would store for what is typed now.
   String get normalized => normalizeEmojiName(name.text);
@@ -86,7 +95,10 @@ class EmojiReviewItem {
     bytes: upload.bytes,
   );
 
-  void dispose() => name.dispose();
+  void dispose() {
+    name.dispose();
+    focus.dispose();
+  }
 }
 
 /// What is wrong with each item's image or name, null where it is fine. The
@@ -115,7 +127,7 @@ String? _nameProblemWith(
   Set<String> seen,
 ) {
   final name = item.normalized;
-  if (name.isEmpty) return _unusableNameProblem;
+  if (name.isEmpty || item._hasDroppedCharacters) return _unusableNameProblem;
   if (name.length > maxEmojiNameLength) {
     return 'Too long, $maxEmojiNameLength characters at most.';
   }
@@ -148,6 +160,7 @@ void _approach(
   final row = items[index].rowKey.currentContext;
   if (row != null) {
     unawaited(Scrollable.ensureVisible(row));
+    items[index].focus.requestFocus();
     return;
   }
   if (framesLeft == 0 || !scroll.hasClients) return;
@@ -255,6 +268,7 @@ class _ReviewRow extends StatelessWidget {
             child: AppInput(
               key: ValueKey('emoji-name-${item.upload.fileName}'),
               controller: item.name,
+              focusNode: item.focus,
               enabled: enabled,
               mono: true,
               placeholder: 'Emoji name',
