@@ -237,6 +237,26 @@ class FakeSession extends DeadVoiceSession {
 
   final sourceLost = StreamController<String>.broadcast();
 
+  /// Whether the running share captures the app's own window, as the session would say.
+  bool sharesOwnWindow = false;
+  int endOwnWindowShareCalls = 0;
+
+  /// Holds [endOwnWindowShare] open, as a stop that never answers would.
+  Completer<void>? endOwnWindowGate;
+  final windowHiddenValues = <bool>[];
+
+  @override
+  Future<bool> endOwnWindowShare() async {
+    if (!sharesOwnWindow) return false;
+    endOwnWindowShareCalls++;
+    await endOwnWindowGate?.future;
+    sharesOwnWindow = false;
+    return true;
+  }
+
+  @override
+  set windowHidden(bool hidden) => windowHiddenValues.add(hidden);
+
   @override
   Stream<String> get screenShareSourceLost => sourceLost.stream;
 

@@ -12,7 +12,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'device_choice_sheet.dart';
 
-/// The line under the title; on Windows it says what an application share sends and which windows cannot be shared.
+/// The line under the title; on Windows it says what an application share sends, which windows cannot be shared and when sharing slim-m's own ends.
 String screenSourceCaption(List<ScreenShareSource> sources, {bool? windows}) {
   const base = 'Everyone in the call sees it until you stop.';
   final onWindows = windows ?? defaultTargetPlatform == TargetPlatform.windows;
@@ -23,6 +23,8 @@ String screenSourceCaption(List<ScreenShareSource> sources, {bool? windows}) {
       'An application shares all its windows and only its sound.',
     if (sources.any((s) => s.isWindow))
       'Minimized windows and fullscreen games cannot be shared as a window.',
+    if (sources.any((s) => s.isOwnWindow))
+      'Sharing the slim-m window ends when you minimize it or close it to the tray.',
   ].join(' ');
 }
 

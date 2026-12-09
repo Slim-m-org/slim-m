@@ -20,7 +20,9 @@ class ScreenShareWatch {
     required lk.LocalParticipant? Function() participant,
     required ApplyShare apply,
     bool Function()? isWindows,
+    bool Function()? ownWindowHidden,
   })  : _apply = apply,
+        _ownWindowHidden = ownWindowHidden ?? (() => false),
         _isWindows =
             isWindows ?? (() => lk.lkPlatformIs(lk.PlatformType.windows)) {
     _recovery = ShareRecovery(
@@ -32,14 +34,24 @@ class ScreenShareWatch {
 
   final ApplyShare _apply;
   final bool Function() _isWindows;
+  final bool Function() _ownWindowHidden;
   late final ShareRecovery _recovery;
   final _windowSourceIds = <String>{};
+  final _ownWindowSourceIds = <String>{};
   ShareRequest? _request;
   int _generation = 0;
 
-  void noteSources(List<ScreenShareSource> sources) => _windowSourceIds
-    ..clear()
-    ..addAll([for (final s in sources.where((s) => s.isWindow)) s.id]);
+  void noteSources(List<ScreenShareSource> sources) {
+    _windowSourceIds
+      ..clear()
+      ..addAll([for (final s in sources.where((s) => s.isWindow)) s.id]);
+    _ownWindowSourceIds
+      ..clear()
+      ..addAll([for (final s in sources.where((s) => s.isOwnWindow)) s.id]);
+  }
+
+  /// Whether [sourceId] names the app's own main window.
+  bool isOwnWindow(String? sourceId) => _ownWindowSourceIds.contains(sourceId);
 
   /// Only Windows window capture is known to go silent without an error.
   void watch(ShareRequest request, ScreenShareOutcome outcome) {
@@ -55,10 +67,14 @@ class ScreenShareWatch {
   }
 
   /// Stops and starts the capture again; abandons itself once [stop] or [watch] ran.
+  ///
+  /// Never touches the capture of the app's own window while that window is hidden or
+  /// minimized: tearing it down there froze the whole app on Windows.
   @visibleForTesting
   Future<void> restart() async {
     final request = _request;
     if (request == null) return;
+    if (isOwnWindow(request.sourceId) && _ownWindowHidden()) return;
     final generation = _generation;
     await _apply(false, request);
     if (generation != _generation) return;

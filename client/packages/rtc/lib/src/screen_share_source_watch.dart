@@ -22,6 +22,9 @@ class ShareSourceWatch {
   /// The source id of a share that ended because its source went away.
   Stream<String> get lost => _lost.stream;
 
+  /// The share this watch believes is running, or null.
+  ShareRequest? get request => _running;
+
   /// Listens only while a share runs, so a call without one never touches the plugin.
   void running(ShareRequest? request) {
     _running = request;
@@ -31,6 +34,14 @@ class ShareSourceWatch {
     } else {
       _subscription ??= _captureErrors().listen(_onError);
     }
+  }
+
+  /// Ends the running share on purpose, without reporting its source as lost.
+  Future<void> end() async {
+    final request = _running;
+    if (request == null) return;
+    running(null);
+    await _stop(request);
   }
 
   Future<void> _onError(String sourceId) async {

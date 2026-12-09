@@ -69,6 +69,7 @@ class VoiceScreenShare {
     watch = ScreenShareWatch(
       participant: () => host.room()?.localParticipant,
       apply: _apply,
+      ownWindowHidden: () => windowHidden,
     );
     sourceWatch = ShareSourceWatch(
       captureErrors: () => desktopSources.captureErrors,
@@ -85,6 +86,22 @@ class VoiceScreenShare {
   final ScreenShareControl control;
   late final ScreenShareWatch watch;
   late final ShareSourceWatch sourceWatch;
+
+  /// Whether the app's window is hidden or minimized, as the host last said.
+  bool windowHidden = false;
+
+  /// Whether the running share captures the app's own main window.
+  bool get sharesOwnWindow => watch.isOwnWindow(sourceWatch.request?.sourceId);
+
+  /// Ends the running share if it captures the app's own window; true when it did.
+  ///
+  /// The host calls this before hiding that window, while its capture can still be stopped.
+  Future<bool> endOwnWindowShare() async {
+    if (!sharesOwnWindow) return false;
+    watch.stop();
+    await sourceWatch.end();
+    return true;
+  }
 
   void dispose() {
     watch.stop();
