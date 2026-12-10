@@ -84,7 +84,10 @@ class _ComposerAutocompleteState extends State<ComposerAutocomplete>
     _measureQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measureQueued = false;
-      if (mounted) _measure();
+      if (!mounted) return;
+      _measure();
+      // A band or tray animating open around the list moves the reserve with no rebuild of this widget.
+      if (WidgetsBinding.instance.transientCallbackCount > 0) _queueMeasure();
     });
   }
 

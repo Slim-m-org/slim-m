@@ -894,6 +894,7 @@
 "test/features/composer/gif_trending_cache_test.dart": 1.9,
 "test/features/composer/home_shell_shortcuts_test.dart": 3.3,
 "test/features/composer/mention_list_keyboard_test.dart": 3.0,
+"test/features/composer/mention_list_staged_attachment_test.dart": 1.0,
 "test/features/composer/mention_match_fold_test.dart": 0.9,
 "test/features/composer/mention_members_phone_test.dart": 2.6,
 "test/features/composer/mention_pick_input_test.dart": 1.7,
