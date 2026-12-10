@@ -21,7 +21,7 @@ import '../providers/inbox.dart';
 import '../providers/message_extras.dart';
 import '../providers/unread_run.dart';
 import 'author_label.dart';
-import 'message_row_identity.dart' show formatMessageTime;
+import 'message_row_identity.dart' show formatMessageStamp;
 import 'message_text.dart';
 import 'reply_target_summary.dart' show attachmentKindLabel;
 
@@ -120,6 +120,8 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final channel = entry.channel;
+    final label = channelDisplayLabel(channel) ?? '';
+    final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
     final count = entry.unread > 99 ? '99+' : '${entry.unread}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -134,23 +136,33 @@ class _Header extends StatelessWidget {
           ConversationGlyph(
             channel: channel,
             size: AppAvatarSize.s24,
-            fallback: Icon(
-              entry.mentioned ? AppIcons.mentions : AppIcons.hash,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
-            ),
+            fallback: entry.mentioned || !label.startsWith('#')
+                ? Icon(
+                    entry.mentioned ? AppIcons.mentions : AppIcons.hash,
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
+                  )
+                : const SizedBox.shrink(),
           ),
           Expanded(
             child: InkWell(
               onTap: () =>
                   context.go(Routes.channel(channel.id, openChat: true)),
-              child: Text(
-                channelDisplayLabel(channel) ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(
-                  color: tokens.textPrimary,
-                  fontWeight: FontWeight.w600,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: compact ? AppSizes.rowTouch : 0,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.ui.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -165,13 +177,22 @@ class _Header extends StatelessWidget {
               count,
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
-          AppButton(
-            key: unreadSectionDoneKey(channel.id),
-            label: 'Mark read',
-            variant: AppButtonVariant.ghost,
-            icon: AppIcons.check,
-            onPressed: busy ? null : onDone,
-          ),
+          if (compact)
+            AppIconButton(
+              key: unreadSectionDoneKey(channel.id),
+              icon: AppIcons.check,
+              semanticLabel: 'Mark read',
+              tooltip: 'Mark read',
+              onPressed: busy ? null : onDone,
+            )
+          else
+            AppButton(
+              key: unreadSectionDoneKey(channel.id),
+              label: 'Mark read',
+              variant: AppButtonVariant.ghost,
+              icon: AppIcons.check,
+              onPressed: busy ? null : onDone,
+            ),
         ],
       ),
     );
@@ -203,68 +224,71 @@ class _UnreadMessage extends ConsumerWidget {
       ),
     );
     final attached = attachmentKindLabel(attachments);
-    final time = formatMessageTime(
+    final time = formatMessageStamp(
       message.createdAt,
       use24Hour: watchUse24Hour(ref, context),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s16,
-        vertical: AppSpacing.s4,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacing.s12,
-        children: [
-          UserAvatar(
-            userId: message.authorId,
-            name: name,
-            size: AppAvatarSize.s32,
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AuthorNameLine(
-                  name: name,
-                  profile: resolution.profile,
-                  secondary: time,
-                  secondaryStyle: AppText.caption.copyWith(
-                    color: tokens.textSecondary,
+    return InkWell(
+      onTap: () => context.go(Routes.message(message.channelId, message.id)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s16,
+          vertical: AppSpacing.s4,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.s12,
+          children: [
+            UserAvatar(
+              userId: message.authorId,
+              name: name,
+              size: AppAvatarSize.s32,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AuthorNameLine(
+                    name: name,
+                    profile: resolution.profile,
+                    secondary: time,
+                    secondaryStyle: AppText.caption.copyWith(
+                      color: tokens.textSecondary,
+                    ),
                   ),
-                ),
-                if (message.content.trim().isNotEmpty)
-                  MessageBody(
-                    content: message.content,
-                    messageId: message.id,
-                    knownUsernames: usernames,
-                    runnable: false,
-                  ),
-                if (attached.isNotEmpty)
-                  Row(
-                    spacing: AppSpacing.s4,
-                    children: [
-                      Icon(
-                        AppIcons.attachFile,
-                        size: AppSizes.icon16,
-                        color: tokens.textSecondary,
-                      ),
-                      Flexible(
-                        child: Text(
-                          attached,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(
-                            color: tokens.textSecondary,
+                  if (message.content.trim().isNotEmpty)
+                    MessageBody(
+                      content: message.content,
+                      messageId: message.id,
+                      knownUsernames: usernames,
+                      runnable: false,
+                    ),
+                  if (attached.isNotEmpty)
+                    Row(
+                      spacing: AppSpacing.s4,
+                      children: [
+                        Icon(
+                          AppIcons.attachFile,
+                          size: AppSizes.icon16,
+                          color: tokens.textSecondary,
+                        ),
+                        Flexible(
+                          child: Text(
+                            attached,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: tokens.textSecondary,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-              ],
+                      ],
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

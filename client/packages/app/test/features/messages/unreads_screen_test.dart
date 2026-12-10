@@ -35,18 +35,23 @@ const _tokens = api.TokenPair(
   accessExpiresAt: 0,
 );
 
-api.Message _message(String id, String channelId, int seq, String content) =>
-    api.Message(
-      id: id,
-      channelId: channelId,
-      authorId: 'ada',
-      authorDisplayName: 'Ada',
-      seq: seq,
-      content: content,
-      createdAt: seq * 1000,
-      editedAt: null,
-      mentionsMe: false,
-    );
+api.Message _message(
+  String id,
+  String channelId,
+  int seq,
+  String content, {
+  int? createdAt,
+}) => api.Message(
+  id: id,
+  channelId: channelId,
+  authorId: 'ada',
+  authorDisplayName: 'Ada',
+  seq: seq,
+  content: content,
+  createdAt: createdAt ?? seq * 1000,
+  editedAt: null,
+  mentionsMe: false,
+);
 
 class _Rig {
   final db = SlimmDatabase(NativeDatabase.memory());
@@ -141,6 +146,14 @@ class _Rig {
           path: '/unreads',
           pageBuilder: (context, state) =>
               modalPage(context, const UnreadsScreen()),
+        ),
+        GoRoute(
+          path: '/channels/:id/m/:mid',
+          builder: (context, state) => Scaffold(
+            body: Text(
+              'message ${state.pathParameters['id']} ${state.pathParameters['mid']}',
+            ),
+          ),
         ),
         GoRoute(
           path: '/channels/:id',
@@ -290,5 +303,52 @@ void main() {
     );
 
     expect(find.text('Voice message'), findsOneWidget);
+  });
+
+  testWidgets('tapping a message opens its conversation at that message', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.runAsync(rig.seed);
+    await rig.openRouted(tester, const Size(360, 780));
+
+    await tester.tap(find.text('and then some'));
+    await pumpFrames(tester);
+
+    expect(find.text('message dev m3'), findsOneWidget);
+  });
+
+  testWidgets('on a phone the name is a finger target and Mark read an icon', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.runAsync(rig.seed);
+    await rig.openRouted(tester, const Size(360, 780));
+
+    final target = find.ancestor(
+      of: find.text('#dev'),
+      matching: find.byWidgetPredicate((w) => w is InkWell),
+    );
+    expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
+    expect(find.text('Mark read'), findsNothing);
+    expect(find.byTooltip('Mark read'), findsNWidgets(2));
+    expect(find.byIcon(AppIcons.hash), findsNothing);
+  });
+
+  testWidgets('a message from an earlier day carries its day', (tester) async {
+    final rig = _Rig();
+    final now = DateTime.now();
+    final yesterday = now
+        .subtract(const Duration(days: 1))
+        .millisecondsSinceEpoch;
+    await tester.runAsync(() async {
+      await rig.seed();
+      await rig.store.applyMessage(
+        _message('m9', 'dev', 3, 'old news', createdAt: yesterday),
+      );
+    });
+    await rig.open(tester);
+
+    expect(find.textContaining('Yesterday'), findsOneWidget);
   });
 }
