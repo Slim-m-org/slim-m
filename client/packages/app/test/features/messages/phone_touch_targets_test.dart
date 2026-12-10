@@ -15,6 +15,7 @@ import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/routing/close_screen.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_alternatives.dart';
 import 'package:slimm_app/src/features/messages/widgets/author_profile_tap_target.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_context_menu.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_colour_field.dart';
@@ -120,10 +121,33 @@ void main() {
     );
   });
 
-  testWidgets('a finger does not press the 22pt author name', (tester) async {
+  testWidgets('a finger tap on the author name opens the profile', (
+    tester,
+  ) async {
     await _pump(tester, Scaffold(body: _row()), overrides: _resolved);
     await tester.tap(find.text('Priya').first);
     await tester.pumpAndSettle();
+    expect(find.text('Message'), findsOneWidget);
+  });
+
+  testWidgets('a long press on the author name still opens the message menu', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      Scaffold(
+        body: MessageContextMenuRegion(
+          content: 'hello',
+          actions: noActions,
+          onPickReaction: (_) {},
+          child: _row(),
+        ),
+      ),
+      overrides: _resolved,
+    );
+    await tester.longPress(find.text('Priya').first);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Copy text'), findsOneWidget);
     expect(find.text('Message'), findsNothing);
   });
 
