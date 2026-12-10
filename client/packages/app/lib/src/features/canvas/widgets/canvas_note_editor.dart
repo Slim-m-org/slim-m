@@ -190,8 +190,10 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
     final screenFont = _fontWorld(bounds.w, bounds.h) * camera.zoom;
     final body = AppText.body.fontSize!;
     if (screenFont >= body) return;
-    final gain = math.min(body / screenFont, _maxEaseGain);
-    final zoom = (camera.zoom * gain).clamp(camera.zoom, maxZoom);
+    final reach = math.max(camera.zoom * _maxEaseGain, 1.0);
+    final zoom = math
+        .min(camera.zoom * body / screenFont, reach)
+        .clamp(camera.zoom, maxZoom);
     final center = Offset(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2);
     final view = document.viewport;
     final target = Camera(
