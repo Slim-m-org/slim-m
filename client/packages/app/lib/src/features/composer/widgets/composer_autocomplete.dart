@@ -22,6 +22,20 @@ import '../../members/widgets/user_avatar.dart';
 double _rowHeight(BuildContext context) =>
     AppTouchTargets.of(context) ? AppSizes.rowTouch : AppSizes.controlMd;
 
+/// What the rest of the screen needs under the list: the app bar, a reply bar, the field and its action row.
+const double _kChromeReserve = 300;
+
+/// The list's own height cap: [maxAutocompleteRows] rows, or less where the keyboard leaves no room.
+double _maxListHeight(BuildContext context) {
+  final row = _rowHeight(context);
+  // Read off the view: a Scaffold above the composer has already consumed its MediaQuery insets.
+  final view = View.of(context);
+  final visible =
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+  return (visible - _kChromeReserve).clamp(row, row * maxAutocompleteRows);
+}
+
 class ComposerAutocomplete extends StatelessWidget {
   const ComposerAutocomplete({
     super.key,
@@ -55,10 +69,8 @@ class ComposerAutocomplete extends StatelessWidget {
         ),
         padding: const EdgeInsets.all(6),
         child: ConstrainedBox(
-          // Room for maxAutocompleteRows rows; a longer pick list scrolls.
-          constraints: BoxConstraints(
-            maxHeight: _rowHeight(context) * maxAutocompleteRows,
-          ),
+          // A longer pick list, or a short screen, scrolls.
+          constraints: BoxConstraints(maxHeight: _maxListHeight(context)),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
