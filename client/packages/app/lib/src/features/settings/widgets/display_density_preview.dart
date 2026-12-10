@@ -90,11 +90,18 @@ class DisplayDensityPreview extends StatelessWidget {
             ),
             Padding(
               padding: EdgeInsets.only(left: avatar + AppSpacing.s12),
-              child: ReactionsRow(
-                key: reactionsKey,
-                reactions: _sampleReactions,
-                onReactionTap: (_) {},
-                scale: reactionScale,
+              // A sample: nothing to press, focus or announce as a button.
+              child: ExcludeFocus(
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: ReactionsRow(
+                      key: reactionsKey,
+                      reactions: _sampleReactions,
+                      onReactionTap: (_) {},
+                      scale: reactionScale,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

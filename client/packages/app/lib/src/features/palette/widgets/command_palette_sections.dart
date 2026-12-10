@@ -48,7 +48,8 @@ List<PaletteSection> paletteSections(PaletteSectionInputs i) {
       if (!i.typingValue && !i.messages.forbidden) _messages(i),
     ].where((s) => s.items.isNotEmpty).toList();
   }
-  final scope = parsePaletteQuery(i.query).scope;
+  final parsed = parsePaletteQuery(i.query);
+  final scope = parsed.scope;
   final everything = scope == PaletteScope.all;
   final channels = <PaletteSection>[
     if (everything || scope == PaletteScope.channels)
@@ -59,8 +60,8 @@ List<PaletteSection> paletteSections(PaletteSectionInputs i) {
     if (everything || scope == PaletteScope.people)
       (label: 'People', items: i.people, count: null),
   ];
-  final text = parsePaletteQuery(i.query).text;
-  final peopleFirst = _bestTier(people, text) < _bestTier(channels, text);
+  final peopleFirst =
+      _bestTier(people, parsed.text) < _bestTier(channels, parsed.text);
   return <PaletteSection>[
     ...peopleFirst ? people : channels,
     ...peopleFirst ? channels : people,
