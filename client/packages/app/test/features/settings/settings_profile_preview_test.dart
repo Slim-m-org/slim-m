@@ -13,6 +13,8 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_fields_section.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_profile_preview.dart';
+import 'package:slimm_app/src/features/members/providers/member_presence.dart'
+    show memberProfileOverridesProvider;
 import 'package:slimm_app/src/features/members/widgets/profile_banner.dart';
 import 'package:slimm_app/src/features/members/widgets/role_color.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -26,7 +28,16 @@ const _tokens = TokenPair(
   accessExpiresAt: 0,
 );
 
-Future<void> _pumpPreview(WidgetTester tester, {Object? users}) async {
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA'
+  '60e6kgAAAABJRU5ErkJggg==',
+);
+
+Future<ProviderContainer> _pumpPreview(
+  WidgetTester tester, {
+  Object? users,
+  int Function()? banner,
+}) async {
   tester.view.physicalSize = const Size(900, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -35,6 +46,13 @@ Future<void> _pumpPreview(WidgetTester tester, {Object? users}) async {
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       mockApiOverride((request) async {
+        if (request.url.path.endsWith('/banner')) {
+          return http.Response.bytes(
+            _png,
+            200,
+            headers: {'content-type': 'image/png'},
+          );
+        }
         final body = switch (request.url.path) {
           '/me' => {
             'id': 'self',
@@ -43,6 +61,7 @@ Future<void> _pumpPreview(WidgetTester tester, {Object? users}) async {
             'created_at': 0,
             'permissions': 0,
             'profile_color': 3,
+            if (banner != null) 'banner_updated_at': banner(),
           },
           '/users' => users,
           _ => null,
@@ -72,9 +91,39 @@ Future<void> _pumpPreview(WidgetTester tester, {Object? users}) async {
     ),
   );
   await tester.pumpAndSettle();
+  return container;
 }
 
 void main() {
+  testWidgets('a newly uploaded banner replaces a stale self override', (
+    tester,
+  ) async {
+    var stamp = 1;
+    final container = await _pumpPreview(tester, banner: () => stamp);
+    container
+        .read(memberProfileOverridesProvider.notifier)
+        .applyKnown(
+          const UserProfile(
+            id: 'self',
+            username: 'nc1107',
+            displayName: 'Nick',
+            createdAt: 0,
+            bannerUpdatedAt: 1,
+          ),
+        );
+    await tester.pump();
+
+    stamp = 2;
+    container.invalidate(meProvider);
+    await container.read(meProvider.future);
+    await tester.pump();
+
+    final banner = tester.widget<ProfileBanner>(
+      find.byWidgetPredicate((w) => w is ProfileBanner),
+    );
+    expect(banner.bannerUpdatedAt, 2);
+  });
+
   testWidgets('typing pronouns and about updates the preview live', (
     tester,
   ) async {
