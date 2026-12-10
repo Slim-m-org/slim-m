@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/mention_names.dart';
 import '../providers/message_extras.dart';
+import 'preview_emoji_text.dart';
 import 'reply_target_summary.dart' show previewLine;
 
 /// [previewLine] with this space's mention names. [attachments] are the
@@ -51,15 +52,15 @@ class MessagePreviewText extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Text(
+    return PreviewEmojiText(
       watchPreviewLine(
         ref,
         messageId: messageId,
         content: content,
         attachments: attachments,
       ),
+      source: content,
       maxLines: 2,
-      overflow: TextOverflow.ellipsis,
       style: TextStyle(color: tokens.textSecondary),
     );
   }

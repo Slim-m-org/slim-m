@@ -53,6 +53,32 @@ String _flatten(InlineNode node) => switch (node) {
   InlineSpoiler() => spoilerPlaceholder,
 };
 
+/// The `:shortcode:` tokens [content]'s parse reads as emoji, so a preview
+/// draws as an image only what the transcript does: one inside inline code,
+/// a fence or a spoiler is not among them.
+Set<String> previewEmojiTokens(String content) {
+  final found = <String>{};
+  final text = drawableText(content).replaceAll(_fence, ' ');
+  for (final node in parseInline(text)) {
+    _collectEmoji(node, found);
+  }
+  return found;
+}
+
+void _collectEmoji(InlineNode node, Set<String> into) {
+  switch (node) {
+    case InlineEmoji(:final raw):
+      into.add(raw);
+    case InlineBold(:final children) ||
+        InlineItalic(:final children) ||
+        InlineStrikethrough(:final children):
+      for (final child in children) {
+        _collectEmoji(child, into);
+      }
+    default:
+  }
+}
+
 /// [plainPreview] cut to [maxRunes] runes, or "(no text)" when it is empty.
 /// Rune-safe: `String.substring` cuts mid-surrogate outside the BMP.
 String previewSnippet(String content, {required int maxRunes}) {
