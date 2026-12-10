@@ -93,6 +93,25 @@ void main() {
       );
     });
 
+    test('the version and system come first', () async {
+      await logDeviceFacts(
+        version: () async => '0.149.3',
+        run: (_, _) async => _result(1, ''),
+      );
+      expect(
+        records.first.message,
+        startsWith('Running: slim-m 0.149.3 on ${Platform.operatingSystem} '),
+      );
+    });
+
+    test('a version that cannot be read does not stop the adapters', () async {
+      await logDeviceFacts(
+        version: () async => throw StateError('no package info'),
+        run: (_, _) async => _result(1, ''),
+      );
+      expect(records.single.message, contains('version could not be read'));
+    });
+
     test('asks nothing off Windows', () async {
       var asked = 0;
       await logGraphicsAdapters(

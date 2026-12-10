@@ -121,8 +121,13 @@ Future<void> main([List<String> args = const []]) async {
   installDiagnostics(container);
   // Before anything reaches the plugin: libwebrtc says why it turned a GPU encoder down only while starting.
   forwardNativeWebrtcLogs();
-  // An encoder line means little without the GPU and driver it came from.
-  unawaited(logGraphicsAdapters());
+  // A report means little without the version, system and GPU it came from.
+  unawaited(
+    logDeviceFacts(
+      version: () async =>
+          (await container.read(appInfoProvider.future)).version,
+    ),
+  );
   // The window's state is one for the process, so the clock follows whichever account is on screen.
   SecondClock.instance.follow(container);
   host.addListener(() => SecondClock.instance.follow(host.active?.container));

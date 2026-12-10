@@ -6,7 +6,8 @@ library;
 import 'dart:io';
 
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
-import 'package:slimm_platform/platform.dart' show isWindowsHost;
+import 'package:slimm_platform/platform.dart'
+    show hostSystemDescription, isWindowsHost;
 
 typedef RegQuery =
     Future<ProcessResult> Function(String executable, List<String> arguments);
@@ -71,6 +72,29 @@ Future<List<GraphicsAdapter>> readWindowsGraphicsAdapters({
     if (adapter != null) adapters.add(adapter);
   }
   return adapters;
+}
+
+/// Logs the app version and the system it runs on, then the display adapters.
+/// A bug report is read against these, so the debug log keeps them (see
+/// `DebugLog.deviceFactPrefixes`).
+Future<void> logDeviceFacts({
+  required Future<String> Function() version,
+  RegQuery run = Process.run,
+}) async {
+  try {
+    AppLog.info(
+      LogTag.platform,
+      'Running: slim-m ${await version()} on $hostSystemDescription',
+    );
+  } on Object catch (error, stack) {
+    AppLog.swallowed(
+      LogTag.platform,
+      'The app version could not be read for the debug log',
+      error,
+      stack,
+    );
+  }
+  await logGraphicsAdapters(run: run);
 }
 
 /// Logs the display adapters once on Windows; a no-op everywhere else.
