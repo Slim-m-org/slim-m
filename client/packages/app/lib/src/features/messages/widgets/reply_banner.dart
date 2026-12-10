@@ -19,12 +19,14 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_preview.dart';
+import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../providers/message_extras.dart';
 import '../../../providers/providers.dart';
 import '../providers/reply_mention_preference.dart';
 import '../../members/providers/user_profiles.dart';
 import 'author_label.dart';
 import 'message_preview_text.dart';
+import 'preview_emoji_text.dart';
 import 'reply_target_summary.dart';
 
 /// Small enough that the banner stays one row at the close control's height.
@@ -102,10 +104,18 @@ class ReplyBanner extends ConsumerWidget {
                       ),
                       if (snippet.isNotEmpty)
                         TextSpan(
-                          text: '  $snippet',
                           style: AppText.caption.copyWith(
                             color: tokens.textSecondary,
                           ),
+                          children: [
+                            const TextSpan(text: '  '),
+                            ...previewEmojiSpans(
+                              snippet,
+                              source: message.content,
+                              customEmoji: ref.watch(customEmojiIndexProvider),
+                              size: previewEmojiSize(AppText.caption),
+                            ),
+                          ],
                         ),
                     ],
                   ),

@@ -11,6 +11,8 @@ import 'package:flutter/widgets.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import 'preview_emoji_text.dart';
+
 /// [authorId]'s name as of the last time [profiles] was asked about them.
 ///
 /// A `null` [authorId] is an author already anonymized before this row was
@@ -126,6 +128,7 @@ class AuthorNameLine extends StatelessWidget {
     this.secondary,
     this.secondaryStyle,
     this.secondaryLeading,
+    this.secondarySource,
   });
 
   final String name;
@@ -139,6 +142,10 @@ class AuthorNameLine extends StatelessWidget {
 
   /// A fixed-size mark drawn just before [secondary], such as a thumbnail.
   final Widget? secondaryLeading;
+
+  /// The message [secondary] was cut from, when it is a preview of one, so
+  /// its own emoji draw as images.
+  final String? secondarySource;
 
   @override
   Widget build(BuildContext context) {
@@ -163,12 +170,18 @@ class AuthorNameLine extends StatelessWidget {
           ],
           Flexible(
             flex: 2,
-            child: Text(
-              secondary,
-              style: secondaryStyle ?? style,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: secondarySource == null
+                ? Text(
+                    secondary,
+                    style: secondaryStyle ?? style,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : PreviewEmojiText(
+                    secondary,
+                    source: secondarySource!,
+                    style: secondaryStyle ?? style,
+                  ),
           ),
         ],
       ],
