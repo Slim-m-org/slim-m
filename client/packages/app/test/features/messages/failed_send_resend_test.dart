@@ -96,11 +96,8 @@ void main() {
       expect(await store.failedMessages(), hasLength(1));
 
       networkUp = true;
-      for (
-        var i = 0;
-        i < 100 && (await store.failedMessages()).isNotEmpty;
-        i++
-      ) {
+      // A retry already in flight when the network returns still fails, so wait for the send itself, not for an empty failed list.
+      for (var i = 0; i < 400 && posted.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
       await Future<void>.delayed(const Duration(milliseconds: 200));
