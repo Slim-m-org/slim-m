@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.149.2](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.1...client-v0.149.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **client:** windows share and encoder fixes, balanced shares on stage, offline resend, unreads and mention fixes ([#2578](https://github.com/Slim-m-org/slim-m/issues/2578)) ([3f857d7](https://github.com/Slim-m-org/slim-m/commit/3f857d7f4af063a5b93e1aa1e08ff59e46685b8f))
+
 ## [0.149.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.0...client-v0.149.1) (2026-12-09)
 
 
