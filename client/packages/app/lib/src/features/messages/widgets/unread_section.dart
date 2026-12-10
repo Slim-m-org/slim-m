@@ -18,10 +18,12 @@ import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../providers/inbox.dart';
+import '../providers/message_extras.dart';
 import '../providers/unread_run.dart';
 import 'author_label.dart';
 import 'message_row_identity.dart' show formatMessageTime;
 import 'message_text.dart';
+import 'reply_target_summary.dart' show attachmentKindLabel;
 
 /// Marks the section's own done button, so a test can press the one it means.
 Key unreadSectionDoneKey(String channelId) =>
@@ -58,6 +60,7 @@ class UnreadSection extends ConsumerWidget {
             .valueOrNull ??
         const <Message>[];
     final hidden = entry.unread - run.length;
+    if (run.isNotEmpty) ref.watch(unreadExtrasProvider(channel.id));
     return Container(
       margin: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s16,
@@ -194,6 +197,12 @@ class _UnreadMessage extends ConsumerWidget {
       resolution: resolution,
     );
     final usernames = ref.watch(membersProvider.select(knownUsernamesFrom));
+    final attachments = ref.watch(
+      messageExtrasProvider.select(
+        (extras) => extras[message.id]?.attachments ?? const [],
+      ),
+    );
+    final attached = attachmentKindLabel(attachments);
     final time = formatMessageTime(
       message.createdAt,
       use24Hour: watchUse24Hour(ref, context),
@@ -224,12 +233,34 @@ class _UnreadMessage extends ConsumerWidget {
                     color: tokens.textSecondary,
                   ),
                 ),
-                MessageBody(
-                  content: message.content,
-                  messageId: message.id,
-                  knownUsernames: usernames,
-                  runnable: false,
-                ),
+                if (message.content.trim().isNotEmpty)
+                  MessageBody(
+                    content: message.content,
+                    messageId: message.id,
+                    knownUsernames: usernames,
+                    runnable: false,
+                  ),
+                if (attached.isNotEmpty)
+                  Row(
+                    spacing: AppSpacing.s4,
+                    children: [
+                      Icon(
+                        AppIcons.attachFile,
+                        size: AppSizes.icon16,
+                        color: tokens.textSecondary,
+                      ),
+                      Flexible(
+                        child: Text(
+                          attached,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
