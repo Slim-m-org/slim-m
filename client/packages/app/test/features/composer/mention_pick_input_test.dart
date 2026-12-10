@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -29,7 +30,7 @@ void main() {
     debugWebFocusCycle = null;
   });
 
-  Future<void> pumpAndPick(WidgetTester tester) async {
+  Future<void> pumpAndPick(WidgetTester tester, {bool byKey = false}) async {
     debugWebFocusCycle = true;
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(accessibleNavigation: true);
@@ -76,7 +77,11 @@ void main() {
       timeout: const Duration(seconds: 3),
     );
     tester.testTextInput.log.clear();
-    await tester.tap(row, kind: PointerDeviceKind.touch);
+    if (byKey) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    } else {
+      await tester.tap(row, kind: PointerDeviceKind.touch);
+    }
     await tester.pump();
     await tester.pump();
   }
@@ -95,6 +100,14 @@ void main() {
     ];
     expect(calls, ['TextInput.clearClient', 'TextInput.setClient']);
     expect(tester.testTextInput.editingState!['text'], '@tester-ben ');
+  });
+
+  testWidgets('a keyboard accept keeps the input connection', (tester) async {
+    await pumpAndPick(tester, byKey: true);
+    expect(controller.text, '@tester-ben ');
+    final calls = [for (final call in tester.testTextInput.log) call.method];
+    expect(calls, isNot(contains('TextInput.clearClient')));
+    expect(calls, isNot(contains('TextInput.setClient')));
   });
 
   testWidgets('words typed after the pick land after the mention', (
