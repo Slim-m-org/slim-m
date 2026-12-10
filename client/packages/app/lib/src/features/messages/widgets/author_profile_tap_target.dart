@@ -55,11 +55,10 @@ class AuthorProfileTapTarget extends ConsumerStatefulWidget {
   /// for a tap to actually go.
   final bool decorativeWhenUnresolved;
 
-  /// True for the one control a finger presses to open the profile (the
-  /// avatar): at touch density its hit area is padded to 44pt. False for the
-  /// author name, which at 22pt tall cannot be padded without growing every
-  /// message header, so a finger does not press it there; the avatar covers
-  /// that, and the keyboard and screen readers still reach the name.
+  /// True for the avatar: at touch density its hit area is padded to 44pt.
+  /// False for the author name, which at 22pt tall cannot be padded without
+  /// growing every message header, so a finger presses the drawn text only
+  /// (owner-accepted exception to the 44pt rule, 2026-12-10).
   final bool fingerTarget;
 
   @override
@@ -87,8 +86,6 @@ class _AuthorProfileTapTargetState
 
     void open() => unawaited(showMemberProfile(context, profile: profile));
 
-    final pressable = widget.fingerTarget || !AppTouchTargets.of(context);
-
     return AppTouchHitArea(
       touch: widget.fingerTarget ? null : false,
       alignment: Alignment.topLeft,
@@ -100,9 +97,7 @@ class _AuthorProfileTapTargetState
           onTap: open,
           child: FocusableActionDetector(
             focusNode: node,
-            mouseCursor: pressable
-                ? SystemMouseCursors.click
-                : MouseCursor.defer,
+            mouseCursor: SystemMouseCursors.click,
             onShowFocusHighlight: (v) => setState(() => _focused = v),
             actions: <Type, Action<Intent>>{
               ActivateIntent: CallbackAction<ActivateIntent>(
@@ -110,7 +105,7 @@ class _AuthorProfileTapTargetState
               ),
             },
             child: GestureDetector(
-              onTap: pressable ? open : null,
+              onTap: open,
               excludeFromSemantics: true,
               child: Stack(
                 clipBehavior: Clip.none,
