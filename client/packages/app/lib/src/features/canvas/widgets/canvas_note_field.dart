@@ -18,6 +18,7 @@ import '../../composer/widgets/composer_autocomplete_items.dart';
 import '../../composer/widgets/composer_autocomplete_query.dart';
 import '../../composer/widgets/composer_list_keys.dart';
 import '../../composer/widgets/composer_markdown_shortcuts.dart';
+import '../../composer/widgets/composer_send_focus.dart';
 import '../../composer/widgets/composer_shortcodes.dart';
 import '../../emoji/widgets/emoji_field_picker.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
@@ -143,7 +144,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
     );
   }
 
-  void _accept(AutocompleteSuggestion suggestion) {
+  void _accept(AutocompleteSuggestion suggestion, {bool tap = false}) {
     final query = _query;
     if (query == null) return;
     final text = widget.controller.text;
@@ -155,7 +156,11 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
         ),
       ),
     );
-    widget.focusNode.requestFocus();
+    if (tap) {
+      reattachFieldAfterButtonSend(context, widget.focusNode);
+    } else {
+      widget.focusNode.requestFocus();
+    }
   }
 
   bool _fits(String text) => noteWireBytes(text) <= maxNoteTextBytes;
@@ -262,7 +267,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
                 child: ComposerAutocomplete(
                   suggestions: suggestions,
                   selected: _selected,
-                  onPick: _accept,
+                  onPick: (s) => _accept(s, tap: true),
                   onHover: (i) => setState(() => _selected = i),
                 ),
               ),
@@ -358,7 +363,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
         ComposerAutocomplete(
           suggestions: suggestions,
           selected: _selected,
-          onPick: _accept,
+          onPick: (s) => _accept(s, tap: true),
           onHover: (i) => setState(() => _selected = i),
         ),
         ComposerShortcodes(
