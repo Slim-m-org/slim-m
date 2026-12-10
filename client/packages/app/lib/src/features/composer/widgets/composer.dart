@@ -294,7 +294,7 @@ class _ComposerState extends ConsumerState<Composer> {
     suggestion,
     widget.controller,
     onGif: () => _openGifSearch(''),
-    onInserted: _focus.requestFocus,
+    onInserted: () => reattachFieldAfterButtonSend(context, _focus),
   );
 
   /// Replaces the current selection (or inserts at the caret) and leaves the
