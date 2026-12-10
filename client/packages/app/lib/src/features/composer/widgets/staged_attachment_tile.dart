@@ -15,6 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'composer_attachments.dart';
 import '../../../widgets/image_decode.dart';
 import '../../../widgets/transfer_meter.dart';
+import '../../../widgets/short_file_name.dart';
 
 /// The square a thumbnail or a generic-file glyph draws into.
 const double _thumbnailSize = AppSpacing.s40;
@@ -89,10 +90,8 @@ class StagedAttachmentTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  ShortFileName(
                     a.filename,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: AppText.caption.copyWith(
                       color: failed ? tokens.dangerText : tokens.textPrimary,
                     ),

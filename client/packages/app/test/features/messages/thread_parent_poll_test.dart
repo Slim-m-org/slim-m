@@ -2,7 +2,6 @@
 /// A thread on a poll names the poll's question, not "(no text)".
 library;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';

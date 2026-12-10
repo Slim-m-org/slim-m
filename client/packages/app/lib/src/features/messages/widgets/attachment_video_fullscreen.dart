@@ -37,6 +37,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/swipe_down_to_dismiss.dart';
 import '../../voice/widgets/video_playback_controls.dart';
+import '../../../widgets/short_file_name.dart';
 
 /// Opens [filename]'s clip full screen, sharing [player]/[controller] with
 /// whatever inline frame is already showing it.
@@ -148,10 +149,9 @@ class _FullscreenVideoHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: ShortFileName(
               filename,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              room: FileNameRoom.roomy,
               style: AppText.ui.copyWith(color: tokens.textSecondary),
             ),
           ),

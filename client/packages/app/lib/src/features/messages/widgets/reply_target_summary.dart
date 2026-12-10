@@ -19,6 +19,7 @@ import 'cover_resize_image.dart';
 import 'attachment_view.dart' show isInlineImage, isVideo;
 import 'message_inline.dart' show rewriteMentions;
 import '../../../widgets/image_decode.dart';
+import '../../../file_name.dart';
 
 /// The label for a text-less target, or empty when it carried nothing.
 String attachmentKindLabel(List<api.Attachment> attachments) {
@@ -28,7 +29,7 @@ String attachmentKindLabel(List<api.Attachment> attachments) {
   if (only.contentType.startsWith('image/')) return 'Photo';
   if (isVideo(only.contentType)) return 'Video';
   if (only.voice != null) return 'Voice message';
-  return only.filename;
+  return shortFileName(only.filename, head: 10, tail: 5);
 }
 
 /// One line naming a message: its text flattened, else what it attached, else
