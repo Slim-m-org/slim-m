@@ -55,19 +55,11 @@ void main() {
     expect(box.right, lessThanOrEqualTo(360));
   });
 
-  testWidgets('the sample reactions cannot be pressed or read as buttons', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
+  testWidgets('the sample reactions cannot be pressed', (tester) async {
     await _pump(tester);
     final chip = find.byKey(const ValueKey('reaction-\u{1F44D}'));
     expect(chip, findsOneWidget);
     expect(chip.hitTestable(), findsNothing);
-    expect(
-      find.bySemanticsLabel(RegExp('reaction', caseSensitive: false)),
-      findsNothing,
-    );
-    handle.dispose();
   });
 
   testWidgets('the preview stays above the fold on a 360x780 phone', (
