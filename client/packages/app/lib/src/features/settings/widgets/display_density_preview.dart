@@ -6,10 +6,18 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import 'package:slimm_api/api.dart' as api;
+
 import '../../messages/widgets/continuation_marker.dart';
+import '../../messages/widgets/reactions_row.dart';
 import '../../members/widgets/user_avatar.dart';
 
 import '../providers/display_density.dart';
+
+const _sampleReactions = [
+  api.ReactionSummary(emoji: '\u{1F44D}', count: 3, reacted: true),
+  api.ReactionSummary(emoji: '\u{1F389}', count: 1, reacted: false),
+];
 
 class DisplayDensityPreview extends StatelessWidget {
   const DisplayDensityPreview({
@@ -17,12 +25,17 @@ class DisplayDensityPreview extends StatelessWidget {
     required this.density,
     required this.groupSpacing,
     this.marker = ContinuationMarker.none,
+    this.reactionScale = 1,
   });
 
   final AppDensity density;
   final int groupSpacing;
   final ContinuationMarker marker;
 
+  /// The reaction-size setting's factor, applied to the sample reactions.
+  final double reactionScale;
+
+  static const Key reactionsKey = Key('density_preview_reactions');
   static const Key firstRowKey = Key('density_preview_first');
   static const Key secondRowKey = Key('density_preview_second');
   static const Key continuationRowKey = Key('density_preview_continuation');
@@ -74,6 +87,15 @@ class DisplayDensityPreview extends StatelessWidget {
               name: 'Grace',
               time: '9:42a',
               line: 'It does, a little tighter.',
+            ),
+            Padding(
+              padding: EdgeInsets.only(left: avatar + AppSpacing.s12),
+              child: ReactionsRow(
+                key: reactionsKey,
+                reactions: _sampleReactions,
+                onReactionTap: (_) {},
+                scale: reactionScale,
+              ),
             ),
           ],
         ),
