@@ -37,6 +37,13 @@ String formatMessageTime(int epochMs, {required bool use24Hour}) {
   return '$hour12:$minute$suffix';
 }
 
+/// [formatMessageTime] led by its day when that is not today, so a list that spans days reads in order.
+String formatMessageStamp(int epochMs, {required bool use24Hour}) {
+  final time = formatMessageTime(epochMs, use24Hour: use24Hour);
+  final day = formatMessageDay(epochMs);
+  return day == 'Today' ? time : '$day $time';
+}
+
 const List<String> _monthNames = [
   'January',
   'February',
@@ -96,10 +103,10 @@ class MessageTimeMark extends ConsumerWidget {
   final bool compact;
 
   String _stamp(bool use24Hour) {
-    final time = formatMessageTime(message.createdAt, use24Hour: use24Hour);
-    if (!dated) return time;
-    final day = formatMessageDay(message.createdAt);
-    return day == 'Today' ? time : '$day $time';
+    if (!dated) {
+      return formatMessageTime(message.createdAt, use24Hour: use24Hour);
+    }
+    return formatMessageStamp(message.createdAt, use24Hour: use24Hour);
   }
 
   @override

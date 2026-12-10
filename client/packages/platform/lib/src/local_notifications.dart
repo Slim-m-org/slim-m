@@ -27,6 +27,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'browser_attention.dart';
 import 'host_platform.dart';
+import 'install_format.dart' show runningWindowsToastIcon;
 
 const _appName = 'slim-m';
 
@@ -223,7 +224,9 @@ class LocalNotifications {
     Future<void> Function(String? payload)? onActivated,
     MethodChannel? windowsToasts,
     BrowserAttention? browser,
-  })  : _onActivated = onActivated,
+    String? windowsIconPath,
+  })  : _windowsIconPath = windowsIconPath,
+        _onActivated = onActivated,
         _browser = browser,
         _windowsToasts =
             windowsToasts ?? const MethodChannel(windowsToastsChannelName),
@@ -239,6 +242,7 @@ class LocalNotifications {
   final bool _isLinux;
   final bool _isWindows;
   BrowserAttention? _browser;
+  final String? _windowsIconPath;
   final _postedOnDesktop = <int>{};
 
   /// Called when the person clicks a notification, with the payload it was shown with.
@@ -310,8 +314,10 @@ class LocalNotifications {
           defaultActionName: 'Open slim-m',
           defaultIcon: ThemeLinuxIcon(linuxDesktopEntry),
         ),
-        windows: const WindowsInitializationSettings(
+        windows: WindowsInitializationSettings(
           appName: _appName,
+          iconPath:
+              _isWindows ? _windowsIconPath ?? runningWindowsToastIcon() : null,
           appUserModelId: windowsAppUserModelId,
           guid: _windowsActivationGuid,
         ),

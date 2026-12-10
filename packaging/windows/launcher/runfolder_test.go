@@ -351,3 +351,77 @@ func TestAFolderHeldOpenBrieflyAfterItsCopyExitedIsStillReplaced(t *testing.T) {
 		t.Fatal("the run folder still holds the old version")
 	}
 }
+
+// holdByWorkingDirectory refuses to rename the run folder while the working directory is inside it, as Windows does.
+func holdByWorkingDirectory(t *testing.T, root string) {
+	t.Helper()
+	renamePath = func(from, to string) error {
+		if wd, err := os.Getwd(); err == nil && from == runPath(root) && within(wd, from) {
+			return errRefused
+		}
+		return os.Rename(from, to)
+	}
+	t.Cleanup(func() { renamePath = os.Rename })
+}
+
+// startIn changes the working directory for the test, as the app does for the launcher it spawns.
+func startIn(t *testing.T, dir string) {
+	t.Helper()
+	before, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(before) })
+}
+
+func TestALauncherSpawnedFromTheRunFolderStepsOutAndRelinksIt(t *testing.T) {
+	root := shipped(t, "0.88.0", "0.89.0")
+	stubRelease(t, 0)
+	runFrom(root, versionDir(root, "0.88.0"), false)
+	holdByWorkingDirectory(t, root)
+	startIn(t, runPath(root))
+	stepOutOfRunFolder(root)
+	if got := runFrom(root, versionDir(root, "0.89.0"), true); got != runPath(root) {
+		t.Fatalf("started from %q after stepping out", got)
+	}
+	if !mirrors(versionDir(root, "0.89.0"), runPath(root)) {
+		t.Fatal("the run folder is not a whole copy of the new version")
+	}
+}
+
+func TestALauncherLeftInTheRunFolderCannotRelinkItAndFallsBack(t *testing.T) {
+	root := shipped(t, "0.88.0", "0.89.0")
+	stubRelease(t, 0)
+	runFrom(root, versionDir(root, "0.88.0"), false)
+	holdByWorkingDirectory(t, root)
+	startIn(t, runPath(root))
+	if got := runFrom(root, versionDir(root, "0.89.0"), true); got != versionDir(root, "0.89.0") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAWorkingDirectoryDeepInTheRunFolderIsLeftToo(t *testing.T) {
+	root := shipped(t, "0.88.0")
+	stubRelease(t, 0)
+	runFrom(root, versionDir(root, "0.88.0"), false)
+	startIn(t, filepath.Join(runPath(root), "data"))
+	stepOutOfRunFolder(root)
+	if wd, _ := os.Getwd(); !sameFile(t, wd, root) {
+		t.Fatalf("still in %q", wd)
+	}
+}
+
+func TestAWorkingDirectoryOutsideTheRunFolderIsKept(t *testing.T) {
+	root := shipped(t, "0.88.0")
+	stubRelease(t, 0)
+	runFrom(root, versionDir(root, "0.88.0"), false)
+	elsewhere := t.TempDir()
+	startIn(t, elsewhere)
+	stepOutOfRunFolder(root)
+	if wd, _ := os.Getwd(); !sameFile(t, wd, elsewhere) {
+		t.Fatalf("moved to %q", wd)
+	}
+}

@@ -297,6 +297,14 @@ class _ComposerState extends ConsumerState<Composer> {
     onInserted: _focus.requestFocus,
   );
 
+  // Only a tap moves browser focus onto the row; a key accept keeps the live input.
+  void _acceptTap(AutocompleteSuggestion suggestion) => _autocomplete.accept(
+    suggestion,
+    widget.controller,
+    onGif: () => _openGifSearch(''),
+    onInserted: () => reattachFieldAfterButtonSend(context, _focus),
+  );
+
   /// Replaces the current selection (or inserts at the caret) and leaves the
   /// caret [caretOffset] characters after the start of what was inserted.
   void _insert(String text, {int? caretOffset}) =>
@@ -470,7 +478,7 @@ class _ComposerState extends ConsumerState<Composer> {
       ComposerAutocomplete(
         suggestions: _autocomplete.suggestions,
         selected: _autocomplete.selected,
-        onPick: _accept,
+        onPick: _acceptTap,
         onHover: _autocomplete.select,
       ),
       Padding(

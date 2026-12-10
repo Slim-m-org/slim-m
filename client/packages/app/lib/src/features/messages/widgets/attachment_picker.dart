@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../composer/widgets/composer_attachments.dart';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
+import '../../../picker_defaults.dart';
 import '../../../picker_extensions.dart';
 import 'system_photo_picker.dart';
 
@@ -58,28 +59,45 @@ bool _isPhotoSource(AttachmentSource source) =>
 /// A compatible representation, so iOS hands over a JPEG rather than the
 /// HEIC original that only Apple devices can show; a live photo picked here
 /// arrived as HEIC and played as a broken video for everyone else.
-Future<PlatformFile?> _pickPhotoLibrary() => FilePicker.pickFile(
-  type: FileType.image,
-  darwinOptions: const DarwinOptions(
-    assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+Future<PlatformFile?> _pickPhotoLibrary() => pickFromStartFolder(
+  (start) => FilePicker.pickFile(
+    dialogTitle: 'Choose a photo',
+    initialDirectory: start,
+    type: FileType.image,
+    darwinOptions: const DarwinOptions(
+      assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+    ),
   ),
 );
 
-Future<PlatformFile?> _pickMediaLibrary() => FilePicker.pickFile(
-  type: FileType.media,
-  darwinOptions: const DarwinOptions(
-    assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+Future<PlatformFile?> _pickMediaLibrary() => pickFromStartFolder(
+  (start) => FilePicker.pickFile(
+    dialogTitle: 'Choose a photo or video',
+    initialDirectory: start,
+    type: FileType.media,
+    darwinOptions: const DarwinOptions(
+      assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+    ),
   ),
 );
 
-Future<PlatformFile?> _pickFileBrowser() => FilePicker.pickFile();
+Future<PlatformFile?> _pickFileBrowser() => pickFromStartFolder(
+  (start) => FilePicker.pickFile(
+    dialogTitle: 'Choose a file',
+    initialDirectory: start,
+  ),
+);
 
 /// The picture types every surface accepts as a still image.
 const stillImageExtensions = ['png', 'jpg', 'jpeg', 'webp'];
 
-Future<PlatformFile?> _pickStillImageFile() => FilePicker.pickFile(
-  type: FileType.custom,
-  allowedExtensions: pickerExtensions(stillImageExtensions),
+Future<PlatformFile?> _pickStillImageFile() => pickFromStartFolder(
+  (start) => FilePicker.pickFile(
+    dialogTitle: 'Choose a picture',
+    initialDirectory: start,
+    type: FileType.custom,
+    allowedExtensions: pickerExtensions(stillImageExtensions),
+  ),
 );
 
 /// The picker each [AttachmentSource] runs, injectable because `file_picker`

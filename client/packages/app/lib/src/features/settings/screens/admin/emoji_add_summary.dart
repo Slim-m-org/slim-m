@@ -49,7 +49,8 @@ class EmojiAddSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = succeeded.length + failed.length + skipped.length;
+    // A skipped file was never an emoji to add, so it is listed below but not counted.
+    final total = succeeded.length + failed.length;
     final listed = failed.where((r) => !r.named);
     final groups = <String, List<String>>{};
     for (final r in listed) {

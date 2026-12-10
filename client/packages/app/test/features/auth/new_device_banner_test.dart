@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,6 +124,32 @@ void main() {
 
     expect(find.byType(NewDeviceSignInBanner), findsNothing);
     expect(find.text('shell'), findsOneWidget);
+  });
+
+  testWidgets('each answer is its own tappable node, not merged into the '
+      'callout, and a touch tap on "This was me" dismisses', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final harness = await _pump(tester);
+    await _emit(tester, harness);
+
+    for (final label in ["This wasn't me", 'This was me']) {
+      final node = tester.getSemantics(find.bySemanticsLabel(label));
+      expect(node.label, label, reason: 'merged into the callout node');
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    }
+
+    tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+    await tester.pump();
+    final touch = await tester.startGesture(
+      tester.getCenter(find.text('This was me')),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await touch.moveBy(const Offset(2, 1));
+    await touch.up();
+    await tester.pump();
+    expect(find.text('This was me'), findsNothing);
+    semantics.dispose();
   });
 
   group('the sign-in time reads as the rest of the app does', () {

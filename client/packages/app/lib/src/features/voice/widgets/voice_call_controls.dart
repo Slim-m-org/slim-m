@@ -262,7 +262,7 @@ class _CallControlsState extends ConsumerState<CallControls> {
             !pushToTalk,
         child: MicOptionsMenu(
           showCaret: micCaret,
-          destructive: micCallDestructive(ref, voice, listenOnly),
+          destructive: micCallDestructive(voice, listenOnly),
           child: MicCallButton(
             voice: voice,
             listenOnly: listenOnly,

@@ -19,6 +19,7 @@ import '../../members/widgets/member_profile_identity.dart';
 import '../../members/widgets/member_profile_roles.dart';
 import '../../members/widgets/member_profile_sections.dart';
 import '../../members/widgets/profile_banner.dart';
+import '../../members/widgets/profile_colour.dart';
 import 'settings_section_header.dart';
 
 class SettingsProfilePreview extends ConsumerWidget {
@@ -61,7 +62,14 @@ class SettingsProfilePreview extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              MemberProfileBanner(profile: profile),
+              // Not MemberProfileBanner: its roster override goes stale after an upload, and this card draws `me`.
+              ProfileBanner(
+                userId: me.id,
+                bannerUpdatedAt: me.bannerUpdatedAt,
+                colour:
+                    profileColourOfUser(profile) ??
+                    defaultProfileColour(profile.id),
+              ),
               MemberProfileHeader(
                 profile: profile,
                 isSelf: false,

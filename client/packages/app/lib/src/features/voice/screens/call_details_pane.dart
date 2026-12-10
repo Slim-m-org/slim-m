@@ -95,6 +95,12 @@ class _CallDetailsBodyState extends ConsumerState<_CallDetailsBody> {
     super.dispose();
   }
 
+  /// Now by the server's clock, which a wrong device clock cannot move.
+  int _serverNow(AsyncValue<api.VoiceCallHistory> history) {
+    final deviceNow = DateTime.now().millisecondsSinceEpoch;
+    return history.valueOrNull?.serverNow(deviceNow) ?? deviceNow;
+  }
+
   void _openCanvas() {
     if (widget.inSheet) Navigator.of(context).pop();
     ref.read(canvasOpenProvider.notifier).state = widget.channelId;
@@ -128,7 +134,7 @@ class _CallDetailsBodyState extends ConsumerState<_CallDetailsBody> {
           : const EdgeInsets.all(AppSpacing.s16),
       child: CallDetailsSections(
         channelId: channelId,
-        now: DateTime.now().millisecondsSinceEpoch,
+        now: _serverNow(history),
         compact: true,
         onOpenCanvas: ref.watch(canvasEntryProvider(channelId))
             ? _openCanvas

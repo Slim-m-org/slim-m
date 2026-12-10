@@ -173,6 +173,12 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
   void setHardwareAcceleration(HardwareAcceleration value) {}
 
   @override
+  set distrustedEncoder(String? name) {}
+
+  @override
+  set onEncoderDistrusted(void Function(String encoder)? f) {}
+
+  @override
   void setSpaceVideoLimits({
     required SpaceCodecPreference codec,
     required int maxBitrateKbps,

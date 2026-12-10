@@ -5,9 +5,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart'
+    show SharedPreferences;
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
+import 'encoder_verdict.dart';
 import 'noise_suppression.dart';
 import 'space_video_limits.dart';
 import 'voice_processing.dart';
@@ -184,6 +188,45 @@ class VoiceInputSettings {
         HardwareAcceleration.auto,
       ),
     );
+    await _restoreEncoderVerdict(prefs);
+  }
+
+  /// Feeds the session the encoder an earlier run found silent, and stores a new finding.
+  Future<void> _restoreEncoderVerdict(SharedPreferences prefs) async {
+    final version = await _appVersion();
+    final known = version == null ? null : loadEncoderVerdict(prefs, version);
+    _ref.read(distrustedEncoderProvider.notifier).state = known;
+    _session.distrustedEncoder = known;
+    _session.onEncoderDistrusted = (name) => unawaited(_rememberSilent(name));
+  }
+
+  Future<String?> _appVersion() async {
+    try {
+      return (await _ref.read(appInfoProvider.future)).version;
+    } on Object catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.voice,
+        'App version unreadable, so no encoder verdict is kept',
+        error,
+        stack,
+      );
+      return null;
+    }
+  }
+
+  Future<void> _rememberSilent(String name) async {
+    final version = await _appVersion();
+    if (version == null) return;
+    final prefs = await _ref.read(preferencesProvider.future);
+    await saveEncoderVerdict(prefs, name, version);
+    _ref.read(distrustedEncoderProvider.notifier).state = name;
+  }
+
+  /// An explicit hardware acceleration choice is a retry: forget the verdict.
+  Future<void> forgetEncoderVerdict() async {
+    _session.distrustedEncoder = null;
+    _ref.read(distrustedEncoderProvider.notifier).state = null;
+    await clearEncoderVerdict(await _ref.read(preferencesProvider.future));
   }
 
   /// Rereads the space's codec preference and bitrate cap, which an admin may

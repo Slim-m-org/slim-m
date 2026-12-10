@@ -10,6 +10,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import 'mic_trouble_badge.dart';
+
 /// The space between two buttons of a call row: touch chips already carry their own room.
 double dockButtonGap(BuildContext context) =>
     AppTouchTargets.of(context) ? 0 : AppSpacing.s8;
@@ -26,6 +28,7 @@ class CallDockButton extends StatelessWidget {
     this.holdOpensOptions = false,
     this.pending = false,
     this.unavailable = false,
+    this.warned = false,
     this.level,
     this.semanticLabel,
     this.visualSize = AppSizes.controlMd,
@@ -54,6 +57,9 @@ class CallDockButton extends StatelessWidget {
 
   /// The member cannot use this control here; a tap shows [tooltip] instead of calling [onPressed].
   final bool unavailable;
+
+  /// The control is on but not working: an amber glyph and a warning badge, never the muted outline.
+  final bool warned;
 
   /// A live input level, 0 to 1, drawn as a 2px bar along the chip's bottom
   /// edge in the ok colour, so "we can hear you" does not rest on colour.
@@ -172,9 +178,11 @@ class CallDockButton extends StatelessWidget {
       ),
       child: pending
           ? _spinner(tokens)
-          : _withLevel(
-              Icon(icon, size: iconSize, color: _foreground(tokens)),
-              tokens,
+          : _withBadge(
+              _withLevel(
+                Icon(icon, size: iconSize, color: _foreground(tokens)),
+                tokens,
+              ),
             ),
     );
   }
@@ -187,6 +195,7 @@ class CallDockButton extends StatelessWidget {
   Color _foreground(AppTokens tokens) {
     if (unavailable) return tokens.textDisabled;
     if (destructive) return tokens.dangerText;
+    if (warned) return tokens.warnText;
     return active ? tokens.accent : tokens.textSecondary;
   }
 
@@ -207,6 +216,17 @@ class CallDockButton extends StatelessWidget {
   Widget _spinner(AppTokens tokens) => Center(
     child: AppSpinner(size: AppSpinnerSize.sm, color: tokens.textSecondary),
   );
+
+  Widget _withBadge(Widget face) {
+    if (!warned) return face;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: face),
+        const Positioned(top: 1, right: 1, child: MicTroubleBadge()),
+      ],
+    );
+  }
 
   Widget _withLevel(Widget icon, AppTokens tokens) {
     final value = level;

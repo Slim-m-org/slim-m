@@ -75,7 +75,7 @@ void main() {
       );
       if (width >= 600) {
         expect(
-          tester.getRect(find.text('last call yesterday')).top,
+          mutedRect.top,
           closeTo(AppSizes.headerBar + AppSpacing.s24 + AppSpacing.s16, 1),
           reason: 'the page starts under the header, never centred in it',
         );

@@ -5,6 +5,7 @@ library;
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,10 +70,10 @@ void main() {
       for (final label in order) tester.getTopLeft(find.text(label).first).dy,
     ];
     expect(tops, orderedEquals([...tops]..sort()), reason: '$order');
-    final span =
-        tester.getTopRight(find.text('2160p')).dx -
-        tester.getTopLeft(find.text('720p')).dx;
-    expect(span, greaterThan(200), reason: 'tiles share a wide menu');
+    for (final label in ['720p', '1080p', '1440p', '2160p']) {
+      final text = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(text.didExceedMaxLines, isFalse, reason: '$label is cut off');
+    }
     expect(find.text('Stop sharing'), findsOneWidget);
     handle.dispose();
   });

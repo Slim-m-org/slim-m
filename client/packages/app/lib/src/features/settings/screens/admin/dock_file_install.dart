@@ -13,6 +13,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../../downloads/download_target.dart';
+import '../../../../picker_defaults.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../routing/routes.dart';
@@ -49,9 +50,13 @@ final dockPackageSaverProvider = Provider<DockPackageSaver>(
 
 /// `FileType.custom`, not a media type: on iOS the latter opens only the Photos picker.
 Future<DockPackagePick?> _pickPackage() async {
-  final files = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: pickerExtensions(const ['json']),
+  final files = await pickFilesFromStartFolder(
+    (start) => FilePicker.pickFiles(
+      dialogTitle: 'Choose a package file',
+      initialDirectory: start,
+      type: FileType.custom,
+      allowedExtensions: pickerExtensions(const ['json']),
+    ),
   );
   final file = files.firstOrNull;
   if (file == null) return null;

@@ -118,6 +118,50 @@ void main() {
     });
   });
 
+  group('Windows toast icon', () {
+    test('the bundled icon beside the executable is what the header shows', () {
+      expect(
+        windowsToastIconPath(
+          '/app/slimm_app.exe',
+          exists: (path) => path.endsWith('tray_icon.png'),
+        ),
+        endsWith('data/flutter_assets/assets/icons/tray_icon.png'),
+      );
+    });
+
+    test('a missing icon file is no icon rather than a broken path', () {
+      expect(
+        windowsToastIconPath('/x/slimm_app.exe', exists: (_) => false),
+        isNull,
+      );
+    });
+
+    test('initialisation hands the icon path to the Windows plugin', () async {
+      final plugin = _Plugin();
+      await LocalNotifications(
+        plugin: plugin,
+        isAndroid: false,
+        isLinux: false,
+        isWindows: true,
+        windowsIconPath: '/app/icon.png',
+      ).show('a', channel: LocalAlertChannel.messages);
+
+      expect(plugin.settings!.windows!.iconPath, '/app/icon.png');
+    });
+
+    test('no other platform is given a Windows icon', () async {
+      final plugin = _Plugin();
+      await LocalNotifications(
+        plugin: plugin,
+        isAndroid: false,
+        isLinux: true,
+        windowsIconPath: '/app/icon.png',
+      ).show('a', channel: LocalAlertChannel.messages);
+
+      expect(plugin.settings!.windows!.iconPath, isNull);
+    });
+  });
+
   group('the click that started the process', () {
     test('Windows hands back the payload of the toast that launched it',
         () async {

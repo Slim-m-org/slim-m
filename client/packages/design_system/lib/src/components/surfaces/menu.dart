@@ -32,6 +32,22 @@ import '../../touch_targets.dart';
 import 'list_row_scopes.dart';
 import 'menu_cascade.dart';
 
+/// The height the screen leaves a menu, set by whatever places it.
+///
+/// An [AppMenu] with no `maxHeight` of its own scrolls inside this.
+/// A null [height] lifts any room set above, for a panel that sizes itself.
+class AppMenuRoom extends InheritedWidget {
+  const AppMenuRoom({super.key, required this.height, required super.child});
+
+  final double? height;
+
+  static double? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppMenuRoom>()?.height;
+
+  @override
+  bool updateShouldNotify(AppMenuRoom old) => height != old.height;
+}
+
 /// A floating container for [AppMenuItem], [AppMenuLabel] and
 /// [AppMenuDivider] children.
 ///
@@ -60,6 +76,10 @@ class AppMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final room = AppMenuRoom.of(context);
+    final cap = maxHeight == null
+        ? room
+        : (room == null ? maxHeight : (room < maxHeight! ? room : maxHeight));
 
     return Semantics(
       container: true,
@@ -79,13 +99,12 @@ class AppMenu extends StatelessWidget {
         ),
         // The default 6 is literal in the source, not on the --space-* grid.
         padding: const EdgeInsets.all(1).add(padding),
-        constraints:
-            maxHeight == null ? null : BoxConstraints(maxHeight: maxHeight!),
+        constraints: cap == null ? null : BoxConstraints(maxHeight: cap),
         child: Material(
           type: MaterialType.transparency,
           child: AppRaisedSurfaceScope(
             child: AppMenuCascade(
-              child: maxHeight == null
+              child: cap == null
                   ? Column(mainAxisSize: MainAxisSize.min, children: children)
                   : SingleChildScrollView(
                       child: Column(

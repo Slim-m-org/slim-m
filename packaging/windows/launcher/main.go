@@ -18,6 +18,7 @@ func main() {
 		fail(err.Error())
 	}
 	root := locate(self)
+	stepOutOfRunFolder(root)
 	restoreLauncher(root, self)
 	args, handingPid := takeHandoff(os.Args[1:])
 	awaitHandoff(handingPid)

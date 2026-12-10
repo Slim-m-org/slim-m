@@ -275,7 +275,10 @@ class FailedRow extends StatelessWidget {
         children: [
           if (reason != null)
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.s4),
+              // Covers the buttons' leftward pull below, so the text never runs into Retry on a shared line.
+              padding: const EdgeInsets.only(
+                right: AppSpacing.s4 + AppSpacing.s12,
+              ),
               child: Text(
                 reason!,
                 style: AppText.caption.copyWith(color: tokens.dangerText),

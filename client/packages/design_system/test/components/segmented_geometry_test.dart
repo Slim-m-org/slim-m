@@ -28,6 +28,18 @@ List<AppSegmentedOption> _levels() => const [
       AppSegmentedOption(label: 'Debug 0'),
     ];
 
+void _expectNoLabelCut(WidgetTester tester, List<String> labels) {
+  for (final label in labels) {
+    final box = tester.renderObject<RenderParagraph>(find.text(label));
+    final natural = (TextPainter(
+      text: box.text,
+      textDirection: TextDirection.ltr,
+    )..layout())
+        .width;
+    expect(box.size.width, greaterThanOrEqualTo(natural - 0.5), reason: label);
+  }
+}
+
 void main() {
   group('AppSegmentedControl.inline rows', () {
     for (final width in [320.0, 360.0, 390.0, 600.0]) {
@@ -106,6 +118,61 @@ void main() {
       expect(tops, hasLength(1));
       expect(find.byType(SingleChildScrollView), findsOneWidget);
     });
+
+    testWidgets('wrapWhenTight puts long labels on more rows, none cut', (
+      tester,
+    ) async {
+      const labels = [
+        'Everything',
+        'Only mentions',
+        'Server maximum',
+        'Custom'
+      ];
+      await tester.pumpWidget(
+        _host(
+          AppSegmentedControl.inline(
+            wrapWhenTight: true,
+            options: [for (final l in labels) AppSegmentedOption(label: l)],
+            selectedIndex: 0,
+            onSegmentSelected: (_) {},
+          ),
+          width: 220,
+        ),
+      );
+      final tops = {
+        for (final e in find.byType(AnimatedContainer).evaluate())
+          tester.getTopLeft(find.byWidget(e.widget)).dy.round(),
+      };
+      expect(tops.length, greaterThan(1));
+      expect(find.byType(SingleChildScrollView), findsNothing);
+      _expectNoLabelCut(tester, labels);
+    });
+
+    for (final width in [360.0, 440.0]) {
+      testWidgets('a filled control wraps rather than cutting labels at $width',
+          (tester) async {
+        const labels = [
+          'Automatic',
+          '1 Mbps',
+          '2.5 Mbps',
+          '5 Mbps',
+          '10 Mbps',
+          '12 Mbps',
+        ];
+        await tester.pumpWidget(
+          _host(
+            AppSegmentedControl.fill(
+              options: [for (final l in labels) AppSegmentedOption(label: l)],
+              selectedIndex: 0,
+              onSegmentSelected: (_) {},
+            ),
+            width: width - 32,
+          ),
+        );
+        _expectNoLabelCut(tester, labels);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   testWidgets('a tray that fits every label shows none of them ellipsized', (

@@ -83,6 +83,17 @@ class _EmojiPickerPanelState extends ConsumerState<EmojiPickerPanel> {
   List<PickerEmoji> _visible = const [];
 
   @override
+  void initState() {
+    super.initState();
+    // autofocus alone is ignored while the opener's button already holds focus.
+    if (widget.autofocusSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     _searchFocus.dispose();
@@ -186,7 +197,6 @@ class _EmojiPickerPanelState extends ConsumerState<EmojiPickerPanel> {
               child: AppInput(
                 controller: _searchController,
                 focusNode: _searchFocus,
-                autofocus: widget.autofocusSearch,
                 placeholder: 'Search emoji',
                 icon: Icon(
                   AppIcons.search,

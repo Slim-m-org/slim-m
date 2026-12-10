@@ -56,6 +56,7 @@ void watchShareEncoder(
       source: VideoSource.screenShare,
       track: share.track,
       decision: decision,
+      onNoFrames: codec.reportNoFrames,
       onFallback: (reason) async {
         await fallBackShareToVp8(share, codec, reason);
       },

@@ -70,6 +70,10 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
 
+      - name: make sure unzip exists for the flutter setup
+        shell: bash
+        run: command -v unzip || choco install unzip -y --no-progress
+
       - name: set up flutter (stable channel)
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:

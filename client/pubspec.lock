@@ -715,8 +715,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: "."
-      ref: "26f408e2108bdae536a5004bd8d90ceb1a4c52a1"
-      resolved-ref: "26f408e2108bdae536a5004bd8d90ceb1a4c52a1"
+      ref: "2c6d7eb367a9f0bea71dcd022b5dee54045d0dbc"
+      resolved-ref: "2c6d7eb367a9f0bea71dcd022b5dee54045d0dbc"
       url: "https://github.com/Slim-m-org/flutter-webrtc.git"
     source: git
     version: "1.6.2+hotfix.4"

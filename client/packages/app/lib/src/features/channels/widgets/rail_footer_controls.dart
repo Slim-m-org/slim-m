@@ -17,6 +17,7 @@ import '../../accounts/widgets/other_account_value.dart';
 import '../../voice/providers/mic_status.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/mic_trouble_badge.dart';
 
 VoidCallback? _micAction({
   required bool inCall,
@@ -27,6 +28,37 @@ VoidCallback? _micAction({
   return stuck
       ? voiceController.devices.resetMicrophone
       : voiceController.toggleMicrophone;
+}
+
+Widget _micButton({
+  required VoiceFlags voice,
+  required String micLabel,
+  required String? trouble,
+  required bool stuck,
+  required VoiceController voiceController,
+}) {
+  final muted = !voice.microphoneEnabled;
+  final button = AppIconButton(
+    icon: muted ? AppIcons.micOff : AppIcons.mic,
+    semanticLabel: trouble ?? micLabel,
+    tooltip: trouble ?? labelWithShortcut(micLabel, AppAction.toggleMuteCall),
+    variant: muted
+        ? AppIconButtonVariant.dangerGhost
+        : AppIconButtonVariant.ghost,
+    onPressed: _micAction(
+      inCall: true,
+      stuck: stuck,
+      voiceController: voiceController,
+    ),
+  );
+  if (trouble == null) return button;
+  return Stack(
+    clipBehavior: Clip.none,
+    children: [
+      button,
+      const Positioned(top: 2, right: 2, child: MicTroubleBadge()),
+    ],
+  );
 }
 
 /// The mic/deafen toggles in `RailUserFooter`'s row, shown only while in a
@@ -44,21 +76,14 @@ List<Widget> railVoiceToggleButtons({
   final trouble = voice.microphoneEnabled ? micStatus.trouble : null;
   final micLabel = voice.microphoneEnabled ? 'Mute' : 'Unmute';
   final deafenLabel = voice.deafened ? 'Undeafen' : 'Deafen';
+  final stuck = micStatus == MicStatus.unavailable && trouble != null;
   return [
-    AppIconButton(
-      icon: voice.microphoneEnabled && trouble == null
-          ? AppIcons.mic
-          : AppIcons.micOff,
-      semanticLabel: trouble ?? micLabel,
-      tooltip: trouble ?? labelWithShortcut(micLabel, AppAction.toggleMuteCall),
-      variant: voice.microphoneEnabled && trouble == null
-          ? AppIconButtonVariant.ghost
-          : AppIconButtonVariant.dangerGhost,
-      onPressed: _micAction(
-        inCall: true,
-        stuck: micStatus == MicStatus.unavailable && trouble != null,
-        voiceController: voiceController,
-      ),
+    _micButton(
+      voice: voice,
+      micLabel: micLabel,
+      trouble: trouble,
+      stuck: stuck,
+      voiceController: voiceController,
     ),
     AppIconButton(
       icon: voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,

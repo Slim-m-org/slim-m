@@ -18,12 +18,9 @@ import 'call_dock_button.dart';
 import '../../../widgets/shortcut_label.dart';
 import 'level_display_hold.dart';
 
-/// The muted (or lost) danger outline, shared by the mic button and its caret.
-bool micCallDestructive(WidgetRef ref, VoiceFlags voice, String? listenOnly) {
-  final lost =
-      ref.watch(micStatusProvider).valueOrNull == MicStatus.unavailable;
-  return (!voice.microphoneEnabled || lost) && listenOnly == null;
-}
+/// The muted danger outline, shared by the mic button and its caret; a mic that is on but silent is a warning, not this.
+bool micCallDestructive(VoiceFlags voice, String? listenOnly) =>
+    !voice.microphoneEnabled && listenOnly == null;
 
 class MicCallButton extends ConsumerWidget {
   const MicCallButton({
@@ -58,14 +55,15 @@ class MicCallButton extends ConsumerWidget {
     return LevelDisplayHold(
       active: voice.microphoneEnabled,
       child: CallDockButton(
-        icon: speaking && !lost ? AppIcons.mic : AppIcons.micOff,
+        icon: speaking ? AppIcons.mic : AppIcons.micOff,
         tooltip: listenOnly ?? trouble ?? _tooltip(voice),
         // Accent is for tools and modes only; on is plain, muted is the danger outline (decision 0047, point 3).
         active: false,
         pending: micStatus == MicStatus.reconnecting && trouble != null,
         unavailable: listenOnly != null,
         holdOpensOptions: holdOpensOptions,
-        destructive: micCallDestructive(ref, voice, listenOnly),
+        destructive: micCallDestructive(voice, listenOnly),
+        warned: trouble != null && lost,
         level: voice.microphoneEnabled
             ? ref.watch(localMicLevelProvider)
             : null,

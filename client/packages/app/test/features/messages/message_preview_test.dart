@@ -26,6 +26,13 @@ void main() {
       );
     });
 
+    test('a message of only code previews its first code line', () {
+      expect(
+        plainPreview('```dart\n\nvoid main() => print(1);\nmore\n```'),
+        'void main() => print(1);',
+      );
+    });
+
     test('an unterminated fence does not leak its backticks', () {
       expect(plainPreview('look:\n```dart\nclass A {'), 'look: [code]');
     });
@@ -131,5 +138,11 @@ void main() {
         .join(' ');
     expect(texts, isNot(contains('butler')));
     expect(texts, contains(spoilerPlaceholder));
+  });
+
+  test('a code-only preview strips bidi overrides like any other preview', () {
+    final preview = plainPreview('```\nlet a = \u{202E}1\n```');
+    expect(preview, 'let a = 1');
+    expect(preview.contains('\u{202E}'), isFalse);
   });
 }

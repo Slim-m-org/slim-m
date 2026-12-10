@@ -33,6 +33,8 @@ class AppMenuControl extends StatelessWidget {
 }
 
 /// The current choice, drawn secondary at the end of a submenu row.
+///
+/// A name too long for [maxWidth] is cut in the middle, because device names differ at the end.
 class AppMenuValue extends StatelessWidget {
   const AppMenuValue(this.text, {super.key, this.maxWidth = 120});
 
@@ -42,16 +44,67 @@ class AppMenuValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final style = AppText.caption.copyWith(color: tokens.textSecondary);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppText.caption.copyWith(color: tokens.textSecondary),
+      child: Semantics(
+        label: text,
+        child: ExcludeSemantics(
+          child: Text(
+            _fitMiddle(
+              text,
+              style,
+              maxWidth,
+              Directionality.of(context),
+              MediaQuery.textScalerOf(context),
+            ),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
+            style: style,
+          ),
+        ),
       ),
     );
   }
+}
+
+const _ellipsis = '\u2026';
+
+/// [text] with its middle replaced by an ellipsis until it fits [maxWidth], keeping more of the end than the start.
+String _fitMiddle(
+  String text,
+  TextStyle style,
+  double maxWidth,
+  TextDirection direction,
+  TextScaler scaler,
+) {
+  final painter = TextPainter(
+    textDirection: direction,
+    textScaler: scaler,
+    maxLines: 1,
+  );
+  bool fits(String candidate) {
+    painter.text = TextSpan(text: candidate, style: style);
+    painter.layout();
+    return painter.width <= maxWidth;
+  }
+
+  if (fits(text)) return text;
+  var kept = text.length - 1;
+  while (kept > 1) {
+    final tail = (kept * 0.6).ceil();
+    final head = kept - tail;
+    final candidate =
+        '${text.substring(0, head).trimRight()}$_ellipsis${text.substring(text.length - tail).trimLeft()}';
+    if (fits(candidate)) {
+      painter.dispose();
+      return candidate;
+    }
+    kept--;
+  }
+  painter.dispose();
+  return _ellipsis;
 }
 
 /// An on/off setting: the label at the left edge, the switch at the right, the whole row a tap target.

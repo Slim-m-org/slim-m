@@ -62,6 +62,7 @@ class _PollComposerSheet extends ConsumerStatefulWidget {
 class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
   final _question = TextEditingController();
   final _options = List.generate(_minOptions, (_) => TextEditingController());
+  final _optionFocus = List.generate(_minOptions, (_) => FocusNode());
 
   final _pollId = RetryId(newMessageId);
   bool _submitting = false;
@@ -74,6 +75,9 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
     _question.dispose();
     for (final controller in _options) {
       controller.dispose();
+    }
+    for (final node in _optionFocus) {
+      node.dispose();
     }
     super.dispose();
   }
@@ -112,12 +116,22 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
 
   void _addOption() {
     if (_options.length >= _maxOptions) return;
-    setState(() => _options.add(TextEditingController()));
+    final node = FocusNode();
+    setState(() {
+      _options.add(TextEditingController());
+      _optionFocus.add(node);
+    });
+    // The row only exists after this frame builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) node.requestFocus();
+    });
   }
 
   void _removeOption(int index) {
     if (_options.length <= _minOptions) return;
+    final node = _optionFocus.removeAt(index);
     setState(() => _options.removeAt(index).dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) => node.dispose());
   }
 
   Future<void> _submit() async {
@@ -259,6 +273,8 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
             children: [
               for (var i = 0; i < _options.length; i++)
                 Padding(
+                  // Keyed so a row keeps its own focus node when an earlier one is removed.
+                  key: ObjectKey(_optionFocus[i]),
                   padding: const EdgeInsets.only(bottom: AppSpacing.s8),
                   child: _withEmoji(
                     _options[i],
@@ -269,6 +285,7 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
                           child: AppInput(
                             controller: _options[i],
                             placeholder: 'Option ${i + 1}',
+                            focusNode: _optionFocus[i],
                             maxLength: _maxOptionChars,
                             trailing: button,
                             onChanged: (_) => setState(() {}),

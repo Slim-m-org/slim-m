@@ -68,10 +68,8 @@ Color _roleColor(AppCodeRole role, AppTokens tokens, Color plain) {
 /// hairline, one line per row so a caller can classify by line without
 /// reflowing spans across line breaks.
 ///
-/// The header renders unconditionally in the source (an always-present
-/// language label plus an always-present `action` slot), so it is ported
-/// unconditionally here too rather than hidden when both are empty: every
-/// code block gets the same header band, language-less or not.
+/// The header band shows only when there is a language label or an [action];
+/// a language-less block with no action would otherwise carry an empty band.
 ///
 /// [action] is a generic slot, not a built-in copy button: the source hands
 /// the caller a place to put whatever it wants (typically a copy affordance),
@@ -101,8 +99,8 @@ class AppCodeBlock extends StatefulWidget {
   /// collapsed to this many with a "show more"/"show less" toggle, the way a
   /// long paste is folded rather than eating the transcript. Null (the
   /// default) never collapses, so every existing caller renders as before.
-  /// The header - language label and [action] (typically Run) - always shows,
-  /// so a long block can be run without expanding it.
+  /// The header, when there is one (see the class doc), stays visible while
+  /// collapsed, so a long block can be run without expanding it.
   final int? collapseAfterLines;
 
   @override
@@ -111,6 +109,9 @@ class AppCodeBlock extends StatefulWidget {
 
 class _AppCodeBlockState extends State<AppCodeBlock> {
   bool _expanded = false;
+
+  bool get _hasHeader =>
+      (widget.language?.isNotEmpty ?? false) || widget.action != null;
 
   @override
   Widget build(BuildContext context) {
@@ -132,28 +133,29 @@ class _AppCodeBlockState extends State<AppCodeBlock> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            // 6/10 are literal in the source, not on the --space-* grid.
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.language ?? '',
-                    style: AppText.micro.copyWith(
-                      fontFamily: AppFonts.mono,
-                      color: tokens.textSecondary,
-                      letterSpacing: 11 * AppTracking.mono,
+          if (_hasHeader)
+            Container(
+              // 6/10 are literal in the source, not on the --space-* grid.
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.language ?? '',
+                      style: AppText.micro.copyWith(
+                        fontFamily: AppFonts.mono,
+                        color: tokens.textSecondary,
+                        letterSpacing: 11 * AppTracking.mono,
+                      ),
                     ),
                   ),
-                ),
-                if (widget.action != null) widget.action!,
-              ],
+                  if (widget.action != null) widget.action!,
+                ],
+              ),
             ),
-          ),
           if (widget.notice != null) widget.notice!,
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

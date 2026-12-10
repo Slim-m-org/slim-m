@@ -336,20 +336,21 @@ void main() {
     expect(find.textContaining('–now · 50 min'), findsOneWidget);
     expect(
       find.textContaining('–now'),
-      findsNWidgets(2),
-      reason: 'and its row',
+      findsOneWidget,
+      reason: 'on show, so not listed again',
     );
 
     await tester.tap(find.text('Yest.'));
     await tester.pump();
     expect(find.text('Call'), findsOneWidget);
     expect(find.text('This call'), findsNothing);
+    expect(find.textContaining('–now'), findsOneWidget, reason: 'its row now');
   });
 
   testWidgets('earlier calls line their columns up', (tester) async {
     await _pump(tester, onJoin: () {}, history: _history());
     final wide = tester.getTopLeft(find.text('3 h 30'));
-    final narrow = tester.getTopLeft(find.text('1 h 59'));
+    final narrow = tester.getTopLeft(find.text('35m'));
     expect(narrow.dx, wide.dx);
   });
 

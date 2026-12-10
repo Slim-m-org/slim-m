@@ -114,9 +114,24 @@ class VoiceCallHeartbeat {
   Future<void> forget(String channelId) async {
     if (_toldLive == channelId) _toldLive = null;
     // A beat still on the wire would otherwise be recorded after this and re-register the member.
+    final beats = _inFlight.toList();
     await Future.wait(
-      _inFlight.toList(),
+      beats,
     ).timeout(forgetWait, onTimeout: () => const <void>[]);
+    await _sendForget(channelId);
+    // A beat that outlasted the wait can still land after that request, and the server reads it as a join.
+    for (final beat in beats.where(_inFlight.contains)) {
+      unawaited(beat.whenComplete(() => _forgetAgain(channelId)));
+    }
+  }
+
+  Future<void> _forgetAgain(String channelId) async {
+    // A call begun since owns the server's record of the channel now.
+    if (_toldLive == channelId) return;
+    await _sendForget(channelId);
+  }
+
+  Future<void> _sendForget(String channelId) async {
     try {
       await _ref.read(apiProvider).forgetVoiceHeartbeat(channelId);
     } catch (e) {

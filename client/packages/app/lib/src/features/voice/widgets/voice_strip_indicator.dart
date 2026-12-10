@@ -276,13 +276,14 @@ class _Summary extends StatelessWidget {
                       child: Text(
                         // Says what the call is, so no unseen share is a mystery.
                         _subtitle(
+                          camera: voice.cameraEnabled,
                           sharing: voice.screenSharing,
                           hasTimer: voice.connectedAt != null,
                           reconnecting: voice.rejoining || voice.reconnecting,
                         ),
                         overflow: TextOverflow.ellipsis,
                         style: AppText.micro.copyWith(
-                          color: voice.screenSharing
+                          color: voice.screenSharing || voice.cameraEnabled
                               ? tokens.accent
                               : tokens.textSecondary,
                         ),
@@ -343,13 +344,19 @@ class _Faces {
 
 /// The separator only exists to sit after the timer; without one it would lead.
 String _subtitle({
+  required bool camera,
   required bool sharing,
   required bool hasTimer,
   required bool reconnecting,
 }) {
   if (reconnecting) return hasTimer ? ' - reconnecting' : 'Reconnecting';
-  if (hasTimer) return sharing ? ' - sharing' : ' - audio only';
-  return sharing ? 'Sharing' : 'Audio only';
+  final what = switch ((camera, sharing)) {
+    (true, true) => 'camera and sharing',
+    (true, false) => 'camera on',
+    (false, true) => 'sharing',
+    (false, false) => 'audio only',
+  };
+  return hasTimer ? ' - $what' : '${what[0].toUpperCase()}${what.substring(1)}';
 }
 
 /// The channel a call is in, read from the local store rather than passed in:

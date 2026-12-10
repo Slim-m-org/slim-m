@@ -16,6 +16,7 @@ import 'dart:io' show File, Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'host_platform.dart';
+import 'windows_toast_icon.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// The packaging of a running desktop build.
@@ -128,3 +129,7 @@ bool _flatpakInfoExists() {
     return false;
   }
 }
+
+/// The toast icon bundled beside this process's executable, or null.
+String? runningWindowsToastIcon() =>
+    windowsToastIconPath(Platform.resolvedExecutable);
