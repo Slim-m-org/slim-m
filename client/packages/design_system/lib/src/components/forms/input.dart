@@ -50,6 +50,7 @@ class AppInput extends StatefulWidget {
     this.autocorrect = true,
     this.onChanged,
     this.onSubmitted,
+    this.onEditingComplete,
     this.semanticLabel,
     this.minLines,
     this.maxLines,
@@ -114,6 +115,9 @@ class AppInput extends StatefulWidget {
   final bool autocorrect;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// Setting it replaces the default of unfocusing on done, so focus stays.
+  final VoidCallback? onEditingComplete;
   final String? semanticLabel;
 
   /// Setting either makes the field grow with its text between these bounds
@@ -349,6 +353,7 @@ class _AppInputState extends State<AppInput> {
       autocorrect: widget.autocorrect,
       onChanged: _onChanged,
       onSubmitted: widget.onSubmitted,
+      onEditingComplete: widget.onEditingComplete,
       style: textStyle,
       cursorColor: tokens.accentFill,
       decoration: InputDecoration(
