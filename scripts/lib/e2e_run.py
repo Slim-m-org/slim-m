@@ -121,6 +121,7 @@ def sign_in(client, server, username, password):
     client.type_into("Password", password)
     client.submit_sign_in(settle=1)
     client.wait_url("#/channels")
+    client.credentials = (username, password)
     skip_first_run(client)
     print(f"  {client.name}: signed in as {username}")
 

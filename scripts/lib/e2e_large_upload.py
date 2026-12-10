@@ -13,6 +13,8 @@ is made in her page from a fixed pattern and hashed there, and an
 attachment's id is the sha256 of the bytes the server stored, so a part sent
 twice, dropped or out of order shows up as a different id. Bob then
 downloads it and gets the same bytes.
+
+She presses Send while the part is held (Send queues while a file uploads), so the message goes out by itself once the resumed upload finishes.
 """
 import hashlib
 import json
@@ -117,7 +119,7 @@ def upload_parts(urls):
 
 def resume_problem(before_drop, after_drop):
     """Why the parts sent around a network drop are not one session resuming, or None."""
-    sessions = upload_parts(before_drop | after_drop)
+    sessions = upload_parts([*before_drop, *after_drop])
     if len(sessions) != 1:
         return f"{len(sessions)} upload sessions: {sorted(sessions)}"
     later = [o for offsets in upload_parts(after_drop).values() for o in offsets]
@@ -159,35 +161,30 @@ def large_file_survives_a_switch_and_a_dropped_network(a, b, admin, member):
         a.wait_for(NAME)
         held = _hold_a_later_part(a)
         state = _send_state(a)
-        assert state == "disabled", f"Send read {state!r} with a part of the upload still to go"
+        assert state == "ready", f"Send read {state!r} with a part of the upload still to go"
         a.click(L.NOTES, settle=2)
         a.click(name, settle=2)
         assert a.find(NAME), "switching channels dropped the staged upload"
         state = _send_state(a)
-        assert state == "disabled", f"Send read {state!r} after the switch, with a part still to go"
-        before_drop = set(e2e_client.REQUEST_URLS)
+        assert state == "ready", f"Send read {state!r} after the switch, with a part still to go"
+        a.click(L.SEND, settle=2)
+        before_drop = list(e2e_client.REQUEST_LOG)
         _drop_network_under(a, held)
         time.sleep(DROP_SECONDS)
         a.go_online()
 
         deadline = time.time() + SEND_TIMEOUT
-        while _send_state(a) != "ready":
-            assert time.time() < deadline, "the upload never finished after the network came back"
-            time.sleep(0.5)
-        why = resume_problem(before_drop, set(e2e_client.REQUEST_URLS) - before_drop)
-        assert why is None, f"the upload did not resume after the drop: {why}"
-        print("  a channel switch and a four-second network drop mid-upload, "
-              "and the one session resumed where it stopped")
-        a.click(L.SEND, settle=3)
-
-        deadline = time.time() + 30
         while True:
             fresh = [m for m in admin.messages(channel_id)
                      if m["id"] not in before and m.get("attachments")]
             if fresh:
                 break
-            assert time.time() < deadline, "the message with the file never arrived"
+            assert time.time() < deadline, "the queued message never went out after the network came back"
             time.sleep(0.5)
+        why = resume_problem(before_drop, e2e_client.REQUEST_LOG[len(before_drop):])
+        assert why is None, f"the upload did not resume after the drop: {why}"
+        print("  a channel switch and a four-second network drop mid-upload, "
+              "and the one session resumed where it stopped")
         (stored,) = fresh[-1]["attachments"]
         assert stored["size"] == SIZE, stored
         assert stored["id"] == sha, f"the server stored other bytes: {stored['id']} != {sha}"

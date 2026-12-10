@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """e2e_client's import-time behaviour and how it reads a script's result."""
+import json
 import os
 import subprocess
 import sys
@@ -12,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import e2e_client  # noqa: E402
+from e2e_abort import BrowserDead  # noqa: E402
 
 
 class ImportHasNoSideEffectsTest(unittest.TestCase):
@@ -193,3 +195,70 @@ class WaitForBootTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeSocket:
+    def __init__(self, frames):
+        self.frames = list(frames)
+        self.sent = []
+
+    def send(self, text):
+        self.sent.append(json.loads(text))
+
+    def recv(self):
+        frame = self.frames.pop(0)
+        if isinstance(frame, Exception):
+            raise frame
+        return json.dumps(frame)
+
+
+class DeadBrowserTest(unittest.TestCase):
+    def client(self, frames):
+        c = e2e_client.Client("alice", 0)
+        c._ws = FakeSocket(frames)
+        return c
+
+    def test_a_socket_that_times_out_raises_browser_dead(self):
+        c = self.client([TimeoutError("Connection timed out")])
+        with self.assertRaises(BrowserDead) as caught:
+            c.send("Page.navigate", {"url": "about:blank"})
+        self.assertIn("alice", str(caught.exception))
+        self.assertIn("Page.navigate", str(caught.exception))
+
+    def test_a_beforeunload_prompt_is_accepted_so_the_command_can_finish(self):
+        c = self.client([{"method": "Page.javascriptDialogOpening",
+                          "params": {"type": "beforeunload"}}, {"id": 1, "result": {}}])
+        self.assertEqual(c.send("Page.navigate"), {"id": 1, "result": {}})
+        answer = c._ws.sent[-1]
+        self.assertEqual(answer["method"], "Page.handleJavaScriptDialog")
+        self.assertEqual(answer["params"], {"accept": True})
+
+
+class ReloadSignInTest(unittest.TestCase):
+    def client(self, screens, credentials):
+        c = e2e_client.Client("alice", 0)
+        c.credentials = credentials
+        seen = iter(screens)
+        c.find = lambda label, **_: label in next(seen, ())
+        c.typed = []
+        c.type_into = lambda label, text: c.typed.append((label, text))
+        c.submit_sign_in = lambda settle=1: c.typed.append("submit")
+        c.wait_url = lambda fragment: c.typed.append(("url", fragment))
+        return c
+
+    def test_a_reload_that_lands_on_sign_in_signs_in_again(self):
+        c = self.client([("Username",), ("Username",)], ("alice", "pw"))
+        c._sign_in_again_if_asked()
+        self.assertEqual(c.typed, [("Username", "alice"), ("Password", "pw"),
+                                   "submit", ("url", "#/channels")])
+
+    def test_a_reload_that_kept_the_session_types_nothing(self):
+        c = self.client([(), ("general",)], ("alice", "pw"))
+        with mock.patch.object(e2e_client.time, "sleep"):
+            c._sign_in_again_if_asked()
+        self.assertEqual(c.typed, [])
+
+    def test_a_client_that_never_signed_in_is_left_alone(self):
+        c = self.client([("Username",)], None)
+        c._sign_in_again_if_asked()
+        self.assertEqual(c.typed, [])

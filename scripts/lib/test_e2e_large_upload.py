@@ -74,3 +74,9 @@ class HoldALaterPart(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RetryOfTheSameUrl(unittest.TestCase):
+    def test_a_retry_of_the_held_part_counts_as_resuming(self):
+        held = part("s1", 524288)
+        self.assertIsNone(lu.resume_problem([part("s1", 0), held], [held]))
