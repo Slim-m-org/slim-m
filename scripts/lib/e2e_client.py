@@ -165,6 +165,24 @@ class Client(PageInputMixin):
             fh.write("\n".join(self._log) + "\n")
         print(f"    console {path}")
 
+    def allow_clipboard(self):
+        """Grants clipboard access until read_clipboard, which undoes it.
+
+        The grant drops every permission it does not list, the microphone included (docs/e2e.md).
+        """
+        self.send("Browser.grantPermissions",
+                  {"permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
+
+    def read_clipboard(self):
+        """The clipboard text, with the permissions back at Chrome's own state."""
+        try:
+            got = self.send("Runtime.evaluate", {
+                "expression": "navigator.clipboard.readText()",
+                "awaitPromise": True, "returnByValue": True})
+        finally:
+            self.send("Browser.resetPermissions")
+        return got.get("result", {}).get("result", {}).get("value") or ""
+
     def ev(self, expr):
         r = self.send("Runtime.evaluate",
                       {"expression": expr, "returnByValue": True})

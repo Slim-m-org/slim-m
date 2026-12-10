@@ -134,13 +134,8 @@ def reset_code_asks_for_the_admins_password(client, server, secret, admin):
 def _code_on_screen(client):
     """The code is selectable text with no accessible node, so Copy code is
     pressed and the clipboard read: the only way a person gets it out too."""
-    client.send("Browser.grantPermissions",
-                {"permissions": ["clipboardReadWrite",
-                                 "clipboardSanitizedWrite"]})
+    client.allow_clipboard()
     client.click(L.COPY_CODE, settle=1.5)
-    got = client.send("Runtime.evaluate", {
-        "expression": "navigator.clipboard.readText()",
-        "awaitPromise": True, "returnByValue": True})
-    code = (got.get("result", {}).get("result", {}).get("value") or "").strip()
+    code = client.read_clipboard().strip()
     assert len(code) >= 16, f"{client.name}: Copy code left {code!r}"
     return code

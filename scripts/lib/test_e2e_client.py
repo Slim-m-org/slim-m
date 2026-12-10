@@ -204,6 +204,35 @@ class WaitForBootTest(unittest.TestCase):
         self.assertEqual(client.shots, ["app-never-booted"])
 
 
+class ClipboardPermissionTest(unittest.TestCase):
+    def sent(self, fail_read=False):
+        calls = []
+        client = e2e_client.Client("t", 0)
+
+        def send(method, params=None):
+            calls.append(method)
+            if method == "Runtime.evaluate":
+                if fail_read:
+                    raise RuntimeError("read failed")
+                return {"result": {"result": {"value": "copied"}}}
+            return {}
+        client.send = send
+        return client, calls
+
+    def test_the_clipboard_grant_is_undone_after_the_read(self):
+        client, calls = self.sent()
+        client.allow_clipboard()
+        self.assertEqual(client.read_clipboard(), "copied")
+        self.assertEqual(calls, ["Browser.grantPermissions", "Runtime.evaluate",
+                                 "Browser.resetPermissions"])
+
+    def test_a_failed_read_still_resets_the_permissions(self):
+        client, calls = self.sent(fail_read=True)
+        with self.assertRaises(RuntimeError):
+            client.read_clipboard()
+        self.assertEqual(calls[-1], "Browser.resetPermissions")
+
+
 if __name__ == "__main__":
     unittest.main()
 

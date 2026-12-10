@@ -428,6 +428,14 @@ guard, which is what made this easy to not notice. Both `CanvasSync`'s
 catch-up path and the live dispatch's `CanvasObjectsRestored` case now
 force an explicit re-fetch alongside forgetting the tombstone.
 
+## A scenario that grants a browser permission undoes it
+
+`Browser.grantPermissions` replaces the page's permissions with the list it is given, so granting only the clipboard takes the microphone grant away.
+A page without the microphone grant gathers mDNS host candidates, which the SFU container cannot resolve, and every later join in that tab then takes about a second longer to connect.
+That is what put `voice: join time` over its target whenever it ran after the health probe, while it passed on its own.
+A scenario that reads the clipboard uses `Client.allow_clipboard()` and `Client.read_clipboard()`; the read resets the permissions even when it fails.
+The join-time probe stamps each peer connection (`pc1Connected`, `pc2Connected`, `pc2Track`), so a slow join says which connection waited.
+
 ## What it does not cover
 
 The mobile clients, push notifications, search, polls, pinning,
