@@ -32,17 +32,21 @@ String attachmentKindLabel(List<api.Attachment> attachments) {
 }
 
 /// One line naming a message: its text flattened, else what it attached, else
-/// "(no text)". Shared by every list that previews a message, so none can
-/// print raw markup or leave a photo-only message blank.
+/// "(no text)". A poll's [pollQuestion] counts as its text. Shared by every
+/// list that previews a message, so none can print raw markup or leave a
+/// photo-only message blank.
 ///
 /// [mentionNames] writes each known `@username` as the name shown for it.
 String previewLine(
   String content,
   List<api.Attachment> attachments, {
   Map<String, String> mentionNames = const {},
+  String? pollQuestion,
 }) {
   final text = plainPreview(rewriteMentions(content, mentionNames));
   if (text.isNotEmpty) return text;
+  final question = plainPreview(pollQuestion ?? '');
+  if (question.isNotEmpty) return question;
   final kind = attachmentKindLabel(attachments);
   return kind.isEmpty ? '(no text)' : kind;
 }

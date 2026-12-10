@@ -25,9 +25,13 @@ String watchPreviewLine(
       (extras) => extras[messageId]?.attachments ?? const <api.Attachment>[],
     ),
   );
+  final question = ref.watch(
+    messageExtrasProvider.select((extras) => extras[messageId]?.poll?.question),
+  );
   return previewLine(
     content,
     attachments ?? held,
+    pollQuestion: question,
     mentionNames: ref.watch(mentionNamesProvider),
   );
 }
