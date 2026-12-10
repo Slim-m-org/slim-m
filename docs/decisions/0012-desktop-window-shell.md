@@ -270,3 +270,12 @@ Owner, 2026-11-06: add a setting, on by default like Discord.
 - Settings > Desktop > Window > "Close to tray", per device (`slimm.desktop.close_to_tray`), on by default.
 - Off, the close button, Alt+F4 and the taskbar's "Close window" quit the app the way the tray's Quit does; on, the routing above is unchanged, including the Linux minimise fallback with no tray host.
 - The first-run notice after a hide now names the setting.
+
+## Addendum, 2026-12-10: the rail header names the build where no title bar does
+
+A tester on a phone asked which version they were running, and the only answer was in settings or in a sent debug log.
+Owner, 2026-12-10: show the build on mobile in the top bar, small and blended in.
+
+- Where no frameless title bar is drawn (a phone, a tablet, the web, macOS), `RailHeader` shows `v0.150.0` after the Space name, in the title bar's own style (`BuildVersionLabel`).
+- Under the frameless title bar the header still leaves it out, for the reason the 2026-09-25 addendum gives: two copies 40px apart read as a typo.
+- The condition is whether the title bar is drawn, not the platform or the width, so a narrow desktop window keeps one copy and a wide web tab gets one.
