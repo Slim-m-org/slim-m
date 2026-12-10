@@ -16,6 +16,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_notification_overrides_controller.dart';
+import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
+import 'package:slimm_app/src/features/messages/providers/unread_run.dart';
 import 'package:slimm_app/src/features/messages/screens/unreads_screen.dart';
 import 'package:slimm_app/src/features/messages/widgets/unread_section.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -58,6 +60,8 @@ class _Rig {
   late final store = MessageStore(db);
   final posted = <List<String>>[];
   Map<String, Object?>? voicePage;
+  int pageFetches = 0;
+  bool failPages = false;
   late final ProviderContainer container;
 
   _Rig() {
@@ -72,6 +76,10 @@ class _Rig {
           (ref) => SharedPreferences.getInstance(),
         ),
         mockApiOverride((request) async {
+          if (request.url.path.endsWith('/messages')) pageFetches++;
+          if (request.url.path.endsWith('/messages') && failPages) {
+            return http.Response('{}', 500);
+          }
           if (request.url.path == '/channels/dev/messages') {
             return http.Response(
               jsonEncode([?voicePage]),
@@ -338,9 +346,12 @@ void main() {
   testWidgets('a message from an earlier day carries its day', (tester) async {
     final rig = _Rig();
     final now = DateTime.now();
-    final yesterday = now
-        .subtract(const Duration(days: 1))
-        .millisecondsSinceEpoch;
+    final yesterday = DateTime(
+      now.year,
+      now.month,
+      now.day - 1,
+      12,
+    ).millisecondsSinceEpoch;
     await tester.runAsync(() async {
       await rig.seed();
       await rig.store.applyMessage(
@@ -351,4 +362,112 @@ void main() {
 
     expect(find.textContaining('Yesterday'), findsOneWidget);
   });
+
+  testWidgets('a text channel header has no blank slot before its name', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.runAsync(rig.seed);
+    await rig.openRouted(tester, const Size(360, 780));
+
+    final avatarLeft = tester.getTopLeft(find.text('Ada').first).dx - 32 - 12;
+    expect(tester.getTopLeft(find.text('#dev')).dx, avatarLeft);
+  });
+
+  testWidgets('a run whose extras are already known fires no request', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.runAsync(rig.seed);
+    rig.container.read(messageExtrasProvider.notifier).applyMessages([
+      _message('m1', 'gen', 1, 'lunch at noon?'),
+      _message('m2', 'dev', 1, 'ship it'),
+      _message('m3', 'dev', 2, 'and then some'),
+    ]);
+    await rig.open(tester);
+
+    expect(find.text('and then some'), findsOneWidget);
+    expect(rig.pageFetches, 0);
+  });
+
+  testWidgets('a failed fetch leaves the row drawn and logs it', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    final logged = <String>[];
+    api.AppLog.install(_Records(logged));
+    addTearDown(() => api.AppLog.install(null));
+    rig.failPages = true;
+    await tester.runAsync(rig.seed);
+    await rig.open(tester);
+
+    expect(find.text('and then some'), findsOneWidget);
+    expect(logged, contains('Could not load the attachments of an unread run'));
+  });
+
+  testWidgets('a run read again after it is let go is not fetched again', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.runAsync(rig.seed);
+    const key = (channelId: 'dev', lastReadSeq: 0);
+    final run = rig.container.listen(unreadRunProvider(key), (_, _) {});
+    addTearDown(run.close);
+    await tester.runAsync(
+      () => rig.container.read(unreadRunProvider(key).future),
+    );
+
+    for (var i = 0; i < 2; i++) {
+      final held = rig.container.listen(unreadExtrasProvider(key), (_, _) {});
+      await tester.runAsync(
+        () => rig.container.read(unreadExtrasProvider(key).future),
+      );
+      held.close();
+    }
+
+    expect(rig.pageFetches, 1);
+  });
+
+  testWidgets('what a run fetched survives the retention sweep', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    rig.voicePage = {
+      'id': 'm3',
+      'channel_id': 'dev',
+      'author_id': 'ada',
+      'seq': 2,
+      'content': 'and then some',
+      'created_at': 2000,
+      'attachments': [
+        {
+          'id': 'a1',
+          'filename': 'notes.pdf',
+          'content_type': 'application/pdf',
+          'size': 10,
+        },
+      ],
+    };
+    await tester.runAsync(rig.seed);
+    await rig.open(tester);
+    await waitUntil(
+      tester,
+      () => rig.container.read(messageExtrasProvider).containsKey('m3'),
+    );
+
+    rig.container
+        .read(messageExtrasProvider.notifier)
+        .retain(const {}, openChannelIds: const {});
+
+    expect(rig.container.read(messageExtrasProvider), contains('m3'));
+  });
+}
+
+class _Records implements api.LogSink {
+  _Records(this.messages);
+
+  final List<String> messages;
+
+  @override
+  void write(api.LogRecord record) => messages.add(record.message);
 }
