@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.149.4](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.3...client-v0.149.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **client:** quick switcher ranking, poll labels and thread roots, short attachment names, module text field, reaction preview ([#2583](https://github.com/Slim-m-org/slim-m/issues/2583)) ([c2f5e6c](https://github.com/Slim-m-org/slim-m/commit/c2f5e6cd3638cb52e5954808c70b4f744928f8d0))
+
 ## [0.149.3](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.2...client-v0.149.3) (2026-12-10)
 
 
