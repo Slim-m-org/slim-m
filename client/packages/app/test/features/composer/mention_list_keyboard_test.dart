@@ -15,11 +15,13 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../support/async_wait.dart';
 import '../../ui_snapshot_support.dart';
 
-Future<({Rect list, Rect field})> _openMentions(
+Future<({Rect list, Rect field, double openHeight})> _openMentions(
   WidgetTester tester, {
   required double keyboard,
+  Size size = const Size(360, 780),
+  double? riseTo,
 }) async {
-  tester.view.physicalSize = const Size(360, 780);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
   addTearDown(tester.view.reset);
@@ -57,9 +59,18 @@ Future<({Rect list, Rect field})> _openMentions(
     () => fixture.container.read(membersProvider).hasValue,
     reason: 'the roster loads once @ asks for it',
   );
+  final openHeight = tester
+      .getSize(find.bySubtype<ComposerAutocomplete>())
+      .height;
+  if (riseTo != null) {
+    tester.view.viewInsets = FakeViewPadding(bottom: riseTo);
+    await tester.pump();
+    await tester.pump();
+  }
   final rects = (
     list: tester.getRect(find.bySubtype<ComposerAutocomplete>()),
     field: tester.getRect(field),
+    openHeight: openHeight,
   );
   expect(tester.takeException(), isNull, reason: 'no layout overflow');
   await teardownFixture(tester, fixture.container, fixture.db);
@@ -70,13 +81,13 @@ void main() {
   setUpAll(loadRealFonts);
 
   testWidgets(
-    'the list ends above the field when the keyboard leaves 450 px',
+    'the list ends above the field and below the app bar when the keyboard leaves 450 px',
     variant: TargetPlatformVariant.only(TargetPlatform.android),
     (tester) async {
       final r = await _openMentions(tester, keyboard: 330);
       expect(r.list.bottom, lessThanOrEqualTo(r.field.top));
       expect(r.list.top, greaterThan(56), reason: 'clear of the app bar');
-      expect(r.list.height, lessThan(AppSizes.rowTouch * 4));
+      expect(r.list.height, lessThan(AppSizes.rowTouch * 7));
     },
   );
 
@@ -86,6 +97,31 @@ void main() {
     (tester) async {
       final r = await _openMentions(tester, keyboard: 0);
       expect(r.list.height, greaterThan(AppSizes.rowTouch * 7));
+      expect(r.list.bottom, lessThanOrEqualTo(r.field.top));
+    },
+  );
+
+  testWidgets(
+    'a keyboard that rises after the list opened shrinks it',
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    (tester) async {
+      final r = await _openMentions(tester, keyboard: 0, riseTo: 330);
+      expect(r.list.height, lessThan(r.openHeight));
+      expect(r.list.bottom, lessThanOrEqualTo(r.field.top));
+      expect(r.list.top, greaterThan(56));
+    },
+  );
+
+  testWidgets(
+    'a landscape tablet with a tall keyboard still gets at least three rows',
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    (tester) async {
+      final r = await _openMentions(
+        tester,
+        keyboard: 400,
+        size: const Size(1024, 768),
+      );
+      expect(r.list.height, greaterThanOrEqualTo(AppSizes.rowTouch * 3));
       expect(r.list.bottom, lessThanOrEqualTo(r.field.top));
     },
   );

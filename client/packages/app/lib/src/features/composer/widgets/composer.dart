@@ -294,6 +294,14 @@ class _ComposerState extends ConsumerState<Composer> {
     suggestion,
     widget.controller,
     onGif: () => _openGifSearch(''),
+    onInserted: _focus.requestFocus,
+  );
+
+  // Only a tap moves browser focus onto the row; a key accept keeps the live input.
+  void _acceptTap(AutocompleteSuggestion suggestion) => _autocomplete.accept(
+    suggestion,
+    widget.controller,
+    onGif: () => _openGifSearch(''),
     onInserted: () => reattachFieldAfterButtonSend(context, _focus),
   );
 
@@ -470,7 +478,7 @@ class _ComposerState extends ConsumerState<Composer> {
       ComposerAutocomplete(
         suggestions: _autocomplete.suggestions,
         selected: _autocomplete.selected,
-        onPick: _accept,
+        onPick: _acceptTap,
         onHover: _autocomplete.select,
       ),
       Padding(
