@@ -39,13 +39,9 @@ def _fresh_code(secret, after):
 
 
 def _clipboard_after(client, label):
-    client.send("Browser.grantPermissions",
-                {"permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
+    client.allow_clipboard()
     client.click(label, settle=1)
-    got = client.send("Runtime.evaluate", {
-        "expression": "navigator.clipboard.readText()",
-        "awaitPromise": True, "returnByValue": True})
-    return (got.get("result", {}).get("result", {}).get("value") or "").strip()
+    return client.read_clipboard().strip()
 
 
 def _open_account(client):
