@@ -106,4 +106,68 @@ void main() {
     final calls = await pickAndLog(tester, byKey: true);
     expect(calls, isNot(contains('TextInput.clearClient')));
   });
+
+  testWidgets(
+    'on a short window with the keyboard up the list stays on screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 500);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            membersProvider.overrideWith(
+              (ref) => [
+                for (var i = 0; i < 12; i++)
+                  api.UserProfile(
+                    id: 'u$i',
+                    username: 'tester-$i',
+                    displayName: 'Tester $i',
+                    createdAt: 0,
+                  ),
+              ],
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light, AppTokens.light),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: CanvasCommentField(
+                  controller: controller,
+                  channelId: 'c1',
+                  placeholder: 'Comment',
+                  busy: false,
+                  onSubmit: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final field = find.byKey(const ValueKey('canvas-comment-field'));
+      await tester.tap(field);
+      await tester.pump();
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '@tester',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+      await tester.pump();
+      final list = find.byKey(const ValueKey('canvas-comment-suggestions'));
+      await tester.pump();
+      await tester.pump();
+      final rect = tester.getRect(list);
+      expect(
+        rect.top,
+        greaterThanOrEqualTo(56),
+        reason: 'clear of the top bar',
+      );
+      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(field).top));
+      expect(rect.height, greaterThan(AppSizes.controlMd * 2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

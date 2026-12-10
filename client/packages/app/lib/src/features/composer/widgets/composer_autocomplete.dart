@@ -11,10 +11,13 @@
 /// it is handed and reports taps.
 library;
 
+import 'dart:ui' show FlutterView;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'composer_autocomplete_items.dart';
+import 'composer_autocomplete_room.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../members/widgets/user_avatar.dart';
 
@@ -22,21 +25,13 @@ import '../../members/widgets/user_avatar.dart';
 double _rowHeight(BuildContext context) =>
     AppTouchTargets.of(context) ? AppSizes.rowTouch : AppSizes.controlMd;
 
-/// What the rest of the screen needs under the list: the app bar, a reply bar, the field and its action row.
-const double _kChromeReserve = 300;
+/// The list's frame (border, padding, gap to the field) around its scrollable rows.
+const double _kFrame = 22;
 
-/// The list's own height cap: [maxAutocompleteRows] rows, or less where the keyboard leaves no room.
-double _maxListHeight(BuildContext context) {
-  final row = _rowHeight(context);
-  // Read off the view: a Scaffold above the composer has already consumed its MediaQuery insets.
-  final view = View.of(context);
-  final visible =
-      (view.physicalSize.height - view.viewInsets.bottom) /
-      view.devicePixelRatio;
-  return (visible - _kChromeReserve).clamp(row, row * maxAutocompleteRows);
-}
+/// Stands in for the measured reserve on the first frame; generous so that frame never overflows.
+const double _kReserveGuess = 300;
 
-class ComposerAutocomplete extends StatelessWidget {
+class ComposerAutocomplete extends StatefulWidget {
   const ComposerAutocomplete({
     super.key,
     required this.suggestions,
@@ -54,8 +49,69 @@ class ComposerAutocomplete extends StatelessWidget {
   final void Function(int) onHover;
 
   @override
+  State<ComposerAutocomplete> createState() => _ComposerAutocompleteState();
+}
+
+class _ComposerAutocompleteState extends State<ComposerAutocomplete>
+    with WidgetsBindingObserver {
+  double _reserve = _kReserveGuess;
+  bool _measureQueued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Rebuilds in the frame the metrics change, so the cap never lags a rising keyboard or a resize.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  double _visibleHeight(FlutterView view) =>
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+
+  void _queueMeasure() {
+    if (_measureQueued) return;
+    _measureQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureQueued = false;
+      if (mounted) _measure();
+    });
+  }
+
+  void _measure() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox) return;
+    final view = View.of(context);
+    final reserve = autocompleteReserve(
+      box,
+      visibleHeight: _visibleHeight(view),
+      topClearance: view.padding.top / view.devicePixelRatio + kToolbarHeight,
+    );
+    if (reserve == null || (reserve - _reserve).abs() < 1) return;
+    setState(() => _reserve = reserve);
+  }
+
+  double _maxListHeight(BuildContext context) {
+    final room = _visibleHeight(View.of(context)) - _reserve - _kFrame;
+    final row = _rowHeight(context);
+    return room.clamp(row, row * maxAutocompleteRows);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final suggestions = widget.suggestions;
     if (suggestions.isEmpty) return const SizedBox.shrink();
+    _queueMeasure();
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
     return Padding(
@@ -78,9 +134,9 @@ class ComposerAutocomplete extends StatelessWidget {
                 for (final (i, suggestion) in suggestions.indexed)
                   _Row(
                     suggestion: suggestion,
-                    selected: i == selected,
-                    onTap: () => onPick(suggestion),
-                    onHover: () => onHover(i),
+                    selected: i == widget.selected,
+                    onTap: () => widget.onPick(suggestion),
+                    onHover: () => widget.onHover(i),
                   ),
               ],
             ),
