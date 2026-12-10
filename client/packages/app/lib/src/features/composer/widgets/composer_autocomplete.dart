@@ -167,10 +167,13 @@ class _RowState extends State<_Row> {
     }
 
     return Semantics(
-      label: suggestion.offline
-          ? '${suggestion.label}, bot offline'
-          : suggestion.label,
+      label: [
+        suggestion.label,
+        ?suggestion.detail,
+        if (suggestion.offline) 'bot offline',
+      ].join(', '),
       button: true,
+      excludeSemantics: true,
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
