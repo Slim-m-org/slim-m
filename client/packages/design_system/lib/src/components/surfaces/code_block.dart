@@ -99,8 +99,8 @@ class AppCodeBlock extends StatefulWidget {
   /// collapsed to this many with a "show more"/"show less" toggle, the way a
   /// long paste is folded rather than eating the transcript. Null (the
   /// default) never collapses, so every existing caller renders as before.
-  /// The header - language label and [action] (typically Run) - always shows,
-  /// so a long block can be run without expanding it.
+  /// The header, when there is one (see the class doc), stays visible while
+  /// collapsed, so a long block can be run without expanding it.
   final int? collapseAfterLines;
 
   @override
