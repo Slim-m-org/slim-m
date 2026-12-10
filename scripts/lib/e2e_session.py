@@ -9,9 +9,11 @@ bob before it returns, so the next scenario finds the state it expects.
 import json
 import secrets
 import time
+import urllib.parse
 
 import e2e_api
 from e2e_api import Api
+from e2e_skip import Skip
 
 
 def register_member(server, admin, password):
@@ -65,3 +67,22 @@ def sign_back_in_as_bob(client, sign_in, server, secret):
     sign_out(client)
     sign_in(client, server, "bob", secret)
     client.wait_for("general")
+
+
+def keeps_a_cookie_session(page, server):
+    """Whether a tab at `page` keeps its sign-in in the server's cookie: https, on the server's own origin (decision 0141)."""
+    at, to = urllib.parse.urlsplit(page), urllib.parse.urlsplit(server)
+    return at.scheme == "https" and (at.scheme, at.hostname, at.port) == (to.scheme, to.hostname, to.port)
+
+
+def two_tabs_or_skip(page, server):
+    """Skips a scenario that needs two signed-in tabs of one account where they cannot both be.
+
+    Without the cookie each tab signs in for itself, and a sign-in from an install
+    the server already knows ends that install's earlier session.
+    """
+    if keeps_a_cookie_session(page, server):
+        return
+    print("  skipped: two tabs stay signed in together only on a cookie session, "
+          "which needs https on the server's own origin")
+    raise Skip

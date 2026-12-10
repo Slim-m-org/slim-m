@@ -165,6 +165,11 @@ def work_dir():
     return os.environ.get("E2E_WORK") or os.path.join(tempfile.gettempdir(), "e2e")
 
 
+def web_origin():
+    """Where the harness serves the web build."""
+    return f"http://localhost:{os.environ.get('E2E_WEB_PORT', '8356')}"
+
+
 @contextlib.contextmanager
 def browser(name, wav, work=None):
     """A headless Chrome on the port reserved for `name`, killed on exit."""
@@ -173,7 +178,7 @@ def browser(name, wav, work=None):
     profile = os.path.join(work, f"chrome-{name}")
     shutil.rmtree(profile, ignore_errors=True)
     os.makedirs(profile)
-    web = f"http://localhost:{os.environ.get('E2E_WEB_PORT', '8356')}"
+    web = web_origin()
     proc = None
     try:
         with open(os.path.join(work, f"chrome-{name}.log"), "wb") as log:
