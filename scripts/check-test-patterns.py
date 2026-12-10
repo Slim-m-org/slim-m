@@ -13,7 +13,10 @@ Each file's current counts are the ceiling listed in
 `scripts/test-pattern-allow.txt` as `<path> <byType> <pumpAndSettle>`; a file
 that is not listed has a ceiling of zero. `--update` rewrites the file with the
 counts as they are now, which can only lower an entry: a count above its
-ceiling is still an error and stays out of the rewrite. Comments and string
+ceiling is still an error and stays out of the rewrite. A
+`find.byWidgetPredicate` whose body is only a type test (`(w) => w is X`) is a
+`find.byType` under another spelling and counts as one; a predicate that tests
+anything else as well does not. Comments and string
 contents are blanked before counting, through `dart_source`, so a test title
 that names a pattern is not one.
 """
@@ -28,6 +31,12 @@ from dart_source import strip_block_comments  # noqa: E402
 
 ALLOWLIST_PATH = Path(__file__).resolve().parent / "test-pattern-allow.txt"
 TEST_GLOB = "client/packages/app/test/*.dart"
+TYPE_ONLY_PREDICATE = re.compile(
+    r"\bfind\s*\.\s*byWidgetPredicate\s*\(\s*"
+    r"(?:\(\s*(?:[\w<>?,.\s]*?\s)?(?P<p>\w+)\s*\)|(?P<q>\w+))\s*"
+    r"(?:=>\s*(?P=p)?(?P=q)?\s+is\s+TYPE\s*|\{\s*return\s+(?P=p)?(?P=q)?\s+is\s+TYPE\s*;\s*\})"
+    r"(?:,\s*description\s*:[^()]*)?,?\s*\)".replace("TYPE", r"[\w.]+(?:<[^()]*?>)?\??")
+)
 PATTERNS = {
     "find.byType": re.compile(r"\bfind\s*\.\s*byType\b"),
     "pumpAndSettle": re.compile(r"\bpumpAndSettle\b"),
@@ -42,7 +51,9 @@ HEADER = (
 
 def counts_in(source: str) -> tuple[int, int]:
     text = strip_block_comments(source, blank_strings=True)
-    return tuple(len(p.findall(text)) for p in PATTERNS.values())
+    found = [len(p.findall(text)) for p in PATTERNS.values()]
+    found[0] += len(TYPE_ONLY_PREDICATE.findall(text))
+    return tuple(found)
 
 
 def load_allowlist(path: Path) -> dict[str, tuple[int, int]]:
