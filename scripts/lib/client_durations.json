@@ -920,6 +920,7 @@
 "test/features/composer/slash_command_test.dart": 0.8,
 "test/features/composer/staged_attachment_tile_phone_test.dart": 1.6,
 "test/features/composer/staged_attachment_tile_test.dart": 1.8,
+"test/features/composer/suggestion_strip_compact_test.dart": 2.0,
 "test/features/composer/thread_link_composer_send_test.dart": 3.3,
 "test/features/composer/timeout_banner_expiry_test.dart": 1.8,
 "test/features/composer/upload_activity_test.dart": 2.0,

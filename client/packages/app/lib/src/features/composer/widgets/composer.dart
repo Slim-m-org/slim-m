@@ -27,7 +27,7 @@ import 'composer_attachment_tray.dart' show attachmentSendBlockReason;
 import 'composer_attachments.dart';
 import 'composer_autocomplete_controller.dart';
 import 'composer_autocomplete_watch.dart';
-import 'composer_autocomplete.dart';
+import 'composer_autocomplete_strip.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_bot_mention_help.dart';
 import 'composer_bot_mentions.dart';
@@ -475,7 +475,8 @@ class _ComposerState extends ConsumerState<Composer> {
       ),
       ComposerCodePasteOffer(paste: _codePaste),
       // Above the field, never below: that is the send row and keyboard.
-      ComposerAutocomplete(
+      ComposerSuggestions(
+        kind: _autocomplete.query?.kind,
         suggestions: _autocomplete.suggestions,
         selected: _autocomplete.selected,
         onPick: _acceptTap,
