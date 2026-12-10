@@ -16,6 +16,8 @@ from e2e_api import Api
 
 PASSWORD = "group-dm-pass-1"
 TIMEOUT = 20
+# What the members sheet says once Leave group is pressed, before it asks again.
+_LEAVE_WARNING = "You lose this conversation and its calls."
 
 
 def _group_row(client, *names):
@@ -72,10 +74,9 @@ def group_message_reaches_everyone_and_leaving_ends_it(a, b, admin, member, serv
 
         b.click(L.GROUP_MEMBERS, settle=1.5)
         b.click(L.LEAVE_GROUP, settle=1)
-        confirm = next(n for n in b.nodes() if n["t"].startswith("Leave ")
-                       and n["t"] not in (L.LEAVE_GROUP, "Leave call"))
-        b.tap(confirm["x"], confirm["y"])
-        b.settle(2)
+        # The confirmation replaces the button in place and carries the same name.
+        b.wait_for(_LEAVE_WARNING)
+        b.click(L.LEAVE_GROUP, settle=2)
         _wait(lambda: _group_row(b, "Alice", display) is None, "bob's rail kept the group after he left")
         _wait(lambda: member.status("GET", f"/channels/{group_id}/messages") in (403, 404),
               "the server still served bob the group after he left")

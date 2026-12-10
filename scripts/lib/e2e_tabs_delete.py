@@ -86,6 +86,7 @@ def _stays_gone(tab, text, seconds):
 
 
 def a_held_tab_does_not_bring_back_a_deleted_message(server, admin, sign_in):
+    e2e_session.two_tabs_or_skip(e2e_browsers.web_origin(), server)
     username, _ = e2e_session.register_member(server, admin, PASSWORD)
     channel_id = admin.channel_named(L.TEXT_CHANNEL)["id"]
     wav = os.path.join(e2e_browsers.work_dir(), "fake-voice.wav")

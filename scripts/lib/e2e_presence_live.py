@@ -83,6 +83,7 @@ def _reopen(client, home):
     client.ev(f"location.href = {home!r}")
     time.sleep(4)
     client.enable_semantics()
+    client.sign_in_again_if_asked()
 
 
 def _slow_network(client, latency_ms):
@@ -125,7 +126,8 @@ def _while_alice_was_away(w, c):
         _reopen(c, home)
         c.wait_for("Rejoin the call", timeout=60)
         c.click("Rejoin", settle=0)
-        c.wait_for(L.IN_CALL)
+        # Signing in again lands on the channel list, so the call shows in the rail, not as a channel's stage.
+        c.wait_for(L.LEAVE_CALL)
     finally:
         w.a.go_online()
     w.until("Carol", "online", "carol rejoining while alice was offline")
@@ -148,6 +150,7 @@ def _while_alice_was_starting(w, b):
         w.a.ev("location.reload()")
         time.sleep(3)
         w.a.enable_semantics()
+        w.a.sign_in_again_if_asked()
         w.until("Bob", "offline", "alice's restarted list shows bob")
         _reopen(b, home)
     finally:

@@ -152,6 +152,7 @@ def _expire_and_use_or_report(tab, number):
 
 
 def two_tabs_survive_rotations(server, admin, sign_in):
+    e2e_session.two_tabs_or_skip(e2e_browsers.web_origin(), server)
     username, _ = e2e_session.register_member(server, admin, PASSWORD)
     wav = os.path.join(e2e_browsers.work_dir(), "fake-voice.wav")
     with e2e_browsers.browser("tabs", wav) as first:
