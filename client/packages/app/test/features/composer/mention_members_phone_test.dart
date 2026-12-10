@@ -6,7 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/composer/widgets/composer_autocomplete.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_autocomplete_strip.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart'
     show membersProvider;
 import 'package:slimm_design_system/design_system.dart';
@@ -44,11 +44,11 @@ void main() {
         () => fixture.container.read(membersProvider).hasValue,
         reason: 'the roster loads once @ asks for it',
       );
-      final list = find.bySubtype<ComposerAutocomplete>();
-      expect(list, findsOneWidget, reason: 'the suggestion list is open');
+      final list = find.bySubtype<ComposerAutocompleteStrip>();
+      expect(list, findsOneWidget, reason: 'the suggestion strip is open');
       final box = tester.getRect(list);
       final ada = tester.getRect(
-        find.descendant(of: list, matching: find.text('@ada')),
+        find.descendant(of: list, matching: find.text('Ada Lovelace')),
       );
       expect(box.contains(ada.center), isTrue, reason: 'a member is on screen');
       await teardownFixture(tester, fixture.container, fixture.db);

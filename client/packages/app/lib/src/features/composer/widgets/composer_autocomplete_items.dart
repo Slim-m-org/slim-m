@@ -29,6 +29,7 @@ class AutocompleteSuggestion {
     required this.insert,
     required this.label,
     this.detail,
+    this.shortLabel,
     this.glyph,
     this.imageEmoji,
     this.userId,
@@ -44,6 +45,10 @@ class AutocompleteSuggestion {
 
   /// A muted second column: an emoji's shortcode, a member's username.
   final String? detail;
+
+  /// What a chip reads as where [label] is too long for one: a unicode
+  /// emoji's short name in place of its full one. Null means [label].
+  final String? shortLabel;
 
   /// A literal character to draw at the leading edge, for a unicode emoji.
   final String? glyph;
@@ -192,6 +197,7 @@ List<AutocompleteSuggestion> _emoji(
         insert: '${emoji.char} ',
         label: emoji.name,
         detail: ':${emoji.shortName}:',
+        shortLabel: emoji.shortName,
         glyph: emoji.char,
       ),
     },

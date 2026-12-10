@@ -17,13 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'composer_autocomplete_items.dart';
+import 'composer_autocomplete_leading.dart';
 import 'composer_autocomplete_room.dart';
-import '../../emoji/widgets/custom_emoji_image.dart';
-import '../../members/widgets/user_avatar.dart';
-
-/// A row's height, at the density of whatever input is in use.
-double _rowHeight(BuildContext context) =>
-    AppTouchTargets.of(context) ? AppSizes.rowTouch : AppSizes.controlMd;
 
 /// The list's frame (border, padding, gap to the field) around its scrollable rows.
 const double _kFrame = 22;
@@ -106,7 +101,7 @@ class _ComposerAutocompleteState extends State<ComposerAutocomplete>
 
   double _maxListHeight(BuildContext context) {
     final room = _visibleHeight(View.of(context)) - _reserve - _kFrame;
-    final row = _rowHeight(context);
+    final row = autocompleteRowHeight(context);
     return room.clamp(row, row * maxAutocompleteRows);
   }
 
@@ -194,43 +189,8 @@ class _RowState extends State<_Row> {
     final onHover = widget.onHover;
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
-    final Widget leading;
-    if (suggestion.imageEmoji != null) {
-      leading = CustomEmojiImage(
-        emojiId: suggestion.imageEmoji!.id,
-        label: suggestion.imageEmoji!.shortcode,
-        size: AppSizes.icon16,
-      );
-    } else if (suggestion.userId != null) {
-      leading = UserAvatar(
-        userId: suggestion.userId!,
-        name: suggestion.label,
-        size: AppAvatarSize.s16,
-      );
-    } else if (suggestion.glyph != null) {
-      leading = Text(
-        suggestion.glyph!,
-        // Matches the icon fallback below's own size, so the leading slot reads level.
-        style: const TextStyle(fontSize: AppSizes.icon16, height: 1.1),
-      );
-    } else {
-      final IconData icon;
-      if (suggestion.isMassMention) {
-        icon = AppIcons.members;
-      } else if (suggestion.isRoleMention) {
-        icon = AppIcons.shield;
-      } else {
-        icon = AppIcons.code;
-      }
-      leading = Icon(icon, size: AppSizes.icon16, color: tokens.textSecondary);
-    }
-
     return Semantics(
-      label: [
-        suggestion.label,
-        ?suggestion.detail,
-        if (suggestion.offline) 'bot offline',
-      ].join(', '),
+      label: autocompleteSemanticLabel(suggestion),
       button: true,
       excludeSemantics: true,
       selected: selected,
@@ -240,7 +200,7 @@ class _RowState extends State<_Row> {
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            height: _rowHeight(context),
+            height: autocompleteRowHeight(context),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               // A fill, not a ring: focus never leaves the text field.
@@ -249,7 +209,7 @@ class _RowState extends State<_Row> {
             ),
             child: Row(
               children: [
-                SizedBox(width: 20, child: Center(child: leading)),
+                AutocompleteLeading(suggestion),
                 const SizedBox(width: AppSpacing.s8),
                 Flexible(
                   child: Text(
