@@ -156,7 +156,7 @@ def open_on_both(a, b, channel):
     for c in (a, b):
         c.click(channel)
         c.wait_for(L.IN_CALL)
-        c.click(L.OPEN_CANVAS)
+        ui.open_canvas(c)
         c.wait_for("no objects")
         fit_to_board_zoom_one(c)
         # The canvas opens on the pan tool; the drawing scenarios start on the pen.
@@ -324,7 +324,7 @@ def reload_persists(client, channel, admin_api, channel_id):
     client.click("Rejoin")
     client.click(channel)
     client.wait_for(L.IN_CALL)
-    client.click(L.OPEN_CANVAS)
+    ui.open_canvas(client)
     client.wait_for("1 stroke, 1 image", timeout=30)
     client.wait_for(f"{server_count} objects", timeout=10)
     fit_to_board_zoom_one(client)

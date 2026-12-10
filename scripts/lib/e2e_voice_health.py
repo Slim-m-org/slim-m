@@ -34,17 +34,14 @@ def _copied_diagnostics(client):
 
     A healthy minute no longer reaches the debug log, so the copied block is the only place it is kept.
     """
-    client.send("Browser.grantPermissions",
-                {"permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
+    client.allow_clipboard()
     client.click(L.PERSONAL_SETTINGS, settle=3)
     client.click(L.TROUBLESHOOTING_PANE, settle=2)
     client.wheel_until(L.LAST_CALL_AUDIO, L.COPY_CALL_DIAGNOSTICS)
     client.click(L.COPY_CALL_DIAGNOSTICS, settle=1.5)
-    got = client.send("Runtime.evaluate", {
-        "expression": "navigator.clipboard.readText()",
-        "awaitPromise": True, "returnByValue": True})
+    copied = client.read_clipboard()
     client.click(L.BACK_TO_CHANNELS, settle=2)
-    return got.get("result", {}).get("result", {}).get("value") or ""
+    return copied
 
 
 def _wait_for_minute_line(client, timeout, after=None, wait=MINUTE_WAIT):

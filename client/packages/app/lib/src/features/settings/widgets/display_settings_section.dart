@@ -34,6 +34,9 @@ class DisplaySettingsSection extends ConsumerWidget {
           density: density,
           groupSpacing: spacing,
           marker: marker,
+          reactionScale: ref
+              .watch(reactionSizeControllerProvider)
+              .scaleFor(MediaQuery.sizeOf(context).width),
         ),
         SettingsSegmentedRow<AppDensity>(
           label: 'Density',

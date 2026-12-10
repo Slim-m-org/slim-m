@@ -50,6 +50,10 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
   final _items = <EmojiReviewItem>[];
   final _scroll = ScrollController();
   List<SkippedZipEntry> _skipped = const [];
+
+  /// How many of [_skipped] a finished run has already reported, so the next
+  /// run drops them instead of repeating a stale line.
+  int _skippedReported = 0;
   List<EmojiAddResult> _succeeded = const [];
   List<EmojiAddResult> _failed = const [];
   api.CustomEmoji? _sameImage;
@@ -137,6 +141,7 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
     setState(() {
       if (_items.isEmpty) {
         _skipped = const [];
+        _skippedReported = 0;
         _succeeded = const [];
         _failed = const [];
       }
@@ -170,6 +175,7 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
       _total = batch.length;
       _refusal = null;
       _sameImage = null;
+      _skipped = _skipped.sublist(_skippedReported);
     });
     final container = ProviderScope.containerOf(context, listen: false);
     final results = batch.length == 1
@@ -189,6 +195,7 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
       }
       _succeeded = [..._succeeded, ...results.where((r) => !r.failed)];
       _failed = results.where((r) => r.failed).toList();
+      _skippedReported = _skipped.length;
       _running = false;
     });
   }

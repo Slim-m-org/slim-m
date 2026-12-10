@@ -34,6 +34,40 @@ class CountingTest(unittest.TestCase):
         self.assertEqual(gate.counts_in("find.byKey(k); tester.pump(); pumpAndSettleLater();"), (0, 0))
 
 
+class TypeOnlyPredicateTest(unittest.TestCase):
+    def byType(self, source):
+        return gate.counts_in(source)[0]
+
+    def test_type_only_forms_count_as_find_by_type(self):
+        for source in (
+            "find.byWidgetPredicate((w) => w is X)",
+            "find.byWidgetPredicate((widget) => widget is X<Y>)",
+            "find.byWidgetPredicate((w) { return w is X; })",
+            "find.byWidgetPredicate((Widget w) => w is X, description: 'x')",
+        ):
+            self.assertEqual(self.byType(source), 1, source)
+
+    def test_a_property_check_is_not_counted(self):
+        for source in (
+            "find.byWidgetPredicate((w) => w is X && w.foo == 1)",
+            "find.byWidgetPredicate((w) => w is X ? true : false)",
+            "find.byWidgetPredicate((w) => w is! X)",
+        ):
+            self.assertEqual(self.byType(source), 0, source)
+
+    def test_a_commented_out_predicate_is_not_counted(self):
+        self.assertEqual(self.byType("// find.byWidgetPredicate((w) => w is X)\n/* find.byWidgetPredicate((w) => w is X) */"), 0)
+
+    def test_a_predicate_inside_a_string_is_not_counted(self):
+        self.assertEqual(self.byType("final s = 'find.byWidgetPredicate((w) => w is X)';"), 0)
+
+    def test_a_multi_line_predicate_counts(self):
+        self.assertEqual(self.byType("find.byWidgetPredicate(\n  (w) =>\n      w is X,\n)"), 1)
+
+    def test_it_adds_to_a_plain_find_by_type(self):
+        self.assertEqual(self.byType("find.byType(A); find.byWidgetPredicate((w) => w is B);"), 2)
+
+
 class CeilingTest(unittest.TestCase):
     def test_a_new_file_has_a_ceiling_of_zero(self):
         self.assertEqual(len(gate.over_ceiling({"a.dart": (1, 0)}, {})), 1)

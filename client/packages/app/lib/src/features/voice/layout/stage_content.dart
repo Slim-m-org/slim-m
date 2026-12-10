@@ -25,6 +25,7 @@ class StageContent {
     required this.items,
     required this.people,
     required this.pinnedIdentity,
+    this.focusChosen = false,
   });
 
   /// The pinned item first, then the other shares, then cameras.
@@ -35,6 +36,9 @@ class StageContent {
 
   /// Whose share is pinned, or null when a camera or the direct player is.
   final String? pinnedIdentity;
+
+  /// Whether the viewer picked the pinned share; when not, shares are laid out balanced.
+  final bool focusChosen;
 }
 
 /// [shares] are the watched ones; [pinned] is the one to give the most room.
@@ -44,7 +48,8 @@ StageContent buildStageContent({
   required String? pinned,
   required bool directPlaying,
   double? sceneAspect,
-  double Function(String id)? aspectOf,
+  bool focusChosen = false,
+  double? Function(String id)? aspectOf,
 }) {
   double aspect(String id) => aspectOf?.call(id) ?? stageDefaultAspect;
   final sharing = {for (final s in shares) s.identity};
@@ -78,6 +83,7 @@ StageContent buildStageContent({
       for (final p in participants)
         if (!p.isCameraOn && !sharing.contains(p.identity)) p,
     ],
+    focusChosen: focusChosen && pinnedShare != null,
     pinnedIdentity: directPlaying || sceneAspect != null ? null : pinnedShare,
   );
 }

@@ -12,6 +12,7 @@ import '../../composer/widgets/composer_autocomplete_controller.dart';
 import '../../composer/widgets/composer_autocomplete_items.dart';
 import '../../composer/widgets/composer_autocomplete_query.dart';
 import '../../composer/widgets/composer_autocomplete_watch.dart';
+import '../../composer/widgets/composer_send_focus.dart';
 
 class CanvasCommentField extends ConsumerStatefulWidget {
   const CanvasCommentField({
@@ -70,7 +71,15 @@ class _CanvasCommentFieldState extends ConsumerState<CanvasCommentField> {
     suggestion,
     widget.controller,
     onGif: () {},
-    onInserted: () => _focus.requestFocus(),
+    onInserted: _focus.requestFocus,
+  );
+
+  // Only a tap moves browser focus onto the row; a key accept keeps the live input.
+  void _acceptTap(AutocompleteSuggestion suggestion) => _autocomplete.accept(
+    suggestion,
+    widget.controller,
+    onGif: () {},
+    onInserted: () => reattachFieldAfterButtonSend(context, _focus),
   );
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -107,7 +116,7 @@ class _CanvasCommentFieldState extends ConsumerState<CanvasCommentField> {
             key: const ValueKey('canvas-comment-suggestions'),
             suggestions: _autocomplete.suggestions,
             selected: _autocomplete.selected,
-            onPick: _accept,
+            onPick: _acceptTap,
             onHover: _autocomplete.select,
           ),
         Focus(

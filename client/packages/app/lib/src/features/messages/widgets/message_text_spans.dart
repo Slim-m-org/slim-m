@@ -87,31 +87,34 @@ class InlineContext {
   final TextSpan Function(String glyph, String name)? makeEmojiNameSpan;
 }
 
+/// A `WidgetSpan` for a chip or image set in running text. The paragraph
+/// already scales the placeholder by the text scale, so the child must not
+/// read the ambient scaler again or it grows by the factor squared.
+WidgetSpan inlineWidgetSpan(
+  Widget child, {
+  PlaceholderAlignment alignment = PlaceholderAlignment.middle,
+  TextBaseline? baseline,
+}) => WidgetSpan(
+  alignment: alignment,
+  baseline: baseline,
+  child: MediaQuery.withNoTextScaling(child: child),
+);
+
 List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
   for (final node in nodes)
     switch (node) {
       InlineText(:final text) => _textWithEmojiNames(text, ctx),
-      InlineCode(:final text) => WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
-        child: AppInlineCode(text),
-      ),
+      InlineCode(:final text) => inlineWidgetSpan(AppInlineCode(text)),
       InlineMention(:final raw) =>
         _isRenderableMention(raw, ctx.knownUsernames)
-            ? WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: _UserMentionChip(raw),
-              )
+            ? inlineWidgetSpan(_UserMentionChip(raw))
             : TextSpan(text: raw),
       InlineRoleMention(:final name) =>
         _isRenderableRole(name, ctx.knownRoleNames)
-            ? WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: _MentionChip('@$name'),
-              )
+            ? inlineWidgetSpan(_MentionChip('@$name'))
             : TextSpan(text: '@[$name]'),
-      InlineChannelMention(:final channelId) => WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
-        child: ChannelMentionChip(channelId: channelId),
+      InlineChannelMention(:final channelId) => inlineWidgetSpan(
+        ChannelMentionChip(channelId: channelId),
       ),
       InlineEmoji(:final raw) => _emojiSpan(raw, ctx.customEmoji),
       InlineLink(:final url) => TextSpan(
@@ -146,9 +149,8 @@ List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
         style: const TextStyle(decoration: TextDecoration.lineThrough),
         children: buildSpans(children, ctx),
       ),
-      InlineSpoiler(:final children) => WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
-        child: MessageSpoiler(
+      InlineSpoiler(:final children) => inlineWidgetSpan(
+        MessageSpoiler(
           style: ctx.ambientStyle,
           spans: buildSpans(children, ctx),
         ),
@@ -201,9 +203,8 @@ InlineSpan _emojiSpan(String raw, Map<String, String> customEmoji) {
   final id = customEmojiIdFor(raw, customEmoji);
   return id == null
       ? TextSpan(text: raw)
-      : WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: Tooltip(
+      : inlineWidgetSpan(
+          Tooltip(
             message: raw,
             waitDuration: emojiNameHoverRest,
             excludeFromSemantics: true,

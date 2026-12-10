@@ -19,6 +19,7 @@ import 'fullscreen_image_actions.dart';
 import 'fullscreen_image_page.dart';
 import 'image_actions_menu.dart';
 import 'message_row_parts.dart';
+import '../../../widgets/short_file_name.dart';
 
 /// How large the floating viewer is allowed to get on a desktop window.
 const double kViewerMaxWidth = 1100;
@@ -302,10 +303,9 @@ class _ViewerHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: ShortFileName(
               filename,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              room: FileNameRoom.roomy,
               style: AppText.ui.copyWith(color: tokens.textSecondary),
             ),
           ),

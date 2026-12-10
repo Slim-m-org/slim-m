@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../desktop/desktop_window_shell.dart';
 import '../../../widgets/bottom_edge_safe_area.dart';
+import '../../../widgets/build_version_label.dart';
 import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/account_switcher.dart';
 import '../../composer/widgets/voice_recording_marker.dart';
@@ -44,7 +46,9 @@ bool _railHasNeighbour(BuildContext context) =>
 /// This header renders on every platform, the desktop title bar included
 /// (0012's 2026-09-25 addendum): the title bar keeps the Space name and the
 /// build version as the window's own title, while this header carries the
-/// Space's identity, its connection dot and its menu.
+/// Space's identity, its connection dot and its menu. Where no title bar is
+/// drawn (a phone, the web, macOS) the header names the build itself (owner
+/// request, 2026-12-10), so a tester can read what they are running.
 ///
 /// The name line also carries [SpaceConnectionDot] now (owner request,
 /// 2026-08-03): the Space's own connection used to show only in the profile
@@ -71,6 +75,7 @@ class RailHeader extends ConsumerWidget {
       ref.watch(hasFailedSinceLiveProvider),
     );
     final failure = ref.watch(syncFailureProvider);
+    final titleBarNamesBuild = ref.watch(desktopWindowShellProvider).frameless;
     // The decoration bleeds to the screen edge while [SafeArea] insets only
     // the content, so the rail's own colour fills the status-bar strip.
     return Container(
@@ -108,6 +113,7 @@ class RailHeader extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        if (!titleBarNamesBuild) const BuildVersionLabel(),
                         if (syncStatus == SyncStatus.offline)
                           Flexible(
                             child: Padding(

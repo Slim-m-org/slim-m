@@ -107,15 +107,30 @@ class VoiceCallHistory {
     required this.retentionDays,
     required this.canvasObjectCount,
     required this.calls,
+    this.serverClockOffsetMs = 0,
   });
 
   final int retentionDays;
+
+  /// The server's clock minus this device's when the history was read, in
+  /// milliseconds; 0 when the server did not say.
+  final int serverClockOffsetMs;
+
+  /// The server's "now" for a device clock reading of [deviceNowMs].
+  int serverNow(int deviceNowMs) => deviceNowMs + serverClockOffsetMs;
 
   /// Live objects on the channel's canvas now.
   final int canvasObjectCount;
 
   /// Newest first.
   final List<VoiceCall> calls;
+
+  VoiceCallHistory withServerClockOffset(int offsetMs) => VoiceCallHistory(
+        retentionDays: retentionDays,
+        canvasObjectCount: canvasObjectCount,
+        calls: calls,
+        serverClockOffsetMs: offsetMs,
+      );
 
   factory VoiceCallHistory.fromJson(Map<String, dynamic> json) =>
       VoiceCallHistory(

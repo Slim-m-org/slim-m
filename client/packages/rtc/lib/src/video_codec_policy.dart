@@ -51,6 +51,12 @@ class VideoCodecDecision {
   final String reason;
 }
 
+/// Whether two encoder names are the same, ignoring case and outer spaces.
+bool sameEncoderName(String? a, String? b) {
+  final x = a?.trim().toLowerCase();
+  return x != null && x.isNotEmpty && x == b?.trim().toLowerCase();
+}
+
 bool _appleBuiltIn(VideoPlatform p) =>
     p == VideoPlatform.ios || p == VideoPlatform.macos;
 
@@ -62,6 +68,7 @@ VideoCodecDecision decideVideoCodec({
   required VideoSource source,
   required int requestedBitrate,
   int spaceMaxBitrateKbps = 0,
+  String? distrustedEncoder,
 }) {
   final capBps = spaceMaxBitrateKbps * 1000;
   int capped(int bitrate) => capBps > 0 && bitrate > capBps ? capBps : bitrate;
@@ -81,6 +88,9 @@ VideoCodecDecision decideVideoCodec({
       (probe.status == HardwareEncoderStatus.unknown &&
           _appleBuiltIn(platform));
   if (!available) return vp8('vp8: no hardware encoder available');
+  if (sameEncoderName(probe.name, distrustedEncoder)) {
+    return vp8('vp8: ${probe.name} produced no video on this device');
+  }
   var bitrate = (requestedBitrate * h264BitrateFactor).round();
   if (source == VideoSource.screenShare &&
       bitrate < h264ScreenShareBitrateFloor) {

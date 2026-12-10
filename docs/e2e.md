@@ -428,9 +428,23 @@ guard, which is what made this easy to not notice. Both `CanvasSync`'s
 catch-up path and the live dispatch's `CanvasObjectsRestored` case now
 force an explicit re-fetch alongside forgetting the tombstone.
 
+## A scenario that grants a browser permission undoes it
+
+`Browser.grantPermissions` replaces the page's permissions with the list it is given, so granting only the clipboard takes the microphone grant away.
+A page without the microphone grant gathers mDNS host candidates, which the SFU container cannot resolve, and every later join in that tab then takes about a second longer to connect.
+That is what put `voice: join time` over its target whenever it ran after the health probe, while it passed on its own.
+A scenario that reads the clipboard uses `Client.allow_clipboard()` and `Client.read_clipboard()`; the read resets the permissions even when it fails.
+The join-time probe stamps each peer connection (`pc1Connected`, `pc2Connected`, `pc2Track`), so a slow join says which connection waited.
+
 ## What it does not cover
 
 The mobile clients, push notifications, search, polls, pinning,
 invites beyond the one the seed spends, and message edit and delete.
 Those are honest gaps rather than assumed-working: the run reports only what it
 checked.
+
+The cookie session is a gap too.
+The harness serves the web build over plain http on another origin than the server, so every browser in it keeps its sign-in in memory only (decision 0141), which is what a plain-http install gets and not what an https deployment on its own origin gets.
+A scenario that reloads or reopens a page signs in again with `Client.sign_in_again_if_asked()`.
+The two scenarios that need two signed-in tabs of one account (`e2e_tabs.py`, `e2e_tabs_delete.py`) skip, because without the cookie the second tab's sign-in ends the first tab's session.
+They run again by themselves once the page is https on the server's own origin (`e2e_session.two_tabs_or_skip`).

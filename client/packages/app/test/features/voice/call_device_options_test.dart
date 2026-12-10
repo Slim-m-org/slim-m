@@ -249,7 +249,7 @@ void main() {
     await tester.pump();
     await _open(tester, find.byTooltip('Microphone options'));
 
-    expect(find.text('Default: Strong'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Default: Strong')), findsOneWidget);
   });
 
   test('a camera menu with nothing to switch is quality and mirror', () {

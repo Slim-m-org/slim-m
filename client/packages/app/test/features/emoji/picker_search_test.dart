@@ -44,4 +44,13 @@ void main() {
   test('a query nothing answers to finds nothing', () {
     expect(_names('zzzzqqqq'), isEmpty);
   });
+
+  test('an exact name leads, then names that start with the query', () {
+    final names = _names('heart');
+    expect(names.first, 'red heart');
+    expect(
+      names.indexOf('heart with arrow'),
+      lessThan(names.indexOf('smiling face with hearts')),
+    );
+  });
 }

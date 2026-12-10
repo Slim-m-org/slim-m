@@ -62,6 +62,11 @@ def click_in_more(client, label):
     client.click(label)
 
 
+def open_canvas(client):
+    """In a call the dock lists Open canvas under More until it is pinned."""
+    click_in_more(client, L.OPEN_CANVAS)
+
+
 def close_canvas(client):
     """The dock lists Close canvas under More."""
     click_in_more(client, L.CLOSE_CANVAS)

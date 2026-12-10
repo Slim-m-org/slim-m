@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/sync_controller.dart';
+import '../../../widgets/short_file_name.dart';
 
 /// The height a lone image's stand-in takes, where the attachment carries no
 /// dimensions to size it from.
@@ -58,10 +59,8 @@ class _ImageStateBox extends StatelessWidget {
               const SizedBox(height: AppSpacing.s4),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: tile - AppSpacing.s16),
-                child: Text(
+                child: ShortFileName(
                   filename,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppText.caption.copyWith(color: tokens.textSecondary),
                 ),

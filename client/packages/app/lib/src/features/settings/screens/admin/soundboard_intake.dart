@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' show SoundClip;
 
 import '../../../../format.dart';
 import '../../../../hidden_characters.dart';
+import '../../../../picker_defaults.dart';
 import '../../../../picker_extensions.dart';
 import '../../../../widgets/dropped_item_kind.dart';
 
@@ -116,9 +117,13 @@ typedef SoundClipPicker = Future<SoundClipPick?> Function();
 final soundClipPickerProvider = Provider<SoundClipPicker>((ref) => _pick);
 
 Future<SoundClipPick?> _pick() async {
-  final files = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: pickerExtensions(const ['mp3', 'wav']),
+  final files = await pickFilesFromStartFolder(
+    (start) => FilePicker.pickFiles(
+      dialogTitle: 'Choose a sound',
+      initialDirectory: start,
+      type: FileType.custom,
+      allowedExtensions: pickerExtensions(const ['mp3', 'wav']),
+    ),
   );
   if (files.isEmpty) return null;
   final file = files.first;

@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,29 +83,31 @@ void main() {
     expect(find.textContaining(':tada:'), findsNothing);
   });
 
-  testWidgets('block markdown in poll text stays literal on one line', (
-    tester,
-  ) async {
-    final poll = api.Poll(
-      question: '# 1',
-      options: [
-        const api.PollOption(position: 0, label: '- yes', votes: 0),
-        api.PollOption(position: 1, label: 'long ' * 40, votes: 0),
-      ],
-      totalVotes: 0,
-      votedOption: null,
-      closeAt: null,
-      closed: false,
-    );
-    await tester.pumpWidget(_app(PollView(poll: poll, onVote: (_) {})));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'block markdown in poll text stays literal, a long option whole',
+    (tester) async {
+      final poll = api.Poll(
+        question: '# 1',
+        options: [
+          const api.PollOption(position: 0, label: '- yes', votes: 0),
+          api.PollOption(position: 1, label: 'long ' * 40, votes: 0),
+        ],
+        totalVotes: 0,
+        votedOption: null,
+        closeAt: null,
+        closed: false,
+      );
+      await tester.pumpWidget(_app(PollView(poll: poll, onVote: (_) {})));
+      await tester.pumpAndSettle();
 
-    expect(find.text('# 1'), findsOneWidget);
-    expect(find.text('- yes'), findsOneWidget);
-    final long = tester.widget<Text>(find.textContaining('long long'));
-    expect(long.maxLines, 1);
-    expect(long.overflow, TextOverflow.ellipsis);
-  });
+      expect(find.text('# 1'), findsOneWidget);
+      expect(find.text('- yes'), findsOneWidget);
+      final long = tester.renderObject<RenderParagraph>(
+        find.textContaining('long long'),
+      );
+      expect(long.didExceedMaxLines, isFalse);
+    },
+  );
 
   group('the composer sheet', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));

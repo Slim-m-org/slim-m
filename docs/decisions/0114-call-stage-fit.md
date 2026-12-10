@@ -44,11 +44,25 @@ A candidate where the pinned item is not the largest loses to one where it is, a
 - Pinned at the left with justified rows at its right.
 - Bento: pinned top-left, two items stacked at its right with their heights summing to the pinned height, the rest in rows below; the pinned height is solved so the block is exactly the box width, and limited by the height otherwise, so it scales down uniformly.
 
+Amended 2026-12-09: with three shares and nothing focused, one share filled almost the whole stage and the other two were thumbnails about 130px wide in a rail at the right edge.
+The owner asked "why we not bento boxing 3 streams and only focusing 1, instead of attempting to maximize all 3 windows", and had not focused anything.
+The cause: a share is always pinned (the newest remote one when the viewer chose none), and when the stage box is about the aspect of a share plus a thin rail (around 1.9 to 1.95 wide for 16:9) one pinned tile and a rail covered the most, so fill scoring picked it. The same call flipped to a balanced grid just by widening the sidebar.
+The rule: unless the viewer focused a share, no share may be smaller than a quarter of the area of the largest share, whenever a layout that satisfies that exists. The default pin still comes first and keeps the largest slot on ties. The quarter keeps the bento (a pinned share with two stacked at half its height) and rejects thumbnail rails. Fill scoring then picks among those layouts.
+When the viewer focuses a share (taps it, or picks Focus from its controls), it gets the room and the others may shrink to the rail as before. Tapping the focused share's control returns to the balanced layout.
+The floor applies among shares only; cameras and audio-only people keep their rules above.
+
 ### Crop and letterbox
 
 A share is sized to its aspect, so it is never cropped and has no black bars.
 A camera may be cropped by at most 15% to line a row up with the box width, and never more.
 Aspects come from the track when known and fall back to 16:9.
+
+Amended 2026-12-09: every share was laid out as 16:9, so an ultrawide or a tall window sat letterboxed inside its tile, which is the black bars the owner did not want.
+The rule: each share tile reports the shape of its decoded frames, and the stage lays that share out at that aspect, local and remote alike.
+The aspect is clamped between 9:16 and 32:9 and kept exact, and a shape within 3% of 16:9 snaps to 16:9.
+The stored aspect is replaced only when a new one differs from it by more than 2%, so a window being resized or an encoder rescale re-runs the layout only on a real change.
+A share that has not decoded a frame yet, and every camera, keep 16:9.
+The balanced-shares floor above is unchanged and is measured on areas, so a 32:9 share and two 16:9 shares still get comparable room.
 
 ### Audio-only people
 
@@ -72,4 +86,4 @@ Tapping a smaller share pins it.
 
 - Tab order follows the stage order, cameras before audio-only people.
 - A leaver's tile disappears at once; the old roster wrap's exit fade is not used here.
-- Real track dimensions are not read yet; every share and camera lays out at 16:9 until a roster field carries them.
+- Share dimensions come from the decoded frames; cameras still lay out at 16:9.

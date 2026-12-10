@@ -8,6 +8,8 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart' show ScreenShareSource;
 
+import 'voice_flags.dart';
+
 class CallShareMemory {
   const CallShareMemory({
     this.channelId,
@@ -60,3 +62,26 @@ final callShareMemoryProvider =
     NotifierProvider<CallShareMemoryController, CallShareMemory>(
       CallShareMemoryController.new,
     );
+
+/// What this call's local share captures, or null when unknown (read as a screen).
+final localShareSourceProvider = Provider<ScreenShareSource?>((ref) {
+  final channelId = ref.watch(voiceFlagsProvider.select((v) => v.channelId));
+  final record = ref.watch(callShareMemoryProvider);
+  return record.channelId == channelId ? record.lastSource : null;
+});
+
+/// How the sharer's own tile names [source]: "your screen", "a window" or "an application".
+String localShareSubject(ScreenShareSource? source) {
+  if (source == null) return 'your screen';
+  if (source.isWindow) return 'a window';
+  if (source.isApplication) return 'an application';
+  return 'your screen';
+}
+
+/// The short name for the sharer's own stream, as in a full screen header.
+String localShareNoun(ScreenShareSource? source) {
+  if (source == null) return 'Your screen';
+  if (source.isWindow) return 'Your window';
+  if (source.isApplication) return 'Your application';
+  return 'Your screen';
+}

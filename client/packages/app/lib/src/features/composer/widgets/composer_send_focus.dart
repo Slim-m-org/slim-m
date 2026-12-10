@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Keeps the composer typeable after a send from its button under a web
-/// screen reader.
+/// Keeps the composer typeable after a send, or a suggestion pick, by button
+/// under a web screen reader.
 ///
 /// Activating the button moves browser focus onto it, which detaches the
 /// field's browser text input while Flutter still has the field focused, so
@@ -11,12 +11,17 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+/// Lets a VM test take the web branch; null means the real platform.
+@visibleForTesting
+bool? debugWebFocusCycle;
+
 void reattachFieldAfterButtonSend(
   BuildContext context,
   FocusNode field, {
-  bool web = kIsWeb,
+  bool? web,
 }) {
-  if (!web || !MediaQuery.accessibleNavigationOf(context)) {
+  if (!(web ?? debugWebFocusCycle ?? kIsWeb) ||
+      !MediaQuery.accessibleNavigationOf(context)) {
     field.requestFocus();
     return;
   }

@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/desktop/desktop_window_shell.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/features/members/providers/presence_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -28,6 +29,7 @@ import 'package:slimm_app/src/features/members/widgets/presence_menu.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import '../../desktop/support/desktop_shell_fixture.dart';
 import '../../support/fake_sync.dart';
 import '../../support/fake_api.dart';
 
@@ -357,10 +359,9 @@ void main() {
     expect(find.text('Space settings'), findsNothing);
   });
 
-  // A version is not a property of the Space; it duplicated the desktop title bar's own copy.
-  testWidgets('the subtitle never repeats this build\'s version', (
-    tester,
-  ) async {
+  // Two copies 40px apart read as a typo; without a title bar the header names the build itself.
+  testWidgets('under the desktop title bar the header never repeats this '
+      'build\'s version', (tester) async {
     PackageInfo.setMockInitialValues(
       appName: 'slim-m',
       packageName: 'top.npcserver.slimm',
@@ -368,7 +369,14 @@ void main() {
       buildNumber: '42',
       buildSignature: '',
     );
-    final setup = _setup(SyncStatus.live);
+    final setup = _setup(
+      SyncStatus.live,
+      extraOverrides: [
+        desktopWindowShellProvider.overrideWithValue(
+          shellFor(null, active: true, frameless: true),
+        ),
+      ],
+    );
     addTearDown(setup.container.dispose);
     await _pumpHeader(tester, setup.container);
 

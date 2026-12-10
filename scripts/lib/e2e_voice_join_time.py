@@ -21,7 +21,7 @@ from e2e_voice import _tap_label, participants_with_mics
 # Cumulative stages in the order a sequential join reaches them.
 STAGES = ("tokenStart", "tokenEnd", "wsStart", "wsOpen", "ice", "micRequested",
           "micOpened", "publishStart", "published", "firstPacket",
-          "firstSamples")
+          "firstSamples", "pc1Connected", "pc2Connected", "pc2Track")
 # Measured on wan70: p50 541 ms, cold first join 764 ms, ice 250 to 510 ms.
 TARGET_P50_MS = 1500
 # Extra profiles for this scenario; the SFU's egress is all netem can shape here.

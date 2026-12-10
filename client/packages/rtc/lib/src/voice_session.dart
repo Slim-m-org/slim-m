@@ -430,6 +430,13 @@ class VoiceSession {
   void setHardwareAcceleration(HardwareAcceleration value) =>
       _core.codec.acceleration = value;
 
+  /// An encoder an earlier run found silent; h264 skips it. Read at each publish.
+  set distrustedEncoder(String? name) => _core.codec.distrustedEncoder = name;
+
+  /// Called once when this run's hardware encoder sent no video.
+  set onEncoderDistrusted(void Function(String encoder)? f) =>
+      _core.codec.onEncoderDistrusted = f;
+
   /// The space's codec preference and bitrate cap (kbps, 0 for none) for outgoing video. Read at each publish.
   void setSpaceVideoLimits({
     required SpaceCodecPreference codec,

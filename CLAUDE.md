@@ -134,7 +134,7 @@ Never use `:memory:` for tests that depend on the multi-connection SQLite pool.
 - `scripts/check-comment-cap.sh` - ratchets the one-line plain-comment cap; a file may not gain a new run. `comment-cap-allow.txt` holds the pre-existing ones at their count.
 - `scripts/check-error-surface.py` - no API failure may be caught and surfaced with a SnackBar; use the persistent `AppErrorState`. This regressed back three times.
 - `scripts/check-migration-versions.py` - duplicate or mutated migrations.
-- `scripts/check-test-patterns.py` - no app test gains a `find.byType` or `pumpAndSettle`; `--update` lowers the ceilings in `test-pattern-allow.txt`, and `expectSettled`, `waitUntil` and the geometry helpers are the replacements.
+- `scripts/check-test-patterns.py` - no app test gains a `find.byType` (a `find.byWidgetPredicate` that is only a type test counts as one) or `pumpAndSettle`; `--update` lowers the ceilings in `test-pattern-allow.txt`, and `expectSettled`, `waitUntil` and the geometry helpers are the replacements.
 - `scripts/check-media-query-scope.py` - no unscoped `MediaQuery.of(context)` in `client/**/*.dart` outside `media-query-of-allow.txt`; use the scoped accessor (`MediaQuery.sizeOf`, `MediaQuery.viewInsetsOf`, ...) instead.
 - `scripts/check-ref-after-await.py` - no widget `ref` or `setState` after an `await` without a `mounted` check; take a `ProviderContainer` (`ProviderScope.containerOf(context, listen: false)`) before the first await. `ref-after-await-allow.txt` holds the existing uses at their count and only shrinks.
 - `scripts/check-part-files.py` - no new hand-written `part` file; split by extracting a class into its own library. `part-file-allow.txt` holds the remaining ones at their count and only shrinks.

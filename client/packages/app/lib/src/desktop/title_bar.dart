@@ -30,8 +30,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../providers/providers.dart' show appInfoProvider;
 import '../providers/server_info.dart';
+import '../widgets/build_version_label.dart';
 import 'close_behavior.dart';
 import 'desktop_window_port.dart';
 import 'update_chip.dart';
@@ -92,7 +92,6 @@ class _TitleBarState extends ConsumerState<TitleBar> {
 
     // `/version` needs no session, same as `ClientTooOldGate`'s own read of it.
     final server = ref.watch(serverInfoProvider);
-    final appVersion = ref.watch(appInfoProvider).valueOrNull?.version;
     final name = server.valueOrNull?.name ?? 'slim-m';
 
     // Touch density (rule 2, width not platform) grows the bar to the 44 floor.
@@ -126,17 +125,7 @@ class _TitleBarState extends ConsumerState<TitleBar> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (appVersion != null) ...[
-                      const SizedBox(width: AppSpacing.s8),
-                      Text(
-                        'v$appVersion',
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.micro.copyWith(
-                          color: tokens.textSecondary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                    const BuildVersionLabel(),
                   ],
                 ),
               ),

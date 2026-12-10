@@ -19,6 +19,7 @@ import 'package:slimm_data/data.dart';
 import '../../../api_failure.dart';
 import '../../../permissions.dart';
 import 'channel_send_queue.dart';
+import 'failed_send_resender.dart';
 import 'message_extras.dart';
 import 'message_notes.dart';
 import 'poll_vote_failure.dart';
@@ -442,6 +443,9 @@ Future<void> sendOptimistically(
       api.reportFailure(api.LogTag.ui, _sendAction, e, stack);
       if (stillSender()) {
         await store.markFailed(id, reason: _sendFailureReason(e));
+        if (e is api.TransportException) {
+          read(failedSendResenderProvider).request();
+        }
       }
     } on Object catch (e, stack) {
       api.reportFailure(api.LogTag.ui, _sendAction, e, stack);
@@ -457,10 +461,14 @@ Future<void> sendOptimistically(
   }
 }
 
+/// The reason stored on a send that failed for lack of a connection; the automatic resender matches it.
+const unreachableSendReason =
+    'Could not reach the server. Retry, or it is sent again when you reconnect.';
+
 /// `retryFailedSends` resends on the next reconnect, so this must not read as final; a proxy page or one
 /// dropped request leaves the socket up with no reconnect coming, so it points to Retry too.
 String _sendFailureReason(api.ApiException e) => e is api.TransportException
-    ? 'Could not reach the server. Retry, or it is sent again when you reconnect.'
+    ? unreachableSendReason
     : describeApiFailure(_sendAction, e);
 
 /// Retries a local write that lost a lock race, then logs and goes on: the

@@ -63,6 +63,11 @@ PROBE = r"""
       var pc = Reflect.construct(target, args, newTarget);
       if (!M.armed) return pc;
       M.pcs.push(pc);
+      var label = 'pc' + M.pcs.length;
+      pc.addEventListener('connectionstatechange', function(){
+        if (pc.connectionState === 'connected') stamp(label + 'Connected');
+      });
+      pc.addEventListener('track', function(){ stamp(label + 'Track'); });
       pc.addEventListener('iceconnectionstatechange', function(){
         var s = pc.iceConnectionState;
         if (s === 'connected' || s === 'completed') stamp('ice');

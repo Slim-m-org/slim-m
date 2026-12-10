@@ -190,6 +190,9 @@ class FakeSession extends DeadVoiceSession {
   /// trip is still in flight can be raced against a hang-up and a fresh join.
   Completer<void>? microphoneGate;
 
+  /// Holds [setDeafened] open, as the SFU signal does while the transport mends.
+  Completer<void>? deafenGate;
+
   /// Holds [setCameraEnabled] open, so a camera restart can be raced against a hang-up.
   Completer<void>? cameraGate;
 
@@ -439,6 +442,8 @@ class FakeSession extends DeadVoiceSession {
 
   @override
   Future<bool> setDeafened(bool value) async {
+    final gate = deafenGate;
+    if (gate != null) await gate.future;
     if (!deafenGranted) return false;
     deafened = value;
     return true;

@@ -27,7 +27,6 @@ import '../../accounts/providers/account_providers.dart'
 import 'call_recap.dart';
 import 'join_timings_provider.dart';
 import 'level_display.dart';
-import 'mic_failure_advice.dart';
 import 'voice_audio_devices.dart';
 import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
@@ -41,6 +40,7 @@ import 'voice_join_muted.dart';
 import 'voice_participant_volumes.dart';
 import 'voice_rejoin.dart';
 import 'voice_screen_share.dart';
+import 'voice_self_toggles.dart';
 import 'voice_settings_controller.dart'
     show loadCameraDeviceId, loadCameraOnJoinPreference;
 import 'voice_reconnect_display.dart';
@@ -89,6 +89,12 @@ class VoiceController extends StateNotifier<VoiceState> {
     final access = VoiceStateAccess(read: () => state, write: (s) => state = s);
     input = VoiceInputSettings(_session, _ref, access);
     devices = VoiceAudioDevices(_session, _ref, access);
+    _selfToggles = VoiceSelfToggles(
+      _session,
+      access,
+      devices,
+      () => _callGeneration,
+    );
     volumes = VoiceParticipantVolumes(_session, _ref, _log);
     cameras = VoiceCameraHiding(_session, _ref, access);
     serverPresence = VoiceServerPresence(_session, access);
@@ -188,6 +194,7 @@ class VoiceController extends StateNotifier<VoiceState> {
 
   /// Microphone and speaker selection, and the microphone's own health.
   late final VoiceAudioDevices devices;
+  late final VoiceSelfToggles _selfToggles;
 
   /// Per-participant playback volume.
   late final VoiceParticipantVolumes volumes;
@@ -400,30 +407,8 @@ class VoiceController extends StateNotifier<VoiceState> {
     );
   }
 
-  /// Guarded by the call generation like [join] and [leave]: the SFU round
-  /// trip can outlive the call it was asked in, and its answer belongs to
-  /// that call, not to whichever one is connected by the time it lands.
-  Future<void> toggleMicrophone() async {
-    final generation = _callGeneration;
-    final want = !state.microphoneEnabled;
-    final got = await _session.setMicrophoneEnabled(want);
-    if (generation != _callGeneration) return;
-    if (got) unawaited(devices.publishMutedState(!want));
-    // Reflects what happened rather than what was asked for, so the button
-    // never claims a microphone is open when the SFU refused the track.
-    final error = got
-        ? null
-        : micRefusalError(_micVerb(want), devices.micFailure);
-    state = state.copyWith(
-      microphoneEnabled: got ? want : state.microphoneEnabled,
-      error: error,
-      clearError: error == null,
-    );
-  }
-
-  static String _micVerb(bool want) => want ? 'unmute' : 'mute';
-
-  static String _deafenVerb(bool want) => want ? 'deafen' : 'undeafen';
+  /// Mutes or unmutes the microphone; see [VoiceSelfToggles].
+  Future<void> toggleMicrophone() => _selfToggles.toggleMicrophone();
 
   /// Enables or disables the local camera mid-call, [toggleMicrophone]'s
   /// exact counterpart. The participant listener above corrects this from
@@ -485,19 +470,8 @@ class VoiceController extends StateNotifier<VoiceState> {
   /// What a call report is built from; see [CallDiagnostics].
   CallDiagnostics get diagnostics => _session.diagnostics;
 
-  /// Toggles local playback of everyone else's audio; independent of muting.
-  Future<void> toggleDeafen() async {
-    final generation = _callGeneration;
-    final want = !state.deafened;
-    final got = await _session.setDeafened(want);
-    if (generation != _callGeneration) return;
-    if (got) unawaited(devices.publishDeafenedState(want));
-    state = state.copyWith(
-      deafened: got ? want : state.deafened,
-      error: got ? null : 'Could not ${_deafenVerb(want)}.',
-      clearError: got,
-    );
-  }
+  /// Toggles local playback of everyone else's audio; see [VoiceSelfToggles].
+  Future<void> toggleDeafen() => _selfToggles.toggleDeafen();
 
   /// [identity]'s camera feed; the canvas draws it too, so it stays here.
   Widget cameraViewFor(String identity, {bool declaresInterest = true}) =>

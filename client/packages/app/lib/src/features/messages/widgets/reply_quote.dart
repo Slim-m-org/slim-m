@@ -256,6 +256,7 @@ class ReplyQuote extends ConsumerWidget {
               ),
               secondary: snippet,
               secondaryStyle: snippetStyle,
+              secondarySource: resolved?.content,
               secondaryLeading: thumb == null
                   ? null
                   : ReplyAttachmentThumb(

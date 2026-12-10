@@ -11,18 +11,22 @@
 /// it is handed and reports taps.
 library;
 
+import 'dart:ui' show FlutterView;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'composer_autocomplete_items.dart';
-import '../../emoji/widgets/custom_emoji_image.dart';
-import '../../members/widgets/user_avatar.dart';
+import 'composer_autocomplete_leading.dart';
+import 'composer_autocomplete_room.dart';
 
-/// A row's height, at the density of whatever input is in use.
-double _rowHeight(BuildContext context) =>
-    AppTouchTargets.of(context) ? AppSizes.rowTouch : AppSizes.controlMd;
+/// The list's frame (border, padding, gap to the field) around its scrollable rows.
+const double _kFrame = 22;
 
-class ComposerAutocomplete extends StatelessWidget {
+/// Stands in for the measured reserve on the first frame; generous so that frame never overflows.
+const double _kReserveGuess = 300;
+
+class ComposerAutocomplete extends StatefulWidget {
   const ComposerAutocomplete({
     super.key,
     required this.suggestions,
@@ -40,8 +44,72 @@ class ComposerAutocomplete extends StatelessWidget {
   final void Function(int) onHover;
 
   @override
+  State<ComposerAutocomplete> createState() => _ComposerAutocompleteState();
+}
+
+class _ComposerAutocompleteState extends State<ComposerAutocomplete>
+    with WidgetsBindingObserver {
+  double _reserve = _kReserveGuess;
+  bool _measureQueued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Rebuilds in the frame the metrics change, so the cap never lags a rising keyboard or a resize.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  double _visibleHeight(FlutterView view) =>
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+
+  void _queueMeasure() {
+    if (_measureQueued) return;
+    _measureQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureQueued = false;
+      if (!mounted) return;
+      _measure();
+      // A band or tray animating open around the list moves the reserve with no rebuild of this widget.
+      if (WidgetsBinding.instance.transientCallbackCount > 0) _queueMeasure();
+    });
+  }
+
+  void _measure() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox) return;
+    final view = View.of(context);
+    final reserve = autocompleteReserve(
+      box,
+      visibleHeight: _visibleHeight(view),
+      topClearance: view.padding.top / view.devicePixelRatio + kToolbarHeight,
+    );
+    if (reserve == null || (reserve - _reserve).abs() < 1) return;
+    setState(() => _reserve = reserve);
+  }
+
+  double _maxListHeight(BuildContext context) {
+    final room = _visibleHeight(View.of(context)) - _reserve - _kFrame;
+    final row = autocompleteRowHeight(context);
+    return room.clamp(row, row * maxAutocompleteRows);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final suggestions = widget.suggestions;
     if (suggestions.isEmpty) return const SizedBox.shrink();
+    _queueMeasure();
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
     return Padding(
@@ -55,10 +123,8 @@ class ComposerAutocomplete extends StatelessWidget {
         ),
         padding: const EdgeInsets.all(6),
         child: ConstrainedBox(
-          // Room for maxAutocompleteRows rows; a longer pick list scrolls.
-          constraints: BoxConstraints(
-            maxHeight: _rowHeight(context) * maxAutocompleteRows,
-          ),
+          // A longer pick list, or a short screen, scrolls.
+          constraints: BoxConstraints(maxHeight: _maxListHeight(context)),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -66,9 +132,9 @@ class ComposerAutocomplete extends StatelessWidget {
                 for (final (i, suggestion) in suggestions.indexed)
                   _Row(
                     suggestion: suggestion,
-                    selected: i == selected,
-                    onTap: () => onPick(suggestion),
-                    onHover: () => onHover(i),
+                    selected: i == widget.selected,
+                    onTap: () => widget.onPick(suggestion),
+                    onHover: () => widget.onHover(i),
                   ),
               ],
             ),
@@ -123,42 +189,10 @@ class _RowState extends State<_Row> {
     final onHover = widget.onHover;
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
-    final Widget leading;
-    if (suggestion.imageEmoji != null) {
-      leading = CustomEmojiImage(
-        emojiId: suggestion.imageEmoji!.id,
-        label: suggestion.imageEmoji!.shortcode,
-        size: AppSizes.icon16,
-      );
-    } else if (suggestion.userId != null) {
-      leading = UserAvatar(
-        userId: suggestion.userId!,
-        name: suggestion.label,
-        size: AppAvatarSize.s16,
-      );
-    } else if (suggestion.glyph != null) {
-      leading = Text(
-        suggestion.glyph!,
-        // Matches the icon fallback below's own size, so the leading slot reads level.
-        style: const TextStyle(fontSize: AppSizes.icon16, height: 1.1),
-      );
-    } else {
-      final IconData icon;
-      if (suggestion.isMassMention) {
-        icon = AppIcons.members;
-      } else if (suggestion.isRoleMention) {
-        icon = AppIcons.shield;
-      } else {
-        icon = AppIcons.code;
-      }
-      leading = Icon(icon, size: AppSizes.icon16, color: tokens.textSecondary);
-    }
-
     return Semantics(
-      label: suggestion.offline
-          ? '${suggestion.label}, bot offline'
-          : suggestion.label,
+      label: autocompleteSemanticLabel(suggestion),
       button: true,
+      excludeSemantics: true,
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -166,7 +200,7 @@ class _RowState extends State<_Row> {
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            height: _rowHeight(context),
+            height: autocompleteRowHeight(context),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               // A fill, not a ring: focus never leaves the text field.
@@ -175,7 +209,7 @@ class _RowState extends State<_Row> {
             ),
             child: Row(
               children: [
-                SizedBox(width: 20, child: Center(child: leading)),
+                AutocompleteLeading(suggestion),
                 const SizedBox(width: AppSpacing.s8),
                 Flexible(
                   child: Text(

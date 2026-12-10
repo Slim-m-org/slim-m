@@ -43,6 +43,7 @@ class AppSegmentedControl extends StatelessWidget {
     required this.selectedIndex,
     required this.onSegmentSelected,
     this.semanticLabel,
+    this.wrapWhenTight = false,
   })  : fill = false,
         assert(
           options.length >= 2,
@@ -57,12 +58,16 @@ class AppSegmentedControl extends StatelessWidget {
     required this.onSegmentSelected,
     this.semanticLabel,
   })  : fill = true,
+        wrapWhenTight = false,
         assert(
           options.length >= 2,
           'a segmented control needs at least two options',
         );
 
   final bool fill;
+
+  /// Wraps onto more rows when the labels fit one row at no width, instead of scrolling sideways.
+  final bool wrapWhenTight;
 
   /// The trough's padding and border on both sides, so a filled control on touch totals a full touch row.
   static const double _troughInset = 8;
@@ -133,11 +138,11 @@ class AppSegmentedControl extends StatelessWidget {
           border: Border.all(color: tokens.borderSubtle),
           borderRadius: BorderRadius.circular(AppRadii.control),
         ),
-        child: fill
-            ? _filled(context, tokens, AppSpacing.s4, measured: false)
-            : LayoutBuilder(
-                builder: (context, box) => _inline(context, tokens, box),
-              ),
+        child: LayoutBuilder(
+          builder: (context, box) => fill
+              ? _fillOrWrap(context, tokens, box)
+              : _inline(context, tokens, box),
+        ),
       ),
     );
   }
@@ -159,9 +164,75 @@ class AppSegmentedControl extends StatelessWidget {
     if (compact <= room || room / options.length >= _segmentFloor) {
       return _filled(context, tokens, AppSpacing.s4);
     }
+    if (wrapWhenTight) return _wrapped(context, tokens, room);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: _natural(context, tokens),
+    );
+  }
+
+  /// Length-proportional shares while every label fits its share, else rows.
+  Widget _fillOrWrap(
+      BuildContext context, AppTokens tokens, BoxConstraints box) {
+    final room = box.maxWidth;
+    if (!room.isFinite) {
+      return _filled(context, tokens, AppSpacing.s4, measured: false);
+    }
+    final widths = _labelWidths(context, options);
+    final weights = [for (final o in options) o.label.length + 4];
+    final total = weights.fold<int>(0, (a, b) => a + b);
+    final free = room - AppSpacing.s4 * (options.length - 1);
+    var fits = true;
+    for (var i = 0; i < options.length; i++) {
+      final need = widths[i] + 2 * AppSpacing.s4 + 2 + _ringExtent;
+      if (free * weights[i] / total < need) fits = false;
+    }
+    return fits
+        ? _filled(context, tokens, AppSpacing.s4, measured: false)
+        : _wrapped(context, tokens, room);
+  }
+
+  /// Rows packed greedily at their compact widths, each row filling the tray, so no label is cut off or hidden.
+  Widget _wrapped(BuildContext context, AppTokens tokens, double room) {
+    final widths = [
+      for (final w in _labelWidths(context, options))
+        w + 2 * AppSpacing.s4 + 2 + _ringExtent,
+    ];
+    final rows = <List<int>>[[]];
+    var used = 0.0;
+    for (var i = 0; i < options.length; i++) {
+      final next =
+          rows.last.isEmpty ? widths[i] : used + AppSpacing.s4 + widths[i];
+      if (rows.last.isNotEmpty && next > room) {
+        rows.add([i]);
+        used = widths[i];
+      } else {
+        rows.last.add(i);
+        used = next;
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s4,
+      children: [
+        for (final row in rows)
+          Row(
+            spacing: AppSpacing.s4,
+            children: [
+              for (final i in row)
+                Expanded(
+                  flex: (widths[i] * 10).round(),
+                  child: _inlineSegment(
+                    context,
+                    tokens,
+                    i,
+                    AppSpacing.s4,
+                    ellipsis: true,
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 

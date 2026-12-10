@@ -25,7 +25,8 @@ def reload_mid_call_offers_to_rejoin(client, room_id):
     client.wait_for(PROMPT, timeout=30)
     client.shot("rejoin-prompt")
     client.click("Rejoin")
-    client.wait_for(L.IN_CALL)
+    # A reload signs in again and lands on the channel list, so the call shows in the rail, not as a channel's stage.
+    client.wait_for(L.LEAVE_CALL)
     parts = participants_with_mics(room_id, expected=1)
     assert parts[0]["state"] == "ACTIVE", f'{parts[0]["identity"]} is {parts[0]["state"]}'
     print(f"  {client.name} reloaded mid-call, was asked, and Rejoin put her back, ACTIVE at the SFU")

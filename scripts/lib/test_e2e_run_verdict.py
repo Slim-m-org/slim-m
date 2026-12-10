@@ -7,6 +7,7 @@ from unittest import mock
 
 import e2e_parallel as par
 import e2e_run
+from e2e_abort import BrowserDead
 from e2e_skip import Skip
 
 
@@ -49,6 +50,33 @@ class Verdict(unittest.TestCase):
         code, message = e2e_run.verdict(_run([("a", _ok), ("b", _boom)]))
         self.assertEqual(code, 1)
         self.assertIn("  - b", message)
+
+
+def _dead():
+    raise BrowserDead("alice's browser stopped answering")
+
+
+class DeadBrowser(unittest.TestCase):
+    def test_the_run_stops_at_the_scenario_whose_browser_died(self):
+        ran = []
+        results = _run([("a", _ok), ("b", _dead), ("c", lambda: ran.append("c"))])
+        self.assertEqual([r["name"] for r in results], ["a", "b"])
+        self.assertEqual(ran, [])
+        self.assertEqual(e2e_run.verdict(results)[0], 1)
+
+    def test_a_death_hidden_behind_another_error_still_stops_the_run(self):
+        def wrapped():
+            try:
+                _dead()
+            except BrowserDead as err:
+                raise AssertionError("the label never appeared") from err
+
+        results = _run([("b", wrapped), ("c", _ok)])
+        self.assertEqual([r["name"] for r in results], ["b"])
+
+    def test_an_ordinary_failure_does_not_stop_the_run(self):
+        results = _run([("b", _boom), ("c", _ok)])
+        self.assertEqual([r["ok"] for r in results], [False, True])
 
 
 class ParallelRun(unittest.TestCase):

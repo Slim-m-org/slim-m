@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bulkNames(h.bulks.single), ['solo', 'aaa', 'bbb']);
-    expect(find.textContaining('Added 3 of 4'), findsOneWidget);
+    expect(find.text('Added 3 emoji.'), findsOneWidget);
     expect(
       find.textContaining('readme.txt: not a PNG, JPEG, GIF or WEBP image'),
       findsOneWidget,

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'emoji_bulk_plan.dart';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
+import '../../../../picker_defaults.dart';
 import '../../../../picker_extensions.dart';
 import '../../../../widgets/dropped_item_kind.dart';
 
@@ -30,12 +31,16 @@ final emojiFilesPickerProvider = Provider<EmojiFilesPicker>(
 /// `FileType.custom`, not `FileType.image`: on iOS the latter opens only the
 /// Photos-backed picker, which cannot see a file that arrived by download.
 Future<List<EmojiPick>> _pickFiles() async {
-  final files = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: pickerExtensions(const [
-      ...acceptedEmojiExtensions,
-      'zip',
-    ]),
+  final files = await pickFilesFromStartFolder(
+    (start) => FilePicker.pickFiles(
+      dialogTitle: 'Choose pictures',
+      initialDirectory: start,
+      type: FileType.custom,
+      allowedExtensions: pickerExtensions(const [
+        ...acceptedEmojiExtensions,
+        'zip',
+      ]),
+    ),
   );
   // readAsBytes streams from disk since eager loading OOMs on a large pick.
   return [

@@ -295,6 +295,10 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
         .read(voiceControllerProvider.notifier)
         .input
         .setHardwareAcceleration(value);
+    await _ref
+        .read(voiceControllerProvider.notifier)
+        .input
+        .forgetEncoderVerdict();
     final prefs = await _ref.read(preferencesProvider.future);
     await prefs.setString(VoiceSettingKeys.hardwareAcceleration, value.name);
   }

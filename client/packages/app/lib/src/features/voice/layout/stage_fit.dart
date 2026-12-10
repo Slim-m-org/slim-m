@@ -47,12 +47,14 @@ class StageFit {
 }
 
 /// Lays [content] (pinned item first, shares before cameras) and [people]
-/// audio-only tiles out in [box], with [gap] between tiles.
+/// audio-only tiles out in [box], with [gap] between tiles. With [balanced]
+/// (the viewer focused no share) no share shrinks below a quarter of the largest.
 StageFit fitStage({
   required Size box,
   required double gap,
   required List<StageItem> content,
   required int people,
+  bool balanced = false,
 }) {
   final full = Offset.zero & box;
   final boxArea = box.width * box.height;
@@ -73,7 +75,7 @@ StageFit fitStage({
       fill: _area(tiles) / boxArea,
     );
   }
-  final fits = ContentFits(content, gap);
+  final fits = ContentFits(content, gap, balanced: balanced);
   final side = sideBento(people, fits, full, gap);
   if (side != null) {
     return StageFit(

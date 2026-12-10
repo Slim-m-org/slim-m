@@ -17,8 +17,10 @@ import tempfile
 import time
 
 import e2e_api
+import e2e_input
 import e2e_js
 import e2e_labels as L
+from e2e_abort import BrowserDead
 from e2e_client_input import _DEFAULT_MIME, _MOUSE, PageInputMixin  # noqa: F401
 
 TIMEOUT = 90
@@ -36,6 +38,8 @@ LOG_LINES = 200
 NULL_CHECK = "Null check operator"
 # Every http(s) URL any browser requested; a reload resets the page's own timing buffer, this survives.
 REQUEST_URLS = set()
+# The same URLs in the order they were requested, repeats included: a retry of one URL is invisible in the set.
+REQUEST_LOG = []
 
 
 def shots_dir():
@@ -63,6 +67,7 @@ class Client(PageInputMixin):
         self._log = []
         self._null_check_kept = False
         self.paused_requests = []
+        self.credentials = None
 
     def _connect(self):
         from websocket import create_connection
@@ -73,23 +78,35 @@ class Client(PageInputMixin):
                     and self.target in (None, t["id"]))
         self._ws = create_connection(page["webSocketDebuggerUrl"],
                                      suppress_origin=True, timeout=30)
-        for domain in ("Log", "Runtime"):
+        for domain in ("Log", "Runtime", "Page"):
             self.send(f"{domain}.enable")
         # Response bodies are never read, so keep Chrome from holding them for us.
         self.send("Network.enable", {"maxTotalBufferSize": 1_000_000,
                                      "maxResourceBufferSize": 100_000})
 
+    def _next_id(self):
+        self._id += 1
+        return self._id
+
     def send(self, method, params=None):
         if self._ws is None:
             self._connect()
-        self._id += 1
-        self._ws.send(json.dumps({"id": self._id, "method": method,
+        sent = self._next_id()
+        self._ws.send(json.dumps({"id": sent, "method": method,
                                   "params": params or {}}))
         while True:
-            msg = json.loads(self._ws.recv())
-            if msg.get("id") == self._id:
+            msg = json.loads(self._recv(method))
+            if msg.get("id") == sent:
                 return msg
             self._note(msg)
+
+    def _recv(self, method):
+        try:
+            return self._ws.recv()
+        except Exception as err:
+            raise BrowserDead(
+                f"{self.name}'s browser stopped answering {method} ({type(err).__name__}); "
+                "it is hung or gone, so every scenario after this one would fail the same way") from err
 
     def _note(self, msg):
         """Keep whatever the browser said, for the moment a scenario gives up.
@@ -101,6 +118,11 @@ class Client(PageInputMixin):
         """
         method = msg.get("method")
         params = msg.get("params") or {}
+        if method == "Page.javascriptDialogOpening":
+            # A beforeunload prompt freezes every command until it is answered; leaving is what the scenario asked for.
+            self._ws.send(json.dumps({"id": self._next_id(), "method": "Page.handleJavaScriptDialog",
+                                      "params": {"accept": True}}))
+            return
         if method == "Fetch.requestPaused":
             self.paused_requests.append(params)
             return
@@ -108,6 +130,7 @@ class Client(PageInputMixin):
             url = (params.get("request") or {}).get("url") or ""
             if url.startswith(("http://", "https://")):
                 REQUEST_URLS.add(url)
+                REQUEST_LOG.append(url)
             return
         if method == "Network.webSocketCreated":
             url = params.get("url") or ""
@@ -141,6 +164,24 @@ class Client(PageInputMixin):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(self._log) + "\n")
         print(f"    console {path}")
+
+    def allow_clipboard(self):
+        """Grants clipboard access until read_clipboard, which undoes it.
+
+        The grant drops every permission it does not list, the microphone included (docs/e2e.md).
+        """
+        self.send("Browser.grantPermissions",
+                  {"permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
+
+    def read_clipboard(self):
+        """The clipboard text, with the permissions back at Chrome's own state."""
+        try:
+            got = self.send("Runtime.evaluate", {
+                "expression": "navigator.clipboard.readText()",
+                "awaitPromise": True, "returnByValue": True})
+        finally:
+            self.send("Browser.resetPermissions")
+        return got.get("result", {}).get("result", {}).get("value") or ""
 
     def ev(self, expr):
         r = self.send("Runtime.evaluate",
@@ -205,6 +246,27 @@ class Client(PageInputMixin):
         self.send("Page.navigate", {"url": home})
         time.sleep(4)
         self.enable_semantics()
+        self.sign_in_again_if_asked()
+
+    def sign_in_again_if_asked(self, timeout=15):
+        """A web page over plain http keeps no session (decision 0141), so a reload lands on sign-in.
+
+        The local cache survives the reload, which is what the caller came back to test.
+        """
+        if self.credentials is None:
+            return
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.find("Username"):
+                username, password = self.credentials
+                self.type_into("Username", username)
+                self.type_into("Password", password)
+                self.submit_sign_in(settle=1)
+                self.wait_url("#/channels")
+                return
+            if self.find(L.TEXT_CHANNEL):
+                return
+            time.sleep(POLL_SECONDS)
 
     def go_offline(self):
         """Cuts the page's network under it without navigating away.
@@ -393,10 +455,7 @@ class Client(PageInputMixin):
 
     def press_ctrl_enter(self, settle=1.0):
         """Ctrl+Enter, which commits a note typed in place."""
-        for kind in ("keyDown", "keyUp"):
-            self.send(_KEY, {"type": kind, "key": "Enter", "code": "Enter",
-                             "modifiers": 2, "windowsVirtualKeyCode": 13,
-                             "nativeVirtualKeyCode": 13})
+        e2e_input.press(self, "Enter", ctrl=True)
         time.sleep(settle)
 
     def hover(self, x, y, settle=1.2):

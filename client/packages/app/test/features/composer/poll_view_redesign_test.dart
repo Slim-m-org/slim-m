@@ -179,7 +179,7 @@ void main() {
       await tester.pumpWidget(_app(_poll()));
 
       final row = tester.widget<Container>(_optionRow('Option 0'));
-      expect(row.constraints!.maxHeight, AppSizes.rowTouch);
+      expect(row.constraints!.minHeight, AppSizes.rowTouch);
     });
 
     testWidgets('stays at the compact control height on a wide window', (
@@ -192,7 +192,7 @@ void main() {
       await tester.pumpWidget(_app(_poll()));
 
       final row = tester.widget<Container>(_optionRow('Option 0'));
-      expect(row.constraints!.maxHeight, AppSizes.controlMd);
+      expect(row.constraints!.minHeight, AppSizes.controlMd);
     });
   });
 }

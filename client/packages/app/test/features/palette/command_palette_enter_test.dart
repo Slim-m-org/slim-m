@@ -68,6 +68,23 @@ void main() {
     await teardown(tester, setup.container, setup.db);
   });
 
+  testWidgets('Enter opens the exact person over a channel substring match', (
+    tester,
+  ) async {
+    final setup = await _open(tester);
+    await MessageStore(setup.db).upsertChannels(const [
+      api.Channel(id: 'ch2', name: 'enc-ren-room', kind: 'text', createdAt: 0),
+    ]);
+    await _type(tester, 'ren');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await pumpFrames(tester, frames: 30);
+
+    expect(find.byKey(_input), findsNothing);
+    expect(_path(tester), '/channels/dm-1');
+
+    await teardown(tester, setup.container, setup.db);
+  });
+
   testWidgets('Enter on free text with no name match opens the first hit', (
     tester,
   ) async {

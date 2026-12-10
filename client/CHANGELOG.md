@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.149.4](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.3...client-v0.149.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **client:** quick switcher ranking, poll labels and thread roots, short attachment names, module text field, reaction preview ([#2583](https://github.com/Slim-m-org/slim-m/issues/2583)) ([c2f5e6c](https://github.com/Slim-m-org/slim-m/commit/c2f5e6cd3638cb52e5954808c70b4f744928f8d0))
+
+## [0.149.3](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.2...client-v0.149.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **client:** device facts on every copied debug log, gpu and encoder probe time on windows, account name on its own line ([#2581](https://github.com/Slim-m-org/slim-m/issues/2581)) ([e35c44b](https://github.com/Slim-m-org/slim-m/commit/e35c44b1e9b0564941eafd57845db83c8a314143))
+
+## [0.149.2](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.1...client-v0.149.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **client:** windows share and encoder fixes, balanced shares on stage, offline resend, unreads and mention fixes ([#2578](https://github.com/Slim-m-org/slim-m/issues/2578)) ([3f857d7](https://github.com/Slim-m-org/slim-m/commit/3f857d7f4af063a5b93e1aa1e08ff59e46685b8f))
+
 ## [0.149.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.0...client-v0.149.1) (2026-12-09)
 
 

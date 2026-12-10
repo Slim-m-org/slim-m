@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The per-session state the codec policy reads, and the post-publish check
-/// that drops to the backup codec when the encoder turns out to be software.
+/// that drops to the backup codec when the encoder is software or silent.
 library;
 
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
+// ignore: implementation_imports, the sender stats type is not exported
+import 'package:livekit_client/src/stats/stats.dart' show VideoSenderStats;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'hardware_encoder_probe.dart';
@@ -44,8 +46,25 @@ class VideoCodecSelector {
   int spaceMaxBitrateKbps = 0;
   bool _softwareForced = false;
 
+  /// An encoder name that opened but sent no video on an earlier run.
+  String? distrustedEncoder;
+
+  /// Called once per run with the encoder that sent no video.
+  void Function(String encoder)? onEncoderDistrusted;
+  bool _noFramesReported = false;
+
   /// Keeps this session on software codecs after a hardware encoder failed.
   void forceSoftware() => _softwareForced = true;
+
+  /// Records that [seen] (or the probed encoder) sent no video; reports once.
+  void reportNoFrames(String? seen) {
+    final name =
+        (seen?.trim().isNotEmpty ?? false) ? seen!.trim() : _known.name;
+    if (name == null || _noFramesReported) return;
+    _noFramesReported = true;
+    distrustedEncoder = name;
+    onEncoderDistrusted?.call(name);
+  }
 
   VideoCodecDecision decide(VideoSource source, int bitrate) {
     final decision = decideVideoCodec(
@@ -56,6 +75,7 @@ class VideoCodecSelector {
       source: source,
       requestedBitrate: bitrate,
       spaceMaxBitrateKbps: spaceMaxBitrateKbps,
+      distrustedEncoder: distrustedEncoder,
     );
     AppLog.info(
         LogTag.voice, 'Video codec for ${source.name}: ${decision.reason}');
@@ -63,55 +83,80 @@ class VideoCodecSelector {
   }
 }
 
-/// Reads the encoder name of a freshly published [track], polling while it is
-/// still empty, and calls [onFallback] once if it is a software encoder.
+/// Samples a freshly published [track] and calls [onFallback] once when its
+/// H.264 encoder is software or never produces a frame within the window.
 ///
 /// Every outcome logs one line naming [source], the decision and the encoder seen.
+/// Sampling stops at the first verdict, and when the track is gone or replaced.
 Future<void> checkEncoderFallback({
   required VideoSource source,
   required lk.LocalVideoTrack? Function() track,
   required VideoCodecDecision decision,
   required Future<void> Function(String reason) onFallback,
+  void Function(String? encoder)? onNoFrames,
   Duration interval = const Duration(seconds: 2),
-  int attempts = 3,
+  int attempts = 4,
 }) async {
   if (decision.codec != VideoCodec.h264) return;
   void outcome(String what) => AppLog.info(LogTag.voice,
       'Encoder check for ${source.name} $what (${decision.reason})');
+  final published = track();
+  String? name;
+  var reads = 0;
   for (var i = 0; i < attempts; i++) {
     await Future<void>.delayed(interval);
     final current = track();
-    if (current == null) {
+    if (current == null || !identical(current, published)) {
       outcome('stopped: the track is gone');
       return;
     }
-    final String? name;
+    final List<VideoSenderStats> stats;
     try {
-      name = (await current.getSenderStats())
-          .map((s) => s.encoderImplementation)
-          .whereType<String>()
-          .where((n) => n.isNotEmpty)
-          .firstOrNull;
+      stats = await current.getSenderStats();
     } on Object catch (error, stack) {
       AppLog.swallowed(
         LogTag.voice,
-        'read the video encoder name',
+        'read the video sender stats',
         error,
         stack,
       );
       continue;
     }
-    if (name == null) continue;
-    if (shouldFallBackToBackupCodec(decision: decision, implementation: name)) {
+    reads++;
+    name ??= stats
+        .map((s) => s.encoderImplementation)
+        .whereType<String>()
+        .where((n) => n.isNotEmpty)
+        .firstOrNull;
+    if (name != null &&
+        shouldFallBackToBackupCodec(decision: decision, implementation: name)) {
       await onFallback('h264 encoder is software ($name); ${decision.reason}');
-    } else {
-      final path = classifyVideoCodecPath(implementation: name).name;
-      outcome('keeps h264: encoder $name reads as $path');
+      return;
     }
+    if (stats.any(_sentFrames)) {
+      outcome(name == null
+          ? 'keeps h264: no encoder name in the stats'
+          : 'keeps h264: encoder $name reads as '
+              '${classifyVideoCodecPath(implementation: name).name}');
+      return;
+    }
+  }
+  if (reads == 0) {
+    outcome('keeps h264: no sender stats after $attempts reads');
     return;
   }
-  outcome('keeps h264: no encoder name after $attempts reads');
+  final seconds = (interval * attempts).inSeconds;
+  final who = name ?? 'the encoder';
+  outcome('fell back: no frames from $who after ${seconds}s');
+  onNoFrames?.call(name);
+  await onFallback(
+    'h264 encoder produced no frames ($who after ${seconds}s); '
+    '${decision.reason}',
+  );
 }
+
+bool _sentFrames(VideoSenderStats s) =>
+    (s.framesSent ?? 0) > 0 || (s.bytesSent ?? 0) > 0;
 
 /// Logs an H.264 publish that threw, with the decision behind it.
 void logCodecPublishFailed(

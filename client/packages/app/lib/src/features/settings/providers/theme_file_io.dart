@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../downloads/download_target.dart';
 import '../../../downloads/safe_file_name.dart';
+import '../../../picker_defaults.dart';
 import '../../../picker_extensions.dart';
 
 class ThemeFilePick {
@@ -33,9 +34,13 @@ final themeFileSaverProvider = Provider<ThemeFileSaver>((ref) => _save);
 
 /// `FileType.custom`, not a media type: on iOS the latter opens only the Photos picker.
 Future<ThemeFilePick?> _pick() async {
-  final files = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: pickerExtensions(const ['json']),
+  final files = await pickFilesFromStartFolder(
+    (start) => FilePicker.pickFiles(
+      dialogTitle: 'Choose a theme file',
+      initialDirectory: start,
+      type: FileType.custom,
+      allowedExtensions: pickerExtensions(const ['json']),
+    ),
   );
   final file = files.firstOrNull;
   if (file == null) return null;

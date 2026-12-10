@@ -43,6 +43,7 @@ Future<DownloadTarget?> openPlatformDownloadTarget(String filename) async {
   }
   // No reachable Downloads folder (a sandbox, or one that cannot be written): ask, and give the picker an empty list, which makes it claim the path.
   final saved = await FilePicker.saveFile(
+    dialogTitle: 'Save download',
     fileName: filename,
     bytes: Uint8List(0),
   );

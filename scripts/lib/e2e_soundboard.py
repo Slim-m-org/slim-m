@@ -87,7 +87,11 @@ def _wait_for_plays(client, count, timeout=PLAY_TIMEOUT):
 def _play_from_the_dock(client):
     ui.click_in_more(client, L.SOUNDBOARD)
     client.click(STARTER_CLIP, settle=0.5)
-    client.dismiss_overlay()
+    # Picking a clip leaves the More menu open behind it, so the next press on More would close it.
+    for _ in range(3):
+        client.dismiss_overlay()
+        if not client.find(L.SOUNDBOARD):
+            break
 
 
 def clip_plays_for_everyone_in_the_call(a, b, admin, member, room_id):

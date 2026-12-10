@@ -94,6 +94,40 @@ void main() {
     expect(find.textContaining('Added 3 emoji.'), findsOneWidget);
   });
 
+  testWidgets('a skipped file is named through the run that follows it, and '
+      'gone after the next one', (tester) async {
+    var calls = 0;
+    final h = EmojiHarness(
+      picks: [
+        emojiPick('aaa.png'),
+        emojiPick('zorg.png'),
+        emojiPick('notes.txt', [1]),
+      ],
+      onBulk: (r) {
+        if (++calls == 1) return _taken('zorg', 1);
+        return emojiJson([
+          for (final n in bulkNames(r)) emojiRow(n),
+        ], status: 201);
+      },
+    );
+    await h.pump(tester);
+    await h.choose(tester);
+    final skipped = find.textContaining('notes.txt: not a PNG');
+    expect(skipped, findsOneWidget);
+
+    await tester.tap(find.text('Create 2 emoji'));
+    await _settle(tester);
+    expect(skipped, findsOneWidget, reason: 'the first run still reports it');
+
+    await tester.enterText(_field('zorg.png'), 'zorg_two');
+    await _settle(tester);
+    await tester.tap(find.text('Create 2 emoji'));
+    await _settle(tester);
+
+    expect(find.textContaining('Added 2 emoji.'), findsOneWidget);
+    expect(skipped, findsNothing, reason: 'it was reported a run ago');
+  });
+
   testWidgets('every name the server refuses in one answer is flagged on its '
       'own row at once', (tester) async {
     final h = EmojiHarness(

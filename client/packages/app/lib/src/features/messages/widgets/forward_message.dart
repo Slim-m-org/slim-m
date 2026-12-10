@@ -29,6 +29,7 @@ import '../providers/message_extras.dart';
 import 'author_label.dart';
 import 'destination_picker.dart';
 import 'message_preview_text.dart';
+import 'preview_emoji_text.dart';
 import 'reply_target_summary.dart' show ReplyAttachmentThumb;
 
 /// Opens the forward sheet (`docs/design/desktop-vs-mobile.md` rule 4: a
@@ -273,10 +274,10 @@ class _ForwardPreview extends ConsumerWidget {
                     ),
                   ),
                   if (snippet.isNotEmpty)
-                    Text(
+                    PreviewEmojiText(
                       snippet,
+                      source: message.content,
                       maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
                       style: AppText.body.copyWith(color: tokens.textSecondary),
                     ),
                 ],
