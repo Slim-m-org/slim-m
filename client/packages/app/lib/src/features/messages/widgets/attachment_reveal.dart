@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/modal_page.dart' show kScrimColor;
+import '../../../widgets/short_file_name.dart';
 import 'attachment_tap_target.dart';
 import '../../../providers/bounded_image_decode.dart';
 import 'cover_resize_image.dart';
@@ -37,6 +38,8 @@ class AttachmentRevealTile extends StatelessWidget {
     this.preview,
     this.showBadge = true,
     this.tileEdge,
+    this.fileName,
+    this.sizeLabel = '',
   });
 
   final String caption;
@@ -47,6 +50,11 @@ class AttachmentRevealTile extends StatelessWidget {
   final Widget? preview;
   final bool showBadge;
   final double? tileEdge;
+
+  /// The file's own name when [caption] is "name · size", so the name can be
+  /// cut in the middle while [sizeLabel] stays whole.
+  final String? fileName;
+  final String sizeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -118,11 +126,18 @@ class AttachmentRevealTile extends StatelessWidget {
             ),
             if (tile == null) ...[
               const SizedBox(height: AppSpacing.s4),
-              Text(
-                caption,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
-              ),
+              if (fileName case final name?)
+                ShortFileName(
+                  name,
+                  suffix: sizeLabel,
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+                )
+              else
+                Text(
+                  caption,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+                ),
             ],
           ],
         ),

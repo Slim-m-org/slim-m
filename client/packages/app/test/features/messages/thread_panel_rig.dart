@@ -86,6 +86,7 @@ Future<void> pumpRig(
   Map<String, MessageExtras> extras = const {},
   String? jumpTargetId,
   Widget? snapshotBoundary,
+  api.ThreadParent parent = rigParent,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 900);
@@ -158,10 +159,7 @@ Future<void> pumpRig(
                 channelName: thread ? null : 'general',
                 channelIsThread: thread,
                 threadParent: thread
-                    ? const ThreadParentCard(
-                        parent: rigParent,
-                        threadChannelId: 'c1',
-                      )
+                    ? ThreadParentCard(parent: parent, threadChannelId: 'c1')
                     : null,
                 jumpTargetId: jumpTargetId,
                 jumpToken: jumpTargetId == null ? null : 1,

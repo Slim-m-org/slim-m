@@ -27,6 +27,7 @@ import '../../members/providers/member_presence.dart';
 import '../../members/providers/mention_names.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../routing/breakpoints.dart';
+import '../providers/message_extras.dart';
 import 'attachment_view.dart';
 import 'author_label.dart';
 import 'bounded_fade_box.dart';
@@ -129,8 +130,15 @@ class ThreadParentCard extends ConsumerWidget {
       final content = parent.parentContent ?? '';
       final hasText = plainPreview(content).isNotEmpty;
       final members = ref.watch(membersProvider);
+      final pollQuestion = ref.watch(
+        messageExtrasProvider.select(
+          (extras) => extras[parent.parentMessageId]?.poll?.question,
+        ),
+      );
       final snippet = previewSnippet(
-        rewriteMentions(content, ref.watch(mentionNamesProvider)),
+        hasText
+            ? rewriteMentions(content, ref.watch(mentionNamesProvider))
+            : pollQuestion ?? '',
         maxRunes: _snippetMaxRunes,
       );
       body = Row(

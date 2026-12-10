@@ -69,7 +69,7 @@ class _SceneInputOverlayState extends State<SceneInputOverlay> {
     _sync(newScene: !identical(old.scene, widget.scene));
   }
 
-  /// Sends the entry, empties the field and keeps the caret in it, so the next
+  /// Sends the entry and empties the field, which keeps its focus, so the next
   /// entry can be typed at once. The module's reply still decides the value.
   void _submit(InputOp op, String text) {
     final trimmed = text.trim();
@@ -78,10 +78,6 @@ class _SceneInputOverlayState extends State<SceneInputOverlay> {
       _controllers[op.submit]?.clear();
       _awaitingReply.add(op.submit);
     }
-    // Done unfocuses a field after onSubmitted runs, so ask once that has happened.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus[op.submit]?.requestFocus();
-    });
   }
 
   @override
@@ -166,7 +162,9 @@ class _SceneInputOverlayState extends State<SceneInputOverlay> {
                 counterNearLimit: false,
                 semanticLabel: op.placeholder ?? 'Scene input',
                 textInputAction: TextInputAction.done,
-                onSubmitted: (text) => _submit(op, text),
+                // onSubmitted makes Flutter restart the input connection, which a web build loses.
+                onEditingComplete: () =>
+                    _submit(op, _controllers[op.submit]?.text ?? ''),
               ),
             ),
           ),

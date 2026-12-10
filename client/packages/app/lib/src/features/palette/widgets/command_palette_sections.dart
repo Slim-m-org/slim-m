@@ -48,20 +48,52 @@ List<PaletteSection> paletteSections(PaletteSectionInputs i) {
       if (!i.typingValue && !i.messages.forbidden) _messages(i),
     ].where((s) => s.items.isNotEmpty).toList();
   }
-  final scope = parsePaletteQuery(i.query).scope;
+  final parsed = parsePaletteQuery(i.query);
+  final scope = parsed.scope;
   final everything = scope == PaletteScope.all;
-  return <PaletteSection>[
+  final channels = <PaletteSection>[
     if (everything || scope == PaletteScope.channels)
       for (final (label, items) in i.channels)
         (label: label, items: items, count: null),
+  ];
+  final people = <PaletteSection>[
     if (everything || scope == PaletteScope.people)
       (label: 'People', items: i.people, count: null),
+  ];
+  final peopleFirst =
+      _bestTier(people, parsed.text) < _bestTier(channels, parsed.text);
+  return <PaletteSection>[
+    ...peopleFirst ? people : channels,
+    ...peopleFirst ? channels : people,
     if (everything && !i.messages.forbidden) _messages(i),
     if (everything) (label: 'Transcripts', items: i.transcripts, count: null),
     if (everything) (label: 'Actions', items: i.actions, count: null),
     if (everything && i.seeAll != null)
       (label: 'Search', items: [i.seeAll!], count: null),
   ].where((s) => s.items.isNotEmpty).toList();
+}
+
+/// 0 for an exact name, 1 for a prefix, 2 for anything else, over the rows of [sections].
+int _bestTier(List<PaletteSection> sections, String query) {
+  final q = api.foldMarks(query.trim());
+  var best = 3;
+  for (final section in sections) {
+    for (final item in section.items) {
+      if (item.kind != PaletteKind.channel && item.kind != PaletteKind.person) {
+        continue;
+      }
+      final name = api.foldMarks(item.label);
+      final tier = item.reason != null || q.isEmpty
+          ? 2
+          : name == q
+          ? 0
+          : name.startsWith(q)
+          ? 1
+          : 2;
+      if (tier < best) best = tier;
+    }
+  }
+  return best;
 }
 
 /// The hits, ending in a row that fetches the next page while there may be one.

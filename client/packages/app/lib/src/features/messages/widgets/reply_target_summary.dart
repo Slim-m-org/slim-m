@@ -19,6 +19,7 @@ import 'cover_resize_image.dart';
 import 'attachment_view.dart' show isInlineImage, isVideo;
 import 'message_inline.dart' show rewriteMentions;
 import '../../../widgets/image_decode.dart';
+import '../../../file_name.dart';
 
 /// The label for a text-less target, or empty when it carried nothing.
 String attachmentKindLabel(List<api.Attachment> attachments) {
@@ -28,21 +29,25 @@ String attachmentKindLabel(List<api.Attachment> attachments) {
   if (only.contentType.startsWith('image/')) return 'Photo';
   if (isVideo(only.contentType)) return 'Video';
   if (only.voice != null) return 'Voice message';
-  return only.filename;
+  return shortFileName(only.filename, head: 10, tail: 5);
 }
 
 /// One line naming a message: its text flattened, else what it attached, else
-/// "(no text)". Shared by every list that previews a message, so none can
-/// print raw markup or leave a photo-only message blank.
+/// "(no text)". A poll's [pollQuestion] counts as its text. Shared by every
+/// list that previews a message, so none can print raw markup or leave a
+/// photo-only message blank.
 ///
 /// [mentionNames] writes each known `@username` as the name shown for it.
 String previewLine(
   String content,
   List<api.Attachment> attachments, {
   Map<String, String> mentionNames = const {},
+  String? pollQuestion,
 }) {
   final text = plainPreview(rewriteMentions(content, mentionNames));
   if (text.isNotEmpty) return text;
+  final question = plainPreview(pollQuestion ?? '');
+  if (question.isNotEmpty) return question;
   final kind = attachmentKindLabel(attachments);
   return kind.isEmpty ? '(no text)' : kind;
 }
