@@ -43,6 +43,17 @@ class ScriptedClient(e2e_client.Client):
         self.taps.append((x, y))
 
 
+class PressCtrlEnterTest(unittest.TestCase):
+    def test_control_is_pressed_as_a_key_around_enter(self):
+        sent = []
+        client = ScriptedClient(None)
+        client.send = lambda method, params=None: sent.append((params["type"], params["key"]))
+        with mock.patch.object(e2e_client.time, "sleep"):
+            client.press_ctrl_enter()
+        self.assertEqual(sent, [("keyDown", "Control"), ("keyDown", "Enter"),
+                                ("keyUp", "Enter"), ("keyUp", "Control")])
+
+
 class NeverShowsTest(unittest.TestCase):
     def client(self, samples):
         c = ScriptedClient({})
@@ -248,17 +259,17 @@ class ReloadSignInTest(unittest.TestCase):
 
     def test_a_reload_that_lands_on_sign_in_signs_in_again(self):
         c = self.client([("Username",), ("Username",)], ("alice", "pw"))
-        c._sign_in_again_if_asked()
+        c.sign_in_again_if_asked()
         self.assertEqual(c.typed, [("Username", "alice"), ("Password", "pw"),
                                    "submit", ("url", "#/channels")])
 
     def test_a_reload_that_kept_the_session_types_nothing(self):
         c = self.client([(), ("general",)], ("alice", "pw"))
         with mock.patch.object(e2e_client.time, "sleep"):
-            c._sign_in_again_if_asked()
+            c.sign_in_again_if_asked()
         self.assertEqual(c.typed, [])
 
     def test_a_client_that_never_signed_in_is_left_alone(self):
         c = self.client([("Username",)], None)
-        c._sign_in_again_if_asked()
+        c.sign_in_again_if_asked()
         self.assertEqual(c.typed, [])

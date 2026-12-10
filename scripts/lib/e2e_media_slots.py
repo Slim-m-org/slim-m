@@ -39,6 +39,7 @@ movement; only one of them is exact enough to assert pixel-for-pixel.
 import time
 
 import e2e_board_frame
+import e2e_canvas
 import e2e_labels as L
 import e2e_voice_ui as ui
 from e2e_voice import _click_channel_row, participants_with_mics
@@ -53,11 +54,15 @@ _DRAG_ONE = (70, 50)
 _DRAG_TWO = (120, 90)
 
 
+# Off the tile's centre: an untouched tile sits under the board's zoom chips, and its corner controls show on hover.
+_GRAB = (25, 0)
+
+
 def _drag_tile(client, label, dx, dy):
     n = client.wait_for(label)
+    x, y = n["x"] + _GRAB[0], n["y"] + _GRAB[1]
     client.gestures(True)
-    client.drag([(n["x"], n["y"]), (n["x"] + dx // 2, n["y"] + dy // 2),
-                 (n["x"] + dx, n["y"] + dy)])
+    client.drag([(x, y), (x + dx // 2, y + dy // 2), (x + dx, y + dy)])
     client.gestures(False)
     time.sleep(2)
 
@@ -95,7 +100,7 @@ def move_converges_and_persists(a, b, admin_api, channel_id, room_id):
     """
     alice_id = admin_api.me()["id"]
 
-    b.click(L.OPEN_CANVAS)
+    ui.open_canvas(b)
     # The surface, not an empty one: the canvas scenarios leave objects here.
     b.wait_for("Canvas,")
     print("  b opened the same channel's canvas from the voice header")
@@ -112,7 +117,8 @@ def move_converges_and_persists(a, b, admin_api, channel_id, room_id):
     b.wait_for(ALICE_REMOTE_LABEL)
     print("  alice's camera tile appears for both once her camera is on")
 
-    # The pen is armed on open and a drag over a tile draws with it now; moving is the Move tool's job.
+    # Moving is the Pan tool's job, and a press on the armed Pan puts it down, so the pen goes first whatever an earlier scenario left.
+    e2e_canvas.arm_tool(a, L.PEN_TOOL)
     a.click(L.PAN_TOOL)
     _drag_tile(a, ALICE_SELF_LABEL, *_DRAG_ONE)
     slot_1 = _wait_for_slot(admin_api, channel_id, alice_id)
@@ -160,7 +166,7 @@ def move_converges_and_persists(a, b, admin_api, channel_id, room_id):
         f"SFU has {len(parts)} participants after rejoining, expected 2"
     print("  both rejoined by re-clicking the channel, confirmed at the SFU")
     for c in (a, b):
-        c.click(L.OPEN_CANVAS)
+        ui.open_canvas(c)
         c.wait_for("Canvas,")
     a.click(CAMERA_ON, settle=3)
     a.wait_for(ALICE_SELF_LABEL, timeout=30)
@@ -170,7 +176,7 @@ def move_converges_and_persists(a, b, admin_api, channel_id, room_id):
 
     ui.close_canvas(b)
     b.wait_for(L.MUTE)
-    b.click(L.OPEN_CANVAS)
+    ui.open_canvas(b)
     reopened = b.wait_for(ALICE_REMOTE_LABEL, timeout=30)
     slot = _wait_for_slot(admin_api, channel_id, alice_id)
     want_x, want_y = e2e_board_frame.board_point(

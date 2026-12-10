@@ -205,6 +205,7 @@ def _watch_at_max(client, value):
     client.ev(f"localStorage.setItem({json.dumps(RECEIVE_KEY)}, {json.dumps(json.dumps(value))})")
     client.send("Page.reload")
     client.enable_semantics()
+    client.sign_in_again_if_asked()
 
 
 def a_camera_publishes_its_layers_and_changes_quality(a, b, room_id, bob_id):

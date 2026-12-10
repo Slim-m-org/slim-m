@@ -62,6 +62,7 @@ def _install(client):
     client.send("Page.reload")
     sq._wait_probe(client, True)
     client.enable_semantics()
+    client.sign_in_again_if_asked()
     return added["result"]["identifier"]
 
 

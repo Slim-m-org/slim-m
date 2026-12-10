@@ -418,8 +418,9 @@ def canvas_keeps_call_controls(client, room_id, channel=L.VOICE_CHANNEL):
     if not client.find(L.IN_CALL):
         client.click(channel)
         client.wait_for(L.IN_CALL)
-    client.wait_for(L.OPEN_CANVAS)
-    client.click(L.OPEN_CANVAS)
+    # e2e_voice_ui imports this module, so the import waits until a call needs it.
+    import e2e_voice_ui
+    e2e_voice_ui.open_canvas(client)
     # "Canvas," not "no objects": the canvas scenarios leave objects here.
     client.wait_for("Canvas,")
     client.wait_for(L.MUTE)

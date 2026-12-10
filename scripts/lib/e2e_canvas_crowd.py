@@ -14,6 +14,7 @@ import time
 import e2e_audio
 import e2e_browsers
 import e2e_labels as L
+import e2e_voice_ui as ui
 from e2e_board_frame import fit_to_board_zoom_one
 from e2e_canvas import at, origin, wait_for_kind_count, wait_for_summary
 from e2e_api import wait_until
@@ -24,11 +25,11 @@ CANVAS_TITLE = "Canvas,"
 
 
 def _in_canvas(c, channel):
-    if not c.find(L.OPEN_CANVAS) and not c.find(CANVAS_TITLE):
+    if not c.find(L.IN_CALL) and not c.find(CANVAS_TITLE):
         c.click(channel)
         c.wait_for(L.IN_CALL)
     if not c.find(CANVAS_TITLE):
-        c.click(L.OPEN_CANVAS)
+        ui.open_canvas(c)
     c.wait_for(CANVAS_TITLE)
     fit_to_board_zoom_one(c)
 

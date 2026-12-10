@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import e2e_api
+import e2e_input
 import e2e_js
 import e2e_labels as L
 from e2e_abort import BrowserDead
@@ -227,9 +228,9 @@ class Client(PageInputMixin):
         self.send("Page.navigate", {"url": home})
         time.sleep(4)
         self.enable_semantics()
-        self._sign_in_again_if_asked()
+        self.sign_in_again_if_asked()
 
-    def _sign_in_again_if_asked(self, timeout=15):
+    def sign_in_again_if_asked(self, timeout=15):
         """A web page over plain http keeps no session (decision 0141), so a reload lands on sign-in.
 
         The local cache survives the reload, which is what the caller came back to test.
@@ -436,10 +437,7 @@ class Client(PageInputMixin):
 
     def press_ctrl_enter(self, settle=1.0):
         """Ctrl+Enter, which commits a note typed in place."""
-        for kind in ("keyDown", "keyUp"):
-            self.send(_KEY, {"type": kind, "key": "Enter", "code": "Enter",
-                             "modifiers": 2, "windowsVirtualKeyCode": 13,
-                             "nativeVirtualKeyCode": 13})
+        e2e_input.press(self, "Enter", ctrl=True)
         time.sleep(settle)
 
     def hover(self, x, y, settle=1.2):

@@ -65,6 +65,7 @@ def _install(client, quality, codec, source=(3840, 2160)):
     client.send("Page.reload")
     _wait_probe(client, True)
     client.enable_semantics()
+    client.sign_in_again_if_asked()
     return added["result"]["identifier"]
 
 
@@ -75,6 +76,7 @@ def _uninstall(client, identifier):
     client.send("Page.reload")
     _wait_probe(client, False)
     client.enable_semantics()
+    client.sign_in_again_if_asked()
 
 
 def _chrome_pids(port):

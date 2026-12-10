@@ -70,6 +70,7 @@ def install(client, extra=""):
     _reload(client)
     _wait_for_document(client, True)
     client.enable_semantics()
+    client.sign_in_again_if_asked()
     return added["result"]["identifier"]
 
 
@@ -80,6 +81,7 @@ def uninstall(client, identifier):
     _reload(client)
     _wait_for_document(client, False)
     client.enable_semantics()
+    client.sign_in_again_if_asked()
 
 
 @contextlib.contextmanager

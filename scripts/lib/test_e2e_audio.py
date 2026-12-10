@@ -276,6 +276,9 @@ class ReloadingPage(FakePage):
         self.storage = {"flutter.space-1.slimm.voice.call_in_progress": "{}", "flutter.theme": "dark"}
         self.steps = []
 
+    def sign_in_again_if_asked(self):
+        self.steps.append("signed in again")
+
     def ev(self, script):
         if "removeItem" in script and "call_in_progress" in script:
             self.steps.append("cleared")
@@ -311,6 +314,14 @@ class ProbeReloadTest(unittest.TestCase):
         e2e_audio.uninstall(page, identifier)
         self.assertEqual(page.steps[:2], ["Page.removeScriptToEvaluateOnNewDocument", "cleared"])
         self.assertEqual(page.storage, {"flutter.theme": "dark"})
+
+    def test_a_reload_that_lands_on_sign_in_signs_in_again_both_ways(self):
+        page = ReloadingPage()
+        identifier = e2e_audio.install(page)
+        self.assertEqual(page.steps[-1], "signed in again")
+        page.steps.clear()
+        e2e_audio.uninstall(page, identifier)
+        self.assertEqual(page.steps[-1], "signed in again")
 
 
 class StillCommittingPage:
