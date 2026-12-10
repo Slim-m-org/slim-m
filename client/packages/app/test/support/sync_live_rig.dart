@@ -102,7 +102,6 @@ class SyncLiveRig {
         keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
         sessionProvider.overrideWithValue(api.SessionStore()),
         storeProvider.overrideWith((ref) async => store),
-        ...overrides,
         apiProvider.overrideWith((ref) {
           final client = api.SlimmApi(
             baseUrl: server.baseUrl,
@@ -112,6 +111,7 @@ class SyncLiveRig {
           ref.onDispose(client.close);
           return client;
         }),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
