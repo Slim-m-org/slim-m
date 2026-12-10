@@ -33,9 +33,13 @@ void main() {
       ]);
 
       var networkUp = false;
+      var refused = 0;
       final posted = <String>[];
       final client = MockClient((request) async {
-        if (!networkUp) throw http.ClientException('offline');
+        if (!networkUp) {
+          if (request.url.path.endsWith('/messages')) refused++;
+          throw http.ClientException('offline');
+        }
         posted.add((jsonDecode(request.body) as Map)['id'] as String);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(
@@ -90,8 +94,11 @@ void main() {
       );
       expect((await store.failedMessages()).map((m) => m.id), ['m1']);
 
-      // Let a resend or two fail against the still-dead network first.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      // The send itself and two resends fail first: a resend that fails must arm the next one.
+      for (var i = 0; i < 400 && refused < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      expect(refused, greaterThanOrEqualTo(3), reason: 'resends stopped');
       expect(posted, isEmpty);
       expect(await store.failedMessages(), hasLength(1));
 

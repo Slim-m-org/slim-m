@@ -54,14 +54,17 @@ final failedSendResendStepProvider = Provider<Duration>(
 );
 
 final failedSendResenderProvider = Provider<FailedSendResender>((ref) {
+  final step = ref.watch(failedSendResendStepProvider);
+  // The container's read, not this provider's: a send that fails again reads this provider to re-arm it.
+  final read = ref.container.read;
   final resender = FailedSendResender(
-    backoff: ReconnectBackoff(step: ref.watch(failedSendResendStepProvider)),
+    backoff: ReconnectBackoff(step: step, jitterMs: step.inMilliseconds),
     resend: () async {
-      final store = await ref.read(storeProvider.future);
+      final store = await read(storeProvider.future);
       await retryFailedSends(
-        ref.read,
+        read,
         store,
-        isCurrent: () => ref.read(sessionProvider).isSignedIn,
+        isCurrent: () => read(sessionProvider).isSignedIn,
         transportOnly: true,
       );
     },
