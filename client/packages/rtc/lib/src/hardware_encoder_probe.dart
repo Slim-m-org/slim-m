@@ -56,16 +56,28 @@ class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
   static void resetLogged() => _logged = false;
 
   @override
-  Future<HardwareEncoderProbeResult> probe() => _cached ??= _ask().then(_log);
+  Future<HardwareEncoderProbeResult> probe() => _cached ??= _timed();
 
-  static HardwareEncoderProbeResult _log(HardwareEncoderProbeResult result) {
+  /// The probe encodes real frames, so how long it took says how the encoder behaves.
+  Future<HardwareEncoderProbeResult> _timed() async {
+    final clock = Stopwatch()..start();
+    final result = await _ask();
+    return _log(result, clock.elapsed);
+  }
+
+  static HardwareEncoderProbeResult _log(
+    HardwareEncoderProbeResult result,
+    Duration took,
+  ) {
     if (_logged) return result;
     _logged = true;
     // The encoder is the device's, so it goes to the on-screen account, not the session that asked.
     AppLog.scoped(
       () => null,
       () => AppLog.info(
-          LogTag.voice, 'Hardware video encoder: ${result.name ?? 'none'}'),
+          LogTag.voice,
+          'Hardware video encoder: ${result.name ?? 'none'} '
+          '(probe took ${took.inMilliseconds} ms)'),
     );
     return result;
   }
