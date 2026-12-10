@@ -62,7 +62,8 @@ void main() {
       List<String> lines() => [
             for (final r in records)
               if (r.message.startsWith('Hardware video encoder'))
-                '${r.level.name} ${r.tag} ${r.message}',
+                '${r.level.name} ${r.tag} '
+                    '${r.message.replaceAll(RegExp(r'took \d+ ms'), 'took N ms')}',
           ];
 
       test('names the encoder it found', () async {
@@ -72,13 +73,16 @@ void main() {
         );
         await ChannelHardwareEncoderProbe().probe();
         expect(lines(), [
-          'info voice Hardware video encoder: MediaFoundation H.264',
+          'info voice Hardware video encoder: MediaFoundation H.264 '
+              '(probe took N ms)',
         ]);
       });
 
       test('says none when there is no encoder or no plugin', () async {
         await ChannelHardwareEncoderProbe().probe();
-        expect(lines(), ['info voice Hardware video encoder: none']);
+        expect(lines(), [
+          'info voice Hardware video encoder: none (probe took N ms)',
+        ]);
       });
 
       test('once per run, not once per session', () async {

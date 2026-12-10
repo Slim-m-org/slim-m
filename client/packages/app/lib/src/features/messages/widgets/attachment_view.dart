@@ -23,6 +23,7 @@ import '../providers/attachment_bytes.dart';
 import '../providers/attachment_preview_bytes.dart';
 import '../providers/attachment_preview_quality.dart';
 import '../providers/media_preferences.dart';
+import '../../../widgets/short_file_name.dart';
 import 'attachment_chip.dart';
 import 'cover_resize_image.dart';
 import '../../../format.dart';
@@ -121,8 +122,9 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
     return _image(context, downloadGated: downloadGated);
   }
 
-  String get _caption =>
-      '${attachment.filename} · ${formatByteSize(attachment.size)}';
+  String get _sizeSuffix => ' · ${formatByteSize(attachment.size)}';
+
+  String get _caption => '${attachment.filename}$_sizeSuffix';
 
   void _reveal() => setState(() => _revealed = true);
 
@@ -139,6 +141,8 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
       icon: AppIcons.play,
       line: 'Tap to load',
       caption: _caption,
+      fileName: attachment.filename,
+      sizeLabel: _sizeSuffix,
       maxEdge: kInlineVideoMax,
       onReveal: _reveal,
     );
@@ -156,6 +160,8 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
         icon: AppIcons.image,
         line: 'Tap to load',
         caption: caption,
+        fileName: attachment.filename,
+        sizeLabel: _sizeSuffix,
         maxEdge: tile ?? kInlineImageMax,
         onReveal: _reveal,
       );
@@ -238,6 +244,8 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
       onExit: (_) => setState(() => _hovered = false),
       child: AttachmentRevealTile(
         caption: caption,
+        fileName: attachment.filename,
+        sizeLabel: _sizeSuffix,
         maxEdge: kInlineImageMax,
         tileEdge: tile,
         onReveal: _reveal,
@@ -367,9 +375,9 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
         ),
         if (tile == null) ...[
           const SizedBox(height: AppSpacing.s4),
-          Text(
-            caption,
-            overflow: TextOverflow.ellipsis,
+          ShortFileName(
+            attachment.filename,
+            suffix: _sizeSuffix,
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
         ],

@@ -17,6 +17,7 @@ import '../../../downloads/downloads_controller.dart';
 import '../../../format.dart';
 import '../../../widgets/run_guarded.dart';
 import 'attachment_tap_target.dart';
+import '../../../widgets/short_file_name.dart';
 
 class AttachmentChip extends ConsumerStatefulWidget {
   const AttachmentChip({super.key, required this.attachment});
@@ -70,10 +71,8 @@ class _AttachmentChipState extends ConsumerState<AttachmentChip>
                 children: [
                   // Flexible, not a bare Text: a long real filename would otherwise overflow the row.
                   Flexible(
-                    child: Text(
+                    child: ShortFileName(
                       attachment.filename,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: AppText.ui.copyWith(color: tokens.textPrimary),
                     ),
                   ),

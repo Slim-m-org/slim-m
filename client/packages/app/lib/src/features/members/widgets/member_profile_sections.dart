@@ -54,12 +54,8 @@ class MemberProfileHeader extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final timedOut = timeoutActive(profile.timedOutUntil);
     final secondary = AppText.caption.copyWith(color: tokens.textSecondary);
-    final extras = [
-      // A nickname hides the account's own name everywhere else, so show it here.
-      if (profile.nickname != null && profile.accountDisplayName != null)
-        'account name ${profile.accountDisplayName!}',
-      ?profile.pronouns,
-    ];
+    final extras = [?profile.pronouns];
+    final accountName = _nameUnderNickname(profile);
 
     final nameStyle = AppText.body.copyWith(
       color:
@@ -183,6 +179,14 @@ class MemberProfileHeader extends ConsumerWidget {
           else
             name,
           if (!handleOnly) handleLine,
+          // On its own line: beside the handle it had half the row and was cut to a few letters.
+          if (accountName != null)
+            Text(
+              'Account name: $accountName',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: secondary,
+            ),
           ?statusLine,
           ?callLine,
           // Lets a press through to your own status line; the bottom gap gives its reach room.
@@ -207,6 +211,15 @@ Widget _belowHandle(Widget line) =>
     Padding(padding: const EdgeInsets.only(top: 2), child: line);
 
 /// No display name of their own: the server fills it with the username.
+/// The account's own name when a nickname hides it everywhere else, or null
+/// when there is no nickname or it only repeats that name.
+String? _nameUnderNickname(api.UserProfile profile) {
+  final nickname = profile.nickname?.trim();
+  final own = profile.accountDisplayName?.trim();
+  if (nickname == null || own == null || own.isEmpty) return null;
+  return nickname.toLowerCase() == own.toLowerCase() ? null : own;
+}
+
 bool _namedByHandle(api.UserProfile profile) =>
     profile.displayName.trim().toLowerCase() == profile.username.toLowerCase();
 

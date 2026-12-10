@@ -125,7 +125,9 @@ class _PollOptionRowState extends State<PollOptionRow> {
           // Without this the label Text's own auto-generated semantics merges with the explicit label above into a doubled announcement.
           child: ExcludeSemantics(
             child: Container(
-              height: touch ? AppSizes.rowTouch : AppSizes.controlMd,
+              constraints: BoxConstraints(
+                minHeight: touch ? AppSizes.rowTouch : AppSizes.controlMd,
+              ),
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 // Plain separator normally; focusRing on keyboard focus only, never for selection.
@@ -155,6 +157,7 @@ class _PollOptionRowState extends State<PollOptionRow> {
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.s8,
+                      vertical: AppSpacing.s4,
                     ),
                     child: widget.onTap == null
                         ? _content(tokens, percent)
@@ -195,7 +198,6 @@ class _PollOptionRowState extends State<PollOptionRow> {
         Expanded(
           child: PollText(
             widget.option.label,
-            maxLines: 1,
             style: AppText.ui.copyWith(
               fontWeight: emphasised ? AppWeights.semi : AppWeights.regular,
             ),
