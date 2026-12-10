@@ -405,11 +405,14 @@ class _SubmenuPanelState extends State<_SubmenuPanel> {
             child: FocusScope(
               node: _node,
               child: FocusTraversalGroup(
-                child: SingleChildScrollView(
-                  child: AppMenu(
-                    key: const Key('menu-submenu-panel'),
-                    width: widget.width,
-                    children: widget.builder(context),
+                child: AppMenuRoom(
+                  height: null,
+                  child: SingleChildScrollView(
+                    child: AppMenu(
+                      key: const Key('menu-submenu-panel'),
+                      width: widget.width,
+                      children: widget.builder(context),
+                    ),
                   ),
                 ),
               ),

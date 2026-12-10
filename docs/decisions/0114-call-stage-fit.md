@@ -59,7 +59,8 @@ Aspects come from the track when known and fall back to 16:9.
 
 Amended 2026-12-09: every share was laid out as 16:9, so an ultrawide or a tall window sat letterboxed inside its tile, which is the black bars the owner did not want.
 The rule: each share tile reports the shape of its decoded frames, and the stage lays that share out at that aspect, local and remote alike.
-The aspect is clamped between 9:16 and 32:9 and rounded to steps of 0.1, and a shape within 3% of 16:9 snaps to 16:9, so a window being resized re-runs the layout only when the shape moves a step.
+The aspect is clamped between 9:16 and 32:9 and kept exact, and a shape within 3% of 16:9 snaps to 16:9.
+The stored aspect is replaced only when a new one differs from it by more than 2%, so a window being resized or an encoder rescale re-runs the layout only on a real change.
 A share that has not decoded a frame yet, and every camera, keep 16:9.
 The balanced-shares floor above is unchanged and is measured on areas, so a 32:9 share and two 16:9 shares still get comparable room.
 

@@ -62,6 +62,7 @@ int _le24(Uint8List b, int at) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16);
       at += 2;
       continue;
     }
+    if (marker == 0xD9 || marker == 0xDA) return null;
     final length = _be16(b, at + 2);
     final isFrame =
         marker >= 0xC0 &&

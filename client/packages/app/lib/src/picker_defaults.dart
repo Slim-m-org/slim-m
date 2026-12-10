@@ -2,6 +2,7 @@
 /// Where a native file dialog opens before the user has picked anything.
 library;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:slimm_platform/platform.dart' show isWindowsHost;
@@ -43,3 +44,13 @@ final _firstPick = FirstPickDirectory(
 Future<T?> pickFromStartFolder<T>(
   Future<T?> Function(String? initialDirectory) pick,
 ) => _firstPick.run(pick);
+
+/// [pickFromStartFolder] for a multi-file dialog; a cancelled one is empty and does not count as a pick.
+Future<List<PlatformFile>> pickFilesFromStartFolder(
+  Future<List<PlatformFile>> Function(String? initialDirectory) pick,
+) async =>
+    await pickFromStartFolder<List<PlatformFile>>((start) async {
+      final files = await pick(start);
+      return files.isEmpty ? null : files;
+    }) ??
+    const [];

@@ -110,7 +110,11 @@ class PlatformImageExporter implements ImageExporter {
   @override
   Future<bool> save(Uint8List bytes, {required String filename}) async {
     if (!_mobile) {
-      final path = await FilePicker.saveFile(fileName: filename, bytes: bytes);
+      final path = await FilePicker.saveFile(
+        dialogTitle: 'Save image',
+        fileName: filename,
+        bytes: bytes,
+      );
       // A web download also returns null, so null only means cancelled off the web.
       return kIsWeb || path != null;
     }

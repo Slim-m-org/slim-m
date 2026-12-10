@@ -10,9 +10,11 @@ const double stageMaxAspect = 32 / 9;
 
 /// Frame shapes within this fraction of 16:9 snap to it, so ordinary shares keep the default layout.
 const double _snapTolerance = 0.03;
-const double _step = 0.1;
 
-/// [raw] clamped to the stage's limits and rounded so small size changes land on the same value.
+/// A new aspect replaces the stored one only when it differs by more than this fraction.
+const double _holdTolerance = 0.02;
+
+/// [raw] clamped to the stage's limits, with a shape near 16:9 snapped to it.
 double steadyStageAspect(double raw) {
   if (!raw.isFinite || raw <= 0) return stageDefaultAspect;
   final clamped = raw.clamp(stageMinAspect, stageMaxAspect);
@@ -20,10 +22,7 @@ double steadyStageAspect(double raw) {
       _snapTolerance) {
     return stageDefaultAspect;
   }
-  return ((clamped / _step).round() * _step).clamp(
-    stageMinAspect,
-    stageMaxAspect,
-  );
+  return clamped.toDouble();
 }
 
 /// Holds the steadied aspect per stage item id; an unreported id is 16:9.
@@ -35,7 +34,10 @@ class StageAspects {
   /// Whether [raw] changed the steadied aspect of [id].
   bool report(String id, double raw) {
     final next = steadyStageAspect(raw);
-    if (_byId[id] == next) return false;
+    final held = _byId[id];
+    if (held != null && (next - held).abs() / held <= _holdTolerance) {
+      return false;
+    }
     _byId[id] = next;
     return true;
   }

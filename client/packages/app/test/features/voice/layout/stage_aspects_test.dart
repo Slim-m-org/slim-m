@@ -64,15 +64,12 @@ void main() {
 
     test('extreme shapes are clamped', () {
       expect(steadyStageAspect(100), stageMaxAspect);
-      expect(steadyStageAspect(0.1), closeTo(stageMinAspect, 0.05));
-      expect(steadyStageAspect(0.1), greaterThanOrEqualTo(stageMinAspect));
+      expect(steadyStageAspect(0.1), stageMinAspect);
     });
 
-    test('a window being resized settles on a few values', () {
-      final seen = {
-        for (var w = 1000; w <= 1030; w++) steadyStageAspect(w / 700),
-      };
-      expect(seen.length, lessThanOrEqualTo(2));
+    test('an ultrawide share keeps its exact shape', () {
+      expect(steadyStageAspect(2560 / 1080), closeTo(2.370, 0.001));
+      expect(steadyStageAspect(21 / 9), closeTo(2.333, 0.001));
     });
   });
 
@@ -81,8 +78,21 @@ void main() {
     expect(aspects.report('share:a', 3.5), isTrue);
     expect(aspects.report('share:a', 3.52), isFalse);
     expect(aspects.report('share:a', 2.0), isTrue);
+    expect(aspects['share:a'], 2.0);
     aspects.retainOnly(const []);
     expect(aspects['share:a'], isNull);
+  });
+
+  test('a share jittering around 2.35 stores one value', () {
+    final aspects = StageAspects();
+    var changes = 0;
+    for (final f in [1.0, 1.01, 0.99, 1.008, 0.992, 1.01, 0.99]) {
+      if (aspects.report('share:a', 2.35 * f)) changes++;
+    }
+    expect(changes, 1);
+    expect(aspects.report('share:a', 2.37), isFalse);
+    expect(aspects.report('share:a', 1.78), isTrue);
+    expect(aspects['share:a'], stageDefaultAspect);
   });
 
   test('a lone 3.5:1 share is a 3.5:1 tile with no bars', () {

@@ -90,6 +90,31 @@ void main() {
     expect(declaredImageSize(extended), (width: 9000, height: 7000));
   });
 
+  test('a JPEG with fill bytes and length-less markers before SOF reads', () {
+    final b = BytesBuilder()
+      ..add(const [0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xD0, 0xFF, 0x01])
+      ..add(const [0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00])
+      ..add(const [0xFF, 0xFF, 0xFF, 0xC2, 0x00, 0x0B, 8, 0x01, 0x00])
+      ..add(const [0x02, 0x00, 1, 1, 0x11, 0]);
+    expect(declaredImageSize(b.toBytes()), (width: 512, height: 256));
+  });
+
+  test('a baseline JPEG reads from SOF0 and stops at the scan', () {
+    expect(declaredImageSize(_jpeg(64, 32)), (width: 64, height: 32));
+    final scanFirst = BytesBuilder()
+      ..add(const [0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x04, 0, 0])
+      ..add(const [0xFF, 0xC0, 0x00, 0x0B, 8, 0, 8, 0, 8, 1, 1, 0x11, 0]);
+    expect(declaredImageSize(scanFirst.toBytes()), isNull);
+  });
+
+  test('truncated JPEG input is null and never throws', () {
+    final full = _jpeg(64, 32);
+    for (var n = 0; n < full.length; n++) {
+      expect(() => declaredImageSize(full.sublist(0, n)), returnsNormally);
+    }
+    expect(declaredImageSize(full.sublist(0, full.length - 6)), isNull);
+  });
+
   test('is null for unknown or truncated bytes', () {
     expect(declaredImageSize(Uint8List.fromList(const [1, 2, 3])), isNull);
     expect(declaredImageSize(_png(1, 1).sublist(0, 20)), isNull);
