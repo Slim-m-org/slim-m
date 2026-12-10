@@ -204,7 +204,6 @@ class WaitForBootTest(unittest.TestCase):
         self.assertEqual(client.shots, ["app-never-booted"])
 
 
-
 class ClipboardPermissionTest(unittest.TestCase):
     def sent(self, fail_read=False):
         calls = []
@@ -232,6 +231,7 @@ class ClipboardPermissionTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             client.read_clipboard()
         self.assertEqual(calls[-1], "Browser.resetPermissions")
+
 
 if __name__ == "__main__":
     unittest.main()

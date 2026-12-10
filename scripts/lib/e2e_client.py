@@ -168,8 +168,7 @@ class Client(PageInputMixin):
     def allow_clipboard(self):
         """Grants clipboard access until read_clipboard, which undoes it.
 
-        Browser.grantPermissions rejects every permission it does not list, and a page without the
-        microphone grant gathers mDNS host candidates the SFU cannot resolve, which adds a second to every join.
+        The grant drops every permission it does not list, the microphone included (docs/e2e.md).
         """
         self.send("Browser.grantPermissions",
                   {"permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
