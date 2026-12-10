@@ -140,7 +140,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final menu = tester.getRect(find.byKey(_menuKey));
     expect(menu.bottom, lessThanOrEqualTo(340));
-    await tester.dragFrom(menu.center, Offset(0, -640.0 * 20));
+    await tester.dragFrom(menu.center, const Offset(0, -640.0 * 20));
     await tester.pump();
     expect(menu.contains(tester.getRect(find.text('role-45')).center), isTrue);
   });
