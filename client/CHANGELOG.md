@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.149.3](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.2...client-v0.149.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **client:** device facts on every copied debug log, gpu and encoder probe time on windows, account name on its own line ([#2581](https://github.com/Slim-m-org/slim-m/issues/2581)) ([e35c44b](https://github.com/Slim-m-org/slim-m/commit/e35c44b1e9b0564941eafd57845db83c8a314143))
+
 ## [0.149.2](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.1...client-v0.149.2) (2026-12-10)
 
 
