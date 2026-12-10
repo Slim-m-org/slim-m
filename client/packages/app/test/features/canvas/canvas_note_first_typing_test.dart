@@ -5,6 +5,7 @@ library;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../support/async_wait.dart';
 import 'canvas_pane_harness.dart';
@@ -52,4 +53,34 @@ void main() {
       expect(field.controller.text, 'phone note');
     },
   );
+
+  testWidgets('a small note opened at minimum zoom eases to a readable zoom', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fixture = CanvasPaneFixture();
+    final container = fixture.container();
+    addTearDown(container.dispose);
+    addTearDown(fixture.events.close);
+    await pumpCanvasPane(tester, container, tool: 'Pen');
+    await pumpFrames(tester);
+    surfaceDocument(tester).setCamera(const Camera(zoom: 0.25));
+    await tester.pump();
+
+    await tester.tap(find.bySemanticsLabel('Note'));
+    await tester.pump();
+    final gesture = await tester.startGesture(
+      screenFor(tester, const Offset(300, 200)),
+      kind: PointerDeviceKind.touch,
+    );
+    await gesture.moveBy(const Offset(60, 40));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump();
+    await pumpFrames(tester, frames: 30);
+    expect(surfaceDocument(tester).camera.zoom, greaterThan(0.5));
+    expect(surfaceDocument(tester).camera.zoom, lessThanOrEqualTo(1));
+  });
 }

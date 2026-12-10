@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../routing/routes.dart';
 import '../../channels/widgets/channel_label.dart';
 import '../../channels/widgets/conversation_glyph.dart';
+import '../../channels/providers/dms.dart' show dmChannelKind;
 import '../../members/providers/known_mention_names.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/providers/user_profiles.dart';
@@ -49,18 +50,11 @@ class UnreadSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final channel = entry.channel;
+    final key = (channelId: channel.id, lastReadSeq: channel.lastReadSeq);
     final run =
-        ref
-            .watch(
-              unreadRunProvider((
-                channelId: channel.id,
-                lastReadSeq: channel.lastReadSeq,
-              )),
-            )
-            .valueOrNull ??
-        const <Message>[];
+        ref.watch(unreadRunProvider(key)).valueOrNull ?? const <Message>[];
     final hidden = entry.unread - run.length;
-    if (run.isNotEmpty) ref.watch(unreadExtrasProvider(channel.id));
+    if (run.isNotEmpty) ref.watch(unreadExtrasProvider(key));
     return Container(
       margin: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s16,
@@ -122,6 +116,8 @@ class _Header extends StatelessWidget {
     final channel = entry.channel;
     final label = channelDisplayLabel(channel) ?? '';
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final isDm = channel.kind == dmChannelKind && !channel.isPersonalSpace;
+    final showGlyph = isDm || entry.mentioned || !label.startsWith('#');
     final count = entry.unread > 99 ? '99+' : '${entry.unread}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -133,17 +129,16 @@ class _Header extends StatelessWidget {
       child: Row(
         spacing: AppSpacing.s12,
         children: [
-          ConversationGlyph(
-            channel: channel,
-            size: AppAvatarSize.s24,
-            fallback: entry.mentioned || !label.startsWith('#')
-                ? Icon(
-                    entry.mentioned ? AppIcons.mentions : AppIcons.hash,
-                    size: AppSizes.icon16,
-                    color: tokens.textSecondary,
-                  )
-                : const SizedBox.shrink(),
-          ),
+          if (showGlyph)
+            ConversationGlyph(
+              channel: channel,
+              size: AppAvatarSize.s24,
+              fallback: Icon(
+                entry.mentioned ? AppIcons.mentions : AppIcons.hash,
+                size: AppSizes.icon16,
+                color: tokens.textSecondary,
+              ),
+            ),
           Expanded(
             child: InkWell(
               onTap: () =>
