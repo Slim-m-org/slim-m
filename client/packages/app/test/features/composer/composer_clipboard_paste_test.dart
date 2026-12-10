@@ -105,7 +105,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // `pasteClipboardImage` names every pasted image this, unconditionally.
-      expect(find.text('pasted-image.png'), findsOneWidget);
+      expect(find.byTooltip('pasted-image.png'), findsOneWidget);
     },
   );
 
