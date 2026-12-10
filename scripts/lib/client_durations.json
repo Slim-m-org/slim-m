@@ -617,6 +617,7 @@
 "test/features/channels/channel_rail_empty_space_long_press_test.dart": 2.2,
 "test/features/channels/channel_rail_failure_test.dart": 2.3,
 "test/features/channels/channel_rail_header_hover_test.dart": 1.2,
+"test/features/channels/channel_rail_header_build_test.dart": 1.0,
 "test/features/channels/channel_rail_header_spacing_test.dart": 1.1,
 "test/features/channels/channel_rail_header_visibility_test.dart": 1.9,
 "test/features/channels/channel_rail_latest_message_rebuild_test.dart": 1.9,
