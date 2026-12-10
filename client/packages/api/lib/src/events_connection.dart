@@ -331,9 +331,11 @@ class EventConnection {
 
   /// A browser socket that lost its network can take minutes to finish closing, and a reconnect must not wait on it.
   static Future<void> _closeSink(WebSocketChannel channel) => channel.sink
-      .close()
-      .timeout(const Duration(seconds: 2), onTimeout: () {})
-      .catchError((Object _) {});
+          .close()
+          .timeout(const Duration(seconds: 2), onTimeout: () {})
+          .catchError((Object error, StackTrace stack) {
+        AppLog.swallowed(LogTag.sync, 'Closing a socket failed', error, stack);
+      });
 }
 
 /// The socket could not be established or the handshake was rejected.

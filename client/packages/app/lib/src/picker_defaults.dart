@@ -5,6 +5,7 @@ library;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_platform/platform.dart' show isWindowsHost;
 
 /// Gives the first successful pick of a process a starting folder.
@@ -23,7 +24,13 @@ class FirstPickDirectory {
     String? start;
     try {
       start = await lookup();
-    } on Object {
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.platform,
+        'No start folder for the file dialog',
+        error,
+        stack,
+      );
       start = null;
     }
     final result = await pick(start);
