@@ -3,6 +3,7 @@
 import time
 import traceback
 
+from e2e_abort import BrowserDead
 from e2e_skip import Skip
 
 
@@ -14,7 +15,10 @@ def selected(name, only, exact):
 
 
 def run_selected(scenario_list, only, exact, prepare):
-    """Runs each selected scenario; a failure is recorded and the run goes on."""
+    """Runs each selected scenario; a failure is recorded and the run goes on.
+
+    A dead browser ends the run at once: every scenario after it would only time out the same way.
+    """
     results = []
     for name, run in scenario_list:
         if not selected(name, only, exact):
@@ -29,13 +33,25 @@ def run_selected(scenario_list, only, exact, prepare):
             print(f"  ({took:.0f}s)")
         except Skip:
             results.append({"name": name, "ok": None, "skipped": True, "seconds": 0.0})
-        except Exception:
+        except Exception as err:
             results.append({"name": name, "ok": False,
                             "seconds": round(time.time() - began, 1)})
             # One broken scenario must not hide the state of the ones after it.
             traceback.print_exc()
             print(f"  FAILED: {name}")
+            if _browser_died(err):
+                print(f"\nABORTING THE RUN: {err}")
+                break
     return results
+
+
+def _browser_died(err):
+    """Whether [err] is, or was raised from, a browser that stopped answering."""
+    while err is not None:
+        if isinstance(err, BrowserDead):
+            return True
+        err = err.__cause__ or err.__context__
+    return False
 
 
 def verdict(results):
