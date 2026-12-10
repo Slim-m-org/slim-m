@@ -190,7 +190,8 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
     final screenFont = _fontWorld(bounds.w, bounds.h) * camera.zoom;
     final body = AppText.body.fontSize!;
     if (screenFont >= body) return;
-    final zoom = (camera.zoom * body / screenFont).clamp(camera.zoom, maxZoom);
+    final gain = math.min(body / screenFont, _maxEaseGain);
+    final zoom = (camera.zoom * gain).clamp(camera.zoom, maxZoom);
     final center = Offset(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2);
     final view = document.viewport;
     final target = Camera(
@@ -342,4 +343,7 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
   }
 
   static const double _barRoom = 64;
+
+  /// The most one note opening may magnify the view: a small box someone drew is not worth a 4x jump.
+  static const double _maxEaseGain = 2;
 }
