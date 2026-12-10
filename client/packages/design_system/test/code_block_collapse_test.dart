@@ -76,4 +76,19 @@ void main() {
     await _pump(tester, AppCodeBlock(lines: _lines(50)));
     expect(find.textContaining('Show'), findsNothing);
   });
+
+  testWidgets('a block with no language and no action has no header band', (
+    tester,
+  ) async {
+    await _pump(
+        tester, SingleChildScrollView(child: AppCodeBlock(lines: _lines(1))));
+    final bare = tester.getSize(find.byType(AppCodeBlock)).height;
+    await _pump(
+      tester,
+      SingleChildScrollView(
+          child: AppCodeBlock(language: 'dart', lines: _lines(1))),
+    );
+    final labelled = tester.getSize(find.byType(AppCodeBlock)).height;
+    expect(labelled - bare, greaterThan(20));
+  });
 }
