@@ -3,9 +3,11 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show SlimmApiMessages;
 import 'package:slimm_data/data.dart';
 
 import '../../../providers/providers.dart';
+import 'message_extras.dart';
 
 /// Newest unread messages shown under one channel; the rest are counted, not drawn.
 const unreadRunLimit = 12;
@@ -27,3 +29,14 @@ final unreadRunProvider = StreamProvider.autoDispose
             : unread.sublist(unread.length - unreadRunLimit);
       });
     });
+
+/// Loads the newest run's attachments into the extras, which the local store does not keep.
+final unreadExtrasProvider = FutureProvider.autoDispose.family<void, String>((
+  ref,
+  channelId,
+) async {
+  final page = await ref
+      .watch(apiProvider)
+      .listMessagePage(channelId, limit: unreadRunLimit);
+  ref.read(messageExtrasProvider.notifier).applyMessages(page.messages);
+});
