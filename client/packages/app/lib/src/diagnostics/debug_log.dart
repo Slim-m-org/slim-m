@@ -167,6 +167,9 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
       context: record.context,
     );
     if (echo) debugPrint(redactText(event.toString()));
+    for (final prefix in deviceFactPrefixes) {
+      if (event.message.startsWith(prefix)) _deviceFacts[prefix] = event;
+    }
     // A retry loop, even one interleaved with other records, would otherwise push everything useful out of the ring.
     final index = _recentMatch(event);
     final next = index == -1
@@ -260,12 +263,35 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
     super.dispose();
   }
 
-  /// [events] (default: everything) as one block of redacted text, oldest first.
-  String asReport([Iterable<DiagnosticEvent>? events]) => (events ?? state)
-      .toList()
-      .reversed
-      .map((e) => redactText(e.toString()))
-      .join('\n');
+  /// What starts a record that describes the device and not an event. The
+  /// latest of each heads every report, however long ago the ring dropped it.
+  static const deviceFactPrefixes = [
+    'Running:',
+    'Graphics adapters:',
+    'Hardware video encoder:',
+  ];
+
+  /// Process-wide: the device is the same whichever account's log is read.
+  static final Map<String, DiagnosticEvent> _deviceFacts = {};
+
+  @visibleForTesting
+  static void forgetDeviceFacts() => _deviceFacts.clear();
+
+  /// [events] (default: everything) as one block of redacted text, oldest
+  /// first, under any device fact that is no longer among them.
+  String asReport([Iterable<DiagnosticEvent>? events]) {
+    final shown = (events ?? state).toList();
+    final dropped = [
+      for (final prefix in deviceFactPrefixes)
+        if (_deviceFacts[prefix] case final fact?
+            when !shown.any((e) => e.message == fact.message))
+          fact,
+    ];
+    return [
+      ...dropped,
+      ...shown.reversed,
+    ].map((e) => redactText(e.toString())).join('\n');
+  }
 }
 
 /// Where [AppLog] records go: this container's log unless a host routes by account.

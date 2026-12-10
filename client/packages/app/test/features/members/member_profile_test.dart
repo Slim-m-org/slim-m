@@ -10,6 +10,7 @@
 /// least one of those rights is held.
 library;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -128,7 +129,47 @@ void main() {
 
     expect(find.text('House DJ'), findsOneWidget);
     expect(find.text('@maya'), findsOneWidget);
-    expect(find.text(' · account name Maya'), findsOneWidget);
+    expect(find.text('Account name: Maya'), findsOneWidget);
+  });
+
+  testWidgets('a long account name is not cut while the card has room', (
+    tester,
+  ) async {
+    const renamed = api.UserProfile(
+      id: 'user-kiki',
+      username: 'ModernIngot',
+      displayName: 'Kiki',
+      nickname: 'Kiki',
+      accountDisplayName: 'Kikimo',
+      createdAt: 0,
+    );
+    await tester.pumpWidget(_harness(_body(renamed)));
+    await tester.pump();
+
+    final line = tester.renderObject<RenderParagraph>(
+      find.text('Account name: Kikimo'),
+    );
+    expect(line.didExceedMaxLines, isFalse);
+    final handle = tester.getRect(find.text('@ModernIngot'));
+    final account = tester.getRect(find.text('Account name: Kikimo'));
+    expect(account.top, greaterThanOrEqualTo(handle.bottom - 1));
+  });
+
+  testWidgets('a nickname that repeats the account name adds no line', (
+    tester,
+  ) async {
+    const renamed = api.UserProfile(
+      id: 'user-maya',
+      username: 'maya',
+      displayName: 'Maya B',
+      nickname: 'Maya B',
+      accountDisplayName: 'maya b',
+      createdAt: 0,
+    );
+    await tester.pumpWidget(_harness(_body(renamed)));
+    await tester.pump();
+
+    expect(find.textContaining('Account name'), findsNothing);
   });
 
   testWidgets('the profile composes before any action row', (tester) async {

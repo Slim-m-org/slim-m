@@ -43,6 +43,7 @@ import 'src/desktop/close_behavior.dart';
 import 'src/desktop/desktop_chrome.dart';
 import 'src/desktop/desktop_quit_shortcut.dart';
 import 'src/desktop/desktop_window_shell.dart';
+import 'src/desktop/graphics_adapters.dart';
 import 'src/desktop/platform_startup.dart';
 import 'src/desktop/relaunch.dart'
     show forgetLaunchArguments, rememberLaunchArguments;
@@ -120,6 +121,13 @@ Future<void> main([List<String> args = const []]) async {
   installDiagnostics(container);
   // Before anything reaches the plugin: libwebrtc says why it turned a GPU encoder down only while starting.
   forwardNativeWebrtcLogs();
+  // A report means little without the version, system and GPU it came from.
+  unawaited(
+    logDeviceFacts(
+      version: () async =>
+          (await container.read(appInfoProvider.future)).version,
+    ),
+  );
   // The window's state is one for the process, so the clock follows whichever account is on screen.
   SecondClock.instance.follow(container);
   host.addListener(() => SecondClock.instance.follow(host.active?.container));

@@ -28,7 +28,7 @@ Because one deployment is one community, there is one nickname per account and e
   The DM list applies it too.
   `nickname` and `account_display_name` ride beside it.
 - **Who sees the original.** Everyone.
-  The member card shows `@username · account name X` whenever a nickname is set.
+  The member card shows `Account name: X` on its own line under the handle whenever a nickname is set and differs from that name (amended 2026-12-09: beside the handle it was cut to a few letters).
   Hiding the real name would let a nickname impersonate someone, and the username is already public.
   The renamed account reads `GET /me` unchanged, so its own settings and profile editor still show the name it chose.
 - **Validation.** One to 64 characters after trimming, not blank, and none of the characters `crate::hidden_chars::is_hidden_char` refuses, the same `validate_label` a display name uses.

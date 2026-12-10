@@ -40,6 +40,11 @@ bool get isWindowsHost => !kIsWeb && Platform.isWindows;
 /// that regardless of the hardware underneath it.
 bool get isDesktopHost => isLinuxHost || isMacOSHost || isWindowsHost;
 
+/// The system this build runs on, for a debug log: `windows "Windows 11 Pro" 10.0 (Build 26100)`, or `web`.
+String get hostSystemDescription => kIsWeb
+    ? 'web'
+    : '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+
 /// A short, human-recognisable name for this device, sent as `device_name`
 /// on sign-in and registration so the Devices list in settings can tell one
 /// session from another.
