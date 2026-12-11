@@ -10,8 +10,8 @@ hand needs a second, more deliberate flag on top of that.
 """
 import urllib.parse
 
-# The domain the live instance sits on, so any host under it counts as live.
-PRODUCTION_DOMAIN = "npc-server.top"
+# The domains the live instances sit on, so any host under one counts as live.
+PRODUCTION_DOMAINS = ("npc-server.top", "slim-m.space")
 
 # The same server answers on its LAN address, which a hostname check never sees.
 PRODUCTION_HOSTS = frozenset({"10.0.0.100"})
@@ -43,12 +43,11 @@ def check_confirmed(confirmed, base_url):
 
 
 def is_known_production(base_url):
-    """Whether the URL's host is the live deployment's domain, under it, or its LAN address."""
+    """Whether the URL's host is a live deployment's domain, under one, or its LAN address."""
     hostname = (urllib.parse.urlparse(base_url).hostname or "").rstrip(".")
     return (
         hostname in PRODUCTION_HOSTS
-        or hostname == PRODUCTION_DOMAIN
-        or hostname.endswith(f".{PRODUCTION_DOMAIN}")
+        or any(hostname == d or hostname.endswith(f".{d}") for d in PRODUCTION_DOMAINS)
     )
 
 

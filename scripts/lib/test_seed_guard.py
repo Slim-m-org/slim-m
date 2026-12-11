@@ -56,6 +56,16 @@ class CheckNotAccidentalProductionTest(unittest.TestCase):
         seed_guard.check_not_accidental_production(
             "https://slim.npc-server.top", force_production=True)
 
+    def test_the_new_domain_and_its_hosts_are_production(self):
+        for url in ("https://slim-m.space", "https://review.slim-m.space/x",
+                    "https://slim-m.space./app"):
+            with self.assertRaises(seed_guard.GuardError):
+                seed_guard.check_not_accidental_production(url, force_production=False)
+
+    def test_a_lookalike_of_the_new_domain_is_not_production(self):
+        for url in ("https://notslim-m.space", "https://slim-m.space.evil.test"):
+            seed_guard.check_not_accidental_production(url, force_production=False)
+
     def test_a_trailing_dot_host_is_still_production(self):
         for url in ("https://slim.npc-server.top.", "http://10.0.0.100.:8095"):
             with self.assertRaises(seed_guard.GuardError):
