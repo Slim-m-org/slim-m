@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.151.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.150.0...client-v0.151.0) (2026-12-11)
+
+
+### Features
+
+* presence shows a game and a track at the same time ([#2597](https://github.com/Slim-m-org/slim-m/issues/2597)) ([82e7a14](https://github.com/Slim-m-org/slim-m/commit/82e7a146947734239439afd0945c5351a3ce6cf3))
+
 ## [0.150.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.4...client-v0.150.0) (2026-12-11)
 
 
