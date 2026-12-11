@@ -10,6 +10,7 @@ import 'package:slimm_platform/platform.dart';
 import '../../../providers/providers.dart'
     show serverUrlHandle, sessionTokenHandle;
 import 'account.dart';
+import 'account_server_moves.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// The key-store entry holding the [AccountIndex]. It carries no secrets.
@@ -63,13 +64,14 @@ class AccountStore {
       _keys.delete(account.sessionHandle);
 
   /// Adopts the legacy `server_url` / `session_token_pair` pair as the first
-  /// account when no index exists yet; otherwise returns the saved index.
+  /// account when no index exists yet; otherwise returns the saved index, with
+  /// any account on a [movedServers] address re-filed under its new one.
   ///
   /// The legacy handles are removed only after the new entries read back, so
   /// a launch that dies midway runs this again instead of losing the session.
   Future<AccountIndex> loadOrMigrate() async {
     final saved = await load();
-    if (saved.accounts.isNotEmpty) return saved;
+    if (saved.accounts.isNotEmpty) return applyServerMoves(saved, _keys, save);
 
     final legacyUrl = await _keys.read(serverUrlHandle);
     final server = legacyUrl == null ? null : Uri.tryParse(legacyUrl);

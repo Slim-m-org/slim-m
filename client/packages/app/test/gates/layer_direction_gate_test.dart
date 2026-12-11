@@ -26,7 +26,6 @@ const _knownExceptions = {
   'features/channels/widgets/space_menu_button.dart -> features/settings/screens/space_settings_section.dart',
   // Providers that reuse a widget's helper.
   'features/auth/providers/database_key_store.dart -> widgets/banner_host_layout.dart',
-  'features/auth/providers/server_identity_recheck.dart -> features/auth/widgets/server_identity_confirmation.dart',
   'features/composer/providers/composer_attachment_drop.dart -> features/composer/widgets/composer_attachments.dart',
   'features/members/providers/user_profiles.dart -> features/messages/widgets/author_label.dart',
   'features/voice/providers/voice_video_controls.dart -> features/voice/widgets/video_health_overlay.dart',

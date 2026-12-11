@@ -211,6 +211,7 @@
 "test/features/accounts/account_root_scope_test.dart": 0.8,
 "test/features/accounts/account_services_test.dart": 0.7,
 "test/features/accounts/account_store_test.dart": 0.6,
+"test/features/accounts/account_server_moves_test.dart": 0.6,
 "test/features/accounts/account_switcher_mark_read_test.dart": 1.3,
 "test/features/accounts/account_switcher_snapshot_test.dart": 1.6,
 "test/features/accounts/account_switcher_test.dart": 1.5,

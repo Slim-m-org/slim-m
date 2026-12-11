@@ -21,12 +21,9 @@ import '../../../providers/providers.dart';
 import '../../../routing/page_transitions.dart';
 import '../providers/server_identity_proof.dart';
 import 'server_busy_step.dart';
-import 'server_identity_changed_step.dart';
 
-/// The handle a server's pinned public key is stored under, one per address:
-/// a session token is per-account, but this is a property of the address
-/// itself and must survive across every account ever signed into it.
-String identityHandleFor(Uri address) => 'server_identity:${address.origin}';
+export '../providers/server_identity_proof.dart' show identityHandleFor;
+import 'server_identity_changed_step.dart';
 
 /// Whether a slim-m server at an address has had its identity pinned in
 /// [keyStore]; a store that cannot be read knows of none.
