@@ -87,6 +87,7 @@ mod totp_reauth;
 mod totp_secret_at_rest;
 mod totp_unreadable_secret;
 mod trial_accounts;
+mod trial_hardening;
 mod trial_restrictions;
 mod user_columns;
 mod user_notes;

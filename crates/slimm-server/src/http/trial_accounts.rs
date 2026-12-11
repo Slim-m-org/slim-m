@@ -40,8 +40,9 @@ pub async fn run_sweep_pass(state: &AppState, now: i64) -> usize {
     };
     let mut removed = 0;
     for user_id in idle {
-        match state.store.close_account_for_deletion(user_id, None).await {
-            Ok(closed) => {
+        match state.store.close_idle_trial_account(user_id, now).await {
+            Ok(None) => {}
+            Ok(Some(closed)) => {
                 super::members::deleted_account::finish_closed_account(state, user_id, closed)
                     .await;
                 removed += 1;

@@ -79,9 +79,12 @@ impl Store {
         if !enabled.unwrap_or(false) || claimed.is_none() {
             return Err(TrialSignupError::Disabled);
         }
-        let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trial_accounts")
-            .fetch_one(&mut *tx)
-            .await?;
+        let live: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM trial_accounts t
+             WHERE NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = t.user_id)",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
         if live >= MAX_LIVE_TRIAL_ACCOUNTS {
             return Err(TrialSignupError::Full);
         }
@@ -219,6 +222,22 @@ impl Store {
             .fetch_all(&self.pool)
             .await
             .context("list idle trial accounts")
+    }
+
+    /// Closes `user_id` only if it is still a trial idle past the window at `now`; `false` when it is not.
+    pub async fn close_idle_trial_account(
+        &self,
+        user_id: UserId,
+        now: i64,
+    ) -> Result<Option<super::ClosedAccount>, super::DeleteAccountError> {
+        match self
+            .close_account_if_idle(user_id, None, Some(now - TRIAL_IDLE_MS))
+            .await
+        {
+            Ok(closed) => Ok(Some(closed)),
+            Err(super::DeleteAccountError::UserNotFound) => Ok(None),
+            Err(err) => Err(err),
+        }
     }
 
     /// Gives a trial account a password and makes it a normal account; `false` when it was not a trial.

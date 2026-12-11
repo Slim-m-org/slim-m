@@ -227,8 +227,31 @@ impl Store {
         user_id: UserId,
         audited_by: Option<UserId>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
+        self.close_account_if_idle(user_id, audited_by, None).await
+    }
+
+    /// [`Self::close_account`], first re-checking inside its transaction that the account is still a
+    /// trial last seen before `idle_before`; otherwise it answers `UserNotFound` and changes nothing.
+    pub(crate) async fn close_account_if_idle(
+        &self,
+        user_id: UserId,
+        audited_by: Option<UserId>,
+        idle_before: Option<i64>,
+    ) -> Result<ClosedAccount, DeleteAccountError> {
         let now = now_ms();
         let mut tx = self.begin_write().await?;
+        if let Some(cutoff) = idle_before {
+            let still_idle: Option<i64> = sqlx::query_scalar(
+                "SELECT 1 FROM trial_accounts WHERE user_id = ? AND last_seen_at < ?",
+            )
+            .bind(user_id)
+            .bind(cutoff)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if still_idle.is_none() {
+                return Err(DeleteAccountError::UserNotFound);
+            }
+        }
 
         let live = sqlx::query_scalar!(
             r#"SELECT 1 AS "one!: i64" FROM users WHERE id = ? AND deleted_at IS NULL"#,
