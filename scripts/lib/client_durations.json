@@ -561,6 +561,7 @@
 "test/features/canvas/presence_tile_geometry_test.dart": 0.9,
 "test/features/canvas/screen_annotate_layer_cleanup_test.dart": 1.9,
 "test/features/canvas/screen_annotate_layer_test.dart": 2.7,
+"test/features/canvas/screen_annotate_tool_shared_test.dart": 1.9,
 "test/features/canvas/screen_annotate_zoom_test.dart": 1.6,
 "test/features/canvas/screen_stamp_layer_test.dart": 2.4,
 "test/features/canvas/stamp_picker_popover_test.dart": 3.0,
