@@ -198,6 +198,20 @@ void main() {
       expect(seen.body, {'password': 'pw'});
     });
 
+    test('sends no password for a trial account', () async {
+      final seen = _Seen();
+      final api = _api(
+        seen,
+        (_) => http.Response('', 204),
+        session: _signedIn(),
+      );
+
+      await api.deleteAccount();
+
+      expect(seen.body, isEmpty);
+      expect(api.session.tokens, isNull);
+    });
+
     test('keeps the session when the server refuses', () async {
       final seen = _Seen();
       final api = _api(

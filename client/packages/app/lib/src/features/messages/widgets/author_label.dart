@@ -94,6 +94,10 @@ List<Widget> authorBadges(api.UserProfile? profile) {
       const SizedBox(width: AppSpacing.s4),
       const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
     ],
+    if (profile?.trial ?? false) ...[
+      const SizedBox(width: AppSpacing.s4),
+      const AppBadge(variant: AppBadgeVariant.tag, label: 'Trial'),
+    ],
   ];
 }
 

@@ -15,6 +15,7 @@ class InviteLandingView extends StatelessWidget {
     required this.card,
     required this.onBack,
     this.onJoin,
+    this.onTry,
     this.note,
     this.fill = false,
   });
@@ -24,6 +25,10 @@ class InviteLandingView extends StatelessWidget {
 
   /// Null draws Join disabled, as the preview does.
   final VoidCallback? onJoin;
+
+  /// Offers a trial account as the main action, which Join then follows as
+  /// the way to a full one; null when the invite allows no trial.
+  final VoidCallback? onTry;
 
   /// A line under the card, such as the preview's own explanation.
   final String? note;
@@ -54,26 +59,47 @@ class InviteLandingView extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.s16),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Back',
-                  variant: AppButtonVariant.ghost,
-                  onPressed: onBack,
+          if (onTry case final onTry?) ...[
+            AppButton(
+              label: 'Try it now',
+              variant: AppButtonVariant.primary,
+              full: true,
+              onPressed: onTry,
+            ),
+            const SizedBox(height: AppSpacing.s8),
+            AppButton(
+              label: 'Create a full account',
+              variant: AppButtonVariant.secondary,
+              full: true,
+              onPressed: onJoin,
+            ),
+            AppButton(
+              label: 'Back',
+              variant: AppButtonVariant.ghost,
+              full: true,
+              onPressed: onBack,
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    label: 'Back',
+                    variant: AppButtonVariant.ghost,
+                    onPressed: onBack,
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: AppButton(
-                  label: 'Join',
-                  variant: AppButtonVariant.primary,
-                  disabled: onJoin == null,
-                  onPressed: onJoin,
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: AppButton(
+                    label: 'Join',
+                    variant: AppButtonVariant.primary,
+                    disabled: onJoin == null,
+                    onPressed: onJoin,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );

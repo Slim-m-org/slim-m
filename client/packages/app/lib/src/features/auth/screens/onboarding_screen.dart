@@ -113,6 +113,7 @@ class OnboardingScreen extends ConsumerWidget {
   }
 
   Future<void> _manualFlow(BuildContext context, WidgetRef ref) async {
+    final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
     final chosen = await showAppSheet<ManualServerChoice>(
       context,
       builder: (context) => const ManualServerDialog(),
@@ -127,6 +128,7 @@ class OnboardingScreen extends ConsumerWidget {
       probe,
       reprobe: () => probeServerIdentity(ref, server),
     )) {
+      noTrial.state = null;
       onServerChosen(server, null);
     }
   }
@@ -138,8 +140,10 @@ class OnboardingScreen extends ConsumerWidget {
   /// Sign-in is not told this is a new account: a fresh install is as often a
   /// second device, and guessing made duplicate accounts (decision 0130).
   Future<void> _officialFlow(BuildContext context, WidgetRef ref) async {
+    final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
     final server = ref.read(officialServerProvider);
     if (await confirmServerIdentity(context, ref, server)) {
+      noTrial.state = null;
       onServerChosen(server, null);
     }
   }

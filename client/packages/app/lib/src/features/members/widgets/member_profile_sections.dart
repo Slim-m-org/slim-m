@@ -108,12 +108,31 @@ class MemberProfileHeader extends ConsumerWidget {
         ? handleLine
         // The avatar above already announces the name, with presence.
         : ExcludeSemantics(
-            child: Text(
-              profile.displayName,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: nameStyle,
-            ),
+            child: profile.trial
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          profile.displayName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: nameStyle,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s8),
+                      const AppBadge(
+                        variant: AppBadgeVariant.tag,
+                        label: 'Trial',
+                      ),
+                    ],
+                  )
+                : Text(
+                    profile.displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: nameStyle,
+                  ),
           );
 
     final avatar = Opacity(

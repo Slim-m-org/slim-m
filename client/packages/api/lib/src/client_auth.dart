@@ -236,11 +236,16 @@ extension SlimmApiAuth on SlimmApi {
   ///
   /// [password] is required, and [code] too while two-factor is on: a session
   /// token alone cannot destroy an account (decision 0048).
-  Future<void> deleteAccount({required String password, String? code}) async {
+  ///
+  /// A trial account has no password to give, so it leaves [password] null.
+  Future<void> deleteAccount({String? password, String? code}) async {
     await send(
       'DELETE',
       '/account',
-      body: {'password': password, if (code != null) 'code': code},
+      body: {
+        if (password != null) 'password': password,
+        if (code != null) 'code': code,
+      },
       expectNoContent: true,
     );
     session.clear();

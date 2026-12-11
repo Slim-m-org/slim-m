@@ -422,6 +422,10 @@ class MessageRowHeader extends ConsumerWidget {
             const SizedBox(width: AppSpacing.s8),
             const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
           ],
+          if (resolution.profile?.trial ?? false) ...[
+            const SizedBox(width: AppSpacing.s8),
+            const AppBadge(variant: AppBadgeVariant.tag, label: 'Trial'),
+          ],
           const SizedBox(width: AppSpacing.s8),
           MessageTimeMark(message: message, dated: dated),
           if (editing) ...[

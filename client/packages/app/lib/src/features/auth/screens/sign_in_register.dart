@@ -39,6 +39,25 @@ Future<void> registerAccount(
   );
 }
 
+/// Creates a passwordless trial account through the checked [invite].
+Future<void> registerTrialAccount(
+  SlimmApi api,
+  SignInIdentity identity, {
+  required StateController<bool> justRegistered,
+  required String username,
+  required String invite,
+}) async {
+  justRegistered.state = true;
+  await api.createTrialAccount(
+    inviteCode: invite,
+    username: username,
+    deviceName: identity.deviceName,
+    clientKind: identity.clientKind,
+    clientVersion: identity.clientVersion,
+    installId: identity.installId,
+  );
+}
+
 /// What the create form does when its username already exists: someone
 /// signing back in, if the password is that account's. Fresh installs open on
 /// creating an account, and people with one made a second by picking a new

@@ -35,12 +35,19 @@ String? localInviteCodeProblem(String code) {
 }
 
 /// Checks [code] on [client]'s server: null when it can be used, otherwise
-/// what to say under the code. Closes [client].
-Future<String?> inviteCodeProblem(SlimmApi client, String code) async {
+/// what to say under the code. Closes [client]. [onUsable] hears what a
+/// usable code's Space said about itself, before the version it runs is asked.
+Future<String?> inviteCodeProblem(
+  SlimmApi client,
+  String code, {
+  void Function(InviteCommunity community)? onUsable,
+}) async {
   try {
     if (localInviteCodeProblem(code) case final problem?) return problem;
     final check = await client.checkInvite(code);
-    return check is InviteUsable ? null : inviteUnusable;
+    if (check is! InviteUsable) return inviteUnusable;
+    onUsable?.call(check.community);
+    return null;
   } on ApiException catch (error, stack) {
     reportFailure(LogTag.auth, 'check the invite code', error, stack);
     return inviteCheckFailure(error);
