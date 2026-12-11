@@ -45,9 +45,11 @@ Description:
 >
 > The source is available under a noncommercial license, so you can run your own server for free. It's a hobby project and probably has rough edges, which is why updates come out pretty often.
 
-Support URL: `https://slim.npc-server.top/support`
+Support URL: `https://slim-m.space/support`
 
-Privacy policy URL: `https://slim.npc-server.top/privacy`
+Privacy policy URL: `https://slim-m.space/privacy`
+
+The listing for 1.0 and 1.1 still names the old `slim.npc-server.top` addresses, which keep working; Apple only lets them change with the next version.
 
 Copyright: `2026 NC1107`, the same holder as the license.
 
@@ -81,7 +83,7 @@ Whether the US export rules need anything further is the owner's call, since App
 
 > slim-m connects to a server the user picks, so for review please use the demo server below and not the app's default one.
 >
-> To sign in: on the sign-in screen, change the Server field to `https://slim-review.npc-server.top`, then sign in with the username and password in the fields above. No invite code is needed.
+> To sign in: on the sign-in screen, change the Server field to `https://review.slim-m.space`, then sign in with the username and password in the fields above. No invite code is needed.
 >
 > The demo server has a text channel called general with a few messages from two demo members, Riley and Morgan, a voice channel, and two more text channels.
 >
@@ -128,7 +130,7 @@ A small nginx container serves them at `/privacy` and `/support` on the main hos
 
 ## The review server
 
-A second server container, `slim-m-review`, runs next to the real one at `https://slim-review.npc-server.top`.
+A second server container, `slim-m-review`, runs next to the real one at `https://review.slim-m.space` (it was `slim-review.npc-server.top` until 2026-12-11).
 It has its own volume, shares the LiveKit server for voice, and has push, gif search and link previews turned off.
 It has no Watchtower label, so it stays on the version it was started with until it is recreated by hand.
 The first account registered on it became its admin, and the reviewer and demo accounts were made through invites.

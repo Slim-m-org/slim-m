@@ -17,6 +17,7 @@ The source of these facts is [the voice and stream audit](research/voice-stream-
   Its relay ports are 50101-50200/udp, inside the block the router forwards, just above the media range.
   There is no TURN over UDP on 3478, which the shipped overlay enables.
   A relay-only browser join from the LAN connected in about 1.4 s on 2026-11-03 with a relay candidate over TLS.
+- The official Space (`slim-m.space`) shares this LiveKit and TURN. Its signalling address is `wss://livekit.slim-m.space`, a Traefik file-provider router onto the same LiveKit service, while TURN stays `turn.npc-server.top` because callers connect to it directly and it needs a publicly trusted certificate.
 - `rtc.use_external_ip` is on, so LiveKit advertises the public address although the container sits behind NAT.
 - `LIVEKIT_TURN_UDP_PORT=3479` is still defined in the prod `.env` and nothing reads it.
 - All 14 sessions in the 24 hours before the audit used a direct `udp4` host pair.
