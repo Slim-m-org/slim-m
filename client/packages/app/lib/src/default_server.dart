@@ -11,12 +11,12 @@ import 'package:slimm_platform/platform.dart';
 /// The official public instance. Someone with no invite and no server of their
 /// own still needs somewhere to land. Accounts already signed in keep the
 /// server they chose; this only decides where the join button goes.
-const officialServer = 'https://official.npc-server.top';
+const officialServer = 'https://slim-m.space';
 
 /// Where Firebase Test Lab devices land instead: Google's automated runs tap
 /// "Join the official Space" and must never create accounts or ring members on
 /// the real instance.
-const reviewServer = 'https://slim-review.npc-server.top';
+const reviewServer = 'https://review.slim-m.space';
 
 /// The address "the official Space" means on this device, resolved once at
 /// startup; the compiled-in [officialServer] when the check is false or fails.
