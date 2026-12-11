@@ -12,7 +12,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../widgets/server_identity_confirmation.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
 import 'server_identity_proof.dart';

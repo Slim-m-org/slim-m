@@ -11,6 +11,11 @@ import 'package:cryptography/cryptography.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_platform/platform.dart' show KeyStore;
 
+/// The handle a server's pinned public key is stored under, one per address:
+/// a session token is per-account, but this is a property of the address
+/// itself and must survive across every account ever signed into it.
+String identityHandleFor(Uri address) => 'server_identity:${address.origin}';
+
 /// How a server answered `/version` and the identity challenge.
 enum IdentityAnswer {
   /// Nothing came back from one of the two requests.
