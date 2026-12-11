@@ -379,4 +379,27 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.150.0',
+    headline: 'The official Space has a new address',
+    points: [
+      WhatsNewPoint(
+        'The official Space moved to slim-m.space. If you joined it before, '
+        'add it again with that address; the old one no longer answers.',
+        warn: true,
+      ),
+      WhatsNewPoint(
+        'On a phone, mention and emoji suggestions are one row of chips above '
+        'the keyboard instead of a list that covered the conversation.',
+      ),
+      WhatsNewPoint(
+        'Tapping an author name opens their profile on a phone, the same as '
+        'tapping the avatar.',
+      ),
+      WhatsNewPoint(
+        'Reply quotes show custom emoji, and attaching a file no longer '
+        'pushes the message box under the keyboard.',
+      ),
+    ],
+  ),
 ];
