@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.150.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.4...client-v0.150.0) (2026-12-11)
+
+
+### Features
+
+* **client:** a finger tap on the author name opens the profile at touch density ([#2592](https://github.com/Slim-m-org/slim-m/issues/2592)) ([098a1f6](https://github.com/Slim-m-org/slim-m/commit/098a1f6b8d6df49359197b6d20b0fb38efecc984))
+* **client:** mention and emoji suggestions are one row of chips under the compact width ([#2591](https://github.com/Slim-m-org/slim-m/issues/2591)) ([a615798](https://github.com/Slim-m-org/slim-m/commit/a615798a4853a92a6b639d8d31ca68e81f010621))
+* **client:** the Space header names the build where no title bar does ([#2589](https://github.com/Slim-m-org/slim-m/issues/2589)) ([842f72b](https://github.com/Slim-m-org/slim-m/commit/842f72b4ac2a3887d68da310bb4ffbc3ef958aa8))
+
+
+### Bug Fixes
+
+* **client:** emoji import drops a stale skipped-file line, and the e2e join time is back under its target ([#2587](https://github.com/Slim-m-org/slim-m/issues/2587)) ([7bc650f](https://github.com/Slim-m-org/slim-m/commit/7bc650f073eb0e1265e84fe577efed8a96207b77))
+* **client:** reply quotes draw custom emoji, and a staged file no longer pushes the composer under the keyboard ([#2590](https://github.com/Slim-m-org/slim-m/issues/2590)) ([a32e9d1](https://github.com/Slim-m-org/slim-m/commit/a32e9d1248f7563346f6de7604521e679dde3b13))
+* **client:** saved logins on the official, beta and review servers follow them to slim-m.space ([#2596](https://github.com/Slim-m-org/slim-m/issues/2596)) ([6a0d1a0](https://github.com/Slim-m-org/slim-m/commit/6a0d1a0c1baca4b73dee28ad9ca7e9a4d55a213c))
+
 ## [0.149.4](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.3...client-v0.149.4) (2026-12-10)
 
 
