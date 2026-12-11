@@ -39,8 +39,9 @@ api.PresenceActivity _game({String? artUrl, int? appId = 730}) =>
 
 Future<List<Uri>> _pump(
   WidgetTester tester,
-  api.PresenceActivity activity,
-) async {
+  api.PresenceActivity activity, {
+  List<api.PresenceActivity> alongside = const [],
+}) async {
   final launched = <Uri>[];
   final container = ProviderContainer(
     overrides: [
@@ -60,7 +61,10 @@ Future<List<Uri>> _pump(
     ],
   );
   addTearDown(container.dispose);
-  container.read(presenceActivityProvider.notifier).apply('u1', activity);
+  container.read(presenceActivityProvider.notifier).apply('u1', [
+    activity,
+    ...alongside,
+  ]);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -112,5 +116,30 @@ void main() {
     await _pump(tester, _game(artUrl: 'https://evil.example/a.jpg'));
 
     expect(find.byIcon(AppIcons.playing), findsOneWidget);
+  });
+
+  testWidgets('a game and a track show as two cards, game first', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _game(artUrl: _art),
+      alongside: const [
+        api.PresenceActivity(
+          kind: api.ActivityKind.listening,
+          title: 'Song',
+          subtitle: 'Artist',
+          source: 'Spotify',
+        ),
+      ],
+    );
+
+    expect(find.text('Counter-Strike 2'), findsOneWidget);
+    expect(find.text('Song'), findsOneWidget);
+    expect(find.text('Artist'), findsOneWidget);
+    final game = tester.getTopLeft(find.text('Counter-Strike 2')).dy;
+    final track = tester.getTopLeft(find.text('Song')).dy;
+    expect(game, lessThan(track));
+    expect(find.widgetWithText(AppButton, 'Play'), findsOneWidget);
   });
 }

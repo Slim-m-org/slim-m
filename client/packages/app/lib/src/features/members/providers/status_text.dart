@@ -38,5 +38,7 @@ final statusTextProvider = Provider.autoDispose.family<String?, StatusTextKey>((
 
 /// The one line under a member's name: what they are doing wins over what they
 /// typed.
-String? personLine(api.PresenceActivity? activity, String? statusText) =>
-    activity == null ? statusText : describeActivity(activity);
+String? personLine(List<api.PresenceActivity> activities, String? statusText) =>
+    activities.isEmpty
+    ? statusText
+    : activities.map(describeActivity).join(' | ');

@@ -157,10 +157,12 @@ class PresenceChanged extends ServerEvent {
   const PresenceChanged({
     required this.userId,
     required this.status,
-    this.activity,
+    PresenceActivity? activity,
+    List<PresenceActivity> activities = const [],
     this.devices = const {},
     this.visibility,
-  });
+  })  : _activity = activity,
+        _activities = activities;
 
   final String userId;
   final PresenceState status;
@@ -169,9 +171,16 @@ class PresenceChanged extends ServerEvent {
   /// itself from a server that says so; null everywhere else.
   final String? visibility;
 
-  /// What they are listening to or playing, when they share it and this
-  /// viewer may see their presence.
-  final PresenceActivity? activity;
+  final PresenceActivity? _activity;
+  final List<PresenceActivity> _activities;
+
+  /// What they are playing and listening to, the game first, when they share
+  /// it and this viewer may see their presence.
+  List<PresenceActivity> get activities =>
+      _activities.isNotEmpty || _activity == null ? _activities : [_activity];
+
+  /// The first of [activities], for callers that show only one.
+  PresenceActivity? get activity => activities.firstOrNull;
 
   /// The kinds of client they are connected from, when this viewer may see
   /// their presence.

@@ -7,24 +7,25 @@
 /// as: the server never sends one for them.
 library;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show IconData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart' show AppIcons;
 
 class PresenceActivityController
-    extends StateNotifier<Map<String, api.PresenceActivity>> {
+    extends StateNotifier<Map<String, List<api.PresenceActivity>>> {
   PresenceActivityController() : super(const {});
 
-  /// Sets or clears one member's activity. `PresenceController` feeds this
+  /// Sets or clears one member's activities. `PresenceController` feeds this
   /// from the live socket, so this holds no subscription of its own.
-  void apply(String userId, api.PresenceActivity? activity) {
-    if (!mounted || state[userId] == activity) return;
+  void apply(String userId, List<api.PresenceActivity> activities) {
+    if (!mounted || listEquals(state[userId] ?? const [], activities)) return;
     final next = {...state};
-    if (activity == null) {
+    if (activities.isEmpty) {
       next.remove(userId);
     } else {
-      next[userId] = activity;
+      next[userId] = activities;
     }
     state = next;
   }
@@ -32,7 +33,7 @@ class PresenceActivityController
   /// Applies a batch lookup: every id it names is now exactly as told.
   void applyBatch(Iterable<api.PresenceStatus> statuses) {
     for (final status in statuses) {
-      apply(status.userId, status.activity);
+      apply(status.userId, status.activities);
     }
   }
 
@@ -45,15 +46,16 @@ class PresenceActivityController
 final presenceActivityProvider =
     StateNotifierProvider<
       PresenceActivityController,
-      Map<String, api.PresenceActivity>
+      Map<String, List<api.PresenceActivity>>
     >((ref) => PresenceActivityController());
 
-/// One member's visible activity, scoped so other members' changes do not
-/// rebuild the watcher.
+/// One member's visible activities, the game first, scoped so other members'
+/// changes do not rebuild the watcher.
 final memberActivityProvider = Provider.autoDispose
-    .family<api.PresenceActivity?, String>(
-      (ref, userId) =>
-          ref.watch(presenceActivityProvider.select((m) => m[userId])),
+    .family<List<api.PresenceActivity>, String>(
+      (ref, userId) => ref.watch(
+        presenceActivityProvider.select((m) => m[userId] ?? const []),
+      ),
     );
 
 /// "Listening to Title - Artist", or "Playing Title".

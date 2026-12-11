@@ -112,6 +112,7 @@ async fn activity_fans_out_and_clears_on_delete_and_on_disconnect() {
     let frame = presence_where(&mut bob_ws, &alice, |f| f.get("activity").is_some()).await;
     assert_eq!(frame["activity"]["type"], "listening");
     assert_eq!(frame["activity"]["title"], "Song");
+    assert_eq!(frame["activities"][0]["title"], "Song");
     let listed = lookup(&state, &bob_access, &alice).await;
     assert_eq!(listed["activity"]["subtitle"], "Artist");
 

@@ -44,9 +44,13 @@ extension SlimmApiPresence on SlimmApi {
     await send('PUT', '/presence/activity', body: activity.toJson());
   }
 
-  /// Clears the caller's activity. Idempotent.
-  Future<void> clearPresenceActivity() async {
-    await send('DELETE', '/presence/activity');
+  /// Clears what the caller set, or only [kind] when given. Idempotent.
+  Future<void> clearPresenceActivity({ActivityKind? kind}) async {
+    await send(
+      'DELETE',
+      '/presence/activity',
+      query: kind == null ? null : {'type': kind.wire},
+    );
   }
 
   /// Keeps the caller present for [ttlSeconds] (1 to 300) without a socket,

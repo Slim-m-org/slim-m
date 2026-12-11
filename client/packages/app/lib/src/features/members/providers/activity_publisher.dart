@@ -85,7 +85,11 @@ class ActivityPublisher {
   /// A reconnect drops the server's copy; our own presence frame arriving
   /// without an activity while we hold one is how that shows up.
   void _onEvent(api.ServerEvent event) {
-    if (event is! api.PresenceChanged || event.activity != null) return;
+    if (event is! api.PresenceChanged) return;
+    final listening = event.activities.any(
+      (a) => a.kind == api.ActivityKind.listening,
+    );
+    if (listening) return;
     if (event.userId != _ref.read(sessionProvider).tokens?.userId) return;
     if (_sent == null) return;
     _sent = null;

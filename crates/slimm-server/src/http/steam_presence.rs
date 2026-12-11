@@ -51,8 +51,8 @@ pub fn spawn(state: AppState, steam: SteamLinks) {
 /// or the link is removed. Anything else the member is showing is left alone.
 pub fn clear_steam_activity(state: &AppState, user_id: UserId) {
     let tracker = state.hub.presence();
-    if tracker.activity(user_id).is_some_and(|a| a.is_steam())
-        && tracker.set_activity(user_id, None)
+    if tracker.activities(user_id).iter().any(Activity::is_steam)
+        && tracker.clear_activity(user_id, ActivityKind::Playing)
     {
         state.hub.publish(Event::presence_changed(user_id));
     }
@@ -180,7 +180,7 @@ impl Poller {
             clear_steam_activity(state, user_id);
             return;
         }
-        let changed = state.hub.presence().set_activity(user_id, Some(activity));
+        let changed = state.hub.presence().set_activity(user_id, activity);
         if changed {
             state.hub.publish(Event::presence_changed(user_id));
         }

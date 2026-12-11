@@ -201,7 +201,9 @@ class MemberRow extends ConsumerWidget {
         labelColor: offline ? dimmed(nameColor) : nameColor,
         // What they are playing wins over a typed status; the card shows the activity.
         subtitle: personLine(activity, statusText),
-        subtitleIcon: activity == null ? null : activityIcon(activity.kind),
+        subtitleIcon: activity.isEmpty
+            ? null
+            : activityIcon(activity.first.kind),
         subtitleColor: offline ? dimmed(null) : null,
         muted: offline,
         // On screen presence is only a dot and an opacity; this is how it is spoken.

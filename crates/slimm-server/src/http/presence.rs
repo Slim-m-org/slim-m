@@ -25,7 +25,7 @@ use super::participant::Participant;
 use crate::hub::Event;
 use crate::ids::UserId;
 use crate::presence::{self, Visibility};
-use crate::presence_activity::Activity;
+use crate::presence_activity::{Activity, ActivityKind, WireActivities};
 use crate::ratelimit::Class;
 
 mod canvas_viewers;
@@ -59,8 +59,8 @@ pub fn routes() -> Router<AppState> {
 struct PresenceDto {
     user_id: String,
     status: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    activity: Option<Activity>,
+    #[serde(flatten)]
+    activities: WireActivities,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     devices: Vec<&'static str>,
 }
@@ -127,7 +127,7 @@ async fn list(
         dtos.push(PresenceDto {
             user_id: target.to_string(),
             status: status.as_str().to_owned(),
-            activity: tracker.activity_visible_at(target, status),
+            activities: tracker.activities_visible_at(target, status).into(),
             devices: tracker.device_names_visible_at(target, status),
         });
     }
@@ -178,18 +178,34 @@ async fn set_activity(
     activity
         .validate_from_client()
         .map_err(ApiError::BadRequest)?;
-    announce_if_changed(&state, ctx.user_id, Some(activity));
+    let changed = state
+        .hub
+        .presence()
+        .set_client_activity(ctx.user_id, activity);
+    announce(&state, ctx.user_id, changed);
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Clears the caller's activity. Idempotent.
+#[derive(Deserialize)]
+struct ClearActivityParams {
+    #[serde(rename = "type")]
+    kind: Option<ActivityKind>,
+}
+
+/// Clears what the caller set: one kind, or both with none named. Idempotent;
+/// the Steam activity stays.
 async fn clear_activity(
     Authed(ctx): Authed,
     parts: Parts,
+    Query(params): Query<ClearActivityParams>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::PresenceActivity)?;
-    announce_if_changed(&state, ctx.user_id, None);
+    let changed = state
+        .hub
+        .presence()
+        .clear_client_activity(ctx.user_id, params.kind);
+    announce(&state, ctx.user_id, changed);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -220,8 +236,7 @@ async fn delete_heartbeat(
 
 /// Fans out through [`Event::PresenceChanged`], so each viewer's frame is
 /// resolved by the same rule as their status; a hidden user's changes reach only their own sockets.
-fn announce_if_changed(state: &AppState, user_id: UserId, activity: Option<Activity>) {
-    let changed = state.hub.presence().set_client_activity(user_id, activity);
+fn announce(state: &AppState, user_id: UserId, changed: bool) {
     if changed {
         state.hub.publish(Event::presence_changed(user_id));
     }

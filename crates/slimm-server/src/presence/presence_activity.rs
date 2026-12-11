@@ -111,6 +111,91 @@ pub struct Activity {
     pub steam_app_id: Option<u32>,
 }
 
+/// One slot per kind, so a game and a track show together.
+#[derive(Debug, Default)]
+pub struct ActivitySlots {
+    playing: Option<Activity>,
+    listening: Option<Activity>,
+}
+
+impl ActivitySlots {
+    fn slot(&mut self, kind: ActivityKind) -> &mut Option<Activity> {
+        match kind {
+            ActivityKind::Playing => &mut self.playing,
+            ActivityKind::Listening => &mut self.listening,
+        }
+    }
+
+    /// Playing first, then listening.
+    pub fn to_vec(&self) -> Vec<Activity> {
+        [&self.playing, &self.listening]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    /// Fills the slot of `activity`'s kind; true when it changed.
+    pub fn set(&mut self, activity: Activity) -> bool {
+        let slot = self.slot(activity.kind);
+        let changed = slot.as_ref() != Some(&activity);
+        *slot = Some(activity);
+        changed
+    }
+
+    /// Empties the `kind` slot; true when it held something.
+    pub fn clear(&mut self, kind: ActivityKind) -> bool {
+        self.slot(kind).take().is_some()
+    }
+
+    /// [`Self::set`] unless the slot holds a Steam activity, which only the
+    /// poller ends.
+    pub fn set_from_client(&mut self, activity: Activity) -> bool {
+        if self
+            .slot(activity.kind)
+            .as_ref()
+            .is_some_and(Activity::is_steam)
+        {
+            return false;
+        }
+        self.set(activity)
+    }
+
+    /// Clears `kind`, or both slots when `None`, sparing a Steam activity.
+    pub fn clear_from_client(&mut self, kind: Option<ActivityKind>) -> bool {
+        let kinds = match kind {
+            Some(kind) => vec![kind],
+            None => vec![ActivityKind::Playing, ActivityKind::Listening],
+        };
+        let mut changed = false;
+        for kind in kinds {
+            if !self.slot(kind).as_ref().is_some_and(Activity::is_steam) {
+                changed |= self.clear(kind);
+            }
+        }
+        changed
+    }
+}
+
+/// The wire shape: `activities` (playing first) plus `activity`, its first
+/// entry, which clients that predate two slots still read.
+#[derive(Debug, Default, Serialize)]
+pub struct WireActivities {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    activity: Option<Activity>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    activities: Vec<Activity>,
+}
+
+impl From<Vec<Activity>> for WireActivities {
+    fn from(activities: Vec<Activity>) -> Self {
+        Self {
+            activity: activities.first().cloned(),
+            activities,
+        }
+    }
+}
+
 /// Longest track the progress fields accept, in milliseconds (24 hours).
 pub const MAX_DURATION_MS: i64 = 86_400_000;
 

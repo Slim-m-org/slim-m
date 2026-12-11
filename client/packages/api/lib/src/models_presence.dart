@@ -234,6 +234,19 @@ class PresenceActivity {
     );
   }
 
+  /// Everything a presence payload says: `activities` when the server sends
+  /// it, else the single `activity` an older server sends.
+  static List<PresenceActivity> listFromJson(Object? activities, Object? one) {
+    if (activities is List) {
+      return [
+        for (final entry in activities)
+          if (tryFromJson(entry) case final activity?) activity,
+      ];
+    }
+    final single = tryFromJson(one);
+    return single == null ? const [] : [single];
+  }
+
   Map<String, dynamic> toJson() => {
         'type': kind.wire,
         'title': title,
@@ -276,13 +289,23 @@ class PresenceStatus {
   const PresenceStatus({
     required this.userId,
     required this.status,
-    this.activity,
+    PresenceActivity? activity,
+    List<PresenceActivity> activities = const [],
     this.devices = const {},
-  });
+  })  : _activity = activity,
+        _activities = activities;
 
   final String userId;
   final PresenceState status;
-  final PresenceActivity? activity;
+  final PresenceActivity? _activity;
+  final List<PresenceActivity> _activities;
+
+  /// Everything they are doing, the game first and then the track.
+  List<PresenceActivity> get activities =>
+      _activities.isNotEmpty || _activity == null ? _activities : [_activity];
+
+  /// The first of [activities], for callers that show only one.
+  PresenceActivity? get activity => activities.firstOrNull;
 
   /// The kinds of client the member is connected from. Empty when offline or
   /// hidden from this caller, and from a server too old to say.
@@ -291,7 +314,10 @@ class PresenceStatus {
   factory PresenceStatus.fromJson(Map<String, dynamic> json) => PresenceStatus(
         userId: json['user_id'] as String,
         status: PresenceState.parse(json['status'] as String),
-        activity: PresenceActivity.tryFromJson(json['activity']),
+        activities: PresenceActivity.listFromJson(
+          json['activities'],
+          json['activity'],
+        ),
         devices: PresenceDevice.parseAll(json['devices']),
       );
 }

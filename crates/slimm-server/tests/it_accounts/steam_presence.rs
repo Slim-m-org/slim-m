@@ -82,7 +82,11 @@ impl Rig {
     }
 
     fn activity(&self) -> Option<Activity> {
-        self.state.hub.presence().activity(self.user)
+        self.activities().into_iter().next()
+    }
+
+    fn activities(&self) -> Vec<Activity> {
+        self.state.hub.presence().activities(self.user)
     }
 
     fn polled(&self) -> usize {
@@ -164,10 +168,7 @@ async fn relinking_to_another_steam_account_starts_with_sharing_off() {
 #[tokio::test]
 async fn a_clear_never_removes_spotify() {
     let mut rig = rig("slimm-steam-spotify", true).await;
-    rig.state
-        .hub
-        .presence()
-        .set_activity(rig.user, Some(spotify()));
+    rig.state.hub.presence().set_activity(rig.user, spotify());
     rig.tick().await;
     assert_eq!(rig.activity().unwrap().source.as_deref(), Some("Spotify"));
 }
@@ -244,9 +245,51 @@ async fn a_client_cannot_forge_steam_or_replace_a_running_game() {
 
     rig.play(730, "Counter-Strike 2");
     rig.tick().await;
-    let track = json!({ "type": "listening", "title": "Song" });
-    assert_eq!(put(track).await, StatusCode::NO_CONTENT);
+    let replacement = json!({ "type": "playing", "title": "Other game" });
+    assert_eq!(put(replacement).await, StatusCode::NO_CONTENT);
     assert_eq!(rig.activity().unwrap().steam_app_id, Some(730));
+}
+
+#[tokio::test]
+async fn a_game_and_a_track_show_together_and_clear_independently() {
+    let mut rig = rig("slimm-steam-both", true).await;
+    let (state, token) = (rig.state.clone(), rig.token.clone());
+    let call = |method: &'static str, path: &'static str, body: Option<serde_json::Value>| {
+        let router = http::router(state.clone());
+        let req = request_authed(method, path, &token, body);
+        async move { router.oneshot(req).await.unwrap().status() }
+    };
+    let titles =
+        |rig: &Rig| -> Vec<String> { rig.activities().into_iter().map(|a| a.title).collect() };
+    rig.play(730, "Counter-Strike 2");
+    rig.tick().await;
+    let track = json!({ "type": "listening", "title": "Song", "source": "Spotify" });
+    assert_eq!(
+        call("PUT", "/presence/activity", Some(track)).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(titles(&rig), ["Counter-Strike 2", "Song"]);
+
+    let next = json!({ "type": "listening", "title": "Next", "source": "Spotify" });
+    call("PUT", "/presence/activity", Some(next)).await;
+    assert_eq!(titles(&rig), ["Counter-Strike 2", "Next"]);
+
+    let status = call("DELETE", "/presence/activity?type=listening", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(titles(&rig), ["Counter-Strike 2"]);
+
+    let track = json!({ "type": "listening", "title": "Song", "source": "Spotify" });
+    call("PUT", "/presence/activity", Some(track)).await;
+    call("DELETE", "/presence/activity", None).await;
+    assert_eq!(
+        titles(&rig),
+        ["Counter-Strike 2"],
+        "a bare clear spares Steam"
+    );
+
+    rig.stop();
+    rig.tick().await;
+    assert!(rig.activities().is_empty());
 }
 
 #[tokio::test]

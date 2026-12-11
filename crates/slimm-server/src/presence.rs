@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::ids::UserId;
-use crate::presence_activity::Activity;
+use crate::presence_activity::{Activity, ActivityKind, ActivitySlots};
 use crate::viewing::ViewingTracker;
 
 mod device_sockets;
@@ -159,7 +159,7 @@ struct Entry {
     /// connection loads it; readers fall back to the store in that window.
     visibility: Option<Visibility>,
     /// What the user last said they are doing; dies with the entry.
-    activity: Option<Activity>,
+    activities: ActivitySlots,
     /// Live sockets per kind of client, so a viewer can tell phone from desktop.
     devices: DeviceCounts,
     /// A REST heartbeat holding this entry open, counted among `connections`.
@@ -220,7 +220,7 @@ impl PresenceTracker {
             connections: 0,
             last_active: if active { now } else { arrived_idle },
             visibility: None,
-            activity: None,
+            activities: ActivitySlots::default(),
             devices: DeviceCounts::default(),
             beat: None,
         });
@@ -308,53 +308,55 @@ impl PresenceTracker {
         lock(&self.state).get(&user_id).and_then(|e| e.visibility)
     }
 
-    /// Replaces `user_id`'s activity. Returns whether anything changed, so an
-    /// unchanged repeat is not re-announced; a user with no live socket has
-    /// nowhere to hold it and reads as unchanged.
-    pub fn set_activity(&self, user_id: UserId, activity: Option<Activity>) -> bool {
-        let mut state = lock(&self.state);
-        let Some(entry) = state.get_mut(&user_id) else {
-            return false;
-        };
-        let changed = entry.activity != activity;
-        entry.activity = activity;
-        changed
+    /// Sets the slot of `activity`'s kind, for the server's own Steam poller.
+    /// Returns whether anything changed, so an unchanged repeat is not
+    /// re-announced; a user with no live socket has nowhere to hold it.
+    pub fn set_activity(&self, user_id: UserId, activity: Activity) -> bool {
+        self.with_slots(user_id, |slots| slots.set(activity))
     }
 
-    /// What the user is doing right now, before any viewer-side hiding. For
-    /// the server's own Steam poller, never for a response to a viewer.
-    pub fn activity(&self, user_id: UserId) -> Option<Activity> {
+    /// Empties the `kind` slot. Returns whether anything changed.
+    pub fn clear_activity(&self, user_id: UserId, kind: ActivityKind) -> bool {
+        self.with_slots(user_id, |slots| slots.clear(kind))
+    }
+
+    /// What the user is doing right now, playing first, before any
+    /// viewer-side hiding. For the server's own Steam poller, never for a
+    /// response to a viewer.
+    pub fn activities(&self, user_id: UserId) -> Vec<Activity> {
         lock(&self.state)
             .get(&user_id)
-            .and_then(|e| e.activity.clone())
+            .map(|e| e.activities.to_vec())
+            .unwrap_or_default()
     }
 
-    /// Applies what a client sent. A Steam activity the server set stays: a
-    /// player's game outranks a track, and only the poller ends it. Returns
-    /// whether anything changed.
-    pub fn set_client_activity(&self, user_id: UserId, activity: Option<Activity>) -> bool {
-        let mut state = lock(&self.state);
-        let Some(entry) = state.get_mut(&user_id) else {
-            return false;
-        };
-        if entry.activity.as_ref().is_some_and(Activity::is_steam) {
-            return false;
-        }
-        let changed = entry.activity != activity;
-        entry.activity = activity;
-        changed
+    /// Applies what a client sent to the slot of its kind. A Steam activity
+    /// the server set stays: only the poller ends it. Returns whether
+    /// anything changed.
+    pub fn set_client_activity(&self, user_id: UserId, activity: Activity) -> bool {
+        self.with_slots(user_id, |slots| slots.set_from_client(activity))
+    }
+
+    /// Clears what a client set: one `kind`, or both when `None`. The Steam
+    /// slot stays. Returns whether anything changed.
+    pub fn clear_client_activity(&self, user_id: UserId, kind: Option<ActivityKind>) -> bool {
+        self.with_slots(user_id, |slots| slots.clear_from_client(kind))
+    }
+
+    fn with_slots(&self, user_id: UserId, f: impl FnOnce(&mut ActivitySlots) -> bool) -> bool {
+        lock(&self.state)
+            .get_mut(&user_id)
+            .is_some_and(|entry| f(&mut entry.activities))
     }
 
     /// What a viewer may be told `target` is doing: nothing whenever `status`
     /// (already resolved by [`status_for`]) reads offline, which is how a
     /// hidden user's activity stays hidden through the same choke point.
-    pub fn activity_visible_at(&self, target: UserId, status: Status) -> Option<Activity> {
+    pub fn activities_visible_at(&self, target: UserId, status: Status) -> Vec<Activity> {
         if status == Status::Offline {
-            return None;
+            return Vec::new();
         }
-        lock(&self.state)
-            .get(&target)
-            .and_then(|e| e.activity.clone())
+        self.activities(target)
     }
 
     pub fn is_connected(&self, user_id: UserId) -> bool {

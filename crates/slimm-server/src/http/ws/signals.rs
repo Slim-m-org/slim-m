@@ -286,7 +286,7 @@ pub(super) fn presence_frame(
         user_id: target.to_string(),
         visibility: (viewer == target).then(|| visibility.as_str()),
         status: status.as_str().to_owned(),
-        activity: hub.presence().activity_visible_at(target, status),
+        activities: hub.presence().activities_visible_at(target, status).into(),
         devices: hub.presence().device_names_visible_at(target, status),
     }
 }

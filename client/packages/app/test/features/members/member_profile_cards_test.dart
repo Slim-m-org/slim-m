@@ -108,7 +108,7 @@ Widget _harness(
       if (self) meProvider.overrideWith((ref) async => _me),
       if (activity != null)
         presenceActivityProvider.overrideWith(
-          (ref) => PresenceActivityController()..apply(_other.id, activity),
+          (ref) => PresenceActivityController()..apply(_other.id, [activity]),
         ),
     ],
     child: MaterialApp(

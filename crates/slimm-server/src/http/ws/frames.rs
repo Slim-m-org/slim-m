@@ -154,8 +154,8 @@ pub(super) enum ServerFrame {
         /// The account's own chosen visibility, sent only to its own sockets.
         #[serde(skip_serializing_if = "Option::is_none")]
         visibility: Option<&'static str>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        activity: Option<crate::presence_activity::Activity>,
+        #[serde(flatten)]
+        activities: crate::presence_activity::WireActivities,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         devices: Vec<&'static str>,
     },
