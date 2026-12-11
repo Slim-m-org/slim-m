@@ -288,6 +288,81 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /auth/trial:
+    post:
+      operationId: createTrialAccount
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/WebSession"
+      summary: Create a passwordless trial account and open a session.
+      description: >
+        Needs the space's `trial_accounts` setting and an invite created with
+        `allow_trial`; the invite is spent in the same transaction. The account
+        has no password: the session is its only credential, which a web client
+        keeps in the same HttpOnly cookie as a registered one. A trial account
+        cannot create invites, hold administration or moderation roles, open a
+        direct message with someone who has not written to it, register for
+        push, or upload more than 8 MiB. It is deleted after seven days without
+        a visit, and `POST /account/keep` makes it a normal account. A space
+        holds at most 200 at once.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrialRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/Tokens"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          description: >
+            Trial accounts are off, the Space is not taking new members, or it
+            holds its limit of trial accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /account/keep:
+    post:
+      operationId: keepTrialAccount
+      tags: [auth]
+      summary: Set a password on a trial account, making it a normal account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeepAccountRequest"
+      responses:
+        "204":
+          description: The account now has a password and is no longer a trial.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The caller is not a trial account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /auth/login:
     post:
       operationId: login
@@ -16403,6 +16478,12 @@ components:
           description: >
             Whether any member, not only holders of CREATE_INVITE, may create
             invites. Absent on older servers, which a client reads as false.
+        trial_accounts:
+          type: boolean
+          description: >
+            Whether the space lets an invite that allows it create passwordless
+            trial accounts (`POST /auth/trial`). Absent on older servers, which
+            a client reads as false.
         hide_bots_in_member_list:
           type: boolean
           description: >
@@ -16945,6 +17026,11 @@ components:
             client uses it only to leave out what the server would refuse.
             Absent on servers older than this field, which a client reads as
             not the owner.
+        trial:
+          type: boolean
+          description: >
+            Present and true only for a passwordless trial account, which
+            `POST /account/keep` turns into a normal one. Absent otherwise.
         invite_code:
           type: [string, "null"]
           description: >
@@ -17126,6 +17212,11 @@ components:
             caller manage only roles, and moderate only members whose highest
             role is, strictly below this; a member with no role is below any
             role. Absent on servers older than this field.
+        trial:
+          type: boolean
+          description: >-
+            Present and true when the caller is a passwordless trial account;
+            see `UserProfile.trial`.
 
     UpdateMeRequest:
       type: object
@@ -17339,6 +17430,9 @@ components:
         members_can_invite:
           type: boolean
           description: Whether every member may create invites; see `/version`.
+        trial_accounts:
+          type: boolean
+          description: Whether invites may create trial accounts; see `/version`.
         hide_bots_in_member_list:
           type: boolean
           description: Whether the member list leaves bots out; see `/version`.
@@ -17464,6 +17558,8 @@ components:
         strong_noise_suppression:
           type: boolean
         members_can_invite:
+          type: boolean
+        trial_accounts:
           type: boolean
         hide_bots_in_member_list:
           type: boolean
@@ -20062,6 +20158,12 @@ components:
         created_by_name:
           type: [string, "null"]
           description: Who issued it; null when they are gone, and on a just-created invite.
+        allow_trial:
+          type: boolean
+          description: >
+            Whether this code may also create a passwordless trial account
+            through `POST /auth/trial`; that also needs the space's
+            `trial_accounts` setting.
 
     CreateInviteRequest:
       type: object
@@ -20091,6 +20193,12 @@ components:
           description: >
             Return the caller's live invite with the same limits and no role
             instead of minting another. Defaults to false.
+        allow_trial:
+          type: boolean
+          description: >
+            Let this code also create a passwordless trial account. Needs
+            CREATE_INVITE itself (not the member invite switch), cannot carry
+            a role, and is never reused by `reuse`. Defaults to false.
 
     CheckInviteResponse:
       type: object
@@ -20108,7 +20216,7 @@ components:
             so the unusable response body stays exactly `{"usable": false}`.
           type: object
           required:
-            [name, member_count, invited_by, uses_remaining, expires_at]
+            [name, member_count, invited_by, uses_remaining, expires_at, allow_trial]
           properties:
             name:
               type: string
@@ -20145,6 +20253,53 @@ components:
               description: >-
                 When the icon was set, or null for none. Fetch it from
                 `/invites/{code}/icon`.
+            allow_trial:
+              type: boolean
+              description: >-
+                Whether this code may create a trial account; the space's
+                `trial_accounts` on `/version` must also be on.
+
+    TrialRequest:
+      type: object
+      required: [invite_code, username, device_name]
+      properties:
+        invite_code:
+          type: string
+          description: An invite created with `allow_trial`.
+        username:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: "^[A-Za-z0-9_.-]+$"
+        display_name:
+          type: string
+          maxLength: 64
+          description: "Optional: absent or blank defaults to the username."
+        device_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        client_kind:
+          type: string
+          nullable: true
+          maxLength: 16
+        client_version:
+          type: string
+          nullable: true
+          maxLength: 32
+        install_id:
+          type: string
+          nullable: true
+          description: See `RegisterRequest.install_id`.
+
+    KeepAccountRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 8
+          maxLength: 1024
 
     Bot:
       type: object

@@ -125,6 +125,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("debug_logs", "user_id", OnDelete::Purge),
     ("space_themes", "author_id", OnDelete::Anonymize),
     ("devices", "user_id", OnDelete::Purge),
+    ("trial_accounts", "user_id", OnDelete::Purge),
     (
         "dm_channels",
         "user_a",

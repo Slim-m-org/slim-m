@@ -27,6 +27,7 @@ extension SlimmApiSpace on SlimmApi {
       :description,
       :strongNoiseSuppression,
       :membersCanInvite,
+      :trialAccounts,
       :hideBotsInMemberList,
       :moduleMemberBadges,
       :moduleProfileSections,
@@ -47,6 +48,7 @@ extension SlimmApiSpace on SlimmApi {
           description != null ||
           strongNoiseSuppression != null ||
           membersCanInvite != null ||
+          trialAccounts != null ||
           hideBotsInMemberList != null ||
           moduleMemberBadges != null ||
           moduleProfileSections != null ||
@@ -72,6 +74,7 @@ extension SlimmApiSpace on SlimmApi {
         if (strongNoiseSuppression != null)
           'strong_noise_suppression': strongNoiseSuppression,
         if (membersCanInvite != null) 'members_can_invite': membersCanInvite,
+        if (trialAccounts != null) 'trial_accounts': trialAccounts,
         if (hideBotsInMemberList != null)
           'hide_bots_in_member_list': hideBotsInMemberList,
         if (moduleMemberBadges != null)

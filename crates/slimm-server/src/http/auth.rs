@@ -41,6 +41,8 @@ const JOINS_PAUSED: &str = "this space is not taking new members right now";
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth/register", post(register))
+        .route("/auth/trial", post(create_trial))
+        .route("/account/keep", post(keep_trial))
         .route("/auth/login", post(login))
         .route("/auth/username/check", post(check_username))
         .route("/auth/refresh", post(refresh))
@@ -280,6 +282,25 @@ async fn register(
     Ok(web_session::session_response(&headers, &tokens))
 }
 
+/// Creates a passwordless trial account; see [`trial::signup`].
+async fn create_trial(
+    _limited: RateLimited<PASSWORD>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<trial::TrialRequest>,
+) -> Result<Response, ApiError> {
+    trial::signup(state, headers, req).await
+}
+
+/// Gives a trial account a password; see [`trial::keep`].
+async fn keep_trial(
+    AuthedLimited(ctx): AuthedLimited<PASSWORD>,
+    State(state): State<AppState>,
+    Json(req): Json<trial::KeepRequest>,
+) -> Result<Response, ApiError> {
+    trial::keep(state, ctx.user_id, req).await
+}
+
 /// Says whether a live account, bot included, already holds this username.
 ///
 /// Registration already answers 409 for a taken name, so this discloses nothing
@@ -487,6 +508,7 @@ pub(crate) use self::validation::{
 };
 
 mod refresh;
+mod trial;
 mod validation;
 pub(super) mod web_session;
 

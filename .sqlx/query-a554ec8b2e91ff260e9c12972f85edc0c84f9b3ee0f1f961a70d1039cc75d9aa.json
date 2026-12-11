@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM trial_accounts WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a554ec8b2e91ff260e9c12972f85edc0c84f9b3ee0f1f961a70d1039cc75d9aa"
+}

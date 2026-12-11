@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT max_uses, uses AS \"uses!\", expires_at, revoked_at,\n                      u.display_name AS \"invited_by?: String\"\n               FROM invites i\n               LEFT JOIN users u ON u.id = i.created_by AND u.deleted_at IS NULL\n               WHERE i.code = ?",
+  "query": "SELECT max_uses, uses AS \"uses!\", expires_at, revoked_at,\n                      i.allow_trial AS \"allow_trial!: bool\",\n                      u.display_name AS \"invited_by?: String\"\n               FROM invites i\n               LEFT JOIN users u ON u.id = i.created_by AND u.deleted_at IS NULL\n               WHERE i.code = ?",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "invited_by?: String",
+        "name": "allow_trial!: bool",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "allow_trial"
+          }
+        }
+      },
+      {
+        "name": "invited_by?: String",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -67,8 +78,9 @@
       false,
       true,
       true,
+      false,
       true
     ]
   },
-  "hash": "9b38e214c5ec03acc325f521abac90bae0782ce12c3bb6b19c253ff7944dfecd"
+  "hash": "afe041583195f5763b0df4ee2f9095189842d4efb81a544cfba6d69725f80650"
 }

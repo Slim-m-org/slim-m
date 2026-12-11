@@ -209,6 +209,7 @@ use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
     voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
+pub mod trial_accounts;
 mod watch_session;
 mod webhooks;
 mod webhooks_admin;

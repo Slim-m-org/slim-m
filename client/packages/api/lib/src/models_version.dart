@@ -39,6 +39,7 @@ class Version {
     this.videoLimits = const SpaceVideoLimits(),
     this.strongNoiseSuppression = false,
     this.membersCanInvite = false,
+    this.trialAccounts = false,
     this.hideBotsInMemberList = false,
     this.moduleMemberBadges = false,
     this.moduleProfileSections = true,
@@ -127,6 +128,9 @@ class Version {
 
   /// Whether any member may create invites; absent on older servers.
   final bool membersCanInvite;
+
+  /// Whether the space lets an invite create passwordless trial accounts; absent on older servers.
+  final bool trialAccounts;
 
   /// Whether the member list leaves bots out; absent on older servers, which list them.
   final bool hideBotsInMemberList;
@@ -257,6 +261,7 @@ class Version {
         strongNoiseSuppression:
             json['strong_noise_suppression'] as bool? ?? false,
         membersCanInvite: json['members_can_invite'] as bool? ?? false,
+        trialAccounts: json['trial_accounts'] as bool? ?? false,
         hideBotsInMemberList:
             json['hide_bots_in_member_list'] as bool? ?? false,
         moduleMemberBadges: json['module_member_badges'] as bool? ?? false,

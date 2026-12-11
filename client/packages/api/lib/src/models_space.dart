@@ -38,6 +38,7 @@ class SpaceSettings {
     this.iconUpdatedAt,
     this.strongNoiseSuppression = false,
     this.membersCanInvite = false,
+    this.trialAccounts = false,
     this.hideBotsInMemberList = false,
     this.moduleMemberBadges = false,
     this.moduleProfileSections = true,
@@ -75,6 +76,9 @@ class SpaceSettings {
 
   /// Whether every member may create invites, not only holders of CREATE_INVITE.
   final bool membersCanInvite;
+
+  /// Whether invites that allow it may create passwordless trial accounts.
+  final bool trialAccounts;
 
   /// Whether the member list leaves bots out, for everyone.
   final bool hideBotsInMemberList;
@@ -134,6 +138,7 @@ class SpaceSettings {
         strongNoiseSuppression:
             json['strong_noise_suppression'] as bool? ?? false,
         membersCanInvite: json['members_can_invite'] as bool? ?? false,
+        trialAccounts: json['trial_accounts'] as bool? ?? false,
         hideBotsInMemberList:
             json['hide_bots_in_member_list'] as bool? ?? false,
         moduleMemberBadges: json['module_member_badges'] as bool? ?? false,
@@ -172,6 +177,7 @@ class SpaceSettingsUpdate {
     this.description,
     this.strongNoiseSuppression,
     this.membersCanInvite,
+    this.trialAccounts,
     this.hideBotsInMemberList,
     this.moduleMemberBadges,
     this.moduleProfileSections,
@@ -192,6 +198,7 @@ class SpaceSettingsUpdate {
   final String? description;
   final bool? strongNoiseSuppression;
   final bool? membersCanInvite;
+  final bool? trialAccounts;
   final bool? hideBotsInMemberList;
   final bool? moduleMemberBadges;
   final bool? moduleProfileSections;

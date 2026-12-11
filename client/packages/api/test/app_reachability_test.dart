@@ -39,6 +39,10 @@ import 'package:slimm_test_support/source_gates.dart';
 /// Each of these is a real gap rather than a decision, except the first. They
 /// are listed so the gap is visible and counted, not so it is forgiven.
 const Map<String, String> _allowlist = {
+  'createTrialAccount': 'the trial signup binding lands with the server; the '
+      'invite page that calls it follows (2026-12-11)',
+  'keepTrialAccount': 'the other half of createTrialAccount; the keep-account '
+      'prompt that calls it follows (2026-12-11)',
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
       'region it paints and follows the op stream (2026-11-27)',
   'canvasObject': 'one object by id for HTTP-only agents; the app already '

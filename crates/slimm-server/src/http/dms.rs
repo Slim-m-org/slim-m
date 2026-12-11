@@ -155,6 +155,15 @@ async fn open(
     let target = UserId(parse_uuid(&user_id)?);
     require_participant(&state, ctx.user_id).await?;
 
+    if target != ctx.user_id
+        && state.store.is_trial_account(ctx.user_id).await?
+        && !state.store.dm_started_by(target, ctx.user_id).await?
+    {
+        return Err(ApiError::ForbiddenBecause(
+            "a trial account can only reply to someone who messaged it first",
+        ));
+    }
+
     let channel = match state.store.open_dm(ctx.user_id, target).await {
         Ok(channel) => channel,
         Err(OpenDmError::UserNotFound) => return Err(ApiError::NotFound("user not found")),
