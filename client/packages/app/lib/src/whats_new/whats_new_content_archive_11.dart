@@ -384,9 +384,8 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     headline: 'The official Space has a new address',
     points: [
       WhatsNewPoint(
-        'The official Space moved to slim-m.space. If you joined it before, '
-        'add it again with that address; the old one no longer answers.',
-        warn: true,
+        'The official Space moved to slim-m.space. If you were signed in '
+        'under its old address, the app moves you over on its own.',
       ),
       WhatsNewPoint(
         'On a phone, mention and emoji suggestions are one row of chips above '
