@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.123.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.122.0...server-v0.123.0) (2026-12-11)
+
+
+### Features
+
+* presence shows a game and a track at the same time ([#2597](https://github.com/Slim-m-org/slim-m/issues/2597)) ([82e7a14](https://github.com/Slim-m-org/slim-m/commit/82e7a146947734239439afd0945c5351a3ce6cf3))
+
 ## [0.122.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.121.0...server-v0.122.0) (2026-12-08)
 
 
