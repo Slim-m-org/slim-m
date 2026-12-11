@@ -199,7 +199,7 @@ class _AppIconButtonState extends State<AppIconButton> with PressTracking {
       );
     }
 
-    return control;
+    return Semantics(container: true, child: control);
   }
 
   void _press() {
