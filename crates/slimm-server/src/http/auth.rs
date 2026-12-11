@@ -477,7 +477,10 @@ async fn delete_account(
     headers: HeaderMap,
     Json(req): Json<DeleteAccountRequest>,
 ) -> Result<Response, ApiError> {
-    super::reauth::require_password(&state, ctx.user_id, req.password.as_deref()).await?;
+    // A trial account has no password to confirm with; its session is its only credential.
+    if !state.store.is_trial_account(ctx.user_id).await? {
+        super::reauth::require_password(&state, ctx.user_id, req.password.as_deref()).await?;
+    }
     super::reauth::require_current_code(&state, ctx.user_id, req.code.as_deref()).await?;
     let closed = match state
         .store

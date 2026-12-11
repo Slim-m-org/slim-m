@@ -524,6 +524,7 @@ paths:
         channels, frees the username, and revokes every session. Irreversible.
         A session token alone is refused: the body carries the account
         password, and a current code while two-factor is on.
+        A trial account has no password, so it needs no body at all.
       requestBody:
         required: false
         content:

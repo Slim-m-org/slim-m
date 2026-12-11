@@ -177,3 +177,48 @@ async fn a_trial_account_gets_no_push_and_a_lower_upload_cap() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
+
+#[tokio::test]
+async fn a_trial_account_deletes_itself_without_a_password() {
+    let w = world(true).await;
+    let (token, id) = w.trial("visitor").await;
+    let (status, body) = call(
+        &w.router,
+        "DELETE",
+        "/account",
+        Some(&token),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(
+        w.store
+            .live_user_id_by_username("visitor")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let (status, _) = call(&w.router, "GET", "/me", Some(&token), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{id} is signed out");
+}
+
+#[tokio::test]
+async fn a_normal_account_still_needs_its_password_to_delete() {
+    let w = world(true).await;
+    let (status, _) = call(
+        &w.router,
+        "DELETE",
+        "/account",
+        Some(&w.admin),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        w.store
+            .live_user_id_by_username("root")
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
