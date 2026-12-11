@@ -111,4 +111,39 @@ void main() {
     );
     expect(activity.toJson(), {'type': 'listening', 'title': 'Song'});
   });
+
+  test('activities is read in order, and an older server falls back', () {
+    final both = PresenceStatus.fromJson({
+      'user_id': 'u1',
+      'status': 'online',
+      'activity': {'type': 'playing', 'title': 'Game'},
+      'activities': [
+        {'type': 'playing', 'title': 'Game'},
+        {'type': 'listening', 'title': 'Song'},
+      ],
+    });
+    expect(both.activities.map((a) => a.title), ['Game', 'Song']);
+    expect(both.activity?.title, 'Game');
+
+    final older = PresenceStatus.fromJson({
+      'user_id': 'u1',
+      'status': 'online',
+      'activity': {'type': 'listening', 'title': 'Song'},
+    });
+    expect(older.activities.map((a) => a.title), ['Song']);
+
+    final frame = ServerEvent.parse(
+      jsonEncode({
+        'type': 'presence.changed',
+        'user_id': 'u1',
+        'status': 'online',
+        'activities': [
+          {'type': 'playing', 'title': 'Game'},
+          {'type': 'listening', 'title': 'Song'},
+        ],
+      }),
+    ) as PresenceChanged;
+    expect(frame.activities.map((a) => a.title), ['Game', 'Song']);
+    expect(frame.activity?.title, 'Game');
+  });
 }

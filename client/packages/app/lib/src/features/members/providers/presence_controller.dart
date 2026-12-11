@@ -33,7 +33,7 @@ class PresenceController extends StateNotifier<Map<String, api.PresenceState>> {
         state = {...state, event.userId: event.status};
         _ref
             .read(presenceActivityProvider.notifier)
-            .apply(event.userId, event.activity);
+            .apply(event.userId, event.activities);
         _ref
             .read(presenceDevicesProvider.notifier)
             .apply(event.userId, event.devices);

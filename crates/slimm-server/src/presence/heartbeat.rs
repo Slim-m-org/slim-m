@@ -82,12 +82,8 @@ impl PresenceTracker {
         }
         entry.last_active = now;
         let mut changed = entry.seen() != before;
-        if let Some(activity) = activity
-            && !entry.activity.as_ref().is_some_and(Activity::is_steam)
-            && entry.activity.as_ref() != Some(&activity)
-        {
-            entry.activity = Some(activity);
-            changed = true;
+        if let Some(activity) = activity {
+            changed |= entry.activities.set_from_client(activity);
         }
         BeatRecorded { changed, timer }
     }
@@ -143,7 +139,7 @@ impl Entry {
             connections: 0,
             last_active: now,
             visibility: None,
-            activity: None,
+            activities: Default::default(),
             devices: Default::default(),
             beat: None,
         }

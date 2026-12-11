@@ -23,8 +23,8 @@ class MemberProfileActivity extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activity = ref.watch(memberActivityProvider(userId));
-    if (activity == null) return const SizedBox.shrink();
+    final activities = ref.watch(memberActivityProvider(userId));
+    if (activities.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -35,21 +35,24 @@ class MemberProfileActivity extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ActivityCard(activity: activity, boxed: true),
-          if (activity.steamAppId != null) ...[
-            const SizedBox(height: AppSpacing.s8),
-            AppButton(
-              label: 'Play',
-              icon: AppIcons.play,
-              size: AppButtonSize.sm,
-              semanticLabel: 'Play ${activity.title} on Steam',
-              onPressed: () => unawaited(
-                openSteamGame(
-                  activity.steamAppId!,
-                  launcher: ref.read(externalUrlLauncherProvider),
+          for (final (index, activity) in activities.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.s8),
+            ActivityCard(activity: activity, boxed: true),
+            if (activity.steamAppId != null) ...[
+              const SizedBox(height: AppSpacing.s8),
+              AppButton(
+                label: 'Play',
+                icon: AppIcons.play,
+                size: AppButtonSize.sm,
+                semanticLabel: 'Play ${activity.title} on Steam',
+                onPressed: () => unawaited(
+                  openSteamGame(
+                    activity.steamAppId!,
+                    launcher: ref.read(externalUrlLauncherProvider),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ],
       ),

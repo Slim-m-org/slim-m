@@ -36,7 +36,7 @@ void main() {
         activity: activity,
       ),
     );
-    expect(container.read(presenceActivityProvider)['u1'], activity);
+    expect(container.read(presenceActivityProvider)['u1'], [activity]);
     expect(describeActivity(activity), 'Listening to Song - Artist');
 
     events.add(

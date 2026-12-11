@@ -245,7 +245,10 @@ ServerEvent? rosterFrame(Map<String, dynamic> decoded) {
       PresenceChanged(
         userId: decoded['user_id'] as String,
         status: presenceStateOf(decoded['status'])!,
-        activity: PresenceActivity.tryFromJson(decoded['activity']),
+        activities: PresenceActivity.listFromJson(
+          decoded['activities'],
+          decoded['activity'],
+        ),
         devices: PresenceDevice.parseAll(decoded['devices']),
         visibility: decoded['visibility'] as String?,
       ),

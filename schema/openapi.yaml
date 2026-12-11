@@ -1231,10 +1231,22 @@ paths:
       operationId: clearPresenceActivity
       tags: [presence]
       summary: Clear the caller's activity.
-      description: Idempotent; clearing nothing is still a 204.
+      description: >
+        Idempotent; clearing nothing is still a 204. With `type` it clears
+        that one kind; without, both kinds the caller set. A game the Steam
+        poller is showing is never cleared here.
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [listening, playing]
       responses:
         "204":
           description: Cleared.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -19453,6 +19465,13 @@ components:
             true state when they ask about their own id.
         activity:
           $ref: "#/components/schemas/PresenceActivity"
+        activities:
+          type: array
+          description: >
+            Everything the member is doing, the game first and then the track.
+            `activity` is its first entry, kept for older clients.
+          items:
+            $ref: "#/components/schemas/PresenceActivity"
         devices:
           type: array
           items:
@@ -19588,6 +19607,7 @@ components:
         What a member is doing right now. Absent when they are doing nothing
         they chose to share, when they are offline, and to every viewer but
         themselves when they chose `hidden`. The only image is `art_url`.
+        One is held per `type`, so a game and a track show together.
         A client may set only a Spotify cover; `source` `steam` and
         `steam_app_id` are set by the server's Steam poller alone, and a
         client PUT that carries either is refused with 400. A game the poller
@@ -26566,6 +26586,13 @@ components:
           description: The account's own chosen visibility. Present only on a frame about the receiving account itself, so its other devices need not refetch `/me`.
         activity:
           $ref: "#/components/schemas/PresenceActivity"
+        activities:
+          type: array
+          description: >
+            Everything the member is doing, the game first and then the track.
+            `activity` is its first entry, kept for older clients.
+          items:
+            $ref: "#/components/schemas/PresenceActivity"
         devices:
           type: array
           items:
