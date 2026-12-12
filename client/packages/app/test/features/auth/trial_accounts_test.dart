@@ -142,6 +142,18 @@ void main() {
       return (container, calls);
     }
 
+    testWidgets('on a wide window the message lines up with Keep it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester, trial: true);
+      final text = tester.getCenter(find.textContaining('Trial account.'));
+      final button = tester.getCenter(find.text('Keep it'));
+      expect((text.dy - button.dy).abs(), lessThanOrEqualTo(1));
+    });
+
     testWidgets('a normal account has none', (tester) async {
       await pump(tester, trial: false);
       expect(find.textContaining('Trial account'), findsNothing);
