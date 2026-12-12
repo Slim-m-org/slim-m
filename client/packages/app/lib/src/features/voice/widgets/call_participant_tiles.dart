@@ -38,6 +38,8 @@ const double kParticipantMenuWidth = 248;
 /// is full enough that more room per tile would not help.
 const double kCallTileMinWidth = 144;
 
+const watchShareButtonKey = Key('call-tile-watch-share');
+
 /// The tile's size ceiling: past this, more room reads as air around a face
 /// rather than a bigger one.
 const double kCallTileMaxWidth = 320;
@@ -72,6 +74,7 @@ class CallParticipantTile extends StatelessWidget {
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
     this.shareHidden = false,
+    this.onWatchShare,
   });
 
   final VoiceParticipant participant;
@@ -81,6 +84,9 @@ class CallParticipantTile extends StatelessWidget {
 
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
+
+  /// Starts watching the hidden share; null where the viewer cannot, such as their own.
+  final VoidCallback? onWatchShare;
 
   /// How wide this tile renders, video box and avatar included - the name
   /// label and mute badge stay their own fixed size regardless. Callers
@@ -244,6 +250,23 @@ class CallParticipantTile extends StatelessWidget {
               shareHidden: shareHidden,
               stacked:
                   !feed && badgesReachAvatar(width, avatarSize, participant),
+            ),
+          ),
+        if (shareHidden &&
+            onWatchShare != null &&
+            !participant.isLocal &&
+            !_pending &&
+            !poorConnection &&
+            caption == null)
+          Positioned(
+            left: AppSpacing.s8,
+            top: AppSpacing.s8,
+            child: AppButton(
+              key: watchShareButtonKey,
+              label: 'Watch',
+              icon: AppIcons.preview,
+              size: AppButtonSize.sm,
+              onPressed: onWatchShare,
             ),
           ),
         // Last, so the sentence it opens paints over the state badges.

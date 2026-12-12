@@ -94,6 +94,13 @@ class VideoQualitySection extends ConsumerWidget {
               nameOf: receiveVideoQualityLabel,
               onSelected: notifier.setReceiveVideoQuality,
             ),
+            SettingsToggleRow(
+              label: 'Watch screen shares automatically',
+              description: 'Off: shares wait until you choose to watch.',
+              value: settings.autoWatchShares,
+              semanticLabel: 'Watch screen shares automatically',
+              onChanged: notifier.setAutoWatchShares,
+            ),
             if (ref.watch(pauseOnUnfocusedAppliesProvider))
               const PauseVideoRow(),
             const HardwareAccelerationRow(),

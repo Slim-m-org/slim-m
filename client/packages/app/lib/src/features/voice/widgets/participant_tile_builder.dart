@@ -53,6 +53,11 @@ Widget participantTile(
               !w.held.contains(participant.identity),
         ),
       ),
+      onWatchShare: participant.isLocal
+          ? null
+          : () => ref
+                .read(shareWatchProvider.notifier)
+                .watch(participant.identity),
       // CallParticipantTile hands back its own context here - see its own doc.
       onTap: (anchor) => onOpenProfile(anchor, participant),
       cameraView: showsCamera

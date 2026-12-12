@@ -37,6 +37,7 @@ abstract final class VoiceSettingKeys {
       'slimm.voice.distrusted_encoder_app_version';
   static const micFallback = 'slimm.voice.mic_fallback_enabled';
   static const speakerPreferred = 'slimm.voice.speaker_preferred';
+  static const autoWatchShares = 'slimm.voice.auto_watch_shares';
   static const receiveQuality = 'slimm.voice.receive_video_quality';
   static const cameraQuality = 'slimm.voice.camera_quality';
   static const cameraReach = 'slimm.voice.camera_reach';

@@ -67,19 +67,6 @@ void main() {
     expect(c.state.focused, isNull);
   });
 
-  test('a share that ends is forgotten, so its next share shows again', () {
-    final applied = <Set<String>>[];
-    final c = ShareWatchController(applied.add);
-    c.stop('a');
-    c.focus('b');
-    c.prune({'b'});
-    expect(c.state.stopped, isEmpty);
-    expect(c.state.focused, 'b');
-    expect(applied.last, isEmpty);
-    c.prune({});
-    expect(c.state.focused, isNull);
-  });
-
   test('the mini player skips a stopped share for the next feed', () {
     final people = [_p('a'), _p('b')];
     expect(pickMiniPlayerFeed(people)!.identity, 'a');

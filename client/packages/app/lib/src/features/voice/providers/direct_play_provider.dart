@@ -62,7 +62,7 @@ final directPlayControllerProvider = Provider.autoDispose
             await store.setBool(_enabledKey, enabled);
           },
           holdShare: shares.hold,
-          releaseShare: shares.watch,
+          releaseShare: shares.release,
           directPlaySupported: ref.watch(directPlaySupportedProvider),
         ),
         channelId,
