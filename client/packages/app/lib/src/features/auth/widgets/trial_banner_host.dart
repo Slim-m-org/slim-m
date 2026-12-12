@@ -67,30 +67,33 @@ class TrialAccountBanner extends ConsumerWidget {
         );
       },
     );
-    return AppCallout(
-      child: LayoutBuilder(
-        builder: (context, constraints) => constraints.maxWidth >= _inlineWidth
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: message),
-                  const SizedBox(width: AppSpacing.s12),
-                  action,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  message,
-                  const SizedBox(height: AppSpacing.s8),
-                  action,
-                ],
-              ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inline = constraints.maxWidth >= _inlineWidth;
+        return AppCallout(
+          centred: inline,
+          child: inline
+              ? Row(
+                  children: [
+                    Expanded(child: message),
+                    const SizedBox(width: AppSpacing.s12),
+                    action,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    message,
+                    const SizedBox(height: AppSpacing.s8),
+                    action,
+                  ],
+                ),
+        );
+      },
     );
   }
 }
 
-/// Below this the message and its action stop fitting on one line.
-const double _inlineWidth = 640;
+/// Below this banner width the message and its action stop fitting on one line.
+const double _inlineWidth = 680;
