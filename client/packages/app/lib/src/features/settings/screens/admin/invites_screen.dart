@@ -20,6 +20,9 @@ import '../../../../providers/toasts.dart';
 import '../../../../routing/routes.dart';
 import '../../widgets/join_policy_row.dart';
 import '../../widgets/totp_policy_row.dart';
+import '../../widgets/trial_accounts_row.dart';
+import '../../widgets/settings_toggle_row.dart';
+import '../../providers/space_settings.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_entity_row.dart';
@@ -72,7 +75,7 @@ class InvitesPane extends ConsumerWidget {
         if (canManageServer) ...const [
           SettingsSectionCard(
             title: 'Joining',
-            children: [JoinPolicyRow(), TotpPolicyRow()],
+            children: [JoinPolicyRow(), TrialAccountsRow(), TotpPolicyRow()],
           ),
           MemberInvitesSection(),
         ],
@@ -175,6 +178,7 @@ class _CreateInviteCardState extends ConsumerState<_CreateInviteCard> {
   int _expiryIndex = 0;
   bool _submitting = false;
   String? _roleGrant;
+  bool _allowTrial = false;
   api.Invite? _created;
   String? _error;
 
@@ -218,6 +222,7 @@ class _CreateInviteCardState extends ConsumerState<_CreateInviteCard> {
             maxUses: maxUses,
             expiresAt: expiresAt,
             roleGrant: _roleGrant,
+            allowTrial: _allowTrial && _roleGrant == null,
           );
       if (context.mounted) ref.invalidate(invitesProvider);
       if (!mounted) return;
@@ -226,6 +231,7 @@ class _CreateInviteCardState extends ConsumerState<_CreateInviteCard> {
         _maxUses.clear();
         _expiryIndex = 0;
         _roleGrant = null;
+        _allowTrial = false;
       });
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'create the invite', e, stack);
@@ -277,6 +283,22 @@ class _CreateInviteCardState extends ConsumerState<_CreateInviteCard> {
               selected: _roleGrant,
               onChanged: (id) => setState(() => _roleGrant = id),
             ),
+            // A trial account holds no role, so a role grant and a trial never share a code.
+            if (ref.watch(
+                  spaceSettingsProvider.select(
+                    (s) => s.valueOrNull?.trialAccounts,
+                  ),
+                ) ==
+                true)
+              SettingsToggleRow(
+                label: 'Allow trial accounts',
+                description: 'Lets this code start with a username only.',
+                semanticLabel: 'Allow trial accounts',
+                value: _allowTrial && _roleGrant == null,
+                onChanged: _roleGrant == null
+                    ? (on) => setState(() => _allowTrial = on)
+                    : null,
+              ),
           ],
         ),
         SettingsCardBlock(

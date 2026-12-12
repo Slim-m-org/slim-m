@@ -155,6 +155,7 @@ class _OptionsCaret extends StatelessWidget {
       message: label,
       excludeFromSemantics: true,
       child: Semantics(
+        container: true,
         button: true,
         label: label,
         child: AppInsetFocus(

@@ -57,6 +57,8 @@ struct InviteDto {
     role_grant: Option<String>,
     /// Who issued it; null when they are gone, and on a just-created invite.
     created_by_name: Option<String>,
+    /// Whether this code may also create a passwordless trial account.
+    allow_trial: bool,
 }
 
 fn dto(invite: Invite, now: i64) -> InviteDto {
@@ -70,6 +72,7 @@ fn dto(invite: Invite, now: i64) -> InviteDto {
         created_at: invite.created_at,
         revoked: invite.revoked,
         created_by_name: invite.created_by_name,
+        allow_trial: invite.allow_trial,
     }
 }
 
@@ -86,6 +89,9 @@ struct CreateRequest {
     /// another; the "invite a friend" button sets it so a repeated click shares one code.
     #[serde(default)]
     reuse: bool,
+    /// Let this code also create a passwordless trial account, when the space allows them.
+    #[serde(default)]
+    allow_trial: bool,
 }
 
 #[derive(Serialize)]
@@ -122,6 +128,8 @@ struct InviteCommunity {
     /// When the icon was set, or null for none; fetch it from
     /// `/invites/{code}/icon`.
     icon_updated_at: Option<i64>,
+    /// Whether this code may create a trial account; it also needs the space's trial setting.
+    allow_trial: bool,
 }
 
 /// Resolves a requested role grant, refusing every way it could be an
@@ -244,8 +252,16 @@ async fn create(
     State(state): State<AppState>,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<InviteDto>, ApiError> {
+    if state.store.is_trial_account(ctx.user_id).await? {
+        return Err(ApiError::ForbiddenBecause(
+            "trial accounts cannot create invites",
+        ));
+    }
     let (access, _) = invite_access(&state, ctx.user_id).await?;
     let member_only = matches!(access, InviteAccess::MemberOnly);
+    if req.allow_trial && (member_only || req.role_grant.is_some()) {
+        return Err(ApiError::Forbidden);
+    }
     if req.max_uses.is_some_and(|max| max < 1) {
         return Err(ApiError::BadRequest("max_uses must be at least 1"));
     }
@@ -275,7 +291,12 @@ async fn create(
         Some(raw) => Some(resolve_grant(&state, ctx.user_id, raw).await?),
     };
 
-    let invite = if req.reuse && role_grant.is_none() {
+    let invite = if req.allow_trial {
+        state
+            .store
+            .create_invite_with(ctx.user_id, None, max_uses, expires_at, true)
+            .await?
+    } else if req.reuse && role_grant.is_none() {
         let cap = if member_only {
             MEMBER_LIVE_INVITE_CAP
         } else {
@@ -386,6 +407,7 @@ async fn check(
                     description: landing.description,
                     banner_updated_at: landing.banner_updated_at,
                     icon_updated_at: landing.icon_updated_at,
+                    allow_trial: meta.allow_trial,
                 }),
             }))
         }
@@ -405,6 +427,12 @@ async fn redeem(
     // transaction, so an unthrottled loop of garbage codes serialised the whole
     // server on the write lock while proving nothing.
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    super::trial_accounts::forbid_trial(
+        &state,
+        ctx.user_id,
+        "trial accounts cannot redeem invites",
+    )
+    .await?;
     let code = invite_code_key(&code);
     match state.store.redeem_invite(&code, ctx.user_id).await {
         Ok(redemption) => {

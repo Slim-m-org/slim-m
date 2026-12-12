@@ -35,6 +35,11 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry('invites', 'New invite', keywords: ['invite link']),
   SettingsEntry('invites', 'Expires'),
   SettingsEntry('invites', 'Joining', keywords: ['join policy']),
+  SettingsEntry(
+    'invites',
+    'Trial accounts',
+    keywords: ['guest', 'username only'],
+  ),
   SettingsEntry('invites', 'Who can invite', keywords: ['friend']),
   SettingsEntry('invites', 'Members can invite', keywords: ['friend']),
   SettingsEntry(

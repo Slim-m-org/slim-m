@@ -62,6 +62,9 @@ use super::role_ladder::{Ladder, hand_assignable};
 const BODY_LIMIT: usize = 4 * 1024;
 
 /// The role management routes, mounted by [`super::router`].
+const TRIAL_ROLE_REFUSED: &str =
+    "a trial account cannot hold a role with administration, moderation or invite permissions";
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
@@ -263,6 +266,12 @@ async fn update(
         return Err(ApiError::BadRequest("nothing to update"));
     }
 
+    if permissions.is_some_and(|bits| bits.intersects(Permissions::TRIAL_FORBIDDEN))
+        && state.store.role_has_trial_member(role_id).await?
+    {
+        return Err(ApiError::ForbiddenBecause(TRIAL_ROLE_REFUSED));
+    }
+
     // Read before the write, against granted permissions; see `escalation`.
     let before = state.store.role(role_id).await?;
     if let Some(current) = &before {
@@ -364,6 +373,12 @@ async fn assign(
         .ok_or(ApiError::NotFound("user not found"))?;
     if target.is_webhook {
         return Err(ApiError::BadRequest("a webhook holds no roles"));
+    }
+
+    if role.permissions.intersects(Permissions::TRIAL_FORBIDDEN)
+        && state.store.is_trial_account(user_id).await?
+    {
+        return Err(ApiError::ForbiddenBecause(TRIAL_ROLE_REFUSED));
     }
 
     if state.store.assign_role(user_id, role_id).await? {

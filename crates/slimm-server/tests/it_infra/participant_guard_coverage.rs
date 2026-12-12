@@ -23,6 +23,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /auth/ws-ticket",
             "POST /auth/logout",
             "DELETE /account",
+            "POST /account/keep",
             "POST /auth/password",
             "POST /auth/totp/enrol",
             "POST /auth/totp/confirm",

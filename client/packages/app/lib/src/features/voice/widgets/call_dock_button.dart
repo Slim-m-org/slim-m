@@ -115,14 +115,16 @@ class CallDockButton extends StatelessWidget {
         triggerMode: joined || holdOpensOptions
             ? TooltipTriggerMode.manual
             : TooltipTriggerMode.longPress,
-        child: Semantics(
-          button: true,
-          enabled: !unavailable,
-          label: label,
-          hint: extended ? tooltip.substring(label.length).trim() : null,
-          child: _chipFocus(
-            joined: joined,
-            builder: (context, onFocusChange, focused) => InkWell(
+        child: _chipFocus(
+          joined: joined,
+          // Around the tap area, not the focus ring's padding, so the node's every corner presses it.
+          builder: (context, onFocusChange, focused) => Semantics(
+            container: true,
+            button: true,
+            enabled: !unavailable,
+            label: label,
+            hint: extended ? tooltip.substring(label.length).trim() : null,
+            child: InkWell(
               onTap: onTap,
               // The ring is drawn by the chip itself; see AppInsetFocus and AppFocusRing.
               focusColor: Colors.transparent,

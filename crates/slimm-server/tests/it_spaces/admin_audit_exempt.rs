@@ -114,6 +114,8 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/auth/password", OWN_ACCOUNT),
     ("POST", "/auth/refresh", OWN_ACCOUNT),
     ("POST", "/auth/register", OWN_ACCOUNT),
+    ("POST", "/auth/trial", OWN_ACCOUNT),
+    ("POST", "/account/keep", OWN_ACCOUNT),
     ("POST", "/auth/reset", OWN_ACCOUNT),
     ("POST", "/auth/totp/confirm", OWN_ACCOUNT),
     ("POST", "/auth/totp/disable", OWN_ACCOUNT),

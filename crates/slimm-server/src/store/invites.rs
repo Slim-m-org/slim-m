@@ -73,6 +73,8 @@ pub struct Invite {
     pub role_grant: Option<RoleId>,
     /// Who issued it; only listings fill this in.
     pub created_by_name: Option<String>,
+    /// Whether this code may also create a passwordless trial account.
+    pub allow_trial: bool,
 }
 
 impl Invite {
@@ -117,6 +119,8 @@ pub struct InviteMetadata {
     pub uses_remaining: Option<i64>,
     /// Unix milliseconds. `None` means the invite never expires.
     pub expires_at: Option<i64>,
+    /// Whether the code may create a trial account, which also needs the space setting.
+    pub allow_trial: bool,
 }
 
 /// The result of checking a code before signup.
@@ -164,17 +168,31 @@ impl Store {
         max_uses: Option<i64>,
         expires_at: Option<i64>,
     ) -> anyhow::Result<Invite> {
+        self.create_invite_with(created_by, role_grant, max_uses, expires_at, false)
+            .await
+    }
+
+    /// [`Self::create_invite`] that can also mark the code as allowing trial accounts.
+    pub async fn create_invite_with(
+        &self,
+        created_by: UserId,
+        role_grant: Option<RoleId>,
+        max_uses: Option<i64>,
+        expires_at: Option<i64>,
+        allow_trial: bool,
+    ) -> anyhow::Result<Invite> {
         let code = generate_code();
         let now = now_ms();
         sqlx::query!(
-            "INSERT INTO invites (code, created_by, role_grant, max_uses, expires_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO invites (code, created_by, role_grant, max_uses, expires_at, created_at, allow_trial)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             code,
             created_by,
             role_grant,
             max_uses,
             expires_at,
-            now
+            now,
+            allow_trial
         )
         .execute(&self.pool)
         .await?;
@@ -187,6 +205,7 @@ impl Store {
             revoked: false,
             role_grant,
             created_by_name: None,
+            allow_trial,
         })
     }
 
@@ -230,6 +249,7 @@ impl Store {
             revoked: false,
             role_grant: None,
             created_by_name: None,
+            allow_trial: false,
         }))
     }
 
@@ -289,7 +309,8 @@ impl Store {
             r#"SELECT i.code AS "code!", i.max_uses, i.uses AS "uses!", i.expires_at,
                       i.created_at AS "created_at!", i.revoked_at,
                       i.role_grant AS "role_grant: RoleId",
-                      u.display_name AS "created_by_name?: String"
+                      u.display_name AS "created_by_name?: String",
+                      i.allow_trial AS "allow_trial!: bool"
                FROM invites i
                LEFT JOIN users u ON u.id = i.created_by AND u.deleted_at IS NULL
                WHERE (?1 IS NULL OR i.created_by = ?1)
@@ -328,6 +349,7 @@ impl Store {
                 revoked: r.revoked_at.is_some(),
                 role_grant: r.role_grant,
                 created_by_name: r.created_by_name,
+                allow_trial: r.allow_trial,
             })
             .collect())
     }
@@ -413,6 +435,7 @@ impl Store {
         let now = now_ms();
         let row = sqlx::query!(
             r#"SELECT max_uses, uses AS "uses!", expires_at, revoked_at,
+                      i.allow_trial AS "allow_trial!: bool",
                       u.display_name AS "invited_by?: String"
                FROM invites i
                LEFT JOIN users u ON u.id = i.created_by AND u.deleted_at IS NULL
@@ -440,6 +463,7 @@ impl Store {
             invited_by: row.invited_by,
             uses_remaining: row.max_uses.map(|max| max - row.uses),
             expires_at: row.expires_at,
+            allow_trial: row.allow_trial,
         }))
     }
 }

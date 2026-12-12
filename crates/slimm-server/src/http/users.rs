@@ -164,6 +164,9 @@ pub(super) struct UserDto {
     /// Whether this member is the Space owner, whom no one else can moderate
     /// or take roles from. Never drawn; a client only uses it to hide what it would refuse.
     is_owner: bool,
+    /// Whether this is a passwordless trial account; left out for everyone else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    trial: bool,
 }
 
 /// The colour a card shows before its owner ever picks one: a stable index
@@ -195,6 +198,7 @@ pub(super) async fn to_dtos(store: &Store, users: Vec<User>) -> anyhow::Result<V
     let hoisted = store.hoisted_roles_for_users(&ids).await?;
     let nicknames = store.nicknames_for(&ids).await?;
     let owner = store.space_owner().await?;
+    let trials = store.trial_accounts_among(&ids).await?;
     Ok(users
         .into_iter()
         .map(|user| {
@@ -229,6 +233,7 @@ pub(super) async fn to_dtos(store: &Store, users: Vec<User>) -> anyhow::Result<V
                 is_bot: user.is_bot,
                 is_webhook: user.is_webhook,
                 is_owner: owner == Some(user.id),
+                trial: trials.contains(&user.id),
             }
         })
         .collect())
@@ -288,6 +293,9 @@ struct MeDto {
     /// The highest position among the caller's roles, `None` for none: where the role ladder
     /// stands them.
     top_role_position: Option<i64>,
+    /// Whether the caller is a passwordless trial account; left out for everyone else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    trial: bool,
 }
 
 /// The editable half of a profile.
@@ -383,6 +391,7 @@ async fn get_me(
         bot_prefix: state.store.bot_prefix(ctx.user_id).await?,
         is_owner,
         top_role_position: super::role_ladder::top_position(&state, ctx.user_id).await?,
+        trial: state.store.is_trial_account(ctx.user_id).await?,
     }))
 }
 

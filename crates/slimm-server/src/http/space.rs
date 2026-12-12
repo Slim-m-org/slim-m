@@ -59,6 +59,8 @@ struct SpaceSettingsDto {
     strong_noise_suppression: bool,
     /// Whether every member may create invites, not only holders of CREATE_INVITE.
     members_can_invite: bool,
+    /// Whether invites that allow it may create passwordless trial accounts.
+    trial_accounts: bool,
     /// Whether the member list leaves bots out, for everyone.
     hide_bots_in_member_list: bool,
     /// Whether module badges show beside names in the member list, for everyone.
@@ -99,6 +101,7 @@ struct UpdateSpaceSettingsDto {
     description: Option<String>,
     strong_noise_suppression: Option<bool>,
     members_can_invite: Option<bool>,
+    trial_accounts: Option<bool>,
     hide_bots_in_member_list: Option<bool>,
     module_member_badges: Option<bool>,
     module_profile_sections: Option<bool>,
@@ -169,6 +172,7 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         icon_updated_at: landing.icon_updated_at,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
         members_can_invite: state.store.members_can_invite().await?,
+        trial_accounts: state.store.trial_accounts_enabled().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,
         module_member_badges: display.member_badges,
         module_profile_sections: display.profile_sections,
@@ -357,6 +361,7 @@ async fn update(
         && body.description.is_none()
         && body.strong_noise_suppression.is_none()
         && body.members_can_invite.is_none()
+        && body.trial_accounts.is_none()
         && body.hide_bots_in_member_list.is_none()
         && body.module_member_badges.is_none()
         && body.module_profile_sections.is_none()
@@ -371,7 +376,7 @@ async fn update(
         && body.voice_command_phrase.is_none()
     {
         return Err(ApiError::BadRequest(
-            "send name, join_policy, totp_policy, description, strong_noise_suppression, members_can_invite, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging or a voice command setting",
+            "send name, join_policy, totp_policy, description, strong_noise_suppression, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging or a voice command setting",
         ));
     }
     if body.transcribe_voice_messages == Some(true) && !state.call_audio.is_enabled() {
@@ -399,6 +404,7 @@ async fn update(
         || body.description.is_some()
         || body.strong_noise_suppression.is_some()
         || body.members_can_invite.is_some()
+        || body.trial_accounts.is_some()
         || body.hide_bots_in_member_list.is_some()
         || body.module_member_badges.is_some()
         || body.module_profile_sections.is_some()
@@ -437,6 +443,7 @@ async fn update(
         description,
         strong_noise_suppression: body.strong_noise_suppression,
         members_can_invite: body.members_can_invite,
+        trial_accounts: body.trial_accounts,
         hide_bots_in_member_list: body.hide_bots_in_member_list,
         module_member_badges: body.module_member_badges,
         module_profile_sections: body.module_profile_sections,

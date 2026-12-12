@@ -177,6 +177,7 @@ class _AppButtonState extends State<AppButton> with PressTracking {
     final button = _surface(tokens, metrics, look, height);
 
     final control = Semantics(
+      container: true,
       label: widget.semanticLabel ?? widget.label,
       button: true,
       enabled: enabled,

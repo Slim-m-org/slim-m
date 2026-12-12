@@ -27,6 +27,7 @@ class UserProfile {
     this.hoistedRolePosition,
     this.topRolePosition,
     this.isOwner = false,
+    this.trial = false,
     this.timedOutUntil,
     this.statusText,
     this.pronouns,
@@ -98,6 +99,9 @@ class UserProfile {
   /// Whether this member is the Space owner, whom nobody else can moderate or
   /// take roles from. Never drawn; it only hides what the server would refuse.
   final bool isOwner;
+
+  /// Whether this is a passwordless trial account.
+  final bool trial;
 
   /// When this member's timeout lifts, in Unix milliseconds, or null if they
   /// are not timed out. Already resolved against the clock server-side, so an
@@ -174,6 +178,7 @@ class UserProfile {
         hoistedRolePosition: json['hoisted_role_position'] as int?,
         topRolePosition: json['top_role_position'] as int?,
         isOwner: json['is_owner'] as bool? ?? false,
+        trial: json['trial'] as bool? ?? false,
         timedOutUntil: json['timed_out_until'] as int?,
         statusText: _capped(json['status_text']),
         pronouns: json['pronouns'] as String?,
@@ -207,6 +212,7 @@ class UserProfile {
           hoistedRolePosition == other.hoistedRolePosition &&
           topRolePosition == other.topRolePosition &&
           isOwner == other.isOwner &&
+          trial == other.trial &&
           timedOutUntil == other.timedOutUntil &&
           statusText == other.statusText &&
           pronouns == other.pronouns &&
@@ -242,6 +248,7 @@ class UserProfile {
         Object.hash(
           topRolePosition,
           isOwner,
+          trial,
           accountDisplayName,
           isBot,
           isWebhook,
@@ -285,6 +292,7 @@ class Me {
     this.profileColorRgb,
     this.presenceVisibility,
     this.isOwner = false,
+    this.trial = false,
     this.topRolePosition,
     this.reportsRoleLadder = false,
     this.roles = const [],
@@ -349,6 +357,9 @@ class Me {
   /// Whether the caller is the Space owner, who stands above every role.
   final bool isOwner;
 
+  /// Whether the caller is a passwordless trial account; see [keepTrialAccount].
+  final bool trial;
+
   /// The position of the caller's highest role, or null for none: where the
   /// server's role ladder stands them. Null too on a server older than it.
   final int? topRolePosition;
@@ -374,6 +385,7 @@ class Me {
         profileColorRgb: json['profile_color_rgb'] as int?,
         presenceVisibility: json['presence_visibility'] as String?,
         isOwner: json['is_owner'] as bool? ?? false,
+        trial: json['trial'] as bool? ?? false,
         topRolePosition: json['top_role_position'] as int?,
         reportsRoleLadder: json.containsKey('is_owner'),
         roles: _strings(json['roles']),

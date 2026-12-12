@@ -126,6 +126,7 @@ extension SlimmApiModeration on SlimmApi {
     int? expiresAt,
     String? roleGrant,
     bool reuse = false,
+    bool allowTrial = false,
   }) async {
     final json = await send(
       'POST',
@@ -135,6 +136,7 @@ extension SlimmApiModeration on SlimmApi {
         if (expiresAt != null) 'expires_at': expiresAt,
         if (roleGrant != null) 'role_grant': roleGrant,
         if (reuse) 'reuse': true,
+        if (allowTrial) 'allow_trial': true,
       },
     );
     return Invite.fromJson(json as Map<String, dynamic>);

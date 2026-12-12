@@ -48,6 +48,7 @@ import '../features/home/widgets/compact_drawer_scaffold.dart';
 import '../features/members/widgets/member_pane.dart';
 import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
+import '../features/auth/widgets/trial_banner_host.dart';
 import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
 import '../features/channels/widgets/rail_slot.dart';
@@ -115,15 +116,17 @@ class HomeShell extends ConsumerWidget {
               child: ShellFocusAnchor(
                 child: _LayoutBridge(
                   layout: layout,
-                  child: NewDeviceBannerHost(
-                    child: VoiceNoticeBannerHost(
-                      child: AdminAlertBannerHost(
-                        child: RulesGateBannerHost(
-                          child: UpdateBannerHost(
-                            child: WebUpdateBannerHost(
-                              child: DownloadFailureHost(
-                                child: DatabaseResetNotice(
-                                  child: AppBackgroundHost(child: scaffold),
+                  child: TrialBannerHost(
+                    child: NewDeviceBannerHost(
+                      child: VoiceNoticeBannerHost(
+                        child: AdminAlertBannerHost(
+                          child: RulesGateBannerHost(
+                            child: UpdateBannerHost(
+                              child: WebUpdateBannerHost(
+                                child: DownloadFailureHost(
+                                  child: DatabaseResetNotice(
+                                    child: AppBackgroundHost(child: scaffold),
+                                  ),
                                 ),
                               ),
                             ),

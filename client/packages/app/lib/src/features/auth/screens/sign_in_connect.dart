@@ -40,6 +40,9 @@ enum ConnectResult {
 /// runs when the server said the account exists, so a refusal after it is
 /// about the password alone.
 ///
+/// With [trial] the account is made from the checked [invite] and a username
+/// alone, with no password to give.
+///
 /// On registration the invite code goes in with the signup rather than being
 /// redeemed after it: a claimed deployment refuses an uninvited registration
 /// outright, so there is no account to redeem against until that call
@@ -70,10 +73,12 @@ Future<ConnectResult> connectAndSignIn(
   required bool creatingAccount,
   required String? invite,
   bool lookUpUsername = false,
+  bool trial = false,
   VoidCallback? onAccountFound,
 }) async {
   // Read before the awaits: the session redirect can dispose the screen mid-flight.
   final pendingInvite = ref.read(pendingInviteProvider.notifier);
+  final pendingTrial = ref.read(pendingTrialChoiceProvider.notifier);
   final justRegistered = ref.read(justRegisteredProvider.notifier);
   final push = ref.read(pushControllerProvider.notifier);
   final firstContact = ref.read(firstContactServersProvider.notifier);
@@ -95,7 +100,15 @@ Future<ConnectResult> connectAndSignIn(
     appInfo: ref.read(appInfoProvider.future),
     server: reduced,
   );
-  if (creatingAccount) {
+  if (trial && invite != null) {
+    await registerTrialAccount(
+      api,
+      identity,
+      justRegistered: justRegistered,
+      username: credentials.username,
+      invite: invite,
+    );
+  } else if (creatingAccount) {
     final inviter = ref.read(firstRunInviterProvider.notifier);
     try {
       await registerAccount(
@@ -140,6 +153,7 @@ Future<ConnectResult> connectAndSignIn(
   endFirstContact(firstContact, reduced);
   TextInput.finishAutofillContext();
   pendingInvite.state = null;
+  pendingTrial.state = null;
   unawaited(push.register());
   return ConnectResult.signedIn;
 }

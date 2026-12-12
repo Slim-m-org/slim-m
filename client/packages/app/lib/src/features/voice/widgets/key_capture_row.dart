@@ -158,13 +158,17 @@ class _KeyCaptureRowState extends State<KeyCaptureRow> {
       ),
       if (!_listening && widget.clearable)
         if (widget.onClear case final clear?)
-          AppIconButton(
-            icon: AppIcons.dismiss,
-            size: AppIconButtonSize.sm,
-            iconSize: AppSizes.icon16,
-            tooltip: 'Clear',
-            semanticLabel: 'Clear ${widget.semanticName}',
-            onPressed: clear,
+          // Its own node: beside the Change button it would merge into the row and lose its tap.
+          Semantics(
+            container: true,
+            child: AppIconButton(
+              icon: AppIcons.dismiss,
+              size: AppIconButtonSize.sm,
+              iconSize: AppSizes.icon16,
+              tooltip: 'Clear',
+              semanticLabel: 'Clear ${widget.semanticName}',
+              onPressed: clear,
+            ),
           )
         else
           const SizedBox.square(dimension: AppSizes.controlSm),

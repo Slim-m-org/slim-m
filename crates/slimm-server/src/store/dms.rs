@@ -122,7 +122,7 @@ pub struct GroupDm {
 /// with, so this matches the `CHECK (user_a <= user_b)` constraint the
 /// migration puts on the table. A self pair (a == b) is already ordered
 /// either way this branches, which is exactly what admits it.
-fn normalize_pair(a: UserId, b: UserId) -> (UserId, UserId) {
+pub(super) fn normalize_pair(a: UserId, b: UserId) -> (UserId, UserId) {
     if a.0 < b.0 { (a, b) } else { (b, a) }
 }
 

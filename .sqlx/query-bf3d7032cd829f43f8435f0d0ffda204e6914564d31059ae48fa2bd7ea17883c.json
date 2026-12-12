@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT code AS \"code!\", max_uses, uses AS \"uses!\", expires_at,\n                      created_at AS \"created_at!\"\n               FROM invites\n               WHERE created_by = ?1 AND role_grant IS NULL AND revoked_at IS NULL\n                 AND max_uses IS ?2 AND (expires_at IS NOT NULL) = ?3\n                 AND (expires_at IS NULL OR expires_at > ?4)\n                 AND (max_uses IS NULL OR uses < max_uses)\n               ORDER BY created_at DESC LIMIT 1",
+  "query": "SELECT code AS \"code!\", max_uses, uses AS \"uses!\", expires_at,\n                      created_at AS \"created_at!\"\n               FROM invites\n               WHERE created_by = ?1 AND role_grant IS NULL AND allow_trial = 0 AND revoked_at IS NULL\n                 AND max_uses IS ?2 AND (expires_at IS NOT NULL) = ?3\n                 AND (expires_at IS NULL OR expires_at > ?4)\n                 AND (max_uses IS NULL OR uses < max_uses)\n               ORDER BY created_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -70,5 +70,5 @@
       false
     ]
   },
-  "hash": "cb04e9865b23c88ad18c7361a8c13c72bed71f5ec29dab58651b44fb3bfe83eb"
+  "hash": "bf3d7032cd829f43f8435f0d0ffda204e6914564d31059ae48fa2bd7ea17883c"
 }
