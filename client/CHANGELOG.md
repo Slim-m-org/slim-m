@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.151.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.150.0...client-v0.151.0) (2026-12-12)
+
+
+### Features
+
+* **client:** remember who you stopped watching, and one drawing tool across every share ([#2599](https://github.com/Slim-m-org/slim-m/issues/2599)) ([9a6bed3](https://github.com/Slim-m-org/slim-m/commit/9a6bed35e55eb7681a79ebc79c52be855feeb0ca))
+* presence shows a game and a track at the same time ([#2597](https://github.com/Slim-m-org/slim-m/issues/2597)) ([82e7a14](https://github.com/Slim-m-org/slim-m/commit/82e7a146947734239439afd0945c5351a3ce6cf3))
+* trial accounts, a username-only way into an invite ([#2600](https://github.com/Slim-m-org/slim-m/issues/2600)) ([140c22e](https://github.com/Slim-m-org/slim-m/commit/140c22ec1d7462f8e7bf12c09b0dbb7d993d3548))
+
 ## [0.150.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.149.4...client-v0.150.0) (2026-12-11)
 
 
