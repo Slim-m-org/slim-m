@@ -62,6 +62,7 @@ mod me;
 mod me_profile_fields;
 mod me_timeout;
 mod member_invites;
+mod new_account_unreads;
 mod new_device_sign_in;
 mod participant_guard;
 mod password_change;

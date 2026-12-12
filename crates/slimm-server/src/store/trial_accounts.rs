@@ -118,6 +118,7 @@ impl Store {
             }
             Err(e) => return Err(e.into()),
         }
+        super::read_state::start_caught_up(&mut tx, id, now).await?;
         if gate.enabled {
             super::member_gate::mark_pending(&mut tx, id, now).await?;
         }

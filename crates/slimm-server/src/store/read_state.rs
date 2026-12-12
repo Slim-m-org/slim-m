@@ -332,3 +332,28 @@ impl Store {
         Ok(rows)
     }
 }
+
+/// Marks every Space channel read up to its newest message for a just-created account, inside its creating transaction.
+///
+/// Without a row a channel reads as unread from seq 0, so a newcomer would land on
+/// the whole Space's history as news. DMs are left out: the account is in none yet.
+pub(crate) async fn start_caught_up(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: UserId,
+    now: i64,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
+         SELECT ?, c.channel_id, c.next_seq - 1, ?
+           FROM channel_seq_counters c
+          WHERE c.stream = 'message' AND c.next_seq > 1
+            AND c.channel_id NOT IN (SELECT channel_id FROM dm_channels)
+            AND c.channel_id NOT IN (SELECT channel_id FROM group_dm_members)
+         ON CONFLICT (user_id, channel_id) DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
