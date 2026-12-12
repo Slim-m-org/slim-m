@@ -74,7 +74,7 @@ Future<void> _continueWith(
 }) async {
   await tester.enterText(_field('Server'), server);
   await tester.enterText(_field('Invite code'), code);
-  await _acceptAndContinue(tester);
+  await _continue(tester);
 }
 
 /// Pumps until the mocked reply has been answered on screen; the reply resolves inside the pumps.
@@ -85,9 +85,7 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() shown) async {
   expect(shown(), isTrue);
 }
 
-Future<void> _acceptAndContinue(WidgetTester tester) async {
-  await tester.tap(find.text('I accept the terms of use for this Space.'));
-  await tester.pump();
+Future<void> _continue(WidgetTester tester) async {
   await tester.tap(find.text('Continue'));
   await pumpFrames(tester);
 }
@@ -206,7 +204,6 @@ void main() {
       unreachable: true,
       initial: (server: Uri.parse('https://chat.example'), code: 'CODE1'),
     );
-    await _acceptAndContinue(tester);
     await _pumpUntil(
       tester,
       () => find.text('Could not reach that server.').evaluate().isNotEmpty,

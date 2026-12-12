@@ -5,6 +5,8 @@
 /// stay with the screen that opened it.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,6 +92,17 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
       setState(() => _error = null);
     }
     _absorbPastedLink(text);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // A link already names both halves, so it goes straight to the Space's card; the form shows only if the check fails.
+    if (widget.initial != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_verify());
+      });
+    }
   }
 
   @override
@@ -199,6 +212,20 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     Navigator.of(context).pop((landing.server, landing.code));
   }
 
+  /// Terms are accepted at the point of joining - where the decision actually is, not buried in settings.
+  Widget _termsTile() => CheckboxListTile(
+    value: _accepted,
+    onChanged: (v) => setState(() => _accepted = v ?? false),
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: Text(
+      'I accept the terms of use for this Space.',
+      style: AppText.caption.copyWith(
+        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+      ),
+    ),
+  );
+
   Widget _buildLanding(_Landing landing) {
     final community = landing.community;
     return InviteLandingView(
@@ -206,6 +233,8 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
       onBack: () => setState(() => _landing = null),
       onJoin: () => _finish(landing, trial: false),
       onTry: landing.trial ? () => _finish(landing, trial: true) : null,
+      terms: _termsTile(),
+      actionsEnabled: _accepted,
       card: InviteLandingCard(
         name: community.name,
         memberCount: community.memberCount,
@@ -294,17 +323,6 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
         onChanged: (text) => _edited(_InviteField.code, text),
       ),
       const SizedBox(height: AppSpacing.s12),
-      // Terms are accepted at the point of joining - where the decision actually is, not buried in settings.
-      CheckboxListTile(
-        value: _accepted,
-        onChanged: (v) => setState(() => _accepted = v ?? false),
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: Text(
-          'I accept the terms of use for this Space.',
-          style: AppText.caption.copyWith(color: tokens.textSecondary),
-        ),
-      ),
       if (_errorFor(_InviteField.form) case final error?) ...[
         const SizedBox(height: AppSpacing.s4),
         _InlineError(error),
@@ -327,7 +345,6 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
       variant: AppButtonVariant.primary,
       full: widget.fullScreen,
       busy: _busy,
-      disabled: !_accepted,
       onPressed: _verify,
     );
     if (widget.fullScreen) {

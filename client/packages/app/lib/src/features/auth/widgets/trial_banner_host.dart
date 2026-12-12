@@ -34,30 +34,17 @@ class TrialBannerHost extends ConsumerWidget {
   }
 }
 
-/// "Trial account. Removed after 7 days without a visit." with Keep it.
+/// "Trial account. Removed after 7 days without a visit." with Keep it, as one
+/// thin line so it never crowds the Space it sits above.
 class TrialAccountBanner extends ConsumerWidget {
   const TrialAccountBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final message = Text.rich(
-      TextSpan(
-        children: [
-          const TextSpan(
-            text: 'Trial account. ',
-            style: TextStyle(fontWeight: AppWeights.semi),
-          ),
-          TextSpan(
-            text: 'Removed after 7 days without a visit.',
-            style: TextStyle(color: tokens.textPrimary),
-          ),
-        ],
-      ),
-    );
     final action = AppButton(
       label: 'Keep it',
-      variant: AppButtonVariant.secondary,
+      variant: AppButtonVariant.ghost,
       size: AppButtonSize.sm,
       onPressed: () {
         final container = ProviderScope.containerOf(context, listen: false);
@@ -67,33 +54,48 @@ class TrialAccountBanner extends ConsumerWidget {
         );
       },
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final inline = constraints.maxWidth >= _inlineWidth;
-        return AppCallout(
-          centred: inline,
-          child: inline
-              ? Row(
-                  children: [
-                    Expanded(child: message),
-                    const SizedBox(width: AppSpacing.s12),
-                    action,
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    message,
-                    const SizedBox(height: AppSpacing.s8),
-                    action,
-                  ],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.surfaceRaised,
+        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Trial account.',
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontWeight: AppWeights.semi,
+                        ),
+                      ),
+                      if (constraints.maxWidth >= _fullCopyWidth)
+                        const TextSpan(
+                          text: ' Removed after 7 days without a visit.',
+                        ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
                 ),
-        );
-      },
+              ),
+              const SizedBox(width: AppSpacing.s8),
+              action,
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// Below this banner width the message and its action stop fitting on one line.
-const double _inlineWidth = 680;
+/// Below this width only "Trial account." fits beside Keep it.
+const double _fullCopyWidth = 420;

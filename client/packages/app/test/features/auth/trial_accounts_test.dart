@@ -13,6 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/accounts/widgets/sign_out_confirm.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_join_steps.dart';
 import 'package:slimm_app/src/features/auth/widgets/trial_banner_host.dart';
+import 'package:slimm_app/src/features/first_run/providers/first_run_controller.dart';
 import 'package:slimm_app/src/features/members/widgets/invite_landing_card.dart';
 import 'package:slimm_app/src/features/members/widgets/invite_landing_view.dart';
 import 'package:slimm_app/src/features/messages/widgets/author_label.dart';
@@ -85,7 +86,7 @@ void main() {
     ) async {
       var tried = 0;
       var joined = 0;
-      Widget view({VoidCallback? onTry}) => MaterialApp(
+      Widget view({VoidCallback? onTry, bool enabled = true}) => MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: InviteLandingView(
@@ -98,12 +99,18 @@ void main() {
             onBack: () {},
             onJoin: () => joined++,
             onTry: onTry,
+            actionsEnabled: enabled,
           ),
         ),
       );
       await tester.pumpWidget(view());
       expect(find.text('Try it now'), findsNothing);
       expect(find.text('Join'), findsOneWidget);
+
+      await tester.pumpWidget(view(onTry: () => tried++, enabled: false));
+      await tester.tap(find.text('Try it now'), warnIfMissed: false);
+      await tester.tap(find.text('Create a full account'), warnIfMissed: false);
+      expect((tried, joined), (0, 0));
 
       await tester.pumpWidget(view(onTry: () => tried++));
       await tester.tap(find.text('Try it now'));
@@ -163,7 +170,7 @@ void main() {
     testWidgets('Keep it sets a password and the banner goes away', (
       tester,
     ) async {
-      final (_, calls) = await pump(tester, trial: true);
+      final (container, calls) = await pump(tester, trial: true);
       expect(find.textContaining('Trial account.'), findsOneWidget);
       expect(find.textContaining('7 days without a visit'), findsOneWidget);
 
@@ -185,6 +192,28 @@ void main() {
       expect(calls.single, contains('POST /account/keep'));
       expect(calls.single, contains('correct horse battery'));
       expect(find.textContaining('Trial account.'), findsNothing);
+      expect(container.read(firstRunControllerProvider).active, isTrue);
+    });
+
+    testWidgets('it is one thin line above the Space', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester, trial: true);
+      expect(tester.getTopLeft(find.text('shell')).dy, lessThanOrEqualTo(36));
+    });
+
+    testWidgets('a phone keeps it to one line by dropping the 7 days', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester, trial: true);
+      expect(find.textContaining('7 days'), findsNothing);
+      final text = tester.getCenter(find.textContaining('Trial account.'));
+      final button = tester.getCenter(find.text('Keep it'));
+      expect((text.dy - button.dy).abs(), lessThanOrEqualTo(1));
     });
   });
 

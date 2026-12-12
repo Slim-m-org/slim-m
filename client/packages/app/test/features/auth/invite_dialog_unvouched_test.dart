@@ -110,8 +110,6 @@ void main() {
     );
     await tester.enterText(_field('Server'), 'https://chat.example:8443');
     await tester.enterText(_field('Invite code'), 'CODE1');
-    await tester.tap(find.text('I accept the terms of use for this Space.'));
-    await tester.pump();
     await tester.tap(find.text('Continue'));
     await pumpFrames(tester, frames: 40);
 
@@ -125,8 +123,6 @@ void main() {
     await _pumpDialog(tester, MockClient((request) => reply.future));
     await tester.enterText(_field('Server'), 'https://chat.example');
     await tester.enterText(_field('Invite code'), 'CODE1');
-    await tester.tap(find.text('I accept the terms of use for this Space.'));
-    await tester.pump();
     await tester.tap(find.text('Continue'));
     await pumpFrames(tester);
 

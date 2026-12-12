@@ -45,6 +45,8 @@ class FirstRunController extends StateNotifier<FirstRunState> {
       final store = await _ref.read(storeProvider.future);
       final space = _space = '${_ref.read(chosenServerProvider)}';
       final account = _account = me.id;
+      // A trial account is not asked to set anything up until it is kept.
+      if (me.trial) return;
       final done = prefs.getBool(firstRunDoneKey(space, account)) ?? false;
       final wrote = await hasMessageFrom(store, account);
       final due = firstRunDue(

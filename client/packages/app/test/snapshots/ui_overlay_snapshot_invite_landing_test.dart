@@ -147,10 +147,10 @@ void main() {
         'https://chat.example',
       );
       await tester.enterText(find.byType(TextField).at(1), 'CODE123');
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pump();
       await _finish(tester, 'invite-landing-card-$label');
     });
 

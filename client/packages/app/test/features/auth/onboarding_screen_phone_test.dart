@@ -144,10 +144,10 @@ void main() {
     await pumpFrames(tester, frames: 20);
     await tester.enterText(_input('Server'), 'https://chat.example');
     await tester.enterText(_input('Invite code'), 'CODE123');
-    await tester.tap(find.text('I accept the terms of use for this Space.'));
-    await tester.pump();
     await tester.tap(find.text('Continue'));
     await pumpFrames(tester, frames: 20);
+    await tester.tap(find.text('I accept the terms of use for this Space.'));
+    await tester.pump();
 
     expect(find.text('Nia invited you to'), findsOneWidget);
     final join = find.widgetWithText(AppButton, 'Join');

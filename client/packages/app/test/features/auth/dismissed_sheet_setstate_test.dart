@@ -112,8 +112,6 @@ void main() {
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'https://chat.example');
     await tester.enterText(fields.at(1), 'CODE');
-    await tester.tap(find.byType(Checkbox));
-    await tester.pump();
     await tester.tap(find.text('Continue'));
     await tester.pump();
     await tester.tapAt(const Offset(10, 10));

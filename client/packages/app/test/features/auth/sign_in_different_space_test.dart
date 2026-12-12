@@ -144,10 +144,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, officialServer);
     await tester.enterText(find.byType(TextField).at(1), 'CODE1');
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pump();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
 
