@@ -96,7 +96,7 @@ class VideoQualitySection extends ConsumerWidget {
             ),
             SettingsToggleRow(
               label: 'Watch screen shares automatically',
-              description: 'Off: shares wait until you choose to watch.',
+              description: 'When off, a share stays hidden until you watch it.',
               value: settings.autoWatchShares,
               semanticLabel: 'Watch screen shares automatically',
               onChanged: notifier.setAutoWatchShares,

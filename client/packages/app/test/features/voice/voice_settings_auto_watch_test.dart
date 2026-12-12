@@ -39,7 +39,7 @@ void main() {
     expect(tester.widget<AppToggle>(_toggle).value, isTrue);
     expect(find.text('Watch screen shares automatically'), findsOneWidget);
     expect(
-      find.text('Off: shares wait until you choose to watch.'),
+      find.text('When off, a share stays hidden until you watch it.'),
       findsOneWidget,
     );
   });
