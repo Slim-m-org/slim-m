@@ -79,6 +79,7 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
       ),
       cameraOnJoin: prefs.getBool(VoiceSettingKeys.cameraOnJoin) ?? false,
       mirrorSelfView: prefs.getBool(VoiceSettingKeys.mirrorSelfView) ?? true,
+      autoWatchShares: prefs.getBool(VoiceSettingKeys.autoWatchShares) ?? true,
       showCaptions: prefs.getBool(VoiceSettingKeys.showCaptions) ?? false,
       dockPinned: prefs.getStringList(VoiceSettingKeys.dockPinned) ?? const [],
       pushToTalkEnabled:
@@ -264,6 +265,12 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
     state = state.copyWith(mirrorSelfView: enabled);
     final prefs = await _ref.read(preferencesProvider.future);
     await prefs.setBool(VoiceSettingKeys.mirrorSelfView, enabled);
+  }
+
+  Future<void> setAutoWatchShares(bool enabled) async {
+    state = state.copyWith(autoWatchShares: enabled);
+    final prefs = await _ref.read(preferencesProvider.future);
+    await prefs.setBool(VoiceSettingKeys.autoWatchShares, enabled);
   }
 
   Future<void> setShowCaptions(bool enabled) async {

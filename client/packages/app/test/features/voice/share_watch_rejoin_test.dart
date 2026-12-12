@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// A hidden stream stays hidden through a dropped connection and the rejoin,
-/// and is forgotten when the call ends.
+/// and so does the choice once the call ends.
 library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
+import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/async_wait.dart';
 import 'voice_controller_harness.dart';
 
 const _ada = VoiceParticipant(
@@ -52,8 +56,47 @@ void main() {
 
       await controller.leave();
       await tester.pump();
-      expect(harness.container.read(shareWatchProvider).stopped, isEmpty);
-      expect(session.videoBlocked.last, isEmpty);
+      expect(harness.container.read(shareWatchProvider).stopped, {'u-ada'});
+      expect(session.videoBlocked.last, {'screen:u-ada'});
     },
   );
+
+  testWidgets('with auto-watch off a new share is blocked until watched', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'slimm.voice.auto_watch_shares': false,
+    });
+    final harness = VoiceHarness();
+    addTearDown(harness.dispose);
+    final session = FakeSession();
+    final controller = harness.controllerWith(session, voiceApi());
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: harness.container,
+        child: const SizedBox(),
+      ),
+    );
+    harness.container.listen(voiceSettingsControllerProvider, (_, _) {});
+    await tester.runAsync(
+      () => harness.container.read(preferencesProvider.future),
+    );
+    await waitUntil(
+      tester,
+      () => !harness.container
+          .read(voiceSettingsControllerProvider)
+          .autoWatchShares,
+    );
+    harness.container.listen(shareWatchProvider, (_, _) {});
+    await controller.join('channel-1');
+    session.emitState(VoiceSessionState.connected);
+    session.emitParticipants(const [_ada]);
+    await tester.pump();
+    expect(harness.container.read(shareWatchProvider).stopped, {'u-ada'});
+    expect(session.videoBlocked.last, {'screen:u-ada'});
+
+    harness.container.read(shareWatchProvider.notifier).watch('u-ada');
+    expect(session.videoBlocked.last, isEmpty);
+    await controller.leave();
+  });
 }

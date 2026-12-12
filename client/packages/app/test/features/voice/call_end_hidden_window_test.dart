@@ -85,12 +85,12 @@ void main() {
     );
   }
 
-  testWidgets('the shares the viewer stopped are forgotten', (tester) async {
+  testWidgets('the shares held for direct play are forgotten', (tester) async {
     final (container, call) = await hiddenInCall(
       tester,
       before: (container) async {
         container.listen(shareWatchProvider, (_, _) {});
-        container.read(shareWatchProvider.notifier).stop('u-ada');
+        container.read(shareWatchProvider.notifier).hold('u-ada');
       },
     );
     expect(session.videoBlocked.last, isNotEmpty);

@@ -107,6 +107,23 @@ void main() {
     });
   }
 
+  testWidgets('a hidden share tile has a Watch button that shows it', (
+    tester,
+  ) async {
+    final h = await _call(tester, [_p('a'), _p('b')]);
+    expect(find.byKey(watchShareButtonKey), findsNothing);
+
+    _watch(h).stop('a');
+    await _settle(tester);
+    expect(find.byKey(watchShareButtonKey), findsOneWidget);
+
+    await tester.tap(find.byKey(watchShareButtonKey));
+    await _settle(tester);
+    expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
+    expect(find.byKey(watchShareButtonKey), findsNothing);
+    await _leave(h);
+  });
+
   testWidgets('the sharer tile shows a hidden state until it is watched', (
     tester,
   ) async {
