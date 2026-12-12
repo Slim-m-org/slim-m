@@ -358,7 +358,7 @@ void main() {
     await _leave(call);
   });
 
-  testWidgets('a share that ends and starts again is offered again', (
+  testWidgets('a stopped share stays stopped when it starts again', (
     tester,
   ) async {
     final call = await _connected(tester, [_p('a'), _p('b')], _wide);
@@ -372,7 +372,8 @@ void main() {
 
     call.session.emitParticipants([_p('a'), _p('b')]);
     await tester.pumpAndSettle();
-    expect(find.byType(ScreenShareStage), findsNWidgets(2));
+    expect(find.byType(ScreenShareStage), findsOneWidget);
+    expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
     await _leave(call);
   });
 }

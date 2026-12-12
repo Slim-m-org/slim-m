@@ -198,6 +198,12 @@ const voiceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'voice',
+    'Watch screen shares automatically',
+    description: 'When off, a share stays hidden until you watch it.',
+    keywords: ['screen share', 'stream', 'hide', 'auto watch'],
+  ),
+  SettingsEntry(
+    'voice',
     'Camera quality',
     description: 'Sharpness of the video you send.',
     keywords: ['webcam', 'video'],

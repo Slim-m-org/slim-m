@@ -72,7 +72,7 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
   /// The board's own tool on the canvas, which draws on the screen in place of the tile's toolbar.
   final CanvasTool? canvasTool;
 
-  /// Keeps the picked tool per sharer, so a second layer over the same screen starts with it.
+  /// Keeps the picked tool for the whole call, so every share's layer starts with it; only the hovered or touched one draws.
   final bool shareToolState;
 
   /// Where the toolbar sits above the tile's bottom edge, for a view that docks its own controls there.
@@ -100,23 +100,45 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
   /// Why the last stamp was refused, shown on the tile until it times out.
   String? _refusal;
 
-  ScreenAnnotateTool? get _tool => widget.shareToolState
-      ? ref.read(screenAnnotateToolProvider(widget.sharerId))
-      : _localTool;
+  ScreenAnnotateTool? get _tool =>
+      widget.shareToolState ? ref.read(screenAnnotateToolProvider) : _localTool;
+
+  bool get _engaged =>
+      !widget.shareToolState ||
+      widget.canvasTool != null ||
+      ref.read(screenAnnotateEngagedProvider) == widget.sharerId;
+
+  void _engage() {
+    if (!widget.shareToolState) return;
+    ref.read(screenAnnotateEngagedProvider.notifier).state = widget.sharerId;
+  }
+
+  void _release() {
+    if (!widget.shareToolState) return;
+    final engaged = ref.read(screenAnnotateEngagedProvider.notifier);
+    if (engaged.state == widget.sharerId) engaged.state = null;
+  }
 
   set _tool(ScreenAnnotateTool? tool) {
     if (!widget.shareToolState) {
       _localTool = tool;
       return;
     }
-    ref.read(screenAnnotateToolProvider(widget.sharerId).notifier).state = tool;
+    ref.read(screenAnnotateToolProvider.notifier).state = tool;
   }
 
   @override
   void initState() {
     super.initState();
     if (widget.shareToolState) {
-      ref.listenManual(screenAnnotateToolProvider(widget.sharerId), (_, _) {
+      ref.listenManual(screenAnnotateToolProvider, (_, _) {
+        if (!mounted) return;
+        _sender?.dispose();
+        _sender = null;
+        _shapeStart = null;
+        setState(_dropPendingNote);
+      });
+      ref.listenManual(screenAnnotateEngagedProvider, (_, _) {
         if (mounted) setState(() {});
       });
     }
@@ -217,6 +239,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     _sender?.dispose();
     _sender = null;
     _tool = tool;
+    if (tool != null) _engage();
     setState(_dropPendingNote);
   }
 
@@ -296,7 +319,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     final marks = _feed.marksFor(widget.sharerId);
     // Still a Positioned: a loose child would shrink the all-positioned Stack this lives in.
     if (consent == null && marks.isEmpty) return const _Nothing();
-    if (consent == null && _tool != null) {
+    if (consent == null && _tool != null && !widget.shareToolState) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _setTool(null);
       });
@@ -310,6 +333,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     final stamps = _stamps.takes(consent);
     final armed = ref.watch(armedStampProvider).content;
     final stamping = _active == ScreenAnnotateTool.stamp;
+    final engaged = _engaged;
     final cache = ref.read(stampImageCacheProvider);
     return Positioned.fromRect(
       rect: widget.tileRect,
@@ -321,80 +345,98 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
           icon: AppIcons.stamp,
           onDrop: (items, at) =>
               unawaited(_stamps.drop(items, toNormalised(at, _content()))),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              IgnorePointer(
-                child: CustomPaint(
-                  size: Size.infinite,
-                  painter: ScreenMarksPainter(
-                    marks: () => _feed.marksFor(widget.sharerId),
-                    content: content,
-                    now: () => _feed.now,
-                    repaint: _frame,
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: ValueListenableBuilder<int>(
-                  valueListenable: _frame,
-                  builder: (_, _, _) => Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      ..._notes(content),
-                      ...screenStampMarks(
-                        marks: _feed.marksFor(widget.sharerId),
+          child: MouseRegion(
+            opaque: false,
+            onEnter: (_) => _engageWithTool(),
+            onExit: (_) => _release(),
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => _engageWithTool(),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IgnorePointer(
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: ScreenMarksPainter(
+                        marks: () => _feed.marksFor(widget.sharerId),
                         content: content,
-                        now: _feed.now,
-                        aspectOf: cache.aspectOf,
-                        reduceMotion: MediaQuery.disableAnimationsOf(context),
+                        now: () => _feed.now,
+                        repaint: _frame,
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  IgnorePointer(
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _frame,
+                      builder: (_, _, _) => Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          ..._notes(content),
+                          ...screenStampMarks(
+                            marks: _feed.marksFor(widget.sharerId),
+                            content: content,
+                            now: _feed.now,
+                            aspectOf: cache.aspectOf,
+                            reduceMotion: MediaQuery.disableAnimationsOf(
+                              context,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (engaged && stamping && stamps && armed != null)
+                    Positioned.fill(
+                      child: Listener(
+                        onPointerSignal: _wheel,
+                        child: ScreenStampPlacer(
+                          content: content,
+                          armed: armed,
+                          aspectOf: cache.aspectOf,
+                          onPlace: _stamps.place,
+                          onPaste: _stamps.paste,
+                          onCancel: () => _setTool(null),
+                        ),
+                      ),
+                    )
+                  else if (engaged &&
+                      _active != null &&
+                      !stamping &&
+                      consent != null)
+                    Positioned.fill(child: _catcher()),
+                  if (_refusal case final refusal?)
+                    ScreenStampRefusal(
+                      message: refusal,
+                      onDismiss: () => setState(() => _refusal = null),
+                    ),
+                  if (_pendingNote != null) _noteField(),
+                  if (showToolbar)
+                    Positioned(
+                      bottom: widget.toolbarBottom,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: ScreenAnnotateToolbar(
+                          sharerName: widget.sharerName,
+                          tool: _tool,
+                          onChanged: _setTool,
+                          onStamp: stamps ? _pressStamp : null,
+                          onChooseStamp: _chooseStamp,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              if (stamping && stamps && armed != null)
-                Positioned.fill(
-                  child: Listener(
-                    onPointerSignal: _wheel,
-                    child: ScreenStampPlacer(
-                      content: content,
-                      armed: armed,
-                      aspectOf: cache.aspectOf,
-                      onPlace: _stamps.place,
-                      onPaste: _stamps.paste,
-                      onCancel: () => _setTool(null),
-                    ),
-                  ),
-                )
-              else if (_active != null && !stamping && consent != null)
-                Positioned.fill(child: _catcher()),
-              if (_refusal case final refusal?)
-                ScreenStampRefusal(
-                  message: refusal,
-                  onDismiss: () => setState(() => _refusal = null),
-                ),
-              if (_pendingNote != null) _noteField(),
-              if (showToolbar)
-                Positioned(
-                  bottom: widget.toolbarBottom,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: ScreenAnnotateToolbar(
-                      sharerName: widget.sharerName,
-                      tool: _tool,
-                      onChanged: _setTool,
-                      onStamp: stamps ? _pressStamp : null,
-                      onChooseStamp: _chooseStamp,
-                    ),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  void _engageWithTool() {
+    if (_tool != null) _engage();
   }
 
   Widget _catcher() => MouseRegion(
