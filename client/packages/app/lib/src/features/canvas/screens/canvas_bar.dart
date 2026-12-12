@@ -77,8 +77,9 @@ class CanvasBar extends ConsumerWidget {
       ),
       alignment: Alignment.centerLeft,
       // Raised off the drawing surface so the strip reads as a pane header, not canvas.
-      decoration: BoxDecoration(
-        color: tokens.surfaceRaised,
+      decoration: BoxDecoration(color: tokens.surfaceRaised),
+      // Painted over, not laid out: a border's inset took a pixel off every 44 px control in the compact bar.
+      foregroundDecoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
       ),
       child: Row(

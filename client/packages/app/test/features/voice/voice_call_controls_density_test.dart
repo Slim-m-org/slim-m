@@ -95,12 +95,13 @@ void main() {
     (tester) async {
       await _pumpAt(tester, _phone);
 
-      final expected = AppSizes.rowTouch + _focusRingOverhead;
+      // The node is the tap area itself, so its size is the touch target with no ring around it.
+      const expected = AppSizes.rowTouch;
       for (final label in _labels) {
         final size = tester.getSize(find.bySemanticsLabel(label));
-        expect(size, Size(expected, expected), reason: label);
+        expect(size, const Size(expected, expected), reason: label);
         expect(
-          size.shortestSide - _focusRingOverhead,
+          size.shortestSide,
           greaterThanOrEqualTo(AppSizes.rowTouch),
           reason: '$label must not shrink below the touch minimum',
         );
