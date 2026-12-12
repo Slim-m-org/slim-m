@@ -502,6 +502,13 @@ async fn admit_account(
     if ctx.connector.is_some_and(|grant| !grant.enabled) {
         return reject(sink, "an admin has turned this connector off").await;
     }
+    if let Err(err) = state
+        .store
+        .touch_trial_account(ctx.user_id, crate::store::now_ms())
+        .await
+    {
+        tracing::warn!(error = %err, "could not record a trial account visit");
+    }
     let bot = ctx.connector.is_some() || state.store.is_bot(ctx.user_id).await.unwrap_or(false);
     match state.hub.try_hold_user_socket(ctx.user_id, bot) {
         Some(slot) => Some((ctx, active, slot)),

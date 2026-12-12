@@ -159,7 +159,7 @@ void main() {
   setUpAll(loadRealFonts);
 
   group('invite dialog', () {
-    testWidgets('empty: nothing typed, Continue disabled', (tester) async {
+    testWidgets('empty: nothing typed', (tester) async {
       await _pumpOnboarding(tester);
       await _openInviteDialog(tester);
       await _finish(tester, 'invite-dialog-empty-desktop');
@@ -170,8 +170,6 @@ void main() {
       await _openInviteDialog(tester);
       await tester.enterText(find.byType(TextField).first, 'not a url');
       await tester.enterText(find.byType(TextField).at(1), 'CODE1');
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(
@@ -189,8 +187,6 @@ void main() {
         'http://chat.example.com',
       );
       await tester.enterText(find.byType(TextField).at(1), 'CODE1');
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Use https'), findsOneWidget);
@@ -206,8 +202,6 @@ void main() {
         'https://chat.example',
       );
       await tester.enterText(find.byType(TextField).at(1), 'DEADCODE1');
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.textContaining('not usable'), findsOneWidget);
@@ -222,8 +216,6 @@ void main() {
         'https://chat.example',
       );
       await tester.enterText(find.byType(TextField).at(1), 'CODE1');
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Could not reach that server.'), findsOneWidget);
@@ -245,8 +237,6 @@ void main() {
         'https://chat.example',
       );
       await tester.enterText(find.byType(TextField).at(1), 'CODE1');
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(

@@ -19,6 +19,7 @@ import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
+import '../../support/async_wait.dart';
 import '../../support/mock_app_version.dart';
 import '../../ui_snapshot_support.dart';
 
@@ -115,11 +116,9 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-Future<void> _acceptAndContinue(WidgetTester tester) async {
+Future<void> _acceptAndJoin(WidgetTester tester) async {
   await tester.tap(find.byType(CheckboxListTile));
   await tester.pump();
-  await tester.tap(find.text('Continue'));
-  await tester.pumpAndSettle();
   await tester.tap(find.text('Join'));
   await tester.pumpAndSettle();
 }
@@ -152,14 +151,11 @@ void main() {
         tapped: (server: Uri.parse(officialServer), code: 'C1'),
       );
 
-      expect(
-        find.text('Joining ${Uri.parse(officialServer).host}'),
-        findsOneWidget,
-      );
-      expect(find.byType(TextField), findsOneWidget, reason: 'the code only');
+      expect(find.text('3 members'), findsOneWidget, reason: 'the card');
+      expect(find.byType(TextField), findsNothing, reason: 'nothing to type');
       await writeSnapshot(tester, 'join-3-official-invite-dialog-$name');
 
-      await _acceptAndContinue(tester);
+      await _acceptAndJoin(tester);
 
       expect(find.text('SECURITY CHECK'), findsNothing);
       expect(find.text('Create an account'), findsWidgets);
@@ -176,13 +172,18 @@ void main() {
       tapped: (server: Uri.parse('https://chat.example'), code: 'C1'),
     );
 
-    expect(find.text('Joining chat.example'), findsOneWidget);
+    expect(find.text('3 members'), findsOneWidget, reason: 'the card');
     await writeSnapshot(tester, 'join-5-selfhost-invite-dialog-desktop');
+    await tester.tap(find.text('Back'));
+    await pumpFrames(tester);
+    expect(find.text('Joining chat.example'), findsOneWidget);
     await tester.tap(find.text('Use a different server'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNWidgets(2));
 
-    await _acceptAndContinue(tester);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await _acceptAndJoin(tester);
 
     expect(find.text('SECURITY CHECK'), findsNothing);
   });

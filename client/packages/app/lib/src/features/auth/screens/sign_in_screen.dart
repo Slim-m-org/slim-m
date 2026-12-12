@@ -75,7 +75,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
 
-  bool _creatingAccount = false;
+  late bool _creatingAccount = ref.read(pendingTrialChoiceProvider) == true;
+
+  /// Set when the person took a full account where a trial was offered.
+  late bool _trialDeclined = ref.read(pendingTrialChoiceProvider) == false;
 
   /// The username the server said has no account, which the create step names.
   String? _noAccountNamed;
@@ -112,7 +115,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   late final _invite = HeldInvite(
     pending: ref.read(pendingInviteProvider),
     server: probeTarget(_server.text),
+    allowsTrial: ref.read(pendingTrialChoiceProvider) != null,
   );
+
+  /// Whether the form is the username-only trial one.
+  bool get _trial =>
+      _creatingAccount &&
+      !_trialDeclined &&
+      _invite.trialOfferedOn(probeTarget(_server.text), _probe.probed);
 
   JoinStage get _stage => _invite.stageOn(
     probeTarget(_server.text),
@@ -255,6 +265,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       username: _username.text,
       password: _password.text,
       confirmPassword: _creatingAccount ? _confirmPassword.text : null,
+      passwordless: _trial,
     );
     if (missing != null) return setState(() => _error = missing);
     if (_creatingAccount && !await _acknowledgedWarnings()) return;
@@ -275,6 +286,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         address: address,
         credentials: (username: username, password: _password.text),
         creatingAccount: _creatingAccount,
+        trial: _trial,
         invite: _invite.codeFor(probeTarget(_server.text)),
         // Tried unless this server is known to predate the question.
         lookUpUsername: _probe.probed?.usernameCheck != false,
@@ -441,6 +453,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       password: _password,
                       confirmPassword: _confirmPassword,
                       creatingAccount: _creatingAccount,
+                      trial: _trial,
                       usernameInvalid:
                           _error?.$1 == SignInErrorField.credentials,
                       busy: _busy,
@@ -457,6 +470,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           const SizedBox(height: AppSpacing.s24),
           AppButton(
             label: switch (stage) {
+              JoinStage.account when _trial => 'Try it now',
               JoinStage.account => signInAction(
                 creating: _creatingAccount,
                 firstContact: firstContact,
@@ -480,6 +494,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             busy: _busy,
             onToggleCreating: _toggleCreating,
             onUseDifferentSpace: () => context.go(Routes.onboarding),
+            onFullAccount: _trial
+                ? () => setState(() => _trialDeclined = true)
+                : null,
           ),
         ],
       ),

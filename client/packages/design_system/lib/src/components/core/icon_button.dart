@@ -64,6 +64,7 @@ class AppIconButton extends StatefulWidget {
     this.variant = AppIconButtonVariant.ghost,
     this.size = AppIconButtonSize.md,
     this.active,
+    this.expanded,
     this.touch,
     this.iconSize = AppSizes.icon20,
     this.tooltip,
@@ -85,6 +86,9 @@ class AppIconButton extends StatefulWidget {
   final bool? active;
 
   bool get _active => active ?? false;
+
+  /// Whether the menu this button opens is open; null for a button that opens none.
+  final bool? expanded;
 
   /// Null means "whatever this subtree is at", read from [AppTouchTargets].
   final bool? touch;
@@ -170,6 +174,7 @@ class _AppIconButtonState extends State<AppIconButton> with PressTracking {
       button: true,
       enabled: enabled,
       toggled: widget.active,
+      expanded: widget.expanded,
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
         child: FocusableActionDetector(
@@ -199,7 +204,7 @@ class _AppIconButtonState extends State<AppIconButton> with PressTracking {
       );
     }
 
-    return control;
+    return Semantics(container: true, child: control);
   }
 
   void _press() {

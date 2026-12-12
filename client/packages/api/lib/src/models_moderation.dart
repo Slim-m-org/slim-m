@@ -168,6 +168,7 @@ class Invite {
     required this.usable,
     this.roleGrant,
     this.createdByName,
+    this.allowTrial = false,
   });
 
   final String code;
@@ -192,6 +193,9 @@ class Invite {
   /// Who issued it, or null when they are gone.
   final String? createdByName;
 
+  /// Whether this code may also create a passwordless trial account.
+  final bool allowTrial;
+
   factory Invite.fromJson(Map<String, dynamic> json) => Invite(
         code: json['code'] as String,
         maxUses: json['max_uses'] as int?,
@@ -202,6 +206,7 @@ class Invite {
         usable: json['usable'] as bool,
         roleGrant: json['role_grant'] as String?,
         createdByName: json['created_by_name'] as String?,
+        allowTrial: json['allow_trial'] as bool? ?? false,
       );
 }
 
@@ -252,6 +257,7 @@ class InviteCommunity {
     this.description = '',
     this.bannerUpdatedAt,
     this.iconUpdatedAt,
+    this.allowTrial = false,
   });
 
   /// This deployment's display name.
@@ -280,6 +286,9 @@ class InviteCommunity {
   /// When the icon was set, or null for none.
   final int? iconUpdatedAt;
 
+  /// Whether this code may create a trial account; the space setting must also be on.
+  final bool allowTrial;
+
   factory InviteCommunity.fromJson(Map<String, dynamic> json) =>
       InviteCommunity(
         name: json['name'] as String,
@@ -290,6 +299,7 @@ class InviteCommunity {
         description: json['description'] as String? ?? '',
         bannerUpdatedAt: json['banner_updated_at'] as int?,
         iconUpdatedAt: json['icon_updated_at'] as int?,
+        allowTrial: json['allow_trial'] as bool? ?? false,
       );
 }
 

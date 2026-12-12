@@ -95,6 +95,12 @@ async fn register(
     State(state): State<AppState>,
     Json(req): Json<RegisterRequest>,
 ) -> Result<StatusCode, ApiError> {
+    super::trial_accounts::forbid_trial(
+        &state,
+        ctx.user_id,
+        "trial accounts do not get push notifications",
+    )
+    .await?;
     if !matches!(req.platform.as_str(), "ios" | "android") {
         return Err(ApiError::BadRequest("platform must be ios or android"));
     }

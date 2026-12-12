@@ -49,6 +49,7 @@ mod space_themes;
 mod steam_link;
 mod threads;
 mod totp_calls;
+mod trial_calls;
 mod upload_sessions;
 mod voice_history;
 mod voice_session_calls;

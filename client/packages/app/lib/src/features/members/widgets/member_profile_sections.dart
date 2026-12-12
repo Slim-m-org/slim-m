@@ -108,40 +108,63 @@ class MemberProfileHeader extends ConsumerWidget {
         ? handleLine
         // The avatar above already announces the name, with presence.
         : ExcludeSemantics(
-            child: Text(
-              profile.displayName,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: nameStyle,
-            ),
+            child: profile.trial
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          profile.displayName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: nameStyle,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s8),
+                      const AppBadge(
+                        variant: AppBadgeVariant.tag,
+                        label: 'Trial',
+                      ),
+                    ],
+                  )
+                : Text(
+                    profile.displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: nameStyle,
+                  ),
           );
 
-    final avatar = Opacity(
-      // The avatar only, never the text, which would cost its contrast.
-      opacity: timedOut ? 0.7 : 1,
-      child: DecoratedBox(
-        // Sheet-coloured, so the avatar reads as cut out of the banner it overlaps.
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: tokens.surfaceRaised, width: _avatarGap),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(_avatarGap),
-          child: UserAvatar.known(
-            userId: profile.id,
-            avatarUpdatedAt: profile.avatarUpdatedAt,
-            profileColour: profileColourOfUser(profile),
-            name: profile.displayName,
-            size: AppAvatarSize.s56,
-            presence: true,
-            surfaceColor: tokens.surfaceRaised,
-            // The ring here means "in a call with you", so the name says that.
-            speaking: inCallTogether,
-            // The profile colour; absent on an older server reads as no ring.
-            ringColor: inCallTogether
-                ? null
-                : profileRingColour(profile, tokens.surfaceRaised),
-            speakingLabel: 'in a call with you',
+    // Its own node: on the settings preview the card's texts would otherwise run into the name and repeat it.
+    final avatar = Semantics(
+      container: true,
+      child: Opacity(
+        // The avatar only, never the text, which would cost its contrast.
+        opacity: timedOut ? 0.7 : 1,
+        child: DecoratedBox(
+          // Sheet-coloured, so the avatar reads as cut out of the banner it overlaps.
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: tokens.surfaceRaised, width: _avatarGap),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(_avatarGap),
+            child: UserAvatar.known(
+              userId: profile.id,
+              avatarUpdatedAt: profile.avatarUpdatedAt,
+              profileColour: profileColourOfUser(profile),
+              name: profile.displayName,
+              size: AppAvatarSize.s56,
+              presence: true,
+              surfaceColor: tokens.surfaceRaised,
+              // The ring here means "in a call with you", so the name says that.
+              speaking: inCallTogether,
+              // The profile colour; absent on an older server reads as no ring.
+              ringColor: inCallTogether
+                  ? null
+                  : profileRingColour(profile, tokens.surfaceRaised),
+              speakingLabel: 'in a call with you',
+            ),
           ),
         ),
       ),

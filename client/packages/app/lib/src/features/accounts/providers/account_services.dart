@@ -95,14 +95,17 @@ Future<void> unregisterPushVia(ProviderReader read) => read(
 ///
 /// A live call is left first for the same reason: nothing else would stop it
 /// POSTing a heartbeat, on a cleared session, for the rest of the process's life.
-Future<void> signOutVia(ProviderReader read) async {
+///
+/// [deleteTrial] ends a trial account instead, which has no password to ask for.
+Future<void> signOutVia(ProviderReader read, {bool deleteTrial = false}) async {
   final userId = read(sessionProvider).tokens?.userId;
   await read(voiceControllerProvider.notifier).leave();
   await JellyfinCredentialStore(read(keyStoreProvider)).forgetAll(userId);
   await read(syncControllerProvider.notifier).stop();
   await unregisterPushVia(read);
   try {
-    await read(apiProvider).logout();
+    final client = read(apiProvider);
+    await (deleteTrial ? client.deleteAccount() : client.logout());
   } on api.ApiException catch (error, stack) {
     api.reportFailure(api.LogTag.auth, 'sign out on the server', error, stack);
     // The session may already be gone; clear locally either way.

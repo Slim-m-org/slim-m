@@ -15,6 +15,7 @@ pub struct SpaceSettingsPatch<'a> {
     pub description: Option<&'a str>,
     pub strong_noise_suppression: Option<bool>,
     pub members_can_invite: Option<bool>,
+    pub trial_accounts: Option<bool>,
     pub hide_bots_in_member_list: Option<bool>,
     pub module_member_badges: Option<bool>,
     pub module_profile_sections: Option<bool>,
@@ -61,6 +62,7 @@ impl Store {
                  welcome_enabled = COALESCE(?16, welcome_enabled),
                  welcome_channel_id = CASE WHEN ?16 IS NULL THEN welcome_channel_id ELSE ?17 END,
                  welcome_message = COALESCE(?18, welcome_message),
+                 trial_accounts = COALESCE(?20, trial_accounts),
                  updated_at = ?19
              WHERE id = 1",
         )
@@ -83,6 +85,7 @@ impl Store {
         .bind(welcome_channel)
         .bind(welcome.map(|w| w.message.as_str()))
         .bind(now)
+        .bind(patch.trial_accounts)
         .execute(&mut *tx)
         .await
         .context("apply space settings")?;

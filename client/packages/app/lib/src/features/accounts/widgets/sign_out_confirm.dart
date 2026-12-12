@@ -3,8 +3,9 @@
 /// store, and with it any send that never left.
 library;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
 import '../../../widgets/confirm_dialog.dart';
@@ -35,5 +36,89 @@ Future<int> _unsentCount(ProviderReader read) async {
   } on Object catch (error, stack) {
     api.reportFailure(api.LogTag.data, 'count unsent messages', error, stack);
     return 0;
+  }
+}
+
+/// What the person chose when signing out.
+enum SignOutChoice { cancel, signOut, deleteTrial }
+
+/// [confirmSignOutLosingUnsent], and for a trial account first the question
+/// its sign-out is really about: it has no password to come back with.
+Future<SignOutChoice> askSignOut(
+  BuildContext context,
+  ProviderReader read,
+) async {
+  var choice = SignOutChoice.signOut;
+  if (read(effectiveMeProvider)?.trial ?? false) {
+    choice =
+        await showAppSheet<SignOutChoice>(
+          context,
+          builder: (context) => const _TrialSignOutSheet(),
+        ) ??
+        SignOutChoice.cancel;
+    if (choice == SignOutChoice.cancel) return choice;
+  }
+  if (!context.mounted) return SignOutChoice.cancel;
+  if (choice == SignOutChoice.deleteTrial) return choice;
+  return await confirmSignOutLosingUnsent(context, read)
+      ? choice
+      : SignOutChoice.cancel;
+}
+
+class _TrialSignOutSheet extends StatelessWidget {
+  const _TrialSignOutSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    void pick(SignOutChoice choice) => Navigator.of(context).pop(choice);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s16,
+        0,
+        AppSpacing.s16,
+        AppSpacing.s16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Sign out of a trial account?',
+              style: AppText.body.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: AppWeights.semi,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          Text(
+            'It has no password, so you cannot sign back in. Keep it and it '
+            'goes after 7 days without a visit, or delete it now.',
+            style: AppText.body.copyWith(color: tokens.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.s16),
+          AppButton(
+            label: 'Keep it for now',
+            variant: AppButtonVariant.secondary,
+            onPressed: () => pick(SignOutChoice.signOut),
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          AppButton(
+            label: 'Delete it now',
+            variant: AppButtonVariant.danger,
+            onPressed: () => pick(SignOutChoice.deleteTrial),
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          AppButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.ghost,
+            onPressed: () => pick(SignOutChoice.cancel),
+          ),
+        ],
+      ),
+    );
   }
 }

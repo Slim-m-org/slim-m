@@ -35,13 +35,20 @@ JoinStage joinStageFor({
 /// The invite code the form holds, and the address it checked out on.
 class HeldInvite {
   /// [pending] came from onboarding, which checked it on [server] already.
-  HeldInvite({String? pending, Uri? server})
-    : controller = TextEditingController(text: pending ?? ''),
+  HeldInvite({String? pending, Uri? server, bool allowsTrial = false})
+    : _allowsTrial = allowsTrial,
+      controller = TextEditingController(text: pending ?? ''),
       _accepted = pending == null ? null : (server: server, code: pending);
 
   final TextEditingController controller;
   ({Uri? server, String code})? _accepted;
   Uri? _linkedTo;
+  bool _allowsTrial;
+
+  /// Whether the checked code also lets this Space's trial signup through;
+  /// the Space's own switch is [Version.trialAccounts].
+  bool trialOfferedOn(Uri? server, Version? probed) =>
+      _allowsTrial && acceptedFor(server) && probed?.trialAccounts == true;
 
   /// The checked code for [server], which signing up or in sends along.
   String? codeFor(Uri? server) => switch (_accepted) {
@@ -83,8 +90,16 @@ class HeldInvite {
   /// it can be used; otherwise says why. Closes [client].
   Future<String?> check(SlimmApi client, Uri server) async {
     final code = controller.text.trim();
-    final problem = await inviteCodeProblem(client, code);
-    if (problem == null) accept(server, code);
+    var allowsTrial = false;
+    final problem = await inviteCodeProblem(
+      client,
+      code,
+      onUsable: (community) => allowsTrial = community.allowTrial,
+    );
+    if (problem == null) {
+      accept(server, code);
+      _allowsTrial = allowsTrial;
+    }
     return problem;
   }
 

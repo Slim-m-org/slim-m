@@ -201,6 +201,10 @@ impl Store {
         .execute(&mut *tx)
         .await?
         .rows_affected();
+        sqlx::query("DELETE FROM trial_accounts WHERE user_id = ?")
+            .bind(claimed.user_id)
+            .execute(&mut *tx)
+            .await?;
         if updated == 0 {
             // The account went away between issue and consume. The code is
             // spent regardless and there is nothing left to secure.

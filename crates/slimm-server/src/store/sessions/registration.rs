@@ -86,6 +86,7 @@ impl Store {
             }
             Err(e) => return Err(RegisterError::Internal(e.into())),
         }
+        super::super::read_state::start_caught_up(&mut tx, id, now).await?;
 
         // Read inside the transaction: a deployment claimed by a concurrent
         // first registration must not let this one in ungated.

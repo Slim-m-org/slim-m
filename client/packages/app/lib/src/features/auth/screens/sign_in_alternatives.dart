@@ -30,6 +30,7 @@ class SignInAlternatives extends StatelessWidget {
     required this.busy,
     required this.onToggleCreating,
     required this.onUseDifferentSpace,
+    this.onFullAccount,
   });
 
   final bool creatingAccount;
@@ -39,12 +40,23 @@ class SignInAlternatives extends StatelessWidget {
   /// Once a Space is remembered this is the only way back to invite redemption.
   final VoidCallback onUseDifferentSpace;
 
+  /// Set while a trial account is the offer, to take the full one instead.
+  final VoidCallback? onFullAccount;
+
   @override
   Widget build(BuildContext context) => Wrap(
     alignment: WrapAlignment.center,
     spacing: AppSpacing.s8,
     runSpacing: AppSpacing.s4,
     children: [
+      if (onFullAccount != null)
+        AppButton(
+          label: 'Create a full account',
+          variant: AppButtonVariant.ghost,
+          wrapLabel: true,
+          disabled: busy,
+          onPressed: onFullAccount,
+        ),
       AppButton(
         label: creatingAccount
             ? 'I already have an account'

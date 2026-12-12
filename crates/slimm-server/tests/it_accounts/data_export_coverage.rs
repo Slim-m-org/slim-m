@@ -74,6 +74,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("bot_ui_entries", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     ("call_records", "caller_id", Fate::Excluded(DERIVED)),
     (
+        "trial_accounts",
+        "user_id",
+        Fate::Excluded("the account's own trial marker, not content"),
+    ),
+    (
         "call_transcript_lines",
         "speaker_id",
         Fate::Exported("transcript_lines.jsonl"),

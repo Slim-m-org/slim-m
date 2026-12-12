@@ -62,6 +62,13 @@ pub(super) async fn rotate(
     match outcome {
         RefreshOutcome::Rotated(tokens) => {
             tracing::debug!(user_id = %tokens.user_id, device_id = %tokens.device_id, "auth: session refreshed");
+            if let Err(err) = state
+                .store
+                .touch_trial_account(tokens.user_id, crate::store::now_ms())
+                .await
+            {
+                tracing::warn!(error = %err, "could not record a trial account visit");
+            }
             Ok(web_session::session_response(headers, &tokens))
         }
         // A benign miss and a detected replay look the same: the only move is to sign in again.

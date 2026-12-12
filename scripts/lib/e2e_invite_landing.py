@@ -68,9 +68,9 @@ def signed_out_sees_the_card(client, sign_in, server, secret, admin_client,
         client.click(L.I_HAVE_AN_INVITE, settle=2)
         client.type_into(L.INVITE_SERVER, server)
         client.type_into(L.INVITE_CODE, code)
-        client.click(L.ACCEPT_TERMS, settle=1)
         client.click(L.INVITE_CONTINUE, settle=4)
         client.wait_for(text)
+        client.click(L.ACCEPT_TERMS, settle=1)
         client.wait_for(f"{members} members")
         client.shot("invite-landing-card")
         print(f"  a signed-out browser saw the description and "

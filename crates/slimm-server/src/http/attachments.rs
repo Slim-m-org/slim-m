@@ -104,7 +104,7 @@ async fn upload(
         .await?;
 
     let voice = params.voice.parse()?;
-    let max_bytes = effective_attachment_max(&state).await?;
+    let max_bytes = super::trial_accounts::attachment_max_for(&state, ctx.user_id).await?;
     // A fast-fail on a declared oversize; the true size is re-checked below.
     if let Some(declared) = content_length(&headers) {
         if declared > max_bytes {

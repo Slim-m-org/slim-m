@@ -37,7 +37,7 @@ impl Store {
             r#"SELECT code AS "code!", max_uses, uses AS "uses!", expires_at,
                       created_at AS "created_at!"
                FROM invites
-               WHERE created_by = ?1 AND role_grant IS NULL AND revoked_at IS NULL
+               WHERE created_by = ?1 AND role_grant IS NULL AND allow_trial = 0 AND revoked_at IS NULL
                  AND max_uses IS ?2 AND (expires_at IS NOT NULL) = ?3
                  AND (expires_at IS NULL OR expires_at > ?4)
                  AND (max_uses IS NULL OR uses < max_uses)
@@ -58,6 +58,7 @@ impl Store {
             revoked: false,
             role_grant: None,
             created_by_name: None,
+            allow_trial: false,
         }))
     }
 }

@@ -278,6 +278,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     http::module_timers::spawn_sweep(state.clone());
     http::scene_refresh::spawn_sweep(state.clone());
     http::module_rooms::spawn_sweep(state.clone());
+    http::trial_accounts::spawn_sweep(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client

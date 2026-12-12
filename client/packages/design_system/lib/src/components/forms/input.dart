@@ -296,6 +296,7 @@ class _AppInputState extends State<AppInput> {
           // On the field itself: a trailing button or the reveal toggle is a node of its own, and a label above both named neither.
           Expanded(
             child: Semantics(
+              container: true,
               label: widget.semanticLabel,
               // Glyph ink such as a tall stack of accents paints past the line box; keep it in the field.
               child: ClipRect(child: _textField(tokens, textStyle)),

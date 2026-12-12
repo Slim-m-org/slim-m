@@ -85,11 +85,11 @@ Future<({Uri? chosen, Uri? probed, String? invite})> _pasteIntoDialog(
   // Into the code field, where somebody handed a link would most likely put it.
   await tester.enterText(find.byType(TextField).at(1), pasted);
   await tester.pumpAndSettle();
-  await tester.tap(find.byType(CheckboxListTile));
-  await tester.pump();
   await tester.tap(find.text('Continue'));
   await tester.pumpAndSettle();
   if (find.text('Join').evaluate().isNotEmpty) {
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
   }
@@ -104,6 +104,13 @@ Future<void> _pumpWithTappedInvite(WidgetTester tester) async {
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      // The server does not answer, so the self-run check fails and the prefilled form shows.
+      probeApiProvider.overrideWithValue(
+        (baseUrl) => SlimmApi(
+          baseUrl: baseUrl,
+          httpClient: MockClient((_) async => throw Exception('refused')),
+        ),
+      ),
       tappedInviteProvider.overrideWith(
         (ref) => (server: Uri.parse('https://chat.example:8443'), code: 'C1'),
       ),

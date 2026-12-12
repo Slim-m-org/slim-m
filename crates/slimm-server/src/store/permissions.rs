@@ -383,13 +383,15 @@ impl Store {
                       ELSE (SELECT CASE WHEN m.enabled = 1 THEN COALESCE(m.connector_permissions, 0) ELSE 0 END
                             FROM installed_modules m
                             WHERE m.bot_user_id = u.id AND m.provider = 'connector') END
-                      AS "cap: Permissions"
+                      AS "cap: Permissions",
+                      EXISTS (SELECT 1 FROM trial_accounts t WHERE t.user_id = u.id) AS "trial!: bool"
                FROM users u WHERE u.id = ?"#,
             user_id
         )
         .fetch_optional(&self.pool)
         .await?;
-        let (is_webhook, cap) = principal.map_or((0, None), |p| (p.is_webhook, p.cap));
+        let (is_webhook, cap, trial) =
+            principal.map_or((0, None, false), |p| (p.is_webhook, p.cap, p.trial));
         if is_webhook != 0 {
             return Ok(RoleContext::webhook());
         }
@@ -416,7 +418,7 @@ impl Store {
             role_perms,
             role_ids,
             owner,
-            cap: connector_cap::effective(cap),
+            cap: connector_cap::effective_for(cap, trial),
             webhook: false,
         })
     }

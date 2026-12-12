@@ -141,6 +141,7 @@ async fn unauthenticated_check_carries_only_the_public_fields() {
     assert_eq!(
         keys,
         [
+            "allow_trial",
             "banner_updated_at",
             "description",
             "expires_at",

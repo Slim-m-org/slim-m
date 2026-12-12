@@ -106,6 +106,8 @@ async fn conversation(
     Ok(Json(rendered.remove(0)))
 }
 
+const TRIAL_GROUP_REFUSED: &str = "trial accounts cannot start or grow a group message";
+
 /// Starts a group DM with 2 to 9 other people.
 async fn create(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
@@ -115,6 +117,7 @@ async fn create(
 ) -> Result<(StatusCode, Json<DmConversationDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::GroupDmCreate)?;
     require_participant(&state, ctx.user_id).await?;
+    super::trial_accounts::forbid_trial(&state, ctx.user_id, TRIAL_GROUP_REFUSED).await?;
     let name = optional_name(req.name.as_deref())?;
     let id = req
         .id
@@ -156,6 +159,7 @@ async fn add_member(
     Json(req): Json<AddRequest>,
 ) -> Result<Json<DmConversationDto>, ApiError> {
     require_participant(&state, ctx.user_id).await?;
+    super::trial_accounts::forbid_trial(&state, ctx.user_id, TRIAL_GROUP_REFUSED).await?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let new_member = UserId(parse_uuid(&req.user_id)?);
     state

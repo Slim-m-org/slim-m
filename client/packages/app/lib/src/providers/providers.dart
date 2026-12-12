@@ -93,6 +93,10 @@ final serverUrlProvider = Provider<Uri>(
 /// An invite code chosen during onboarding, redeemed once an account exists.
 final pendingInviteProvider = StateProvider<String?>((ref) => null);
 
+/// Whether the pending invite offers a trial account: null when it does not,
+/// true when the person chose to try it, false when they chose a full account.
+final pendingTrialChoiceProvider = StateProvider<bool?>((ref) => null);
+
 /// The handle the persisted session is stored under, in [keyStoreProvider].
 const sessionTokenHandle = 'session_token_pair';
 

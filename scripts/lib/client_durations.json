@@ -298,6 +298,7 @@
 "test/features/auth/sign_in_session_ended_notice_test.dart": 1.0,
 "test/features/auth/sign_in_transport_error_test.dart": 1.6,
 "test/features/auth/tab_peer_tokens_test.dart": 0.7,
+"test/features/auth/trial_accounts_test.dart": 3.0,
 "test/features/auth/web_invite_claim_test.dart": 0.7,
 "test/features/auth/web_session_storage_test.dart": 0.6,
 "test/features/background/app_background_test.dart": 1.4,

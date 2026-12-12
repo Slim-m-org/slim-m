@@ -43,14 +43,19 @@ pub async fn run_audit_log_sweep_pass(store: &store::Store) -> anyhow::Result<u6
 ///
 /// Lives beside the intervals so the admin alerts, which read a missed run as a failing sweep,
 /// cannot drift from the schedule.
-pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 6] = [
+pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 7] = [
     ("token", TOKEN_SWEEP_INTERVAL),
     ("attachments", ATTACHMENT_SWEEP_INTERVAL),
     ("screen_stamps", ATTACHMENT_SWEEP_INTERVAL),
     ("canvas_ops", CANVAS_OP_SWEEP_INTERVAL),
     ("message_retention", MESSAGE_RETENTION_SWEEP_INTERVAL),
     ("call_transcripts", MESSAGE_RETENTION_SWEEP_INTERVAL),
+    ("trial_accounts", TRIAL_SWEEP_INTERVAL),
 ];
+
+/// How often idle trial accounts are looked for; they go after a week, so hourly is plenty.
+pub(crate) const TRIAL_SWEEP_INTERVAL: std::time::Duration =
+    std::time::Duration::from_secs(60 * 60);
 
 /// Records that a sweep just ran, for the operator-visible storage view at
 /// `GET /space/storage`. Best-effort: a failure here is only ever logged,

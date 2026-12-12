@@ -21,7 +21,7 @@ use std::io;
 
 use super::AppState;
 use super::attachment_voice::{VoiceFields, must_be_audio};
-use super::attachments::{effective_attachment_max, sniffable};
+use super::attachments::sniffable;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, UPLOAD, WRITE};
 use super::message_dto::AttachmentDto;
@@ -153,7 +153,7 @@ async fn create(
     if req.size == 0 {
         return Err(ApiError::BadRequest("attachment is empty"));
     }
-    if req.size > effective_attachment_max(&state).await? {
+    if req.size > super::trial_accounts::attachment_max_for(&state, ctx.user_id).await? {
         return Err(ApiError::PayloadTooLarge);
     }
     let id = match req.id.as_deref() {
@@ -266,7 +266,7 @@ async fn complete(
         Err(missing) => return replay_completed(&state, ctx.user_id, &upload_id, missing).await,
     };
     may_attach(&state, ctx.user_id, params.channel_id.as_deref()).await?;
-    if meta.size > effective_attachment_max(&state).await? {
+    if meta.size > super::trial_accounts::attachment_max_for(&state, ctx.user_id).await? {
         state.media.uploads().discard(id).await.map_err(io_error)?;
         return Err(ApiError::PayloadTooLarge);
     }

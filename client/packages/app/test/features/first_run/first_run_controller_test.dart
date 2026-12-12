@@ -19,14 +19,18 @@ class _Server extends ChosenServer {
   Uri? build() => Uri.parse('https://space.test');
 }
 
-api.Me _me({Duration age = const Duration(minutes: 5), String id = 'u1'}) =>
-    api.Me(
-      id: id,
-      username: 'new',
-      displayName: 'New',
-      createdAt: _now.subtract(age).millisecondsSinceEpoch,
-      permissions: 0,
-    );
+api.Me _me({
+  Duration age = const Duration(minutes: 5),
+  String id = 'u1',
+  bool trial = false,
+}) => api.Me(
+  id: id,
+  username: 'new',
+  displayName: 'New',
+  createdAt: _now.subtract(age).millisecondsSinceEpoch,
+  permissions: 0,
+  trial: trial,
+);
 
 class _Rig {
   _Rig._(this.db, this.store);
@@ -72,6 +76,11 @@ void main() {
   test('a new account is shown setup', () async {
     final state = await _settled(rig.container(_me()));
     expect(state.active, isTrue);
+  });
+
+  test('a new trial account is neither shown nor offered setup', () async {
+    final state = await _settled(rig.container(_me(trial: true)));
+    expect((state.active, state.offered), (false, false));
   });
 
   test('an account older than a day is not', () async {

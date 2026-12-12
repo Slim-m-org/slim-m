@@ -29,6 +29,19 @@ pub(in crate::store) fn effective(stored: Option<Permissions>) -> Permissions {
     }
 }
 
+/// [`effective`], less what a trial account may never hold.
+pub(in crate::store) fn effective_for(stored: Option<Permissions>, trial: bool) -> Permissions {
+    let cap = effective(stored);
+    match trial {
+        true => cap.remove(Permissions::TRIAL_FORBIDDEN),
+        false => cap,
+    }
+}
+
+/// Whether the principal, in a query that has `u` as `users`, is a live trial account.
+pub(in crate::store) const TRIAL_COLUMN: &str =
+    "EXISTS (SELECT 1 FROM trial_accounts t WHERE t.user_id = u.id)";
+
 impl Store {
     /// What `user_id` may do in a direct message: the DM grant, under the ceiling.
     pub(crate) async fn dm_permissions(
@@ -45,7 +58,7 @@ impl Store {
         &self,
         user_id: UserId,
     ) -> anyhow::Result<Permissions> {
-        let stored = sqlx::query_scalar!(
+        let stored = sqlx::query!(
             r#"SELECT CASE WHEN u.connector_principal = 1
                       THEN COALESCE((SELECT CASE WHEN m.enabled = 1 THEN COALESCE(m.connector_permissions, 0) ELSE 0 END
                                      FROM installed_modules m
@@ -53,14 +66,14 @@ impl Store {
                       ELSE (SELECT CASE WHEN m.enabled = 1 THEN COALESCE(m.connector_permissions, 0) ELSE 0 END
                             FROM installed_modules m
                             WHERE m.bot_user_id = u.id AND m.provider = 'connector') END
-                      AS "cap: Permissions"
+                      AS "cap: Permissions",
+                      EXISTS (SELECT 1 FROM trial_accounts t WHERE t.user_id = u.id) AS "trial!: bool"
                FROM users u WHERE u.id = ?"#,
             user_id
         )
         .fetch_optional(&self.pool)
-        .await?
-        .flatten();
-        Ok(effective(stored))
+        .await?;
+        Ok(stored.map_or(Permissions::ALL, |row| effective_for(row.cap, row.trial)))
     }
 }
 

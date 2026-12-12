@@ -124,6 +124,22 @@ impl Permissions {
             | Self::CHANGE_NICKNAME.0,
     );
 
+    /// What a trial account may never hold through a role: administration, moderation and inviting.
+    pub const TRIAL_FORBIDDEN: Self = Self(
+        Self::ADMINISTRATOR.0
+            | Self::MANAGE_MESSAGES.0
+            | Self::MANAGE_CHANNELS.0
+            | Self::MANAGE_ROLES.0
+            | Self::KICK_MEMBERS.0
+            | Self::BAN_MEMBERS.0
+            | Self::CREATE_INVITE.0
+            | Self::MANAGE_CANVAS.0
+            | Self::MANAGE_SERVER.0
+            | Self::VIEW_MODERATION_HISTORY.0
+            | Self::MOVE_MEMBERS.0
+            | Self::VIEW_TRANSCRIPTS.0,
+    );
+
     /// Wraps a raw bitmask, for example one loaded from the database.
     pub const fn from_bits(bits: i64) -> Self {
         Self(bits)

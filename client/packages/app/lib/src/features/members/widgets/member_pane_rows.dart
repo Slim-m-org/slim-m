@@ -135,7 +135,11 @@ class MemberRow extends ConsumerWidget {
     final statusText = ref.watch(
       statusTextProvider((userId: profile.id, snapshot: profile.statusText)),
     );
-    final tag = displayed.isBot ? 'Bot' : null;
+    final tag = displayed.isBot
+        ? 'Bot'
+        : displayed.trial
+        ? 'Trial'
+        : null;
     final showModuleBadges = ref.watch(moduleMemberBadgesShownProvider);
     // Off is the Space default, so an off row asks for nothing; the flag is watched and the row asks when it flips on.
     if (showModuleBadges) {

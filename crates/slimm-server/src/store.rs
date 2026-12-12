@@ -72,6 +72,7 @@ mod sealed_blobs;
 mod sealed_pictures;
 mod sealed_secrets;
 mod soundboard;
+mod trial_accounts;
 use messages::{
     message_embeds, message_forwards, message_history, message_module_origins, message_ops,
     message_retention, message_search, message_search_filters, messages_bulk,
@@ -352,6 +353,9 @@ pub(crate) use timeouts::TIMEOUT_DENY;
 pub use timeouts::{MAX_TIMEOUT_MS, MemberTimeout, TimeoutApplied, TimeoutError};
 pub use totp::{RECOVERY_CODE_COUNT, TotpEnrolment, TotpError, TotpPolicy, TotpStatus};
 pub use totp_verify::{ChallengeError, TotpChallenge, TotpProof, TotpSignIn};
+pub use trial_accounts::{
+    MAX_LIVE_TRIAL_ACCOUNTS, TRIAL_IDLE_MS, TRIAL_SEEN_STEP_MS, TrialSignupError,
+};
 pub use uplink_tests::{UPLINK_HISTORY_LEN, UplinkTest};
 pub use user_notes::UserNote;
 pub use users::ProfileUpdate;

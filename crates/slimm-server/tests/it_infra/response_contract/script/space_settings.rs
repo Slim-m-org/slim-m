@@ -18,6 +18,7 @@ pub(super) async fn space_settings_calls(c: &mut Contract, root: &str) {
         json!({"join_policy": "invite", "hide_bots_in_member_list": false, "welcome_message": "Welcome {user} to {space}", "debug_logging": "off"}),
     )
     .await;
+    super::trial_calls::trial_calls(c, root).await;
     c.bare("getJoinGate", "GET", "/space/join-gate", root).await;
     // Left off, so nobody the rest of the pass registers waits behind it.
     let gate = json!({"enabled": false, "rules": "be kind", "rules_channel_id": null, "joins_paused": false});

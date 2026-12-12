@@ -282,25 +282,23 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
           valueListenable: _open,
           builder: (context, open, _) => TapRegion(
             groupId: _tapGroup,
-            child: Semantics(
-              expanded: open,
-              child: Consumer(
-                builder: (context, ref, button) {
-                  final id = widget.chatChannelId;
-                  return VoiceChatToggleDot(
-                    unread:
-                        id != null &&
-                        ref.watch(canvasHasChatProvider(id)) &&
-                        ref.watch(voiceChatUnreadProvider(id)),
-                    toggle: button!,
-                  );
-                },
-                child: AppIconButton(
-                  icon: AppIcons.moreVertical,
-                  semanticLabel: 'More canvas actions',
-                  tooltip: 'More canvas actions',
-                  onPressed: _toggle,
-                ),
+            child: Consumer(
+              builder: (context, ref, button) {
+                final id = widget.chatChannelId;
+                return VoiceChatToggleDot(
+                  unread:
+                      id != null &&
+                      ref.watch(canvasHasChatProvider(id)) &&
+                      ref.watch(voiceChatUnreadProvider(id)),
+                  toggle: button!,
+                );
+              },
+              child: AppIconButton(
+                icon: AppIcons.moreVertical,
+                semanticLabel: 'More canvas actions',
+                tooltip: 'More canvas actions',
+                expanded: open,
+                onPressed: _toggle,
               ),
             ),
           ),

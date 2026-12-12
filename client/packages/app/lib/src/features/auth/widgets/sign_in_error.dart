@@ -91,10 +91,12 @@ const _offline = (
   required String username,
   required String password,
   String? confirmPassword,
+  bool passwordless = false,
 }) {
   if (username.trim().isEmpty) {
     return (SignInErrorField.username, 'Enter your username.');
   }
+  if (passwordless) return null;
   if (password.isEmpty) {
     return (SignInErrorField.password, 'Enter your password.');
   }

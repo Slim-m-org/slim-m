@@ -323,7 +323,12 @@ class SignOutRow extends ConsumerWidget {
   }
 
   Future<void> _confirmAndSignOut(BuildContext context, WidgetRef ref) async {
-    if (!await confirmSignOutLosingUnsent(context, ref.read)) return;
-    await signOut(ref);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final choice = await askSignOut(context, container.read);
+    if (choice == SignOutChoice.cancel) return;
+    await signOutVia(
+      container.read,
+      deleteTrial: choice == SignOutChoice.deleteTrial,
+    );
   }
 }

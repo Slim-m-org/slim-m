@@ -161,11 +161,12 @@ void main() {
       );
 
       final semantics = tester.widget<Semantics>(
-        find
-            .descendant(
-                of: find.byType(AppIconButton),
-                matching: find.byType(Semantics))
-            .first,
+        find.descendant(
+          of: find.byType(AppIconButton),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.button == true,
+          ),
+        ),
       );
       expect(semantics.properties.enabled, isFalse);
 

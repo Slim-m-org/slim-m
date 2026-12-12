@@ -33,6 +33,7 @@ class SignInCredentialFields extends StatelessWidget {
     required this.confirmPassword,
     required this.creatingAccount,
     this.usernameInvalid = false,
+    this.trial = false,
     required this.busy,
     required this.errorFor,
     required this.onSubmit,
@@ -51,6 +52,9 @@ class SignInCredentialFields extends StatelessWidget {
 
   /// Marks the username as failed too, for an error shown under the password.
   final bool usernameInvalid;
+
+  /// A trial account asks for a username alone.
+  final bool trial;
   final bool busy;
 
   /// The error currently owned by a given field, or null when it has none.
@@ -78,64 +82,67 @@ class SignInCredentialFields extends StatelessWidget {
             invalid: usernameInvalid,
             onChanged: onEdited,
           ),
-          const SizedBox(height: AppSpacing.s16),
-          LabeledField(
-            label: 'Password',
-            // The rule and the error never stack: the error replaces it.
-            helper:
-                creatingAccount && errorFor(SignInErrorField.password) == null
-                ? passwordRule
-                : null,
-            child: AppInput(
-              maxLength: InputLimits.password,
-              controller: password,
-              errorText: errorFor(SignInErrorField.password),
-              obscureText: true,
-              autofillHints: [
-                creatingAccount
-                    ? AutofillHints.newPassword
-                    : AutofillHints.password,
-              ],
-              textInputAction: creatingAccount
-                  ? TextInputAction.next
-                  : TextInputAction.done,
-              semanticLabel: 'Password',
-              onChanged: (_) => onEdited?.call(),
-              onSubmitted: creatingAccount
-                  ? null
-                  : (_) => busy ? null : onSubmit(),
-            ),
-          ),
-          if (creatingAccount) ...[
-            const SizedBox(height: AppSpacing.s16),
-            LabeledField(
-              label: 'Confirm password',
-              child: AppInput(
-                maxLength: InputLimits.password,
-                controller: confirmPassword,
-                errorText: errorFor(SignInErrorField.confirmPassword),
-                obscureText: true,
-                autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
-                semanticLabel: 'Confirm password',
-                onChanged: (_) => onEdited?.call(),
-                onSubmitted: (_) => busy ? null : onSubmit(),
-              ),
-            ),
-          ],
-          if (!creatingAccount)
-            Align(
-              alignment: Alignment.centerRight,
-              child: AppButton(
-                label: 'Forgot password?',
-                variant: AppButtonVariant.ghost,
-                disabled: busy,
-                onPressed: onRecoverAccount,
-              ),
-            ),
+          if (!trial) ..._passwordFields(),
         ],
       ),
     );
+  }
+
+  List<Widget> _passwordFields() {
+    return [
+      const SizedBox(height: AppSpacing.s16),
+      LabeledField(
+        label: 'Password',
+        // The rule and the error never stack: the error replaces it.
+        helper: creatingAccount && errorFor(SignInErrorField.password) == null
+            ? passwordRule
+            : null,
+        child: AppInput(
+          maxLength: InputLimits.password,
+          controller: password,
+          errorText: errorFor(SignInErrorField.password),
+          obscureText: true,
+          autofillHints: [
+            creatingAccount
+                ? AutofillHints.newPassword
+                : AutofillHints.password,
+          ],
+          textInputAction: creatingAccount
+              ? TextInputAction.next
+              : TextInputAction.done,
+          semanticLabel: 'Password',
+          onChanged: (_) => onEdited?.call(),
+          onSubmitted: creatingAccount ? null : (_) => busy ? null : onSubmit(),
+        ),
+      ),
+      if (creatingAccount) ...[
+        const SizedBox(height: AppSpacing.s16),
+        LabeledField(
+          label: 'Confirm password',
+          child: AppInput(
+            maxLength: InputLimits.password,
+            controller: confirmPassword,
+            errorText: errorFor(SignInErrorField.confirmPassword),
+            obscureText: true,
+            autofillHints: const [AutofillHints.newPassword],
+            textInputAction: TextInputAction.done,
+            semanticLabel: 'Confirm password',
+            onChanged: (_) => onEdited?.call(),
+            onSubmitted: (_) => busy ? null : onSubmit(),
+          ),
+        ),
+      ],
+      if (!creatingAccount)
+        Align(
+          alignment: Alignment.centerRight,
+          child: AppButton(
+            label: 'Forgot password?',
+            variant: AppButtonVariant.ghost,
+            disabled: busy,
+            onPressed: onRecoverAccount,
+          ),
+        ),
+    ];
   }
 }
 

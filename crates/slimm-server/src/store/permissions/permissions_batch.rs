@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::super::Store;
 use super::super::member_gate::MemberGate;
 use super::super::timeouts::TIMEOUT_DENY;
-use super::connector_cap::{CAP_COLUMN, effective};
+use super::connector_cap::{CAP_COLUMN, TRIAL_COLUMN, effective_for};
 use super::{ChannelOverwrite, RoleContext};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::{Permissions, evaluate, mask_unless_viewable};
@@ -124,7 +124,7 @@ impl Store {
         let mut role_rows = Vec::new();
         for chunk in candidates.chunks(crate::store::MAX_IDS_PER_QUERY) {
             let mut builder = sqlx::QueryBuilder::new(format!(
-                "SELECT u.id AS user_id, u.is_webhook AS is_webhook, {CAP_COLUMN} AS cap, \
+                "SELECT u.id AS user_id, u.is_webhook AS is_webhook, {CAP_COLUMN} AS cap, {TRIAL_COLUMN} AS trial, \
                         r.id AS role_id, r.permissions AS permissions \
                  FROM users u \
                  LEFT JOIN member_roles mr ON mr.user_id = u.id \
@@ -150,7 +150,10 @@ impl Store {
                 owner: owner == Some(UserId(user_id)),
                 ..RoleContext::none()
             });
-            context.cap = effective(row.try_get::<Option<Permissions>, _>("cap")?);
+            context.cap = effective_for(
+                row.try_get::<Option<Permissions>, _>("cap")?,
+                row.try_get::<bool, _>("trial")?,
+            );
             // A webhook holds no roles at all, `@everyone` included; see `load_roles`.
             if row.try_get::<i64, _>("is_webhook")? != 0 {
                 *context = RoleContext::webhook();

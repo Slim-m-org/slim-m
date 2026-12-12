@@ -53,6 +53,44 @@ extension SlimmApiAuth on SlimmApi {
     return tokens;
   }
 
+  /// Creates a passwordless trial account through an invite that allows one,
+  /// and signs in. Gate it on [Version.trialAccounts] and the invite's `allowTrial`.
+  Future<TokenPair> createTrialAccount({
+    required String inviteCode,
+    required String username,
+    String? displayName,
+    required String deviceName,
+    String? clientKind,
+    String? clientVersion,
+    String? installId,
+  }) async {
+    final json = await send(
+      'POST',
+      '/auth/trial',
+      authenticated: false,
+      body: {
+        'invite_code': inviteCode,
+        'username': username,
+        if (displayName != null) 'display_name': displayName,
+        'device_name': deviceName,
+        if (clientKind != null) 'client_kind': clientKind,
+        if (clientVersion != null) 'client_version': clientVersion,
+        if (installId != null) 'install_id': installId,
+      },
+    );
+    final tokens = TokenPair.fromJson(json as Map<String, dynamic>);
+    session.set(tokens);
+    return tokens;
+  }
+
+  /// Sets a password on a trial account, making it a normal account.
+  Future<void> keepTrialAccount(String password) => send(
+        'POST',
+        '/account/keep',
+        body: {'password': password},
+        expectNoContent: true,
+      );
+
   /// Whether a live account already holds [username], compared in any letter
   /// case. Unauthenticated; gate it on [Version.usernameCheck].
   Future<bool> usernameExists(String username) async {
@@ -198,11 +236,16 @@ extension SlimmApiAuth on SlimmApi {
   ///
   /// [password] is required, and [code] too while two-factor is on: a session
   /// token alone cannot destroy an account (decision 0048).
-  Future<void> deleteAccount({required String password, String? code}) async {
+  ///
+  /// A trial account has no password to give, so it leaves [password] null.
+  Future<void> deleteAccount({String? password, String? code}) async {
     await send(
       'DELETE',
       '/account',
-      body: {'password': password, if (code != null) 'code': code},
+      body: {
+        if (password != null) 'password': password,
+        if (code != null) 'code': code,
+      },
       expectNoContent: true,
     );
     session.clear();
