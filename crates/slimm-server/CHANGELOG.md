@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.123.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.122.0...server-v0.123.0) (2026-12-12)
+
+
+### Features
+
+* presence shows a game and a track at the same time ([#2597](https://github.com/Slim-m-org/slim-m/issues/2597)) ([82e7a14](https://github.com/Slim-m-org/slim-m/commit/82e7a146947734239439afd0945c5351a3ce6cf3))
+* trial accounts, a username-only way into an invite ([#2600](https://github.com/Slim-m-org/slim-m/issues/2600)) ([140c22e](https://github.com/Slim-m-org/slim-m/commit/140c22ec1d7462f8e7bf12c09b0dbb7d993d3548))
+
 ## [0.122.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.121.0...server-v0.122.0) (2026-12-08)
 
 
