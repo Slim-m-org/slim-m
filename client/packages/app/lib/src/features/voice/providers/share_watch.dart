@@ -67,8 +67,19 @@ class ShareWatchController extends StateNotifier<ShareWatchState> {
   }) : _store = store,
        _autoWatch = autoWatch ?? (() => true),
        super(const ShareWatchState()) {
-    _choices.addAll(store?.load() ?? const {});
-    state = _derive(focused: null);
+    _load();
+  }
+
+  bool _loaded = false;
+
+  /// Reads remembered choices once the store can; a provider can be built before preferences load.
+  void _load() {
+    if (_loaded) return;
+    final stored = _store == null ? const <String, bool>{} : _store.load();
+    if (stored == null) return;
+    _loaded = true;
+    _choices.addAll({...stored, ..._choices});
+    state = _derive(focused: state.focused);
   }
 
   final void Function(Set<String> keys) _applyBlocked;
@@ -124,12 +135,14 @@ class ShareWatchController extends StateNotifier<ShareWatchState> {
   }
 
   void stop(String identity) {
+    _load();
     _autoStopped.remove(identity);
     _remember(identity, watching: false);
     _publish(focused: state.focused);
   }
 
   void watch(String identity) {
+    _load();
     if (!state.stopped.contains(identity)) return;
     _autoStopped.remove(identity);
     _remember(identity, watching: true);
@@ -162,6 +175,7 @@ class ShareWatchController extends StateNotifier<ShareWatchState> {
 
   /// Learns who is sharing: ends focus on people who stopped, and offers each new share unwatched when auto-watch is off.
   void prune(Set<String> sharing, {Set<String> self = const {}}) {
+    _load();
     final fresh = sharing.difference(_sharing).difference(self);
     _sharing = {...sharing};
     if (!_autoWatch()) {
@@ -175,18 +189,15 @@ class ShareWatchController extends StateNotifier<ShareWatchState> {
 
 final shareWatchProvider =
     StateNotifierProvider<ShareWatchController, ShareWatchState>((ref) {
-      final prefs = ref.read(preferencesProvider).valueOrNull;
       final controller = ShareWatchController(
         (keys) => ref
             .read(voiceControllerProvider.notifier)
             .cameras
             .setVideoBlocked(keys),
-        store: prefs == null
-            ? null
-            : PrefsShareChoiceStore(
-                prefs,
-                attachmentPreviewScope(ref.watch(serverUrlProvider)),
-              ),
+        store: PrefsShareChoiceStore(
+          () => ref.read(preferencesProvider).valueOrNull,
+          attachmentPreviewScope(ref.watch(serverUrlProvider)),
+        ),
         autoWatch: () => ref.read(
           voiceSettingsControllerProvider.select((s) => s.autoWatchShares),
         ),

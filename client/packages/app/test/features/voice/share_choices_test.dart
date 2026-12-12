@@ -10,9 +10,10 @@ import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
 
 class _Store implements ShareChoiceStore {
   Map<String, bool> saved = {};
+  bool ready = true;
 
   @override
-  Map<String, bool> load() => {...saved};
+  Map<String, bool>? load() => ready ? {...saved} : null;
 
   @override
   void save(Map<String, bool> choices) => saved = {...choices};
@@ -45,6 +46,18 @@ void main() {
     expect(restarted.state.stopped, {'a'});
     restarted.prune({'a'});
     expect(applied.last, {'screen:a'});
+  });
+
+  test('choices load once the store is ready, after a stop made before', () {
+    store
+      ..saved = {'a': false}
+      ..ready = false;
+    final c = make();
+    expect(c.state.stopped, isEmpty);
+    store.ready = true;
+    c.stop('b');
+    expect(c.state.stopped, {'a', 'b'});
+    expect(store.saved, {'a': false, 'b': false});
   });
 
   test('watching again is remembered too', () {
@@ -132,10 +145,10 @@ void main() {
   test('the store round-trips choices per server', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final a = PrefsShareChoiceStore(prefs, 'one')
+    final a = PrefsShareChoiceStore(() => prefs, 'one')
       ..save({'x': false, 'y': true});
     expect(a.load(), {'x': false, 'y': true});
-    expect(PrefsShareChoiceStore(prefs, 'two').load(), isEmpty);
+    expect(PrefsShareChoiceStore(() => prefs, 'two').load(), isEmpty);
   });
 
   test('the oldest choices are dropped past the cap', () {

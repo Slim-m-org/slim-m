@@ -261,11 +261,13 @@ class CallParticipantTile extends StatelessWidget {
           Positioned(
             left: AppSpacing.s8,
             top: AppSpacing.s8,
-            child: AppButton(
+            // An icon, not a labelled button: a label reaches the avatar on the narrowest tile.
+            child: AppIconButton(
               key: watchShareButtonKey,
-              label: 'Watch',
               icon: AppIcons.preview,
-              size: AppButtonSize.sm,
+              size: AppIconButtonSize.sm,
+              semanticLabel: "Watch ${participant.name}'s screen",
+              tooltip: 'Watch screen',
               onPressed: onWatchShare,
             ),
           ),
