@@ -116,6 +116,7 @@ class CallDockButton extends StatelessWidget {
             ? TooltipTriggerMode.manual
             : TooltipTriggerMode.longPress,
         child: Semantics(
+          container: true,
           button: true,
           enabled: !unavailable,
           label: label,

@@ -160,6 +160,7 @@ class _SceneKeyboardGridState extends State<SceneKeyboardGrid> {
         // Lets a click hand off to the keyboard: tap a cell, then use arrows.
         onPointerDown: _claimFocus,
         child: Semantics(
+          container: true,
           label: grid == null
               ? null
               : 'Scene grid. Arrow keys move, enter or space selects.',

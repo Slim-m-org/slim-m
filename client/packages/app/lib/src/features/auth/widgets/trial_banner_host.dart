@@ -5,11 +5,11 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
 import '../../../widgets/banner_host_layout.dart';
+import '../providers/trial_account.dart';
 import 'keep_trial_sheet.dart';
 
 class TrialBannerHost extends ConsumerWidget {
@@ -38,17 +38,6 @@ class TrialBannerHost extends ConsumerWidget {
 class TrialAccountBanner extends ConsumerWidget {
   const TrialAccountBanner({super.key});
 
-  Future<String?> _keep(ProviderContainer container, String password) async {
-    try {
-      await container.read(apiProvider).keepTrialAccount(password);
-      container.invalidate(meProvider);
-      return null;
-    } on api.ApiException catch (e, stack) {
-      api.reportFailure(api.LogTag.auth, 'keep the trial account', e, stack);
-      return e.message;
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -72,7 +61,10 @@ class TrialAccountBanner extends ConsumerWidget {
       size: AppButtonSize.sm,
       onPressed: () {
         final container = ProviderScope.containerOf(context, listen: false);
-        showKeepTrialSheet(context, onSubmit: (pw) => _keep(container, pw));
+        showKeepTrialSheet(
+          context,
+          onSubmit: (pw) => keepTrialAccount(container, pw),
+        );
       },
     );
     return AppCallout(
