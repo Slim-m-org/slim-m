@@ -11,9 +11,12 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../features/accounts/providers/account_providers.dart';
+import '../features/voice/providers/voice_flags.dart';
 import '../features/voice/widgets/voice_strip_indicator.dart';
 import '../widgets/bottom_edge_safe_area.dart';
 import '../widgets/rise_fade_transition.dart';
@@ -148,27 +151,54 @@ class _ModalSurfaceState extends State<_ModalSurface> {
     // A Material, not a bare colour: text placed here with no Material above it drew Flutter's yellow underline.
     return Material(
       color: tokens.surfaceBase,
-      child: Column(
-        children: [
-          if (keyboardUp)
-            const SafeArea(
-              bottom: false,
-              child: VoiceStripIndicator(atTop: true),
-            ),
-          // The strip below holds the bottom inset, so the content must not add it a second time.
-          Expanded(
-            child: keyboardUp
-                ? content
-                : MediaQuery.removePadding(
+      child: keyboardUp
+          ? _TopStripLayout(content: content)
+          : Column(
+              children: [
+                // The strip below holds the bottom inset, so the content must not add it a second time.
+                Expanded(
+                  child: MediaQuery.removePadding(
                     context: context,
                     removeBottom: true,
                     child: content,
                   ),
+                ),
+                const BottomEdgeSafeArea(child: VoiceStripIndicator()),
+              ],
+            ),
+    );
+  }
+}
+
+/// The call strip above [content] while the keyboard is up. Only a visible strip takes the status bar inset; otherwise the content's own header does.
+class _TopStripLayout extends ConsumerWidget {
+  const _TopStripLayout({required this.content});
+
+  final Widget content;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stripShows =
+        ref.watch(voiceFlagsProvider.select((v) => v.callLive)) ||
+        ref.watch(accountsSnapshotProvider.select((a) => a.callElsewhere)) !=
+            null;
+    return Column(
+      children: [
+        if (stripShows)
+          const SafeArea(
+            bottom: false,
+            child: VoiceStripIndicator(atTop: true),
           ),
-          if (!keyboardUp)
-            const BottomEdgeSafeArea(child: VoiceStripIndicator()),
-        ],
-      ),
+        Expanded(
+          child: stripShows
+              ? MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: content,
+                )
+              : content,
+        ),
+      ],
     );
   }
 }
