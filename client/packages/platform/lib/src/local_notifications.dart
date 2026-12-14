@@ -384,7 +384,9 @@ class LocalNotifications {
     if (!_supported) return;
     await _ensureReady();
     if (_isLinux || _isWindows) {
-      _postedOnDesktop.add(id ?? channel.notificationId);
+      final shownId = id ?? channel.notificationId;
+      final repeat = !_postedOnDesktop.add(shownId);
+      if (_isLinux && repeat) await _closeBeforeRepost(shownId);
     }
     await _plugin.show(
       id ?? channel.notificationId,
@@ -397,7 +399,7 @@ class LocalNotifications {
           importance: Importance.high,
           priority: Priority.high,
         ),
-        // Linux takes no channel; the per-channel notification id still makes a mention replace the last mention rather than stack, matching Android.
+        // Linux takes no channel; a repeated id is closed and reposted so it pops again and still leaves one banner per id.
         linux: LinuxNotificationDetails(
           urgency: channel.critical
               ? LinuxNotificationUrgency.critical
@@ -417,6 +419,16 @@ class LocalNotifications {
       ),
       payload: payload,
     );
+  }
+
+  /// Linux servers update a replaced banner in place without popping it, so the previous one is closed and the repost opens a fresh bubble.
+  Future<void> _closeBeforeRepost(int id) async {
+    try {
+      await _plugin.cancel(id);
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+          LogTag.platform, 'Could not close the previous banner', error, stack);
+    }
   }
 
   Future<void> _showInBrowser(
