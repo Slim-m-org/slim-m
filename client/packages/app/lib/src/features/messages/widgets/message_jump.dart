@@ -21,7 +21,9 @@ import '../../../routing/routes.dart';
 /// open, then asks [MessageJumpController] to bring [messageId] into view
 /// and flash it there - paging backwards first if it is not loaded yet.
 /// Routes with `openChat` so a voice channel's chat opens without joining
-/// its call, and to the thread route when [inThread] says [channelId] is one.
+/// its call. When [channelId] is a thread, [threadParentChannelId] is its parent:
+/// that channel is opened first and the thread pushed on top, so back and a
+/// swipe-back land in the parent rather than leaving the thread alone.
 ///
 /// Takes a [GoRouter] and a [ProviderReader] rather than a [BuildContext]:
 /// every call site either already has both to hand or pops a sheet, a dialog
@@ -36,14 +38,15 @@ void jumpToMessage(
   required String? currentChannelId,
   required String channelId,
   required String messageId,
-  bool inThread = false,
+  String? threadParentChannelId,
 }) {
   if (currentChannelId != channelId) {
-    router.go(
-      inThread
-          ? Routes.thread(channelId)
-          : Routes.channel(channelId, openChat: true),
-    );
+    if (threadParentChannelId == null) {
+      router.go(Routes.channel(channelId, openChat: true));
+    } else {
+      router.go(Routes.channel(threadParentChannelId));
+      unawaited(router.push<void>(Routes.thread(channelId)));
+    }
   }
   unawaited(read(messageJumpProvider.notifier).jumpTo(channelId, messageId));
 }
