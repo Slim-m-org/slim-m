@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.123.1](https://github.com/Slim-m-org/slim-m/compare/server-v0.123.0...server-v0.123.1) (2026-12-15)
+
+
+### Miscellaneous Chores
+
+* **server:** Synchronize server versions
+
 ## [0.123.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.122.0...server-v0.123.0) (2026-12-12)
 
 
