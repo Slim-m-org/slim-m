@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.151.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.151.0...client-v0.151.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **client:** search hits in threads return to their channel, no band over phone headers, Linux notifies every message ([#2601](https://github.com/Slim-m-org/slim-m/issues/2601)) ([29d225a](https://github.com/Slim-m-org/slim-m/commit/29d225a73294fe729cfc8d4bc41d5ede81abd584))
+
 ## [0.151.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.150.0...client-v0.151.0) (2026-12-12)
 
 
