@@ -43,23 +43,25 @@ int _rows(WidgetTester tester) => tester
     .length;
 
 void main() {
-  testWidgets('More opens the canvas, then closes it, at desktop width', (
-    tester,
-  ) async {
-    final container = await pumpVoiceCallDock(
-      tester,
-      _connected,
-      canvasChannelId: 'c1',
-    );
+  testWidgets(
+    'More opens the canvas, then the dock itself closes it, at desktop width',
+    (tester) async {
+      final container = await pumpVoiceCallDock(
+        tester,
+        _connected,
+        canvasChannelId: 'c1',
+      );
 
-    expect(container.read(canvasOpenProvider), isNull);
-    await _pick(tester, 'Open canvas');
-    expect(container.read(canvasOpenProvider), 'c1');
+      expect(container.read(canvasOpenProvider), isNull);
+      await _pick(tester, 'Open canvas');
+      expect(container.read(canvasOpenProvider), 'c1');
 
-    await tester.pump();
-    await _pick(tester, 'Close canvas');
-    expect(container.read(canvasOpenProvider), isNull);
-  });
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Close canvas'));
+      await tester.pump();
+      expect(container.read(canvasOpenProvider), isNull);
+    },
+  );
 
   testWidgets('More reaches the same provider at phone width', (tester) async {
     final container = await pumpVoiceCallDock(

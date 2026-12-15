@@ -68,8 +68,8 @@ def open_canvas(client):
 
 
 def close_canvas(client):
-    """The dock lists Close canvas under More."""
-    click_in_more(client, L.CLOSE_CANVAS)
+    """Close canvas is in the dock itself while the canvas is open."""
+    client.click(L.CLOSE_CANVAS)
 
 
 def leave_if_in_call(*clients):

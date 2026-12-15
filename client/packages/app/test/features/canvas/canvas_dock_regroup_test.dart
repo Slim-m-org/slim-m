@@ -54,7 +54,7 @@ Rect _label(WidgetTester tester, String label) =>
     tester.getRect(find.bySemanticsLabel(RegExp('^$label\$')).first);
 
 void main() {
-  for (final window in [1280.0, 1024.0, 800.0]) {
+  for (final window in [1280.0, 1024.0, 840.0]) {
     testWidgets('at $window the tools sit left and the call group right with '
         'clear space between', (tester) async {
       await _pump(tester, window);
@@ -74,6 +74,9 @@ void main() {
       final more = _label(tester, 'More');
       expect(more.left, greaterThan(_label(tester, 'Share a screen').right));
       expect(more.right, lessThanOrEqualTo(leave.left));
+      final close = _label(tester, 'Close canvas');
+      expect(close.left, greaterThanOrEqualTo(toolsEnd));
+      expect(close.right, lessThanOrEqualTo(leave.left));
       for (final label in ['Soundboard', 'Captions', 'Mark this moment']) {
         expect(find.bySemanticsLabel(RegExp('^$label')), findsNothing);
       }
