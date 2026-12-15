@@ -9,6 +9,7 @@ import 'package:slimm_platform/platform.dart';
 
 class _Plugin implements FlutterLocalNotificationsPlugin {
   NotificationDetails? shown;
+  final events = <String>[];
   final cancelled = <int>[];
   NotificationAppLaunchDetails? launch;
   InitializationSettings? settings;
@@ -33,10 +34,14 @@ class _Plugin implements FlutterLocalNotificationsPlugin {
     String? payload,
   }) async {
     shown = notificationDetails;
+    events.add('show $id');
   }
 
   @override
-  Future<void> cancel(int id, {String? tag}) async => cancelled.add(id);
+  Future<void> cancel(int id, {String? tag}) async {
+    cancelled.add(id);
+    events.add('cancel $id');
+  }
 
   @override
   Future<NotificationAppLaunchDetails?>
@@ -71,6 +76,40 @@ void main() {
           .show('ring', channel: LocalAlertChannel.calls);
 
       expect(plugin.shown!.linux!.category, isNull);
+    });
+  });
+
+  group('repeated messages in one conversation', () {
+    test('Linux closes the previous banner so the repost pops again', () async {
+      final plugin = _Plugin();
+      final notifications =
+          LocalNotifications(plugin: plugin, isAndroid: false, isLinux: true);
+      await notifications.show('one',
+          channel: LocalAlertChannel.messages, id: 1001);
+      await notifications.show('two',
+          channel: LocalAlertChannel.messages, id: 1001);
+      await notifications.show('three',
+          channel: LocalAlertChannel.messages, id: 1001);
+
+      expect(plugin.events, [
+        'show 1001',
+        'cancel 1001',
+        'show 1001',
+        'cancel 1001',
+        'show 1001',
+      ]);
+    });
+
+    test('Windows reposts without a cancel', () async {
+      final plugin = _Plugin();
+      final notifications = LocalNotifications(
+          plugin: plugin, isAndroid: false, isLinux: false, isWindows: true);
+      await notifications.show('one',
+          channel: LocalAlertChannel.messages, id: 7);
+      await notifications.show('two',
+          channel: LocalAlertChannel.messages, id: 7);
+
+      expect(plugin.events, ['show 7', 'show 7']);
     });
   });
 

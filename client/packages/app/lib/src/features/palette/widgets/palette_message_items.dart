@@ -45,7 +45,7 @@ List<PaletteResultItem> buildMessageItems(
         currentChannelId: currentChannelId,
         channelId: message.channelId,
         messageId: message.id,
-        inThread: message.threadParentChannelId != null,
+        threadParentChannelId: message.threadParentChannelId,
       ),
     ),
 ];
