@@ -155,3 +155,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0146](0146-canvas-comments.md) | Comment threads on canvas objects | accepted |
 | [0147](0147-canvas-render.md) | A server-side picture of a board: SVG drawn in Rust from the stored objects, PNG through resvg, as a layout aid for HTTP agents | accepted |
 | [0148](0148-mobile-call-model.md) | Only a ringing DM call is a phone call; a voice channel is plain app audio | accepted, Android and Dart built, iOS unverified |
+| [0149](0149-module-web-apps.md) | A module can ship a web app: one sandboxed page, with a realtime room, opened inside the app | accepted, being built |
