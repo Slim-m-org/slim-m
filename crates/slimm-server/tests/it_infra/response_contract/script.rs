@@ -53,6 +53,7 @@ mod trial_calls;
 mod upload_sessions;
 mod voice_history;
 mod voice_session_calls;
+mod web_apps;
 mod webhooks;
 
 use content::{channel_calls, message_calls};
@@ -83,6 +84,7 @@ use steam_link::steam_link_calls;
 use threads::thread_calls;
 use upload_sessions::upload_session_calls;
 use voice_history::voice_history_calls;
+use web_apps::web_app_calls;
 
 const PASSWORD: &str = "a-long-enough-password";
 /// A 16x16 PNG's signature and header chunks, which is all the server reads of an upload.
@@ -221,6 +223,7 @@ pub async fn run(c: &mut Contract) {
     dock_calls(c, root, &admin_id, &channel).await;
     connectors::connector_calls(c, root).await;
     module_room_calls(c, root, &channel).await;
+    web_app_calls(c, root, &channel).await;
     let message = message_calls(c, root, &channel).await;
     bulk_delete_by_author_call(c, root, bob_token, &bob_id, &channel).await;
     thread_calls(c, root, &channel, &message).await;

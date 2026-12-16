@@ -211,6 +211,8 @@ use voice::{
 };
 pub mod trial_accounts;
 mod watch_session;
+mod web_apps;
+pub mod web_relay;
 mod webhooks;
 mod webhooks_admin;
 mod welcome;
@@ -289,6 +291,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(module_schedule::routes())
         .merge(module_call_audio::routes())
         .merge(module_rooms::routes())
+        .merge(web_apps::routes())
         .merge(module_hooks::routes())
         .merge(channel_retention::routes())
         .merge(space_themes::routes())

@@ -42,6 +42,12 @@ impl Limits {
         total: Duration::from_secs(180),
     };
 
+    /// Two minutes moves the 8 MiB page cap at about 0.5 Mbit/s.
+    pub(super) const WEB_PAGE: Self = Self {
+        cap: super::manifest::web_app::MAX_PAGE_BYTES,
+        total: Duration::from_secs(120),
+    };
+
     const fn small(cap: usize) -> Self {
         Self {
             cap,

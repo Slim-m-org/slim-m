@@ -17,8 +17,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::dock_install::{ArtifactSource, InstallRequest, install_manifest};
+use super::dock_install::{ArtifactSource, Files, InstallRequest, install_manifest};
 use super::fetch::{MAX_ARTIFACT_BYTES, MAX_MANIFEST_BYTES};
+use super::manifest::web_app::MAX_PAGE_BYTES;
 use super::manifest::{Manifest, parse_manifest};
 use super::sources::FILE_REPO;
 use super::validate_module_id;
@@ -33,7 +34,8 @@ use crate::ratelimit::Class;
 /// The only package layout this server reads; a newer one is refused, not guessed at.
 const PACKAGE_SCHEMA: &str = "module-package/1";
 /// Base64 inflates by a third; the rest is the manifest and the request's own fields.
-const BODY_LIMIT: usize = MAX_ARTIFACT_BYTES / 3 * 4 + MAX_MANIFEST_BYTES + 16 * 1024;
+const BODY_LIMIT: usize =
+    (MAX_ARTIFACT_BYTES + MAX_PAGE_BYTES) / 3 * 4 + MAX_MANIFEST_BYTES + 16 * 1024;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
@@ -50,6 +52,9 @@ struct Package {
     manifest: serde_json::Value,
     /// The wasm, base64.
     artifact: String,
+    /// The web app's page, base64; required by a manifest with `web_app`, refused otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    web_artifact: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -64,7 +69,7 @@ fn refused(reason: &str) -> ApiError {
 }
 
 /// The manifest and verified artifact a package carries, or why it is refused.
-fn open(package: &Package) -> Result<(Manifest, Vec<u8>), ApiError> {
+fn open(package: &Package) -> Result<(Manifest, Files), ApiError> {
     if package.schema != PACKAGE_SCHEMA {
         return Err(refused("unknown package version"));
     }
@@ -93,7 +98,42 @@ fn open(package: &Package) -> Result<(Manifest, Vec<u8>), ApiError> {
     if to_hex(&Sha256::digest(&artifact)) != manifest.artifact.sha256 {
         return Err(refused("the module does not match its manifest"));
     }
-    Ok((manifest, artifact))
+    let web = open_web(package, &manifest)?;
+    Ok((
+        manifest,
+        Files {
+            wasm: artifact,
+            web,
+        },
+    ))
+}
+
+/// The page a package carries, which must be there exactly when the manifest has a `web_app`.
+fn open_web(package: &Package, manifest: &Manifest) -> Result<Option<Vec<u8>>, ApiError> {
+    let (Some(web_app), Some(encoded)) = (&manifest.web_app, &package.web_artifact) else {
+        return match (&manifest.web_app, &package.web_artifact) {
+            (None, None) => Ok(None),
+            (Some(_), None) => Err(refused(
+                "the manifest has a web app but the package has no page",
+            )),
+            _ => Err(refused(
+                "the package has a page the manifest does not declare",
+            )),
+        };
+    };
+    if encoded.len() > MAX_PAGE_BYTES / 3 * 4 + 4 {
+        return Err(refused("the web app is too large"));
+    }
+    let page = STANDARD
+        .decode(encoded)
+        .map_err(|_| refused("the web app is not valid base64"))?;
+    if page.len() > MAX_PAGE_BYTES {
+        return Err(refused("the web app is too large"));
+    }
+    if to_hex(&Sha256::digest(&page)) != web_app.sha256 {
+        return Err(refused("the web app does not match its manifest"));
+    }
+    Ok(Some(page))
 }
 
 async fn preview(
@@ -109,7 +149,7 @@ async fn install_package(
     State(state): State<AppState>,
     Json(req): Json<PackageInstall>,
 ) -> Result<Json<InstalledModuleDto>, ApiError> {
-    let (manifest, artifact) = open(&req.package)?;
+    let (manifest, files) = open(&req.package)?;
     if let Some(installed) = state.store.installed_module(&manifest.id).await?
         && installed.source_repo.as_deref() != Some(FILE_REPO)
     {
@@ -120,7 +160,7 @@ async fn install_package(
     install_manifest(
         &state,
         &manifest,
-        ArtifactSource::Bytes(artifact),
+        ArtifactSource::Bytes(files),
         &req.request,
         Some(FILE_REPO),
         ctx.user_id,
@@ -161,10 +201,24 @@ async fn export(
             "the stored module no longer matches its manifest; reinstall it first",
         ));
     }
+    let web_artifact = match manifest
+        .pointer("/web_app/artifact/sha256")
+        .and_then(|v| v.as_str())
+    {
+        Some(sha) => Some(
+            STANDARD.encode(state.store.module_web_page(&id, sha).await?.ok_or(
+                ApiError::Conflict(
+                    "the stored web app no longer matches its manifest; reinstall it first",
+                ),
+            )?),
+        ),
+        None => None,
+    };
     Ok(Json(Package {
         schema: PACKAGE_SCHEMA.to_owned(),
         manifest,
         artifact: STANDARD.encode(wasm),
+        web_artifact,
     }))
 }
 
@@ -174,7 +228,7 @@ async fn export(
 pub(super) async fn stored_file_module(
     state: &AppState,
     id: &str,
-) -> Result<(Manifest, Vec<u8>), ApiError> {
+) -> Result<(Manifest, Files), ApiError> {
     let installed = state
         .store
         .installed_module(id)
@@ -192,5 +246,15 @@ pub(super) async fn stored_file_module(
         .module_artifact(&installed.id)
         .await?
         .ok_or(ApiError::NotFound("module has no stored artifact"))?;
-    Ok((manifest, wasm))
+    let web = match &manifest.web_app {
+        Some(web_app) => Some(
+            state
+                .store
+                .module_web_page(&installed.id, &web_app.sha256)
+                .await?
+                .ok_or(ApiError::NotFound("module has no stored web app"))?,
+        ),
+        None => None,
+    };
+    Ok((manifest, Files { wasm, web }))
 }

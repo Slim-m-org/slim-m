@@ -90,6 +90,7 @@ fn refuse_wasm_sections(raw: &RawManifest) -> Result<(), ManifestError> {
         ("permission_hooks", !raw.permission_hooks.is_empty()),
         ("data", raw.data.is_some()),
         ("call_audio", raw.call_audio.is_some()),
+        ("web_app", raw.web_app.is_some()),
     ];
     match declared.iter().find(|(_, present)| *present) {
         Some((field, _)) => Err(malformed(&format!("a connector may not declare {field}"))),

@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT module_id AS \"module_id!\", sha256 AS \"sha256!\", title AS \"title!\",\n                      permission, max_players AS \"max_players!: i64\"\n               FROM module_web_apps",
+  "describe": {
+    "columns": [
+      {
+        "name": "module_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "module_id"
+          }
+        }
+      },
+      {
+        "name": "sha256!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "name": "title!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "permission",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "permission"
+          }
+        }
+      },
+      {
+        "name": "max_players!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "max_players"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "e40f294f9a836b4e75f3e822426f3979c641d92f27f4f11a8d8c293cadf45d6e"
+}

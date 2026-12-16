@@ -51,6 +51,7 @@ pub(super) fn end_where(
 
 /// Ends every room `module_id` keeps: it was turned off, uninstalled or installed again.
 pub(crate) fn end_module(state: &AppState, module_id: &str) {
+    state.dock.web_relay().end_module(module_id);
     end_where(state, |k, _| k.module_id == module_id, "module_off");
 }
 

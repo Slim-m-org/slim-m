@@ -91,6 +91,7 @@ async fn install_module(w: &World, wasm: Vec<u8>, defs: Vec<ModuleSettingDef>, c
                 local_network_approved: false,
                 schedules: &[],
                 platform: &platform,
+                web_page: None,
             },
         )
         .await

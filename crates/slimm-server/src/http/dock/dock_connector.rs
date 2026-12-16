@@ -100,6 +100,7 @@ pub(super) async fn install(
         local_network_approved: false,
         schedules: &[],
         platform: &manifest.platform,
+        web_page: None,
     };
     let installed = state
         .store

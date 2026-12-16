@@ -572,7 +572,7 @@ The Game of Life reference module (`slim-addons/modules/game-of-life`) is the wo
 
 An admin can save an installed module as one JSON file (`{"$slim":"module-package/1","manifest":{...},"artifact":"<base64 wasm>"}`) and install it elsewhere.
 The file holds the manifest and the wasm only, never setting values, secrets or data.
-An import gets the Dock's manifest validation, the sha256 check, a 16 MiB ceiling on the wasm and the same consent screen, and is recorded as not verified, from a file.
+An import gets the Dock's manifest validation, the sha256 check, a 16 MiB ceiling on the wasm (and an 8 MiB one on a `web_artifact`) and the same consent screen, and is recorded as not verified, from a file.
 
 ### Context, live scenes and timers
 
@@ -646,7 +646,7 @@ A run may use a capability only when it is declared in the manifest, approved by
 Anything else gets a clean `{ "ok": false, "error": ... }` response, never a trap (`module_runtime/capabilities.rs`).
 
 `kv.store`, `message.post`, `net.fetch`, `data.store` and `log.read` are reached through the single `slim.host_call` import.
-`schedule` and `events` are permissions to be run, not calls: they add no import.
+`schedule`, `events` and `web.app` are permissions to be run, not calls: they add no import.
 `data.store`, `log.read` and `events` are described in [reactive-modules.md](reactive-modules.md).
 
 A module that uses any of them imports `slim.host_call(ptr: i32, len: i32) -> i64`.
@@ -809,6 +809,51 @@ The host runs a command of yours on a timer, with nobody invoking it.
 
 `now_ms` in the request tells a scheduled command what time it is, which is what "post once a day" needs: keep the last date you posted in `kv.store` and skip the run if it matches.
 
+### `web.app`
+
+A module may ship one web app: a single self-contained HTML file the app opens full size next to a realtime room (decision [0149](../decisions/0149-module-web-apps.md)).
+It is add-on API 8, and an admin approves the capability at install like the others.
+
+```json
+"addon_api": 8,
+"capabilities": ["web.app"],
+"web_app": {
+  "title": "Low Poly Arena",
+  "permission": "play",
+  "max_players": 12,
+  "artifact": { "path": "modules/<id>/<version>/app.html", "sha256": "<64 hex>" }
+}
+```
+
+- `title` is at most 40 characters. `permission` is optional and names one of your `permissions[].key`. `max_players` is 1 to 32 and defaults to 16.
+- `artifact.path` follows the wasm path's rules, ends in `app.html` and the file is at most 8 MiB. The sha256 pins it like the wasm.
+- `web_app` without the capability, or the capability without `web_app`, is refused. The wasm artifact stays required.
+- A package file gains an optional `web_artifact` (the page, base64). A manifest with `web_app` is refused without it.
+- Changed page bytes mean a changed review digest, and the approval of `web.app` lapses on a new page or a new wasm build.
+
+**What the page runs in.**
+The page is served at `/web-apps/<id>/<sha256>` with `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock; default-src 'none'; ...`.
+It has an opaque origin and may reach nothing but this server's socket: no other fetch, no frames, no forms, no WebRTC, no camera or microphone.
+It gets no session token, cookie or user id.
+The app opens it as `<server><page_path>#t=<ticket>&s=<ws url>&theme=dark|light`, so read the one-use ticket and the socket address from `location.hash`.
+
+**The socket.**
+Open the `s` address and send `{"t":"hello","v":1,"ticket":"<t>"}` within 10 seconds.
+Text frames of JSON, at most 4096 bytes.
+
+- Server to page: `welcome` (`you`, `host`, `room`, `max_players`, `peers` with yourself, `resume`), `join`, `leave`, `host`, `msg` (`from`, `d`), `pong`, then `bye` with a reason and a close.
+- Page to server: `send` with `to` of `all` (everyone else), `host` (the host peer; the host's own `host` send comes back to it) or a peer id, and `d` of any JSON; and `ping`.
+- A peer id is random per connection. The host is the peer that has been in the room longest, and the server names a new one with `host` when it leaves.
+- A dropped connection keeps its seat for 30 seconds. Send `{"t":"hello","v":1,"resume":"<token>"}` with the newest `resume` to take it back with the same peer id. If it was the host, the role has already moved.
+- One connection per member per room: a newer one replaces the older (`replaced`).
+- Limits: 60 messages a second with a burst of 120 (`too_fast`), 256 queued frames (`too_slow`), a room of `max_players` (`room_full`), 64 rooms per module and 256 connections per deployment.
+- `bye` reasons: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`. Access is checked again every 30 seconds; losing the channel, the permission or the session, or the module being turned off, replaced or removed, closes the connection.
+
+**Trust.**
+The server relays messages and never reads, stores or runs them.
+It is not an authority: a modified page can cheat the other people in its room, which is accepted for games among friends.
+Elect the host peer as your authority and treat every `msg` as untrusted input.
+
 ### Approval, updates and re-approval
 
 The Dock install screen lists each capability with a switch that starts off, and a module from outside the official registry also needs a tick that says the admin understands what it can do.
@@ -816,6 +861,7 @@ Approval is per install, and an update that names no approvals keeps the earlier
 
 - `message.post`, `net.fetch`, `schedule`, `events`, `data.store` and `log.read` after a **new build** of the wasm.
   A different artifact is different code, so what was approved was the old build.
+- `web.app` after a new build of the wasm or a new page.
 - `net.fetch` when `network.hosts` changed.
 - `schedule` when a scheduled command or its interval changed.
   The update sheet says what moved, such as "now every 5 minutes, was every 1440".
@@ -825,7 +871,7 @@ A scheduled module whose approval lapsed does not run until it is approved again
 The consent is for the manifest the admin was shown: the install carries a digest of the capabilities, hosts, schedules and artifact it reviewed and is refused if the manifest changed in between.
 A module installed before the approval column existed started with none.
 Decision [0023](../decisions/0023-mediated-host-capabilities.md) has the reasoning and its 2026-09-29 addendum has the details.
-An unknown capability string is still accepted and ignored, so declare only the seven above.
+An unknown capability string is still accepted and ignored, so declare only the ones above.
 
 ## Publishing a module
 

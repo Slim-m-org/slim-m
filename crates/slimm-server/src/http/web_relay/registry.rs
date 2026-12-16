@@ -1,0 +1,495 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The live rooms, in memory only (decision 0149): who holds a seat, who hosts, and the bounded
+//! queue each connection reads its frames from. Nothing here awaits, so no lock is held across one.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+
+use rand_core::{OsRng, RngCore};
+use serde_json::Value;
+use tokio::sync::{mpsc, oneshot};
+
+use super::frames::{self, PeerName, Welcome};
+use super::tickets::{Grant, Tickets};
+use super::timing::Timing;
+use crate::auth::{generate_secret, hash_secret};
+use crate::ids::{ChannelId, SessionId, UserId};
+
+/// Rooms one module may hold at once.
+pub(super) const MAX_ROOMS_PER_MODULE: usize = 64;
+/// Connections the whole deployment may hold open.
+pub(super) const MAX_CONNECTIONS: usize = 256;
+/// Frames waiting for one connection before it is closed for being too slow.
+pub(super) const QUEUE_FRAMES: usize = 256;
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub(super) struct RoomKey {
+    pub(super) module_id: String,
+    pub(super) channel_id: ChannelId,
+}
+
+/// A connection's end of the room: its queue, and the way to tell it to close.
+pub(super) struct Conn {
+    pub(super) serial: u64,
+    tx: mpsc::Sender<Arc<str>>,
+    kick: Option<oneshot::Sender<&'static str>>,
+}
+
+/// What a connection task holds: the queue to read, the kick to hear, and its own number.
+pub(super) struct Handle {
+    pub(super) serial: u64,
+    pub(super) frames: mpsc::Receiver<Arc<str>>,
+    pub(super) kicked: oneshot::Receiver<&'static str>,
+}
+
+struct Seat {
+    id: String,
+    user: UserId,
+    session: SessionId,
+    name: String,
+    conn: Option<Conn>,
+    last_serial: u64,
+    resume_hash: String,
+}
+
+struct Room {
+    id: String,
+    max_players: u32,
+    seats: Vec<Seat>,
+    host: Option<String>,
+}
+
+#[derive(Default)]
+struct Inner {
+    rooms: HashMap<RoomKey, Room>,
+    resumes: HashMap<String, (RoomKey, String)>,
+}
+
+/// Where a connection sits: its room and its peer id.
+pub(super) struct Seated {
+    pub(super) key: RoomKey,
+    pub(super) peer: String,
+}
+
+/// Who an old seat belongs to, read before it is taken back.
+pub(super) struct SeatOwner {
+    pub(super) grant: Grant,
+}
+
+/// Tells how many connections are open and gives one back when dropped.
+pub(super) struct Permit(Arc<AtomicUsize>);
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+pub struct Relay {
+    inner: Mutex<Inner>,
+    pub(super) tickets: Tickets,
+    timing: RwLock<Timing>,
+    open: Arc<AtomicUsize>,
+    next_serial: AtomicU64,
+}
+
+impl Default for Relay {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::default(),
+            tickets: Tickets::default(),
+            timing: RwLock::new(Timing::default()),
+            open: Arc::default(),
+            next_serial: AtomicU64::new(1),
+        }
+    }
+}
+
+fn random_id() -> String {
+    let mut bytes = [0u8; 8];
+    OsRng.fill_bytes(&mut bytes);
+    crate::media::to_hex(&bytes)
+}
+
+fn peers(room: &Room) -> Vec<PeerName<'_>> {
+    room.seats
+        .iter()
+        .map(|s| PeerName {
+            id: &s.id,
+            name: &s.name,
+        })
+        .collect()
+}
+
+/// Queues `frame` for every connected seat `wanted` accepts; the seats whose queue was full.
+fn deliver(room: &Room, frame: &Arc<str>, wanted: impl Fn(&Seat) -> bool) -> Vec<String> {
+    let mut slow = Vec::new();
+    for seat in &room.seats {
+        let Some(conn) = &seat.conn else { continue };
+        if wanted(seat) && conn.tx.try_send(Arc::clone(frame)).is_err() && !conn.tx.is_closed() {
+            slow.push(seat.id.clone());
+        }
+    }
+    slow
+}
+
+/// Names the longest-seated connected peer host, telling everyone; the seats whose queue was full.
+fn elect(room: &mut Room) -> Vec<String> {
+    room.host = room
+        .seats
+        .iter()
+        .find(|s| s.conn.is_some())
+        .map(|s| s.id.clone());
+    match &room.host {
+        Some(id) => deliver(room, &frames::host(id), |_| true),
+        None => Vec::new(),
+    }
+}
+
+impl Inner {
+    /// Takes `peer` out of its room at once, closing its connection with `reason` and telling the others.
+    fn remove(&mut self, key: &RoomKey, peer: &str, reason: &'static str) {
+        let mut work = VecDeque::from([(peer.to_owned(), reason)]);
+        while let Some((peer, reason)) = work.pop_front() {
+            let Some(room) = self.rooms.get_mut(key) else {
+                return;
+            };
+            let Some(at) = room.seats.iter().position(|s| s.id == peer) else {
+                continue;
+            };
+            let mut seat = room.seats.remove(at);
+            self.resumes.remove(&seat.resume_hash);
+            if let Some(kick) = seat.conn.as_mut().and_then(|c| c.kick.take()) {
+                let _ = kick.send(reason);
+            }
+            if room.seats.is_empty() {
+                self.rooms.remove(key);
+                return;
+            }
+            let mut slow = deliver(room, &frames::leave(&seat.id), |_| true);
+            if room.host.as_deref() == Some(seat.id.as_str()) {
+                slow.extend(elect(room));
+            }
+            work.extend(slow.into_iter().map(|id| (id, "too_slow")));
+        }
+    }
+
+    /// Closes every room `which` picks, each connection with `reason`.
+    fn end_where(&mut self, which: impl Fn(&RoomKey) -> bool, reason: &'static str) {
+        let keys: Vec<RoomKey> = self.rooms.keys().filter(|k| which(k)).cloned().collect();
+        for key in keys {
+            let Some(room) = self.rooms.remove(&key) else {
+                continue;
+            };
+            for mut seat in room.seats {
+                self.resumes.remove(&seat.resume_hash);
+                if let Some(kick) = seat.conn.as_mut().and_then(|c| c.kick.take()) {
+                    let _ = kick.send(reason);
+                }
+            }
+        }
+    }
+}
+
+impl Relay {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn timing(&self) -> Timing {
+        *self.timing.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Replaces the clocks; for tests that cannot wait half a minute.
+    pub fn set_timing(&self, timing: Timing) {
+        *self.timing.write().unwrap_or_else(PoisonError::into_inner) = timing;
+    }
+
+    /// A slot for one more connection, or `None` at the deployment's cap.
+    pub(super) fn try_connect(&self) -> Option<Permit> {
+        let taken = self.open.fetch_add(1, Ordering::AcqRel);
+        if taken >= MAX_CONNECTIONS {
+            self.open.fetch_sub(1, Ordering::AcqRel);
+            return None;
+        }
+        Some(Permit(Arc::clone(&self.open)))
+    }
+
+    pub(super) fn new_conn(&self) -> (Conn, Handle) {
+        let serial = self.next_serial.fetch_add(1, Ordering::Relaxed);
+        let (tx, frames) = mpsc::channel(QUEUE_FRAMES);
+        let (kick, kicked) = oneshot::channel();
+        let conn = Conn {
+            serial,
+            tx,
+            kick: Some(kick),
+        };
+        (
+            conn,
+            Handle {
+                serial,
+                frames,
+                kicked,
+            },
+        )
+    }
+
+    /// Seats `grant`'s member in the room it names, replacing a seat they already hold there.
+    pub(super) fn join(
+        &self,
+        grant: &Grant,
+        name: String,
+        max_players: u32,
+        conn: Conn,
+    ) -> Result<Seated, &'static str> {
+        let key = RoomKey {
+            module_id: grant.module_id.clone(),
+            channel_id: grant.channel,
+        };
+        let mut inner = self.lock();
+        let held = inner.rooms.get(&key).and_then(|r| {
+            r.seats
+                .iter()
+                .find(|s| s.user == grant.user)
+                .map(|s| s.id.clone())
+        });
+        if let Some(old) = held {
+            inner.remove(&key, &old, "replaced");
+        }
+        if !inner.rooms.contains_key(&key) {
+            let rooms = inner
+                .rooms
+                .keys()
+                .filter(|k| k.module_id == key.module_id)
+                .count();
+            if rooms >= MAX_ROOMS_PER_MODULE {
+                return Err("room_full");
+            }
+            inner.rooms.insert(
+                key.clone(),
+                Room {
+                    id: random_id(),
+                    max_players,
+                    seats: Vec::new(),
+                    host: None,
+                },
+            );
+        }
+        let Inner { rooms, resumes } = &mut *inner;
+        let room = rooms.get_mut(&key).ok_or("room_full")?;
+        if room.seats.len() >= usize::try_from(room.max_players).unwrap_or(usize::MAX) {
+            return Err("room_full");
+        }
+        let (resume, resume_hash) = new_resume();
+        let peer = random_id();
+        if room.host.is_none() {
+            room.host = Some(peer.clone());
+        }
+        room.seats.push(Seat {
+            id: peer.clone(),
+            user: grant.user,
+            session: grant.session,
+            name: name.clone(),
+            last_serial: conn.serial,
+            conn: Some(conn),
+            resume_hash: resume_hash.clone(),
+        });
+        resumes.insert(resume_hash, (key.clone(), peer.clone()));
+        welcome_to(room, &peer, &resume);
+        let announce = frames::join(&PeerName {
+            id: &peer,
+            name: &name,
+        });
+        let slow = deliver(room, &announce, |s| s.id != peer);
+        for id in slow {
+            inner.remove(&key, &id, "too_slow");
+        }
+        Ok(Seated { key, peer })
+    }
+
+    /// Who the seat a resume token names belongs to, without touching it.
+    pub(super) fn owner_of(&self, token: &str) -> Option<SeatOwner> {
+        let inner = self.lock();
+        let (key, peer) = inner.resumes.get(&hash_secret(token))?;
+        let seat = inner.rooms.get(key)?.seats.iter().find(|s| &s.id == peer)?;
+        Some(SeatOwner {
+            grant: Grant {
+                user: seat.user,
+                session: seat.session,
+                channel: key.channel_id,
+                module_id: key.module_id.clone(),
+            },
+        })
+    }
+
+    /// Takes a dropped seat back with a fresh token, closing a connection that still holds it.
+    pub(super) fn resume(&self, token: &str, conn: Conn) -> Result<Seated, &'static str> {
+        let mut inner = self.lock();
+        let Inner { rooms, resumes } = &mut *inner;
+        let (key, peer) = resumes.remove(&hash_secret(token)).ok_or("bad_ticket")?;
+        let room = rooms.get_mut(&key).ok_or("bad_ticket")?;
+        let at = room
+            .seats
+            .iter()
+            .position(|s| s.id == peer)
+            .ok_or("bad_ticket")?;
+        let (resume, resume_hash) = new_resume();
+        let seat = &mut room.seats[at];
+        if let Some(kick) = seat.conn.as_mut().and_then(|c| c.kick.take()) {
+            let _ = kick.send("replaced");
+        }
+        seat.last_serial = conn.serial;
+        seat.conn = Some(conn);
+        seat.resume_hash.clone_from(&resume_hash);
+        resumes.insert(resume_hash, (key.clone(), peer.clone()));
+        let mut slow = Vec::new();
+        if room.host.is_none() {
+            room.host = Some(peer.clone());
+            slow = deliver(room, &frames::host(&peer), |s| s.id != peer);
+        }
+        welcome_to(room, &peer, &resume);
+        for id in slow {
+            inner.remove(&key, &id, "too_slow");
+        }
+        Ok(Seated { key, peer })
+    }
+
+    /// Passes `data` on from `peer` to `to`; false when that connection no longer holds its seat.
+    pub(super) fn send(&self, at: &Seated, serial: u64, to: &str, data: &Value) -> bool {
+        let mut inner = self.lock();
+        let Some(room) = inner.rooms.get(&at.key) else {
+            return false;
+        };
+        let holds = room
+            .seats
+            .iter()
+            .any(|s| s.id == at.peer && s.conn.as_ref().is_some_and(|c| c.serial == serial));
+        if !holds {
+            return false;
+        }
+        let frame = frames::msg(&at.peer, data);
+        let slow = match to {
+            "all" => deliver(room, &frame, |s| s.id != at.peer),
+            "host" => {
+                let host = room.host.clone().unwrap_or_default();
+                deliver(room, &frame, |s| s.id == host)
+            }
+            other => deliver(room, &frame, |s| s.id == other),
+        };
+        for id in slow {
+            inner.remove(&at.key, &id, "too_slow");
+        }
+        true
+    }
+
+    /// The connection ended without saying goodbye: keep its seat for the resume window.
+    pub(super) fn detach(self: &Arc<Self>, at: &Seated, serial: u64) {
+        let window = self.timing().resume_window;
+        {
+            let mut inner = self.lock();
+            let Some(room) = inner.rooms.get_mut(&at.key) else {
+                return;
+            };
+            let Some(seat) = room.seats.iter_mut().find(|s| s.id == at.peer) else {
+                return;
+            };
+            if seat.conn.as_ref().is_none_or(|c| c.serial != serial) {
+                return;
+            }
+            seat.conn = None;
+            let was_host = room.host.as_deref() == Some(at.peer.as_str());
+            let slow = if was_host { elect(room) } else { Vec::new() };
+            for id in slow {
+                inner.remove(&at.key, &id, "too_slow");
+            }
+        }
+        let relay = Arc::clone(self);
+        let (key, peer) = (at.key.clone(), at.peer.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(window).await;
+            relay.expire(&key, &peer, serial);
+        });
+    }
+
+    fn expire(&self, key: &RoomKey, peer: &str, serial: u64) {
+        let mut inner = self.lock();
+        let gone = inner
+            .rooms
+            .get(key)
+            .and_then(|r| r.seats.iter().find(|s| s.id == peer))
+            .is_some_and(|s| s.conn.is_none() && s.last_serial == serial);
+        if gone {
+            inner.remove(key, peer, "going_away");
+        }
+    }
+
+    /// The connection that holds this seat is leaving for good.
+    pub(super) fn leave(&self, at: &Seated, serial: u64, reason: &'static str) {
+        let mut inner = self.lock();
+        let holds = inner
+            .rooms
+            .get(&at.key)
+            .and_then(|r| r.seats.iter().find(|s| s.id == at.peer))
+            .is_some_and(|s| s.conn.as_ref().is_some_and(|c| c.serial == serial));
+        if holds {
+            inner.remove(&at.key, &at.peer, reason);
+        }
+    }
+
+    /// Closes every room of `module_id`: it was turned off, replaced or removed.
+    pub(crate) fn end_module(&self, module_id: &str) {
+        self.lock()
+            .end_where(|k| k.module_id == module_id, "module_off");
+    }
+
+    /// How many are connected in each module's room in `channel`.
+    pub(crate) fn playing_in(&self, channel: ChannelId) -> HashMap<String, u32> {
+        let inner = self.lock();
+        inner
+            .rooms
+            .iter()
+            .filter(|(k, _)| k.channel_id == channel)
+            .map(|(k, room)| {
+                let live = room.seats.iter().filter(|s| s.conn.is_some()).count();
+                (k.module_id.clone(), u32::try_from(live).unwrap_or(u32::MAX))
+            })
+            .collect()
+    }
+
+    /// Tickets, for the routes that hand them out.
+    pub(crate) fn mint_ticket(&self, grant: Grant, now_ms: i64) -> Option<(String, i64)> {
+        self.tickets.mint(grant, self.timing().ticket_ttl, now_ms)
+    }
+
+    /// How many rooms are open.
+    pub fn rooms_open(&self) -> usize {
+        self.lock().rooms.len()
+    }
+}
+
+fn new_resume() -> (String, String) {
+    let token = generate_secret();
+    let hash = hash_secret(&token);
+    (token, hash)
+}
+
+fn welcome_to(room: &Room, peer: &str, resume: &str) {
+    let Some(seat) = room.seats.iter().find(|s| s.id == peer) else {
+        return;
+    };
+    let frame = frames::welcome(&Welcome {
+        you: peer,
+        host: room.host.as_deref().unwrap_or(peer),
+        room: &room.id,
+        max_players: room.max_players,
+        peers: peers(room),
+        resume,
+    });
+    if let Some(conn) = &seat.conn {
+        let _ = conn.tx.try_send(frame);
+    }
+}
+
+#[cfg(test)]
+mod tests;
