@@ -12,6 +12,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/app_lifecycle.dart';
 import '../../../providers/chrome_cover.dart';
 import '../../../providers/overlay_cover.dart';
 import '../providers/web_app_host.dart';
@@ -92,11 +93,13 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
       _sentBounds = (rect, _ratio);
       await host.bounds(this, rect, _ratio);
     }
-    if (!mounted || _sentVisible == _shown) return;
+    if (!mounted) return;
+    final shown = _shown && ref.read(appVisibleProvider);
+    if (_sentVisible == shown) return;
     final wasHidden = _sentVisible != true;
-    _sentVisible = _shown;
-    await host.visible(this, _shown);
-    if (_shown && wasHidden && mounted) await host.focus(this);
+    _sentVisible = shown;
+    await host.visible(this, shown);
+    if (shown && wasHidden && mounted) await host.focus(this);
   }
 
   @override
@@ -123,6 +126,8 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
       overlayCoverProvider.select((stack) => stack.covers(route)),
     );
     final chrome = ref.watch(appChromeCoversPageProvider);
+    // Told at once, as a hidden window draws no frame: the page then stops drawing and hands on a match it runs.
+    ref.listen(appVisibleProvider, (_, _) => unawaited(_send()));
     final shown = (route?.isCurrent ?? true) && !covered && !chrome;
     if (shown != _shown) {
       _shown = shown;

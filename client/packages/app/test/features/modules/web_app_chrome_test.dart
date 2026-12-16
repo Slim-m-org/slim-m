@@ -7,6 +7,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +133,20 @@ void main() {
     await settle(tester);
     expect(rig.host.calls.last, 'visible false');
     rig.container.read(pageCoversProvider.notifier).state = 0;
+    await settle(tester);
+    expect(rig.host.calls.last, 'focus');
+  });
+
+  webAppTest('a minimised window hides the page until it is back', (
+    tester,
+  ) async {
+    final rig = await _open(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    // No frame: a hidden window may never draw another one.
+    await tester.idle();
+    expect(rig.host.calls.last, 'visible false');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(tester);
     expect(rig.host.calls.last, 'focus');
   });
