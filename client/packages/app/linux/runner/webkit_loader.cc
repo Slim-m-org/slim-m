@@ -92,6 +92,9 @@ const Api* Load() {
        &g_api.web_context_set_sandbox_enabled);
   Bind(lib, "webkit_download_cancel", &g_api.download_cancel);
   Bind(lib, "webkit_permission_request_deny", &g_api.permission_request_deny);
+  Bind(lib, "webkit_permission_request_allow", &g_api.permission_request_allow);
+  Bind(lib, "webkit_web_view_load_uri", &g_api.web_view_load_uri);
+  Bind(lib, "webkit_web_view_get_context", &g_api.web_view_get_context);
   if (!BindAll(lib)) {
     g_warning("youtube player: %s lacks a call the player needs", kLibrary);
     return nullptr;

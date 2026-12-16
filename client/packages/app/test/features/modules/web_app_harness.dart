@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// A fake native web app view and a server that answers the two web app routes.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
+import 'package:slimm_app/src/features/modules/screens/web_app_screen.dart';
+import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart';
+import 'package:slimm_app/src/providers/overlay_cover.dart';
+import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_platform/testing.dart';
+import 'package:slimm_test_support/slimm_test_support.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
+import '../../support/fake_api.dart';
+
+class FakeWebAppHost implements WebAppHost {
+  FakeWebAppHost({this.canProbe = true, this.accepts = true});
+
+  final bool canProbe;
+  final bool accepts;
+  final calls = <String>[];
+  final rects = <Rect>[];
+  final _events = StreamController<WebAppEvent>.broadcast();
+
+  void emit(WebAppEvent event) => _events.add(event);
+
+  @override
+  Stream<WebAppEvent> get events => _events.stream;
+
+  @override
+  Future<bool> probe() async => canProbe;
+
+  @override
+  Future<bool> open(String url) async {
+    calls.add('open $url');
+    return accepts;
+  }
+
+  @override
+  Future<void> bounds(Rect rect, double pixelRatio) async {
+    rects.add(rect);
+    calls.add('bounds');
+  }
+
+  @override
+  Future<void> visible(bool on) async => calls.add('visible $on');
+
+  @override
+  Future<void> focus() async => calls.add('focus');
+
+  @override
+  Future<void> close() async => calls.add('close');
+}
+
+class WebAppServer {
+  WebAppServer({this.sessionStatus = 200, this.playing = 3});
+
+  final int sessionStatus;
+  final int playing;
+  int sessions = 0;
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.url.path.endsWith('/sessions')) {
+      sessions++;
+      if (sessionStatus != 200) {
+        return jsonHttpResponse({'error': 'no'}, sessionStatus);
+      }
+      return jsonHttpResponse({
+        'page_path': '/web-apps/arena/abc',
+        'socket_path': '/web-apps/socket',
+        'ticket': 'tk$sessions',
+        'expires_at_ms': 1,
+      });
+    }
+    if (request.url.path.endsWith('/web-apps')) {
+      return jsonHttpResponse({
+        'apps': [
+          {
+            'module_id': 'arena',
+            'title': 'Low Poly Arena',
+            'max_players': 12,
+            'playing': playing,
+          },
+        ],
+      });
+    }
+    return jsonHttpResponse({});
+  }
+}
+
+class WebAppRig {
+  WebAppRig({
+    FakeWebAppHost? host,
+    this.useHost = true,
+    WebAppServer? server,
+    List<Override> extra = const [],
+  }) : host = host ?? FakeWebAppHost(),
+       server = server ?? WebAppServer() {
+    container = _container(extra);
+  }
+
+  final FakeWebAppHost host;
+  final bool useHost;
+  final WebAppServer server;
+  final launched = <Uri>[];
+  late final ProviderContainer container;
+  late final GoRouter router;
+
+  ProviderContainer _container(List<Override> extra) => ProviderContainer(
+    overrides: [
+      keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      sessionProvider.overrideWithValue(
+        api.SessionStore(
+          tokens: const api.TokenPair(
+            userId: 'self',
+            accessToken: 'a',
+            refreshToken: 'r',
+            accessExpiresAt: 0,
+          ),
+        ),
+      ),
+      serverUrlProvider.overrideWithValue(Uri.parse('http://localhost:8080')),
+      mockApiOverride(server.handle),
+      webAppHostProvider.overrideWithValue(useHost ? host : null),
+      externalUrlLauncherProvider.overrideWithValue((
+        url, {
+        mode = LaunchMode.platformDefault,
+      }) async {
+        launched.add(url);
+        return true;
+      }),
+      ...extra,
+    ],
+  );
+
+  Future<void> pump(WidgetTester tester, {Widget? home}) async {
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(container.dispose);
+    router = GoRouter(
+      observers: [
+        OverlayCoverObserver(
+          (stack) =>
+              container.read(overlayCoverProvider.notifier).state = stack,
+        ),
+      ],
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) =>
+              Scaffold(body: home ?? const Text('home')),
+        ),
+        GoRoute(
+          path: Routes.webAppPattern,
+          pageBuilder: (context, state) => NoTransitionPage<void>(
+            child: WebAppScreen(
+              channelId: state.pathParameters['channelId']!,
+              moduleId: state.pathParameters['moduleId']!,
+            ),
+          ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          routerConfig: router,
+          builder: (context, child) => child!,
+        ),
+      ),
+    );
+  }
+
+  /// Opens the page the way the Play button does and lets its requests land.
+  Future<void> openPage(WidgetTester tester) async {
+    unawaited(router.push(Routes.webApp('c1', 'arena')));
+    await settle(tester);
+  }
+}
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}

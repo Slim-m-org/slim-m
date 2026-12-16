@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// A module's web app on a page of its own (decision 0149): a Flutter header
+/// over the page, which is an iframe on the web, a native child view on the
+/// desktop runners, and the system browser where neither can load it.
+///
+/// The page owns the keyboard, Escape included, so nothing here binds a key.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
+
+import '../../../external_link.dart';
+import '../../../providers/providers.dart';
+import '../../../routing/routes.dart';
+import '../../settings/providers/linked_accounts.dart'
+    show externalUrlLauncherProvider;
+import '../providers/web_app_fullscreen.dart';
+import '../providers/web_app_host.dart';
+import '../providers/web_app_url.dart';
+import '../providers/web_apps.dart';
+import '../widgets/web_app_frame.dart';
+import '../widgets/web_app_header.dart';
+import '../widgets/web_app_native_view.dart';
+
+enum _Phase { starting, frame, native, browser, failed }
+
+/// How often the header asks again who is playing.
+const _countEvery = Duration(seconds: 15);
+
+class WebAppScreen extends ConsumerStatefulWidget {
+  const WebAppScreen({
+    super.key,
+    required this.channelId,
+    required this.moduleId,
+  });
+
+  final String channelId;
+  final String moduleId;
+
+  @override
+  ConsumerState<WebAppScreen> createState() => _WebAppScreenState();
+}
+
+class _WebAppScreenState extends ConsumerState<WebAppScreen> {
+  late final ProviderContainer _account;
+  late final api.SlimmApi _api;
+  late final ExternalUrlLauncher _launcher;
+  Timer? _count;
+  _Phase _phase = _Phase.starting;
+  String? _url;
+  String _failure = '';
+  bool _fullscreen = false;
+  int _attempt = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _account = ProviderScope.containerOf(context, listen: false);
+    _api = ref.read(apiProvider);
+    _launcher = ref.read(externalUrlLauncherProvider);
+    _count = Timer.periodic(_countEvery, (_) {
+      if (mounted) ref.invalidate(webAppsProvider(widget.channelId));
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_start());
+    });
+  }
+
+  @override
+  void dispose() {
+    _count?.cancel();
+    if (_fullscreen) unawaited(setWebAppFullscreen(false));
+    super.dispose();
+  }
+
+  void _leave() {
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(Routes.channels);
+    }
+  }
+
+  void _fail(String words) => setState(() {
+    _phase = _Phase.failed;
+    _failure = words;
+  });
+
+  Future<void> _start() async {
+    final attempt = ++_attempt;
+    final server = ref.read(serverUrlProvider);
+    final host = ref.read(webAppHostProvider);
+
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    setState(() => _phase = _Phase.starting);
+    final api.WebAppSession session;
+    try {
+      session = await _api.openWebAppSession(widget.channelId, widget.moduleId);
+    } on api.ApiException catch (e) {
+      if (mounted && attempt == _attempt) _fail(_sessionFailure(e));
+      return;
+    }
+    final url = webAppUrl(server: server, session: session, dark: dark);
+    if (url == null) {
+      if (mounted && attempt == _attempt) {
+        _fail('This server address cannot open web apps.');
+      }
+      return;
+    }
+    final native = !kIsWeb && host != null && await host.probe();
+    if (!mounted || attempt != _attempt) return;
+    _url = url.toString();
+    if (kIsWeb) {
+      setState(() => _phase = _Phase.frame);
+    } else if (native) {
+      setState(() => _phase = _Phase.native);
+    } else {
+      await _toBrowser();
+    }
+  }
+
+  Future<void> _toBrowser() async {
+    final url = _url;
+    if (url == null) return;
+    setState(() => _phase = _Phase.browser);
+    await openExternalHttpUrl(url, launcher: _launcher);
+  }
+
+  static String _sessionFailure(api.ApiException e) => switch (e) {
+    api.ForbiddenException() => 'You cannot open this app here.',
+    api.NotFoundException() => 'This app is not available in this channel.',
+    _ => 'Could not open this app.',
+  };
+
+  void _onEvent(WebAppEvent event) {
+    if (!mounted || _phase != _Phase.native) return;
+    switch (event) {
+      case WebAppEvent.loaded:
+        break;
+      case WebAppEvent.failed:
+        _fail('The page could not load.');
+      case WebAppEvent.crashed:
+        _fail('The page stopped working.');
+    }
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final next = !_fullscreen;
+    setState(() => _fullscreen = next);
+    await setWebAppFullscreen(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!identical(ProviderScope.containerOf(context), _account)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
+    }
+    ref.listen(apiProvider, (previous, next) {
+      if (!identical(next, _api)) _leave();
+    });
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final apps = ref.watch(webAppsProvider(widget.channelId)).valueOrNull;
+    final app = apps == null ? null : webAppOf(apps, widget.moduleId);
+    return Scaffold(
+      backgroundColor: tokens.surfaceBase,
+      body: SafeArea(
+        child: Column(
+          children: [
+            WebAppHeader(
+              title: app?.title ?? 'Web app',
+              playing: app == null ? null : webAppPlayingWords(app.playing),
+              fullscreen: _fullscreen,
+              onBack: _leave,
+              onFullscreen: _phase == _Phase.native || _phase == _Phase.frame
+                  ? () => unawaited(_toggleFullscreen())
+                  : null,
+            ),
+            Expanded(child: _body(tokens)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(AppTokens tokens) => switch (_phase) {
+    _Phase.starting => const Center(child: AppSpinner(size: AppSpinnerSize.md)),
+    _Phase.frame => WebAppFrame(url: _url!),
+    _Phase.native => Stack(
+      children: [
+        const Center(child: AppSpinner(size: AppSpinnerSize.md)),
+        WebAppNativeView(
+          host: ref.read(webAppHostProvider)!,
+          url: _url!,
+          onEvent: _onEvent,
+          onRefused: () => unawaited(_toBrowser()),
+        ),
+      ],
+    ),
+    _Phase.browser => _BrowserHandOff(onAgain: () => unawaited(_start())),
+    _Phase.failed => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.s16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: AppErrorState(
+            message: _failure,
+            onRetry: () => unawaited(_start()),
+          ),
+        ),
+      ),
+    ),
+  };
+}
+
+/// Where the page is not shown in the app: it was opened in the browser.
+class _BrowserHandOff extends StatelessWidget {
+  const _BrowserHandOff({required this.onAgain});
+
+  final VoidCallback onAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'This app opened in your browser.',
+            style: AppText.body.copyWith(color: tokens.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.s12),
+          AppButton(label: 'Open again', onPressed: onAgain),
+        ],
+      ),
+    );
+  }
+}

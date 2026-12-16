@@ -60,6 +60,8 @@ bool dockNeedsReapproval(
     'data.store' => newBuild || dockDataWidened(manifest, installed),
     // The installed record does not carry the module's words, so an update always asks again.
     'call.audio' => true,
+    // Either of its two artifacts may have changed, and the record keeps only the wasm's.
+    dockWebAppCapability => true,
     _ => false,
   };
 }
@@ -130,6 +132,7 @@ const _reaskedOnNewBuild = {
   'interceptors',
   'permission.hook',
   'call.audio',
+  dockWebAppCapability,
 };
 
 /// The sentences for schedule entries that are new or run at another interval.

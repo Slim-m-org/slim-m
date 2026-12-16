@@ -26,6 +26,7 @@ add_executable(${BINARY_NAME}
   "screen_overlay_png.cc"
   "screen_overlay_stamps.cc"
   "webkit_loader.cc"
+  "web_app_channel.cc"
   "youtube_player_channel.cc"
   "youtube_player_input.cc"
   "youtube_player_navigation.cc"

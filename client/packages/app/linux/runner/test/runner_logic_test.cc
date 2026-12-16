@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 
 // Run by scripts/lib/test_linux_runner_logic.py; no GTK or WebKit headers needed.
+#include <cmath>
 #include <cstdio>
 
 #include "../clipboard_image_limits.h"
+#include "../web_app_policy.h"
 #include "../youtube_player_policy.h"
 
 namespace {
@@ -120,9 +122,74 @@ void PngSizeIsReadFromTheHeaderAlone() {
   CHECK(!slimm_clipboard::PngDimensions(bad, sizeof(bad), &width, &height));
 }
 
+constexpr char kApp[] = "https://s.example/web-apps/arena/abc#t=one";
+
+void OnlyHttpAddressesOpen() {
+  using slimm_web_app::IsOpenableUrl;
+  CHECK(IsOpenableUrl("https://s.example/p#t=1"));
+  CHECK(IsOpenableUrl("http://localhost:8080/p"));
+  CHECK(!IsOpenableUrl("file:///etc/passwd"));
+  CHECK(!IsOpenableUrl("javascript:alert(1)"));
+  CHECK(!IsOpenableUrl("ftp://s.example/"));
+  CHECK(!IsOpenableUrl("https://"));
+  CHECK(!IsOpenableUrl("https:///x"));
+  CHECK(!IsOpenableUrl(""));
+  CHECK(!IsOpenableUrl(nullptr));
+}
+
+void TheWebAppMayOnlyShowItsOwnPage() {
+  using slimm_web_app::Decide;
+  using slimm_web_app::Verdict;
+  CHECK(Decide(kApp, Navigation(kOtherNavigation, kApp)) == Verdict::kLoad);
+  CHECK(Decide(kApp, Navigation(kOtherNavigation,
+                                "https://s.example/web-apps/arena/abc#t=two")) ==
+        Verdict::kLoad);
+  CHECK(Decide(kApp, Navigation(slimm_youtube::kLinkClicked,
+                                "https://example.com/")) == Verdict::kIgnore);
+  CHECK(Decide(kApp, Navigation(kOtherNavigation,
+                                "https://s.example/web-apps/arena/other")) ==
+        Verdict::kIgnore);
+  CHECK(Decide(kApp, Navigation(kOtherNavigation, "file:///etc/passwd")) ==
+        Verdict::kIgnore);
+  CHECK(Decide(kApp, Response(true, "https://example.com/")) ==
+        Verdict::kIgnore);
+  CHECK(Decide(kApp, Response(true, kApp)) == Verdict::kWebKitDefault);
+  CHECK(Decide(kApp, Response(false, "https://example.com/x")) ==
+        Verdict::kWebKitDefault);
+  PolicyFacts window = Navigation(kOtherNavigation, kApp);
+  window.decision_type = slimm_youtube::kNewWindowAction;
+  CHECK(Decide(kApp, window) == Verdict::kIgnore);
+  CHECK(Decide(nullptr, Navigation(kOtherNavigation, kApp)) == Verdict::kIgnore);
+}
+
+void ARectangleBecomesWholePixelsThatCoverIt() {
+  using slimm_web_app::PlacementFor;
+  auto p = PlacementFor(0, 48, 900, 652);
+  CHECK(p.x == 0 && p.y == 48 && p.width == 900 && p.height == 652);
+  p = PlacementFor(10.4, 20.6, 100.2, 50.5);
+  CHECK(p.x == 10 && p.y == 20);
+  CHECK(p.x + p.width == 111 && p.y + p.height == 72);
+  p = PlacementFor(5, 5, 0, -3);
+  CHECK(p.width == 1 && p.height == 1);
+}
+
+void ABadRectangleCannotSizeTheView() {
+  using slimm_web_app::PlacementFor;
+  auto p = PlacementFor(NAN, 0, 10, 10);
+  CHECK(p.x == 0 && p.y == 0 && p.width == 1 && p.height == 1);
+  p = PlacementFor(0, 0, INFINITY, 10);
+  CHECK(p.width == 1 && p.height == 1);
+  p = PlacementFor(0, 0, 1e12, 1e12);
+  CHECK(p.width == 100000 && p.height == 100000);
+}
+
 }  // namespace
 
 int main() {
+  OnlyHttpAddressesOpen();
+  TheWebAppMayOnlyShowItsOwnPage();
+  ARectangleBecomesWholePixelsThatCoverIt();
+  ABadRectangleCannotSizeTheView();
   ClipboardImageSizesAreCapped();
   AWidePanoramaStillCopies();
   PngSizeIsReadFromTheHeaderAlone();

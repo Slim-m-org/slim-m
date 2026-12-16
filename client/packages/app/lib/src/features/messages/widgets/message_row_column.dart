@@ -235,6 +235,7 @@ class MessageRowColumn extends ConsumerWidget {
           messageId: message.id,
           surface: extras.appSurface!,
           title: extras.appSurface!.moduleId,
+          channelId: message.channelId,
         ),
       ),
   ];

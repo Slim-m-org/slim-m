@@ -27,6 +27,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../providers/app_launches.dart';
 import '../../messages/providers/message_extras.dart';
 import 'module_command_output.dart';
+import 'web_app_play_button.dart';
 
 class AppSurfaceView extends ConsumerStatefulWidget {
   const AppSurfaceView({
@@ -34,9 +35,13 @@ class AppSurfaceView extends ConsumerStatefulWidget {
     required this.messageId,
     required this.surface,
     required this.title,
+    this.channelId,
   });
 
   final String messageId;
+
+  /// The channel the message is in; with it, an app that carries a web app gets a Play button.
+  final String? channelId;
   final api.AppSurface surface;
 
   /// A human label for the app, shown as the surface's header. Falls back to
@@ -119,6 +124,11 @@ class _AppSurfaceViewState extends ConsumerState<AppSurfaceView> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.s8),
                 child: AppSpinner(size: AppSpinnerSize.md),
+              ),
+            if (widget.channelId case final channelId?)
+              WebAppPlayButton(
+                channelId: channelId,
+                moduleId: widget.surface.moduleId,
               ),
           ],
         ),
