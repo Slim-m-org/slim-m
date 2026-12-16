@@ -37,7 +37,7 @@ final pictureInPictureEligibleProvider = Provider<bool>((ref) {
   final connected = ref.watch(
     voiceFlagsProvider.select((f) => f.state == VoiceSessionState.connected),
   );
-  return connected && ref.watch(miniPlayerFeedProvider) != null;
+  return connected && ref.watch(floatingFeedProvider) != null;
 });
 
 /// The tile key the floating window's feed is subscribed under.
@@ -51,7 +51,7 @@ String pictureInPictureTileKey(MiniPlayerFeed feed) => videoSubscriptionKey(
 final pictureInPictureFeedProvider = Provider<MiniPlayerFeed?>((ref) {
   if (!ref.watch(inPictureInPictureProvider)) return null;
   if (!ref.watch(pictureInPictureEligibleProvider)) return null;
-  return ref.watch(miniPlayerFeedProvider);
+  return ref.watch(floatingFeedProvider);
 });
 
 /// Mounted by watching it from the app chrome: tells the platform when
