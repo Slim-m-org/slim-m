@@ -407,7 +407,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     points: [
       WhatsNewPoint(
         'A screen share now starts as a grey box with a Watch stream '
-        'button. To go back to watching every stream at once, turn on '
+        'button, and you hear its sound once you press it. To go back to watching every stream at once, turn on '
         'Watch screen shares automatically in Voice settings.',
         warn: true,
       ),
