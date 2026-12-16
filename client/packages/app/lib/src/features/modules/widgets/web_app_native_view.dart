@@ -131,11 +131,7 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (_) => unawaited(widget.host.focus(this)),
-      child: _RectProbe(
-        onPainted: _onPainted,
-        viewRatio: View.of(context).devicePixelRatio,
-        child: const SizedBox.expand(),
-      ),
+      child: _RectProbe(onPainted: _onPainted, child: const SizedBox.expand()),
     );
   }
 }
@@ -144,20 +140,13 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
 /// transform above it, every time it is painted,
 /// which follows every layout change, window resize and scale change.
 class _RectProbe extends SingleChildRenderObjectWidget {
-  const _RectProbe({
-    required this.onPainted,
-    required this.viewRatio,
-    super.child,
-  });
+  const _RectProbe({required this.onPainted, super.child});
 
   final ValueChanged<Rect> onPainted;
 
-  /// The window's own pixel ratio, which a UI scale does not change.
-  final double viewRatio;
-
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderRectProbe(onPainted, viewRatio);
+      _RenderRectProbe(onPainted);
 
   @override
   void updateRenderObject(
@@ -167,25 +156,15 @@ class _RectProbe extends SingleChildRenderObjectWidget {
 }
 
 class _RenderRectProbe extends RenderProxyBox {
-  _RenderRectProbe(this.onPainted, this.viewRatio);
+  _RenderRectProbe(this.onPainted);
 
   ValueChanged<Rect> onPainted;
-  double viewRatio;
 
   @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
-    final device = MatrixUtils.transformRect(
-      getTransformTo(null),
-      Offset.zero & size,
-    );
     onPainted(
-      Rect.fromLTRB(
-        device.left / viewRatio,
-        device.top / viewRatio,
-        device.right / viewRatio,
-        device.bottom / viewRatio,
-      ),
+      MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size),
     );
   }
 }

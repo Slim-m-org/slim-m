@@ -58,10 +58,11 @@ final _lock = appLockControllerProvider.overrideWith(
 Future<WebAppRig> _open(
   WidgetTester tester, {
   List<Override> extra = const [],
+  double ratio = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final rig = WebAppRig(chrome: true, extra: [_lock, ...extra]);
-  await rig.pump(tester);
+  await rig.pump(tester, ratio: ratio);
   await rig.openPage(tester);
   return rig;
 }
@@ -156,5 +157,12 @@ void main() {
     await settle(tester);
     expect(rig.host.ratios.last, 2);
     expect(rig.host.rects.last.width, closeTo(450, 0.5));
+  });
+
+  webAppTest('opened on a 1.5x window the page fills it', (tester) async {
+    final rig = await _open(tester, ratio: 1.5);
+    expect(rig.host.ratios.last, 1.5);
+    expect(rig.host.rects.last.width, closeTo(600, 0.5));
+    expect(rig.host.rects.last.bottom, closeTo(700 / 1.5, 0.5));
   });
 }

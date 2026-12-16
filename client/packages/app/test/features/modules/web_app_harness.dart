@@ -157,9 +157,13 @@ class WebAppRig {
 
   static final _live = <WebAppRig>[];
 
-  Future<void> pump(WidgetTester tester, {Widget? home}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    Widget? home,
+    double ratio = 1,
+  }) async {
     tester.view.physicalSize = const Size(900, 700);
-    tester.view.devicePixelRatio = 1;
+    tester.view.devicePixelRatio = ratio;
     addTearDown(tester.view.reset);
     _live.add(this);
     addTearDown(events.close);
