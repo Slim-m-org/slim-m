@@ -23,9 +23,9 @@ async fn a_host_that_yields_hands_the_role_to_the_next_and_everyone_hears_it() {
         a.member("bo").await,
         a.member("cy").await,
     ];
-    let (mut ann, aw) = a.join(&people[0]).await;
-    let (mut bo, bw) = a.join(&people[1]).await;
-    let (mut cy, _) = a.join(&people[2]).await;
+    let (mut ann, _) = a.join(&people[0]).await;
+    let (mut bo, _) = a.join(&people[1]).await;
+    let (mut cy, cw) = a.join(&people[2]).await;
     next(&mut ann).await;
     next(&mut ann).await;
     next(&mut bo).await;
@@ -33,43 +33,34 @@ async fn a_host_that_yields_hands_the_role_to_the_next_and_everyone_hears_it() {
     send(&mut bo, json!({"t": "yield"})).await;
     quiet(&mut ann).await;
 
+    // bo stepped back first, so the role passes over it.
     send(&mut ann, json!({"t": "yield"})).await;
     for peer in [&mut ann, &mut bo, &mut cy] {
-        assert_eq!(next(peer).await, json!({"t": "host", "id": bw["you"]}));
-    }
-
-    send(&mut bo, json!({"t": "yield"})).await;
-    for peer in [&mut ann, &mut bo, &mut cy] {
-        let heard = next(peer).await;
-        assert_ne!(heard["id"], bw["you"]);
-        assert_ne!(
-            heard["id"], aw["you"],
-            "the peer that yielded is passed over"
-        );
+        assert_eq!(next(peer).await, json!({"t": "host", "id": cw["you"]}));
     }
 }
 
 #[tokio::test]
-async fn a_yield_that_cannot_move_the_role_changes_nothing() {
+async fn a_lone_host_that_yielded_is_relieved_by_the_next_to_join() {
     let a = arena("slimm-wa-yield-lone", 12).await;
     let (ann, bo) = (a.member("ann").await, a.member("bo").await);
-    let (mut lone, _) = a.join(&ann).await;
+    let (mut lone, lw) = a.join(&ann).await;
     send(&mut lone, json!({"t": "yield"})).await;
     quiet(&mut lone).await;
 
     let (mut other, ow) = a.join(&bo).await;
-    next(&mut lone).await;
-    send(&mut lone, json!({"t": "yield"})).await;
-    assert_eq!(next(&mut other).await["id"], ow["you"]);
-    assert_eq!(next(&mut lone).await["id"], ow["you"]);
+    assert_eq!(ow["host"], ow["you"]);
+    assert_eq!(next(&mut lone).await["t"], "join");
+    let moved = json!({"t": "host", "id": ow["you"]});
+    assert_eq!(next(&mut lone).await, moved);
+    quiet(&mut other).await;
+
     send(&mut other, json!({"t": "yield"})).await;
     quiet(&mut lone).await;
-    quiet(&mut other).await;
     send(&mut lone, json!({"t": "yield", "off": true})).await;
-    quiet(&mut other).await;
-    send(&mut other, json!({"t": "yield"})).await;
-    assert_eq!(next(&mut lone).await["t"], "host");
-    assert_eq!(next(&mut other).await["t"], "host");
+    let back = json!({"t": "host", "id": lw["you"]});
+    assert_eq!(next(&mut lone).await, back);
+    assert_eq!(next(&mut other).await, back);
 }
 
 #[tokio::test]

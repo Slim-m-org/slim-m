@@ -24,6 +24,27 @@ pub(super) fn elect(room: &mut Room) -> Vec<String> {
     }
 }
 
+/// Moves the role off a live host that yielded, once a live peer that has not is there to take it.
+/// The `host` frame is the caller's to deliver, so a newcomer's `welcome` and `join` can go first.
+pub(super) fn relieve(room: &mut Room) -> Option<Arc<str>> {
+    let host = room
+        .seats
+        .iter()
+        .find(|s| Some(&s.id) == room.host.as_ref())?;
+    if host.conn.is_none() || !host.yielded {
+        return None;
+    }
+    let next = room
+        .seats
+        .iter()
+        .find(|s| s.conn.is_some() && !s.yielded)?
+        .id
+        .clone();
+    let frame = frames::host(&next);
+    room.host = Some(next);
+    Some(frame)
+}
+
 impl Inner {
     fn drop_slow(&mut self, key: &RoomKey, slow: Vec<String>) {
         for id in slow {
@@ -33,7 +54,7 @@ impl Inner {
 }
 
 impl Relay {
-    /// The host hands the role on (or, with `off`, a peer becomes eligible again); false when this connection no longer holds its seat.
+    /// A peer steps back from hosting, or with `off` is eligible again, and the role moves if its holder has stepped back; false when this connection no longer holds its seat.
     pub(in crate::http::web_relay) fn yield_role(
         &self,
         at: &Seated,
@@ -51,25 +72,11 @@ impl Relay {
         if !holds {
             return false;
         }
-        let hosts = room.host.as_deref() == Some(at.peer.as_str());
         if let Some(me) = room.seats.iter_mut().find(|s| s.id == at.peer) {
-            match (off, hosts) {
-                (true, _) => me.yielded = false,
-                (false, true) => me.yielded = true,
-                (false, false) => {}
-            }
+            me.yielded = !off;
         }
-        if off || !hosts {
-            return true;
-        }
-        let next = room
-            .seats
-            .iter()
-            .find(|s| s.conn.is_some() && s.id != at.peer && !s.yielded)
-            .map(|s| s.id.clone());
-        if let Some(next) = next {
-            room.host = Some(next.clone());
-            let slow = deliver(room, &frames::host(&next), |_| true);
+        if let Some(moved) = relieve(room) {
+            let slow = deliver(room, &moved, |_| true);
             inner.drop_slow(&at.key, slow);
         }
         true
@@ -159,39 +166,52 @@ mod tests {
     }
 
     #[test]
-    fn a_yield_moves_the_role_and_a_yielded_peer_is_passed_over() {
+    fn the_role_goes_to_whoever_has_not_yielded() {
         let relay = relay();
         let channel = ChannelId::generate();
         let (a, mut ha, _) = join(&relay, channel);
         let (b, mut hb, _) = join(&relay, channel);
         let (c, mut hc, _) = join(&relay, channel);
-        assert!(
-            relay.yield_role(&b, hb.serial, false),
-            "a peer who is not host is ignored"
-        );
-        assert!(relay.yield_role(&a, ha.serial, false));
-        assert!(relay.yield_role(&b, hb.serial, false));
+        // b steps back before it ever hosts, so it is passed over when a does.
+        relay.yield_role(&b, hb.serial, false);
+        assert!(hosts(&mut hc).is_empty(), "a still hosts");
+        relay.yield_role(&a, ha.serial, false);
         for h in [&mut ha, &mut hb, &mut hc] {
-            assert_eq!(
-                hosts(h),
-                [b.peer.clone(), c.peer.clone()],
-                "everyone hears one order"
-            );
+            assert_eq!(hosts(h), vec![c.peer.clone()]);
         }
-        assert!(relay.yield_role(&c, hc.serial, false));
-        for h in [&mut ha, &mut hb, &mut hc] {
-            assert!(
-                hosts(h).is_empty(),
-                "every live peer has yielded: the host stays"
-            );
-        }
-        assert!(relay.yield_role(&a, ha.serial, true));
+        relay.yield_role(&c, hc.serial, false);
         assert!(
-            hosts(&mut hc).is_empty(),
-            "off neither takes the role back nor gives it"
+            hosts(&mut ha).is_empty(),
+            "every live peer has yielded: the host stays"
         );
-        assert!(relay.yield_role(&c, hc.serial, false));
-        assert_eq!(hosts(&mut hb), vec![a.peer.clone()]);
+        relay.yield_role(&b, hb.serial, true);
+        for h in [&mut ha, &mut hb, &mut hc] {
+            assert_eq!(hosts(h), vec![b.peer.clone()], "b is back to take it");
+        }
+        relay.yield_role(&a, ha.serial, true);
+        assert!(hosts(&mut hc).is_empty(), "off takes nothing from a host");
+    }
+
+    #[test]
+    fn a_newcomer_relieves_a_lone_host_that_yielded() {
+        let relay = relay();
+        let channel = ChannelId::generate();
+        let (a, mut ha, _) = join(&relay, channel);
+        relay.yield_role(&a, ha.serial, false);
+        assert!(hosts(&mut ha).is_empty(), "nobody else is there");
+        let grant = Grant {
+            user: UserId::generate(),
+            session: SessionId::generate(),
+            channel,
+            module_id: "arena".into(),
+        };
+        let (conn, mut hb) = relay.new_conn();
+        let b = relay.join(&grant, "p".into(), 8, conn).unwrap();
+        let first: Value = serde_json::from_str(&hb.frames.try_recv().unwrap()).unwrap();
+        assert_eq!(first["t"], "welcome", "nothing comes before the welcome");
+        assert_eq!(first["host"], b.peer.as_str());
+        assert_eq!(hosts(&mut ha), vec![b.peer.clone()]);
+        assert!(hosts(&mut hb).is_empty());
     }
 
     #[test]
@@ -203,8 +223,7 @@ mod tests {
         assert!(hosts(&mut ha).is_empty());
         let (b, hb, _) = join(&relay, channel);
         let (c, mut hc, _) = join(&relay, channel);
-        relay.yield_role(&a, ha.serial, false);
-        assert_eq!(hosts(&mut hc), vec![b.peer.clone()]);
+        assert_eq!(hosts(&mut ha), vec![b.peer.clone()]);
         relay.leave(&b, hb.serial, "going_away");
         assert_eq!(
             hosts(&mut hc),

@@ -10,7 +10,7 @@ use rand_core::{OsRng, RngCore};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
-use self::host::elect;
+use self::host::{elect, relieve};
 use super::frames::{self, PeerName, Welcome};
 use super::pending::Pending;
 use super::tickets::{Grant, Tickets};
@@ -289,12 +289,16 @@ impl Relay {
             yielded: false,
         });
         resumes.insert(resume_hash, (key.clone(), peer.clone()));
+        let moved = relieve(room);
         welcome_to(room, &peer, &resume);
         let announce = frames::join(&PeerName {
             id: &peer,
             name: &name,
         });
-        let slow = deliver(room, &announce, |s| s.id != peer);
+        let mut slow = deliver(room, &announce, |s| s.id != peer);
+        if let Some(moved) = moved {
+            slow.extend(deliver(room, &moved, |s| s.id != peer));
+        }
         for id in slow {
             inner.remove(&key, &id, "too_slow");
         }
@@ -341,6 +345,8 @@ impl Relay {
         if room.host.is_none() {
             room.host = Some(peer.clone());
             slow = deliver(room, &frames::host(&peer), |s| s.id != peer);
+        } else if let Some(moved) = relieve(room) {
+            slow = deliver(room, &moved, |s| s.id != peer);
         }
         welcome_to(room, &peer, &resume);
         for id in slow {
