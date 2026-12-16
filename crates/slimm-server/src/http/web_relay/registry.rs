@@ -10,6 +10,7 @@ use rand_core::{OsRng, RngCore};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
+use self::host::elect;
 use super::frames::{self, PeerName, Welcome};
 use super::pending::Pending;
 use super::tickets::{Grant, Tickets};
@@ -52,6 +53,7 @@ struct Seat {
     conn: Option<Conn>,
     last_serial: u64,
     resume_hash: String,
+    yielded: bool,
 }
 
 struct Room {
@@ -135,19 +137,6 @@ fn deliver(room: &Room, frame: &Arc<str>, wanted: impl Fn(&Seat) -> bool) -> Vec
         }
     }
     slow
-}
-
-/// Names the longest-seated connected peer host, telling everyone; the seats whose queue was full.
-fn elect(room: &mut Room) -> Vec<String> {
-    room.host = room
-        .seats
-        .iter()
-        .find(|s| s.conn.is_some())
-        .map(|s| s.id.clone());
-    match &room.host {
-        Some(id) => deliver(room, &frames::host(id), |_| true),
-        None => Vec::new(),
-    }
 }
 
 impl Inner {
@@ -297,6 +286,7 @@ impl Relay {
             last_serial: conn.serial,
             conn: Some(conn),
             resume_hash: resume_hash.clone(),
+            yielded: false,
         });
         resumes.insert(resume_hash, (key.clone(), peer.clone()));
         welcome_to(room, &peer, &resume);
@@ -343,6 +333,7 @@ impl Relay {
             let _ = kick.send("replaced");
         }
         seat.last_serial = conn.serial;
+        seat.yielded = false;
         seat.conn = Some(conn);
         seat.resume_hash.clone_from(&resume_hash);
         resumes.insert(resume_hash, (key.clone(), peer.clone()));
@@ -389,6 +380,7 @@ impl Relay {
     /// The connection ended without saying goodbye: keep its seat for the resume window.
     pub(super) fn detach(self: &Arc<Self>, at: &Seated, serial: u64) {
         let window = self.timing().resume_window;
+        let moves;
         {
             let mut inner = self.lock();
             let Some(room) = inner.rooms.get_mut(&at.key) else {
@@ -402,10 +394,14 @@ impl Relay {
             }
             seat.conn = None;
             let was_host = room.host.as_deref() == Some(at.peer.as_str());
-            let slow = if was_host { elect(room) } else { Vec::new() };
-            for id in slow {
-                inner.remove(&at.key, &id, "too_slow");
+            let others_live = room.seats.iter().any(|s| s.conn.is_some());
+            if was_host && !others_live {
+                room.host = None;
             }
+            moves = was_host && others_live;
+        }
+        if moves {
+            self.schedule_host_move(at.key.clone(), at.peer.clone(), serial);
         }
         let relay = Arc::clone(self);
         let (key, peer) = (at.key.clone(), at.peer.clone());
@@ -493,6 +489,8 @@ fn welcome_to(room: &Room, peer: &str, resume: &str) {
         let _ = conn.tx.try_send(frame);
     }
 }
+
+mod host;
 
 #[cfg(test)]
 mod tests;

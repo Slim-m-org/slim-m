@@ -231,6 +231,9 @@ async fn take_text(
         Ok(ClientFrame::Send { to, d }) if to.len() <= MAX_TARGET_CHARS => {
             (!relay.send(at, serial, &to, &d)).then_some(End::Kicked("going_away"))
         }
+        Ok(ClientFrame::Yield { off }) => {
+            (!relay.yield_role(at, serial, off)).then_some(End::Kicked("going_away"))
+        }
         Ok(ClientFrame::Ping { n }) => write(sink, Message::Text(frames::pong(&n).into()))
             .await
             .is_err()

@@ -89,6 +89,7 @@ Text frames of JSON, at most 4096 bytes each. The server accepts an `Origin` of 
 Client to server:
 
 - `{"t":"hello","v":1,"ticket":"..."}` or `{"t":"hello","v":1,"resume":"..."}`: the first frame, within 10 seconds.
+- `{"t":"yield"}` and `{"t":"yield","off":true}`: see the host rules below.
 - `{"t":"send","to":"all"|"host"|"<peer>","d":<any JSON>}`: `all` excludes the sender; `host` sent by the host itself comes back to it.
 - `{"t":"ping","n":<number>}`.
 
@@ -105,7 +106,8 @@ Rules:
 - A room is one module in one channel, in memory, gone when its last peer leaves.
 - A peer id is random per connection; it is never the user id. `name` is the member's display name in this Space.
 - The host is the peer that has been in the room longest. When it leaves, the next longest is named with `host`.
-- `resume` lets a dropped connection come back within 30 seconds with the same peer id; the others see no leave in that time. If the dropped peer was the host, the host role moves at once.
+- `resume` lets a dropped connection come back within 30 seconds with the same peer id; the others see no leave in that time. If the dropped peer was the host and other connected peers exist, the role moves to the next after a 3 second grace, while the seat still lasts the 30 seconds; a host that resumes inside the grace stays host, and one that resumes after it comes back as a normal peer whose `welcome` names the new host. A lone host that resumes stays host.
+- A page that cannot run (a hidden or minimised window stops animation frames) should send `yield` when `document.hidden` becomes true and `{"t":"yield","off":true}` when it is visible again. `yield` counts for the current host only and is ignored from anyone else, so a page that learns it became host while hidden sends it again. The role moves to the longest-present other connected peer that has not yielded, announced with `host`; with no such peer nothing changes. A peer that yielded is passed over by every election while any connected peer has not; `off` makes it eligible again without taking the role back. All role changes happen under one lock, so every peer hears them in the same order and a `welcome` names the host as of its own place in that order.
 - One connection per user per room: a newer one replaces the older (`replaced`).
 - Rate per connection: 60 messages a second, burst 120, then `too_fast`. Room fan-out is bounded by `max_players`.
 - Each connection has a queue of 256 frames; a peer that cannot keep up is closed with `too_slow` rather than slowing anyone else.

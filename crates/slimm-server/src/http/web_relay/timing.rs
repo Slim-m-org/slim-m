@@ -14,6 +14,8 @@ pub struct Timing {
     pub silent_after: Duration,
     /// How long a dropped seat may be taken back.
     pub resume_window: Duration,
+    /// How long a dropped host keeps the role while others are connected.
+    pub host_grace: Duration,
     /// How often a connection's access is checked again.
     pub recheck_every: Duration,
     /// How long a ticket is good for.
@@ -27,6 +29,7 @@ impl Default for Timing {
             ping_every: Duration::from_secs(20),
             silent_after: Duration::from_secs(45),
             resume_window: Duration::from_secs(30),
+            host_grace: Duration::from_secs(3),
             recheck_every: Duration::from_secs(30),
             ticket_ttl: Duration::from_secs(120),
         }
