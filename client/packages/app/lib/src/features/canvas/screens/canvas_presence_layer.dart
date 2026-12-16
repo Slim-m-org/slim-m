@@ -216,6 +216,13 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
             for (final key in painted)
               ?_annotateLayer(key, onCanvas[key]!, camera, byIdentity),
             if (focused != null && onCanvas[focused] != null)
+              ?_focusedUnwatched(
+                focused,
+                onCanvas[focused]!,
+                camera,
+                byIdentity,
+              ),
+            if (focused != null && onCanvas[focused] != null)
               ?_focusedLabel(focused, onCanvas[focused]!, camera, byIdentity),
           ],
         ),
@@ -296,6 +303,27 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
     );
   }
 
+  /// The "watch" box of a focused tile, which a followed person or a hide can leave unwatched.
+  Widget? _focusedUnwatched(
+    String key,
+    Rect rect,
+    Camera camera,
+    Map<String, VoiceParticipant> byIdentity,
+  ) {
+    final participant = byIdentity[presenceTileIdentity(key)];
+    if (participant == null) return null;
+    final card = widget.unwatchedTileCard?.call(
+      participant,
+      screenShare: presenceTileKind(key) == screenTrackKind,
+      pressAnywhere: false,
+    );
+    if (card == null) return null;
+    return Positioned.fromRect(
+      rect: presenceScreenRect(rect, camera),
+      child: card,
+    );
+  }
+
   // The tile's own controls are left out while focused, so its name is the one thing laid over the video.
   Widget? _focusedLabel(
     String key,
@@ -344,6 +372,12 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
     final participant = byIdentity[identity];
     if (participant == null) return null;
     final locked = widget.overrides.stateFor(key).locked;
+    // With a drawing tool armed only the button takes the press, so ink still lands around it.
+    final unwatched = widget.unwatchedTileCard?.call(
+      participant,
+      screenShare: isScreen,
+      pressAnywhere: widget.tool == CanvasTool.pan,
+    );
     // Never null: the override's own rect once set, this build's resolved default otherwise.
     void commit() =>
         widget.onCommit(key, widget.overrides.stateFor(key).rect ?? rect);
@@ -369,20 +403,18 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
       personal: widget.overrides.personal,
       onExpand: widget.onFocus == null ? null : () => widget.onFocus!(key),
       semanticLabel: _semanticLabel(participant, isScreen),
+      overlay: unwatched,
       child: CallTilePop(
-        child:
-            widget.unwatchedTileCard?.call(
-              participant,
-              screenShare: isScreen,
-            ) ??
-            (isScreen
-                ? ShareZoomInput(
-                    zoom: _resolver.zooms.of(key),
-                    wheelNeedsCtrl: true,
-                    pinch: false,
-                    child: _tileBadge(participant, isScreen),
-                  )
-                : _tileBadge(participant, isScreen)),
+        child: unwatched != null
+            ? const SizedBox.expand()
+            : isScreen
+            ? ShareZoomInput(
+                zoom: _resolver.zooms.of(key),
+                wheelNeedsCtrl: true,
+                pinch: false,
+                child: _tileBadge(participant, isScreen),
+              )
+            : _tileBadge(participant, isScreen),
       ),
     );
   }

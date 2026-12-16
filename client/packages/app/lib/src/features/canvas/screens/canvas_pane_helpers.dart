@@ -186,24 +186,30 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
   UnwatchedTileCardBuilder _unwatchedTileCard() {
     final shares = ref.watch(shareWatchProvider);
     final cameras = ref.watch(cameraWatchProvider);
-    return (VoiceParticipant participant, {required bool screenShare}) {
+    return (
+      VoiceParticipant participant, {
+      required bool screenShare,
+      required bool pressAnywhere,
+    }) {
       if (!(screenShare ? shares : cameras).unwatched(participant.identity)) {
         return null;
       }
       void watch() =>
           watchStream(ref, participant.identity, screenShare: screenShare);
-      // Board zoom shrinks the button below a finger's reach, so the whole box starts the stream.
+      final card = UnwatchedFeedCard(
+        identity: participant.identity,
+        name: participant.name,
+        screenShare: screenShare,
+        overVideo: true,
+        onWatch: watch,
+      );
+      if (!pressAnywhere) return card;
+      // Board zoom shrinks the button below a finger's reach; translucent, so a drag still moves the tile or the board.
       return GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: HitTestBehavior.translucent,
         excludeFromSemantics: true,
         onTap: watch,
-        child: UnwatchedFeedCard(
-          identity: participant.identity,
-          name: participant.name,
-          screenShare: screenShare,
-          overVideo: true,
-          onWatch: watch,
-        ),
+        child: card,
       );
     };
   }

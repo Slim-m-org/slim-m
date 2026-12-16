@@ -91,27 +91,32 @@ StateNotifierProvider<StreamWatchController, ShareWatchState> _watchProvider({
       if (now && !was!) controller.autoWatchTurnedOn();
     },
   );
+  Set<String> streaming(List<VoiceParticipant> people) => {
+    for (final p in people)
+      if (screenShare ? p.isScreenSharing : p.isCameraOn) p.identity,
+  };
+  Set<String> self(List<VoiceParticipant> people) => {
+    for (final p in people)
+      if (p.isLocal) p.identity,
+  };
+  // At once: a stream that starts mid-join or in a hidden window must be blocked before it is heard.
+  ref.listen<List<VoiceParticipant>>(
+    voiceParticipantsAtOnce,
+    (_, people) => controller.offer(streaming(people), self: self(people)),
+    fireImmediately: true,
+  );
   // A dropped call reports an empty roster, then its state; a frame shows both together, so the choices wait for the rejoin.
-  ref.listen<List<VoiceParticipant>>(voiceParticipantsProvider, (
-    _,
-    participants,
-  ) {
+  ref.listen<List<VoiceParticipant>>(voiceParticipantsProvider, (_, people) {
     if (ref.read(voiceFlagsProvider).state != VoiceSessionState.connected) {
       return;
     }
-    controller.prune(
-      {
-        for (final p in participants)
-          if (screenShare ? p.isScreenSharing : p.isCameraOn) p.identity,
-      },
-      self: {
-        for (final p in participants)
-          if (p.isLocal) p.identity,
-      },
-    );
+    controller.prune(streaming(people), self: self(people));
   }, fireImmediately: true);
   // At once: a call that ends in a hidden window must not hand its choices to the next one.
-  ref.listen<String?>(voiceChannelAtOnce, (_, _) => controller.clear());
+  ref.listen<String?>(
+    voiceChannelAtOnce,
+    (_, next) => controller.clear(switching: next != null),
+  );
   return controller;
 });
 

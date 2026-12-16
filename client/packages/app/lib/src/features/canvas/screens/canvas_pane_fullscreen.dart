@@ -63,11 +63,20 @@ extension _CanvasPaneFullscreen on _CanvasPaneState {
   }
 
   /// Fills the pane with one call tile's feed under the ink, going fullscreen to give it room; null puts both back.
-  void _focusTile(String? tileKey) {
+  ///
+  /// Opening a tile starts its stream, but being taken there by [following] somebody does not.
+  void _focusTile(String? tileKey, {bool following = false}) {
     // The feed reports a lost share after the frame, by which time this pane may be gone.
     if (!_mounted) return;
     final focus = ref.read(canvasFocusedTileProvider.notifier);
     if (tileKey != null) {
+      if (!following) {
+        watchStream(
+          ref,
+          presenceTileIdentity(tileKey),
+          screenShare: presenceTileKind(tileKey) == screenTrackKind,
+        );
+      }
       if (focus.state?.tileKey != tileKey) _announceTile(tileKey);
       focus.state = (channelId: widget.channelId, tileKey: tileKey);
       _holds.enter();
@@ -96,7 +105,7 @@ extension _CanvasPaneFullscreen on _CanvasPaneState {
     if (tile != null) {
       if (!_tileIsLive(tile)) return;
       ref.read(canvasFocusFromFollowProvider.notifier).state = widget.channelId;
-      _focusTile(tile);
+      _focusTile(tile, following: true);
       return;
     }
     // Ending the follow leaves the viewer where they are; only the followed person leaving full screen takes them out.

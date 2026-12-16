@@ -34,7 +34,7 @@ class VideoStateCard extends StatelessWidget {
   /// Translucent, so the last good frame shows dimmed instead of a flat surface.
   final bool dimsVideoBehind;
 
-  /// No fill of its own, for a card over a surface the caller already paints.
+  /// No fill of its own, for a card over a surface the caller already paints; only its button takes a press.
   final bool transparent;
 
   @override
@@ -43,13 +43,9 @@ class VideoStateCard extends StatelessWidget {
     return Semantics(
       container: true,
       label: subtitle == null ? title : '$title. $subtitle',
-      child: ColoredBox(
-        color: transparent
-            ? const Color(0x00000000)
-            : dimsVideoBehind
-            ? tokens.surfaceRaised.withValues(alpha: 0.78)
-            : tokens.surfaceRaised,
-        child: Center(
+      child: _fill(
+        tokens,
+        Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Padding(
@@ -59,32 +55,36 @@ class VideoStateCard extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    ExcludeSemantics(
-                      child: UserAvatar(
-                        name: name,
-                        userId: identity,
-                        size: AppAvatarSize.s36,
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: UserAvatar(
+                          name: name,
+                          userId: identity,
+                          size: AppAvatarSize.s36,
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.s8),
-                    ExcludeSemantics(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (icon != null) ...[
-                            Icon(icon, size: 14, color: tokens.textSecondary),
-                            const SizedBox(width: AppSpacing.s4),
-                          ],
-                          Flexible(
-                            child: Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: AppText.label.copyWith(
-                                color: tokens.textPrimary,
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (icon != null) ...[
+                              Icon(icon, size: 14, color: tokens.textSecondary),
+                              const SizedBox(width: AppSpacing.s4),
+                            ],
+                            Flexible(
+                              child: Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: AppText.label.copyWith(
+                                  color: tokens.textPrimary,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     if (subtitle != null) ...[
@@ -116,6 +116,15 @@ class VideoStateCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _fill(AppTokens tokens, Widget child) => transparent
+      ? child
+      : ColoredBox(
+          color: dimsVideoBehind
+              ? tokens.surfaceRaised.withValues(alpha: 0.78)
+              : tokens.surfaceRaised,
+          child: child,
+        );
 }
 
 /// What a remote screen share shows while it has no picture, by [ScreenShareStatus].

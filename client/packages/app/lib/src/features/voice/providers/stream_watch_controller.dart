@@ -93,7 +93,8 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
   ShareWatchState _derive({required String? focused, Set<String>? held}) {
     final keptHeld = held ?? state.held;
     final stopped = {
-      ..._hidden,
+      // A hide is per device, so another account's hide of this person must not grey their own preview.
+      ..._hidden.where((id) => !_self.contains(id)),
       ..._previewHidden,
       ..._autoStopped,
       ...keptHeld,
@@ -105,7 +106,12 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
     );
   }
 
-  void _publish({required String? focused, Set<String>? held}) {
+  /// [apply] false leaves the session's block list as it is until the next publish sends it whole.
+  void _publish({
+    required String? focused,
+    Set<String>? held,
+    bool apply = true,
+  }) {
     final next = _derive(focused: focused, held: held);
     final changed =
         next.focused != state.focused ||
@@ -114,6 +120,10 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
         next.held.length != state.held.length ||
         !next.held.containsAll(state.held);
     if (changed) state = next;
+    if (!apply) {
+      _applied = null;
+      return;
+    }
     if (_applied == null ||
         _applied!.length != next.stopped.length ||
         !_applied!.containsAll(next.stopped)) {
@@ -156,9 +166,13 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
     _publish(focused: state.focused, held: {...state.held}..remove(identity));
   }
 
-  /// Gives a held share back without recording a choice, for a player that stood in for it.
+  /// Gives a held share back for a player that stood in for it: whoever watched that player watches the share, unless they hid it.
   void release(String identity) {
     if (!state.held.contains(identity)) return;
+    if (!_hidden.contains(identity)) {
+      _watching.add(identity);
+      _autoStopped.remove(identity);
+    }
     _publish(focused: state.focused, held: {...state.held}..remove(identity));
   }
 
@@ -167,13 +181,15 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
       _publish(focused: state.focused, held: {...state.held, identity});
 
   /// Forgets this call's watches and offers; remembered hides stay.
-  void clear() {
+  ///
+  /// On a [switching] of channels the old room outlives this by a moment, so its block list stays until the next roster replaces it.
+  void clear({bool switching = false}) {
     _streaming = {};
     _self = {};
     _autoStopped.clear();
     _watching.clear();
     _previewHidden.clear();
-    _publish(focused: null, held: const {});
+    _publish(focused: null, held: const {}, apply: !switching);
   }
 
   /// The automatic switch went on: everyone not hidden is watched from now.
@@ -189,19 +205,31 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
     held: state.held,
   );
 
-  /// Learns who is streaming: ends focus on people who stopped, and offers each new stream unwatched when the switch is off.
-  void prune(Set<String> streaming, {Set<String> self = const {}}) {
+  /// Offers each new stream, unwatched when the switch is off, and forgets nobody.
+  ///
+  /// Safe on a roster that may be half of a dropped call, so a stream is blocked before any frame or the end of a join.
+  void offer(Set<String> streaming, {Set<String> self = const {}}) {
     _load();
+    // An empty roster is a dropped or switched call, which says nothing about who streams.
+    if (streaming.isEmpty && self.isEmpty) return;
     final fresh = streaming.difference(_streaming).difference(self);
-    _streaming = {...streaming};
-    _self = {...self};
+    _streaming = {..._streaming, ...streaming};
+    _self = {..._self, ...self};
     if (!_autoWatch()) {
       _autoStopped.addAll(
         fresh.where((id) => !_hidden.contains(id) && !_watching.contains(id)),
       );
     }
-    _autoStopped.removeWhere((id) => !streaming.contains(id));
     fresh.forEach(_logUnwatched);
+    _publish(focused: state.focused);
+  }
+
+  /// [offer], then ends the offers and the focus of people who stopped.
+  void prune(Set<String> streaming, {Set<String> self = const {}}) {
+    offer(streaming, self: self);
+    _streaming = {...streaming};
+    _self = {...self};
+    _autoStopped.removeWhere((id) => !streaming.contains(id));
     final focused = streaming.contains(state.focused) ? state.focused : null;
     _publish(focused: focused);
   }

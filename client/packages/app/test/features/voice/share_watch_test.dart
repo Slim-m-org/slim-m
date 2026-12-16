@@ -89,4 +89,27 @@ void main() {
     expect(pickMiniPlayerFeed(people)!.kind, FeedKind.camera);
     expect(pickMiniPlayerFeed(people, stoppedCameras: {'a'}), isNull);
   });
+
+  test('a player that gives up hands its watcher the share', () {
+    final c = StreamWatchController(
+      (_) {},
+      screenShare: true,
+      autoWatch: () => false,
+    )..prune({'bot'});
+    c.hold('bot');
+    c.release('bot');
+    expect(c.state.unwatched('bot'), isFalse);
+
+    c.stop('bot');
+    c.hold('bot');
+    c.release('bot');
+    expect(c.state.unwatched('bot'), isTrue, reason: 'a hide still wins');
+  });
+
+  test('a saved hide never greys your own preview', () {
+    final c = StreamWatchController((_) {}, screenShare: false)
+      ..stop('me')
+      ..prune({'me'}, self: {'me'});
+    expect(c.state.unwatched('me'), isFalse);
+  });
 }

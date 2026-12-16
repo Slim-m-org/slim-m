@@ -119,6 +119,8 @@ class VoiceSessionSync {
       ),
       _ => _current.copyWith(state: s),
     };
+    // The session forgot the list for the new room; connecting too, or a hidden stream is heard until the join ends.
+    if (s == VoiceSessionState.connecting) blocking.pushBlocked();
     if (s == VoiceSessionState.connected) {
       blocking.pushBlocked();
       // The attribute lived on the participant the last connection had.

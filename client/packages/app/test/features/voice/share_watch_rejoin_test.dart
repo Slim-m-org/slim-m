@@ -3,11 +3,14 @@
 /// connection and the rejoin; only the hide outlives the call.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -143,5 +146,68 @@ void main() {
     await tester.pump();
     expect(harness.container.read(shareWatchProvider).stopped, {'u-ada'});
     await controller.leave();
+  });
+
+  group('with auto-watch off', () {
+    late VoiceHarness harness;
+    late FakeSession session;
+
+    Future<VoiceController> start(WidgetTester tester) async {
+      autoWatchPrefs(shares: false);
+      harness = VoiceHarness();
+      addTearDown(harness.dispose);
+      session = FakeSession();
+      final controller = harness.controllerWith(session, voiceApi());
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: harness.container,
+          child: const SizedBox(),
+        ),
+      );
+      await loadVoiceSettings(tester, harness.container);
+      harness.container.listen(shareWatchProvider, (_, _) {});
+      await controller.join('channel-1');
+      return controller;
+    }
+
+    testWidgets('a share already on is blocked before the join ends', (
+      tester,
+    ) async {
+      final controller = await start(tester);
+      session.emitState(VoiceSessionState.connecting);
+      session.emitParticipants(const [_ada]);
+      await Future<void>.value();
+      expect(session.videoBlocked.last, {'screen:u-ada'});
+
+      session.emitState(VoiceSessionState.connected);
+      await tester.pump();
+      expect(harness.container.read(shareWatchProvider).stopped, {'u-ada'});
+      await controller.leave();
+    });
+
+    testWidgets('a share that starts with no frame drawn is blocked', (
+      tester,
+    ) async {
+      final controller = await start(tester);
+      session.emitState(VoiceSessionState.connected);
+      await tester.pump();
+      session.emitParticipants(const [_ada]);
+      await Future<void>.value();
+      expect(session.videoBlocked.last, {'screen:u-ada'});
+      await controller.leave();
+    });
+
+    testWidgets('switching channels keeps the old room blocked', (
+      tester,
+    ) async {
+      final controller = await start(tester);
+      session.emitState(VoiceSessionState.connected);
+      session.emitParticipants(const [_ada]);
+      await tester.pump();
+      unawaited(controller.join('channel-2'));
+      await Future<void>.value();
+      expect(session.videoBlocked.last, {'screen:u-ada'});
+      await controller.leave();
+    });
   });
 }

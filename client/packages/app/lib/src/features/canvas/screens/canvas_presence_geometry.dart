@@ -17,8 +17,14 @@ typedef CameraViewBuilder = Widget Function(String identity);
 typedef ScreenShareViewBuilder = Widget Function(String identity);
 
 /// The "watch" box over a tile whose stream the viewer is not watching; null while they are.
+///
+/// [pressAnywhere] makes the whole box start the stream, not only its button.
 typedef UnwatchedTileCardBuilder =
-    Widget? Function(VoiceParticipant participant, {required bool screenShare});
+    Widget? Function(
+      VoiceParticipant participant, {
+      required bool screenShare,
+      required bool pressAnywhere,
+    });
 
 const presenceCameraOnSize = Size(220, 160);
 const presenceScreenShareSize = Size(360, 203);

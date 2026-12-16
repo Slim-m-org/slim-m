@@ -33,6 +33,15 @@ String _gaps(WidgetTester tester, Iterable<SemRow> rows) => [
           'misses ${touchGaps(tester, row).join(', ')}',
 ].join('\n');
 
+Future<void> _tapWatch(WidgetTester tester) async {
+  final watch = semanticsRows(
+    tester,
+    onlyControls: true,
+  ).singleWhere((r) => r.label.contains('Watch stream'));
+  await tester.tapAt(watch.rect.center);
+  await settle(tester);
+}
+
 void main() {
   group('touch targets at phone width', () {
     a11yTest('every control in the pane can be pressed from a 44 px square', (
@@ -64,6 +73,47 @@ void main() {
       await tester.tapAt(watch.rect.center + const Offset(-30, -15));
       await settle(tester);
 
+      expect(
+        rig.container.read(shareWatchProvider).unwatched('user-sam'),
+        isFalse,
+      );
+    });
+
+    a11yTest('a spectator can press Watch stream in the shared view', (
+      tester,
+    ) async {
+      final rig = await pumpA11yCanvas(
+        tester,
+        size: phoneSize,
+        spectating: true,
+      );
+      await _tapWatch(tester);
+      expect(
+        rig.container.read(shareWatchProvider).unwatched('user-sam'),
+        isFalse,
+      );
+    });
+
+    a11yTest('Watch stream works with the pen armed', (tester) async {
+      final rig = await pumpA11yCanvas(tester, size: phoneSize);
+      await pressKey(tester, LogicalKeyboardKey.keyP);
+      await _tapWatch(tester);
+      expect(
+        rig.container.read(shareWatchProvider).unwatched('user-sam'),
+        isFalse,
+      );
+    });
+
+    a11yTest('a stream hidden in full screen keeps a Watch button', (
+      tester,
+    ) async {
+      final rig = await pumpA11yCanvas(tester);
+      rig.container.read(canvasFocusedTileProvider.notifier).state = (
+        channelId: 'c1',
+        tileKey: 'screen:user-sam',
+      );
+      await settle(tester);
+      await _tapWatch(tester);
       expect(
         rig.container.read(shareWatchProvider).unwatched('user-sam'),
         isFalse,
