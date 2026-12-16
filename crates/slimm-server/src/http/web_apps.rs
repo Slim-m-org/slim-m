@@ -20,7 +20,10 @@ use super::web_relay::{self, Grant};
 use crate::ratelimit::Class;
 use crate::store::now_ms;
 
+mod cache;
 mod page;
+
+pub(super) use cache::PageCache;
 
 const BODY_LIMIT: usize = 256;
 const SOCKET_PATH: &str = "/web-apps/socket";
@@ -126,6 +129,11 @@ fn is_sha256(value: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Page bodies one address may have open at once; a slow reader holds one until it is read out.
+const MAX_OPEN_PAGES: usize = 8;
+/// Seconds a refused address waits; a slot frees as soon as any open body ends.
+const RETRY_AFTER_SECONDS: u64 = 2;
+
 /// The page, for a web view that holds no token: only the stored build of an enabled, approved module.
 async fn page(
     _limited: RateLimited<READ>,
@@ -133,10 +141,10 @@ async fn page(
     parts: Parts,
     Path((module_id, sha256)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    super::dock::validate_module_id(&module_id)
-        .map_err(|_| ApiError::NotFound("no such web app"))?;
+    const MISSING: ApiError = ApiError::NotFound("no such web app");
+    super::dock::validate_module_id(&module_id).map_err(|_| MISSING)?;
     if !is_sha256(&sha256) {
-        return Err(ApiError::NotFound("no such web app"));
+        return Err(MISSING);
     }
     let peer = parts
         .extensions
@@ -149,18 +157,37 @@ async fn page(
         .installed_module(&module_id)
         .await?
         .is_some_and(|m| m.enabled && web_relay::approved(&m));
-    let bytes = match playable {
-        true => state.store.module_web_page(&module_id, &sha256).await?,
-        false => None,
-    };
-    let bytes = bytes.ok_or(ApiError::NotFound("no such web app"))?;
-    Ok(page::respond(bytes, &origin))
+    let current = state.store.module_web_app(&module_id).await?;
+    if !playable || current.is_none_or(|app| app.sha256 != sha256) {
+        return Err(MISSING);
+    }
+    let address = limit_key(&parts, None, &state.limiter);
+    let slot = state
+        .limiter
+        .open_stream(&format!("web-page:{address}"), MAX_OPEN_PAGES)
+        .ok_or(ApiError::RateLimited {
+            retry_after_seconds: RETRY_AFTER_SECONDS,
+        })?;
+    let bytes = state
+        .dock
+        .web_pages()
+        .get(
+            &module_id,
+            &sha256,
+            state.store.module_web_page(&module_id, &sha256),
+        )
+        .await?
+        .ok_or(MISSING)?;
+    Ok(super::download_slots::hold_until_sent(
+        slot,
+        page::respond(bytes, &origin),
+    ))
 }
 
 /// The relay's socket; an address that keeps presenting bad tickets is turned away before the upgrade.
 async fn socket(parts: Parts, ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
     let address = limit_key(&parts, None, &state.limiter);
-    if state.limiter.exhausted(Class::HelloFailure, &address) {
+    if state.limiter.exhausted(Class::WebAppHelloFailure, &address) {
         return (StatusCode::TOO_MANY_REQUESTS, "too many failed hellos").into_response();
     }
     web_relay::upgrade(ws, state, address)

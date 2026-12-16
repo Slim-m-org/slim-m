@@ -2,6 +2,7 @@
 //! The headers a module's page is served under (decision 0149): an opaque origin that may reach
 //! nothing but this server's own socket.
 
+use axum::body::Bytes;
 use axum::http::header::{
     self, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, HeaderValue,
     REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
@@ -87,7 +88,7 @@ form-action 'none'; base-uri 'none'; webrtc 'block'"
 }
 
 /// `html` under the page's headers, or 400 when the policy cannot be written for this request.
-pub(super) fn respond(html: Vec<u8>, origin: &str) -> Response {
+pub(super) fn respond(html: Bytes, origin: &str) -> Response {
     let Ok(csp) = HeaderValue::from_str(&policy(origin)) else {
         return StatusCode::BAD_REQUEST.into_response();
     };

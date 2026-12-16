@@ -100,6 +100,7 @@ mod module_timer_channels;
 mod module_timers;
 mod web_app_socket;
 mod web_apps;
+mod web_apps_hardening;
 mod web_apps_install;
 mod web_apps_sources;
 mod webhook_delivery_contract;

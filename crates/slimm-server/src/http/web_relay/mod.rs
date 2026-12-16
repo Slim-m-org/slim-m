@@ -6,6 +6,7 @@
 mod access;
 mod bucket;
 mod frames;
+mod pending;
 mod registry;
 mod socket;
 mod tickets;

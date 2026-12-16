@@ -93,23 +93,26 @@ pub(crate) async fn open(
     Ok(app)
 }
 
-/// Why `grant` no longer holds, as the `bye` reason a socket closes with.
-pub(super) async fn still_allowed(
-    state: &AppState,
-    grant: &Grant,
-) -> Result<WebAppMeta, &'static str> {
-    let live = state
-        .store
-        .session_is_live(grant.session)
-        .await
-        .map_err(|_| "removed")?;
-    if !live {
-        return Err("removed");
+/// Why a grant could not be confirmed.
+pub(super) enum Denied {
+    /// It no longer holds, for this `bye` reason.
+    Gone(&'static str),
+    /// The check itself failed, so nothing is known; ask again later.
+    Unknown,
+}
+
+/// The module's web app while `grant` still holds.
+pub(super) async fn still_allowed(state: &AppState, grant: &Grant) -> Result<WebAppMeta, Denied> {
+    match state.store.session_is_live(grant.session).await {
+        Ok(true) => {}
+        Ok(false) => return Err(Denied::Gone("removed")),
+        Err(_) => return Err(Denied::Unknown),
     }
     open(state, grant.user, grant.channel, &grant.module_id)
         .await
         .map_err(|err| match err {
-            ApiError::NotFound(_) | ApiError::Conflict(_) => "module_off",
-            _ => "removed",
+            ApiError::NotFound(_) | ApiError::Conflict(_) => Denied::Gone("module_off"),
+            ApiError::Forbidden => Denied::Gone("removed"),
+            _ => Denied::Unknown,
         })
 }

@@ -11,6 +11,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
 use super::frames::{self, PeerName, Welcome};
+use super::pending::Pending;
 use super::tickets::{Grant, Tickets};
 use super::timing::Timing;
 use crate::auth::{generate_secret, hash_secret};
@@ -91,6 +92,7 @@ pub struct Relay {
     pub(super) tickets: Tickets,
     timing: RwLock<Timing>,
     open: Arc<AtomicUsize>,
+    pub(super) pending: Pending,
     next_serial: AtomicU64,
 }
 
@@ -101,6 +103,7 @@ impl Default for Relay {
             tickets: Tickets::default(),
             timing: RwLock::new(Timing::default()),
             open: Arc::default(),
+            pending: Pending::default(),
             next_serial: AtomicU64::new(1),
         }
     }

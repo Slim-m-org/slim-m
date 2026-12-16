@@ -829,16 +829,18 @@ It is add-on API 8, and an admin approves the capability at install like the oth
 - `artifact.path` follows the wasm path's rules, ends in `app.html` and the file is at most 8 MiB. The sha256 pins it like the wasm.
 - `web_app` without the capability, or the capability without `web_app`, is refused. The wasm artifact stays required.
 - A package file gains an optional `web_artifact` (the page, base64). A manifest with `web_app` is refused without it.
-- Changed page bytes mean a changed review digest, and the approval of `web.app` lapses on a new page or a new wasm build.
+- Changed page bytes mean a changed review digest, and the approval of `web.app` lapses on a new wasm build or when the page, title, permission or `max_players` change, since each decides who may open the app and how many.
 
 **What the page runs in.**
 The page is served at `/web-apps/<id>/<sha256>` with `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock; default-src 'none'; ...`.
 It has an opaque origin and may reach nothing but this server's socket: no other fetch, no frames, no forms, no WebRTC, no camera or microphone.
 It gets no session token, cookie or user id.
+The server keeps one shared copy of each page in memory, dropped when the module is installed again, turned off or removed, and one address may have 8 page bodies open at once (a ninth is answered 429 with `Retry-After`).
 The app opens it as `<server><page_path>#t=<ticket>&s=<ws url>&theme=dark|light`, so read the one-use ticket and the socket address from `location.hash`.
 
 **The socket.**
 Open the `s` address and send `{"t":"hello","v":1,"ticket":"<t>"}` within 10 seconds.
+One address may hold 4 sockets that have not said hello (the deployment, 64); a fifth is refused with a 429 before the upgrade, as is an address with ten recent failed hellos, which are counted apart from `/ws`'s.
 Text frames of JSON, at most 4096 bytes.
 
 - Server to page: `welcome` (`you`, `host`, `room`, `max_players`, `peers` with yourself, `resume`), `join`, `leave`, `host`, `msg` (`from`, `d`), `pong`, then `bye` with a reason and a close.
@@ -846,8 +848,8 @@ Text frames of JSON, at most 4096 bytes.
 - A peer id is random per connection. The host is the peer that has been in the room longest, and the server names a new one with `host` when it leaves.
 - A dropped connection keeps its seat for 30 seconds. Send `{"t":"hello","v":1,"resume":"<token>"}` with the newest `resume` to take it back with the same peer id. If it was the host, the role has already moved.
 - One connection per member per room: a newer one replaces the older (`replaced`).
-- Limits: 60 messages a second with a burst of 120 (`too_fast`), 256 queued frames (`too_slow`), a room of `max_players` (`room_full`), 64 rooms per module and 256 connections per deployment.
-- `bye` reasons: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`. Access is checked again every 30 seconds; losing the channel, the permission or the session, or the module being turned off, replaced or removed, closes the connection.
+- Limits: 60 messages a second with a burst of 120 (`too_fast`), 256 queued frames (`too_slow`), a room of `max_players` (`room_full`), 64 rooms per module and 256 seated connections per deployment (a hello past that gets `going_away`).
+- `bye` reasons: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`. Access is checked again every 30 seconds; losing the channel, the permission or the session, or the module being turned off, replaced or removed, closes the connection. A check that fails for a server reason keeps the connection until the next one.
 
 **Trust.**
 The server relays messages and never reads, stores or runs them.

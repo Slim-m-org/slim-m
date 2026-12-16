@@ -73,10 +73,19 @@ async fn same_call_audio(state: &AppState, manifest: &Manifest) -> Result<bool, 
     Ok(had == manifest.call_audio)
 }
 
-/// Whether the page the manifest pins is the one stored, or neither has one.
+/// Whether the web app the manifest declares is the one stored: same page, title, permission and player cap, or neither has one.
 async fn same_web_page(state: &AppState, manifest: &Manifest) -> Result<bool, ApiError> {
     let had = state.store.module_web_app(&manifest.id).await?;
-    Ok(had.map(|w| w.sha256) == manifest.web_app.as_ref().map(|w| w.sha256.clone()))
+    Ok(match (had, &manifest.web_app) {
+        (None, None) => true,
+        (Some(had), Some(wanted)) => {
+            had.sha256 == wanted.sha256
+                && had.title == wanted.title
+                && had.permission == wanted.permission
+                && had.max_players == wanted.max_players
+        }
+        _ => false,
+    })
 }
 
 /// The hooks `id` declared at its last install; empty for a module that has none.

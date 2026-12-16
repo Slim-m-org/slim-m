@@ -12,9 +12,10 @@ use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use tokio::time::{interval_at, sleep, timeout};
 
-use super::access;
+use super::access::{self, Denied};
 use super::bucket::Bucket;
 use super::frames::{self, ClientFrame, MAX_FRAME_BYTES, Opening};
+use super::pending::PendingGuard;
 use super::registry::{Handle, Permit, Relay, Seated};
 use super::tickets::Grant;
 use super::timing::Timing;
@@ -34,15 +35,19 @@ const MAX_TARGET_CHARS: usize = 64;
 type Sink = SplitSink<WebSocket, Message>;
 type Stream = SplitStream<WebSocket>;
 
-/// Upgrades the connection, if the deployment has a relay slot left.
+/// Upgrades the connection, if its address has a pre-hello slot left.
 pub(in crate::http) fn upgrade(ws: WebSocketUpgrade, state: AppState, address: String) -> Response {
-    let Some(permit) = state.dock.web_relay().try_connect() else {
-        return (StatusCode::SERVICE_UNAVAILABLE, "too many connections").into_response();
+    let Some(pending) = state.dock.web_relay().pending.hold(&address) else {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many pending connections",
+        )
+            .into_response();
     };
     ws.max_message_size(TRANSPORT_CAP)
         .max_frame_size(TRANSPORT_CAP)
         .read_buffer_size(TRANSPORT_CAP)
-        .on_upgrade(move |socket| serve(socket, state, permit, address))
+        .on_upgrade(move |socket| serve(socket, state, pending, address))
 }
 
 /// Why a connection ended, which decides whether its seat can be taken back.
@@ -58,17 +63,19 @@ enum End {
 }
 
 struct Seat {
+    _permit: Permit,
     at: Seated,
     handle: Handle,
     grant: Grant,
 }
 
-async fn serve(socket: WebSocket, state: AppState, _permit: Permit, address: String) {
+async fn serve(socket: WebSocket, state: AppState, pending: PendingGuard, address: String) {
     let relay = Arc::clone(state.dock.web_relay());
     let timing = relay.timing();
     let (mut sink, mut stream) = socket.split();
-    let Some(seat) = seat_for(&mut sink, &mut stream, &state, &relay, (&address, timing)).await
-    else {
+    let seat = seat_for(&mut sink, &mut stream, &state, &relay, (&address, timing)).await;
+    drop(pending);
+    let Some(seat) = seat else {
         return;
     };
     let serial = seat.handle.serial;
@@ -99,13 +106,13 @@ async fn seat_for(
     let opening = match first {
         Ok(Some(Ok(Message::Text(text)))) => frames::opening(text.as_str()),
         Err(_) => {
-            state.limiter.check(Class::HelloFailure, address);
+            state.limiter.check(Class::WebAppHelloFailure, address);
             return refuse(sink, "too_slow").await;
         }
         _ => None,
     };
     let Some(opening) = opening else {
-        state.limiter.check(Class::HelloFailure, address);
+        state.limiter.check(Class::WebAppHelloFailure, address);
         return refuse(sink, "bad_ticket").await;
     };
     let grant = match &opening {
@@ -113,23 +120,32 @@ async fn seat_for(
         Opening::Resume(token) => relay.owner_of(token).map(|o| o.grant),
     };
     let Some(grant) = grant else {
-        state.limiter.check(Class::HelloFailure, address);
+        state.limiter.check(Class::WebAppHelloFailure, address);
         return refuse(sink, "bad_ticket").await;
     };
     let open = match access::still_allowed(state, &grant).await {
         Ok(open) => open,
-        Err(reason) => return refuse(sink, reason).await,
+        Err(Denied::Gone(reason)) => return refuse(sink, reason).await,
+        Err(Denied::Unknown) => return refuse(sink, "going_away").await,
     };
     let name = crate::http::module_caller::caller_name(&state.store, grant.user)
         .await
         .unwrap_or_else(|| "Player".to_owned());
+    let Some(permit) = relay.try_connect() else {
+        return refuse(sink, "going_away").await;
+    };
     let (conn, handle) = relay.new_conn();
     let seated = match opening {
         Opening::Ticket(_) => relay.join(&grant, name, open.max_players, conn),
         Opening::Resume(token) => relay.resume(&token, conn),
     };
     match seated {
-        Ok(at) => Some(Seat { at, handle, grant }),
+        Ok(at) => Some(Seat {
+            _permit: permit,
+            at,
+            handle,
+            grant,
+        }),
         Err(reason) => refuse(sink, reason).await,
     }
 }
@@ -188,7 +204,7 @@ async fn run(
                 }
             }
             _ = recheck.tick() => {
-                if let Err(reason) = access::still_allowed(state, grant).await {
+                if let Err(Denied::Gone(reason)) = access::still_allowed(state, grant).await {
                     return End::Bye(reason);
                 }
             }
