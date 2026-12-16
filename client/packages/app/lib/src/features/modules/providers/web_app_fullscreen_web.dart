@@ -3,6 +3,7 @@ library;
 
 import 'dart:js_interop';
 
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:web/web.dart' as web;
 
 /// Whether the tab is full screen now.
@@ -17,7 +18,13 @@ Future<void> setWebAppFullscreen(bool on) async {
     } else if (web.document.fullscreenElement != null) {
       await web.document.exitFullscreen().toDart;
     }
-  } on Object {
+  } on Object catch (error, stack) {
     // A browser may refuse; the header button then simply does nothing.
+    AppLog.swallowed(
+      LogTag.ui,
+      'The browser refused to change full screen',
+      error,
+      stack,
+    );
   }
 }

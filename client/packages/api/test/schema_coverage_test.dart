@@ -47,6 +47,10 @@ const Map<String, String> _allowlist = {
       'called by this client: onboarding probes /version instead',
   'GET /ws': 'an HTTP upgrade opened by web_socket_channel in events.dart, '
       'not a request/response call _send could make',
+  'GET /web-apps/socket': 'opened by the web app page itself with its '
+      'one-use ticket; the client only passes the address on (decision 0149)',
+  'GET /web-apps/{}/{}': 'the page a web view or an iframe loads by address, '
+      'never a request this client makes (decision 0149)',
   'GET /metrics': 'reads Prometheus text through SlimmApi._fetchBytes, not '
       '_send, the same shape as the byte-fetching routes below: the admin '
       'metrics screen fetches and parses it, but a text scrape is never '

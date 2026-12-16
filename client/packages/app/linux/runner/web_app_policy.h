@@ -16,14 +16,10 @@ namespace slimm_web_app {
 inline bool IsOpenableUrl(const char* uri) {
   if (uri == nullptr) return false;
   const std::string text(uri);
-  size_t start = 0;
-  if (text.compare(0, 7, "http://") == 0) {
-    start = 7;
-  } else if (text.compare(0, 8, "https://") == 0) {
-    start = 8;
-  } else {
-    return false;
-  }
+  if (text.compare(0, 4, "http") != 0) return false;
+  size_t start = text.size() > 4 && text[4] == 's' ? 5 : 4;
+  if (text.compare(start, 3, "://") != 0) return false;
+  start += 3;
   return text.size() > start && text[start] != '/' && text[start] != '#';
 }
 

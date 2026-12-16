@@ -198,7 +198,8 @@ void ConfigureSettings(const slimm_webkit::Api* api, GtkWidget* view) {
   SetBool(settings, "allow-universal-access-from-file-urls", false);
   GParamSpec* policy = g_object_class_find_property(
       G_OBJECT_GET_CLASS(settings), "hardware-acceleration-policy");
-  if (policy != nullptr && G_IS_PARAM_SPEC_ENUM(policy)) {
+  if (policy == nullptr) return;
+  if (G_IS_PARAM_SPEC_ENUM(policy)) {
     g_object_set(settings, "hardware-acceleration-policy", kAccelerationAlways,
                  nullptr);
   }
