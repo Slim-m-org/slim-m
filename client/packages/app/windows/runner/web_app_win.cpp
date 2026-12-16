@@ -339,6 +339,29 @@ void WireKeyboard(ICoreWebView2Controller* controller) {
       &token);
 }
 
+// Chromium ignores the page policy's webrtc directive, which would leave peer connections as a way past connect-src.
+constexpr const wchar_t* kNoWebRtc =
+    L"for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection',"
+    L" 'RTCDataChannel', 'WebTransport'])"
+    L" Object.defineProperty(globalThis, n, {value: undefined});";
+
+// The page loads only once the script is in place, and not at all without it.
+void OpenWithoutWebRtc(int generation) {
+  g.webview->AddScriptToExecuteOnDocumentCreated(
+      kNoWebRtc,
+      Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+          [generation](HRESULT result, LPCWSTR) {
+            if (generation != g.generation || !g.webview) return S_OK;
+            if (FAILED(result)) {
+              Emit(generation, "failed");
+            } else {
+              g.webview->Navigate(Wide(g.url).c_str());
+            }
+            return S_OK;
+          })
+          .Get());
+}
+
 void OnController(int generation, ICoreWebView2Controller* controller,
                   const std::function<void(bool)>& done) {
   if (generation != g.generation || controller == nullptr) {
@@ -356,7 +379,7 @@ void OnController(int generation, ICoreWebView2Controller* controller,
   WireNavigation(g.webview.Get(), generation);
   WireKeyboard(g.controller.Get());
   Apply();
-  g.webview->Navigate(Wide(g.url).c_str());
+  OpenWithoutWebRtc(generation);
   done(true);
 }
 

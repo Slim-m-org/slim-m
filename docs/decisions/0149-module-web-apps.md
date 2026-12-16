@@ -75,6 +75,8 @@ Cache-Control: public, max-age=31536000, immutable
 
 The ws origin is `wss://<Host>` or, when the request did not arrive over TLS (by the server's existing trusted-proxy rules), `ws://<Host>`.
 `Host` is validated as a host with an optional port before it is written into a header.
+Browsers do not enforce `webrtc 'block'` yet, so both desktop views turn WebRTC off themselves.
+In a browser (the web client, phones, the flatpak) a hostile page could still open a peer connection, which is one more reason an admin has to approve it.
 No `frame-ancestors`, because the web client of any deployment may frame it.
 
 ## The socket
