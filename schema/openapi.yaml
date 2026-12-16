@@ -14962,8 +14962,9 @@ paths:
         or `{"t":"hello","v":1,"resume":"..."}` within 10 seconds. The server
         answers `welcome` (`you`, `host`, `room`, `max_players`, `peers`,
         `resume`) and then `join`, `leave`, `host`, `msg` and `pong` frames; a
-        page sends `send` (`to` is `all`, `host` or a peer id; `d` is any JSON)
-        and `ping`. Text frames only, at most 4096 bytes. A connection ends with
+        page sends `send` (`to` is `all`, `host` or a peer id; `d` is any JSON),
+        `ping`, and `yield` when it stops running (`"off": true` when it is
+        back), which moves the host role to a peer that has not. Text frames only, at most 4096 bytes. A connection ends with
         `{"t":"bye","reason"}` where the reason is `bad_ticket`, `room_full`,
         `too_fast`, `too_slow`, `removed`, `module_off`, `replaced` or
         `going_away`. A connection that drops keeps its seat for 30 seconds; its
