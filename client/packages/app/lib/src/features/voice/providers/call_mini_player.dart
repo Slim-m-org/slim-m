@@ -93,20 +93,7 @@ final floatingFeedProvider = Provider<MiniPlayerFeed?>(
 );
 
 final _miniPlayerFollowerProvider =
-    StateNotifierProvider<MiniPlayerFollower, String?>((ref) {
-      final follower = MiniPlayerFollower();
-      void sync() => follower.update(
-        watchedRemoteShares(
-          ref.read(voiceParticipantsProvider),
-          ref.read(shareWatchProvider).stopped,
-        ),
-        ref.read(shareWatchProvider).focused,
-      );
-      ref.listen(voiceParticipantsProvider, (_, _) => sync());
-      ref.listen(shareWatchProvider, (_, _) => sync());
-      sync();
-      return follower;
-    });
+    NotifierProvider<MiniPlayerFollower, String?>(MiniPlayerFollower.new);
 
 /// The watched screen share the mini-player shows, or null when there is none;
 /// a camera never qualifies.

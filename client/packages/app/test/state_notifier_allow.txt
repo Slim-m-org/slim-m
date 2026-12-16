@@ -45,7 +45,7 @@ features/voice/providers/dm_call_ring_controller.dart 1
 features/voice/providers/global_hotkeys_controller.dart 1
 features/voice/providers/mic_preview.dart 1
 features/voice/providers/noise_suppression.dart 1
-features/voice/providers/share_watch.dart 1
+features/voice/providers/stream_watch_controller.dart 1
 features/voice/providers/shortcut_overrides.dart 1
 features/voice/providers/strong_noise_status.dart 1
 features/voice/providers/voice_controller.dart 1

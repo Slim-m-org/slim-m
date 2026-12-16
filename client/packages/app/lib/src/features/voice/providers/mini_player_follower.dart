@@ -7,6 +7,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'share_watch.dart';
+import 'voice_flags.dart';
+
 /// How long another sharer must talk, uninterrupted, before the card follows.
 const miniPlayerFollowHold = Duration(seconds: 2);
 
@@ -21,24 +24,40 @@ List<VoiceParticipant> watchedRemoteShares(
 
 /// Holds the shown sharer's identity; the focused share wins, else the card
 /// follows whoever has talked for [miniPlayerFollowHold] while the shown one is quiet.
-class MiniPlayerFollower extends StateNotifier<String?> {
-  MiniPlayerFollower() : super(null);
-
+class MiniPlayerFollower extends Notifier<String?> {
   String? _challenger;
   Timer? _timer;
 
-  void update(List<VoiceParticipant> watched, String? focused) {
+  @override
+  String? build() {
+    ref.onDispose(_cancel);
+    ref.listen(voiceParticipantsProvider, (_, _) => _sync());
+    ref.listen(shareWatchProvider, (_, _) => _sync());
+    final watched = _watched();
+    if (watched.isEmpty) return null;
+    final focused = ref.read(shareWatchProvider).focused;
+    return watched.any((p) => p.identity == focused)
+        ? focused
+        : _first(watched);
+  }
+
+  List<VoiceParticipant> _watched() => watchedRemoteShares(
+    ref.read(voiceParticipantsProvider),
+    ref.read(shareWatchProvider).stopped,
+  );
+
+  static String _first(List<VoiceParticipant> watched) => watched
+      .firstWhere((p) => p.isSpeaking, orElse: () => watched.first)
+      .identity;
+
+  void _sync() => _update(_watched(), ref.read(shareWatchProvider).focused);
+
+  void _update(List<VoiceParticipant> watched, String? focused) {
     if (watched.isEmpty) return _set(null);
     final byId = {for (final p in watched) p.identity: p};
     if (focused != null && byId.containsKey(focused)) return _set(focused);
     final shown = byId[state];
-    if (shown == null) {
-      final first = watched.firstWhere(
-        (p) => p.isSpeaking,
-        orElse: () => watched.first,
-      );
-      return _set(first.identity);
-    }
+    if (shown == null) return _set(_first(watched));
     final next = shown.isSpeaking
         ? null
         : watched.where((p) => p.isSpeaking).firstOrNull;
@@ -58,11 +77,5 @@ class MiniPlayerFollower extends StateNotifier<String?> {
     _timer?.cancel();
     _timer = null;
     _challenger = null;
-  }
-
-  @override
-  void dispose() {
-    _cancel();
-    super.dispose();
   }
 }
