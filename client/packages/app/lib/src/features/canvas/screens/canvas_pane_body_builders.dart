@@ -102,6 +102,7 @@ extension _CanvasPaneBodyBuilders on _CanvasPaneBodyState {
         onShowActivityLog: _toggleActivityLog,
         onFocusTile: widget.onFocusTile,
         participantMenuItemsBuilder: widget.participantMenuItemsBuilder,
+        unwatchedTileCard: widget.unwatchedTileCard,
         cameraViewFor: widget.cameraViewFor,
         screenShareViewFor: widget.screenShareViewFor,
       ),

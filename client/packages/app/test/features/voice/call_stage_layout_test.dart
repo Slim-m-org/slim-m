@@ -24,6 +24,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 const _me = VoiceParticipant(
   identity: 'user-1',
@@ -145,6 +146,8 @@ Future<void> _leave(VoiceHarness harness) =>
     harness.container.read(voiceControllerProvider.notifier).leave();
 
 void main() {
+  setUp(autoWatchPrefs);
+
   testWidgets(
     'sharing with the camera on is one stage tile plus one camera tile - '
     'never a second box for the same camera',

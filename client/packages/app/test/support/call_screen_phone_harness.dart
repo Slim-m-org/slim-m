@@ -121,6 +121,7 @@ Future<CallScreen> pumpCallScreen(
   SharedPreferences.setMockInitialValues({
     shareHintSeenKey: true,
     micCueSeenKey: '',
+    'slimm.voice.auto_watch_shares': true,
   });
   final session = FakeSession(supportsAudioOutputSelection: false);
   final fixture = setup(

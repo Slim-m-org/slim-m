@@ -155,6 +155,9 @@ def _three_way(a, b, c, server, secret, sign_in, room_id, bob_id):
         _wait_sharing(room_id, 2)
         sids = _share_sids(room_id)
         every = list(sids.values())
+        ui.watch_streams(c, 2)
+        ui.watch_streams(a)
+        ui.watch_streams(b)
         seen = wait_for_videos(pc, every, 2)
         print("  carol decodes both shares: "
               + ", ".join(f"{v['width']}x{v['height']} mean {v['mean']:.0f} "

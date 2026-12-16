@@ -6,9 +6,16 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_app/src/features/voice/providers/call_captions.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_dock_button.dart';
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/widgets/floating_dock_card.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import '../../support/canvas_call_dock_fixtures.dart';
 
@@ -92,23 +99,74 @@ void main() {
     );
   }
 
-  testWidgets('with the canvas open More lists Close canvas, '
-      'closes it, and there is no separate close X', (tester) async {
-    var closed = 0;
-    await pumpCanvasCallDock(
+  for (final width in [420.0, 480.0, 560.0, 640.0, 760.0, 900.0, 1500.0]) {
+    testWidgets('Close canvas is in the dock, not More, at $width wide', (
       tester,
-      withCall: true,
-      canvas: buildCanvasDockData(onClose: () => closed++),
-    );
+    ) async {
+      _sizeWindow(tester);
+      var closed = 0;
+      await pumpCanvasCallDock(
+        tester,
+        withCall: true,
+        canvas: buildCanvasDockData(onClose: () => closed++),
+        width: width,
+        hug: true,
+      );
 
-    expect(find.bySemanticsLabel('Open canvas'), findsNothing);
-    expect(find.byIcon(AppIcons.dismiss), findsNothing);
-    expect(find.bySemanticsLabel('Close canvas'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('More'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Close canvas'));
-    expect(closed, 1);
+      expect(tester.takeException(), isNull);
+      expect(find.bySemanticsLabel('Open canvas'), findsNothing);
+      final close = find.bySemanticsLabel('Close canvas');
+      expect(close, findsOneWidget);
+      final card = _card(tester);
+      expect(card.contains(tester.getCenter(close)), isTrue);
+      await tester.tap(close);
+      expect(closed, 1);
+
+      if (find.bySemanticsLabel('More').evaluate().isEmpty) return;
+      await tester.tap(find.bySemanticsLabel('More'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Close canvas'), findsNothing);
+    });
+  }
+
+  testWidgets('Close canvas stays in the dock when pinned controls crowd the '
+      'row, at every width', (tester) async {
+    _sizeWindow(tester);
+    SharedPreferences.setMockInitialValues({});
+    final missing = <double>[];
+    for (var width = 400.0; width <= 1000; width += 20) {
+      final dock = await pumpCanvasCallDock(
+        tester,
+        withCall: true,
+        canvas: buildCanvasDockData(),
+        width: width,
+        hug: true,
+        callVoice: const VoiceFlags(
+          state: VoiceSessionState.connected,
+          channelId: 'c1',
+        ),
+        overrides: [
+          myChannelPermissionsProvider(
+            'c1',
+          ).overrideWithValue(Perm.speak | Perm.useSoundboard),
+          captionsControlProvider.overrideWith(
+            (ref, _) => CaptionsControl.startable,
+          ),
+        ],
+      );
+      await dock.container
+          .read(voiceSettingsControllerProvider.notifier)
+          .setDockPinned('captions', true);
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'at $width');
+      if (find.bySemanticsLabel('Close canvas').evaluate().length != 1) {
+        missing.add(width);
+      }
+    }
+    expect(missing, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('the phone stack keeps tools and undo on top, the call below '

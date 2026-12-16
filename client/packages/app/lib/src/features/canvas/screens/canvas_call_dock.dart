@@ -314,8 +314,8 @@ class CanvasCallDock extends ConsumerWidget {
                 alone: soloMusicInDock(context, ref),
                 toggle: toggle,
               ),
-            ) !=
-            DockFit.tight;
+            ) ==
+            DockFit.pinned;
         final layout = width >= _oneRowMinWidth + extra
             ? _DockLayout.oneRow
             : width >= _twoRowMinWidth + stamp && callFits

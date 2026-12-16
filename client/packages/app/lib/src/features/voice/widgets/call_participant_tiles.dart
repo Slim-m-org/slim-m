@@ -38,8 +38,6 @@ const double kParticipantMenuWidth = 248;
 /// is full enough that more room per tile would not help.
 const double kCallTileMinWidth = 144;
 
-const watchShareButtonKey = Key('call-tile-watch-share');
-
 /// The tile's size ceiling: past this, more room reads as air around a face
 /// rather than a bigger one.
 const double kCallTileMaxWidth = 320;
@@ -74,7 +72,7 @@ class CallParticipantTile extends StatelessWidget {
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
     this.shareHidden = false,
-    this.onWatchShare,
+    this.hiddenCamera,
   });
 
   final VoiceParticipant participant;
@@ -85,8 +83,8 @@ class CallParticipantTile extends StatelessWidget {
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
 
-  /// Starts watching the hidden share; null where the viewer cannot, such as their own.
-  final VoidCallback? onWatchShare;
+  /// The grey box standing in for a camera the viewer is not watching; null when they are.
+  final Widget? hiddenCamera;
 
   /// How wide this tile renders, video box and avatar included - the name
   /// label and mute badge stay their own fixed size regardless. Callers
@@ -208,7 +206,15 @@ class CallParticipantTile extends StatelessWidget {
           ),
         if (_showsCamera && !feed)
           Positioned.fill(child: ColoredBox(color: fill)),
-        if (!feed)
+        if (hiddenCamera != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: _kCallTileLabelBand,
+            child: hiddenCamera!,
+          )
+        else if (!feed)
           Positioned(
             left: 0,
             right: 0,
@@ -250,25 +256,6 @@ class CallParticipantTile extends StatelessWidget {
               shareHidden: shareHidden,
               stacked:
                   !feed && badgesReachAvatar(width, avatarSize, participant),
-            ),
-          ),
-        if (shareHidden &&
-            onWatchShare != null &&
-            !participant.isLocal &&
-            !_pending &&
-            !poorConnection &&
-            caption == null)
-          Positioned(
-            left: AppSpacing.s8,
-            top: AppSpacing.s8,
-            // An icon, not a labelled button: a label reaches the avatar on the narrowest tile.
-            child: AppIconButton(
-              key: watchShareButtonKey,
-              icon: AppIcons.preview,
-              size: AppIconButtonSize.sm,
-              semanticLabel: "Watch ${participant.name}'s screen",
-              tooltip: 'Watch screen',
-              onPressed: onWatchShare,
             ),
           ),
         // Last, so the sentence it opens paints over the state badges.

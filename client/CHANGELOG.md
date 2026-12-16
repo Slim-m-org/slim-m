@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.152.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.151.1...client-v0.152.0) (2026-12-16)
+
+
+### Features
+
+* **client:** streams wait for you to press watch, and hiding one is remembered ([#2605](https://github.com/Slim-m-org/slim-m/issues/2605)) ([3036521](https://github.com/Slim-m-org/slim-m/commit/3036521a7c379910c9520eb9247f2bead7972069))
+
 ## [0.151.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.151.0...client-v0.151.1) (2026-12-15)
 
 

@@ -78,6 +78,7 @@ import '../../voice/providers/video_interest_relay.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/widgets/participant_call_menu.dart';
+import '../../voice/widgets/unwatched_feed.dart';
 import 'canvas_activity_log.dart';
 import 'canvas_call_dock.dart';
 import 'canvas_commit_queue.dart';
@@ -91,7 +92,8 @@ import 'canvas_presence_geometry.dart'
         presenceScreenLabel,
         presenceTileIdentity,
         presenceTileKeys,
-        presenceTileKind;
+        presenceTileKind,
+        UnwatchedTileCardBuilder;
 import '../../../widgets/dock_collapse.dart' show dockHandleHeight;
 import 'canvas_fullscreen.dart';
 import 'canvas_summon_request.dart' show leaveFullscreenThenSettle;
@@ -450,12 +452,11 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           gestureController: _gestureController,
           callParticipants: _callParticipants(),
           blockedTileKeys: _blockedTileKeys(),
-          cameraViewFor: (identity) => ref
-              .read(voiceControllerProvider.notifier)
-              .cameraViewFor(identity, declaresInterest: false),
-          screenShareViewFor: (identity) => ref
-              .read(voiceControllerProvider.notifier)
-              .screenShareViewFor(identity, declaresInterest: false),
+          cameraViewFor: (identity) =>
+              _backdropFeed(identity, screenShare: false),
+          screenShareViewFor: (identity) =>
+              _backdropFeed(identity, screenShare: true),
+          unwatchedTileCard: _unwatchedTileCard(),
           tileOverrides: _tileOverrides,
           viewMode: _engine.viewMode,
           onCommitTile: (key, rect) => unawaited(_slotSync.commit(key, rect)),

@@ -204,6 +204,12 @@ const voiceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'voice',
+    'Watch cameras automatically',
+    description: 'When off, a camera stays hidden until you watch it.',
+    keywords: ['camera', 'webcam', 'hide', 'auto watch'],
+  ),
+  SettingsEntry(
+    'voice',
     'Camera quality',
     description: 'Sharpness of the video you send.',
     keywords: ['webcam', 'video'],

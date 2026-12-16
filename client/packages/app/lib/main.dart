@@ -35,6 +35,7 @@ import 'src/providers/active_account_mount.dart';
 import 'src/providers/app_badge_sync.dart';
 import 'src/providers/notification_read_sync.dart';
 import 'src/widgets/enter_activates_buttons.dart';
+import 'src/widgets/hidden_window_rest.dart';
 import 'src/widgets/system_bars.dart';
 import 'src/desktop/self_update/self_update_controller.dart';
 import 'src/desktop/startup_updates.dart';
@@ -473,38 +474,42 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
         voiceSettingsControllerProvider.select((s) => s.mirrorSelfView),
       ),
       child: PopOutHost(
-        child: DesktopChrome(
-          child: MediaQuery(
-            data: scaleMediaQuery(
-              keepPortraitShell(
-                overrideMotion(MediaQuery.of(context), motionChoice),
-                lockedPhone: lockedPhone,
+        child: HiddenWindowRest(
+          child: DesktopChrome(
+            child: MediaQuery(
+              data: scaleMediaQuery(
+                keepPortraitShell(
+                  overrideMotion(MediaQuery.of(context), motionChoice),
+                  lockedPhone: lockedPhone,
+                ),
+                scale,
               ),
-              scale,
-            ),
-            // Above the routed tree, its dialogs, toasts and the call overlay: a locked screen covers all of them and takes them out of focus and semantics.
-            child: UiScaleFrame(
-              scale: scale,
-              child: AppLockGate(
-                child: Stack(
-                  children: [
-                    // Outside everything routed: a client the server refuses has nothing useful behind this. Fail-open.
-                    ThemeBackdrop(
-                      child: ModerationErrorHost(
-                        child: ClientTooOldGate(
-                          child: ServerIdentityChangeGate(
-                            child: PictureInPictureGate(child: densityWrapped),
+              // Above the routed tree, its dialogs, toasts and the call overlay: a locked screen covers all of them and takes them out of focus and semantics.
+              child: UiScaleFrame(
+                scale: scale,
+                child: AppLockGate(
+                  child: Stack(
+                    children: [
+                      // Outside everything routed: a client the server refuses has nothing useful behind this. Fail-open.
+                      ThemeBackdrop(
+                        child: ModerationErrorHost(
+                          child: ClientTooOldGate(
+                            child: ServerIdentityChangeGate(
+                              child: PictureInPictureGate(
+                                child: densityWrapped,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const Positioned.fill(child: ToastOverlay()),
-                    const Positioned.fill(child: WebUpdatePill()),
-                    const Positioned.fill(child: AccountCallPill()),
-                    const Positioned.fill(child: UploadActivityPill()),
-                    const Positioned.fill(child: IncomingCallOverlay()),
-                    const Positioned.fill(child: CallAudioPrompt()),
-                  ],
+                      const Positioned.fill(child: ToastOverlay()),
+                      const Positioned.fill(child: WebUpdatePill()),
+                      const Positioned.fill(child: AccountCallPill()),
+                      const Positioned.fill(child: UploadActivityPill()),
+                      const Positioned.fill(child: IncomingCallOverlay()),
+                      const Positioned.fill(child: CallAudioPrompt()),
+                    ],
+                  ),
                 ),
               ),
             ),

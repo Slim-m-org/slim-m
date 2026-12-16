@@ -3,8 +3,6 @@
 /// tile's own menu offers, for whoever is sharing or has a camera on.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -67,7 +65,7 @@ List<Widget> _screenRows(
   bool autofocusVolume,
 ) {
   final watch = ref.read(shareWatchProvider.notifier);
-  if (ref.read(shareWatchProvider).stopped.contains(p.identity)) {
+  if (ref.read(shareWatchProvider).unwatched(p.identity)) {
     return [
       AppMenuItem(
         label: 'Watch stream',
@@ -122,19 +120,20 @@ List<Widget> _cameraRows(
   bool withFullscreen,
 ) {
   final controller = ref.read(voiceControllerProvider.notifier);
-  if (!p.isLocal && controller.cameras.isCameraHidden(p.identity)) {
+  if (!p.isCameraOn) return const [];
+  final watch = ref.read(cameraWatchProvider.notifier);
+  if (ref.read(cameraWatchProvider).unwatched(p.identity)) {
     return [
       AppMenuItem(
-        label: 'Show camera',
+        label: 'Watch camera',
         leading: AppIcons.camera,
         onTap: () {
           close();
-          unawaited(controller.cameras.setCameraHidden(p.identity, false));
+          watch.watch(p.identity);
         },
       ),
     ];
   }
-  if (!p.isCameraOn) return const [];
   final popOut = _popOut(ref, p, FeedKind.camera);
   return [
     if (popOut != null)
@@ -158,7 +157,7 @@ List<Widget> _cameraRows(
         leading: AppIcons.tileHide,
         onTap: () {
           close();
-          unawaited(controller.cameras.setCameraHidden(p.identity, true));
+          watch.stop(p.identity);
         },
       ),
     if (withFullscreen)

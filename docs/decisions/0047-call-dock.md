@@ -85,6 +85,9 @@ Its label follows the state ("Open canvas" and "Close canvas"), and `CanvasDockD
 The header's canvas icon is not drawn during a call, because the dock already has the button.
 Outside a call the header icon stays, since there is no dock.
 
+Amended 2026-12-15: the toggle had since become an optional control that sits in More until it is pinned, and people could not find the way out of the canvas.
+Opening the canvas may stay in More, but while the canvas is open its Close button is always in the dock, and a width that cannot hold it in the call row stacks the dock instead.
+
 Why: two controls for one thing, in different places depending on state, is what made the canvas hard to leave.
 
 ### 3. Accent means one thing

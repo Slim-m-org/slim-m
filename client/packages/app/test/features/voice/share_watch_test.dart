@@ -51,7 +51,7 @@ void main() {
 
   test('stop and watch report the blocked share keys', () {
     final applied = <Set<String>>[];
-    final c = ShareWatchController(applied.add);
+    final c = StreamWatchController(applied.add, screenShare: true);
     c.stop('a');
     expect(c.state.stopped, {'a'});
     expect(applied.last, {'screen:a'});
@@ -61,7 +61,7 @@ void main() {
   });
 
   test('stopping the focused share clears the focus', () {
-    final c = ShareWatchController((_) {});
+    final c = StreamWatchController((_) {}, screenShare: true);
     c.focus('a');
     c.stop('a');
     expect(c.state.focused, isNull);
@@ -72,5 +72,44 @@ void main() {
     expect(pickMiniPlayerFeed(people)!.identity, 'a');
     expect(pickMiniPlayerFeed(people, stoppedShares: {'a'})!.identity, 'b');
     expect(pickMiniPlayerFeed(people, stoppedShares: {'a', 'b'}), isNull);
+  });
+
+  test('a floating feed never falls back to a camera the viewer hid', () {
+    const people = [
+      VoiceParticipant(
+        identity: 'a',
+        name: 'A',
+        isSpeaking: false,
+        isMuted: false,
+        isLocal: false,
+        isScreenSharing: false,
+        isCameraOn: true,
+      ),
+    ];
+    expect(pickMiniPlayerFeed(people)!.kind, FeedKind.camera);
+    expect(pickMiniPlayerFeed(people, stoppedCameras: {'a'}), isNull);
+  });
+
+  test('a player that gives up hands its watcher the share', () {
+    final c = StreamWatchController(
+      (_) {},
+      screenShare: true,
+      autoWatch: () => false,
+    )..prune({'bot'});
+    c.hold('bot');
+    c.release('bot');
+    expect(c.state.unwatched('bot'), isFalse);
+
+    c.stop('bot');
+    c.hold('bot');
+    c.release('bot');
+    expect(c.state.unwatched('bot'), isTrue, reason: 'a hide still wins');
+  });
+
+  test('a saved hide never greys your own preview', () {
+    final c = StreamWatchController((_) {}, screenShare: false)
+      ..stop('me')
+      ..prune({'me'}, self: {'me'});
+    expect(c.state.unwatched('me'), isFalse);
   });
 }

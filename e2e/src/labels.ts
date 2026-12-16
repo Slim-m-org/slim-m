@@ -106,7 +106,7 @@ export const L = {
   "MIC_ON": "microphone on",
   "RECONNECTING_CALL": "Reconnecting to the call",
   "LEAVE_CALL": "Leave call",
-  "HIDE_STREAM": "Stop watching",
+  "HIDE_STREAM": "Hide stream",
   "SHOW_STREAM": "Watch stream",
   "RETURN_TO_CALL": "Return to the call",
   "START_DM": "Message",

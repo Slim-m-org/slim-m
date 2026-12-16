@@ -15,6 +15,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../ui_snapshot_support.dart';
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 const remoteShare = VoiceParticipant(
   identity: 'u-ada',
@@ -99,6 +100,7 @@ Future<MiniCtx> pumpMini(
       ),
     ),
   );
+  await loadVoiceSettings(tester, fixture.container);
   await tester.pump(const Duration(milliseconds: 350));
   return MiniCtx(tester, fixture.container, fixture.db, router);
 }

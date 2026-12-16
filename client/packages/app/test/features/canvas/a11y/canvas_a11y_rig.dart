@@ -95,6 +95,7 @@ Future<A11yRig> pumpA11yCanvas(
   bool reduceMotion = false,
   bool screenReader = false,
   bool manage = true,
+  bool spectating = false,
   List<Map<String, dynamic>> objects = const [],
   Brightness brightness = Brightness.dark,
   double textScale = 1,
@@ -106,6 +107,7 @@ Future<A11yRig> pumpA11yCanvas(
 
   final fixture = CanvasPaneFixture(
     mePermissions: manage ? Perm.manageCanvas : 0,
+    channelPermissions: spectating ? Perm.viewChannel : null,
     viewportStatus: viewportStatus,
   )..objects = [...objects];
   addTearDown(fixture.events.close);

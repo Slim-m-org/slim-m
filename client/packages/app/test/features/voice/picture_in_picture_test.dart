@@ -18,6 +18,7 @@ import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 const _channelName = 'top.npcserver.slimm/picture_in_picture';
 
@@ -118,6 +119,7 @@ Future<_Rig> _pump(WidgetTester tester, VoiceState voice) async {
     ],
   );
   addTearDown(container.dispose);
+  await loadVoiceSettings(tester, container);
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -134,6 +136,8 @@ Future<_Rig> _pump(WidgetTester tester, VoiceState voice) async {
 }
 
 void main() {
+  setUp(autoWatchPrefs);
+
   final feed = find.byKey(pictureInPictureFeedKey);
 
   group('eligibility', () {

@@ -8,16 +8,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../layout/stage_aspects.dart';
 import '../layout/stage_content.dart';
 import '../layout/stage_fit.dart';
+import '../providers/share_watch.dart' show watchStream;
 import '../providers/voice_controller.dart';
 import 'participant_tile_builder.dart';
 import 'share_stage_grid.dart';
 import 'stage_person_chip.dart';
+import 'unwatched_feed.dart';
 
 const double stageGap = AppSpacing.s12;
 
@@ -26,6 +29,7 @@ class CallStageFitView extends StatefulWidget {
     super.key,
     required this.participants,
     required this.shares,
+    this.unwatchedShares = const [],
     required this.focused,
     required this.directStage,
     this.callScene,
@@ -38,6 +42,9 @@ class CallStageFitView extends StatefulWidget {
 
   final List<VoiceParticipant> participants;
   final List<VoiceParticipant> shares;
+
+  /// People sharing a screen the viewer is not watching.
+  final List<VoiceParticipant> unwatchedShares;
 
   /// The share the viewer pinned, if any.
   final String? focused;
@@ -132,6 +139,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       participants: widget.participants,
       shares: widget.shares,
       pinned: _pinned,
+      unwatchedShares: widget.unwatchedShares,
       directPlaying: widget.directStage != null,
       sceneAspect: widget.callScene?.aspect,
       focusChosen: widget.shares.any((s) => s.identity == widget.focused),
@@ -194,6 +202,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
     final identity = item.id.substring(item.id.indexOf(':') + 1);
     final person = byId[identity];
     if (person == null) return const SizedBox.shrink();
+    if (item.id == unwatchedItemId(identity)) return _unwatchedTile(person);
     if (!isShare) {
       return _animatedTile(person);
     }
@@ -228,6 +237,17 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       child: entering,
     );
   }
+
+  Widget _unwatchedTile(VoiceParticipant person) => UnwatchedFeedTile(
+    card: Consumer(
+      builder: (_, ref, _) => UnwatchedFeedCard(
+        identity: person.identity,
+        name: person.name,
+        screenShare: true,
+        onWatch: () => watchStream(ref, person.identity, screenShare: true),
+      ),
+    ),
+  );
 
   /// A sharer has no tile of their own (decision 0114), so their share's menu carries their voice rows too.
   List<Widget> Function(VoidCallback close)? _personItems(

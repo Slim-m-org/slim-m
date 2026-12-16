@@ -26,7 +26,7 @@ import 'canvas_presence_tile.dart';
 export 'canvas_presence_backdrop.dart';
 export 'canvas_presence_bubble.dart';
 export 'canvas_presence_geometry.dart'
-    show CameraViewBuilder, ScreenShareViewBuilder;
+    show CameraViewBuilder, ScreenShareViewBuilder, UnwatchedTileCardBuilder;
 
 /// Every camera and screen-share tile, world-anchored and draggable, resizable, lockable and hideable through [overrides]; renders nothing when no feed is up.
 class CanvasPresenceLayer extends StatefulWidget {
@@ -41,6 +41,7 @@ class CanvasPresenceLayer extends StatefulWidget {
     this.layout = const CanvasPresenceLayout(),
     this.tool = CanvasTool.pan,
     this.participantMenuItemsBuilder,
+    this.unwatchedTileCard,
     this.resolver,
     this.focusedKey,
     this.onFocus,
@@ -104,6 +105,9 @@ class CanvasPresenceLayer extends StatefulWidget {
     VoidCallback close,
   )?
   participantMenuItemsBuilder;
+
+  /// The box standing in for a stream the viewer is not watching, drawn over the tile's grey fill.
+  final UnwatchedTileCardBuilder? unwatchedTileCard;
 
   @override
   State<CanvasPresenceLayer> createState() => _CanvasPresenceLayerState();
@@ -212,6 +216,13 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
             for (final key in painted)
               ?_annotateLayer(key, onCanvas[key]!, camera, byIdentity),
             if (focused != null && onCanvas[focused] != null)
+              ?_focusedUnwatched(
+                focused,
+                onCanvas[focused]!,
+                camera,
+                byIdentity,
+              ),
+            if (focused != null && onCanvas[focused] != null)
               ?_focusedLabel(focused, onCanvas[focused]!, camera, byIdentity),
           ],
         ),
@@ -292,6 +303,27 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
     );
   }
 
+  /// The "watch" box of a focused tile, which a followed person or a hide can leave unwatched.
+  Widget? _focusedUnwatched(
+    String key,
+    Rect rect,
+    Camera camera,
+    Map<String, VoiceParticipant> byIdentity,
+  ) {
+    final participant = byIdentity[presenceTileIdentity(key)];
+    if (participant == null) return null;
+    final card = widget.unwatchedTileCard?.call(
+      participant,
+      screenShare: presenceTileKind(key) == screenTrackKind,
+      pressAnywhere: false,
+    );
+    if (card == null) return null;
+    return Positioned.fromRect(
+      rect: presenceScreenRect(rect, camera),
+      child: card,
+    );
+  }
+
   // The tile's own controls are left out while focused, so its name is the one thing laid over the video.
   Widget? _focusedLabel(
     String key,
@@ -340,6 +372,12 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
     final participant = byIdentity[identity];
     if (participant == null) return null;
     final locked = widget.overrides.stateFor(key).locked;
+    // With a drawing tool armed only the button takes the press, so ink still lands around it.
+    final unwatched = widget.unwatchedTileCard?.call(
+      participant,
+      screenShare: isScreen,
+      pressAnywhere: widget.tool == CanvasTool.pan,
+    );
     // Never null: the override's own rect once set, this build's resolved default otherwise.
     void commit() =>
         widget.onCommit(key, widget.overrides.stateFor(key).rect ?? rect);
@@ -365,8 +403,11 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
       personal: widget.overrides.personal,
       onExpand: widget.onFocus == null ? null : () => widget.onFocus!(key),
       semanticLabel: _semanticLabel(participant, isScreen),
+      overlay: unwatched,
       child: CallTilePop(
-        child: isScreen
+        child: unwatched != null
+            ? const SizedBox.expand()
+            : isScreen
             ? ShareZoomInput(
                 zoom: _resolver.zooms.of(key),
                 wheelNeedsCtrl: true,

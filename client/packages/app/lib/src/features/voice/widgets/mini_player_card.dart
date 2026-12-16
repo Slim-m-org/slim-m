@@ -46,8 +46,8 @@ class MiniPlayerCard extends ConsumerWidget {
     final stop = feed.kind == FeedKind.screenShare
         ? AppIconButton(
             icon: AppIcons.tileHide,
-            semanticLabel: 'Stop watching',
-            tooltip: 'Stop watching',
+            semanticLabel: 'Hide stream',
+            tooltip: 'Hide stream',
             onPressed: () =>
                 ref.read(shareWatchProvider.notifier).stop(feed.identity),
           )

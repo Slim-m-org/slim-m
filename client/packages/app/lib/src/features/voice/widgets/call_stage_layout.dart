@@ -97,6 +97,10 @@ class CallStageLayout extends ConsumerWidget {
       stopped: watch.stopped,
       focusedIdentity: watch.focused,
     );
+    final unwatchedShares = [
+      for (final p in participants)
+        if (p.isScreenSharing && watch.unwatched(p.identity)) p,
+    ];
     final channelId = voice.channelId;
     final partyOnCall =
         !isDm &&
@@ -158,6 +162,7 @@ class CallStageLayout extends ConsumerWidget {
             child: CallStageFitView(
               participants: withPendingPeers(participants, gap.connecting),
               shares: shares,
+              unwatchedShares: unwatchedShares,
               focused: watch.focused,
               directStage: directStage,
               callScene: callScene,

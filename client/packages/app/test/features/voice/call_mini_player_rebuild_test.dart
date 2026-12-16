@@ -15,6 +15,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../support/fake_voice.dart';
 import '../../ui_snapshot_support.dart';
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 class _Counts {
   int inits = 0;
@@ -81,6 +82,8 @@ VoiceState _call({required bool speaking, required bool otherSpeaking}) =>
     );
 
 void main() {
+  setUp(autoWatchPrefs);
+
   setUpAll(loadRealFonts);
 
   testWidgets('roster churn over ten seconds never rebuilds the video view', (

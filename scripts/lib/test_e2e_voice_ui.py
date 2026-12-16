@@ -24,10 +24,10 @@ class DockMoreTest(unittest.TestCase):
         e2e_voice_ui.open_canvas(client)
         self.assertEqual(client.clicked, [L.DOCK_MORE, L.OPEN_CANVAS])
 
-    def test_closing_the_canvas_picks_it_from_the_more_menu(self):
+    def test_closing_the_canvas_is_one_click_in_the_dock(self):
         client = _Clicks()
         e2e_voice_ui.close_canvas(client)
-        self.assertEqual(client.clicked, [L.DOCK_MORE, L.CLOSE_CANVAS])
+        self.assertEqual(client.clicked, [L.CLOSE_CANVAS])
 
 
 if __name__ == "__main__":

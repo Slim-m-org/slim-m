@@ -303,6 +303,7 @@ class CanvasPaneSurface extends StatelessWidget {
           hideSelfCamera: selfBubbleHidden,
           tool: tool,
           participantMenuItemsBuilder: actions.participantMenuItemsBuilder,
+          unwatchedTileCard: actions.unwatchedTileCard,
           resolver: presenceFrames,
           focusedKey: focusedTileKey,
           onFocus: actions.onFocusTile,

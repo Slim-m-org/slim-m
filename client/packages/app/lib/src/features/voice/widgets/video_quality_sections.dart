@@ -101,6 +101,14 @@ class VideoQualitySection extends ConsumerWidget {
               semanticLabel: 'Watch screen shares automatically',
               onChanged: notifier.setAutoWatchShares,
             ),
+            SettingsToggleRow(
+              label: 'Watch cameras automatically',
+              description:
+                  'When off, a camera stays hidden until you watch it.',
+              value: settings.autoWatchCameras,
+              semanticLabel: 'Watch cameras automatically',
+              onChanged: notifier.setAutoWatchCameras,
+            ),
             if (ref.watch(pauseOnUnfocusedAppliesProvider))
               const PauseVideoRow(),
             const HardwareAccelerationRow(),

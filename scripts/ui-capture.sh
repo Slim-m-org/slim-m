@@ -36,6 +36,7 @@ rm -f "$OUT/index.html" "$OUT/manifest.json"
 JOBS=(
   "screens|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_test.dart"
   "screens-settings|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_settings_test.dart"
+  "unwatched-stream|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_unwatched_stream_test.dart"
   "new-themes|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_new_themes_test.dart"
   "settings-troubleshooting|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_settings_trouble_test.dart"
   "admin-setup|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_admin_setup_test.dart"
