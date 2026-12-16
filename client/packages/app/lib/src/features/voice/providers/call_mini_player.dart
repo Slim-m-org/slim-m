@@ -13,6 +13,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
 
+import 'mini_player_follower.dart';
 import 'share_watch.dart';
 import 'voice_flags.dart';
 
@@ -56,7 +57,7 @@ enum FeedKind { screenShare, camera }
 typedef MiniPlayerFeed = ({String identity, String name, FeedKind kind});
 
 /// A remote screen share first, then a remote camera; null when there is
-/// nothing to look at, which is also when the player stays away.
+/// nothing to look at. Phone picture-in-picture and pop-outs use this pick.
 ///
 /// The local participant is excluded: previewing your own share inside the app
 /// that is sharing it is a hall of mirrors. It is the first remote publisher in
@@ -65,12 +66,13 @@ MiniPlayerFeed? pickMiniPlayerFeed(
   List<VoiceParticipant> participants, {
   Set<String> stoppedShares = const {},
 }) {
-  for (final p in participants) {
-    if (!p.isLocal &&
-        p.isScreenSharing &&
-        !stoppedShares.contains(p.identity)) {
-      return (identity: p.identity, name: p.name, kind: FeedKind.screenShare);
-    }
+  final share = watchedRemoteShares(participants, stoppedShares).firstOrNull;
+  if (share != null) {
+    return (
+      identity: share.identity,
+      name: share.name,
+      kind: FeedKind.screenShare,
+    );
   }
   for (final p in participants) {
     if (!p.isLocal && p.isCameraOn) {
@@ -80,14 +82,46 @@ MiniPlayerFeed? pickMiniPlayerFeed(
   return null;
 }
 
-/// The feed for the current roster; records compare by value, so a listener
-/// only rebuilds when the pick itself changes.
-final miniPlayerFeedProvider = Provider<MiniPlayerFeed?>(
+/// The share or camera a floating OS window carries; records compare by value.
+final floatingFeedProvider = Provider<MiniPlayerFeed?>(
   (ref) => pickMiniPlayerFeed(
     ref.watch(voiceParticipantsProvider),
     stoppedShares: ref.watch(shareWatchProvider.select((s) => s.stopped)),
   ),
 );
+
+final _miniPlayerFollowerProvider =
+    StateNotifierProvider<MiniPlayerFollower, String?>((ref) {
+      final follower = MiniPlayerFollower();
+      void sync() => follower.update(
+        watchedRemoteShares(
+          ref.read(voiceParticipantsProvider),
+          ref.read(shareWatchProvider).stopped,
+        ),
+        ref.read(shareWatchProvider).focused,
+      );
+      ref.listen(voiceParticipantsProvider, (_, _) => sync());
+      ref.listen(shareWatchProvider, (_, _) => sync());
+      sync();
+      return follower;
+    });
+
+/// The watched screen share the mini-player shows, or null when there is none;
+/// a camera never qualifies.
+final miniPlayerFeedProvider = Provider<MiniPlayerFeed?>((ref) {
+  final shown = ref.watch(_miniPlayerFollowerProvider);
+  if (shown == null) return null;
+  final sharer = ref
+      .watch(voiceParticipantsProvider)
+      .where((p) => p.identity == shown && p.isScreenSharing)
+      .firstOrNull;
+  if (sharer == null) return null;
+  return (
+    identity: sharer.identity,
+    name: sharer.name,
+    kind: FeedKind.screenShare,
+  );
+});
 
 /// Space the player must never enter, measured in from each edge of the pane
 /// it floats over.
