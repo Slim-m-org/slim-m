@@ -51,7 +51,7 @@ void main() {
 
   test('stop and watch report the blocked share keys', () {
     final applied = <Set<String>>[];
-    final c = ShareWatchController(applied.add);
+    final c = StreamWatchController(applied.add, screenShare: true);
     c.stop('a');
     expect(c.state.stopped, {'a'});
     expect(applied.last, {'screen:a'});
@@ -61,7 +61,7 @@ void main() {
   });
 
   test('stopping the focused share clears the focus', () {
-    final c = ShareWatchController((_) {});
+    final c = StreamWatchController((_) {}, screenShare: true);
     c.focus('a');
     c.stop('a');
     expect(c.state.focused, isNull);

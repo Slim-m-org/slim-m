@@ -32,7 +32,7 @@ import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_call_heartbeat.dart';
 import 'voice_camera_failure.dart';
-import 'voice_camera_hiding.dart';
+import 'voice_video_blocking.dart';
 import 'voice_server_presence.dart';
 import 'voice_camera_preference.dart';
 import 'voice_input_settings.dart';
@@ -96,7 +96,7 @@ class VoiceController extends StateNotifier<VoiceState> {
       () => _callGeneration,
     );
     volumes = VoiceParticipantVolumes(_session, _ref, _log);
-    cameras = VoiceCameraHiding(_session, _ref, access);
+    blocking = VoiceVideoBlocking(_session);
     serverPresence = VoiceServerPresence(_session, access);
     video = VoiceVideoControls(_session, access, () => _callGeneration);
     share = VoiceScreenShare(
@@ -127,7 +127,7 @@ class VoiceController extends StateNotifier<VoiceState> {
       rejoin: _rejoin,
       shareResume: _shareResume,
       input: input,
-      cameras: cameras,
+      blocking: blocking,
       republishDeafened: () => unawaited(devices.publishDeafenedState(true)),
       log: _log,
     );
@@ -177,7 +177,7 @@ class VoiceController extends StateNotifier<VoiceState> {
       if (sharing) share.cancelBroadcastDeadline();
       _foreground.media(camera: camera, sharing: sharing);
       state = state.copyWith(
-        participants: cameras.shownRoster(p),
+        participants: p,
         screenSharing: sharing,
         shareAudio: sharing ? share.shareAudioNow() : ShareAudio.none,
         cameraEnabled: camera,
@@ -200,7 +200,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   late final VoiceParticipantVolumes volumes;
 
   /// Whose camera this listener chose not to watch.
-  late final VoiceCameraHiding cameras;
+  late final VoiceVideoBlocking blocking;
 
   /// The server's joins and leaves for this call; see [voiceServerPresenceProvider].
   late final VoiceServerPresence serverPresence;
@@ -456,9 +456,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   /// popover reading [isLocallyMuted] repaints with the new label.
   Future<void> setLocallyMuted(String identity, bool muted) async {
     await _session.setLocallyMuted(identity, muted);
-    state = state.copyWith(
-      participants: cameras.shownRoster(_session.participants),
-    );
+    state = state.copyWith(participants: _session.participants);
   }
 
   /// Per-person audio quality and the last call's summary.

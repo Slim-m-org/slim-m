@@ -49,6 +49,7 @@ class CanvasPaneSurfaceActions {
     required this.onBringIntoBoard,
     this.onShowActivityLog,
     this.participantMenuItemsBuilder,
+    this.unwatchedTileCard,
     this.onFocusTile,
     required this.cameraViewFor,
     required this.screenShareViewFor,
@@ -100,6 +101,7 @@ class CanvasPaneSurfaceActions {
     VoidCallback close,
   )?
   participantMenuItemsBuilder;
+  final UnwatchedTileCardBuilder? unwatchedTileCard;
   final ValueChanged<String?>? onFocusTile;
   final CameraViewBuilder cameraViewFor;
   final ScreenShareViewBuilder screenShareViewFor;

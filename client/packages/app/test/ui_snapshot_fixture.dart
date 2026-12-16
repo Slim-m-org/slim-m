@@ -59,8 +59,10 @@ Future<({ProviderContainer container, SlimmDatabase db})> fixtureContainer({
   List<api.Message>? messages,
 }) async {
   final resolvedMessages = messages ?? fixtureMessages;
-  // Voice settings reads SharedPreferences, a platform channel with no host in a test.
-  SharedPreferences.setMockInitialValues(const {});
+  // Voice settings reads SharedPreferences, a platform channel with no host in a test; shares are watched so the surfaces show their video.
+  SharedPreferences.setMockInitialValues(const {
+    'slimm.voice.auto_watch_shares': true,
+  });
   final db = SlimmDatabase(NativeDatabase.memory());
   final container = ProviderContainer(
     overrides: [

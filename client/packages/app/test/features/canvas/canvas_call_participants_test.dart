@@ -38,6 +38,7 @@ Future<ProviderContainer> _pumpPaneWithShare(
   WidgetTester tester, {
   bool fullscreenFirst = false,
   bool board = false,
+  bool watched = true,
   Size size = const Size(1280, 800),
 }) async {
   final fixture = CanvasPaneFixture();
@@ -75,6 +76,11 @@ Future<ProviderContainer> _pumpPaneWithShare(
   addTearDown(tester.view.reset);
   await pumpCanvasPane(tester, container, board: board, tool: null);
   await tester.pumpAndSettle();
+  if (watched) {
+    container.read(shareWatchProvider.notifier).watch('user-ada');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
   return container;
 }
 
@@ -131,16 +137,40 @@ void main() {
     expect(hiddenShare.isDeafened, isTrue);
   });
 
-  testWidgets('hiding a remote screen share removes its tile from the canvas', (
+  testWidgets('an unwatched share keeps its tile as a grey box with a button', (
+    tester,
+  ) async {
+    final container = await _pumpPaneWithShare(tester, watched: false);
+    final tile = tester.getRect(find.byKey(_shareKey));
+    expect(container.read(shareWatchProvider).stopped, {'user-ada'});
+    expect(find.text("Ada's stream"), findsOneWidget);
+    final button = tester.getRect(find.text('Watch stream'));
+    expect(tile.contains(button.center), isTrue);
+  });
+
+  testWidgets('the grey box button watches the share in place', (tester) async {
+    final container = await _pumpPaneWithShare(tester, watched: false);
+    final tile = tester.getRect(find.byKey(_shareKey));
+    await tester.tap(find.text('Watch stream'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Watch stream'), findsNothing);
+    expect(container.read(shareWatchProvider).stopped, isEmpty);
+    expect(tester.getRect(find.byKey(_shareKey)), tile);
+  });
+
+  testWidgets('hiding a watched share puts its grey box back on the canvas', (
     tester,
   ) async {
     final container = await _pumpPaneWithShare(tester);
-    expect(find.byKey(_shareKey), findsOneWidget);
+    expect(find.text('Watch stream'), findsNothing);
 
     container.read(shareWatchProvider.notifier).stop('user-ada');
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.byKey(_shareKey), findsNothing);
+    expect(find.byKey(_shareKey), findsOneWidget);
+    expect(find.text('Watch stream'), findsOneWidget);
   });
 
   testWidgets(

@@ -18,10 +18,13 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../ui_snapshot_support.dart';
 import 'call_mini_player_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 Rect _rectOf(WidgetTester tester, Finder f) => tester.getRect(f);
 
 void main() {
+  setUp(autoWatchPrefs);
+
   setUpAll(loadRealFonts);
 
   final player = find.byKey(miniPlayerKey);

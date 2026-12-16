@@ -173,22 +173,45 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
     final channelId = ref.watch(voiceFlagsProvider.select((f) => f.channelId));
     if (channelId != widget.channelId) return const [];
     final blocks = ref.watch(blocksProvider);
-    final stoppedShares = ref.watch(
-      shareWatchProvider.select((w) => w.stopped),
-    );
     final participants = ref
         .watch(voiceParticipantsProvider.select(CanvasCallParticipants.new))
         .participants;
     return [
       for (final p in participants)
-        if (!blocks.contains(p.identity))
-          if (p.isScreenSharing &&
-              !p.isLocal &&
-              stoppedShares.contains(p.identity))
-            p.copyWith(isScreenSharing: false)
-          else
-            p,
+        if (!blocks.contains(p.identity)) p,
     ];
+  }
+
+  /// The "watch" box a tile shows until the viewer watches that person's stream; rebuilds the pane when who is watched changes.
+  UnwatchedTileCardBuilder _unwatchedTileCard() {
+    final shares = ref.watch(shareWatchProvider);
+    final cameras = ref.watch(cameraWatchProvider);
+    return (VoiceParticipant participant, {required bool screenShare}) {
+      if (!(screenShare ? shares : cameras).unwatched(participant.identity)) {
+        return null;
+      }
+      return UnwatchedFeedCard(
+        identity: participant.identity,
+        name: participant.name,
+        screenShare: screenShare,
+        overVideo: true,
+        onWatch: () =>
+            watchStream(ref, participant.identity, screenShare: screenShare),
+      );
+    };
+  }
+
+  /// A tile's video, or the grey fill under its "watch" box while that stream is not watched.
+  Widget _backdropFeed(String identity, {required bool screenShare}) {
+    final voice = ref.read(voiceControllerProvider.notifier);
+    return StreamWatchGate(
+      identity: identity,
+      screenShare: screenShare,
+      watched: (_) => screenShare
+          ? voice.screenShareViewFor(identity, declaresInterest: false)
+          : voice.cameraViewFor(identity, declaresInterest: false),
+      unwatched: (_, _) => const UnwatchedFeedFill(),
+    );
   }
 }
 

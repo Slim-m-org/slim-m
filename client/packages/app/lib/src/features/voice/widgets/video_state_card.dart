@@ -20,6 +20,7 @@ class VideoStateCard extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.dimsVideoBehind = false,
+    this.transparent = false,
   });
 
   final IconData? icon;
@@ -33,6 +34,9 @@ class VideoStateCard extends StatelessWidget {
   /// Translucent, so the last good frame shows dimmed instead of a flat surface.
   final bool dimsVideoBehind;
 
+  /// No fill of its own, for a card over a surface the caller already paints.
+  final bool transparent;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -40,7 +44,9 @@ class VideoStateCard extends StatelessWidget {
       container: true,
       label: subtitle == null ? title : '$title. $subtitle',
       child: ColoredBox(
-        color: dimsVideoBehind
+        color: transparent
+            ? const Color(0x00000000)
+            : dimsVideoBehind
             ? tokens.surfaceRaised.withValues(alpha: 0.78)
             : tokens.surfaceRaised,
         child: Center(

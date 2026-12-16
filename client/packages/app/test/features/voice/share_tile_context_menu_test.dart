@@ -19,7 +19,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../support/menu_gestures.dart';
 import 'voice_controller_harness.dart';
 
-const _items = ['Pop out stream', 'Stop watching', 'Full screen'];
+const _items = ['Pop out stream', 'Hide stream', 'Full screen'];
 
 Future<({ProviderContainer container, List<String> calls})> _pumpStage(
   WidgetTester tester, {
@@ -95,7 +95,7 @@ void main() {
       ]);
 
       for (final (label, call) in [
-        ('Stop watching', 'hide'),
+        ('Hide stream', 'hide'),
         ('Full screen', 'fullscreen'),
       ]) {
         await entry.value(tester);
@@ -167,7 +167,7 @@ void main() {
       ),
     );
     expect(find.text('Watch stream'), findsOneWidget);
-    expect(find.text('Stop watching'), findsNothing);
+    expect(find.text('Hide stream'), findsNothing);
     expect(session.videoBlocked.last, isNotEmpty, reason: 'hidden is blocked');
 
     await tester.tap(find.text('Watch stream'));

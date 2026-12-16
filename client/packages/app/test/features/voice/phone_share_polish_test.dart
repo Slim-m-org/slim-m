@@ -19,6 +19,7 @@ import '../../support/fake_voice.dart';
 import '../../ui_snapshot_support.dart' show loadRealFonts;
 import 'call_mini_player_harness.dart';
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 const _ada = VoiceParticipant(
   identity: 'u-ada',
@@ -106,6 +107,8 @@ Future<void> _pinch(
 }
 
 void main() {
+  setUp(autoWatchPrefs);
+
   setUpAll(loadRealFonts);
 
   group('a phone turned to landscape in full screen', () {

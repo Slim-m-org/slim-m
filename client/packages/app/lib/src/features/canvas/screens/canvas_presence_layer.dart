@@ -26,7 +26,7 @@ import 'canvas_presence_tile.dart';
 export 'canvas_presence_backdrop.dart';
 export 'canvas_presence_bubble.dart';
 export 'canvas_presence_geometry.dart'
-    show CameraViewBuilder, ScreenShareViewBuilder;
+    show CameraViewBuilder, ScreenShareViewBuilder, UnwatchedTileCardBuilder;
 
 /// Every camera and screen-share tile, world-anchored and draggable, resizable, lockable and hideable through [overrides]; renders nothing when no feed is up.
 class CanvasPresenceLayer extends StatefulWidget {
@@ -41,6 +41,7 @@ class CanvasPresenceLayer extends StatefulWidget {
     this.layout = const CanvasPresenceLayout(),
     this.tool = CanvasTool.pan,
     this.participantMenuItemsBuilder,
+    this.unwatchedTileCard,
     this.resolver,
     this.focusedKey,
     this.onFocus,
@@ -104,6 +105,9 @@ class CanvasPresenceLayer extends StatefulWidget {
     VoidCallback close,
   )?
   participantMenuItemsBuilder;
+
+  /// The box standing in for a stream the viewer is not watching, drawn over the tile's grey fill.
+  final UnwatchedTileCardBuilder? unwatchedTileCard;
 
   @override
   State<CanvasPresenceLayer> createState() => _CanvasPresenceLayerState();
@@ -366,14 +370,19 @@ class _CanvasPresenceLayerState extends State<CanvasPresenceLayer> {
       onExpand: widget.onFocus == null ? null : () => widget.onFocus!(key),
       semanticLabel: _semanticLabel(participant, isScreen),
       child: CallTilePop(
-        child: isScreen
-            ? ShareZoomInput(
-                zoom: _resolver.zooms.of(key),
-                wheelNeedsCtrl: true,
-                pinch: false,
-                child: _tileBadge(participant, isScreen),
-              )
-            : _tileBadge(participant, isScreen),
+        child:
+            widget.unwatchedTileCard?.call(
+              participant,
+              screenShare: isScreen,
+            ) ??
+            (isScreen
+                ? ShareZoomInput(
+                    zoom: _resolver.zooms.of(key),
+                    wheelNeedsCtrl: true,
+                    pinch: false,
+                    child: _tileBadge(participant, isScreen),
+                  )
+                : _tileBadge(participant, isScreen)),
       ),
     );
   }

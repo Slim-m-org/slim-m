@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The controls that choose which screen shares a viewer watches: the shared
-/// context-menu rows. The way back in is "Watch stream" on the sharer's own participant menu.
+/// context-menu rows. The way back in is the "Watch stream" box and the same row on the sharer's participant menu.
 library;
 
 import 'package:flutter/material.dart';
@@ -69,7 +69,7 @@ List<Widget> shareStageMenuItems(VoidCallback close, ShareStageMenu menu) {
         onFocus,
       ),
     if (onStopWatching != null)
-      row('Stop watching', AppIcons.tileHide, onStopWatching),
+      row('Hide stream', AppIcons.tileHide, onStopWatching),
     if (onFullscreen != null) row('Full screen', AppIcons.expand, onFullscreen),
   ];
 }

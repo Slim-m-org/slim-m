@@ -126,6 +126,7 @@ class CanvasPaneBody extends StatefulWidget {
     this.callError,
     this.onRetryCall,
     this.participantMenuItemsBuilder,
+    this.unwatchedTileCard,
     this.onSelectTap,
     this.grabsHandleAt,
     this.onEditNote,
@@ -332,6 +333,9 @@ class CanvasPaneBody extends StatefulWidget {
     VoidCallback close,
   )?
   participantMenuItemsBuilder;
+
+  /// Forwarded to [CanvasPresenceLayer.unwatchedTileCard].
+  final UnwatchedTileCardBuilder? unwatchedTileCard;
 
   @override
   State<CanvasPaneBody> createState() => _CanvasPaneBodyState();

@@ -171,7 +171,6 @@ Future<void> restoreStartupPreferences(ProviderContainer container) {
       entry.key: entry.value(container).restore(),
     ..._voiceDeviceRestores(voice),
     'participant volumes': voice.volumes.restoreParticipantVolumes(),
-    'hidden cameras': voice.cameras.restoreHiddenCameras(),
   };
   return Future.wait([
     for (final entry in restores.entries)

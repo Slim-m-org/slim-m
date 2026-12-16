@@ -27,6 +27,7 @@ import '../providers/fullscreen_video.dart';
 import '../../../providers/phone_landscape.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
+import '../providers/share_watch.dart';
 import '../providers/share_zoom_controller.dart';
 import '../../../widgets/double_click_detector.dart';
 import 'fullscreen_share_annotate.dart';
@@ -52,6 +53,11 @@ Future<void> showFullscreenVideo(
   required FullscreenVideoKind kind,
 }) {
   final duration = AppMotion.reduced(context, AppMotion.base);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final watching = kind == FullscreenVideoKind.screenShare
+      ? shareWatchProvider
+      : cameraWatchProvider;
+  container.read(watching.notifier).watch(identity);
   return Navigator.of(context, rootNavigator: true).push<void>(
     PageRouteBuilder<void>(
       opaque: true,

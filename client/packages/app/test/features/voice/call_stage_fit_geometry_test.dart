@@ -17,6 +17,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 const _sizes = {
   '1280x800': Size(1280, 800),
@@ -91,6 +92,8 @@ Rect _rect(WidgetTester tester, String key) =>
     tester.getRect(find.byKey(ValueKey(key)));
 
 void main() {
+  setUp(autoWatchPrefs);
+
   for (final e in _sizes.entries) {
     final size = e.value;
     final screen = Offset.zero & size;

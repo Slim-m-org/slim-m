@@ -6,7 +6,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
@@ -16,6 +15,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'features/voice/voice_controller_harness.dart';
 import 'ui_snapshot_support.dart';
+import 'support/auto_watch_prefs.dart';
 
 VoiceParticipant _p(String id, {required bool local, bool sharing = false}) =>
     VoiceParticipant(
@@ -88,7 +88,7 @@ Future<Rect> _shareRect(
 
 void main() {
   setUpAll(loadRealFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(autoWatchPrefs);
 
   for (final (label, size) in [
     ('963x1080', const Size(963, 1080)),
