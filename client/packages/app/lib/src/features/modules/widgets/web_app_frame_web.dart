@@ -11,10 +11,22 @@ import 'package:web/web.dart' as web;
 int _nextId = 0;
 
 class WebAppFrame extends StatefulWidget {
-  const WebAppFrame({super.key, required this.url, this.onLoaded});
+  const WebAppFrame({
+    super.key,
+    required this.url,
+    this.onLoaded,
+    this.onNavigated,
+    this.blocked = false,
+  });
 
   final String url;
   final VoidCallback? onLoaded;
+
+  /// The frame loaded a second time, so the page took itself somewhere else.
+  final VoidCallback? onNavigated;
+
+  /// Something in the app chrome is over the page: no pointer, no keyboard.
+  final bool blocked;
 
   @override
   State<WebAppFrame> createState() => _WebAppFrameState();
@@ -23,6 +35,7 @@ class WebAppFrame extends StatefulWidget {
 class _WebAppFrameState extends State<WebAppFrame> {
   late final String _viewType = 'slimm-web-app-${++_nextId}';
   final web.HTMLIFrameElement _frame = web.HTMLIFrameElement();
+  int _loads = 0;
 
   @override
   void initState() {
@@ -39,14 +52,36 @@ class _WebAppFrameState extends State<WebAppFrame> {
     _frame.addEventListener(
       'load',
       (web.Event _) {
+        if (++_loads > 1) {
+          _frame.src = 'about:blank';
+          widget.onNavigated?.call();
+          return;
+        }
         widget.onLoaded?.call();
-        _frame.focus();
+        if (!widget.blocked) _frame.focus();
       }.toJS,
     );
     ui_web.platformViewRegistry.registerViewFactory(
       _viewType,
       (int _) => _frame,
     );
+  }
+
+  @override
+  void didUpdateWidget(WebAppFrame old) {
+    super.didUpdateWidget(old);
+    if (old.blocked == widget.blocked) return;
+    _frame.style.setProperty(
+      'pointer-events',
+      widget.blocked ? 'none' : 'auto',
+    );
+    if (widget.blocked) {
+      _frame.setAttribute('inert', '');
+      _frame.blur();
+    } else {
+      _frame.removeAttribute('inert');
+      _frame.focus();
+    }
   }
 
   @override

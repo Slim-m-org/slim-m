@@ -15,7 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'web_app_harness.dart';
 
 void main() {
-  testWidgets('opens the page url, sizes the view below the header, shows it', (
+  webAppTest('opens the page url, sizes the view below the header, shows it', (
     tester,
   ) async {
     final rig = WebAppRig();
@@ -38,7 +38,7 @@ void main() {
     expect(find.text('3 playing'), findsOneWidget);
   });
 
-  testWidgets('a window resize sends the new rectangle', (tester) async {
+  webAppTest('a window resize sends the new rectangle', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -48,7 +48,7 @@ void main() {
     expect(rig.host.rects.last.bottom, 800);
   });
 
-  testWidgets('a scale change sends the rectangle again', (tester) async {
+  webAppTest('a scale change sends the rectangle again', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -57,31 +57,30 @@ void main() {
     expect(rig.host.rects.last.width, 450);
   });
 
-  testWidgets(
-    'a dialog over the page hides the view, and closing it shows it',
-    (tester) async {
-      final rig = WebAppRig();
-      await rig.pump(tester);
-      await rig.openPage(tester);
-      final context = tester.element(find.text('Low Poly Arena'));
-      unawaited(
-        showDialog<void>(
-          context: context,
-          builder: (_) => const AlertDialog(content: Text('Sure?')),
-        ),
-      );
-      await settle(tester);
-      expect(rig.host.calls.last, 'visible false');
-      Navigator.of(tester.element(find.text('Sure?'))).pop();
-      await settle(tester);
-      expect(rig.host.calls.sublist(rig.host.calls.length - 2), [
-        'visible true',
-        'focus',
-      ]);
-    },
-  );
+  webAppTest('a dialog over the page hides the view, and closing it shows it', (
+    tester,
+  ) async {
+    final rig = WebAppRig();
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    final context = tester.element(find.text('Low Poly Arena'));
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('Sure?')),
+      ),
+    );
+    await settle(tester);
+    expect(rig.host.calls.last, 'visible false');
+    Navigator.of(tester.element(find.text('Sure?'))).pop();
+    await settle(tester);
+    expect(rig.host.calls.sublist(rig.host.calls.length - 2), [
+      'visible true',
+      'focus',
+    ]);
+  });
 
-  testWidgets('another page over it hides the view too', (tester) async {
+  webAppTest('another page over it hides the view too', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -90,7 +89,7 @@ void main() {
     expect(rig.host.calls.last, 'visible false');
   });
 
-  testWidgets('leaving the page closes the view', (tester) async {
+  webAppTest('leaving the page closes the view', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -101,7 +100,7 @@ void main() {
     expect(find.text('home'), findsOneWidget);
   });
 
-  testWidgets('tearing the tree down closes the view', (tester) async {
+  webAppTest('tearing the tree down closes the view', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -109,7 +108,7 @@ void main() {
     expect(rig.host.calls.last, 'close');
   });
 
-  testWidgets('a press on the page gives it the keyboard', (tester) async {
+  webAppTest('a press on the page gives it the keyboard', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -119,7 +118,7 @@ void main() {
     expect(rig.host.calls, ['focus']);
   });
 
-  testWidgets('Escape does not leave the page', (tester) async {
+  webAppTest('Escape does not leave the page', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -129,7 +128,7 @@ void main() {
     expect(rig.host.calls, isNot(contains('close')));
   });
 
-  testWidgets('a failed load shows an error with Retry, then a new ticket', (
+  webAppTest('a failed load shows an error with Retry, then a new ticket', (
     tester,
   ) async {
     final rig = WebAppRig();
@@ -148,7 +147,7 @@ void main() {
     );
   });
 
-  testWidgets('a crashed page says so', (tester) async {
+  webAppTest('a crashed page says so', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -157,7 +156,7 @@ void main() {
     expect(find.text('The page stopped working.'), findsOneWidget);
   });
 
-  testWidgets('full screen toggles its label', (tester) async {
+  webAppTest('full screen toggles its label', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
@@ -166,7 +165,7 @@ void main() {
     expect(find.bySemanticsLabel('Leave full screen'), findsOneWidget);
   });
 
-  testWidgets('with no native view the page opens in the browser', (
+  webAppTest('with no native view the page opens in the browser', (
     tester,
   ) async {
     final rig = WebAppRig(useHost: false);
@@ -181,7 +180,7 @@ void main() {
     expect(rig.launched.last.fragment, startsWith('t=tk2&'));
   });
 
-  testWidgets('a machine where the probe says no opens the browser', (
+  webAppTest('a machine where the probe says no opens the browser', (
     tester,
   ) async {
     final rig = WebAppRig(host: FakeWebAppHost(canProbe: false));
@@ -191,7 +190,7 @@ void main() {
     expect(rig.host.calls, isEmpty);
   });
 
-  testWidgets('a view that refuses the address falls back to the browser', (
+  webAppTest('a view that refuses the address falls back to the browser', (
     tester,
   ) async {
     final rig = WebAppRig(host: FakeWebAppHost(accepts: false));
@@ -201,7 +200,7 @@ void main() {
     expect(find.text('This app opened in your browser.'), findsOneWidget);
   });
 
-  testWidgets('a refused session is a persistent error with Retry', (
+  webAppTest('a refused session is a persistent error with Retry', (
     tester,
   ) async {
     final rig = WebAppRig(server: WebAppServer(sessionStatus: 403));
@@ -212,7 +211,7 @@ void main() {
     expect(rig.host.calls, isEmpty);
   });
 
-  testWidgets('switching account closes the page', (tester) async {
+  webAppTest('switching account closes the page', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);

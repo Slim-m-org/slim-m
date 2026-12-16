@@ -19,17 +19,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/providers.dart';
 import '../../members/providers/presence_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../providers/call_audio.dart';
-import '../providers/voice_flags.dart';
+import '../providers/call_audio_ask.dart';
 
-/// The session whose prompt the person closed with Escape, so it stays closed; only one call asks at a time.
-final callAudioDismissedProvider = StateProvider<String?>((ref) => null);
-
-String _sessionKey(String channelId, api.CallAudioState session) =>
-    '$channelId/${session.moduleId}/${session.expiresAtMs}';
+export '../providers/call_audio_ask.dart' show callAudioDismissedProvider;
 
 class CallAudioPrompt extends ConsumerWidget {
   const CallAudioPrompt({super.key});
@@ -42,7 +37,9 @@ class CallAudioPrompt extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (_pendingAsk(ref) == null) return const SizedBox.shrink();
+    if (ref.watch(pendingCallAudioAskProvider) == null) {
+      return const SizedBox.shrink();
+    }
     return Material(
       type: MaterialType.transparency,
       child: Overlay(
@@ -55,28 +52,12 @@ class CallAudioPrompt extends ConsumerWidget {
   }
 }
 
-typedef _Ask = ({String channelId, api.CallAudioState session, String key});
-
-/// The question this person has yet to answer and not closed, if any.
-_Ask? _pendingAsk(WidgetRef ref) {
-  final channelId = ref.watch(voiceFlagsProvider.select((f) => f.channelId));
-  final me = ref.watch(sessionProvider.select((s) => s.tokens?.userId));
-  if (channelId == null || me == null) return null;
-  final session = ref.watch(
-    callAudioProvider(channelId).select((m) => m.session),
-  );
-  if (session == null || !session.isAsking(me)) return null;
-  final key = _sessionKey(channelId, session);
-  if (ref.watch(callAudioDismissedProvider) == key) return null;
-  return (channelId: channelId, session: session, key: key);
-}
-
 class _PromptSurface extends ConsumerWidget {
   const _PromptSurface();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ask = _pendingAsk(ref);
+    final ask = ref.watch(pendingCallAudioAskProvider);
     if (ask == null) return const SizedBox.shrink();
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
     final body = _PromptBody(

@@ -39,6 +39,9 @@ inline bool IsOpenedPage(const char* opened, const char* uri) {
   return WithoutFragment(opened) == WithoutFragment(uri);
 }
 
+/// Whether a main response status means the page did not arrive.
+inline bool IsHttpError(unsigned status) { return status >= 400; }
+
 enum class Verdict { kWebKitDefault, kLoad, kIgnore };
 
 /// The main document may only be the opened page; a new window is never

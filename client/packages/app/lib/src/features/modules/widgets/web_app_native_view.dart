@@ -12,6 +12,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/chrome_cover.dart';
 import '../../../providers/overlay_cover.dart';
 import '../providers/web_app_host.dart';
 
@@ -55,7 +56,7 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
   }
 
   Future<void> _openView() async {
-    final accepted = await widget.host.open(widget.url);
+    final accepted = await widget.host.open(this, widget.url);
     if (!mounted) return;
     if (!accepted) {
       widget.onRefused();
@@ -89,19 +90,19 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
     final host = widget.host;
     if (_sentBounds != (rect, _ratio)) {
       _sentBounds = (rect, _ratio);
-      await host.bounds(rect, _ratio);
+      await host.bounds(this, rect, _ratio);
     }
     if (!mounted || _sentVisible == _shown) return;
     final wasHidden = _sentVisible != true;
     _sentVisible = _shown;
-    await host.visible(_shown);
-    if (_shown && wasHidden && mounted) await host.focus();
+    await host.visible(this, _shown);
+    if (_shown && wasHidden && mounted) await host.focus(this);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final ratio = View.of(context).devicePixelRatio;
     if (ratio != _ratio) {
       _ratio = ratio;
       _queueSend();
@@ -111,7 +112,7 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
   @override
   void dispose() {
     unawaited(_events?.cancel());
-    unawaited(widget.host.close());
+    unawaited(widget.host.close(this));
     super.dispose();
   }
 
@@ -121,29 +122,42 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
     final covered = ref.watch(
       overlayCoverProvider.select((stack) => stack.covers(route)),
     );
-    final shown = (route?.isCurrent ?? true) && !covered;
+    final chrome = ref.watch(appChromeCoversPageProvider);
+    final shown = (route?.isCurrent ?? true) && !covered && !chrome;
     if (shown != _shown) {
       _shown = shown;
       _queueSend();
     }
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => unawaited(widget.host.focus()),
-      child: _RectProbe(onPainted: _onPainted, child: const SizedBox.expand()),
+      onPointerDown: (_) => unawaited(widget.host.focus(this)),
+      child: _RectProbe(
+        onPainted: _onPainted,
+        viewRatio: View.of(context).devicePixelRatio,
+        child: const SizedBox.expand(),
+      ),
     );
   }
 }
 
-/// Reports its own rectangle in window coordinates every time it is painted,
+/// Reports its own rectangle in logical window pixels, through every scale
+/// transform above it, every time it is painted,
 /// which follows every layout change, window resize and scale change.
 class _RectProbe extends SingleChildRenderObjectWidget {
-  const _RectProbe({required this.onPainted, super.child});
+  const _RectProbe({
+    required this.onPainted,
+    required this.viewRatio,
+    super.child,
+  });
 
   final ValueChanged<Rect> onPainted;
 
+  /// The window's own pixel ratio, which a UI scale does not change.
+  final double viewRatio;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderRectProbe(onPainted);
+      _RenderRectProbe(onPainted, viewRatio);
 
   @override
   void updateRenderObject(
@@ -153,13 +167,25 @@ class _RectProbe extends SingleChildRenderObjectWidget {
 }
 
 class _RenderRectProbe extends RenderProxyBox {
-  _RenderRectProbe(this.onPainted);
+  _RenderRectProbe(this.onPainted, this.viewRatio);
 
   ValueChanged<Rect> onPainted;
+  double viewRatio;
 
   @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
-    onPainted(localToGlobal(Offset.zero) & size);
+    final device = MatrixUtils.transformRect(
+      getTransformTo(null),
+      Offset.zero & size,
+    );
+    onPainted(
+      Rect.fromLTRB(
+        device.left / viewRatio,
+        device.top / viewRatio,
+        device.right / viewRatio,
+        device.bottom / viewRatio,
+      ),
+    );
   }
 }

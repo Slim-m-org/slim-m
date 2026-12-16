@@ -215,7 +215,7 @@ int64_t Create(const char* html) {
     return -1;
   }
   Destroy();
-  slimm_youtube::ConfigureContext(api);
+  slimm_webkit::ConfigureContext(api);
   SlimmVideoTexture* texture = slimm_video_texture_new();
   if (!fl_texture_registrar_register_texture(g_player.registrar,
                                              FL_TEXTURE(texture))) {

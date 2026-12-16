@@ -5,10 +5,22 @@ import 'package:flutter/widgets.dart';
 
 /// Never built off the web; the screen picks the native view or the browser there.
 class WebAppFrame extends StatelessWidget {
-  const WebAppFrame({super.key, required this.url, this.onLoaded});
+  const WebAppFrame({
+    super.key,
+    required this.url,
+    this.onLoaded,
+    this.onNavigated,
+    this.blocked = false,
+  });
 
   final String url;
   final VoidCallback? onLoaded;
+
+  /// The frame loaded a second time, so the page took itself somewhere else.
+  final VoidCallback? onNavigated;
+
+  /// Something in the app chrome is over the page: no pointer, no keyboard.
+  final bool blocked;
 
   @override
   Widget build(BuildContext context) =>

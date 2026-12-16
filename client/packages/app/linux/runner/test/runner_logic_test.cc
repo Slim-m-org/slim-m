@@ -173,6 +173,14 @@ void ARectangleBecomesWholePixelsThatCoverIt() {
   CHECK(p.width == 1 && p.height == 1);
 }
 
+void AnHttpErrorMeansTheMainPageDidNotArrive() {
+  using slimm_web_app::IsHttpError;
+  CHECK(!IsHttpError(200));
+  CHECK(!IsHttpError(304));
+  CHECK(IsHttpError(404));
+  CHECK(IsHttpError(500));
+}
+
 void ABadRectangleCannotSizeTheView() {
   using slimm_web_app::PlacementFor;
   auto p = PlacementFor(NAN, 0, 10, 10);
@@ -189,6 +197,7 @@ int main() {
   OnlyHttpAddressesOpen();
   TheWebAppMayOnlyShowItsOwnPage();
   ARectangleBecomesWholePixelsThatCoverIt();
+  AnHttpErrorMeansTheMainPageDidNotArrive();
   ABadRectangleCannotSizeTheView();
   ClipboardImageSizesAreCapped();
   AWidePanoramaStillCopies();

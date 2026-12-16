@@ -16,6 +16,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
+import '../../../providers/chrome_cover.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
 import '../../settings/providers/linked_accounts.dart'
@@ -29,9 +30,6 @@ import '../widgets/web_app_header.dart';
 import '../widgets/web_app_native_view.dart';
 
 enum _Phase { starting, frame, native, browser, failed }
-
-/// How often the header asks again who is playing.
-const _countEvery = Duration(seconds: 15);
 
 class WebAppScreen extends ConsumerStatefulWidget {
   const WebAppScreen({
@@ -51,7 +49,6 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   late final ProviderContainer _account;
   late final api.SlimmApi _api;
   late final ExternalUrlLauncher _launcher;
-  Timer? _count;
   _Phase _phase = _Phase.starting;
   String? _url;
   String _failure = '';
@@ -64,9 +61,6 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     _account = ProviderScope.containerOf(context, listen: false);
     _api = ref.read(apiProvider);
     _launcher = ref.read(externalUrlLauncherProvider);
-    _count = Timer.periodic(_countEvery, (_) {
-      if (mounted) ref.invalidate(webAppsProvider(widget.channelId));
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_start());
     });
@@ -74,7 +68,6 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
 
   @override
   void dispose() {
-    _count?.cancel();
     if (_fullscreen) unawaited(setWebAppFullscreen(false));
     super.dispose();
   }
@@ -191,7 +184,11 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
 
   Widget _body(AppTokens tokens) => switch (_phase) {
     _Phase.starting => const Center(child: AppSpinner(size: AppSpinnerSize.md)),
-    _Phase.frame => WebAppFrame(url: _url!),
+    _Phase.frame => WebAppFrame(
+      url: _url!,
+      blocked: ref.watch(appChromeCoversPageProvider),
+      onNavigated: () => _fail('The page tried to leave the app.'),
+    ),
     _Phase.native => Stack(
       children: [
         const Center(child: AppSpinner(size: AppSpinnerSize.md)),

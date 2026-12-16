@@ -15,25 +15,28 @@ import 'package:slimm_platform/platform.dart' show isDesktopHost;
 /// What the native view reports back about its page.
 enum WebAppEvent { loaded, failed, crashed }
 
-/// The one native web app view of the process.
+/// The one native web app view of the process, owned by whoever opened it
+/// last: a call from anyone else is ignored, so a page that is on its way out
+/// cannot close or move the view of the page that replaced it.
 abstract interface class WebAppHost {
   /// Whether this build and machine can show the view at all.
   Future<bool> probe();
 
-  /// Loads [url], the only address the view will ever show; false if refused.
-  Future<bool> open(String url);
+  /// Makes [owner] the owner and loads [url], the only address the view will
+  /// ever show; false if refused.
+  Future<bool> open(Object owner, String url);
 
   /// Puts the view over [rect], in logical window pixels.
-  Future<void> bounds(Rect rect, double pixelRatio);
+  Future<void> bounds(Object owner, Rect rect, double pixelRatio);
 
   /// Shows or hides the view without closing it.
-  Future<void> visible(bool on);
+  Future<void> visible(Object owner, bool on);
 
   /// Gives the view the keyboard.
-  Future<void> focus();
+  Future<void> focus(Object owner);
 
   /// Destroys the view and hands the keyboard back to Flutter.
-  Future<void> close();
+  Future<void> close(Object owner);
 
   Stream<WebAppEvent> get events;
 }
@@ -49,6 +52,7 @@ class NativeWebAppHost implements WebAppHost {
 
   final MethodChannel _channel;
   final _events = StreamController<WebAppEvent>.broadcast();
+  Object? _owner;
 
   @override
   Stream<WebAppEvent> get events => _events.stream;
@@ -57,6 +61,7 @@ class NativeWebAppHost implements WebAppHost {
     if (call.method != 'event') return null;
     final args = call.arguments;
     final name = args is Map ? args['event'] : args;
+    if (_owner == null) return null;
     for (final event in WebAppEvent.values) {
       if (event.name == name) _events.add(event);
     }
@@ -77,26 +82,41 @@ class NativeWebAppHost implements WebAppHost {
   Future<bool> probe() async => await _call<bool>('probe') ?? false;
 
   @override
-  Future<bool> open(String url) async =>
-      await _call<bool>('open', {'url': url}) ?? false;
+  Future<bool> open(Object owner, String url) async {
+    _owner = owner;
+    final opened = await _call<bool>('open', {'url': url}) ?? false;
+    if (!opened && identical(_owner, owner)) _owner = null;
+    return opened;
+  }
 
   @override
-  Future<void> bounds(Rect rect, double pixelRatio) => _call<void>('bounds', {
-    'x': rect.left,
-    'y': rect.top,
-    'width': rect.width,
-    'height': rect.height,
-    'pixelRatio': pixelRatio,
-  });
+  Future<void> bounds(Object owner, Rect rect, double pixelRatio) async {
+    if (!identical(_owner, owner)) return;
+    await _call<void>('bounds', {
+      'x': rect.left,
+      'y': rect.top,
+      'width': rect.width,
+      'height': rect.height,
+      'pixelRatio': pixelRatio,
+    });
+  }
 
   @override
-  Future<void> visible(bool on) => _call<void>('visible', {'on': on});
+  Future<void> visible(Object owner, bool on) async {
+    if (identical(_owner, owner)) await _call<void>('visible', {'on': on});
+  }
 
   @override
-  Future<void> focus() => _call<void>('focus');
+  Future<void> focus(Object owner) async {
+    if (identical(_owner, owner)) await _call<void>('focus');
+  }
 
   @override
-  Future<void> close() => _call<void>('close');
+  Future<void> close(Object owner) async {
+    if (!identical(_owner, owner)) return;
+    _owner = null;
+    await _call<void>('close');
+  }
 }
 
 /// The native host on a desktop build, null on the web and on phones, which open the browser.
