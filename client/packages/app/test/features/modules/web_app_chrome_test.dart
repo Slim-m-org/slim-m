@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/features/voice/providers/call_audio_ask.dart';
 import 'package:slimm_app/src/providers/app_lock_controller.dart';
+import 'package:slimm_app/src/providers/chrome_cover.dart';
 import 'package:slimm_platform/platform.dart' show BiometricAuthChannel;
 
 import 'web_app_harness.dart';
@@ -119,6 +120,18 @@ void main() {
     await settle(tester);
     expect(rig.host.calls.last, 'visible false');
     rig.container.read(pending.notifier).state = null;
+    await settle(tester);
+    expect(rig.host.calls.last, 'focus');
+  });
+
+  webAppTest('an open title bar menu hides the view until it closes', (
+    tester,
+  ) async {
+    final rig = await _open(tester);
+    rig.container.read(pageCoversProvider.notifier).state = 1;
+    await settle(tester);
+    expect(rig.host.calls.last, 'visible false');
+    rig.container.read(pageCoversProvider.notifier).state = 0;
     await settle(tester);
     expect(rig.host.calls.last, 'focus');
   });

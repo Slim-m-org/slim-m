@@ -13,6 +13,9 @@ import '../../../providers/providers.dart';
 /// How often the counts are read again while a card or the play page is shown.
 const webAppsRefreshEvery = Duration(seconds: 15);
 
+/// How long after a page opens or closes the server's count has followed it.
+const webAppSeatSettles = Duration(seconds: 2);
+
 /// Every web app [channelId] offers this person. One read serves every card
 /// and the play page; it repeats slowly while any is mounted and the window
 /// is seen, and stops with the last of them.

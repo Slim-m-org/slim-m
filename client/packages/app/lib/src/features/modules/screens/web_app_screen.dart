@@ -54,6 +54,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   String _failure = '';
   bool _fullscreen = false;
   int _attempt = 0;
+  Timer? _seated;
 
   @override
   void initState() {
@@ -68,6 +69,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
 
   @override
   void dispose() {
+    _seated?.cancel();
     if (_fullscreen) unawaited(setWebAppFullscreen(false));
     super.dispose();
   }
@@ -112,6 +114,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     _url = url.toString();
     if (kIsWeb) {
       setState(() => _phase = _Phase.frame);
+      _countSelf();
     } else if (native) {
       setState(() => _phase = _Phase.native);
     } else {
@@ -136,12 +139,21 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     if (!mounted || _phase != _Phase.native) return;
     switch (event) {
       case WebAppEvent.loaded:
-        break;
+        _countSelf();
       case WebAppEvent.failed:
         _fail('The page could not load.');
       case WebAppEvent.crashed:
         _fail('The page stopped working.');
     }
+  }
+
+  /// The page takes its seat a moment after it loads, so the count is read again then.
+  void _countSelf() {
+    _seated?.cancel();
+    _seated = Timer(
+      webAppSeatSettles,
+      () => ref.invalidate(webAppsProvider(widget.channelId)),
+    );
   }
 
   Future<void> _toggleFullscreen() async {

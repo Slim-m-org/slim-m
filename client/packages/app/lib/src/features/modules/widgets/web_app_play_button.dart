@@ -14,9 +14,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../routing/routes.dart';
 import '../providers/web_apps.dart';
 
-/// How long after the page closes the server has dropped the player.
-const _seatDropsWithin = Duration(seconds: 2);
-
 class WebAppPlayButton extends ConsumerWidget {
   const WebAppPlayButton({
     super.key,
@@ -32,7 +29,7 @@ class WebAppPlayButton extends ConsumerWidget {
     await context.push<void>(Routes.webApp(channelId, moduleId));
     // The server drops a seat when the socket goes, a beat after the page closed.
     container.invalidate(webAppsProvider(channelId));
-    await Future<void>.delayed(_seatDropsWithin);
+    await Future<void>.delayed(webAppSeatSettles);
     container.invalidate(webAppsProvider(channelId));
   }
 

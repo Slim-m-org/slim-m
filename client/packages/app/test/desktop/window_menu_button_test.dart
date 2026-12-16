@@ -17,6 +17,7 @@ import 'package:slimm_app/src/desktop/update_check.dart';
 import 'package:slimm_app/src/desktop/update_watch.dart';
 import 'package:slimm_app/src/desktop/window_menu_button.dart';
 import 'package:slimm_app/src/providers/auto_update_preference.dart';
+import 'package:slimm_app/src/providers/chrome_cover.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -68,6 +69,23 @@ Future<void> _open(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a page under the open menu is told to step aside', (
+    tester,
+  ) async {
+    final handle = await _pump(tester, FakeDesktopWindowPort());
+    final container = ProviderScope.containerOf(
+      tester.element(find.bySemanticsLabel('Window menu')),
+    );
+    int covers() => container.read(pageCoversProvider);
+    expect(covers(), 0);
+    await _open(tester);
+    expect(covers(), 1);
+    // The same button closes it.
+    await _open(tester);
+    expect(covers(), 0);
+    handle.dispose();
+  });
+
   testWidgets('opens on tap and offers Quit slim-m', (tester) async {
     final handle = await _pump(tester, FakeDesktopWindowPort());
 

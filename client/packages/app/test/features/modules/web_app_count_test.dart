@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
 import 'package:slimm_app/src/features/modules/providers/web_apps.dart';
 import 'package:slimm_app/src/features/modules/widgets/web_app_play_button.dart';
 
@@ -47,6 +48,21 @@ void main() {
       expect(find.text('Nobody playing'), findsOneWidget);
     },
   );
+
+  webAppTest('the header counts the player once the page has its seat', (
+    tester,
+  ) async {
+    final rig = WebAppRig();
+    rig.server.playing = 0;
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    expect(find.text('Nobody playing'), findsOneWidget);
+    rig.server.playing = 1;
+    rig.host.emit(WebAppEvent.loaded);
+    await tester.pump(webAppSeatSettles);
+    await settle(tester);
+    expect(find.text('1 playing'), findsOneWidget);
+  });
 
   webAppTest('a card on screen keeps its count roughly right', (tester) async {
     final rig = WebAppRig();
