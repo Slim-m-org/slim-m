@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sha256 AS \"sha256!\", title AS \"title!\", permission, max_players AS \"max_players!: i64\"\n               FROM module_web_apps WHERE module_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sha256!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "name": "title!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "permission",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "permission"
+          }
+        }
+      },
+      {
+        "name": "max_players!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "max_players"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "bc262eb3d1a3e3ada710c7b47f644cbc8d0f838ada3e30a9a31cd0e2544df169"
+}

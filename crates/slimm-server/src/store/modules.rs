@@ -31,6 +31,7 @@ pub use module_schedule::ScheduleMove;
 pub(super) mod module_settings;
 pub(super) mod module_stats;
 pub(super) mod module_timers;
+pub(super) mod module_web_apps;
 pub(super) mod platform;
 
 use self::module_metadata::insert_module_metadata;
@@ -38,6 +39,7 @@ pub use connector_host_run::{EgressHost, HostRun, HostRunSpec, TurnedOff};
 pub use connectors::{ConnectorInstall, InstalledConnector};
 pub use hooks::{HookChange, HookDecl, HookKind, ModuleHook, hook_stats_key};
 pub use module_timers::{DueTimer, TimerSpec};
+pub use module_web_apps::{WebAppMeta, WebPage};
 use platform::write_platform;
 pub use platform::{ModulePlatform, ModuleSettingDef, ModuleSlot, SettingChoice, SettingKind};
 
@@ -175,6 +177,8 @@ pub struct DockProvenance<'a> {
     pub platform: &'a ModulePlatform,
     /// The manifest as the admin reviewed it, so the install can be exported.
     pub manifest_json: Option<&'a str>,
+    /// The module's web page, or `None` for a module with none; an install without one removes an old one.
+    pub web_page: Option<module_web_apps::WebPage<'a>>,
 }
 
 struct ModuleRow {
@@ -318,6 +322,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         write_platform(&mut tx, req.id, provenance.platform).await?;
+        module_web_apps::store_web_app_tx(&mut tx, req.id, provenance.web_page.as_ref()).await?;
         tx.commit().await?;
         self.touch_modules();
         self.installed_module(req.id)

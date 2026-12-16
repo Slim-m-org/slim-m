@@ -482,3 +482,11 @@ pub mod call_audio_world;
 /// A voice call with a module that keeps room state, and the people in it.
 #[allow(dead_code)]
 pub mod room_world;
+
+/// A deployment with a web app module, real sockets and members who open its page.
+#[allow(dead_code)]
+pub mod web_app_world;
+
+/// Package files and the Dock's package routes for a module with a web app.
+#[allow(dead_code)]
+pub mod web_app_package;

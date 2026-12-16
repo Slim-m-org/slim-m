@@ -14838,6 +14838,146 @@ paths:
         "503":
           description: The connection ceiling was reached.
 
+  /channels/{channelId}/web-apps:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listWebApps
+      tags: [space]
+      summary: The web apps a member may open in this channel.
+      description: >
+        Decision 0149. Needs `VIEW_CHANNEL`; a direct message is never a place
+        to play (404). One entry per enabled module whose `web.app` an admin
+        approved and whose declared permission the caller holds, ordered by
+        title. `playing` is how many are connected to that app's room here now.
+      responses:
+        "200":
+          description: The apps on offer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebApps"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /channels/{channelId}/web-apps/{moduleId}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: moduleId
+        in: path
+        required: true
+        description: The installed module's slug id.
+        schema:
+          type: string
+    post:
+      operationId: openWebAppSession
+      tags: [space]
+      summary: Get the page and the one-use ticket to open a module's web app here.
+      description: >
+        Decision 0149. The same checks as the list: `VIEW_CHANNEL` and the
+        module's permission (403), a module with an approved web app (404) that
+        is enabled (409). The ticket is random, held by the server only as a
+        hash, good once for 120 seconds, and bound to the caller, their
+        session, this channel and this module. The client opens
+        `<server><page_path>#t=<ticket>&s=<url-encoded ws url>&theme=dark|light`
+        so the ticket reaches no log. 503 while too many tickets wait.
+      responses:
+        "200":
+          description: Where the page and its socket are, and the ticket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAppSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: Too many tickets are waiting to be used.
+  /web-apps/{moduleId}/{sha256}:
+    get:
+      operationId: getWebAppPage
+      tags: [space]
+      summary: A module's web app page.
+      security: []
+      description: >
+        Decision 0149. No authentication: the page is not secret and a web view
+        holds no token. Answers the stored HTML only when `sha256` is the
+        stored page's and the module is enabled with `web.app` approved (404
+        otherwise), and the `Host` header is a plain host with an optional port
+        (400). The page runs in an opaque origin and may reach only this
+        server's `/web-apps/socket`: `Content-Security-Policy` starts `sandbox
+        allow-scripts allow-pointer-lock` and its `connect-src` is `wss://<Host>`,
+        or `ws://<Host>` when the request did not arrive over https by a
+        trusted proxy's word. Cached forever (`immutable`); it names no
+        `frame-ancestors`, so any deployment's web client may frame it.
+      parameters:
+        - name: moduleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+      responses:
+        "200":
+          description: The page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /web-apps/socket:
+    get:
+      operationId: connectWebAppSocket
+      tags: [space]
+      summary: Open a web app's realtime socket.
+      security: []
+      description: >
+        Decision 0149. Upgrade, then send `{"t":"hello","v":1,"ticket":"..."}`
+        or `{"t":"hello","v":1,"resume":"..."}` within 10 seconds. The server
+        answers `welcome` (`you`, `host`, `room`, `max_players`, `peers`,
+        `resume`) and then `join`, `leave`, `host`, `msg` and `pong` frames; a
+        page sends `send` (`to` is `all`, `host` or a peer id; `d` is any JSON)
+        and `ping`. Text frames only, at most 4096 bytes. A connection ends with
+        `{"t":"bye","reason"}` where the reason is `bad_ticket`, `room_full`,
+        `too_fast`, `too_slow`, `removed`, `module_off`, `replaced` or
+        `going_away`. A connection that drops keeps its seat for 30 seconds; its
+        last `resume` token takes it back. The `Origin` header is not checked,
+        since a sandboxed page sends `null`; the ticket is the credential. The
+        server never reads what a page sends.
+      responses:
+        "101":
+          description: Switching protocols.
+        "429":
+          description: This address has presented too many bad tickets.
+        "503":
+          description: The deployment's 256 relay connections are in use.
+
   /space/themes:
     get:
       operationId: listSpaceThemes
@@ -18628,6 +18768,8 @@ components:
             permission:
               type: string
               description: One of the module's own permission keys a member needs to start a session.
+        web_app:
+          $ref: "#/components/schemas/DockWebApp"
         addon_api:
           type: integer
           format: int64
@@ -18888,6 +19030,57 @@ components:
           type: string
           maxLength: 1024
           description: What the participant sends; the module decides what it means.
+    WebApps:
+      type: object
+      required: [apps]
+      properties:
+        apps:
+          type: array
+          items:
+            type: object
+            required: [module_id, title, max_players, playing]
+            properties:
+              module_id:
+                type: string
+              title:
+                type: string
+              max_players:
+                type: integer
+                format: int32
+              playing:
+                type: integer
+                format: int32
+    WebAppSession:
+      type: object
+      required: [page_path, socket_path, ticket, expires_at_ms]
+      properties:
+        page_path:
+          type: string
+          description: "`/web-apps/{module_id}/{sha256}`, relative to the server."
+        socket_path:
+          type: string
+          description: "`/web-apps/socket`, relative to the server."
+        ticket:
+          type: string
+          description: Opaque, single use, valid for 120 seconds. Never put it in a query string.
+        expires_at_ms:
+          type: integer
+          format: int64
+    DockWebApp:
+      type: object
+      required: [title, max_players, sha256]
+      properties:
+        title:
+          type: string
+        max_players:
+          type: integer
+          format: int32
+        sha256:
+          type: string
+          description: The page's sha256, which an install checks and a changed page must be approved again for.
+        permission:
+          type: string
+          description: One of the module's own permission keys a member needs to open it.
     ModuleRoomInputResult:
       type: object
       required: [applied, seq, state]
@@ -19088,6 +19281,11 @@ components:
         artifact:
           type: string
           description: The wasm module, base64. At most 16 MiB once decoded.
+        web_artifact:
+          type: string
+          description: >
+            The web app's page, base64, at most 8 MiB once decoded. Required by
+            a manifest with `web_app` and refused otherwise (decision 0149).
     InstalledDockModule:
       type: object
       required:

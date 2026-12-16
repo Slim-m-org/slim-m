@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT bytes AS \"bytes!\" FROM module_web_apps WHERE module_id = ? AND sha256 = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "bytes!",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "506f2e73f6914d9422c7be0f15d4604a54e90279c8446a13122b529f57c33b6d"
+}

@@ -88,6 +88,8 @@ struct RawManifest {
     data: Option<serde_json::Value>,
     #[serde(default)]
     call_audio: Option<call_audio::RawCallAudio>,
+    #[serde(default)]
+    web_app: Option<web_app::RawWebApp>,
 }
 
 #[derive(Deserialize)]
@@ -208,6 +210,7 @@ pub(super) struct Manifest {
     pub(super) platform: ModulePlatform,
     pub(super) data: Option<crate::module_runtime::DataSchema>,
     pub(super) call_audio: Option<call_audio::ManifestCallAudio>,
+    pub(in crate::http) web_app: Option<web_app::ManifestWebApp>,
     /// `Some` when the module is a connector, with what its token asks for.
     pub(in crate::http) connector: Option<ManifestConnector>,
     /// The text it was parsed from, kept so an install can be exported unchanged.
@@ -304,6 +307,12 @@ fn validate_manifest(mut raw: RawManifest) -> Result<Manifest, ManifestError> {
         i64::from(platform.addon_api),
         &seen_keys,
     )?;
+    let web_app = web_app::validate(
+        raw.web_app,
+        &capabilities,
+        i64::from(platform.addon_api),
+        &seen_keys,
+    )?;
 
     Ok(Manifest {
         id: raw.id,
@@ -325,6 +334,7 @@ fn validate_manifest(mut raw: RawManifest) -> Result<Manifest, ManifestError> {
             .map_err(|e| malformed(&e))?,
         platform,
         call_audio,
+        web_app,
         connector,
         capabilities,
         extension_points,
@@ -491,6 +501,7 @@ mod sandbox;
 mod schedule;
 mod settings;
 mod supported;
+pub(in crate::http) mod web_app;
 
 #[cfg(test)]
 mod tests;

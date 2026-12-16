@@ -5,11 +5,12 @@
 //! recorded, never the checks.
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use super::capabilities::{
     approvable_host_capabilities, carried_host_capabilities, held_hooks, local_network_approval,
 };
-use super::dock_fetch::fetch_artifact;
+use super::dock_fetch::{fetch_artifact, fetch_web_page};
 use super::keywords::ensure_slash_keywords_free;
 use super::manifest::{self, Manifest};
 use super::sources::Origin;
@@ -18,10 +19,17 @@ use super::{Enabled, module_data};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::{module_events, module_host};
+use crate::media::to_hex;
 use crate::store::{
     DockProvenance, InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec,
-    ModuleRuntimeLimits, ModuleSchedule,
+    ModuleRuntimeLimits, ModuleSchedule, WebPage,
 };
+
+/// A module's own files: the wasm and, when its manifest has a `web_app`, the page.
+pub(super) struct Files {
+    pub(super) wasm: Vec<u8>,
+    pub(super) web: Option<Vec<u8>>,
+}
 
 /// Where the artifact bytes come from, already checked against the manifest's sha256 or about to be.
 pub(super) enum ArtifactSource<'a> {
@@ -30,15 +38,31 @@ pub(super) enum ArtifactSource<'a> {
         dock: &'a Enabled,
         origin: &'a Origin,
     },
-    /// Bytes the caller already holds and has verified.
-    Bytes(Vec<u8>),
+    /// Files the caller already holds and has verified.
+    Bytes(Files),
 }
 
 impl ArtifactSource<'_> {
-    async fn bytes(self, manifest: &Manifest) -> Result<Vec<u8>, ApiError> {
-        match self {
-            Self::Fetch { dock, origin } => fetch_artifact(dock, origin, manifest).await,
-            Self::Bytes(bytes) => Ok(bytes),
+    async fn files(self, manifest: &Manifest) -> Result<Files, ApiError> {
+        let files = match self {
+            Self::Fetch { dock, origin } => {
+                let wasm = fetch_artifact(dock, origin, manifest).await?;
+                let web = match &manifest.web_app {
+                    Some(web_app) => Some(fetch_web_page(dock, origin, web_app).await?),
+                    None => None,
+                };
+                Files { wasm, web }
+            }
+            Self::Bytes(files) => files,
+        };
+        match (&manifest.web_app, &files.web) {
+            (Some(web_app), Some(page)) if to_hex(&Sha256::digest(page)) == web_app.sha256 => {
+                Ok(files)
+            }
+            (None, None) => Ok(files),
+            _ => Err(ApiError::UpstreamInvalid(
+                "the module's web app does not match its manifest".to_owned(),
+            )),
         }
     }
 }
@@ -126,7 +150,7 @@ pub(super) async fn install_manifest(
         ensure_slash_keywords_free(state, id, keywords).await?;
     }
     module_data::check(state, manifest, &approved_host).await?;
-    let artifact = artifact.bytes(manifest).await?;
+    let files = artifact.files(manifest).await?;
 
     let permissions: Vec<ModulePermissionSpec> = manifest
         .permissions
@@ -152,31 +176,41 @@ pub(super) async fn install_manifest(
         wall_ms: manifest.runtime.limits.wall_ms,
         fuel: manifest.runtime.limits.fuel,
     };
-    let installed = state
-        .store
-        .install_module_from_dock(
-            InstallModuleRequest {
-                id: &manifest.id,
-                name: &manifest.name,
-                version: &manifest.version,
-                artifact_sha256: &manifest.artifact.sha256,
-                approved_capabilities: &manifest.capabilities,
-                runtime_limits: &runtime_limits,
-                permissions: &permissions,
-                extension_points: &extension_points,
-            },
-            &artifact,
-            &DockProvenance {
-                host_capabilities: &approved_host,
-                source_repo: repo,
-                manifest_json: Some(&manifest.raw_json),
-                network_hosts,
-                local_network_approved: local_network,
-                schedules: &schedules,
-                platform: &manifest.platform,
-            },
-        )
-        .await?;
+    let installed =
+        state
+            .store
+            .install_module_from_dock(
+                InstallModuleRequest {
+                    id: &manifest.id,
+                    name: &manifest.name,
+                    version: &manifest.version,
+                    artifact_sha256: &manifest.artifact.sha256,
+                    approved_capabilities: &manifest.capabilities,
+                    runtime_limits: &runtime_limits,
+                    permissions: &permissions,
+                    extension_points: &extension_points,
+                },
+                &files.wasm,
+                &DockProvenance {
+                    host_capabilities: &approved_host,
+                    source_repo: repo,
+                    manifest_json: Some(&manifest.raw_json),
+                    network_hosts,
+                    local_network_approved: local_network,
+                    schedules: &schedules,
+                    platform: &manifest.platform,
+                    web_page: manifest.web_app.as_ref().zip(files.web.as_deref()).map(
+                        |(w, bytes)| WebPage {
+                            title: &w.title,
+                            permission: w.permission.as_deref(),
+                            max_players: w.max_players,
+                            sha256: &w.sha256,
+                            bytes,
+                        },
+                    ),
+                },
+            )
+            .await?;
     module_data::apply(state, manifest, &approved_host).await?;
     state.dock.slot_cache().invalidate_module(&installed.id);
     crate::http::module_rooms::end_module(state, &installed.id);

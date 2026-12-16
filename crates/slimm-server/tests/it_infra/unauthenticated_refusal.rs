@@ -69,6 +69,14 @@ const PUBLIC: &[(&str, &str)] = &[
         "connectWebSocket",
         "the upgrade carries a single-use ticket",
     ),
+    (
+        "getWebAppPage",
+        "a web view holds no token and the page is not secret",
+    ),
+    (
+        "connectWebAppSocket",
+        "the first frame carries a single-use ticket",
+    ),
 ];
 
 /// Fewer than this many documented operations means the extractor lost most of the schema.

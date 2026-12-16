@@ -288,7 +288,8 @@ pub use modules::{
     HostRun, HostRunSpec, InstallModuleRequest, InstalledConnector, InstalledModule,
     ModuleExtensionPoint, ModuleExtensionPointSpec, ModuleHook, ModulePermissionSpec,
     ModulePlatform, ModuleRuntimeLimits, ModuleSchedule, ModuleSettingDef, ModuleSlot,
-    ScheduleMove, SettingChoice, SettingKind, TimerSpec, TurnedOff, hook_stats_key,
+    ScheduleMove, SettingChoice, SettingKind, TimerSpec, TurnedOff, WebAppMeta, WebPage,
+    hook_stats_key,
 };
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
