@@ -19,6 +19,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/auto_watch_prefs.dart';
 import '../../support/menu_gestures.dart';
 import 'voice_controller_harness.dart';
 
@@ -94,6 +95,8 @@ double _area(WidgetTester tester, Finder f) {
 }
 
 void main() {
+  setUp(autoWatchPrefs);
+
   testWidgets('opening the chat beside a share relays the call out once', (
     tester,
   ) async {
@@ -308,19 +311,18 @@ void main() {
   });
 
   testWidgets(
-    'stop watching removes the share and blocks it, and the tile menu offers it back',
+    'hide stream removes the share and blocks it, and the tile menu offers it back',
     (tester) async {
       final call = await _connected(tester, [_p('a'), _p('b')], _wide);
 
       await rightClickMenu(tester, find.byType(ScreenShareStage).first);
-      await tester.tap(find.text('Stop watching'));
+      await tester.tap(find.text('Hide stream'));
       await tester.pumpAndSettle();
       expect(find.byType(ScreenShareStage), findsOneWidget);
       expect(find.byKey(const Key('fake-share-view-a')), findsNothing);
       expect(call.session.videoBlocked.last, {'screen:a'});
       expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
 
-      await rightClickMenu(tester, find.byKey(hiddenShareBadgeKey));
       await tester.tap(find.text('Watch stream'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -339,19 +341,19 @@ void main() {
       _p('me', local: true, sharing: false),
     ], _wide);
     await rightClickMenu(tester, find.byType(ScreenShareStage));
-    await tester.tap(find.text('Stop watching'));
+    await tester.tap(find.text('Hide stream'));
     await tester.pumpAndSettle();
     expect(find.byType(ScreenShareStage), findsNothing);
     expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
     await _leave(call);
   });
 
-  testWidgets('on a phone Stop watching is in the long-press menu', (
+  testWidgets('on a phone Hide stream is in the long-press menu', (
     tester,
   ) async {
     final call = await _connected(tester, [_p('a'), _p('b')], _phone);
     await longPressMenu(tester, _tile('a'));
-    await tester.tap(find.text('Stop watching'));
+    await tester.tap(find.text('Hide stream'));
     await tester.pumpAndSettle();
     expect(find.byType(ScreenShareStage), findsOneWidget);
     expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
@@ -363,7 +365,7 @@ void main() {
   ) async {
     final call = await _connected(tester, [_p('a'), _p('b')], _wide);
     await rightClickMenu(tester, find.byType(ScreenShareStage).first);
-    await tester.tap(find.text('Stop watching'));
+    await tester.tap(find.text('Hide stream'));
     await tester.pumpAndSettle();
 
     call.session.emitParticipants([_p('a', sharing: false), _p('b')]);

@@ -94,6 +94,9 @@ Level meters (`level_display.dart`) and the speaking ring's pulse.
 Receiving other members' video, behind the same setting.
 An inline video and a playing module scene.
 A scene's `sweep` timeline is the exception, and deliberately so: it is decoration over an end state that is already correct, so like an animated image it only plays in a focused window and otherwise shows its end state.
+`HiddenWindowRest`, at the root of the main window, turns every ticker off while the window is hidden.
+The embedder does not always report a minimise on Windows, and it then keeps drawing: a speaking ring cost a whole call screen of frames nobody saw.
+Pop-out windows mount above it and keep moving.
 Whatever pauses here must catch up the moment the window is shown: refetch or repaint on the change to visible, never on the next tick.
 
 ## The frame trap

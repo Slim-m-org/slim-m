@@ -20,6 +20,7 @@ import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
 import '../settings/home_shell_harness.dart' show teardown;
 import '../../support/call_screen_phone_harness.dart';
 import '../../support/interactive_rects.dart';
+import '../../support/auto_watch_prefs.dart';
 
 const _desktops = {
   '1280x800': Size(1280, 800),
@@ -36,6 +37,8 @@ List<Rect> _rects(WidgetTester tester, Finder finder) => [
 ];
 
 void main() {
+  setUp(autoWatchPrefs);
+
   for (final entry in _desktops.entries) {
     final size = entry.value;
     for (final share in const [true, false]) {

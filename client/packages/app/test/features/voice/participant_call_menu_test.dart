@@ -29,6 +29,7 @@ import 'package:slimm_platform/testing.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/auto_watch_prefs.dart';
 import '../../support/reduced_motion_harness.dart';
 import 'voice_controller_harness.dart' show FakeSession, tokens;
 import '../../support/fake_sync.dart';
@@ -250,7 +251,9 @@ void main() {
   testWidgets('with both sliders in the menu only the voice one has focus', (
     tester,
   ) async {
+    autoWatchPrefs();
     final wired = _wire(withSession: _SoundSession());
+    await loadVoiceSettings(tester, wired.container);
     wired.container.read(voiceControllerProvider.notifier);
     wired.session.emitParticipants([_sharing]);
     await tester.pump();

@@ -82,6 +82,7 @@ void main() {
         preferencesProvider.overrideWith((ref) {
           SharedPreferences.setMockInitialValues({
             miniPlayerCornerKey: 'topLeft',
+            'slimm.voice.auto_watch_shares': true,
           });
           return SharedPreferences.getInstance();
         }),

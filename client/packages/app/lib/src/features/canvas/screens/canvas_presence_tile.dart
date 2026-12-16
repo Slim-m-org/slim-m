@@ -40,6 +40,7 @@ class CanvasPresenceManipulableTile extends StatefulWidget {
     this.onPointerMoved,
     this.personal = false,
     this.movable = true,
+    this.overlay,
   });
 
   final Rect worldRect;
@@ -89,6 +90,10 @@ class CanvasPresenceManipulableTile extends StatefulWidget {
 
   /// False for a spectator in the shared view: the tile passes pointers through like a locked one.
   final bool movable;
+
+  /// Pressable even when the tile itself passes pointers through, for a control a spectator needs too.
+  final Widget? overlay;
+
   @override
   State<CanvasPresenceManipulableTile> createState() =>
       _CanvasPresenceManipulableTileState();
@@ -460,6 +465,8 @@ class _CanvasPresenceManipulableTileState
                     child: widget.child,
                   ),
                 ),
+                if (widget.overlay case final overlay?)
+                  Positioned.fill(child: overlay),
                 if (!_passThrough)
                   Positioned(
                     right: 0,

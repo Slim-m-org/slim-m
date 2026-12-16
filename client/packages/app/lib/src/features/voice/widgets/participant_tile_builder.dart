@@ -12,6 +12,7 @@ import '../providers/voice_flags.dart';
 import '../providers/voice_health.dart';
 import 'call_participant_tiles.dart';
 import 'fullscreen_video_overlay.dart';
+import 'unwatched_feed.dart';
 
 /// One participant's tile, shared by every place the stage lays one out: their live
 /// camera when it is on (local participants included, now that there is no
@@ -33,51 +34,61 @@ Widget participantTile(
   })?
   menuItemsBuilder,
 }) {
-  final showsCamera = participant.isCameraOn;
   return Consumer(
-    builder: (_, ref, _) => CallParticipantTile(
-      participant: participant.copyWith(
-        isSpeaking: ref.watch(
-          participantSpeakingProvider(participant.identity),
+    builder: (_, ref, _) {
+      final cameraHidden =
+          participant.isCameraOn &&
+          streamUnwatched(ref, participant.identity, screenShare: false);
+      final showsCamera = participant.isCameraOn && !cameraHidden;
+      return CallParticipantTile(
+        participant: participant.copyWith(
+          isSpeaking: ref.watch(
+            participantSpeakingProvider(participant.identity),
+          ),
         ),
-      ),
-      width: width,
-      height: height,
-      poorConnection: ref.watch(
-        poorConnectionsProvider.select((s) => s.contains(participant.identity)),
-      ),
-      shareHidden: ref.watch(
-        shareWatchProvider.select(
-          (w) =>
-              w.stopped.contains(participant.identity) &&
-              !w.held.contains(participant.identity),
+        width: width,
+        height: height,
+        poorConnection: ref.watch(
+          poorConnectionsProvider.select(
+            (s) => s.contains(participant.identity),
+          ),
         ),
-      ),
-      onWatchShare: participant.isLocal
-          ? null
-          : () => ref
-                .read(shareWatchProvider.notifier)
-                .watch(participant.identity),
-      // CallParticipantTile hands back its own context here - see its own doc.
-      onTap: (anchor) => onOpenProfile(anchor, participant),
-      cameraView: showsCamera
-          ? controller.cameraViewFor(participant.identity)
-          : null,
-      onExpand: showsCamera
-          ? () => showFullscreenVideo(
-              context,
-              identity: participant.identity,
-              label: participant.isLocal ? 'Your camera' : participant.name,
-              kind: FullscreenVideoKind.camera,
-            )
-          : null,
-      // Nothing to turn down or watch for someone the call has not delivered yet.
-      contextMenuItemsBuilder:
-          menuItemsBuilder == null ||
-              participant.presence == CallPresence.connecting
-          ? null
-          : (menuContext, close) =>
-                menuItemsBuilder(menuContext, participant, close),
-    ),
+        shareHidden: streamUnwatched(
+          ref,
+          participant.identity,
+          screenShare: true,
+        ),
+        hiddenCamera: cameraHidden
+            ? UnwatchedFeedCard(
+                identity: participant.identity,
+                name: participant.name,
+                screenShare: false,
+                named: false,
+                onWatch: () =>
+                    watchStream(ref, participant.identity, screenShare: false),
+              )
+            : null,
+        // CallParticipantTile hands back its own context here - see its own doc.
+        onTap: (anchor) => onOpenProfile(anchor, participant),
+        cameraView: showsCamera
+            ? controller.cameraViewFor(participant.identity)
+            : null,
+        onExpand: showsCamera
+            ? () => showFullscreenVideo(
+                context,
+                identity: participant.identity,
+                label: participant.isLocal ? 'Your camera' : participant.name,
+                kind: FullscreenVideoKind.camera,
+              )
+            : null,
+        // Nothing to turn down or watch for someone the call has not delivered yet.
+        contextMenuItemsBuilder:
+            menuItemsBuilder == null ||
+                participant.presence == CallPresence.connecting
+            ? null
+            : (menuContext, close) =>
+                  menuItemsBuilder(menuContext, participant, close),
+      );
+    },
   );
 }

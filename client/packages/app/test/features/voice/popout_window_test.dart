@@ -21,6 +21,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../ui_snapshot_support.dart';
 import 'voice_controller_harness.dart';
 import 'popout_window_support.dart';
+import '../../support/auto_watch_prefs.dart';
 
 double _headerOpacity(WidgetTester tester) => tester
     .widget<AnimatedOpacity>(
@@ -39,6 +40,8 @@ Future<void> _hover(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(autoWatchPrefs);
+
   setUpAll(loadRealFonts);
 
   testWidgets('no pop-out control where windowing is unavailable', (

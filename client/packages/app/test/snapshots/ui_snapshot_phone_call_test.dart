@@ -7,13 +7,13 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../features/voice/voice_snapshot_fixtures.dart';
 import '../ui_snapshot_support.dart';
+import '../support/auto_watch_prefs.dart';
 
 const _me = VoiceParticipant(
   identity: 'user-nick',
@@ -53,7 +53,7 @@ Future<void> _onIPhone(Future<void> Function() body) async {
 
 void main() {
   setUpAll(loadRealFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(autoWatchPrefs);
 
   testWidgets(
     'iphone alone in a voice channel call',
@@ -82,7 +82,9 @@ void main() {
         overrides: [
           ..._call(const [_me, _ada]),
           shareWatchProvider.overrideWith(
-            (ref) => ShareWatchController((_) {})..stop('user-ada'),
+            (ref) =>
+                StreamWatchController((_) {}, screenShare: true)
+                  ..stop('user-ada'),
           ),
         ],
         allowNoText: true,

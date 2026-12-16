@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A share the viewer stopped watching is not lost: the sharer's tile says it
-/// is hidden and its menu (right-click, long-press) shows it again, with no
-/// banner on the stage. A share that direct play stands in for is left alone.
+/// A share the viewer hid is not lost: a grey box in its place and the sharer's
+/// menu (right-click, long-press) both start it again, with no banner on the stage. A share that direct play stands in for is left alone.
 library;
 
 import 'package:flutter/material.dart';
@@ -16,6 +15,7 @@ import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/auto_watch_prefs.dart';
 import '../../support/menu_gestures.dart';
 import 'voice_controller_harness.dart';
 
@@ -69,7 +69,7 @@ Future<VoiceHarness> _call(
 Future<void> _leave(VoiceHarness h) =>
     h.container.read(voiceControllerProvider.notifier).leave();
 
-ShareWatchController _watch(VoiceHarness h) =>
+StreamWatchController _watch(VoiceHarness h) =>
     h.container.read(shareWatchProvider.notifier);
 
 // A fixed run of frames long enough for a menu or fade to finish, without waiting on a ticker that may never stop.
@@ -82,6 +82,8 @@ Future<void> _settle(WidgetTester tester) async {
 typedef MenuOpener = Future<void> Function(WidgetTester, Finder);
 
 void main() {
+  setUp(autoWatchPrefs);
+
   for (final (label, open) in <(String, MenuOpener)>[
     ('right-click', rightClickMenu),
     ('long-press', longPressMenu),
@@ -98,8 +100,9 @@ void main() {
       expect(find.byKey(const Key('fake-share-view-a')), findsNothing);
 
       await open(tester, find.byKey(hiddenShareBadgeKey));
-      expect(find.text('Watch stream'), findsOneWidget);
-      await tester.tap(find.text('Watch stream'));
+      // The grey box's button and the menu's row.
+      expect(find.text('Watch stream'), findsNWidgets(2));
+      await tester.tap(find.text('Watch stream').last);
       await _settle(tester);
       expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
       expect(_watch(h).state.stopped, isEmpty);
@@ -107,20 +110,21 @@ void main() {
     });
   }
 
-  testWidgets('a hidden share tile has a Watch button that shows it', (
+  testWidgets('a hidden share shows a grey box whose button watches it', (
     tester,
   ) async {
     final h = await _call(tester, [_p('a'), _p('b')]);
-    expect(find.byKey(watchShareButtonKey), findsNothing);
+    expect(find.text('Watch stream'), findsNothing);
 
     _watch(h).stop('a');
     await _settle(tester);
-    expect(find.byKey(watchShareButtonKey), findsOneWidget);
+    expect(find.text('Watch stream'), findsOneWidget);
+    expect(find.text("a's stream"), findsOneWidget);
 
-    await tester.tap(find.byKey(watchShareButtonKey));
+    await tester.tap(find.text('Watch stream'));
     await _settle(tester);
     expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
-    expect(find.byKey(watchShareButtonKey), findsNothing);
+    expect(find.text('Watch stream'), findsNothing);
     await _leave(h);
   });
 
@@ -172,7 +176,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     await longPressMenu(tester, find.byKey(hiddenShareBadgeKey));
-    expect(find.text('Watch stream'), findsOneWidget);
+    expect(find.text('Watch stream'), findsNWidgets(2));
     await _leave(h);
   });
 }

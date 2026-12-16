@@ -170,11 +170,7 @@ void main() {
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await _settle(tester);
-    expect(
-      find.text('Stop watching'),
-      findsOneWidget,
-      reason: 'tab reached it',
-    );
+    expect(find.text('Hide stream'), findsOneWidget, reason: 'tab reached it');
   });
 
   testWidgets('the strip sits inside the stage, along its top right edge', (
@@ -239,16 +235,16 @@ void main() {
     await tester.tap(_more);
     await _settle(tester);
 
-    expect(find.text('Stop watching'), findsOneWidget);
+    expect(find.text('Hide stream'), findsOneWidget);
     expect(find.text('Full screen'), findsOneWidget);
     final button = tester.getRect(_more);
-    final menu = tester.getRect(find.text('Stop watching'));
+    final menu = tester.getRect(find.text('Hide stream'));
     expect((menu.top - button.bottom).abs(), lessThan(48));
     expect(menu.left, greaterThan(button.left - 220));
 
     await tester.tap(_more);
     await _settle(tester);
-    expect(find.text('Stop watching'), findsNothing);
+    expect(find.text('Hide stream'), findsNothing);
   });
 
   testWidgets('an open menu keeps the strip up after the pointer leaves', (
@@ -260,7 +256,7 @@ void main() {
     await mouse.down(tester.getCenter(_more));
     await mouse.up();
     await _settle(tester);
-    expect(find.text('Stop watching'), findsOneWidget);
+    expect(find.text('Hide stream'), findsOneWidget);
 
     await mouse.moveTo(const Offset(2, 790));
     await _fadeOut(tester);
@@ -270,7 +266,7 @@ void main() {
     await mouse.up();
     await _settle(tester);
     await _fadeOut(tester);
-    expect(find.text('Stop watching'), findsNothing);
+    expect(find.text('Hide stream'), findsNothing);
     expect(_more, findsNothing, reason: 'the hold ends with the menu');
   });
 

@@ -86,7 +86,7 @@ class CanvasDockExitFullscreen extends StatelessWidget {
   );
 }
 
-/// The canvas toggle as an optional call control: in More until pinned.
+/// The canvas toggle as an optional call control: in More until pinned, and always in the dock while the canvas is open.
 DockItem canvasToggleItem({
   required bool open,
   required VoidCallback onPressed,
@@ -94,6 +94,7 @@ DockItem canvasToggleItem({
 }) => DockItem(
   id: 'canvas',
   name: 'Canvas',
+  keepInline: open,
   inline: CanvasDockToggle(open: open, onPressed: onPressed),
   entries: [
     ControlOption(

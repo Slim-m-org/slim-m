@@ -13,7 +13,7 @@ import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_call_heartbeat.dart';
 import 'voice_call_lifecycle_report.dart';
-import 'voice_camera_hiding.dart';
+import 'voice_video_blocking.dart';
 import 'voice_input_settings.dart';
 import 'voice_rejoin.dart';
 import 'voice_share_resume.dart';
@@ -37,7 +37,7 @@ class VoiceSessionSync {
     required this.rejoin,
     required this.shareResume,
     required this.input,
-    required this.cameras,
+    required this.blocking,
     required this.republishDeafened,
     required this.log,
   }) {
@@ -57,7 +57,7 @@ class VoiceSessionSync {
   final VoiceRejoin rejoin;
   final VoiceShareResume shareResume;
   final VoiceInputSettings input;
-  final VoiceCameraHiding cameras;
+  final VoiceVideoBlocking blocking;
 
   /// Tells a call this client just connected or reconnected to that it is still deafened.
   final void Function() republishDeafened;
@@ -119,8 +119,10 @@ class VoiceSessionSync {
       ),
       _ => _current.copyWith(state: s),
     };
+    // The session forgot the list for the new room; connecting too, or a hidden stream is heard until the join ends.
+    if (s == VoiceSessionState.connecting) blocking.pushBlocked();
     if (s == VoiceSessionState.connected) {
-      cameras.pushBlocked();
+      blocking.pushBlocked();
       // The attribute lived on the participant the last connection had.
       if (_current.deafened) republishDeafened();
       unawaited(callClock.adoptServerStart(access));

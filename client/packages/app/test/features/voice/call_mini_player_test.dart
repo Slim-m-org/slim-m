@@ -6,6 +6,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/call_mini_player.dart';
+import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
+import 'package:slimm_app/src/features/voice/providers/video_interest_relay.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_mini_player.dart';
 import 'package:slimm_app/src/features/voice/providers/popout_window.dart';
@@ -18,10 +20,13 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../ui_snapshot_support.dart';
 import 'call_mini_player_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 Rect _rectOf(WidgetTester tester, Finder f) => tester.getRect(f);
 
 void main() {
+  setUp(autoWatchPrefs);
+
   setUpAll(loadRealFonts);
 
   final player = find.byKey(miniPlayerKey);
@@ -78,6 +83,70 @@ void main() {
         voice: miniCall([remoteQuiet]),
       );
       expect(player, findsNothing);
+      await ctx.done();
+    });
+
+    testWidgets('not for a camera alone', (tester) async {
+      final ctx = await pumpMini(
+        tester,
+        location: '/channels/c-general',
+        voice: miniCall([remoteQuiet.copyWith(isCameraOn: true)]),
+      );
+      expect(player, findsNothing);
+      await ctx.done();
+    });
+
+    testWidgets('not for a share the viewer hides, back when watched', (
+      tester,
+    ) async {
+      final ctx = await pumpMini(
+        tester,
+        location: '/channels/c-general',
+        voice: miniCall([remoteShare]),
+      );
+      expect(player, findsOneWidget);
+      ctx.container.read(shareWatchProvider.notifier).stop('u-ada');
+      await settleMini(tester);
+      expect(player, findsNothing);
+      ctx.container.read(shareWatchProvider.notifier).watch('u-ada');
+      await settleMini(tester);
+      expect(player, findsOneWidget);
+      await ctx.done();
+    });
+
+    testWidgets('Hide stream is the label and hides the share', (tester) async {
+      final ctx = await pumpMini(
+        tester,
+        location: '/channels/c-general',
+        voice: miniCall([remoteShare]),
+      );
+      expect(inPlayer('Stop watching'), findsNothing);
+      await tester.tap(inPlayer('Hide stream'));
+      await settleMini(tester);
+      expect(ctx.container.read(shareWatchProvider).stopped, {'u-ada'});
+      expect(player, findsNothing);
+      await ctx.done();
+    });
+
+    testWidgets('only the shown share is received', (tester) async {
+      final ctx = await pumpMini(
+        tester,
+        location: '/channels/c-general',
+        voice: miniCall([
+          remoteShare,
+          remoteShare.copyWith(identity: 'u-bo', name: 'Bo'),
+        ]),
+      );
+      expect(player, findsOneWidget);
+      final wanted = ctx.container.read(videoInterestRelayProvider).resolved;
+      expect(wanted, {
+        videoSubscriptionKey(identity: 'u-ada', screenShare: true),
+      });
+      ctx.container.read(shareWatchProvider.notifier).stop('u-ada');
+      await settleMini(tester);
+      expect(ctx.container.read(videoInterestRelayProvider).resolved, {
+        videoSubscriptionKey(identity: 'u-bo', screenShare: true),
+      });
       await ctx.done();
     });
 

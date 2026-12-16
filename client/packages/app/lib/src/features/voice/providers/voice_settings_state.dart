@@ -25,7 +25,8 @@ class VoiceSettingsState {
     this.cameraQuality = CameraQuality.balanced,
     this.cameraOnJoin = false,
     this.mirrorSelfView = true,
-    this.autoWatchShares = true,
+    this.autoWatchShares = false,
+    this.autoWatchCameras = true,
     this.showCaptions = false,
     this.dockPinned = const [],
     this.pushToTalkEnabled = false,
@@ -82,6 +83,7 @@ class VoiceSettingsState {
 
   /// Whether a new screen share starts watched, absent a choice about that person.
   final bool autoWatchShares;
+  final bool autoWatchCameras;
 
   /// Whether a transcribed call shows what is said under the stage. Off until chosen on this device.
   final bool showCaptions;
@@ -175,6 +177,7 @@ class VoiceSettingsState {
     bool? cameraOnJoin,
     bool? mirrorSelfView,
     bool? autoWatchShares,
+    bool? autoWatchCameras,
     bool? showCaptions,
     List<String>? dockPinned,
     bool? pushToTalkEnabled,
@@ -211,6 +214,7 @@ class VoiceSettingsState {
     cameraOnJoin: cameraOnJoin ?? this.cameraOnJoin,
     mirrorSelfView: mirrorSelfView ?? this.mirrorSelfView,
     autoWatchShares: autoWatchShares ?? this.autoWatchShares,
+    autoWatchCameras: autoWatchCameras ?? this.autoWatchCameras,
     showCaptions: showCaptions ?? this.showCaptions,
     dockPinned: dockPinned ?? this.dockPinned,
     pushToTalkEnabled: pushToTalkEnabled ?? this.pushToTalkEnabled,

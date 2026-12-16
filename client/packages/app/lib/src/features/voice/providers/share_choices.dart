@@ -1,46 +1,66 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The viewer's per-person choice to watch or not watch a screen share.
+/// The people whose stream or camera the viewer chose to hide, remembered across calls.
 library;
 
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferences;
 
-/// Most people remembered; the least recently chosen are forgotten first.
+/// Most people remembered; the least recently hidden are forgotten first.
 const kMaxShareChoices = 200;
 
-/// Where choices outlive a call, keyed by sharer identity: true watches, false does not.
-abstract interface class ShareChoiceStore {
+/// Where hides outlive a call, as sharer identities from least to most recent.
+abstract interface class HiddenStreamStore {
   /// Null while the store cannot be read yet.
-  Map<String, bool>? load();
-  void save(Map<String, bool> choices);
+  List<String>? load();
+  void save(List<String> hidden);
 }
 
-/// Choices kept in preferences under one server, so another deployment's people never match.
-class PrefsShareChoiceStore implements ShareChoiceStore {
-  PrefsShareChoiceStore(this._prefs, String serverScope)
+/// Hidden screen shares kept in preferences under one server, so another deployment's people never match.
+///
+/// Entries are `identity=0`; a legacy `identity=1` (a remembered watch) is ignored and dropped on load.
+class PrefsHiddenSharesStore implements HiddenStreamStore {
+  PrefsHiddenSharesStore(this._prefs, String serverScope)
     : _key = 'slimm.voice.share_watch_choices.$serverScope';
 
   final SharedPreferences? Function() _prefs;
   final String _key;
 
   @override
-  Map<String, bool>? load() {
+  List<String>? load() {
     final prefs = _prefs();
     if (prefs == null) return null;
-    final out = <String, bool>{};
-    for (final entry in prefs.getStringList(_key) ?? const <String>[]) {
+    final stored = prefs.getStringList(_key) ?? const <String>[];
+    final hidden = <String>[];
+    for (final entry in stored) {
       final at = entry.lastIndexOf('=');
-      if (at <= 0) continue;
-      out[entry.substring(0, at)] = entry.substring(at + 1) == '1';
+      if (at <= 0 || entry.substring(at + 1) != '0') continue;
+      hidden.add(entry.substring(0, at));
     }
-    return out;
+    if (hidden.length != stored.length) save(hidden);
+    return hidden;
   }
 
   @override
-  void save(Map<String, bool> choices) {
-    final entries = [
-      for (final e in choices.entries) '${e.key}=${e.value ? 1 : 0}',
-    ];
-    _prefs()?.setStringList(_key, entries);
+  void save(List<String> hidden) {
+    _prefs()?.setStringList(_key, [for (final id in hidden) '$id=0']);
   }
+}
+
+/// Hidden cameras kept in preferences as bare identities.
+class PrefsHiddenCamerasStore implements HiddenStreamStore {
+  PrefsHiddenCamerasStore(this._prefs);
+
+  static const key = 'slimm.voice.hidden_cameras';
+
+  final SharedPreferences? Function() _prefs;
+
+  @override
+  List<String>? load() {
+    final prefs = _prefs();
+    if (prefs == null) return null;
+    return prefs.getStringList(key) ?? const <String>[];
+  }
+
+  @override
+  void save(List<String> hidden) => _prefs()?.setStringList(key, hidden);
 }

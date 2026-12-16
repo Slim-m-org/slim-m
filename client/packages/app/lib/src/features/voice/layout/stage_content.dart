@@ -20,6 +20,9 @@ const String callSceneStageId = 'scene';
 String shareItemId(String identity) => 'share:$identity';
 String cameraItemId(String identity) => 'cam:$identity';
 
+/// The grey box of a share the viewer is not watching; an ordinary tile, never pinned.
+String unwatchedItemId(String identity) => 'unwatched:$identity';
+
 class StageContent {
   const StageContent({
     required this.items,
@@ -28,7 +31,7 @@ class StageContent {
     this.focusChosen = false,
   });
 
-  /// The pinned item first, then the other shares, then cameras.
+  /// The pinned item first, then the other shares, then unwatched shares and cameras.
   final List<StageItem> items;
 
   /// People with neither a camera on nor a share on stage.
@@ -41,13 +44,14 @@ class StageContent {
   final bool focusChosen;
 }
 
-/// [shares] are the watched ones; [pinned] is the one to give the most room.
+/// [shares] are the watched ones and [unwatchedShares] get a grey box each; [pinned] is the one to give the most room.
 StageContent buildStageContent({
   required List<VoiceParticipant> participants,
   required List<VoiceParticipant> shares,
   required String? pinned,
   required bool directPlaying,
   double? sceneAspect,
+  List<VoiceParticipant> unwatchedShares = const [],
   bool focusChosen = false,
   double? Function(String id)? aspectOf,
 }) {
@@ -68,6 +72,12 @@ StageContent buildStageContent({
         shareItemId(s.identity),
         StageKind.share,
         aspect(shareItemId(s.identity)),
+      ),
+    for (final p in unwatchedShares)
+      StageItem(
+        unwatchedItemId(p.identity),
+        StageKind.camera,
+        stageDefaultAspect,
       ),
     for (final p in participants)
       if (p.isCameraOn)

@@ -15,6 +15,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../ui_snapshot_support.dart' show loadRealFonts;
 import 'voice_controller_harness.dart';
+import '../../support/auto_watch_prefs.dart';
 
 Widget _harness(Widget child, ProviderContainer container) =>
     UncontrolledProviderScope(
@@ -26,6 +27,8 @@ Widget _harness(Widget child, ProviderContainer container) =>
     );
 
 void main() {
+  setUp(autoWatchPrefs);
+
   setUpAll(loadRealFonts);
 
   final harness = VoiceHarness();

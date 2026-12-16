@@ -28,8 +28,12 @@ class PopOutFeeds extends Notifier<List<MiniPlayerFeed>> {
   @override
   List<MiniPlayerFeed> build() => const [];
 
-  /// Asks for [feed]'s window; a feed already out keeps the one it has.
+  /// Asks for [feed]'s window, which also watches it; a feed already out keeps the one it has.
   void open(MiniPlayerFeed feed) {
+    final watch = feed.kind == FeedKind.screenShare
+        ? shareWatchProvider
+        : cameraWatchProvider;
+    ref.read(watch.notifier).watch(feed.identity);
     if (state.any((f) => _sameFeed(f, feed))) return;
     state = [...state, feed];
   }
@@ -74,6 +78,7 @@ final _connected = voiceControllerProvider.select(
   (s) => s.state == VoiceSessionState.connected,
 );
 final _stoppedShares = shareWatchProvider.select((s) => s.stopped);
+final _stoppedCameras = cameraWatchProvider.select((s) => s.stopped);
 
 List<MiniPlayerFeed> _liveFeeds(
   T Function<T>(ProviderListenable<T> provider) read,
@@ -82,11 +87,14 @@ List<MiniPlayerFeed> _liveFeeds(
   if (feeds.isEmpty || read(appLockControllerProvider)) return const [];
   if (!read(_connected)) return const [];
   final stopped = read(_stoppedShares);
+  final stoppedCameras = read(_stoppedCameras);
   final participants = read(voiceParticipantsAtOnce);
   return [
     for (final feed in feeds)
       if (!(feed.kind == FeedKind.screenShare &&
               stopped.contains(feed.identity)) &&
+          !(feed.kind == FeedKind.camera &&
+              stoppedCameras.contains(feed.identity)) &&
           _isLive(feed, participants))
         feed,
   ];
@@ -107,6 +115,7 @@ void onPopOutLiveFeedsChanged(
   ref.listen(appLockControllerProvider, (_, _) => sync());
   ref.listen(_connected, (_, _) => sync());
   ref.listen(_stoppedShares, (_, _) => sync());
+  ref.listen(_stoppedCameras, (_, _) => sync());
   ref.listen(voiceParticipantsAtOnce, (_, _) => sync());
   sync();
 }

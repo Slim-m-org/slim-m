@@ -83,6 +83,7 @@ def _stream_volume_is_apart_from_the_voice(a, b, room_id, bob_id):
         voice = ui.stream_for(probe, room_id, bob_id)
         b.click(L.SHARE_SCREEN, settle=6)
         _wait_for_share_audio(room_id, bob_id)
+        ui.watch_streams(a)
         screen = ui.stream_for(probe, room_id, bob_id, source="SCREEN_SHARE_AUDIO")
         tone = e2e_audio.speech_level(probe.measure(screen, 3), 2)
         print(f"  bob's share carries audio, heard before any gain at {tone:.1f} dB")
