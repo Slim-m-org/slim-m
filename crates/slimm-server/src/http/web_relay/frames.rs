@@ -30,6 +30,10 @@ pub(super) enum ClientFrame {
     Ping {
         n: serde_json::Number,
     },
+    Yield {
+        #[serde(default)]
+        off: bool,
+    },
 }
 
 /// What a first frame asks for: a new seat, or an old one back.

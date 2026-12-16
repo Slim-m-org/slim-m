@@ -159,26 +159,6 @@ async fn a_dropped_peer_keeps_its_seat_for_the_resume_window() {
 }
 
 #[tokio::test]
-async fn a_dropped_host_hands_over_at_once_and_cannot_take_it_back() {
-    let a = arena("slimm-wa-host-drop", 12).await;
-    let (nia, bo) = (a.member("ann").await, a.member("bo").await);
-    let (host, hw) = a.join(&nia).await;
-    let (mut second, sw) = a.join(&bo).await;
-
-    vanish(host);
-    assert_eq!(
-        next(&mut second).await,
-        json!({"t": "host", "id": sw["you"]})
-    );
-    let mut back = a
-        .open_with(json!({"t": "hello", "v": 1, "resume": hw["resume"]}))
-        .await;
-    let welcome = next(&mut back).await;
-    assert_eq!(welcome["you"], hw["you"]);
-    assert_eq!(welcome["host"], sw["you"]);
-}
-
-#[tokio::test]
 async fn a_seat_not_taken_back_in_time_is_lost() {
     let a = arena("slimm-wa-expire", 12).await;
     a.w.state.dock.web_relay().set_timing(Timing {

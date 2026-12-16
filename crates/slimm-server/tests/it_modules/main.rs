@@ -98,6 +98,7 @@ mod module_slot_lane;
 mod module_slots;
 mod module_timer_channels;
 mod module_timers;
+mod web_app_host;
 mod web_app_socket;
 mod web_apps;
 mod web_apps_hardening;
