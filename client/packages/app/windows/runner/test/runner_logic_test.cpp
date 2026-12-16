@@ -10,6 +10,7 @@
 #include "../hotkey_modifiers.h"
 #include "../link_handoff.h"
 #include "../startup_handoff.h"
+#include "../web_app_geometry.h"
 #include "../youtube_player_geometry.h"
 
 namespace {
@@ -267,6 +268,54 @@ void ClipboardImagesPastTheServersPixelCapAreRefused() {
   CHECK(slimm::ClipboardImageTooLarge(4294967295u, 9));
 }
 
+void TheWebAppRectScalesBothEdges() {
+  const slimm::PixelRect rect = slimm::ScaleBounds(10.5, 20, 100.25, 50, 1.5);
+  CHECK(rect.x == 16 && rect.y == 30);
+  CHECK(rect.width == 150 && rect.height == 75);
+  const slimm::PixelRect a = slimm::ScaleBounds(0, 0, 33.3, 10, 1.25);
+  const slimm::PixelRect b = slimm::ScaleBounds(33.3, 0, 10, 10, 1.25);
+  CHECK(a.x + a.width == b.x);
+}
+
+void ABadWebAppRectIsEmptyOrUnscaled() {
+  CHECK(slimm::ScaleBounds(0, 0, -5, 10, 1).width == 0);
+  CHECK(slimm::ScaleBounds(NAN, 0, 10, 10, 1).height == 0);
+  CHECK(slimm::ScaleBounds(INFINITY, 0, 10, 10, 1).width == 0);
+  CHECK(slimm::ScaleBounds(1, 2, 30, 40, 0).width == 30);
+  CHECK(slimm::ScaleBounds(1, 2, 30, 40, -2).height == 40);
+}
+
+void OnlyHttpAndHttpsLinksOpenInTheWebApp() {
+  CHECK(slimm::IsWebAppUrl("https://example.com/web-apps/a/b#t=1&s=wss%3A%2F%2Fx"));
+  CHECK(slimm::IsWebAppUrl("HTTP://localhost:8080/x"));
+  CHECK(!slimm::IsWebAppUrl("file:///etc/passwd"));
+  CHECK(!slimm::IsWebAppUrl("javascript:alert(1)"));
+  CHECK(!slimm::IsWebAppUrl("ftp://example.com/"));
+  CHECK(!slimm::IsWebAppUrl("https://"));
+  CHECK(!slimm::IsWebAppUrl("https:///path"));
+  CHECK(!slimm::IsWebAppUrl("https://user:pw@example.com/"));
+  CHECK(!slimm::IsWebAppUrl("https://exa mple.com/"));
+  CHECK(!slimm::IsWebAppUrl("https://example.com/\n"));
+  CHECK(!slimm::IsWebAppUrl("//example.com/"));
+  CHECK(!slimm::IsWebAppUrl(""));
+}
+
+void OnlyTheOpenedLinkMayNavigate() {
+  const std::string opened = "https://Example.com:443/web-apps/a/b#t=secret&s=x";
+  CHECK(slimm::IsOpenedWebAppUrl(opened, "https://example.com/web-apps/a/b"));
+  CHECK(slimm::IsOpenedWebAppUrl(opened, "https://example.com/web-apps/a/b#other"));
+  CHECK(!slimm::IsOpenedWebAppUrl(opened, "https://example.com/web-apps/a/c"));
+  CHECK(!slimm::IsOpenedWebAppUrl(opened, "https://example.com/web-apps/a/b?x=1"));
+  CHECK(!slimm::IsOpenedWebAppUrl(opened, "http://example.com/web-apps/a/b"));
+  CHECK(!slimm::IsOpenedWebAppUrl(opened, "https://evil.example/web-apps/a/b"));
+  CHECK(!slimm::IsOpenedWebAppUrl(opened, "about:blank"));
+  CHECK(!slimm::IsOpenedWebAppUrl(opened, "javascript:1"));
+  CHECK(!slimm::IsOpenedWebAppUrl("", ""));
+  CHECK(slimm::IsOpenedWebAppUrl("https://host", "https://host/"));
+  CHECK(slimm::IsOpenedWebAppUrl("http://h:80?q=1", "http://h/?q=1"));
+  CHECK(!slimm::IsOpenedWebAppUrl("http://h:8080/", "http://h/"));
+}
+
 }  // namespace
 
 void TestPendingLinks() {
@@ -326,6 +375,10 @@ int main() {
   AClearedPressNeverStartsADoubleClick();
   OnlyTheHostPageStaysInThePlayer();
   OnlyWebLinksReachTheBrowser();
+  TheWebAppRectScalesBothEdges();
+  ABadWebAppRectIsEmptyOrUnscaled();
+  OnlyHttpAndHttpsLinksOpenInTheWebApp();
+  OnlyTheOpenedLinkMayNavigate();
   if (g_failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", g_failures);
     return 1;

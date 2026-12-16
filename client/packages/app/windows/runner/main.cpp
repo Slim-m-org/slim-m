@@ -12,6 +12,7 @@
 #include "main_window.h"
 #include "single_instance.h"
 #include "utils.h"
+#include "web_app_channel.h"
 #include "youtube_player_channel.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -63,6 +64,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // window_manager quits with PostQuitMessage, so the windows are still alive here; tear them down while Dart still runs.
   FinishShortcutRepair();
   UnregisterGlobalHotkeys();
+  ShutdownWebApp();
   DestroyDartWindows();
   ShutdownYoutubePlayer();
   engine.reset();

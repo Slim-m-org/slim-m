@@ -22,6 +22,7 @@ add_executable(${BINARY_NAME} WIN32
   "single_instance.cpp"
   "taskbar_attention_channel.cpp"
   "utils.cpp"
+  "web_app_channel.cpp"
   "windows_toasts_channel.cpp"
   "youtube_player_channel.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -97,6 +98,16 @@ target_link_libraries(youtube_player_win PUBLIC
   "shlwapi" "shell32" "ole32" "advapi32" "version"
   "windowsapp" "d3d11" "dxgi" "CoreMessaging")
 
+# A module's web app (decision 0149) is a windowed controller, so it needs none of the capture libraries; same SDK, own library for the same header reason.
+add_library(web_app_win STATIC "web_app_win.cpp")
+target_compile_features(web_app_win PUBLIC cxx_std_17)
+target_compile_definitions(web_app_win PRIVATE "NOMINMAX" "UNICODE" "_UNICODE")
+target_include_directories(web_app_win PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(web_app_win PRIVATE "${WEBVIEW2_DIR}/build/native/include")
+target_link_libraries(web_app_win PUBLIC
+  "${WEBVIEW2_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib"
+  "shlwapi" "shell32" "ole32" "advapi32" "version" "user32")
+
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
@@ -123,6 +134,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE now_playing_smtc)
 target_link_libraries(${BINARY_NAME} PRIVATE toast_history_win)
 target_link_libraries(${BINARY_NAME} PRIVATE screen_overlay_win)
 target_link_libraries(${BINARY_NAME} PRIVATE youtube_player_win)
+target_link_libraries(${BINARY_NAME} PRIVATE web_app_win)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

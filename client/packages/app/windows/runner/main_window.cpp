@@ -28,6 +28,7 @@
 #include "session_lock_channel.h"
 #include "single_instance.h"
 #include "taskbar_attention_channel.h"
+#include "web_app_channel.h"
 #include "windows_toasts_channel.h"
 #include "youtube_player_channel.h"
 
@@ -172,6 +173,7 @@ std::optional<LRESULT> HandleTopLevelMessage(HWND window, UINT message,
     OnTaskbarButtonCreated();
   }
   OnSessionLockMessage(message, wparam);
+  HandleWebAppWindowMessage(message, wparam);
   if (message == WM_FONTCHANGE) g_engine->ReloadSystemFonts();
   return std::nullopt;
 }
@@ -209,6 +211,7 @@ bool AdoptMainWindow() {
   RegisterSessionLockChannel(messenger, g_window);
   RegisterWindowsToastsChannel(messenger);
   RegisterYoutubePlayerChannel(g_engine, content);
+  RegisterWebAppChannel(messenger, g_window, content);
   StartShortcutRepair();
   return true;
 }
