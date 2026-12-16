@@ -430,4 +430,19 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.153.0',
+    headline: 'Games inside a channel',
+    points: [
+      WhatsNewPoint(
+        'Modules can now bring their own page, like a multiplayer game. Once '
+        'an admin installs one, launch it from the apps menu in a channel '
+        'and press Play to join whoever is already in it.',
+      ),
+      WhatsNewPoint(
+        'It opens inside the app on Windows, Linux and the web. On phones it '
+        'opens in your browser.',
+      ),
+    ],
+  ),
 ];
