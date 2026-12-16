@@ -94,6 +94,7 @@ export 'src/client.dart'
         SlimmApiModuleHooks,
         SlimmApiModuleSettings,
         SlimmApiModuleRooms,
+        SlimmApiWebApps,
         SlimmApiModuleSlots,
         SlimmApiModulePermissions,
         SlimmApiNotificationSchedule,

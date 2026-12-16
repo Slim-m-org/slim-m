@@ -27,6 +27,9 @@ typedef DockCapability = ({
 /// The capability that lets a module hear voice calls as text (decision 0105).
 const dockCallAudioCapability = 'call.audio';
 
+/// The capability that lets a module open a web app page in the client (decision 0149).
+const dockWebAppCapability = 'web.app';
+
 /// The host capabilities the server can grant, in the order they are listed.
 /// Adding one is one entry here.
 final dockHostCapabilities = <String, DockCapability>{
@@ -75,6 +78,15 @@ final dockHostCapabilities = <String, DockCapability>{
     warning: (_) =>
         'Can hear voice calls in the channels you choose and turn what '
         'people say into text it keeps. Everyone in a call is asked first.',
+  ),
+  dockWebAppCapability: (
+    label: 'Open its own page',
+    description: 'Shows its own page, such as a game, in the app.',
+    warning: (_) =>
+        'Open its own page inside the app. The page runs on each member\'s '
+        'device, sees the display names of the people playing, and can pass '
+        'messages between them. It cannot see messages, accounts or other '
+        'sites.',
   ),
   'interceptors': (
     label: 'Check messages',

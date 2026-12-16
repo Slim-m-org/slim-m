@@ -41,6 +41,10 @@ struct Api {
                                           gboolean enabled) = nullptr;
   void (*download_cancel)(void* download) = nullptr;
   void (*permission_request_deny)(void* request) = nullptr;
+  /// Optional: the web app view needs these, the YouTube panel does not.
+  void (*permission_request_allow)(void* request) = nullptr;
+  void (*web_view_load_uri)(void* view, const char* uri) = nullptr;
+  void* (*web_view_get_context)(void* view) = nullptr;
   /// Optional: null leaves WebKit's default autoplay policy.
   GType (*website_policies_get_type)() = nullptr;
 };

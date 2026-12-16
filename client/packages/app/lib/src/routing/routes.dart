@@ -153,4 +153,10 @@ abstract final class Routes {
       '/panel/$moduleId/$command';
 
   static const modulePanelPattern = '/panel/:moduleId/:command';
+
+  /// A module's web app on a page of its own (decision 0149).
+  static String webApp(String channelId, String moduleId) =>
+      '/play/$channelId/$moduleId';
+
+  static const webAppPattern = '/play/:channelId/:moduleId';
 }

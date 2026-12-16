@@ -60,6 +60,7 @@ import '../features/auth/screens/onboarding_screen.dart';
 import '../features/auth/screens/sign_in_screen.dart';
 import '../features/messages/screens/thread_screen.dart';
 import '../features/modules/screens/module_panel_screen.dart';
+import '../features/modules/screens/web_app_screen.dart';
 import 'breakpoints.dart';
 import 'cold_modal_launch.dart';
 import 'launch_route.dart';
@@ -306,6 +307,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.debugLog,
         pageBuilder: (context, state) =>
             modalPage(context, const DebugLogScreen()),
+      ),
+      GoRoute(
+        path: Routes.webAppPattern,
+        pageBuilder: (context, state) {
+          final channelId = state.pathParameters['channelId']!;
+          final moduleId = state.pathParameters['moduleId']!;
+          if (channelId.length > 128 || moduleId.length > 128) {
+            return _noChannelPage(context);
+          }
+          // No transition and no modal frame: a native view cannot fade, and the page owns Escape.
+          return NoTransitionPage<void>(
+            key: state.pageKey,
+            child: WebAppScreen(channelId: channelId, moduleId: moduleId),
+          );
+        },
       ),
       GoRoute(path: Routes.threadPattern, pageBuilder: _threadPage),
       GoRoute(
