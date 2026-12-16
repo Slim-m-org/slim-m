@@ -33,7 +33,9 @@ class _Rig {
     container = ProviderContainer(
       overrides: [
         voiceParticipantsProvider.overrideWith((ref) => ref.watch(_roster)),
-        shareWatchProvider.overrideWith((ref) => ShareWatchController((_) {})),
+        shareWatchProvider.overrideWith(
+          (ref) => StreamWatchController((_) {}, screenShare: true),
+        ),
       ],
     );
     container.read(_roster.notifier).state = start;
@@ -44,7 +46,8 @@ class _Rig {
 
   set roster(List<VoiceParticipant> v) =>
       container.read(_roster.notifier).state = v;
-  ShareWatchController get watch => container.read(shareWatchProvider.notifier);
+  StreamWatchController get watch =>
+      container.read(shareWatchProvider.notifier);
   String? get shown => container.read(miniPlayerFeedProvider)?.identity;
 }
 

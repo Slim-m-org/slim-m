@@ -190,13 +190,20 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
       if (!(screenShare ? shares : cameras).unwatched(participant.identity)) {
         return null;
       }
-      return UnwatchedFeedCard(
-        identity: participant.identity,
-        name: participant.name,
-        screenShare: screenShare,
-        overVideo: true,
-        onWatch: () =>
-            watchStream(ref, participant.identity, screenShare: screenShare),
+      void watch() =>
+          watchStream(ref, participant.identity, screenShare: screenShare);
+      // Board zoom shrinks the button below a finger's reach, so the whole box starts the stream.
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: watch,
+        child: UnwatchedFeedCard(
+          identity: participant.identity,
+          name: participant.name,
+          screenShare: screenShare,
+          overVideo: true,
+          onWatch: watch,
+        ),
       );
     };
   }

@@ -401,4 +401,33 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.152.0',
+    headline: 'You choose which streams to watch',
+    points: [
+      WhatsNewPoint(
+        'A screen share now starts as a grey box with a Watch stream '
+        'button. To go back to watching every stream at once, turn on '
+        'Watch screen shares automatically in Voice settings.',
+        warn: true,
+      ),
+      WhatsNewPoint(
+        'Stop watching is now Hide stream. It is remembered for that person, '
+        'and their next stream shows the grey box. If somebody could not see '
+        'your screen before, they can press Watch stream on your box.',
+      ),
+      WhatsNewPoint(
+        'Cameras have a switch of their own, and a hidden camera shows a '
+        'Watch camera button.',
+      ),
+      WhatsNewPoint(
+        'The mini-player only shows streams you are watching, and follows '
+        'whoever is talking.',
+      ),
+      WhatsNewPoint(
+        'The button that closes the canvas stays in the call controls, next '
+        'to Leave.',
+      ),
+    ],
+  ),
 ];

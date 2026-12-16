@@ -76,6 +76,7 @@ def measure_ramp(a, b, room_id):
             e2e_netem.ensure_image()
             e2e_netem.limit_uplink(limit)
         b.click(L.SHARE_SCREEN, settle=0)
+        ui.watch_streams(a)
         rows = sample_series(a, b, WINDOW_SECONDS)
         if os.environ.get("E2E_SHARE_RAMP_JS"):
             print("ANSWERS", b.ev("JSON.stringify(window.__answers||null)"), b.ev("String(window.__answerErr)"), flush=True)

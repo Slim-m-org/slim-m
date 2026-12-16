@@ -73,4 +73,20 @@ void main() {
     expect(pickMiniPlayerFeed(people, stoppedShares: {'a'})!.identity, 'b');
     expect(pickMiniPlayerFeed(people, stoppedShares: {'a', 'b'}), isNull);
   });
+
+  test('a floating feed never falls back to a camera the viewer hid', () {
+    const people = [
+      VoiceParticipant(
+        identity: 'a',
+        name: 'A',
+        isSpeaking: false,
+        isMuted: false,
+        isLocal: false,
+        isScreenSharing: false,
+        isCameraOn: true,
+      ),
+    ];
+    expect(pickMiniPlayerFeed(people)!.kind, FeedKind.camera);
+    expect(pickMiniPlayerFeed(people, stoppedCameras: {'a'}), isNull);
+  });
 }

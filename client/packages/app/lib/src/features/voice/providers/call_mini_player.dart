@@ -65,6 +65,7 @@ typedef MiniPlayerFeed = ({String identity, String name, FeedKind kind});
 MiniPlayerFeed? pickMiniPlayerFeed(
   List<VoiceParticipant> participants, {
   Set<String> stoppedShares = const {},
+  Set<String> stoppedCameras = const {},
 }) {
   final share = watchedRemoteShares(participants, stoppedShares).firstOrNull;
   if (share != null) {
@@ -75,7 +76,7 @@ MiniPlayerFeed? pickMiniPlayerFeed(
     );
   }
   for (final p in participants) {
-    if (!p.isLocal && p.isCameraOn) {
+    if (!p.isLocal && p.isCameraOn && !stoppedCameras.contains(p.identity)) {
       return (identity: p.identity, name: p.name, kind: FeedKind.camera);
     }
   }
@@ -87,6 +88,7 @@ final floatingFeedProvider = Provider<MiniPlayerFeed?>(
   (ref) => pickMiniPlayerFeed(
     ref.watch(voiceParticipantsProvider),
     stoppedShares: ref.watch(shareWatchProvider.select((s) => s.stopped)),
+    stoppedCameras: ref.watch(cameraWatchProvider.select((s) => s.stopped)),
   ),
 );
 

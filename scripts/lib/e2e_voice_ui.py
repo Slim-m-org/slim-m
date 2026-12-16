@@ -209,3 +209,10 @@ def reset_share_volume(client, caption, label):
     open_share_menu(client, caption, label)
     set_slider(client, label, 100)
     dismiss_popover(client)
+
+
+def watch_streams(client, count=1):
+    """Presses Watch stream on [count] shares; a share starts as a grey box until then."""
+    for _ in range(count):
+        client.wait_for(L.SHOW_STREAM)
+        client.click(L.SHOW_STREAM, settle=3)

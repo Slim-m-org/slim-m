@@ -6,7 +6,10 @@
 /// starts from the switch again.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_rtc/rtc.dart';
 
 import 'share_choices.dart';
@@ -198,7 +201,23 @@ class StreamWatchController extends StateNotifier<ShareWatchState> {
       );
     }
     _autoStopped.removeWhere((id) => !streaming.contains(id));
+    fresh.forEach(_logUnwatched);
     final focused = streaming.contains(state.focused) ? state.focused : null;
     _publish(focused: focused);
+  }
+
+  /// Says in the debug log why a new stream is not being received.
+  void _logUnwatched(String identity) {
+    final why = _hidden.contains(identity)
+        ? 'the viewer hid this person'
+        : _autoStopped.contains(identity)
+        ? 'automatic watching is off'
+        : null;
+    if (why == null) return;
+    final kind = screenShare ? 'Screen share' : 'Camera';
+    // The log is a provider too, and this can run while the watch provider is being built.
+    scheduleMicrotask(
+      () => AppLog.info(LogTag.voice, '$kind of $identity not received: $why'),
+    );
   }
 }
