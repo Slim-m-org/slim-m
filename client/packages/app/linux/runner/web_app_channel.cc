@@ -95,10 +95,27 @@ slimm_youtube::PolicyFacts FactsOf(const slimm_webkit::Api* api, void* decision,
   return facts;
 }
 
+bool MainResponseFailed(const slimm_webkit::Api* api, void* decision) {
+  if (api->response_policy_decision_get_response == nullptr ||
+      api->uri_response_get_status_code == nullptr) {
+    return false;
+  }
+  return slimm_web_app::IsHttpError(api->uri_response_get_status_code(
+      api->response_policy_decision_get_response(decision)));
+}
+
 gboolean OnDecidePolicy(GtkWidget* view, void* decision, int type,
                         gpointer user_data) {
   const slimm_webkit::Api* api = slimm_webkit::Load();
   const slimm_youtube::PolicyFacts facts = FactsOf(api, decision, type);
+  if (type == slimm_youtube::kResponse && facts.main_frame_main_resource &&
+      slimm_web_app::IsOpenedPage(g_app.opened.c_str(), facts.uri) &&
+      MainResponseFailed(api, decision)) {
+    g_app.failed = true;
+    api->policy_decision_ignore(decision);
+    Send("failed");
+    return TRUE;
+  }
   switch (slimm_web_app::Decide(g_app.opened.c_str(), facts)) {
     case slimm_web_app::Verdict::kWebKitDefault:
       return FALSE;
@@ -124,11 +141,6 @@ gboolean OnPermissionRequest(GtkWidget* view, void* request,
     api->permission_request_deny(request);
   }
   return TRUE;
-}
-
-void OnDownloadStarted(void* context, void* download, gpointer user_data) {
-  const slimm_webkit::Api* api = slimm_webkit::Load();
-  if (api->download_cancel != nullptr) api->download_cancel(download);
 }
 
 gboolean OnContextMenu(GtkWidget* view, void* menu, void* event, void* hit_test,
@@ -206,6 +218,7 @@ bool Open(const char* url) {
       !slimm_web_app::IsOpenableUrl(url)) {
     return false;
   }
+  slimm_webkit::ConfigureContext(api);
   Close();
   g_app.opened = url;
   g_app.failed = false;
@@ -222,10 +235,6 @@ bool Open(const char* url) {
   g_signal_connect(view, "load-failed", G_CALLBACK(OnLoadFailed), nullptr);
   g_signal_connect(view, "web-process-terminated",
                    G_CALLBACK(OnWebProcessTerminated), nullptr);
-  if (api->web_view_get_context != nullptr) {
-    g_signal_connect(api->web_view_get_context(view), "download-started",
-                     G_CALLBACK(OnDownloadStarted), nullptr);
-  }
   gtk_widget_set_can_focus(view, TRUE);
   g_app.view = view;
   // Not shown until Dart has sized it, so the page never starts in a 1x1 corner.

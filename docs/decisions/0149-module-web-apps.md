@@ -42,7 +42,7 @@ Add-on API 8. Capability `web.app`, approved by an admin at install like any hos
 - `web_app` without the capability, or the capability without `web_app`, is refused.
 - The wasm artifact stays required. A module that also declares an `app` extension point gets its launch message; see "Launching".
 - A package file (`module-package/1`) gains an optional `web_artifact` (base64). A manifest with `web_app` is refused without it.
-- Consent line: "Open its own page inside the app. The page runs on each member's device, sees the display names of the people playing, and can pass messages between them. It cannot see messages, accounts or other sites."
+- Consent line: "Open its own page inside the app. The page runs on each member's device, sees the display names of the people playing, and can pass messages between them. It cannot see messages or accounts."
 
 ## Routes
 
@@ -77,6 +77,9 @@ The ws origin is `wss://<Host>` or, when the request did not arrive over TLS (by
 `Host` is validated as a host with an optional port before it is written into a header.
 Browsers do not enforce `webrtc 'block'` yet, so both desktop views turn WebRTC off themselves.
 In a browser (the web client, phones, the flatpak) a hostile page could still open a peer connection, which is one more reason an admin has to approve it.
+A sandboxed page can also navigate itself to another site, and no policy stops that in a browser tab.
+The web client treats a second load of its frame as a failure and removes the frame, which cuts the page off from the player but does not stop one load.
+In a browser the page can therefore send what it knows (the ticket, the display names) to a site it chooses, which is the same reason an admin approves it.
 No `frame-ancestors`, because the web client of any deployment may frame it.
 
 ## The socket

@@ -10,9 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
 import 'package:slimm_app/src/features/modules/screens/web_app_screen.dart';
 import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/overlay_cover.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
@@ -30,6 +32,7 @@ class FakeWebAppHost implements WebAppHost {
   final bool accepts;
   final calls = <String>[];
   final rects = <Rect>[];
+  final ratios = <double>[];
   final _events = StreamController<WebAppEvent>.broadcast();
 
   void emit(WebAppEvent event) => _events.add(event);
@@ -41,33 +44,35 @@ class FakeWebAppHost implements WebAppHost {
   Future<bool> probe() async => canProbe;
 
   @override
-  Future<bool> open(String url) async {
+  Future<bool> open(Object owner, String url) async {
     calls.add('open $url');
     return accepts;
   }
 
   @override
-  Future<void> bounds(Rect rect, double pixelRatio) async {
+  Future<void> bounds(Object owner, Rect rect, double pixelRatio) async {
+    ratios.add(pixelRatio);
     rects.add(rect);
     calls.add('bounds');
   }
 
   @override
-  Future<void> visible(bool on) async => calls.add('visible $on');
+  Future<void> visible(Object owner, bool on) async => calls.add('visible $on');
 
   @override
-  Future<void> focus() async => calls.add('focus');
+  Future<void> focus(Object owner) async => calls.add('focus');
 
   @override
-  Future<void> close() async => calls.add('close');
+  Future<void> close(Object owner) async => calls.add('close');
 }
 
 class WebAppServer {
   WebAppServer({this.sessionStatus = 200, this.playing = 3});
 
   final int sessionStatus;
-  final int playing;
+  int playing;
   int sessions = 0;
+  int lists = 0;
 
   Future<http.Response> handle(http.Request request) async {
     if (request.url.path.endsWith('/sessions')) {
@@ -83,6 +88,7 @@ class WebAppServer {
       });
     }
     if (request.url.path.endsWith('/web-apps')) {
+      lists++;
       return jsonHttpResponse({
         'apps': [
           {
@@ -102,6 +108,7 @@ class WebAppRig {
   WebAppRig({
     FakeWebAppHost? host,
     this.useHost = true,
+    this.chrome = false,
     WebAppServer? server,
     List<Override> extra = const [],
   }) : host = host ?? FakeWebAppHost(),
@@ -111,6 +118,10 @@ class WebAppRig {
 
   final FakeWebAppHost host;
   final bool useHost;
+
+  /// Mount the real appChromeBuilder around the routed tree.
+  final bool chrome;
+  final events = StreamController<api.ServerEvent>.broadcast();
   final WebAppServer server;
   final launched = <Uri>[];
   late final ProviderContainer container;
@@ -129,6 +140,7 @@ class WebAppRig {
           ),
         ),
       ),
+      liveEventsProvider.overrideWithValue(events.stream),
       serverUrlProvider.overrideWithValue(Uri.parse('http://localhost:8080')),
       mockApiOverride(server.handle),
       webAppHostProvider.overrideWithValue(useHost ? host : null),
@@ -143,11 +155,14 @@ class WebAppRig {
     ],
   );
 
+  static final _live = <WebAppRig>[];
+
   Future<void> pump(WidgetTester tester, {Widget? home}) async {
     tester.view.physicalSize = const Size(900, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    addTearDown(container.dispose);
+    _live.add(this);
+    addTearDown(events.close);
     router = GoRouter(
       observers: [
         OverlayCoverObserver(
@@ -178,7 +193,7 @@ class WebAppRig {
         child: MaterialApp.router(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           routerConfig: router,
-          builder: (context, child) => child!,
+          builder: chrome ? appChromeBuilder : (context, child) => child!,
         ),
       ),
     );
@@ -196,3 +211,17 @@ Future<void> settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+/// A widget test that ends by unmounting everything, so the counts' timers stop before the binding checks for them.
+void webAppTest(
+  String name,
+  Future<void> Function(WidgetTester tester) body,
+) => testWidgets(name, (tester) async {
+  await body(tester);
+  await tester.pumpWidget(const SizedBox());
+  // Off the widget tree an auto-dispose provider waits for a frame that never comes, so the containers end here.
+  for (final rig in WebAppRig._live) {
+    rig.container.dispose();
+  }
+  WebAppRig._live.clear();
+});

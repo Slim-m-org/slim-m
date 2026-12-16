@@ -45,6 +45,8 @@ struct Api {
   void (*permission_request_allow)(void* request) = nullptr;
   void (*web_view_load_uri)(void* view, const char* uri) = nullptr;
   void* (*web_view_get_context)(void* view) = nullptr;
+  void* (*response_policy_decision_get_response)(void* decision) = nullptr;
+  unsigned (*uri_response_get_status_code)(void* response) = nullptr;
   /// Optional: null leaves WebKit's default autoplay policy.
   GType (*website_policies_get_type)() = nullptr;
 };
@@ -52,6 +54,12 @@ struct Api {
 /// The bound API, or null when WebKitGTK 4.1 (2.40 or newer) is not installed
 /// or cannot share this process. Loads once; later calls return the same answer.
 const Api* Load();
+
+/// Sandboxes the default web context when `bwrap` is on PATH and cancels its
+/// downloads. Every view's creator calls it first: WebKit treats a sandbox
+/// change after a web process runs as fatal, so it runs once and later calls
+/// do nothing, whichever view (YouTube or web app) comes first.
+void ConfigureContext(const Api* api);
 
 }  // namespace slimm_webkit
 
