@@ -119,3 +119,58 @@ async fn an_ended_outcome_carried_out_before_the_start_leaves_no_open_transcript
         "a transcript for a call that is over stays open"
     );
 }
+
+#[tokio::test]
+async fn a_transcript_that_hit_the_time_limit_is_followed_at_once() {
+    let rig = always_rig("always-time-limit", 1).await;
+    let a = &rig.people[0];
+    rig.join(a).await;
+    wait_start_frames(&rig, 1).await;
+    let first = rig.session_id();
+
+    rig.listener.ended(&first, "time_limit");
+    wait_start_frames(&rig, 2).await;
+
+    assert_ne!(rig.session_id(), first);
+    assert_eq!(rig.listener.include_sets()[1], vec![a.id.to_string()]);
+}
+
+#[tokio::test]
+async fn no_new_transcript_follows_when_transcription_is_off_or_the_call_is_empty() {
+    let rig = always_rig("always-time-limit-off", 1).await;
+    let a = &rig.people[0];
+    rig.join(a).await;
+    wait_start_frames(&rig, 1).await;
+    let first = rig.session_id();
+    rig.store
+        .set_call_transcription(TranscriptionMode::Off)
+        .await
+        .unwrap();
+    rig.listener.ended(&first, "time_limit");
+    rig.wait_session(None).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(rig.listener.of_type("start").len(), 1);
+
+    rig.store
+        .set_call_transcription(TranscriptionMode::Always)
+        .await
+        .unwrap();
+    rig.leave(a).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(rig.listener.of_type("start").len(), 1);
+}
+
+#[tokio::test]
+async fn an_overloaded_transcript_waits_before_it_is_asked_again() {
+    let rig = always_rig("always-overload", 1).await;
+    let a = &rig.people[0];
+    rig.join(a).await;
+    wait_start_frames(&rig, 1).await;
+    let first = rig.session_id();
+
+    rig.listener.ended(&first, "overload");
+    rig.wait_session(None).await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+
+    assert_eq!(rig.listener.of_type("start").len(), 1);
+}
