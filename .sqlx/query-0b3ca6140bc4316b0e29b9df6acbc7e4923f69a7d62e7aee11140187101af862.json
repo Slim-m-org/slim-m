@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.id AS \"id!\", s.user_id AS \"user!: UserId\", s.key AS \"key!\",\n                      s.value AS \"value!\", s.version AS \"version!\"\n               FROM web_app_store s\n               WHERE s.module_id = ? AND s.shared = 1 AND s.key >= ? AND s.key < ?\n                 AND (s.key, s.id) > (?, ?)\n                 AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = s.user_id)\n               ORDER BY s.key, s.id LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user!: UserId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "key!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "name": "value!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "name": "version!",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0b3ca6140bc4316b0e29b9df6acbc7e4923f69a7d62e7aee11140187101af862"
+}

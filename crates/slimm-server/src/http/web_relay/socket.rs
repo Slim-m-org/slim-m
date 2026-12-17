@@ -14,6 +14,7 @@ use tokio::time::{interval_at, sleep, timeout};
 
 use super::access::{self, Denied};
 use super::bucket::Bucket;
+use super::data;
 use super::frames::{self, ClientFrame, MAX_FRAME_BYTES, Opening};
 use super::pending::PendingGuard;
 use super::registry::{Handle, Permit, Relay, Seated};
@@ -68,6 +69,8 @@ struct Seat {
     at: Seated,
     handle: Handle,
     grant: Grant,
+    /// Whether the page may use the shared half of the store.
+    may_share: bool,
 }
 
 async fn serve(socket: WebSocket, state: AppState, pending: PendingGuard, address: String) {
@@ -83,7 +86,7 @@ async fn serve(socket: WebSocket, state: AppState, pending: PendingGuard, addres
     let end = run(
         (&mut sink, &mut stream),
         (&state, &relay),
-        (timing, seat.handle, &seat.at, &seat.grant),
+        (timing, seat.handle, &seat.at, &seat.grant, seat.may_share),
     )
     .await;
     finish(&mut sink, &relay, (&seat.at, serial), end).await;
@@ -135,7 +138,8 @@ async fn seat_for(
     let Some(permit) = relay.try_connect() else {
         return refuse(sink, "going_away").await;
     };
-    let (conn, handle) = relay.new_conn();
+    let (mut conn, handle) = relay.new_conn();
+    conn.shared_data = open.shared_data;
     let seated = match opening {
         Opening::Ticket(_) => relay.join(&grant, name, open.max_players, conn),
         Opening::Resume(token) => relay.resume(&token, conn),
@@ -146,6 +150,7 @@ async fn seat_for(
             at,
             handle,
             grant,
+            may_share: open.shared_data,
         }),
         Err(reason) => refuse(sink, reason).await,
     }
@@ -161,13 +166,10 @@ async fn write(sink: &mut Sink, message: Message) -> Result<(), ()> {
 async fn run(
     (sink, stream): (&mut Sink, &mut Stream),
     (state, relay): (&AppState, &Arc<Relay>),
-    (timing, mut handle, at, grant): (Timing, Handle, &Seated, &Grant),
+    (timing, mut handle, at, grant, mut may_share): (Timing, Handle, &Seated, &Grant, bool),
 ) -> End {
     let started = tokio::time::Instant::now();
-    let mut budgets = Budgets {
-        frames: Bucket::new(Instant::now()),
-        saves: Bucket::saves(Instant::now()),
-    };
+    let mut budget = Bucket::new(Instant::now());
     let mut ping = interval_at(started + timing.ping_every, timing.ping_every);
     let mut recheck = interval_at(started + timing.recheck_every, timing.recheck_every);
     let silence = sleep(timing.silent_after);
@@ -188,13 +190,13 @@ async fn run(
                 silence.as_mut().reset(tokio::time::Instant::now() + timing.silent_after);
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
-                        if let Some(end) = take_text(sink, (state, relay), (at, handle.serial, grant), &mut budgets, text.as_str()).await {
+                        if let Some(end) = take_text(sink, (state, relay), (at, handle.serial, grant, may_share), &mut budget, text.as_str()).await {
                             return end;
                         }
                     }
                     Some(Ok(Message::Close(_))) => return End::Leave(None),
                     Some(Ok(Message::Binary(_))) => {
-                        if !budgets.frames.take(Instant::now()) {
+                        if !budget.take(Instant::now()) {
                             return End::Bye("too_fast");
                         }
                     }
@@ -208,8 +210,10 @@ async fn run(
                 }
             }
             _ = recheck.tick() => {
-                if let Err(Denied::Gone(reason)) = access::still_allowed(state, grant).await {
-                    return End::Bye(reason);
+                match access::still_allowed(state, grant).await {
+                    Ok(app) => may_share = app.shared_data,
+                    Err(Denied::Gone(reason)) => return End::Bye(reason),
+                    Err(Denied::Unknown) => {}
                 }
             }
             () = &mut silence => return End::Drop,
@@ -217,24 +221,18 @@ async fn run(
     }
 }
 
-/// What one connection may still send.
-struct Budgets {
-    frames: Bucket,
-    saves: Bucket,
-}
-
 /// One text frame from the page; `Some` ends the connection.
 async fn take_text(
     sink: &mut Sink,
     (state, relay): (&AppState, &Relay),
-    (at, serial, grant): (&Seated, u64, &Grant),
-    budgets: &mut Budgets,
+    (at, serial, grant, may_share): (&Seated, u64, &Grant, bool),
+    budget: &mut Bucket,
     text: &str,
 ) -> Option<End> {
     if text.len() > MAX_FRAME_BYTES {
         return Some(End::Leave(Some(TOO_BIG)));
     }
-    if !budgets.frames.take(Instant::now()) {
+    if !budget.take(Instant::now()) {
         return Some(End::Bye("too_fast"));
     }
     match serde_json::from_str::<ClientFrame>(text) {
@@ -244,23 +242,43 @@ async fn take_text(
         Ok(ClientFrame::Yield { off }) => {
             (!relay.yield_role(at, serial, off)).then_some(End::Kicked("going_away"))
         }
-        Ok(ClientFrame::Ping { n }) => write(sink, Message::Text(frames::pong(&n).into()))
-            .await
-            .is_err()
-            .then_some(End::Drop),
+        Ok(ClientFrame::Ping { n }) => respond(sink, frames::pong(&n)).await,
         Ok(frame @ (ClientFrame::Load | ClientFrame::Save { .. })) => {
             let reply = match frame {
-                _ if !budgets.saves.take(Instant::now()) => frames::stored(false),
+                _ if !within_budget(state, Class::WebAppSave, grant) => frames::stored(false),
                 ClientFrame::Save { d } => saves::save(&state.store, grant, &d).await,
                 _ => saves::load(&state.store, grant).await,
             };
-            write(sink, Message::Text(reply.into()))
-                .await
-                .is_err()
-                .then_some(End::Drop)
+            respond(sink, reply).await
         }
-        _ => None,
+        Ok(ClientFrame::Store(request)) => {
+            let reply = if within_budget(state, Class::WebAppStore, grant) {
+                data::answer(&state.store, (grant, may_share), request).await
+            } else {
+                data::busy(&request)
+            };
+            respond(sink, reply).await
+        }
+        Ok(_) => None,
+        Err(_) => {
+            let reply = data::unreadable(text)?;
+            within_budget(state, Class::WebAppStore, grant).then_some(())?;
+            respond(sink, reply).await
+        }
     }
+}
+
+/// Spends one request from the member's own budget, which a new connection does not refill.
+fn within_budget(state: &AppState, class: Class, grant: &Grant) -> bool {
+    state.limiter.check(class, &grant.user.to_string())
+}
+
+/// Sends one answer; `Some` when the peer is gone.
+async fn respond(sink: &mut Sink, text: String) -> Option<End> {
+    write(sink, Message::Text(text.into()))
+        .await
+        .is_err()
+        .then_some(End::Drop)
 }
 
 async fn finish(sink: &mut Sink, relay: &Arc<Relay>, (at, serial): (&Seated, u64), end: End) {

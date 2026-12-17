@@ -12,6 +12,8 @@ pub struct WebAppMeta {
     pub title: String,
     pub permission: Option<String>,
     pub max_players: u32,
+    /// Whether the page asked to keep data other members can read.
+    pub shared_data: bool,
 }
 
 /// A web app and its page, as an install writes them.
@@ -19,6 +21,8 @@ pub struct WebPage<'a> {
     pub title: &'a str,
     pub permission: Option<&'a str>,
     pub max_players: u32,
+    /// Whether the page asked to keep data other members can read.
+    pub shared_data: bool,
     pub sha256: &'a str,
     pub bytes: &'a [u8],
 }
@@ -28,7 +32,8 @@ impl Store {
     pub async fn list_module_web_apps(&self) -> anyhow::Result<HashMap<String, WebAppMeta>> {
         let rows = sqlx::query!(
             r#"SELECT module_id AS "module_id!", sha256 AS "sha256!", title AS "title!",
-                      permission, max_players AS "max_players!: i64"
+                      permission, max_players AS "max_players!: i64",
+                      shared_data AS "shared_data!: bool"
                FROM module_web_apps"#
         )
         .fetch_all(&self.pool)
@@ -41,6 +46,7 @@ impl Store {
                     title: r.title,
                     permission: r.permission,
                     max_players: u32::try_from(r.max_players).unwrap_or(1),
+                    shared_data: r.shared_data,
                 };
                 (r.module_id, meta)
             })
@@ -50,7 +56,8 @@ impl Store {
     /// One module's web app, without the page bytes.
     pub async fn module_web_app(&self, module_id: &str) -> anyhow::Result<Option<WebAppMeta>> {
         let row = sqlx::query!(
-            r#"SELECT sha256 AS "sha256!", title AS "title!", permission, max_players AS "max_players!: i64"
+            r#"SELECT sha256 AS "sha256!", title AS "title!", permission, max_players AS "max_players!: i64",
+                      shared_data AS "shared_data!: bool"
                FROM module_web_apps WHERE module_id = ?"#,
             module_id
         )
@@ -61,6 +68,7 @@ impl Store {
             title: r.title,
             permission: r.permission,
             max_players: u32::try_from(r.max_players).unwrap_or(1),
+            shared_data: r.shared_data,
         }))
     }
 
@@ -108,13 +116,14 @@ pub(in crate::store) async fn store_web_app_tx(
     let now = now_ms();
     let max_players = i64::from(page.max_players);
     sqlx::query!(
-        "INSERT INTO module_web_apps (module_id, sha256, title, permission, max_players, bytes, stored_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO module_web_apps (module_id, sha256, title, permission, max_players, shared_data, bytes, stored_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(module_id) DO UPDATE SET
              sha256 = excluded.sha256,
              title = excluded.title,
              permission = excluded.permission,
              max_players = excluded.max_players,
+             shared_data = excluded.shared_data,
              bytes = excluded.bytes,
              stored_at = excluded.stored_at",
         module_id,
@@ -122,6 +131,7 @@ pub(in crate::store) async fn store_web_app_tx(
         page.title,
         page.permission,
         max_players,
+        page.shared_data,
         page.bytes,
         now
     )

@@ -39,6 +39,21 @@ async fn the_default_player_count_is_sixteen() {
     assert_eq!(shown["web_app"]["max_players"], 16);
 }
 
+#[tokio::test]
+async fn asking_to_share_data_is_shown_and_changes_what_is_reviewed() {
+    let w = world("slimm-wa-manifest-shared").await;
+    let token = admin(&w).await;
+    let (_, plain) = preview(&w, &token, good(PAGE)).await;
+    assert!(plain["web_app"].get("shared_data").is_none());
+    let wasm = canned_ok_wasm("hello");
+    let mut m = manifest(&wasm, PAGE);
+    m["web_app"]["shared_data"] = json!(true);
+    let (status, asks) = preview(&w, &token, package(m, &wasm, Some(PAGE))).await;
+    assert_eq!(status, StatusCode::OK, "{asks}");
+    assert_eq!(asks["web_app"]["shared_data"], true);
+    assert_ne!(asks["review_digest"], plain["review_digest"]);
+}
+
 type Break = Box<dyn Fn(&mut Value)>;
 
 #[tokio::test]

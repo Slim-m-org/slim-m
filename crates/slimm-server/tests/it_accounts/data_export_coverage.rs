@@ -104,6 +104,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("canvas_tile_scenes", "ran_by", Fate::Excluded(CANVAS)),
     ("category_mutes", "user_id", Fate::Exported("settings.json")),
     ("web_app_saves", "user_id", Fate::Exported("settings.json")),
+    ("web_app_store", "user_id", Fate::Exported("settings.json")),
     (
         "channel_notification_prefs",
         "user_id",

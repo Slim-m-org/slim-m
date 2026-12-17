@@ -82,11 +82,7 @@ final dockHostCapabilities = <String, DockCapability>{
   dockWebAppCapability: (
     label: 'Open its own page',
     description: 'Shows its own page, such as a game, in the app.',
-    warning: (_) =>
-        'Open its own page inside the app. The page runs on each member\'s '
-        'device, sees the display names of the people playing, can pass '
-        'messages between them, and can remember settings for each member. '
-        'It cannot see messages or accounts.',
+    warning: _webAppWarning,
   ),
   'interceptors': (
     label: 'Check messages',
@@ -106,6 +102,13 @@ final dockHostCapabilities = <String, DockCapability>{
         'that everyone there can see.',
   ),
 };
+
+String _webAppWarning(List<String> sharing) =>
+    'Open its own page inside the app. The page runs on each member\'s '
+    'device, sees the display names of the people using it, can pass messages '
+    'between them, and can keep data for each member. '
+    '${sharing.isEmpty ? '' : 'Some of that data, such as scores, can be read by everyone who can open it, next to the name of who it belongs to. '}'
+    'It cannot see messages or accounts.';
 
 String _interceptorsWarning(List<String> reads) => reads.contains('content')
     ? 'Can read the messages members send, and block, tag or change them '
@@ -181,7 +184,7 @@ String _networkWarning(List<String> hosts) {
   return 'Can send data from your server to $names.';
 }
 
-/// What [capability]'s sentence names for [manifest]: the hosts of `net.fetch`.
+/// What [capability]'s sentence names for [manifest]: the hosts of `net.fetch`, or that a web app shares data.
 List<String> dockCapabilityDetails(
   api.DockManifest manifest,
   String capability,
@@ -189,6 +192,7 @@ List<String> dockCapabilityDetails(
     ? manifest.network?.hosts ?? const []
     : switch (capability) {
         'events' => manifest.subscriptions,
+        dockWebAppCapability => [if (manifest.webAppSharesData) 'shared'],
         'data.store' => [if (manifest.dataMaxMb case final mb?) '$mb'],
         'interceptors' => {
           for (final hook in manifest.interceptors) ...hook.reads,

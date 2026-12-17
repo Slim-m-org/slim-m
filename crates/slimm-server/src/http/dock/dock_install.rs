@@ -204,6 +204,7 @@ pub(super) async fn install_manifest(
                             title: &w.title,
                             permission: w.permission.as_deref(),
                             max_players: w.max_players,
+                            shared_data: w.shared_data,
                             sha256: &w.sha256,
                             bytes,
                         },

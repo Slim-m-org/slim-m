@@ -35,7 +35,7 @@ pub struct Arena {
     pub addr: SocketAddr,
 }
 
-/// Installs `id` as an approved, enabled module with a web app; `permission` is the module permission it asks for.
+/// Installs `id` as an approved, enabled module with a web app; `permission` is the module permission it asks for, and an id starting with `private` asks for no shared data.
 pub async fn install_app(w: &World, id: &str, max_players: u32, permission: Option<&str>) {
     let wasm = canned_ok_wasm("hello");
     let sha = sha256_hex(PAGE);
@@ -74,6 +74,7 @@ pub async fn install_app(w: &World, id: &str, max_players: u32, permission: Opti
                     title: "Low Poly Arena",
                     permission,
                     max_players,
+                    shared_data: !id.starts_with("private"),
                     sha256: &sha,
                     bytes: PAGE,
                 }),

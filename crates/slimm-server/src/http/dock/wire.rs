@@ -124,6 +124,9 @@ pub(super) struct ManifestDto {
 struct WebAppDto {
     title: String,
     max_players: u32,
+    /// Set when the page keeps data every member who can open it can read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    shared_data: bool,
     sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     permission: Option<String>,
@@ -268,6 +271,7 @@ impl From<Manifest> for ManifestDto {
             web_app: m.web_app.map(|w| WebAppDto {
                 title: w.title,
                 max_players: w.max_players,
+                shared_data: w.shared_data,
                 sha256: w.sha256,
                 permission: w.permission,
             }),
@@ -392,6 +396,9 @@ pub(in crate::http) struct StorageDto {
     bytes: i64,
     max_entries: i64,
     max_bytes: i64,
+    /// What the module's web app keeps for members, outside the allowance above.
+    member_entries: i64,
+    member_bytes: i64,
 }
 
 impl From<StorageUsage> for StorageDto {
@@ -401,6 +408,8 @@ impl From<StorageUsage> for StorageDto {
             bytes: u.bytes,
             max_entries: MAX_ENTRIES as i64,
             max_bytes: MAX_TOTAL_BYTES as i64,
+            member_entries: u.member_entries,
+            member_bytes: u.member_bytes,
         }
     }
 }

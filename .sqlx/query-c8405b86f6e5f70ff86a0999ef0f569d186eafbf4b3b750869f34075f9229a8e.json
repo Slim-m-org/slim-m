@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM web_app_store\n                 WHERE module_id = ? AND user_id = ? AND shared = ? AND key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c8405b86f6e5f70ff86a0999ef0f569d186eafbf4b3b750869f34075f9229a8e"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT key FROM web_app_store\n             WHERE module_id = ? AND user_id = ? AND shared = ? ORDER BY key",
+  "describe": {
+    "columns": [
+      {
+        "name": "key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c94db29d25ae7d1bf5bb2a427c0383947785665e9d358c6bbb33b935175a62fa"
+}

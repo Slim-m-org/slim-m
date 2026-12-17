@@ -389,8 +389,8 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       context,
       title: 'Clear what $name stored?',
       message:
-          'It forgets everything it saved for this space. It stays installed '
-          'with the same access.',
+          'It forgets everything it saved for this space, including what its '
+          'page keeps for members. It stays installed with the same access.',
       confirmLabel: 'Clear data',
     );
     if (!confirmed || !mounted) return;

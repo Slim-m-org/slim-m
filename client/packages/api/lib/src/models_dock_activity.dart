@@ -61,13 +61,16 @@ class DockRunStat {
       );
 }
 
-/// What a module's `kv.store` holds against its allowance.
+/// What a module's `kv.store` holds against its allowance, and what its web
+/// app keeps for members.
 class DockStorage {
   const DockStorage({
     required this.entries,
     required this.bytes,
     required this.maxEntries,
     required this.maxBytes,
+    this.memberEntries = 0,
+    this.memberBytes = 0,
   });
 
   final int entries;
@@ -77,11 +80,17 @@ class DockStorage {
   final int maxEntries;
   final int maxBytes;
 
+  /// Outside the allowance above; 0 from a server before it counted them.
+  final int memberEntries;
+  final int memberBytes;
+
   factory DockStorage.fromJson(Map<String, dynamic> json) => DockStorage(
         entries: json['entries'] as int,
         bytes: json['bytes'] as int,
         maxEntries: json['max_entries'] as int,
         maxBytes: json['max_bytes'] as int,
+        memberEntries: json['member_entries'] as int? ?? 0,
+        memberBytes: json['member_bytes'] as int? ?? 0,
       );
 }
 

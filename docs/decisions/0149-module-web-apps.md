@@ -131,6 +131,25 @@ The page has an opaque origin, so it has no storage of its own and loses everyth
 
 It lives on the server and not in the app because every client already has this socket: the desktop views, the web client and the browser fallback work alike, with no native code in each.
 
+## A store for any page
+
+Added 2026-12-17. The owner: "use the space as a centralized DB, web app handles writes and reads to it", and "make sure this work is generalized and can work for other future developers and we dont have hyper specific code on the slim core for modules".
+
+- `store` frames give a page a key-value store of opaque JSON in `web_app_store`.
+  Core knows keys, owners and sizes. It has no notion of a score, a match or a leaderboard, and `scripts/lib/test_core_names_no_web_app.py` keeps the names of first-party apps out of it.
+- Every entry belongs to the member whose page wrote it, and only that member's page can change it.
+  The private half goes back to its owner only. The shared half can be read by everyone who can open the app, with the writer's display name, whether or not they are online.
+- The shared half needs `web_app.shared_data` in the manifest. It is shown at install, is part of the review digest, and adding it makes the approval lapse.
+  A module installed on a server from before this keeps sharing off after the upgrade until it is installed again, since nobody approved it.
+- An entry has a version. A write may name the version it read, and is refused with the current value when another window wrote first.
+  Versions come from the clock, so a key that was deleted and written again does not in practice repeat one.
+- Limits: 2048 bytes a value, 64 keys and 64 KiB a member and module, 5 requests a second with a burst of 40 for a member however many pages or connections they have, 50 entries a page of a list.
+- A member removed from the Space is left out of lists until let back. Entries go with the account and the module, are in the member's data export, and are cleared by the admin's Clear data button.
+
+A separate table from `module_kv`, because those rows belong to a module and these belong to a person: deletion, export and the limits all go by member.
+The server does not check what a page writes about its own member, so a modified page can claim a false score for itself and for nobody else.
+Proof would need the match to run on the server, which a page of any kind cannot offer; this is storage, not a referee.
+
 ## Opening it in the client
 
 - Web: an `<iframe sandbox="allow-scripts allow-pointer-lock" allow="fullscreen; pointer-lock">`.
@@ -157,5 +176,5 @@ and back to Dart `event {"event":"loaded"|"failed"|"crashed"}`.
 ## What it never does
 
 - The page gets no session token, no cookie, no user id, no message and no file.
-- The server runs nothing a page sends, and stores only that one value per member.
+- The server runs nothing a page sends, and stores only what it saved or put in its store, without looking inside.
 - The relay is not an authority: a modified page can cheat among the people playing. That is accepted for games among friends and said in the module guide.

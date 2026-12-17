@@ -132,6 +132,31 @@ void main() {
     expect(cleared, 1);
   });
 
+  testWidgets('what a page keeps for members is shown and can be cleared', (
+    tester,
+  ) async {
+    var cleared = 0;
+    await _pump(
+      tester,
+      _installed(
+        storage: {
+          ..._storage,
+          'entries': 0,
+          'bytes': 0,
+          'member_entries': 2,
+          'member_bytes': 3100,
+        },
+      ),
+      onClear: () => cleared++,
+    );
+    expect(
+      find.text('0 of 256 entries, 0 B of 64 KB. Plus 3 KB kept for members'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(AppButton, 'Clear data'));
+    expect(cleared, 1);
+  });
+
   testWidgets(
     'Clear data is off when nothing is stored, absent without a clear '
     'callback',

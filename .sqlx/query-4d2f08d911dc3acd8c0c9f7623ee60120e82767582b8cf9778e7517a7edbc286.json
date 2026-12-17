@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT module_id AS \"module_id!\", COUNT(*) AS \"entries!: i64\", COALESCE(SUM(size), 0) AS \"bytes!: i64\"\n               FROM (SELECT module_id, length(CAST(value AS BLOB)) AS size FROM web_app_saves\n                     UNION ALL\n                     SELECT module_id, length(CAST(key AS BLOB)) + length(CAST(value AS BLOB)) FROM web_app_store)\n               GROUP BY module_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "module_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "web_app_store",
+            "name": "module_id"
+          }
+        }
+      },
+      {
+        "name": "entries!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 2,
+        "type_info": "Float",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4d2f08d911dc3acd8c0c9f7623ee60120e82767582b8cf9778e7517a7edbc286"
+}

@@ -27,6 +27,8 @@ pub(super) struct RawWebApp {
     permission: Option<String>,
     #[serde(default)]
     max_players: Option<i64>,
+    #[serde(default)]
+    shared_data: bool,
     artifact: RawPage,
 }
 
@@ -41,6 +43,8 @@ pub(in crate::http) struct ManifestWebApp {
     pub(in crate::http) title: String,
     pub(in crate::http) permission: Option<String>,
     pub(in crate::http) max_players: u32,
+    /// Whether the page may keep data every member who can open it can read.
+    pub(in crate::http) shared_data: bool,
     pub(in crate::http) path: String,
     pub(in crate::http) sha256: String,
 }
@@ -98,6 +102,7 @@ pub(super) fn validate(
         title,
         permission,
         max_players,
+        shared_data: raw.shared_data,
         path,
         sha256: raw.artifact.sha256,
     }))

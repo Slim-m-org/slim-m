@@ -2,6 +2,8 @@
 //! What a module is told about who ran it: an opaque id and the name members see.
 //! See docs/decisions/0038-module-caller-id.md.
 
+use std::collections::HashMap;
+
 use crate::ids::UserId;
 use crate::store::Store;
 
@@ -24,18 +26,25 @@ pub(super) fn module_caller_id(key: &[u8; 32], module_id: &str, user_id: UserId)
 /// The name members see for `user` here: the nickname set in this space, else the display name,
 /// else the username. `None` when the account cannot be read.
 pub(super) async fn caller_name(store: &Store, user: UserId) -> Option<String> {
-    let profile = store
-        .user_profiles(&[user])
-        .await
-        .ok()?
+    shown_names(store, &[user]).await.ok()?.remove(&user)
+}
+
+/// [`caller_name`] for several people at once, leaving out accounts that cannot be read.
+pub(super) async fn shown_names(
+    store: &Store,
+    users: &[UserId],
+) -> anyhow::Result<HashMap<UserId, String>> {
+    let nicknames = store.nicknames_for(users).await?;
+    Ok(store
+        .user_profiles(users)
+        .await?
         .into_iter()
-        .next()?;
-    let nickname = store.nicknames_for(&[user]).await.ok()?.remove(&user);
-    Some(shown_name(
-        nickname.as_deref(),
-        &profile.display_name,
-        &profile.username,
-    ))
+        .map(|p| {
+            let nickname = nicknames.get(&p.id).map(String::as_str);
+            let name = shown_name(nickname, &p.display_name, &p.username);
+            (p.id, name)
+        })
+        .collect())
 }
 
 fn shown_name(nickname: Option<&str>, display_name: &str, username: &str) -> String {

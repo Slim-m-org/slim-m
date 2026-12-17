@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"keys!: i64\",\n                      COALESCE(SUM(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))), 0) AS \"bytes!: i64\"\n               FROM web_app_store\n               WHERE module_id = ? AND user_id = ? AND NOT (shared = ? AND key = ?)",
+  "describe": {
+    "columns": [
+      {
+        "name": "keys!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "46831f356540dbbc2b4f4102006b674f9f580c5fc6e7706c7f8f55f61307bc4f"
+}

@@ -223,6 +223,10 @@ async fn the_approval_lapses_when_any_access_rule_changes() {
             Box::new(|m| m["web_app"]["max_players"] = json!(30)),
         ),
         (
+            "shared_data",
+            Box::new(|m| m["web_app"]["shared_data"] = json!(true)),
+        ),
+        (
             "permission",
             Box::new(|m| {
                 m["web_app"].as_object_mut().unwrap().remove("permission");

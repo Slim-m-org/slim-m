@@ -101,6 +101,7 @@ mod module_timers;
 mod web_app_host;
 mod web_app_saves;
 mod web_app_socket;
+mod web_app_store;
 mod web_apps;
 mod web_apps_hardening;
 mod web_apps_install;
