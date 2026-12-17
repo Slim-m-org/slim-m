@@ -215,7 +215,12 @@ void main() {
       expect(tester.takeException(), isNull);
       await _openMore(tester);
       expect(find.text('Play music'), findsOneWidget);
-      expect(find.text('Open canvas'), findsOneWidget);
+      expect(
+        find.text('Open canvas').evaluate().length +
+            find.bySemanticsLabel('Open canvas').evaluate().length,
+        greaterThan(0),
+        reason: 'in the bar when it fits, in More when not',
+      );
     });
   }
 

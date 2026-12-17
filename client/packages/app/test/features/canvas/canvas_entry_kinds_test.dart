@@ -128,7 +128,7 @@ void main() {
   });
 
   testWidgets(
-    'the call dock keeps its canvas entry in More while the canvas is on',
+    'the call dock keeps its canvas entry in the bar while the canvas is on',
     (tester) async {
       await pumpVoiceCallDock(
         tester,
@@ -137,10 +137,7 @@ void main() {
         extraOverrides: [_channel(_row('voice', canvas: true, voice: true))],
       );
       await tester.pump();
-      await tester.tap(find.bySemanticsLabel('More'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Open canvas'), findsOneWidget);
+      expect(find.bySemanticsLabel('Open canvas'), findsOneWidget);
     },
   );
 }

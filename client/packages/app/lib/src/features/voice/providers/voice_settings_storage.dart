@@ -12,6 +12,9 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../providers/providers.dart';
 import 'voice_settings_state.dart';
 
+/// The id the dock's pin list knows the canvas button by.
+const dockCanvasId = 'canvas';
+
 /// Where each voice preference is stored.
 abstract final class VoiceSettingKeys {
   static const sounds = 'slimm.voice.join_leave_sounds_enabled';
@@ -23,6 +26,7 @@ abstract final class VoiceSettingKeys {
   static const mirrorSelfView = 'slimm.voice.mirror_self_view';
   static const showCaptions = 'slimm.voice.show_captions';
   static const dockPinned = 'slimm.voice.dock_pinned';
+  static const dockCanvasDefaulted = 'slimm.voice.dock_pinned_canvas_default';
   static const pushToTalkEnabled = 'slimm.voice.push_to_talk_enabled';
   static const pushToTalkKeyId = 'slimm.voice.push_to_talk_key_id';
   static const sensitivity = 'slimm.voice.activity_sensitivity';

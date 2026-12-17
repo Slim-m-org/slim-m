@@ -54,6 +54,7 @@ Future<ProviderContainer> _pump(
   double width, {
   VoiceFlags voice = _voice,
   InertSession? session,
+  bool canvas = true,
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
@@ -61,7 +62,7 @@ Future<ProviderContainer> _pump(
   final container = await pumpVoiceCallDock(
     tester,
     voice,
-    canvasChannelId: 'c1',
+    canvasChannelId: canvas ? 'c1' : null,
     width: _paneWidth(width),
     touch: width < 600,
     extraOverrides: _everything,
@@ -191,6 +192,7 @@ void main() {
       tester,
       430,
       voice: _cameraOn,
+      canvas: false,
       session: InertSession()
         ..cameraDeviceList = const [
           CameraDevice(id: 'a', label: 'Cam A'),

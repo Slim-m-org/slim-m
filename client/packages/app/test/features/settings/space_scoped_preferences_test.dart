@@ -239,6 +239,7 @@ const _deviceKeys = <String>{
   'slimm.voice.mirror_self_view',
   'slimm.voice.show_captions',
   'slimm.voice.dock_pinned',
+  'slimm.voice.dock_pinned_canvas_default',
   'slimm.voice.mini_player_corner',
   'slimm.voice.camera_quality',
   'slimm.voice.camera_reach',

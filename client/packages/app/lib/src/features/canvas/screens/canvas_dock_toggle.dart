@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/control_options_menu.dart';
 import '../providers/canvas_toggle_refocus.dart';
+import '../../voice/providers/voice_settings_storage.dart' show dockCanvasId;
 import '../../voice/widgets/call_dock_button.dart';
 import '../../voice/widgets/dock_item.dart';
 
@@ -86,13 +87,13 @@ class CanvasDockExitFullscreen extends StatelessWidget {
   );
 }
 
-/// The canvas toggle as an optional call control: in More until pinned, and always in the dock while the canvas is open.
+/// The canvas toggle as an optional call control: pinned in the dock by default, and always there while the canvas is open.
 DockItem canvasToggleItem({
   required bool open,
   required VoidCallback onPressed,
   StateController<bool>? refocus,
 }) => DockItem(
-  id: 'canvas',
+  id: dockCanvasId,
   name: 'Canvas',
   keepInline: open,
   inline: CanvasDockToggle(open: open, onPressed: onPressed),
