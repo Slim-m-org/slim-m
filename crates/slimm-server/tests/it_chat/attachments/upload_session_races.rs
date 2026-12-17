@@ -177,6 +177,33 @@ async fn a_second_completion_while_the_first_stores_the_file_answers_409_then_th
 }
 
 #[tokio::test]
+async fn a_completion_whose_request_is_dropped_still_finishes_for_the_retry() {
+    let m = member(sealed_media()).await;
+    let id = open(&m, 300).await;
+    put(&m, &id, 0, png(292)).await;
+    let placing = m.media.blob_guard().await;
+    let dropped = tokio::time::timeout(Duration::from_millis(300), complete(&m, &id)).await;
+    assert!(dropped.is_err(), "the proxy gives up before the file lands");
+
+    let (status, body) = complete(&m, &id).await;
+    assert_eq!(status, StatusCode::CONFLICT, "still being stored: {body}");
+    drop(placing);
+
+    let uploads = m.media.uploads();
+    let session = id.parse().unwrap();
+    for _ in 0..200 {
+        if !uploads.is_busy(session) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!session_dir(&m, &id).exists(), "stored without a request");
+    let (status, replay) = complete(&m, &id).await;
+    assert_eq!(status, StatusCode::CREATED, "{replay}");
+    assert_eq!(replay["size"], 300);
+}
+
+#[tokio::test]
 async fn a_damaged_session_is_discarded_when_it_is_completed() {
     let m = member(sealed_media()).await;
     let id = open(&m, 300).await;

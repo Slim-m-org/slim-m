@@ -278,19 +278,34 @@ async fn complete(
         .begin_completion(id)
         .await
         .map_err(|_| ApiError::Conflict("another part is still uploading"))?;
-    let summary = match store_completed(&state, ctx.user_id, (id, meta), &completing).await {
-        Ok(summary) => summary,
+    let finishing = finish_claimed(state.clone(), ctx.user_id, (id, meta), completing);
+    match tokio::spawn(finishing)
+        .await
+        .map_err(|_| ApiError::Internal)?
+    {
+        Ok(summary) => Ok((StatusCode::CREATED, Json(AttachmentDto::from(summary)))),
         // Gone since it was checked: a completion that finished meanwhile left its answer.
         Err(missing @ ApiError::NotFound(_)) => {
-            drop(completing);
-            return replay_completed(&state, ctx.user_id, &upload_id, missing).await;
+            replay_completed(&state, ctx.user_id, &upload_id, missing).await
         }
-        Err(err) => return Err(err),
-    };
+        Err(err) => Err(err),
+    }
+}
+
+/// Stores a claimed session and remembers its answer. Run as its own task, because a proxy drops
+/// a request that takes minutes and the caller's retry must find this work done, not cancelled.
+async fn finish_claimed(
+    state: AppState,
+    user_id: UserId,
+    (id, meta): (Uuid, UploadMeta),
+    completing: Completing,
+) -> Result<AttachmentSummary, ApiError> {
+    let summary = store_completed(&state, user_id, (id, meta), &completing).await?;
     // Remembered before the claim goes, so a repeat never finds neither the session nor the answer.
-    uploads.remember_completed(id, ctx.user_id.0.to_string(), summary.id.clone());
+    let uploads = state.media.uploads();
+    uploads.remember_completed(id, user_id.0.to_string(), summary.id.clone());
     drop(completing);
-    Ok((StatusCode::CREATED, Json(AttachmentDto::from(summary))))
+    Ok(summary)
 }
 
 /// The attachment a finished session became, when `upload_id` is one that just finished.
