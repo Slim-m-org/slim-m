@@ -339,6 +339,11 @@ class PaletteResultRow extends StatelessWidget {
           AppText.ui.copyWith(color: tokens.textPrimary),
         ),
       ),
+      if (item.hint != null)
+        Text(
+          item.hint!,
+          style: AppText.caption.copyWith(color: tokens.textSecondary),
+        ),
     ],
   );
 }

@@ -539,6 +539,15 @@ abstract final class AppIcons {
   /// Leads every row a bot adds to a menu, so none can borrow a built-in's glyph.
   static const IconData botAction = LucideIcons.bot300;
 
+  /// A menu entry that opens an app for the channel.
+  static const IconData entryApp = LucideIcons.appWindow300;
+
+  /// A menu entry that runs a module or bot command.
+  static const IconData entryCommand = LucideIcons.squareTerminal300;
+
+  /// A menu entry that only types text into the composer.
+  static const IconData entryText = LucideIcons.textCursorInput300;
+
   /// The fallback for a call control whose icon this client does not know.
   static const IconData callControl = LucideIcons.circleDot300;
 }

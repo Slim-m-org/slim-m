@@ -23,6 +23,7 @@ typedef PaletteBuildInputs = ({
   PaletteMessageSearch messages,
   List<api.TranscriptHit> transcriptHits,
   String? currentChannelId,
+  List<api.App> apps,
   Map<String, String> mentionNames,
   Set<String> around,
   VoidCallback showFullResults,
@@ -79,6 +80,11 @@ List<PaletteSection> buildPaletteSections(PaletteBuildInputs b) {
       b.transcriptHits,
       channelsById: channelsById,
     ),
-    actions: buildActionItems(query, inputs.permissions),
+    actions: buildActionItems(
+      query,
+      inputs.permissions,
+      apps: b.apps,
+      appChannelId: b.currentChannelId,
+    ),
   ));
 }

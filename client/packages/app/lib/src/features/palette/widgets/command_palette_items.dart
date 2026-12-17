@@ -15,6 +15,10 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/dms.dart';
 import '../../channels/widgets/new_group_dm_sheet.dart';
+import '../../../ids.dart';
+import '../../modules/entry_kind.dart';
+import '../../modules/widgets/app_launcher_sheet.dart' show launchApp;
+import '../../modules/widgets/entry_kind_style.dart';
 import '../../voice/providers/channel_look_route.dart';
 import '../../../routing/routes.dart';
 import '../../settings/screens/space_settings_section.dart';
@@ -339,7 +343,12 @@ PaletteResultItem _personItem(api.UserProfile member, PaletteReason? reason) =>
 /// The Space settings action is gated on [permissions] the same way the
 /// rail's Space menu is, so the palette never offers a path this caller
 /// could not also reach from the rail.
-List<PaletteResultItem> buildActionItems(String query, int permissions) {
+List<PaletteResultItem> buildActionItems(
+  String query,
+  int permissions, {
+  List<api.App> apps = const [],
+  String? appChannelId,
+}) {
   final actions = [
     // push, not go: settings float as a modal over the app, so they need the
     // shell left beneath them, exactly as every rail entry point does. go
@@ -376,8 +385,27 @@ List<PaletteResultItem> buildActionItems(String query, int permissions) {
         );
       },
     ),
+    if (appChannelId != null)
+      for (final app in apps) _appItem(app, appChannelId),
   ];
   if (query.isEmpty) return actions;
   final q = query.toLowerCase();
   return actions.where((a) => a.label.toLowerCase().contains(q)).toList();
 }
+
+/// An app that opens in [channelId], worded and drawn by [EntryKind.app] like the composer's menus.
+PaletteResultItem _appItem(api.App app, String channelId) => PaletteResultItem(
+  label: app.name,
+  kind: PaletteKind.action,
+  leading: EntryKind.app.icon,
+  hint: EntryKind.app.label,
+  semanticLabel: '${app.name}, ${EntryKind.app.label}',
+  onSelect: (context, ref) async {
+    await launchApp(
+      ref: ref,
+      id: newMessageId(),
+      channelId: channelId,
+      app: app,
+    );
+  },
+);

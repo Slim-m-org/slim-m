@@ -9,7 +9,9 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../modules/entry_kind.dart';
 import '../../modules/module_detail.dart';
+import '../../modules/widgets/entry_kind_style.dart';
 import 'composer_autocomplete_query.dart';
 import 'mention_match.dart';
 import '../../emoji/widgets/emoji_catalog.dart';
@@ -36,6 +38,7 @@ class AutocompleteSuggestion {
     this.isMassMention = false,
     this.isRoleMention = false,
     this.offline = false,
+    this.entryKind,
   });
 
   final String insert;
@@ -72,6 +75,9 @@ class AutocompleteSuggestion {
 
   /// A bot command whose bot has no live socket: drawn dim, with the reason.
   final bool offline;
+
+  /// What picking a slash-menu row does; null for emoji and mentions.
+  final EntryKind? entryKind;
 }
 
 /// The built-in slash commands: text substitution only, needing nothing from
@@ -334,12 +340,14 @@ List<AutocompleteSuggestion> _commandRows(
       insert: '/tts ',
       label: '/tts',
       detail: 'speak a line in the call',
+      entryKind: EntryKind.command,
     ),
   if (gifSearch && (term.isEmpty || 'gif'.startsWith(term)))
     const AutocompleteSuggestion(
       insert: '/gif ',
       label: '/gif',
       detail: 'search for a GIF',
+      entryKind: EntryKind.command,
     ),
   ..._builtinRows(term),
   ..._slashCommandRows(term, slashCommands),
@@ -353,7 +361,12 @@ bool _startsWithTerm(String term, String name) =>
 List<AutocompleteSuggestion> _builtinRows(String term) => [
   for (final (name, text, detail) in _commands)
     if (term.isEmpty || name.startsWith(term))
-      AutocompleteSuggestion(insert: '$text ', label: '/$name', detail: detail),
+      AutocompleteSuggestion(
+        insert: '$text ',
+        label: '/$name',
+        detail: detail,
+        entryKind: EntryKind.insertText,
+      ),
 ];
 
 List<AutocompleteSuggestion> _slashCommandRows(
@@ -366,6 +379,7 @@ List<AutocompleteSuggestion> _slashCommandRows(
         insert: '/${command.name} ',
         label: '/${command.name}',
         detail: moduleCommandDetail(command.description, command.module),
+        entryKind: EntryKind.command,
       ),
 ];
 
@@ -376,7 +390,12 @@ List<AutocompleteSuggestion> _appRows(String term, List<api.App> apps) => [
       AutocompleteSuggestion(
         insert: '/${app.moduleId}',
         label: '/${app.moduleId}',
-        detail: app.name,
+        detail: appEntryDetail(
+          title: app.name,
+          description: app.description,
+          reachesNetwork: app.module?.reachesNetwork ?? false,
+        ),
+        entryKind: EntryKind.app,
       ),
 ];
 
@@ -397,6 +416,8 @@ List<AutocompleteSuggestion> _botCommandRows(
           label: '${command.prefix}${command.name}',
           detail: '${command.description} · ${command.botDisplayName}',
           offline: command.offline,
+          userId: command.botUserId,
+          entryKind: EntryKind.command,
         ),
   ];
 }

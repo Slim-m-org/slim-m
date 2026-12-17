@@ -24,6 +24,8 @@ import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/app_launch.dart';
 import '../providers/module_panels.dart';
+import '../entry_kind.dart';
+import 'entry_kind_style.dart';
 import 'module_panel_slot.dart';
 import 'module_about_sheet.dart';
 import '../../messages/providers/message_extras.dart';
@@ -234,13 +236,15 @@ Widget _appRows(
       for (final app in list)
         AppListRow(
           label: app.name,
-          subtitle: moduleCommandDetail(
-            app.description,
-            app.module,
-            shownAs: app.name,
+          subtitle: appEntryDetail(
+            description: moduleCommandDetail(
+              app.description,
+              app.module,
+              shownAs: app.name,
+            ),
           ),
           leading: Icon(
-            AppIcons.dock,
+            EntryKind.app.icon,
             size: AppSizes.icon16,
             color: tokens.textSecondary,
           ),

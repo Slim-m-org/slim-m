@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../members/widgets/user_avatar.dart';
+import '../../modules/widgets/entry_kind_style.dart';
 import 'composer_autocomplete_items.dart';
 
 class AutocompleteLeading extends StatelessWidget {
@@ -54,7 +55,7 @@ class AutocompleteLeading extends StatelessWidget {
     } else if (suggestion.isRoleMention) {
       icon = AppIcons.shield;
     } else {
-      icon = AppIcons.code;
+      icon = suggestion.entryKind?.icon ?? AppIcons.code;
     }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Icon(icon, size: AppSizes.icon16, color: tokens.textSecondary);
@@ -68,6 +69,8 @@ double autocompleteRowHeight(BuildContext context) =>
 /// What a screen reader says for [suggestion], the same in the list and the strip.
 String autocompleteSemanticLabel(AutocompleteSuggestion suggestion) => [
   suggestion.label,
+  if (suggestion.entryKind case final kind?)
+    if (!(suggestion.detail ?? '').contains(kind.label)) kind.label,
   ?suggestion.detail,
   if (suggestion.offline) 'bot offline',
 ].join(', ');

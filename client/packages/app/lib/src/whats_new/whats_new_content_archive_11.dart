@@ -466,6 +466,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'Attaching a photo or video in the browser now offers both, not only '
         'photos.',
       ),
+      WhatsNewPoint(
+        'The slash menu, the apps menu and search now show whether a pick '
+        'opens an app, runs a command or only types text.',
+      ),
     ],
   ),
 ];

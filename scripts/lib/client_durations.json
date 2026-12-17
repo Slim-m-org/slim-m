@@ -1457,6 +1457,7 @@
 "test/features/modules/app_launcher_launch_test.dart": 2.0,
 "test/features/modules/app_launcher_sheet_launch_after_close_test.dart": 2.1,
 "test/features/modules/app_launcher_sheet_loading_test.dart": 1.6,
+"test/features/modules/entry_kind_test.dart": 2.0,
 "test/features/modules/app_launcher_sheet_test.dart": 1.7,
 "test/features/modules/app_surface_card_snapshot_test.dart": 1.9,
 "test/features/modules/app_surface_card_test.dart": 2.2,
