@@ -294,6 +294,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/module-rooms/{module_id}/inputs",
         OWN_DATA,
     ),
+    (
+        "POST",
+        "/channels/{channel_id}/web-apps/{module_id}/sessions",
+        OWN_DATA,
+    ),
     ("POST", "/channels/{channel_id}/voice/call-audio", OWN_DATA),
     ("POST", "/channels/{channel_id}/voice/heartbeat", OWN_DATA),
     ("POST", "/channels/{channel_id}/voice/ring", OWN_DATA),

@@ -30,7 +30,7 @@ use crate::store::{InstalledModule, KvSetError, ModuleStamp, NewMessage, Store};
 
 /// The capabilities this host implements behind `slim.host_call`. A manifest
 /// may declare others (it is free text); none of them can ever be approved.
-pub(crate) const HOST_CAPABILITIES: [&str; 11] = [
+pub(crate) const HOST_CAPABILITIES: [&str; 12] = [
     "kv.store",
     "message.post",
     "net.fetch",
@@ -42,16 +42,18 @@ pub(crate) const HOST_CAPABILITIES: [&str; 11] = [
     "permission.hook",
     "call.audio",
     "room.state",
+    "web.app",
 ];
 
 /// Approved like the others, but a permission to be run, not a host call.
-const NOT_HOST_CALLS: [&str; 6] = [
+const NOT_HOST_CALLS: [&str; 7] = [
     "schedule",
     "events",
     "interceptors",
     "permission.hook",
     "call.audio",
     "room.state",
+    "web.app",
 ];
 
 /// Most keys a `list` returns; equal to the entry cap, so it is never truncated.

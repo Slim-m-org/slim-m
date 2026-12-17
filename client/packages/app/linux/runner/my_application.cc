@@ -16,6 +16,7 @@
 #include "linux_window_mapped_channel.h"
 #include "linux_window_present_channel.h"
 #include "linux_window_suspended_channel.h"
+#include "web_app_channel.h"
 #include "youtube_player_channel.h"
 
 struct _MyApplication {
@@ -160,6 +161,7 @@ static void my_application_activate(GApplication* application) {
       self->messenger,
       fl_engine_get_texture_registrar(fl_view_get_engine(view)),
       GTK_OVERLAY(overlay));
+  web_app_channel_register(self->messenger, GTK_OVERLAY(overlay));
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

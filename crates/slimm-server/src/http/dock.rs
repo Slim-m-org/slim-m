@@ -87,6 +87,10 @@ pub struct Dock {
     hooks: Arc<super::module_hooks::Registry>,
     /// Modules' shared room states; see `module_rooms`.
     rooms: Arc<super::module_rooms::Rooms>,
+    /// The realtime rooms behind modules' web apps; see `web_relay`.
+    web_relay: Arc<super::web_relay::Relay>,
+    /// The pages those web apps are served from, one shared copy each.
+    web_pages: Arc<super::web_apps::PageCache>,
     /// The connector supervisor's client, when the operator set it up (decision 0134).
     host_run: Option<super::connector_host::HostRun>,
     /// Members' runs waiting on connectors; see `connector_runs`.
@@ -126,6 +130,16 @@ impl Dock {
     /// The rooms modules keep shared state in.
     pub(crate) fn rooms(&self) -> &super::module_rooms::Rooms {
         &self.rooms
+    }
+
+    /// The relay that carries messages between the people playing a module's web app.
+    pub fn web_relay(&self) -> &Arc<super::web_relay::Relay> {
+        &self.web_relay
+    }
+
+    /// The cache of served web app pages.
+    pub(super) fn web_pages(&self) -> &super::web_apps::PageCache {
+        &self.web_pages
     }
 
     /// Serializes installs and enables; admin actions are rare, so one lock for all modules is enough.
@@ -233,6 +247,8 @@ impl Dock {
             slot_cache: super::module_slot_cache::SlotCache::default(),
             hooks: Arc::default(),
             rooms: Arc::default(),
+            web_relay: Arc::default(),
+            web_pages: Arc::default(),
             connector_runs: Arc::default(),
             changes: Arc::default(),
             module_data: Arc::default(),
@@ -260,6 +276,8 @@ impl Dock {
             slot_cache: super::module_slot_cache::SlotCache::default(),
             hooks: Arc::default(),
             rooms: Arc::default(),
+            web_relay: Arc::default(),
+            web_pages: Arc::default(),
             connector_runs: Arc::default(),
             changes: Arc::default(),
             module_data: Arc::default(),
@@ -442,8 +460,8 @@ async fn install(
     require_manage_server(&state, ctx.user_id).await?;
     validate_module_id(&id)?;
     if query.source.as_deref() == Some(sources::FILE_ID) {
-        let (manifest, wasm) = dock_package::stored_file_module(&state, &id).await?;
-        let artifact = ArtifactSource::Bytes(wasm);
+        let (manifest, files) = dock_package::stored_file_module(&state, &id).await?;
+        let artifact = ArtifactSource::Bytes(files);
         let repo = Some(sources::FILE_REPO);
         return install_manifest(&state, &manifest, artifact, &req, repo, ctx.user_id)
             .await

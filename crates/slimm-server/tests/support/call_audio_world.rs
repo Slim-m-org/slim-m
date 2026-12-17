@@ -161,6 +161,7 @@ impl Rig {
                     local_network_approved: false,
                     schedules: &[],
                     platform: &platform,
+                    web_page: None,
                 },
             )
             .await

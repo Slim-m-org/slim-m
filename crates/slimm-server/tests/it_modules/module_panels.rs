@@ -74,6 +74,7 @@ async fn install_panel(w: &World, addon_api: u32) {
                 local_network_approved: false,
                 schedules: &[],
                 platform: &platform,
+                web_page: None,
             },
         )
         .await

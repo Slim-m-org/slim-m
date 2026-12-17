@@ -188,6 +188,16 @@ const UNCOVERED: &[(&str, &str)] = &[
      tests/it_realtime/ws.rs against a real socket.",
     ),
     (
+        "connectWebAppSocket",
+        "an upgrade, not a request/response: it documents only 101, 429 and 503, none with a body. The \
+         frames are exercised by tests/it_modules/web_app_socket.rs against a real socket.",
+    ),
+    (
+        "getWebAppPage",
+        "answers the module's own HTML rather than JSON, so there is no schema body to check; its \
+         headers, policy and refusals are covered by tests/it_modules/web_apps.rs.",
+    ),
+    (
         "getMetrics",
         "its 200 does a real network round trip probing the configured SFU's reachability, \
          same as listVoiceRoster and kickVoiceParticipant above, against this fixture's \

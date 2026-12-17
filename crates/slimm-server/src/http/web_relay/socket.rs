@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The socket a page talks to (decision 0149): one connection, one hello, then frames both ways
+//! until it ends, is taken over, loses its access or runs out of patience.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use futures_util::stream::{SplitSink, SplitStream};
+use futures_util::{SinkExt, StreamExt};
+use tokio::time::{interval_at, sleep, timeout};
+
+use super::access::{self, Denied};
+use super::bucket::Bucket;
+use super::frames::{self, ClientFrame, MAX_FRAME_BYTES, Opening};
+use super::pending::PendingGuard;
+use super::registry::{Handle, Permit, Relay, Seated};
+use super::tickets::Grant;
+use super::timing::Timing;
+use crate::http::AppState;
+use crate::ratelimit::Class;
+use crate::store::now_ms;
+
+/// What the transport may buffer; a frame between this and [`MAX_FRAME_BYTES`] is refused by name.
+const TRANSPORT_CAP: usize = 8 * 1024;
+/// How long one write may block before the peer is treated as gone.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// The close code for a frame over the cap.
+const TOO_BIG: u16 = 1009;
+/// Longest peer id a `send` may name.
+const MAX_TARGET_CHARS: usize = 64;
+
+type Sink = SplitSink<WebSocket, Message>;
+type Stream = SplitStream<WebSocket>;
+
+/// Upgrades the connection, if its address has a pre-hello slot left.
+pub(in crate::http) fn upgrade(ws: WebSocketUpgrade, state: AppState, address: String) -> Response {
+    let Some(pending) = state.dock.web_relay().pending.hold(&address) else {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many pending connections",
+        )
+            .into_response();
+    };
+    ws.max_message_size(TRANSPORT_CAP)
+        .max_frame_size(TRANSPORT_CAP)
+        .read_buffer_size(TRANSPORT_CAP)
+        .on_upgrade(move |socket| serve(socket, state, pending, address))
+}
+
+/// Why a connection ended, which decides whether its seat can be taken back.
+enum End {
+    /// The relay closed it and has already freed the seat.
+    Kicked(&'static str),
+    /// We close it with a reason and free the seat.
+    Bye(&'static str),
+    /// It said goodbye, or sent what no connection may.
+    Leave(Option<u16>),
+    /// It vanished: the seat waits for a resume.
+    Drop,
+}
+
+struct Seat {
+    _permit: Permit,
+    at: Seated,
+    handle: Handle,
+    grant: Grant,
+}
+
+async fn serve(socket: WebSocket, state: AppState, pending: PendingGuard, address: String) {
+    let relay = Arc::clone(state.dock.web_relay());
+    let timing = relay.timing();
+    let (mut sink, mut stream) = socket.split();
+    let seat = seat_for(&mut sink, &mut stream, &state, &relay, (&address, timing)).await;
+    drop(pending);
+    let Some(seat) = seat else {
+        return;
+    };
+    let serial = seat.handle.serial;
+    let end = run(
+        (&mut sink, &mut stream),
+        (&state, &relay),
+        (timing, seat.handle, &seat.at, &seat.grant),
+    )
+    .await;
+    finish(&mut sink, &relay, (&seat.at, serial), end).await;
+}
+
+async fn refuse(sink: &mut Sink, reason: &str) -> Option<Seat> {
+    let _ = write(sink, Message::Text(frames::bye(reason).into())).await;
+    let _ = sink.close().await;
+    None
+}
+
+/// Reads the hello and seats the connection, or says why not and returns `None`.
+async fn seat_for(
+    sink: &mut Sink,
+    stream: &mut Stream,
+    state: &AppState,
+    relay: &Arc<Relay>,
+    (address, timing): (&str, Timing),
+) -> Option<Seat> {
+    let first = timeout(timing.hello, stream.next()).await;
+    let opening = match first {
+        Ok(Some(Ok(Message::Text(text)))) => frames::opening(text.as_str()),
+        Err(_) => {
+            state.limiter.check(Class::WebAppHelloFailure, address);
+            return refuse(sink, "too_slow").await;
+        }
+        _ => None,
+    };
+    let Some(opening) = opening else {
+        state.limiter.check(Class::WebAppHelloFailure, address);
+        return refuse(sink, "bad_ticket").await;
+    };
+    let grant = match &opening {
+        Opening::Ticket(ticket) => relay.tickets.redeem(ticket, now_ms()),
+        Opening::Resume(token) => relay.owner_of(token).map(|o| o.grant),
+    };
+    let Some(grant) = grant else {
+        state.limiter.check(Class::WebAppHelloFailure, address);
+        return refuse(sink, "bad_ticket").await;
+    };
+    let open = match access::still_allowed(state, &grant).await {
+        Ok(open) => open,
+        Err(Denied::Gone(reason)) => return refuse(sink, reason).await,
+        Err(Denied::Unknown) => return refuse(sink, "going_away").await,
+    };
+    let name = crate::http::module_caller::caller_name(&state.store, grant.user)
+        .await
+        .unwrap_or_else(|| "Player".to_owned());
+    let Some(permit) = relay.try_connect() else {
+        return refuse(sink, "going_away").await;
+    };
+    let (conn, handle) = relay.new_conn();
+    let seated = match opening {
+        Opening::Ticket(_) => relay.join(&grant, name, open.max_players, conn),
+        Opening::Resume(token) => relay.resume(&token, conn),
+    };
+    match seated {
+        Ok(at) => Some(Seat {
+            _permit: permit,
+            at,
+            handle,
+            grant,
+        }),
+        Err(reason) => refuse(sink, reason).await,
+    }
+}
+
+async fn write(sink: &mut Sink, message: Message) -> Result<(), ()> {
+    match timeout(WRITE_TIMEOUT, sink.send(message)).await {
+        Ok(Ok(())) => Ok(()),
+        _ => Err(()),
+    }
+}
+
+async fn run(
+    (sink, stream): (&mut Sink, &mut Stream),
+    (state, relay): (&AppState, &Arc<Relay>),
+    (timing, mut handle, at, grant): (Timing, Handle, &Seated, &Grant),
+) -> End {
+    let started = tokio::time::Instant::now();
+    let mut bucket = Bucket::new(Instant::now());
+    let mut ping = interval_at(started + timing.ping_every, timing.ping_every);
+    let mut recheck = interval_at(started + timing.recheck_every, timing.recheck_every);
+    let silence = sleep(timing.silent_after);
+    tokio::pin!(silence);
+    loop {
+        tokio::select! {
+            biased;
+            reason = &mut handle.kicked => return End::Kicked(reason.unwrap_or("going_away")),
+            queued = handle.frames.recv() => match queued {
+                Some(text) => {
+                    if write(sink, Message::Text(text.to_string().into())).await.is_err() {
+                        return End::Drop;
+                    }
+                }
+                None => return End::Kicked("going_away"),
+            },
+            incoming = stream.next() => {
+                silence.as_mut().reset(tokio::time::Instant::now() + timing.silent_after);
+                match incoming {
+                    Some(Ok(Message::Text(text))) => {
+                        if let Some(end) = take_text(sink, relay, (at, handle.serial), &mut bucket, text.as_str()).await {
+                            return end;
+                        }
+                    }
+                    Some(Ok(Message::Close(_))) => return End::Leave(None),
+                    Some(Ok(Message::Binary(_))) => {
+                        if !bucket.take(Instant::now()) {
+                            return End::Bye("too_fast");
+                        }
+                    }
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) | None => return End::Drop,
+                }
+            }
+            _ = ping.tick() => {
+                if write(sink, Message::Ping(Vec::new().into())).await.is_err() {
+                    return End::Drop;
+                }
+            }
+            _ = recheck.tick() => {
+                if let Err(Denied::Gone(reason)) = access::still_allowed(state, grant).await {
+                    return End::Bye(reason);
+                }
+            }
+            () = &mut silence => return End::Drop,
+        }
+    }
+}
+
+/// One text frame from the page; `Some` ends the connection.
+async fn take_text(
+    sink: &mut Sink,
+    relay: &Relay,
+    (at, serial): (&Seated, u64),
+    bucket: &mut Bucket,
+    text: &str,
+) -> Option<End> {
+    if text.len() > MAX_FRAME_BYTES {
+        return Some(End::Leave(Some(TOO_BIG)));
+    }
+    if !bucket.take(Instant::now()) {
+        return Some(End::Bye("too_fast"));
+    }
+    match serde_json::from_str::<ClientFrame>(text) {
+        Ok(ClientFrame::Send { to, d }) if to.len() <= MAX_TARGET_CHARS => {
+            (!relay.send(at, serial, &to, &d)).then_some(End::Kicked("going_away"))
+        }
+        Ok(ClientFrame::Yield { off }) => {
+            (!relay.yield_role(at, serial, off)).then_some(End::Kicked("going_away"))
+        }
+        Ok(ClientFrame::Ping { n }) => write(sink, Message::Text(frames::pong(&n).into()))
+            .await
+            .is_err()
+            .then_some(End::Drop),
+        _ => None,
+    }
+}
+
+async fn finish(sink: &mut Sink, relay: &Arc<Relay>, (at, serial): (&Seated, u64), end: End) {
+    match end {
+        End::Kicked(reason) => say_bye(sink, reason).await,
+        End::Bye(reason) => {
+            relay.leave(at, serial, reason);
+            say_bye(sink, reason).await;
+        }
+        End::Leave(code) => {
+            relay.leave(at, serial, "going_away");
+            if let Some(code) = code {
+                let close = Message::Close(Some(CloseFrame {
+                    code,
+                    reason: "too_big".into(),
+                }));
+                let _ = write(sink, close).await;
+            }
+            let _ = sink.close().await;
+        }
+        End::Drop => relay.detach(at, serial),
+    }
+}
+
+async fn say_bye(sink: &mut Sink, reason: &str) {
+    let _ = write(sink, Message::Text(frames::bye(reason).into())).await;
+    let _ = sink.close().await;
+}

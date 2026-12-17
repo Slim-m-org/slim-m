@@ -62,6 +62,7 @@ async fn install(w: &World, id: &str, wasm: &[u8], addon_api: u32, slots: Vec<Mo
                 local_network_approved: false,
                 schedules: &[],
                 platform: &platform,
+                web_page: None,
             },
         )
         .await

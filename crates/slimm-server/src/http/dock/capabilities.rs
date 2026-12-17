@@ -3,6 +3,7 @@
 //! `dock.rs` to hold the file budget.
 
 use super::Manifest;
+use super::manifest::web_app::WEB_APP;
 use super::manifest::{NET_FETCH, call_audio};
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -34,6 +35,7 @@ pub(super) async fn carried_host_capabilities(
     let data_not_widened = data_not_widened(&current.data_schema, manifest);
     let hooks_not_widened = hooks_not_widened(state, manifest).await?;
     let same_call_audio = same_call_audio(state, manifest).await?;
+    let same_page = same_web_page(state, manifest).await?;
     Ok(current
         .approved_host_capabilities
         .into_iter()
@@ -44,6 +46,7 @@ pub(super) async fn carried_host_capabilities(
         .filter(|c| no_new_subscriptions || c != "events")
         .filter(|c| data_not_widened || c != "data.store")
         .filter(|c| same_call_audio || c != "call.audio")
+        .filter(|c| (same_build && same_page) || c != WEB_APP)
         .filter(|c| hooks_not_widened || !HOOK_CAPABILITIES.contains(&c.as_str()))
         .collect())
 }
@@ -68,6 +71,21 @@ async fn same_call_audio(state: &AppState, manifest: &Manifest) -> Result<bool, 
     let had = state.store.module_manifest_json(&manifest.id).await?;
     let had = had.as_deref().and_then(call_audio::declared_in);
     Ok(had == manifest.call_audio)
+}
+
+/// Whether the web app the manifest declares is the one stored: same page, title, permission and player cap, or neither has one.
+async fn same_web_page(state: &AppState, manifest: &Manifest) -> Result<bool, ApiError> {
+    let had = state.store.module_web_app(&manifest.id).await?;
+    Ok(match (had, &manifest.web_app) {
+        (None, None) => true,
+        (Some(had), Some(wanted)) => {
+            had.sha256 == wanted.sha256
+                && had.title == wanted.title
+                && had.permission == wanted.permission
+                && had.max_players == wanted.max_players
+        }
+        _ => false,
+    })
 }
 
 /// The hooks `id` declared at its last install; empty for a module that has none.

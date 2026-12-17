@@ -1,0 +1,145 @@
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
+# 0149 - A module can ship a web app: one sandboxed page, with a realtime room, opened inside the app
+
+Status: accepted; being built
+Date: 2026-12-16
+Extends: 0021 (modules), 0067 (install consent), 0091 (manifest platform sections), 0128 (in-app web views)
+Amends: 0007's "nothing is loaded into the client", for a page in a web view's sandbox only
+
+## The ask
+
+The owner, 2026-12-16: "can we make an FPS low poly game module/app for slim-m to test limits of slim apps?", then "we cant just build a web game and just render in app?", then "continue until functionality works on windows/linux with a functional multiplayer fps game within slim, hosted through a single module install in slim space settings".
+
+A wasm module answers requests and draws 2D scenes; it cannot run a game loop on the viewer's machine or pass thirty updates a second.
+A web page can do both, and every platform already has a web view.
+
+## The shape
+
+- A module may carry one web app: one self-contained HTML file, pinned by sha256 in the manifest like the wasm, fetched at install and stored by the server.
+  One file means no path handling, no archive and a page policy that can refuse every other load.
+- The server serves the page under a policy that gives it an opaque origin and lets it reach nothing but this server's realtime socket.
+- The server relays small messages between the people who have the same app open in the same channel.
+  It never runs or understands them: a page that needs an authority elects one, and the server names the host peer so that everyone agrees.
+- The client opens the page full size inside the app. The page never receives a session token, only a one-use ticket.
+
+## Manifest
+
+Add-on API 8. Capability `web.app`, approved by an admin at install like any host capability, and dropped for re-approval when either artifact changes.
+
+```json
+"addon_api": 8,
+"capabilities": ["web.app"],
+"web_app": {
+  "title": "Low Poly Arena",
+  "permission": "play",
+  "max_players": 12,
+  "artifact": { "path": "modules/<id>/<version>/app.html", "sha256": "<64 hex>" }
+}
+```
+
+- `title` at most 40 characters. `permission` is optional and names one of `permissions[].key`. `max_players` is 1 to 32, default 16.
+- `artifact.path` follows the wasm path's rules and ends in `app.html`. At most 8 MiB.
+- `web_app` without the capability, or the capability without `web_app`, is refused.
+- The wasm artifact stays required. A module that also declares an `app` extension point gets its launch message; see "Launching".
+- A package file (`module-package/1`) gains an optional `web_artifact` (base64). A manifest with `web_app` is refused without it.
+- Consent line: "Open its own page inside the app. The page runs on each member's device, sees the display names of the people playing, and can pass messages between them. It cannot see messages or accounts."
+
+## Routes
+
+All additive, all in `schema/openapi.yaml`.
+
+1. `GET /channels/{channel_id}/web-apps` (member, `VIEW_CHANNEL`):
+   `{"apps":[{"module_id","title","max_players","playing":<int>}]}`, only enabled modules whose `web.app` is approved and whose permission the caller holds.
+2. `POST /channels/{channel_id}/web-apps/{module_id}/sessions` (same checks, write rate class):
+   `{"page_path":"/web-apps/{module_id}/{sha256}","socket_path":"/web-apps/socket","ticket":"<opaque>","expires_at_ms":<int>}`.
+   A ticket is random, held in memory as a hash, single use, valid for 120 seconds, and bound to the user, the session, the channel and the module.
+   404 for a module without an approved web app, 403 without access, 409 when disabled.
+3. `GET /web-apps/{module_id}/{sha256}` (no auth; the page is not secret and a web view has no token):
+   the HTML, only when the sha matches the stored one and the module is enabled and approved. Headers below. Cacheable forever (`immutable`).
+4. `GET /web-apps/socket` (WebSocket, no auth header; the first frame authenticates).
+
+The client opens `<server><page_path>#t=<ticket>&s=<url-encoded ws url>&theme=dark|light`.
+The ticket is in the fragment, so it reaches no log.
+
+### Page headers
+
+```
+Content-Type: text/html; charset=utf-8
+Content-Security-Policy: sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; connect-src <this request's ws origin>; form-action 'none'; base-uri 'none'; webrtc 'block'
+Permissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=(), usb=(), serial=(), hid=(), payment=(), clipboard-read=()
+Referrer-Policy: no-referrer
+X-Content-Type-Options: nosniff
+Cross-Origin-Resource-Policy: cross-origin
+Cache-Control: public, max-age=31536000, immutable
+```
+
+The ws origin is `wss://<Host>` or, when the request did not arrive over TLS (by the server's existing trusted-proxy rules), `ws://<Host>`.
+`Host` is validated as a host with an optional port before it is written into a header.
+Browsers do not enforce `webrtc 'block'` yet, so both desktop views turn WebRTC off themselves.
+In a browser (the web client, phones, the flatpak) a hostile page could still open a peer connection, which is one more reason an admin has to approve it.
+A sandboxed page can also navigate itself to another site, and no policy stops that in a browser tab.
+The web client treats a second load of its frame as a failure and removes the frame, which cuts the page off from the player but does not stop one load.
+In a browser the page can therefore send what it knows (the ticket, the display names) to a site it chooses, which is the same reason an admin approves it.
+No `frame-ancestors`, because the web client of any deployment may frame it.
+
+## The socket
+
+Text frames of JSON, at most 4096 bytes each. The server accepts an `Origin` of `null`.
+
+Client to server:
+
+- `{"t":"hello","v":1,"ticket":"..."}` or `{"t":"hello","v":1,"resume":"..."}`: the first frame, within 10 seconds.
+- `{"t":"yield"}` and `{"t":"yield","off":true}`: see the host rules below.
+- `{"t":"send","to":"all"|"host"|"<peer>","d":<any JSON>}`: `all` excludes the sender; `host` sent by the host itself comes back to it.
+- `{"t":"ping","n":<number>}`.
+
+Server to client:
+
+- `{"t":"welcome","v":1,"you":"<peer>","host":"<peer>","room":"<opaque>","max_players":12,"peers":[{"id","name"}],"resume":"<token>"}`: `peers` includes you.
+- `{"t":"join","peer":{"id","name"}}`, `{"t":"leave","id":"<peer>"}`, `{"t":"host","id":"<peer>"}`.
+- `{"t":"msg","from":"<peer>","d":<any>}`.
+- `{"t":"pong","n":<number>}`.
+- `{"t":"bye","reason":"<code>"}` then a close: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`.
+
+Rules:
+
+- A room is one module in one channel, in memory, gone when its last peer leaves.
+- A peer id is random per connection; it is never the user id. `name` is the member's display name in this Space.
+- The host is the peer that has been in the room longest. When it leaves, the next longest is named with `host`.
+- `resume` lets a dropped connection come back within 30 seconds with the same peer id; the others see no leave in that time. If the dropped peer was the host and other connected peers exist, the role moves to the next after a 3 second grace, while the seat still lasts the 30 seconds; a host that resumes inside the grace stays host, and one that resumes after it comes back as a normal peer whose `welcome` names the new host. A lone host that resumes stays host.
+- A page that cannot run (a hidden or minimised window stops animation frames) should send `yield` when `document.hidden` becomes true and `{"t":"yield","off":true}` when it is visible again. Any peer may say so, host or not. Whenever the host has yielded and a connected peer that has not is there, by a `yield`, an `off`, a join or a resume, the role moves to the longest-present such peer, announced with `host`; with no such peer nothing changes. A `resume` starts without the mark, so a page still hidden sends it again. A peer that yielded is passed over by every election while any connected peer has not; `off` makes it eligible again without taking the role from a host that has not yielded. All role changes happen under one lock, so every peer hears them in the same order and a `welcome` names the host as of its own place in that order.
+- One connection per user per room: a newer one replaces the older (`replaced`).
+- Rate per connection: 60 messages a second, burst 120, then `too_fast`. Room fan-out is bounded by `max_players`.
+- Each connection has a queue of 256 frames; a peer that cannot keep up is closed with `too_slow` rather than slowing anyone else.
+- Access is checked again every 30 seconds and whenever the module changes: losing the channel, the permission, the session or the module closes the connection.
+- The server pings at the WebSocket level every 20 seconds and drops a peer silent for 45.
+- At most 64 rooms per module and 256 connections per deployment.
+
+## Opening it in the client
+
+- Web: an `<iframe sandbox="allow-scripts allow-pointer-lock" allow="fullscreen; pointer-lock">`.
+- Windows and Linux: a real child view in the window over the page's rectangle, not a captured texture.
+  The YouTube player is a texture because it must scroll and clip inside messages; a game needs the keyboard, the mouse lock and the GPU, and it fills a page of its own, so nothing scrolls under it.
+  It is separate from the YouTube player and both may exist.
+- Where no web view can load (the flatpak, no WebKitGTK, no WebView2) and on phones for now: the page opens in the browser, with the same URL.
+- The page is a full-screen route inside the shell with a Flutter header above the native view: back, the title, how many are playing, fullscreen. A voice call carries on.
+- The native view hides while any Flutter route, menu or dialog is over it, and closes with its route.
+- The view may load only the URL it was opened with: any navigation, new window, download, permission request or external scheme is refused. Pointer lock is the one permission granted.
+- The view is private: nothing it stores outlives it.
+
+Native channel `top.npcserver.slimm/web_app`:
+`probe -> bool`, `open {url} -> bool`, `bounds {x, y, width, height, pixelRatio}` in logical window pixels, `visible {on}`, `focus`, `close`;
+and back to Dart `event {"event":"loaded"|"failed"|"crashed"}`.
+
+## Launching
+
+- A module with a `web_app` is launched like any `app`: from the composer's apps menu or `/id`, which posts the message that everyone in the channel sees.
+  The module's own `app` scene is the message's picture.
+- Under that surface the client draws one button, "Play", with how many are playing. It opens the page for that channel.
+- An older client shows the scene without the button.
+
+## What it never does
+
+- The page gets no session token, no cookie, no user id, no message and no file.
+- The server stores nothing a page sends and runs none of it.
+- The relay is not an authority: a modified page can cheat among the people playing. That is accepted for games among friends and said in the module guide.

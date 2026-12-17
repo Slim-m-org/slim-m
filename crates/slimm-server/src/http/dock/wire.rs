@@ -109,12 +109,24 @@ pub(super) struct ManifestDto {
     /// The module's own words about what it does with a call it hears; shown at consent.
     #[serde(skip_serializing_if = "Option::is_none")]
     call_audio: Option<CallAudioDto>,
+    /// The page the module opens inside the app (decision 0149); shown at consent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_app: Option<WebAppDto>,
     /// Sent back with the install so consent is bound to what was reviewed.
     review_digest: String,
     #[serde(flatten)]
     platform: PlatformDto,
     #[serde(flatten)]
     connector: super::dock_connector::ConnectorAskDto,
+}
+
+#[derive(Serialize)]
+struct WebAppDto {
+    title: String,
+    max_players: u32,
+    sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    permission: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -252,6 +264,12 @@ impl From<Manifest> for ManifestDto {
                 purpose: c.purpose,
                 keeps: c.keeps,
                 permission: c.permission,
+            }),
+            web_app: m.web_app.map(|w| WebAppDto {
+                title: w.title,
+                max_players: w.max_players,
+                sha256: w.sha256,
+                permission: w.permission,
             }),
             platform: PlatformDto {
                 addon_api: m.platform.addon_api,

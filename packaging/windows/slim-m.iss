@@ -63,6 +63,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Notifications\Set
 [UninstallDelete]
 ; The in-app YouTube player's WebView2 profile (decision 0128); nothing else writes there.
 Type: filesandordirs; Name: "{localappdata}\slim-m\WebView2"
+; A module web app's own profile (decision 0149), apart from the player's because their WebView2 options differ.
+Type: filesandordirs; Name: "{localappdata}\slim-m\WebView2App"
 
 [Run]
 Filename: "{app}\slim-m.exe"; Description: "Start slim-m"; Flags: nowait postinstall skipifsilent

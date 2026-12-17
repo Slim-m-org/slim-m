@@ -391,6 +391,10 @@ classes! {
     /// before it reaches the store. A real client misses only when its 30-second ticket
     /// lapsed or its session was revoked, so the burst of ten is generous.
     HelloFailure,
+    /// A web app relay hello that did not seat (decision 0149), charged to the connecting address.
+    ///
+    /// Its own bucket, so a hostile page missing tickets cannot lock its user and their NAT out of `/ws`.
+    WebAppHelloFailure,
     /// Playing a soundboard clip into a call (decision 0118), charged per caller.
     ///
     /// One play every three seconds with no burst beyond it: each accepted play
@@ -497,6 +501,7 @@ impl Class {
             Class::DiagnosticTransfer => (12.0, 1.0 / 5.0),
             // See this variant's own doc comment for how these were sized.
             Class::HelloFailure => (10.0, 1.0 / 2.0),
+            Class::WebAppHelloFailure => (10.0, 1.0 / 2.0),
         }
     }
 }

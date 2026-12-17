@@ -59,6 +59,7 @@ async fn install_slot_module(w: &World, id: &str, wasm: &[u8]) {
                 local_network_approved: false,
                 schedules: &[],
                 platform: &platform,
+                web_page: None,
             },
         )
         .await

@@ -438,6 +438,7 @@ Only its headers and `WebView2LoaderStatic.lib` are used, so no `WebView2Loader.
 The licenses gate does not see a CMake download, which is why it is recorded here.
 The runtime is the system's Evergreen WebView2, part of Windows 11 and present on most Windows 10 machines; without it the player reports itself unavailable and a video opens in the browser.
 The player's profile lives in `%LOCALAPPDATA%\slim-m\WebView2`, in private mode, and the installer removes it on uninstall.
+A module's web app (decision 0149) uses the same SDK and runtime through `windows/runner/web_app_win.cpp`, a windowed controller in a child window rather than a captured texture; its profile is `%LOCALAPPDATA%\slim-m\WebView2App`, in private mode, because WebView2 refuses two environments on one folder with different options, and the installer removes it too.
 
 `scripts/lib/test_webview_plugin_lock.py` fails if `pubspec.lock` ever gains one of the plugins above that would link a webview engine into the Linux build.
 

@@ -70,6 +70,12 @@ bool BindAll(void* lib) {
          Bind(lib, "jsc_value_to_string", &g_api.jsc_value_to_string);
 }
 
+// Nothing a page streams is ever saved to disk.
+void OnDownloadStarted(void* context, void* download, gpointer user_data) {
+  const Api* api = Load();
+  if (api->download_cancel != nullptr) api->download_cancel(download);
+}
+
 }  // namespace
 
 const Api* Load() {
@@ -92,12 +98,34 @@ const Api* Load() {
        &g_api.web_context_set_sandbox_enabled);
   Bind(lib, "webkit_download_cancel", &g_api.download_cancel);
   Bind(lib, "webkit_permission_request_deny", &g_api.permission_request_deny);
+  Bind(lib, "webkit_permission_request_allow", &g_api.permission_request_allow);
+  Bind(lib, "webkit_web_view_load_uri", &g_api.web_view_load_uri);
+  Bind(lib, "webkit_web_view_get_context", &g_api.web_view_get_context);
+  Bind(lib, "webkit_response_policy_decision_get_response",
+       &g_api.response_policy_decision_get_response);
+  Bind(lib, "webkit_uri_response_get_status_code",
+       &g_api.uri_response_get_status_code);
   if (!BindAll(lib)) {
     g_warning("youtube player: %s lacks a call the player needs", kLibrary);
     return nullptr;
   }
   g_loaded = true;
   return &g_api;
+}
+
+void ConfigureContext(const Api* api) {
+  static bool configured = false;
+  if (configured || api == nullptr || api->web_context_get_default == nullptr) {
+    return;
+  }
+  configured = true;
+  void* context = api->web_context_get_default();
+  if (api->web_context_set_sandbox_enabled != nullptr &&
+      g_find_program_in_path("bwrap") != nullptr) {
+    api->web_context_set_sandbox_enabled(context, TRUE);
+  }
+  g_signal_connect(context, "download-started", G_CALLBACK(OnDownloadStarted),
+                   nullptr);
 }
 
 }  // namespace slimm_webkit

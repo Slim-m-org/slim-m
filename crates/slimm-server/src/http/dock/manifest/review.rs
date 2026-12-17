@@ -45,6 +45,9 @@ struct Reviewed<'a> {
     /// The image, egress, volume and limits a host-run connector asks the host to run with.
     #[serde(skip_serializing_if = "Option::is_none")]
     host_run: Option<HostRunAsk<'a>>,
+    /// The page everyone playing runs, its words and who may open it, so a swapped page changes the digest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_app: Option<(&'a str, Option<&'a str>, u32, &'a str)>,
 }
 
 #[derive(Serialize)]
@@ -187,6 +190,14 @@ impl Manifest {
                 .as_ref()
                 .and_then(|c| c.host_run.as_ref())
                 .map(HostRunAsk::of),
+            web_app: self.web_app.as_ref().map(|w| {
+                (
+                    w.title.as_str(),
+                    w.permission.as_deref(),
+                    w.max_players,
+                    w.sha256.as_str(),
+                )
+            }),
         };
         let json = serde_json::to_vec(&reviewed).unwrap_or_default();
         to_hex(&Sha256::digest(json))

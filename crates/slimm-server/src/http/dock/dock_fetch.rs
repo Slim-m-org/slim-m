@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::Enabled;
 use super::fetch::{self, FetchError, fetch_first};
+use super::manifest::web_app::ManifestWebApp;
 use super::manifest::{IndexEntry, Manifest, parse_index, parse_manifest};
 use super::sources::Origin;
 use crate::http::error::ApiError;
@@ -112,6 +113,21 @@ pub(super) async fn fetch_artifact(
     if digest != manifest.artifact.sha256 {
         return Err(ApiError::UpstreamInvalid(
             "the module artifact's sha256 does not match its manifest".to_owned(),
+        ));
+    }
+    Ok(bytes)
+}
+
+/// The module's web page at `web_app.artifact.path`, refused unless its sha256 is the manifest's.
+pub(super) async fn fetch_web_page(
+    dock: &Enabled,
+    origin: &Origin,
+    web_app: &ManifestWebApp,
+) -> Result<Vec<u8>, ApiError> {
+    let bytes = fetch_path(dock, origin, &web_app.path, fetch::Limits::WEB_PAGE).await?;
+    if to_hex(&Sha256::digest(&bytes)) != web_app.sha256 {
+        return Err(ApiError::UpstreamInvalid(
+            "the web app's sha256 does not match its manifest".to_owned(),
         ));
     }
     Ok(bytes)
