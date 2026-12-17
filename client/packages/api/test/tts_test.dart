@@ -53,4 +53,14 @@ void main() {
     expect(ServerEvent.parse(jsonEncode({'type': 'tts.failed'})),
         isNot(isA<TtsFailed>()));
   });
+
+  test('a voice.command_heard frame parses, and one without a channel does not',
+      () {
+    final event = ServerEvent.parse(
+        jsonEncode({'type': 'voice.command_heard', 'channel_id': 'c1'}));
+    expect(event, isA<VoiceCommandHeard>());
+    expect((event as VoiceCommandHeard).channelId, 'c1');
+    expect(ServerEvent.parse(jsonEncode({'type': 'voice.command_heard'})),
+        isNot(isA<VoiceCommandHeard>()));
+  });
 }

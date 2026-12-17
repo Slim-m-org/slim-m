@@ -25653,6 +25653,7 @@ components:
         - $ref: "#/components/schemas/VoiceNotice"
         - $ref: "#/components/schemas/SoundboardPlayed"
         - $ref: "#/components/schemas/TtsFailed"
+        - $ref: "#/components/schemas/VoiceCommandHeard"
         - $ref: "#/components/schemas/ServerPong"
         - $ref: "#/components/schemas/ServerError"
     CanvasObjectPlaced:
@@ -27643,6 +27644,23 @@ components:
         type:
           type: string
           enum: [tts.failed]
+        channel_id:
+          type: string
+          format: uuid
+
+    VoiceCommandHeard:
+      type: object
+      required: [type, channel_id]
+      description: >
+        The account said the Space's wake phrase on its own in a call whose
+        transcript has voice commands on, so a command may follow within a few
+        seconds. Delivered only to the connections of the account that spoke,
+        never persisted, with no catch-up. The client shows a short
+        "Listening" chip in the call header.
+      properties:
+        type:
+          type: string
+          enum: [voice.command_heard]
         channel_id:
           type: string
           format: uuid

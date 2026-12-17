@@ -129,6 +129,51 @@ async fn the_phrase_marks_for_the_speaker_once_and_a_wake_arms_the_next_line() {
 }
 
 #[tokio::test]
+async fn the_phrase_alone_tells_the_speaker_it_was_heard_and_nothing_else_does() {
+    let rig = transcribing("spoken-heard", 1).await;
+    let who = &rig.people[0];
+    set(&rig, json!({ "voice_commands": true })).await;
+    tokio::time::sleep(REFRESH).await;
+    let mut events = rig.state.hub.subscribe_ephemeral();
+    let id = start(&rig, who).await;
+
+    say(
+        &rig,
+        who,
+        id,
+        &["We need a space to park.", "Hey space, mark that."],
+    )
+    .await;
+    let mut heard = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let Event::VoiceCommandHeard { user_id, .. } = event {
+            heard.push(user_id);
+        }
+    }
+    assert!(
+        heard.is_empty(),
+        "a line that is not only the phrase says nothing"
+    );
+
+    say(&rig, who, id, &["A space."]).await;
+    let event = wait_for("the wake event", || {
+        let mut found = None;
+        while let Ok(event) = events.try_recv() {
+            if let Event::VoiceCommandHeard {
+                user_id,
+                channel_id,
+            } = event
+            {
+                found = Some((user_id, channel_id));
+            }
+        }
+        async move { found }
+    })
+    .await;
+    assert_eq!(event, (who.id, rig.channel));
+}
+
+#[tokio::test]
 async fn a_call_started_before_the_switch_never_acts_on_speech() {
     let rig = transcribing("spoken-before", 1).await;
     let who = &rig.people[0];

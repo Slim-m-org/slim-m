@@ -324,6 +324,58 @@ void main() {
     await tester.pump(callMarkChipFor);
   });
 
+  testWidgets('hearing the phrase alone shows Listening for ten seconds', (
+    tester,
+  ) async {
+    final rig = await _pump(tester, _dock());
+    const listening = 'Listening - say mark that, or note ...';
+
+    rig.events.add(const api.VoiceCommandHeard(channelId: 'voice-2'));
+    await tester.pump();
+    expect(find.text(listening), findsNothing, reason: 'another call');
+
+    rig.events.add(const api.VoiceCommandHeard(channelId: 'voice-1'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(listening), findsOneWidget);
+    await tester.pump(callMarkChipFor);
+    expect(find.text(listening), findsOneWidget, reason: 'longer than a mark');
+
+    rig.events.add(
+      api.CallTranscriptMarkChanged(
+        channelId: 'voice-1',
+        transcriptId: 't1',
+        markId: 'm1',
+        mark: api.TranscriptMark.fromJson(_mark('m1', 'me')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(listening), findsNothing);
+    expect(find.text('Marked'), findsOneWidget);
+    await tester.pump(callMarkChipFor);
+  });
+
+  testWidgets('Listening ellipsizes in a header too narrow for it', (
+    tester,
+  ) async {
+    final rig = await _pump(
+      tester,
+      const SizedBox(width: 160, child: CallMarkChipView(channelId: 'voice-1')),
+    );
+
+    rig.events.add(const api.VoiceCommandHeard(channelId: 'voice-1'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(callMarkChipKey)).width,
+      lessThanOrEqualTo(160),
+    );
+    await tester.pump(callListeningChipFor);
+  });
+
   testWidgets(
     'only the author may remove a mark, and a tap jumps to its line',
     (tester) async {

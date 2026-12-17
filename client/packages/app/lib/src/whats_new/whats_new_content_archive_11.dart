@@ -466,6 +466,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'Calls that run past four hours keep being transcribed, and a call '
         'with several transcripts shows them as one.',
       ),
+      WhatsNewPoint(
+        'Voice commands hear "a space" when the "hey" is dropped, and you see '
+        '"Listening" in the call header when the phrase alone was heard.',
+      ),
     ],
   ),
 ];

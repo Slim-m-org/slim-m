@@ -49,6 +49,57 @@ fn nothing_else_is_acted_on() {
 }
 
 #[test]
+fn a_dropped_hey_counts_with_a_command_right_after_or_alone() {
+    let p = phrase();
+    for line in [
+        "A Space Clip That.",
+        "A space. Clip that.",
+        "a space, mark that",
+        "Ay space, bookmark this",
+        "eh space mark that",
+        "8 space, clip that",
+        "Okay so a space, please mark that",
+    ] {
+        assert_eq!(parse(line, &p), Parsed::Mark, "{line}");
+    }
+    assert_eq!(
+        parse("A space, note call the plumber", &p),
+        Parsed::Note("call the plumber".into())
+    );
+    for line in ["A space.", "ay space", "8 spaces,", "Okay, a space"] {
+        assert_eq!(parse(line, &p), Parsed::Wake, "{line}");
+    }
+}
+
+#[test]
+fn a_dropped_hey_is_ignored_inside_a_sentence() {
+    let p = phrase();
+    for line in [
+        "a space to mark things",
+        "we found a space to park",
+        "I need a space, mark my words",
+        "is there a space? mark that",
+        "that was a space clip that fell off",
+        "a space, you can mark that later",
+        "a space, note",
+        "a spaceship, mark that",
+        "a place, mark that",
+        "8 days to space, mark that",
+        "a mark that",
+        "the a space",
+    ] {
+        assert_eq!(parse(line, &p), Parsed::None, "{line}");
+    }
+}
+
+#[test]
+fn a_dropped_hey_is_only_for_a_phrase_that_starts_with_hey() {
+    let orbit = WakePhrase::parse("computer space").unwrap();
+    assert_eq!(parse("a space, mark that", &orbit), Parsed::None);
+    assert_eq!(parse("a space", &orbit), Parsed::None);
+}
+
+#[test]
 fn a_note_is_cut_to_500_characters() {
     let long = format!("hey space note {}", "word ".repeat(200));
     let Parsed::Note(text) = parse(&long, &phrase()) else {
@@ -77,7 +128,7 @@ fn a_wake_arms_the_speaker_for_ten_seconds_and_a_command_cools_down() {
     let mut ears = Listening::default();
     assert_eq!(
         ears.hear((session, alex), 0, "Hey space.", &p),
-        Parsed::None
+        Parsed::Wake
     );
     assert_eq!(
         ears.hear((session, sam), 1_000, "Mark that.", &p),
@@ -99,7 +150,7 @@ fn a_wake_arms_the_speaker_for_ten_seconds_and_a_command_cools_down() {
     );
     assert_eq!(
         ears.hear((session, alex), 20_000, "Hey space.", &p),
-        Parsed::None
+        Parsed::Wake
     );
     assert_eq!(
         ears.hear((session, alex), 31_000, "mark that", &p),
