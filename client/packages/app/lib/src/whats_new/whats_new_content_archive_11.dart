@@ -458,6 +458,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'as a leaderboard, says so before you install it. Clear data on its '
         'page now removes what it kept for members too.',
       ),
+      WhatsNewPoint(
+        'Swiping from the left edge of the screen always opens the channel '
+        'list now, even over a message.',
+      ),
     ],
   ),
 ];

@@ -26,6 +26,7 @@ import 'package:slimm_app/src/widgets/drawer_edge_drag.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_context_menu.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_transcript.dart';
+import 'package:slimm_app/src/features/messages/widgets/swipe_to_reply.dart';
 import 'package:slimm_app/src/features/modules/widgets/module_scene_view.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -261,6 +262,60 @@ void main() {
     await _drag(tester, _spot(tester, 'm1', x: 4), const Offset(220, 0));
     expect(rig.replies, isEmpty);
     expect(rig.drawerChanges, [true]);
+  });
+
+  testWidgets(
+    'a drag anywhere in the edge band opens the drawer, not a reply',
+    (tester) async {
+      final rig = await _pump(tester, messages: one);
+      await _drag(tester, _spot(tester, 'm1', x: 10), const Offset(220, 0));
+      expect(rig.replies, isEmpty);
+      expect(rig.drawerChanges, [true]);
+    },
+  );
+
+  testWidgets('a drag just past the edge band still replies', (tester) async {
+    final rig = await _pump(tester, messages: one);
+    await _drag(tester, _spot(tester, 'm1', x: 40), const Offset(120, 0));
+    expect(rig.replies, ['m1']);
+    expect(rig.drawerChanges, isEmpty);
+  });
+
+  Future<int> bareReplies(WidgetTester tester, double fromX) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var replies = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: SwipeToReply(
+            enabled: true,
+            onReply: () => replies++,
+            child: const SizedBox(
+              width: 390,
+              height: 844,
+              child: ColoredBox(color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _drag(tester, Offset(fromX, 300), const Offset(120, 4));
+    return replies;
+  }
+
+  testWidgets('a bare reply swipe refuses a press inside the edge band', (
+    tester,
+  ) async {
+    expect(await bareReplies(tester, 10), 0);
+  });
+
+  testWidgets('a bare reply swipe accepts a press outside the edge band', (
+    tester,
+  ) async {
+    expect(await bareReplies(tester, 60), 1);
   });
 
   testWidgets('a row that cannot be replied to does not swipe', (tester) async {
