@@ -193,7 +193,13 @@ final previewAutoThresholdProvider = StreamProvider.autoDispose<double>((ref) {
   ref.onDispose(out.close);
   ref.listen(micPreviewProvider, (_, reading) {
     if (reading.status != MicPreviewStatus.live) return;
-    out.add(estimator.add(reading.levelDb));
+    final line = estimator.add(reading.levelDb);
+    out.add(line);
+    unawaited(
+      ref
+          .read(voiceSettingsControllerProvider.notifier)
+          .rememberLearnedThreshold(line),
+    );
   });
   return out.stream;
 });

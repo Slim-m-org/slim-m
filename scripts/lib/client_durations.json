@@ -1990,6 +1990,7 @@
 "test/features/voice/dm_ring_accept_loads_channel_test.dart": 0.8,
 "test/features/voice/dock_more_menu_stable_test.dart": 1.4,
 "test/features/voice/dock_canvas_default_test.dart": 3.0,
+"test/features/voice/learned_threshold_test.dart": 1.0,
 "test/features/voice/dock_more_menu_test.dart": 1.9,
 "test/features/voice/duration_formats_test.dart": 0.5,
 "test/features/voice/encoder_verdict_test.dart": 1.0,

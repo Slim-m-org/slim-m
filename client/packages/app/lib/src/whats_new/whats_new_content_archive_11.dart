@@ -450,6 +450,11 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     headline: 'Games that remember you',
     points: [
       WhatsNewPoint(
+        'Automatic sensitivity no longer cuts off soft voices under Strong and '
+        'Strongest noise suppression, and the Settings meter shows the same '
+        'line your call uses.',
+      ),
+      WhatsNewPoint(
         'After you jump to a search result, the chat stays on it while '
         'pictures and older messages finish loading.',
       ),
