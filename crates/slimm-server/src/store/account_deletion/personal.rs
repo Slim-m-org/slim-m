@@ -104,6 +104,7 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     exec!(tx, "DELETE FROM category_mutes WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM web_app_saves WHERE user_id = ?", user_id);
     exec!(
         tx,
         "DELETE FROM voice_notify_prefs WHERE user_id = ?",

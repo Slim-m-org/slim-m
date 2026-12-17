@@ -33,6 +33,7 @@ pub(super) mod module_stats;
 pub(super) mod module_timers;
 pub(super) mod module_web_apps;
 pub(super) mod platform;
+mod web_app_saves;
 
 use self::module_metadata::insert_module_metadata;
 pub use connector_host_run::{EgressHost, HostRun, HostRunSpec, TurnedOff};
@@ -42,6 +43,7 @@ pub use module_timers::{DueTimer, TimerSpec};
 pub use module_web_apps::{WebAppMeta, WebPage};
 use platform::write_platform;
 pub use platform::{ModulePlatform, ModuleSettingDef, ModuleSlot, SettingChoice, SettingKind};
+pub use web_app_saves::MAX_WEB_APP_SAVE_BYTES;
 
 /// One installed module, as recorded at its last install.
 #[derive(Debug, Clone)]

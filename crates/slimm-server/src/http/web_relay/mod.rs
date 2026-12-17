@@ -8,6 +8,7 @@ mod bucket;
 mod frames;
 mod pending;
 mod registry;
+mod saves;
 mod socket;
 mod tickets;
 mod timing;

@@ -27,6 +27,9 @@ const SETTINGS: &str = "SELECT presence_visibility, notification_preference,
         (SELECT json_group_array(json_object('category_id', lower(hex(category_id)),
                 'created_at', created_at))
            FROM category_mutes WHERE user_id = ?1) AS category_mutes_json,
+        (SELECT json_group_array(json_object('module_id', module_id,
+                'value', json(value), 'updated_at', updated_at))
+           FROM web_app_saves WHERE user_id = ?1) AS web_app_saves_json,
         (SELECT json_object('timezone', s.timezone, 'off_hours_mode', s.off_hours_mode,
                 'snooze_until', s.snooze_until,
                 'days', (SELECT json_group_array(json_object('weekday', weekday,

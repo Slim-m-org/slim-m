@@ -286,10 +286,10 @@ pub use module_stats::{ModuleRunStat, RunResult, RunTiming, StorageUsage};
 pub use modules::{
     ConnectorInstall, DockProvenance, DueTimer, EgressHost, HookChange, HookDecl, HookKind,
     HostRun, HostRunSpec, InstallModuleRequest, InstalledConnector, InstalledModule,
-    ModuleExtensionPoint, ModuleExtensionPointSpec, ModuleHook, ModulePermissionSpec,
-    ModulePlatform, ModuleRuntimeLimits, ModuleSchedule, ModuleSettingDef, ModuleSlot,
-    ScheduleMove, SettingChoice, SettingKind, TimerSpec, TurnedOff, WebAppMeta, WebPage,
-    hook_stats_key,
+    MAX_WEB_APP_SAVE_BYTES, ModuleExtensionPoint, ModuleExtensionPointSpec, ModuleHook,
+    ModulePermissionSpec, ModulePlatform, ModuleRuntimeLimits, ModuleSchedule, ModuleSettingDef,
+    ModuleSlot, ScheduleMove, SettingChoice, SettingKind, TimerSpec, TurnedOff, WebAppMeta,
+    WebPage, hook_stats_key,
 };
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;

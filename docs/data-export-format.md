@@ -59,7 +59,7 @@ Deleted messages are never exported.
 | File | Rows |
 | --- | --- |
 | `profile.json` | `id`, `username`, `display_name`, `pronouns`, `about`, `status_text`, `profile_color_rgb`, `created_at`, `avatar_updated_at`, `banner_updated_at`, `nickname`, `roles` (`id`, `name`). |
-| `settings.json` | `presence_visibility`, `notification_preference`, `has_push_content`, `channel_preferences`, `category_mutes`, `voice_notifications`, `notification_schedule` (timezone, off-hours mode, snooze, days, allowed members and channels). |
+| `settings.json` | `presence_visibility`, `notification_preference`, `has_push_content`, `channel_preferences`, `category_mutes`, `voice_notifications`, `web_app_saves` (what a module's page remembers for the member: `module_id`, `value`, `updated_at`), `notification_schedule` (timezone, off-hours mode, snooze, days, allowed members and channels). |
 | `linked_accounts.jsonl` | `provider`, `external_id`, `username`, `display_name`, `linked_at`, `share_activity` (boolean: whether the member shows what they play there). |
 | `messages.jsonl` | The member's own messages, with `channel_id`, `channel_kind` (`text`, `voice` or `dm`), `channel_name` (null for a direct message), `thread_of_message_id`, and `forwarded_from` (ids and time only, no text). |
 | `reactions.jsonl` | `message_id`, `channel_id`, `emoji`, `created_at`. |
