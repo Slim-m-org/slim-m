@@ -458,6 +458,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'as a leaderboard, says so before you install it. Clear data on its '
         'page now removes what it kept for members too.',
       ),
+      WhatsNewPoint('Swipe down on the emoji, GIF or photo panel to close it.'),
     ],
   ),
 ];
