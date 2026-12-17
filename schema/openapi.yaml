@@ -14964,13 +14964,16 @@ paths:
         `resume`) and then `join`, `leave`, `host`, `msg` and `pong` frames; a
         page sends `send` (`to` is `all`, `host` or a peer id; `d` is any JSON),
         `ping`, and `yield` when it stops running (`"off": true` when it is
-        back), which moves the host role to a peer that has not. Text frames only, at most 4096 bytes. A connection ends with
+        back), which moves the host role to a peer that has not. `load` answers
+        `saved` (`d`, the one JSON value kept for this member and module, or
+        null) and `save` (`d`, at most 2048 bytes as text; null forgets it)
+        answers `stored` (`ok`). Text frames only, at most 4096 bytes. A connection ends with
         `{"t":"bye","reason"}` where the reason is `bad_ticket`, `room_full`,
         `too_fast`, `too_slow`, `removed`, `module_off`, `replaced` or
         `going_away`. A connection that drops keeps its seat for 30 seconds; its
         last `resume` token takes it back. The `Origin` header is not checked,
         since a sandboxed page sends `null`; the ticket is the credential. The
-        server never reads what a page sends.
+        server never reads what a page sends, and stores only what `save` gives it.
       responses:
         "101":
           description: Switching protocols.

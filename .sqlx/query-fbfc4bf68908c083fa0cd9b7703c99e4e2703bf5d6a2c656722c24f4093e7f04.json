@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM web_app_saves WHERE module_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "fbfc4bf68908c083fa0cd9b7703c99e4e2703bf5d6a2c656722c24f4093e7f04"
+}

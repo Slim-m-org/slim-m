@@ -84,8 +84,9 @@ final dockHostCapabilities = <String, DockCapability>{
     description: 'Shows its own page, such as a game, in the app.',
     warning: (_) =>
         'Open its own page inside the app. The page runs on each member\'s '
-        'device, sees the display names of the people playing, and can pass '
-        'messages between them. It cannot see messages or accounts.',
+        'device, sees the display names of the people playing, can pass '
+        'messages between them, and can remember settings for each member. '
+        'It cannot see messages or accounts.',
   ),
   'interceptors': (
     label: 'Check messages',

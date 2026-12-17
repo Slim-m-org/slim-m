@@ -17,6 +17,7 @@ use super::bucket::Bucket;
 use super::frames::{self, ClientFrame, MAX_FRAME_BYTES, Opening};
 use super::pending::PendingGuard;
 use super::registry::{Handle, Permit, Relay, Seated};
+use super::saves;
 use super::tickets::Grant;
 use super::timing::Timing;
 use crate::http::AppState;
@@ -163,7 +164,10 @@ async fn run(
     (timing, mut handle, at, grant): (Timing, Handle, &Seated, &Grant),
 ) -> End {
     let started = tokio::time::Instant::now();
-    let mut bucket = Bucket::new(Instant::now());
+    let mut budgets = Budgets {
+        frames: Bucket::new(Instant::now()),
+        saves: Bucket::saves(Instant::now()),
+    };
     let mut ping = interval_at(started + timing.ping_every, timing.ping_every);
     let mut recheck = interval_at(started + timing.recheck_every, timing.recheck_every);
     let silence = sleep(timing.silent_after);
@@ -184,13 +188,13 @@ async fn run(
                 silence.as_mut().reset(tokio::time::Instant::now() + timing.silent_after);
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
-                        if let Some(end) = take_text(sink, relay, (at, handle.serial), &mut bucket, text.as_str()).await {
+                        if let Some(end) = take_text(sink, (state, relay), (at, handle.serial, grant), &mut budgets, text.as_str()).await {
                             return end;
                         }
                     }
                     Some(Ok(Message::Close(_))) => return End::Leave(None),
                     Some(Ok(Message::Binary(_))) => {
-                        if !bucket.take(Instant::now()) {
+                        if !budgets.frames.take(Instant::now()) {
                             return End::Bye("too_fast");
                         }
                     }
@@ -213,18 +217,24 @@ async fn run(
     }
 }
 
+/// What one connection may still send.
+struct Budgets {
+    frames: Bucket,
+    saves: Bucket,
+}
+
 /// One text frame from the page; `Some` ends the connection.
 async fn take_text(
     sink: &mut Sink,
-    relay: &Relay,
-    (at, serial): (&Seated, u64),
-    bucket: &mut Bucket,
+    (state, relay): (&AppState, &Relay),
+    (at, serial, grant): (&Seated, u64, &Grant),
+    budgets: &mut Budgets,
     text: &str,
 ) -> Option<End> {
     if text.len() > MAX_FRAME_BYTES {
         return Some(End::Leave(Some(TOO_BIG)));
     }
-    if !bucket.take(Instant::now()) {
+    if !budgets.frames.take(Instant::now()) {
         return Some(End::Bye("too_fast"));
     }
     match serde_json::from_str::<ClientFrame>(text) {
@@ -238,6 +248,17 @@ async fn take_text(
             .await
             .is_err()
             .then_some(End::Drop),
+        Ok(frame @ (ClientFrame::Load | ClientFrame::Save { .. })) => {
+            let reply = match frame {
+                _ if !budgets.saves.take(Instant::now()) => frames::stored(false),
+                ClientFrame::Save { d } => saves::save(&state.store, grant, &d).await,
+                _ => saves::load(&state.store, grant).await,
+            };
+            write(sink, Message::Text(reply.into()))
+                .await
+                .is_err()
+                .then_some(End::Drop)
+        }
         _ => None,
     }
 }

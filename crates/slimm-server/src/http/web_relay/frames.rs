@@ -34,6 +34,12 @@ pub(super) enum ClientFrame {
         #[serde(default)]
         off: bool,
     },
+    /// Asks for this member's own saved value.
+    Load,
+    /// Replaces it; null forgets it.
+    Save {
+        d: Value,
+    },
 }
 
 /// What a first frame asks for: a new seat, or an old one back.
@@ -109,6 +115,14 @@ pub(super) fn msg(from: &str, data: &Value) -> Arc<str> {
 
 pub(super) fn pong(n: &serde_json::Number) -> String {
     json!({"t": "pong", "n": n}).to_string()
+}
+
+pub(super) fn saved(data: &Value) -> String {
+    json!({"t": "saved", "d": data}).to_string()
+}
+
+pub(super) fn stored(ok: bool) -> String {
+    json!({"t": "stored", "ok": ok}).to_string()
 }
 
 pub(super) fn bye(reason: &str) -> String {

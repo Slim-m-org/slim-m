@@ -42,7 +42,7 @@ Add-on API 8. Capability `web.app`, approved by an admin at install like any hos
 - `web_app` without the capability, or the capability without `web_app`, is refused.
 - The wasm artifact stays required. A module that also declares an `app` extension point gets its launch message; see "Launching".
 - A package file (`module-package/1`) gains an optional `web_artifact` (base64). A manifest with `web_app` is refused without it.
-- Consent line: "Open its own page inside the app. The page runs on each member's device, sees the display names of the people playing, and can pass messages between them. It cannot see messages or accounts."
+- Consent line: "Open its own page inside the app. The page runs on each member's device, sees the display names of the people playing, can pass messages between them, and can remember settings for each member. It cannot see messages or accounts."
 
 ## Routes
 
@@ -92,6 +92,7 @@ Client to server:
 - `{"t":"yield"}` and `{"t":"yield","off":true}`: see the host rules below.
 - `{"t":"send","to":"all"|"host"|"<peer>","d":<any JSON>}`: `all` excludes the sender; `host` sent by the host itself comes back to it.
 - `{"t":"ping","n":<number>}`.
+- `{"t":"load"}` and `{"t":"save","d":<any JSON>}`: see "What a page remembers".
 
 Server to client:
 
@@ -99,6 +100,7 @@ Server to client:
 - `{"t":"join","peer":{"id","name"}}`, `{"t":"leave","id":"<peer>"}`, `{"t":"host","id":"<peer>"}`.
 - `{"t":"msg","from":"<peer>","d":<any>}`.
 - `{"t":"pong","n":<number>}`.
+- `{"t":"saved","d":<any|null>}` and `{"t":"stored","ok":<bool>}`: the answers to `load` and `save`.
 - `{"t":"bye","reason":"<code>"}` then a close: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`.
 
 Rules:
@@ -114,6 +116,20 @@ Rules:
 - Access is checked again every 30 seconds and whenever the module changes: losing the channel, the permission, the session or the module closes the connection.
 - The server pings at the WebSocket level every 20 seconds and drops a peer silent for 45.
 - At most 64 rooms per module and 256 connections per deployment.
+
+## What a page remembers
+
+Added 2026-12-17: the owner said yes to a game keeping its settings, such as mouse sensitivity, between visits.
+The page has an opaque origin, so it has no storage of its own and loses everything when it closes.
+
+- The server keeps one JSON value per member and module, at most 2048 bytes as text, in `web_app_saves`.
+  It is opaque to the server and goes back only to that member's own page, on any device and in any channel.
+- `load` answers `saved`, with null when nothing is kept. `save` answers `stored`; a null `d` forgets the value.
+- `stored` with `ok` false means it did not happen: the value is too large, the server could not do it, or the page asked more than once a second past a burst of 10 (`load` and `save` together).
+- A server from before this ignores both frames, so a page that hears no `saved` carries on without.
+- The value goes with the module, with the account, and is in the member's data export.
+
+It lives on the server and not in the app because every client already has this socket: the desktop views, the web client and the browser fallback work alike, with no native code in each.
 
 ## Opening it in the client
 
@@ -141,5 +157,5 @@ and back to Dart `event {"event":"loaded"|"failed"|"crashed"}`.
 ## What it never does
 
 - The page gets no session token, no cookie, no user id, no message and no file.
-- The server stores nothing a page sends and runs none of it.
+- The server runs nothing a page sends, and stores only that one value per member.
 - The relay is not an authority: a modified page can cheat among the people playing. That is accepted for games among friends and said in the module guide.
