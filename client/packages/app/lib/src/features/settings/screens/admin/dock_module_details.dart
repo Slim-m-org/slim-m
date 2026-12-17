@@ -124,13 +124,15 @@ class _DockModuleDetailsState extends State<DockModuleDetails> {
             title: 'Stored data',
             detail:
                 '${storage.entries} of ${storage.maxEntries} entries, '
-                '${formatByteSize(storage.bytes)} of ${formatByteSize(storage.maxBytes)}',
+                '${formatByteSize(storage.bytes)} of ${formatByteSize(storage.maxBytes)}'
+                '${storage.memberEntries == 0 ? '' : '. Plus ${formatByteSize(storage.memberBytes)} kept for members'}',
             trailing: AppButton(
               label: 'Clear data',
               variant: AppButtonVariant.secondary,
               size: AppButtonSize.sm,
               semanticLabel: 'Clear stored data',
-              disabled: widget.busy || storage.entries == 0,
+              disabled:
+                  widget.busy || storage.entries + storage.memberEntries == 0,
               onPressed: widget.onClearStorage,
             ),
           ),

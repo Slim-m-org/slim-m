@@ -15,6 +15,7 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/dock_host_access_card.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -193,6 +194,29 @@ void main() {
     expect(_switches(tester), [false, false]);
     await writeSnapshot(tester, 'dock-host-access-first-install-phone');
   });
+
+  test(
+    'a web app that shares data says so, and one that does not is silent',
+    () {
+      String words(Map<String, dynamic>? webApp) {
+        final manifest = api.DockManifest.fromJson(
+          _manifest({'web_app': ?webApp}),
+        );
+        return dockCapabilityWarning(
+          dockWebAppCapability,
+          details: dockCapabilityDetails(manifest, dockWebAppCapability),
+        )!;
+      }
+
+      const page = {'title': 'Ladder', 'max_players': 4, 'sha256': 'a'};
+      expect(
+        words({...page, 'shared_data': true}),
+        contains('can be read by everyone who can open it'),
+      );
+      expect(words(page), isNot(contains('can be read by')));
+      expect(words(null), isNot(contains('can be read by')));
+    },
+  );
 
   testWidgets('the same page at desktop width', (tester) async {
     await _pump(tester, size: const Size(1100, 1000));

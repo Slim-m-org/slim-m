@@ -42,6 +42,7 @@ void main() {
     expect(stat.lastOkAt, isNull);
     expect(module.storage!.entries, 3);
     expect(module.storage!.maxBytes, 65536);
+    expect(module.storage!.memberEntries, 0);
   });
 
   test('a lifecycle answer without them leaves both null', () {

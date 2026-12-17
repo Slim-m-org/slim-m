@@ -14967,13 +14967,17 @@ paths:
         back), which moves the host role to a peer that has not. `load` answers
         `saved` (`d`, the one JSON value kept for this member and module, or
         null) and `save` (`d`, at most 2048 bytes as text; null forgets it)
-        answers `stored` (`ok`). Text frames only, at most 4096 bytes. A connection ends with
+        answers `stored` (`ok`). `store` is a key-value store of opaque JSON,
+        private to the member or shared for everyone who can open the app to
+        read; `welcome`'s `store` gives its limits. Text frames only, at most
+        4096 bytes from the page. A connection ends with
         `{"t":"bye","reason"}` where the reason is `bad_ticket`, `room_full`,
         `too_fast`, `too_slow`, `removed`, `module_off`, `replaced` or
         `going_away`. A connection that drops keeps its seat for 30 seconds; its
         last `resume` token takes it back. The `Origin` header is not checked,
         since a sandboxed page sends `null`; the ticket is the credential. The
-        server never reads what a page sends, and stores only what `save` gives it.
+        server never interprets what a page sends, and stores only what `save` and
+        `store` give it.
       responses:
         "101":
           description: Switching protocols.
@@ -19082,6 +19086,9 @@ components:
         sha256:
           type: string
           description: The page's sha256, which an install checks and a changed page must be approved again for.
+        shared_data:
+          type: boolean
+          description: True when the page keeps data every member who can open it can read; absent otherwise.
         permission:
           type: string
           description: One of the module's own permission keys a member needs to open it.
@@ -19511,7 +19518,7 @@ components:
     DockStorage:
       type: object
       required: [entries, bytes, max_entries, max_bytes]
-      description: What a module's kv.store holds against its allowance.
+      description: What a module's kv.store holds against its allowance, and what its web app keeps for members.
       properties:
         entries:
           type: integer
@@ -19526,6 +19533,14 @@ components:
         max_bytes:
           type: integer
           format: int64
+        member_entries:
+          type: integer
+          format: int64
+          description: Entries its web app keeps for members, outside the allowance.
+        member_bytes:
+          type: integer
+          format: int64
+          description: Their size in bytes.
     ModuleInfo:
       type: object
       required: [name, verified, capabilities, network_hosts]

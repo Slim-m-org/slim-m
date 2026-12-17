@@ -58,6 +58,7 @@ const STAMP_ROW: &str =
 const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("account_purges", "user_id", OnDelete::Purge),
     ("web_app_saves", "user_id", OnDelete::Purge),
+    ("web_app_store", "user_id", OnDelete::Purge),
     (
         "module_data_purges",
         "user_id",

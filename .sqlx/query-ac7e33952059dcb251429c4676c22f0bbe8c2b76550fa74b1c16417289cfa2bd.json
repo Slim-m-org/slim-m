@@ -1,11 +1,22 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT sha256 AS \"sha256!\", title AS \"title!\", permission, max_players AS \"max_players!: i64\"\n               FROM module_web_apps WHERE module_id = ?",
+  "query": "SELECT module_id AS \"module_id!\", sha256 AS \"sha256!\", title AS \"title!\",\n                      permission, max_players AS \"max_players!: i64\",\n                      shared_data AS \"shared_data!: bool\"\n               FROM module_web_apps",
   "describe": {
     "columns": [
       {
-        "name": "sha256!",
+        "name": "module_id!",
         "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "module_id"
+          }
+        }
+      },
+      {
+        "name": "sha256!",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +27,7 @@
       },
       {
         "name": "title!",
-        "ordinal": 1,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "permission",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "max_players!: i64",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -46,17 +57,30 @@
             "name": "max_players"
           }
         }
+      },
+      {
+        "name": "shared_data!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "module_web_apps",
+            "name": "shared_data"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       false,
       false,
+      false,
       true,
+      false,
       false
     ]
   },
-  "hash": "bc262eb3d1a3e3ada710c7b47f644cbc8d0f838ada3e30a9a31cd0e2544df169"
+  "hash": "ac7e33952059dcb251429c4676c22f0bbe8c2b76550fa74b1c16417289cfa2bd"
 }

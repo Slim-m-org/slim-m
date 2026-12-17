@@ -44,6 +44,7 @@ async fn install_web_app(c: &Contract) {
                     title: "Arena",
                     permission: None,
                     max_players: 8,
+                    shared_data: true,
                     sha256: &sha256_hex(PAGE),
                     bytes: PAGE,
                 }),

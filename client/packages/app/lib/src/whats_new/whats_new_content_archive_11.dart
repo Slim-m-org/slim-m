@@ -445,4 +445,19 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.154.0',
+    headline: 'Games that remember you',
+    points: [
+      WhatsNewPoint(
+        'Games and apps from modules can keep your settings and progress on '
+        'your server, so they are there on every device you play on.',
+      ),
+      WhatsNewPoint(
+        'If you run a space: a module that keeps data everyone can see, such '
+        'as a leaderboard, says so before you install it. Clear data on its '
+        'page now removes what it kept for members too.',
+      ),
+    ],
+  ),
 ];

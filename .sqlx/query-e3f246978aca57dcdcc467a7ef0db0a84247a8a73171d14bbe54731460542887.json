@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO module_web_apps (module_id, sha256, title, permission, max_players, shared_data, bytes, stored_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n         ON CONFLICT(module_id) DO UPDATE SET\n             sha256 = excluded.sha256,\n             title = excluded.title,\n             permission = excluded.permission,\n             max_players = excluded.max_players,\n             shared_data = excluded.shared_data,\n             bytes = excluded.bytes,\n             stored_at = excluded.stored_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "e3f246978aca57dcdcc467a7ef0db0a84247a8a73171d14bbe54731460542887"
+}

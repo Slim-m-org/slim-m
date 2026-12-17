@@ -825,11 +825,12 @@ It is add-on API 8, and an admin approves the capability at install like the oth
 }
 ```
 
+- `shared_data` is optional. Set it to `true` when the page keeps data members can read of each other, such as a leaderboard; the admin is told at install.
 - `title` is at most 40 characters. `permission` is optional and names one of your `permissions[].key`. `max_players` is 1 to 32 and defaults to 16.
 - `artifact.path` follows the wasm path's rules, ends in `app.html` and the file is at most 8 MiB. The sha256 pins it like the wasm.
 - `web_app` without the capability, or the capability without `web_app`, is refused. The wasm artifact stays required.
 - A package file gains an optional `web_artifact` (the page, base64). A manifest with `web_app` is refused without it.
-- Changed page bytes mean a changed review digest, and the approval of `web.app` lapses on a new wasm build or when the page, title, permission or `max_players` change, since each decides who may open the app and how many.
+- Changed page bytes mean a changed review digest, and the approval of `web.app` lapses on a new wasm build or when the page, title, permission, `max_players` or `shared_data` change, since each decides who may open the app and how many.
 
 **What the page runs in.**
 The page is served at `/web-apps/<id>/<sha256>` with `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock; default-src 'none'; ...`.
@@ -846,6 +847,7 @@ Text frames of JSON, at most 4096 bytes.
 - Server to page: `welcome` (`you`, `host`, `room`, `max_players`, `peers` with yourself, `resume`), `join`, `leave`, `host`, `msg` (`from`, `d`), `pong`, then `bye` with a reason and a close.
 - Page to server: `send` with `to` of `all` (everyone else), `host` (the host peer; the host's own `host` send comes back to it) or a peer id, and `d` of any JSON; and `ping`.
 - The page has no storage of its own, so the server keeps one JSON value for each member and module, at most 2048 bytes as text. Send `{"t":"load"}` to get `{"t":"saved","d":...}` (null when nothing is kept) and `{"t":"save","d":...}` to replace it (null forgets it), answered with `{"t":"stored","ok":true|false}`. The two share one frame a second with a burst of 10; past that, or when it fails, `ok` is false. An older server answers neither, so carry on when no `saved` comes. Check what comes back like any other input: an older version of your page may have written it.
+- For more than one value, or for data other members can read, use the `store` frames: [web-app-storage.md](web-app-storage.md).
 - A peer id is random per connection. The host is the peer that has been in the room longest, and the server names a new one with `host` when it leaves.
 - A dropped connection keeps its seat for 30 seconds. Send `{"t":"hello","v":1,"resume":"<token>"}` with the newest `resume` to take it back with the same peer id. If it was the host and others are connected, the role moves after 3 seconds; back inside that grace it is still host, later it is a normal peer and the `welcome` names the new host. A lone host that resumes stays host.
 - A hidden or minimised page stops running (no animation frames), so a page should send `{"t":"yield"}` when `document.hidden` becomes true and `{"t":"yield","off":true}` when it is visible again. Any page may send it, host or not. While the host has yielded, the role moves to the longest-present connected peer that has not, as soon as there is one, and is announced with `host`. `off` makes the page eligible again without taking the role from a host that is running. A page that resumes while hidden yields again.
@@ -854,7 +856,7 @@ Text frames of JSON, at most 4096 bytes.
 - `bye` reasons: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`. Access is checked again every 30 seconds; losing the channel, the permission or the session, or the module being turned off, replaced or removed, closes the connection. A check that fails for a server reason keeps the connection until the next one.
 
 **Trust.**
-The server relays messages and never reads, stores or runs them, apart from the one value a page saves.
+The server relays messages and never reads, stores or runs them, apart from what a page saves or puts in its store.
 It is not an authority: a modified page can cheat the other people in its room, which is accepted for games among friends.
 Elect the host peer as your authority and treat every `msg` as untrusted input.
 

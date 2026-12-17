@@ -54,11 +54,13 @@ impl From<(i64, i64)> for RunTiming {
     }
 }
 
-/// How much of its `kv.store` allowance a module is using.
+/// How much of its `kv.store` allowance a module is using, and what its web app keeps for members.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StorageUsage {
     pub entries: i64,
     pub bytes: i64,
+    pub member_entries: i64,
+    pub member_bytes: i64,
 }
 
 impl Store {
@@ -156,7 +158,7 @@ impl Store {
         Ok(grouped)
     }
 
-    /// Entries and bytes (keys plus values) each module's `kv.store` holds.
+    /// Entries and bytes (keys plus values) each module's `kv.store` and web app hold.
     pub async fn module_storage_usage(&self) -> anyhow::Result<HashMap<String, StorageUsage>> {
         let rows = sqlx::query!(
             r#"SELECT module_id AS "module_id!", COUNT(*) AS "entries!: i64",
@@ -165,21 +167,28 @@ impl Store {
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| {
-                (
-                    r.module_id,
-                    StorageUsage {
-                        entries: r.entries,
-                        bytes: r.bytes,
-                    },
-                )
-            })
-            .collect())
+        let mut usage: HashMap<String, StorageUsage> = HashMap::new();
+        for r in rows {
+            let held = usage.entry(r.module_id).or_default();
+            (held.entries, held.bytes) = (r.entries, r.bytes);
+        }
+        let kept = sqlx::query!(
+            r#"SELECT module_id AS "module_id!", COUNT(*) AS "entries!: i64", COALESCE(SUM(size), 0) AS "bytes!: i64"
+               FROM (SELECT module_id, length(CAST(value AS BLOB)) AS size FROM web_app_saves
+                     UNION ALL
+                     SELECT module_id, length(CAST(key AS BLOB)) + length(CAST(value AS BLOB)) FROM web_app_store)
+               GROUP BY module_id"#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for r in kept {
+            let held = usage.entry(r.module_id).or_default();
+            (held.member_entries, held.member_bytes) = (r.entries, r.bytes);
+        }
+        Ok(usage)
     }
 
-    /// Empties a module's `kv.store`, leaving it installed and approved.
+    /// Empties a module's `kv.store` and what its web app kept for members, leaving it installed and approved.
     /// `Ok(None)` if the module is not installed.
     pub async fn clear_module_storage(&self, module_id: &str) -> anyhow::Result<Option<u64>> {
         let mut tx = self.begin_write().await?;
@@ -196,7 +205,15 @@ impl Store {
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        let saves = sqlx::query!("DELETE FROM web_app_saves WHERE module_id = ?", module_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        let kept = sqlx::query!("DELETE FROM web_app_store WHERE module_id = ?", module_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
         tx.commit().await?;
-        Ok(Some(removed))
+        Ok(Some(removed + saves + kept))
     }
 }

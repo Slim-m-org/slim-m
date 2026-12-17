@@ -73,7 +73,7 @@ async fn same_call_audio(state: &AppState, manifest: &Manifest) -> Result<bool, 
     Ok(had == manifest.call_audio)
 }
 
-/// Whether the web app the manifest declares is the one stored: same page, title, permission and player cap, or neither has one.
+/// Whether the web app the manifest declares is the one stored: same page, title, permission, player cap and shared data, or neither has one.
 async fn same_web_page(state: &AppState, manifest: &Manifest) -> Result<bool, ApiError> {
     let had = state.store.module_web_app(&manifest.id).await?;
     Ok(match (had, &manifest.web_app) {
@@ -83,6 +83,7 @@ async fn same_web_page(state: &AppState, manifest: &Manifest) -> Result<bool, Ap
                 && had.title == wanted.title
                 && had.permission == wanted.permission
                 && had.max_players == wanted.max_players
+                && had.shared_data == wanted.shared_data
         }
         _ => false,
     })

@@ -48,6 +48,9 @@ struct Reviewed<'a> {
     /// The page everyone playing runs, its words and who may open it, so a swapped page changes the digest.
     #[serde(skip_serializing_if = "Option::is_none")]
     web_app: Option<(&'a str, Option<&'a str>, u32, &'a str)>,
+    /// That the page keeps data members can read of each other; absent when it does not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    web_app_shared_data: bool,
 }
 
 #[derive(Serialize)]
@@ -198,6 +201,7 @@ impl Manifest {
                     w.sha256.as_str(),
                 )
             }),
+            web_app_shared_data: self.web_app.as_ref().is_some_and(|w| w.shared_data),
         };
         let json = serde_json::to_vec(&reviewed).unwrap_or_default();
         to_hex(&Sha256::digest(json))

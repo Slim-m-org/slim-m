@@ -40,6 +40,8 @@ pub(super) enum ClientFrame {
     Save {
         d: Value,
     },
+    /// One request to the key-value store.
+    Store(super::data::Request),
 }
 
 /// What a first frame asks for: a new seat, or an old one back.
@@ -83,6 +85,7 @@ pub(super) struct Welcome<'a> {
     pub(super) max_players: u32,
     pub(super) peers: Vec<PeerName<'a>>,
     pub(super) resume: &'a str,
+    pub(super) shared_data: bool,
 }
 
 fn frame(value: &Value) -> Arc<str> {
@@ -93,7 +96,7 @@ pub(super) fn welcome(w: &Welcome<'_>) -> Arc<str> {
     frame(&json!({
         "t": "welcome", "v": PROTOCOL, "you": w.you, "host": w.host, "room": w.room,
         "max_players": w.max_players, "peers": w.peers.iter().map(peer).collect::<Vec<_>>(),
-        "resume": w.resume,
+        "resume": w.resume, "store": super::data::offer(w.shared_data),
     }))
 }
 

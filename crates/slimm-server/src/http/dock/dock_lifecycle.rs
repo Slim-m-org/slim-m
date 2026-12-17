@@ -311,7 +311,7 @@ fn withdrawal(index: &[IndexEntry], module: &InstalledModule) -> Option<String> 
         .and_then(|e| e.withdrawal_of(&module.version))
 }
 
-/// Empties a module's `kv.store`; the module stays installed with its approvals.
+/// Empties a module's `kv.store` and everything its web app kept for members; the module stays installed with its approvals.
 pub(in crate::http) async fn clear_storage(
     State(state): State<AppState>,
     parts: Parts,

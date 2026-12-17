@@ -30,6 +30,10 @@ const SETTINGS: &str = "SELECT presence_visibility, notification_preference,
         (SELECT json_group_array(json_object('module_id', module_id,
                 'value', json(value), 'updated_at', updated_at))
            FROM web_app_saves WHERE user_id = ?1) AS web_app_saves_json,
+        (SELECT json_group_array(json_object('module_id', module_id,
+                'shared', json(iif(shared, 'true', 'false')), 'key', key,
+                'value', json(value), 'updated_at', updated_at))
+           FROM web_app_store WHERE user_id = ?1) AS web_app_store_json,
         (SELECT json_object('timezone', s.timezone, 'off_hours_mode', s.off_hours_mode,
                 'snooze_until', s.snooze_until,
                 'days', (SELECT json_group_array(json_object('weekday', weekday,

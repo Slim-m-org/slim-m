@@ -33,6 +33,8 @@ pub(super) struct RoomKey {
 
 /// A connection's end of the room: its queue, and the way to tell it to close.
 pub(super) struct Conn {
+    /// Whether the page may use the shared half of its store, for the `welcome` to say.
+    pub(super) shared_data: bool,
     pub(super) serial: u64,
     tx: mpsc::Sender<Arc<str>>,
     kick: Option<oneshot::Sender<&'static str>>,
@@ -213,6 +215,7 @@ impl Relay {
         let (tx, frames) = mpsc::channel(QUEUE_FRAMES);
         let (kick, kicked) = oneshot::channel();
         let conn = Conn {
+            shared_data: false,
             serial,
             tx,
             kick: Some(kick),
@@ -483,6 +486,9 @@ fn welcome_to(room: &Room, peer: &str, resume: &str) {
     let Some(seat) = room.seats.iter().find(|s| s.id == peer) else {
         return;
     };
+    let Some(conn) = &seat.conn else {
+        return;
+    };
     let frame = frames::welcome(&Welcome {
         you: peer,
         host: room.host.as_deref().unwrap_or(peer),
@@ -490,10 +496,9 @@ fn welcome_to(room: &Room, peer: &str, resume: &str) {
         max_players: room.max_players,
         peers: peers(room),
         resume,
+        shared_data: conn.shared_data,
     });
-    if let Some(conn) = &seat.conn {
-        let _ = conn.tx.try_send(frame);
-    }
+    let _ = conn.tx.try_send(frame);
 }
 
 mod host;

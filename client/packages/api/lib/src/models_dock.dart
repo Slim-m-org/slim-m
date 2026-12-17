@@ -222,6 +222,7 @@ class DockManifest {
     this.permissionHooks = const [],
     this.reviewDigest,
     this.callAudio,
+    this.webAppSharesData = false,
     this.connectorPermissions,
     this.hostRun,
   });
@@ -235,6 +236,9 @@ class DockManifest {
 
   /// What it does with a call it hears, in its own words; absent without `call.audio`.
   final DockCallAudio? callAudio;
+
+  /// Whether its web app may keep data members can read of each other (decision 0149).
+  final bool webAppSharesData;
 
   /// Where it asks to stand in front of a message, and the permission checks it can deny.
   final List<DockHookDecl> interceptors;
@@ -331,6 +335,10 @@ class DockManifest {
             ? null
             : DockCallAudio.fromJson(
                 json['call_audio'] as Map<String, dynamic>),
+        webAppSharesData: switch (json['web_app']) {
+          {'shared_data': true} => true,
+          _ => false,
+        },
         connectorPermissions: dockConnectorAsk(json),
         hostRun: dockHostRunAsk(json),
       );

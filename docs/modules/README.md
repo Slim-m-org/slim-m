@@ -4,6 +4,7 @@ slim runs community-authored modules: small, sandboxed WebAssembly programs that
 
 - **[building-modules.md](building-modules.md)** - the developer guide: the ABI, the manifest, extension points, the command protocol, the scene contract (including interactive scenes), host capabilities, resource limits, the security model, publishing, and testing.
 - **[reactive-modules.md](reactive-modules.md)** - the module platform guide: events (`@event`), the `data.store` database, durable `log.read`, settings and secrets, slots (`@slot`, `slot/1`), per-run call budgets and a worked example.
+- **[web-app-storage.md](web-app-storage.md)** - keeping data from a web app's page: settings, scores, levels and anything else, with no server of your own.
 - **[connectors.md](connectors.md)** - connectors: a bot with a manifest, its scoped token, and how it reads its settings.
 - **[../decisions/0021-modules-and-the-dock.md](../decisions/0021-modules-and-the-dock.md)** - why the module system is shaped this way.
 - **[../decisions/0022-module-extensibility-and-evolution.md](../decisions/0022-module-extensibility-and-evolution.md)** - the versioned contracts and how each grows.

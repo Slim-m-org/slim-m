@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO web_app_store (module_id, user_id, shared, key, value, version, updated_at)\n             SELECT m.id, u.id, ?, ?, ?, ?, ? FROM installed_modules m, users u\n             WHERE m.id = ? AND u.id = ? AND u.deleted_at IS NULL\n             ON CONFLICT(module_id, user_id, shared, key) DO UPDATE SET\n                 value = excluded.value, version = excluded.version,\n                 updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "9a6ef1590789995bb8c3fee2bfb0a8650a912964868eb3020fca7d8c46119757"
+}
