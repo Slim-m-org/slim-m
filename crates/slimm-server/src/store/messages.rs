@@ -297,6 +297,15 @@ impl Store {
         id: MessageId,
         actor_id: UserId,
     ) -> anyhow::Result<MessageDeletion> {
+        self.delete_message_as(id, Some(actor_id)).await
+    }
+
+    /// [`Self::delete_message`] for a removal no member made (`None`): the op names nobody and no audit row blames anyone.
+    pub(super) async fn delete_message_as(
+        &self,
+        id: MessageId,
+        actor_id: Option<UserId>,
+    ) -> anyhow::Result<MessageDeletion> {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
         // Read before the trigger below removes it; see `MessageDeletion::was_pinned`.
@@ -320,12 +329,11 @@ impl Store {
         };
         let channel_id = claimed.channel_id;
 
-        let op_seq =
-            insert_message_op(&mut tx, channel_id, id, "delete", Some(actor_id), now).await?;
+        let op_seq = insert_message_op(&mut tx, channel_id, id, "delete", actor_id, now).await?;
         let freed_attachments = release_message_attachments(&mut tx, id).await?;
         let cascade =
-            super::forward_cascade::cascade_to_copies(&mut tx, &[id], Some(actor_id), now).await?;
-        if let Some(author_id) = claimed.author_id
+            super::forward_cascade::cascade_to_copies(&mut tx, &[id], actor_id, now).await?;
+        if let (Some(author_id), Some(actor_id)) = (claimed.author_id, actor_id)
             && author_id != actor_id
         {
             record_moderation_audit(

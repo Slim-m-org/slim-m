@@ -458,6 +458,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'as a leaderboard, says so before you install it. Clear data on its '
         'page now removes what it kept for members too.',
       ),
+      WhatsNewPoint(
+        'Launching a game or app opens it for you straight away. Its message '
+        'in the channel goes ten minutes after the last player leaves.',
+      ),
+      WhatsNewPoint(
+        'The call bar now shows the Open canvas button by default. You can '
+        'still move it to More from its menu.',
+      ),
     ],
   ),
 ];

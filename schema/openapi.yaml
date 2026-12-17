@@ -6345,7 +6345,9 @@ paths:
         named app (installed, enabled, and holding its declared permission),
         the same three checks `listApps` filters on. A fresh launch inside the
         channel's slow-mode window is refused with 429, as `sendMessage` is;
-        a retry of a stored `id` is not. The message carries only
+        a retry of a stored `id` is not. When the module carries a web app and
+        its launch message is still up in this channel, that message is
+        returned instead of a second one (decision 0149). The message carries only
         which module and command to launch; the surface's live, shared state is
         the module's own output, run and seen by everyone through the shared
         code-run route at block 0, exactly like a fenced code block. slim has no
@@ -19703,6 +19705,11 @@ components:
           description: A short human summary of what the app is.
         module:
           $ref: "#/components/schemas/ModuleInfo"
+        web_app:
+          type: boolean
+          description: >
+            True when the module carries a web app (decision 0149), which the
+            client opens for whoever launches it. Absent otherwise.
     ModulePanel:
       type: object
       required: [module_id, command, name]

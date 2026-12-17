@@ -1455,6 +1455,7 @@
 "test/features/modules/app_launch_match_test.dart": 0.9,
 "test/features/modules/app_launch_unmount_test.dart": 1.4,
 "test/features/modules/app_launcher_launch_test.dart": 2.0,
+"test/features/modules/web_app_launch_test.dart": 2.0,
 "test/features/modules/app_launcher_sheet_launch_after_close_test.dart": 2.1,
 "test/features/modules/app_launcher_sheet_loading_test.dart": 1.6,
 "test/features/modules/app_launcher_sheet_test.dart": 1.7,
