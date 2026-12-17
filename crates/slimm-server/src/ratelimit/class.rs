@@ -395,6 +395,12 @@ classes! {
     ///
     /// Its own bucket, so a hostile page missing tickets cannot lock its user and their NAT out of `/ws`.
     WebAppHelloFailure,
+    /// A web app page's `load` and `save` frames, charged per member so a reconnect is not a fresh burst.
+    WebAppSave,
+    /// A web app page's `store` requests, charged per member across every module and channel.
+    ///
+    /// A page reads several keys as it opens, hence the burst; each write takes the one SQLite writer.
+    WebAppStore,
     /// Playing a soundboard clip into a call (decision 0118), charged per caller.
     ///
     /// One play every three seconds with no burst beyond it: each accepted play
@@ -502,6 +508,8 @@ impl Class {
             // See this variant's own doc comment for how these were sized.
             Class::HelloFailure => (10.0, 1.0 / 2.0),
             Class::WebAppHelloFailure => (10.0, 1.0 / 2.0),
+            Class::WebAppSave => (10.0, 1.0),
+            Class::WebAppStore => (40.0, 5.0),
         }
     }
 }

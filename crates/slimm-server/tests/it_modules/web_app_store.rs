@@ -260,6 +260,45 @@ async fn asking_too_often_is_busy_and_the_game_goes_on() {
 }
 
 #[tokio::test]
+async fn a_new_connection_does_not_bring_a_new_budget() {
+    let a = arena("slimm-was-reconnect", 12).await;
+    let ann = a.member("ann").await;
+    let mut ws = open(&a, &ann).await;
+    for _ in 0..60 {
+        ask(&mut ws, json!({"op": "keys"})).await;
+    }
+    ws.close(None).await.unwrap();
+    let mut ws = open(&a, &ann).await;
+    let mut answered = 0;
+    for _ in 0..40 {
+        answered += i32::from(ask(&mut ws, json!({"op": "keys"})).await["ok"] == true);
+    }
+    assert!(answered < 20, "{answered} of 40 were answered");
+}
+
+#[tokio::test]
+async fn a_request_the_server_cannot_read_is_told_so() {
+    let a = arena("slimm-was-unreadable", 12).await;
+    let ann = a.member("ann").await;
+    let mut ws = open(&a, &ann).await;
+    for bad in [
+        json!({"op": "set", "key": "k"}),
+        json!({"op": "dance"}),
+        json!({"op": "get"}),
+        json!({"op": "set", "key": "k", "d": 1, "ver": 1.5}),
+    ] {
+        assert_eq!(
+            ask(&mut ws, bad.clone()).await["error"],
+            "bad_request",
+            "{bad}"
+        );
+    }
+    let clock_id = json!({"t": "store", "id": 1_790_000_000_000_u64, "op": "keys"});
+    send(&mut ws, clock_id).await;
+    assert_eq!(next(&mut ws).await["id"], 1_790_000_000_000_u64);
+}
+
+#[tokio::test]
 async fn a_removed_member_is_not_listed_until_they_are_let_back() {
     let a = arena("slimm-was-removed", 12).await;
     admin(&a.w).await;

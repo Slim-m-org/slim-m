@@ -24,7 +24,7 @@ const PAST_KEY: char = ' ';
 /// One request; `id` comes back with its answer.
 #[derive(Deserialize)]
 pub(super) struct Request {
-    id: u32,
+    id: u64,
     #[serde(default)]
     shared: bool,
     #[serde(flatten)]
@@ -67,7 +67,14 @@ pub(super) fn offer(shared: bool) -> Value {
     })
 }
 
-/// The answer to a request over the connection's budget.
+/// The answer to a `store` frame that is JSON with an `id` but not a request this server knows.
+pub(super) fn unreadable(text: &str) -> Option<String> {
+    let frame: Value = serde_json::from_str(text).ok()?;
+    let id = frame["id"].as_u64().filter(|_| frame["t"] == "store")?;
+    Some(reply(id, Err(Refusal::why("bad_request"))))
+}
+
+/// The answer to a request over the member's budget.
 pub(super) fn busy(request: &Request) -> String {
     reply(request.id, Err(Refusal::why("busy")))
 }
@@ -109,7 +116,7 @@ impl From<anyhow::Error> for Refusal {
     }
 }
 
-fn reply(id: u32, outcome: Result<Value, Refusal>) -> String {
+fn reply(id: u64, outcome: Result<Value, Refusal>) -> String {
     let (mut body, error) = match outcome {
         Ok(body) => (body, None),
         Err(refusal) => (refusal.with, Some(refusal.error)),

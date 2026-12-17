@@ -66,7 +66,8 @@ A server too old to have a store leaves it out and does not answer, so check for
 
 A value is at most 2048 bytes as JSON. A member may hold 64 keys and 64 KiB in one module, both halves together.
 A key is 1 to 64 characters of `A-Z a-z 0-9 . _ : / -`.
-A page may ask 5 times a second with a burst of 40, and the whole frame must fit in 4096 bytes.
+A member may ask 5 times a second with a burst of 40, across everything they have open.
+The whole frame must fit in 4096 bytes: a longer one closes the connection instead of answering `too_big`, so check a value's size against `max_value_bytes` first. The helper does.
 
 | `error` | What to do |
 | --- | --- |
@@ -74,8 +75,8 @@ A page may ask 5 times a second with a burst of 40, and the whole frame must fit
 | `full` | Delete keys you no longer need. |
 | `changed` | Another window wrote first. The answer has the current `d` and `ver`; redo your change on it. |
 | `busy` | Too many requests. Wait a second. |
-| `bad_key`, `bad_request` | A mistake in the page. |
-| `not_shared` | The manifest does not have `shared_data`. |
+| `bad_key`, `bad_request` | A mistake in the page. A frame that is not valid JSON, or has no whole number `id`, gets no answer. |
+| `not_shared` | The manifest does not have `shared_data`, or the module was installed before the server knew about it and needs installing again. |
 | `failed` | The server could not do it. Nothing was written. |
 
 ## What you can rely on
