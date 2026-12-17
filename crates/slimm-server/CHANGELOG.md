@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.124.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.123.1...server-v0.124.0) (2026-12-17)
+
+
+### Features
+
+* modules can ship a web app, like a multiplayer game, opened inside slim-m ([#2608](https://github.com/Slim-m-org/slim-m/issues/2608)) ([b05513a](https://github.com/Slim-m-org/slim-m/commit/b05513a773b892d43b2cd57815b791b106157a1f))
+
 ## [0.123.1](https://github.com/Slim-m-org/slim-m/compare/server-v0.123.0...server-v0.123.1) (2026-12-15)
 
 
