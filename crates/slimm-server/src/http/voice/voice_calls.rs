@@ -33,6 +33,8 @@ pub fn routes() -> Router<AppState> {
 #[derive(Deserialize)]
 struct ListParams {
     limit: Option<usize>,
+    /// Only calls that started before this instant, to page back through the history.
+    before: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -48,6 +50,9 @@ struct CallDto {
     /// The transcript the server kept of this call, when the caller may read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     transcript_id: Option<String>,
+    /// Every transcript the server kept of this call, oldest first; a long call has several.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    transcript_ids: Vec<String>,
     started_at: i64,
     /// Null while the call is still going.
     ended_at: Option<i64>,
@@ -103,6 +108,7 @@ async fn list(
     let listed: Vec<Call> = segment(&events, &present)
         .into_iter()
         .filter(Call::is_listed)
+        .filter(|c| params.before.is_none_or(|before| c.started_at < before))
         .take(limit)
         .collect();
     let now = crate::store::now_ms();
@@ -135,12 +141,15 @@ async fn list(
                 count: a.count,
             })
             .collect();
-        let transcript_id = transcripts
+        let mut transcript_ids: Vec<String> = transcripts
             .iter()
-            .find(|(_, at)| *at >= call.started_at && *at <= end)
-            .map(|(id, _)| id.to_string());
+            .filter(|(_, at)| *at >= call.started_at && *at <= end)
+            .map(|(id, _)| id.to_string())
+            .collect();
+        transcript_ids.reverse();
         calls.push(CallDto {
-            transcript_id,
+            transcript_id: transcript_ids.last().cloned(),
+            transcript_ids,
             started_at: call.started_at,
             ended_at: call.ended_at,
             events: call

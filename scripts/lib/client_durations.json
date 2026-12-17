@@ -1955,6 +1955,8 @@
 "test/features/voice/call_transcript_banner_test.dart": 0.9,
 "test/features/voice/call_transcript_live_test.dart": 0.5,
 "test/features/voice/call_transcript_marks_race_test.dart": 0.6,
+"test/features/voice/call_transcript_parts_test.dart": 3.5,
+"test/features/voice/call_history_scroll_test.dart": 3.5,
 "test/features/voice/call_transcript_section_test.dart": 2.8,
 "test/features/voice/call_view_canvas_off_test.dart": 1.3,
 "test/features/voice/callkit_answer_joins_test.dart": 2.0,

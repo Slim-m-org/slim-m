@@ -10230,7 +10230,10 @@ paths:
         audio or speaking is stored. Someone whose presence is hidden is left
         out for every viewer but themselves. A finished call shorter than a
         minute is left out; a call still going is always listed. Needs
-        `VIEW_CHANNEL`. `limit` is 1 to 30, 10 by default.
+        `VIEW_CHANNEL`. `limit` is 1 to 30, 10 by default. `before` is a
+        call's `started_at`: only calls that started earlier come back, so
+        repeating the request with the oldest `started_at` seen walks the
+        whole history.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - name: limit
@@ -10239,6 +10242,12 @@ paths:
           schema:
             type: integer
             format: int32
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: The channel's recent calls.
@@ -21235,7 +21244,16 @@ components:
           description: >
             The transcript the server kept of this call (decision 0113), present
             only when one started inside the call and the caller holds
-            `VIEW_TRANSCRIPTS` on the channel.
+            `VIEW_TRANSCRIPTS` on the channel. The last of `transcript_ids`.
+        transcript_ids:
+          type: array
+          description: >
+            Every transcript the server kept of this call, oldest first. A
+            call longer than the time limit has several, and the page reads
+            them as one. Absent when there is none.
+          items:
+            type: string
+            format: uuid
         started_at:
           type: integer
           format: int64

@@ -16,6 +16,9 @@ import '../../../sync/providers/sync_status.dart';
 /// Long enough for the server's webhook write to land before the refetch.
 const voiceCallHistoryRefreshDelay = Duration(seconds: 2);
 
+/// Calls read per request, the first page and each one after it.
+const voiceCallHistoryPageSize = 20;
+
 /// Enough voice channels to move between without any of them reloading.
 final _recent = KeepAliveCache(8);
 
@@ -60,7 +63,9 @@ final voiceCallHistoryProvider = FutureProvider.autoDispose
         unawaited(sub.cancel());
       });
       try {
-        return await ref.watch(apiProvider).listVoiceCalls(channelId);
+        return await ref
+            .watch(apiProvider)
+            .listVoiceCalls(channelId, limit: voiceCallHistoryPageSize);
       } on api.NotFoundException catch (error, stack) {
         api.AppLog.swallowed(
           api.LogTag.voice,

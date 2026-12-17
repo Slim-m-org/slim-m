@@ -458,6 +458,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'as a leaderboard, says so before you install it. Clear data on its '
         'page now removes what it kept for members too.',
       ),
+      WhatsNewPoint(
+        'A voice channel page keeps every call from the last 30 days in a box '
+        'you scroll, and What happened and Transcript get their own boxes too.',
+      ),
+      WhatsNewPoint(
+        'Calls that run past four hours keep being transcribed, and a call '
+        'with several transcripts shows them as one.',
+      ),
     ],
   ),
 ];

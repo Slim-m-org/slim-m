@@ -200,27 +200,37 @@ int _shown(WidgetTester tester, int upTo) => [
 void main() {
   for (final width in [1100.0, 390.0]) {
     group('at $width wide', () {
-      testWidgets('the first lines show, then Show all opens the rest', (
-        tester,
-      ) async {
-        await _pump(
-          tester,
-          pages: [
-            [for (var i = 1; i <= 12; i++) i],
-          ],
-          width: width,
-        );
+      testWidgets(
+        'the first lines show, then Show all opens the rest on a phone',
+        (tester) async {
+          await _pump(
+            tester,
+            pages: [
+              [for (var i = 1; i <= 12; i++) i],
+            ],
+            width: width,
+          );
 
-        expect(find.text('Transcript'), findsOneWidget);
-        expect(_shown(tester, 12), transcriptCollapsedLines);
-        expect(find.text('line number 1'), findsOneWidget);
-        expect(find.text('Kiki'), findsWidgets);
+          expect(find.text('Transcript'), findsOneWidget);
+          expect(find.text('line number 1'), findsOneWidget);
+          expect(find.text('Kiki'), findsWidgets);
+          if (width >= 700) {
+            expect(
+              _shown(tester, 12),
+              12,
+              reason: 'a wide page scrolls its box',
+            );
+            expect(find.byKey(transcriptShowAllKey), findsNothing);
+            return;
+          }
+          expect(_shown(tester, 12), transcriptCollapsedLines);
 
-        await _tapKey(tester, transcriptShowAllKey);
+          await _tapKey(tester, transcriptShowAllKey);
 
-        expect(_shown(tester, 12), 12);
-        expect(find.byKey(transcriptShowAllKey), findsNothing);
-      });
+          expect(_shown(tester, 12), 12);
+          expect(find.byKey(transcriptShowAllKey), findsNothing);
+        },
+      );
 
       testWidgets('Delete shows only with Manage messages', (tester) async {
         await _pump(
@@ -244,6 +254,7 @@ void main() {
         [for (var i = 1; i <= 10; i++) i],
         [11, 12, 13],
       ],
+      width: 390,
     );
 
     await _tapKey(tester, transcriptShowAllKey);
@@ -384,6 +395,7 @@ void main() {
         [1, 2],
         [3],
       ],
+      width: 390,
     );
     expect(_shown(tester, 3), 2);
 
@@ -408,6 +420,7 @@ void main() {
         [for (var i = 1; i <= 10; i++) i],
         [for (var i = 11; i <= 20; i++) i],
       ],
+      width: 390,
     );
     expect(_line(15), findsNothing);
 
