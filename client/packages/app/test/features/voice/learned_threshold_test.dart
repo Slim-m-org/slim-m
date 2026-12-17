@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_platform/testing.dart';
@@ -39,6 +40,7 @@ Future<(ProviderContainer, _GateSession)> _boot({required bool auto}) async {
   );
   addTearDown(container.dispose);
   container.read(voiceSettingsControllerProvider);
+  container.listen(autoInputThresholdProvider, (_, _) {});
   await container.read(preferencesProvider.future);
   await Future<void>.delayed(const Duration(milliseconds: 20));
   return (container, session);

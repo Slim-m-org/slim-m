@@ -21,7 +21,6 @@ import '../../../providers/providers.dart';
 import 'settled_double_writes.dart';
 import 'shortcut_overrides.dart' show kDefaultPushToTalkKey;
 import 'voice_controller.dart';
-import 'voice_flags.dart' show autoInputThresholdProvider;
 import 'speaker_route_provider.dart';
 import 'voice_settings_state.dart';
 import 'voice_settings_storage.dart';
@@ -32,10 +31,6 @@ export 'voice_settings_storage.dart';
 class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
   VoiceSettingsController(this._ref) : super(const VoiceSettingsState()) {
     _load();
-    _ref.listen(autoInputThresholdProvider, (_, next) {
-      final learned = next.valueOrNull;
-      if (learned != null) unawaited(rememberLearnedThreshold(learned));
-    });
   }
 
   final Ref _ref;
