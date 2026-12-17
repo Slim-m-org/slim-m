@@ -1315,6 +1315,7 @@
 "test/features/messages/message_inline_test.dart": 1.3,
 "test/features/messages/message_jump_anchor_test.dart": 1.4,
 "test/features/messages/message_jump_cancel_and_paging_test.dart": 5.4,
+"test/features/messages/message_jump_growing_rows_test.dart": 6.0,
 "test/features/messages/message_jump_extras_test.dart": 6.2,
 "test/features/messages/message_jump_failure_test.dart": 4.3,
 "test/features/messages/message_jump_highlight_test.dart": 1.7,

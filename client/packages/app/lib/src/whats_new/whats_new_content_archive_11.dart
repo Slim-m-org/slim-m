@@ -450,6 +450,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     headline: 'Games that remember you',
     points: [
       WhatsNewPoint(
+        'After you jump to a search result, the chat stays on it while '
+        'pictures and older messages finish loading.',
+      ),
+      WhatsNewPoint(
         'Games and apps from modules can keep your settings and progress on '
         'your server, so they are there on every device you play on.',
       ),
