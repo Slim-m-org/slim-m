@@ -470,6 +470,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'The slash menu, the apps menu and search now show whether a pick '
         'opens an app, runs a command or only types text.',
       ),
+      WhatsNewPoint(
+        'Downloads show how much has arrived, the speed and the time left, '
+        'can be cancelled, and are listed on screen from any channel.',
+      ),
     ],
   ),
 ];

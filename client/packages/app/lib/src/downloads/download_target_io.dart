@@ -105,7 +105,7 @@ Future<File> freeDownloadFile(Directory directory, String filename) async {
 
 /// Writes to a private partial file and moves it over [chosen] only when
 /// complete, so a failure or quit never leaves a truncated file under the real name.
-class FileDownloadTarget implements DownloadTarget {
+class FileDownloadTarget implements PathedDownloadTarget {
   FileDownloadTarget._(this._chosen, this._part, this._file);
 
   final File _chosen;
@@ -170,6 +170,9 @@ class FileDownloadTarget implements DownloadTarget {
       );
     }
   }
+
+  @override
+  String get savedPath => _chosen.path;
 
   @override
   int? get maxBytes => null;

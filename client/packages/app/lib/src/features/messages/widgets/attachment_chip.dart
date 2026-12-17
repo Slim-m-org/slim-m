@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../downloads/download_status_row.dart';
 import '../../../downloads/downloads_controller.dart';
 import '../../../format.dart';
 import '../../../widgets/run_guarded.dart';
@@ -42,12 +43,18 @@ class _AttachmentChipState extends ConsumerState<AttachmentChip>
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final saving = ref.watch(
+    final task = ref.watch(
       downloadsProvider.select(
-        (tasks) =>
-            tasks.any((t) => t.running && t.attachment.id == attachment.id),
+        (tasks) => tasks
+            .where(
+              (t) =>
+                  t.attachment.id == attachment.id &&
+                  t.phase != DownloadPhase.failed,
+            )
+            .firstOrNull,
       ),
     );
+    final saving = task?.running ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -96,6 +103,13 @@ class _AttachmentChipState extends ConsumerState<AttachmentChip>
             ),
           ),
         ),
+        if (task != null) ...[
+          const SizedBox(height: AppSpacing.s4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: DownloadStatusRow(task: task, showName: false),
+          ),
+        ],
         if (actionError != null) ...[
           const SizedBox(height: AppSpacing.s4),
           AppErrorState(message: actionError!, onDismiss: clearActionError),

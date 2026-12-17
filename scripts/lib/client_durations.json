@@ -192,6 +192,7 @@
 "test/diagnostics/voice_choices_log_test.dart": 0.6,
 "test/diagnostics/voice_harness_test.dart": 0.5,
 "test/downloads/browser_download_target_test.dart": 0.6,
+"test/downloads/download_status_test.dart": 2.0,
 "test/downloads/download_failures_test.dart": 1.0,
 "test/downloads/downloads_controller_test.dart": 0.6,
 "test/downloads/file_download_target_test.dart": 0.7,
