@@ -192,4 +192,18 @@ void main() {
     );
     expect(staged, ['a.png', 'b.png']);
   });
+
+  test('on the web a photo or video pick names its extensions', () {
+    final web = mediaPickFilter(web: true);
+    expect(web.type, FileType.custom, reason: 'FileType.media is a bad accept');
+    expect(web.extensions, containsAll(['mp4', 'mov', 'jpg', 'png', 'gif']));
+    expect(mediaPickFilter(web: false).type, FileType.media);
+    expect(mediaPickFilter(web: false).extensions, isNull);
+  });
+
+  test('every extension of the web media filter is a bare extension', () {
+    for (final e in mediaExtensions) {
+      expect(e, matches(RegExp(r'^[a-z0-9]+$')));
+    }
+  });
 }

@@ -244,12 +244,16 @@ class FailedAttachment extends StagedAttachment {
   final String message;
 }
 
+/// The video file types a message accepts, without the dot.
+const videoFileExtensions = ['mp4', 'webm', 'mov', 'mkv', 'm4v'];
+
 /// [looksLikeImage]'s twin for video, for offering a spoiler before upload.
 bool looksLikeVideo(String filename) {
   final dot = filename.lastIndexOf('.');
   if (dot < 0) return false;
-  const videoExtensions = {'.mp4', '.webm', '.mov', '.mkv', '.m4v'};
-  return videoExtensions.contains(filename.substring(dot).toLowerCase());
+  return videoFileExtensions.contains(
+    filename.substring(dot + 1).toLowerCase(),
+  );
 }
 
 /// A small, deliberately client-only guess at whether [filename] is worth a

@@ -234,4 +234,33 @@ void main() {
     );
     expect(controller.items, hasLength(kMaxStagedAttachments));
   });
+
+  test(
+    'a .mov and a .mp4 stage, pass the size check and upload by name',
+    () async {
+      final uploaded = <String>[];
+      final controller = AttachmentStagingController(
+        maxBytes: () async => 1024,
+        upload: (_, name, _) async {
+          uploaded.add(name);
+          return _attachment(id: name, filename: name);
+        },
+      );
+      for (final name in ['clip.MOV', 'clip.mp4']) {
+        expect(looksLikeVideo(name), isTrue);
+        final refusal = await controller.stageFile(
+          FileSource(
+            name: name,
+            length: () async => bytes.length,
+            readAll: () async => bytes,
+            openRead: () => Stream.value(bytes),
+          ),
+        );
+        expect(refusal, isNull);
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(uploaded, ['clip.MOV', 'clip.mp4']);
+      expect(controller.readyIds, ['clip.MOV', 'clip.mp4']);
+    },
+  );
 }

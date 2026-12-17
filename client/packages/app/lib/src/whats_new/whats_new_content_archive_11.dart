@@ -462,6 +462,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'Swiping from the left edge of the screen always opens the channel '
         'list now, even over a message.',
       ),
+      WhatsNewPoint(
+        'Attaching a photo or video in the browser now offers both, not only '
+        'photos.',
+      ),
     ],
   ),
 ];
