@@ -211,6 +211,15 @@ void main() {
     expect(rig.host.calls, isEmpty);
   });
 
+  webAppTest('a full room says so and never asks for a seat', (tester) async {
+    final rig = WebAppRig(server: WebAppServer(playing: 12));
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    expect(find.text('This room is full right now.'), findsOneWidget);
+    expect(rig.server.sessions, 0);
+    expect(rig.host.calls, isEmpty);
+  });
+
   webAppTest('switching account closes the page', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);

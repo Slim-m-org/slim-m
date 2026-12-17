@@ -143,10 +143,40 @@ Not measured: CPU on a real phone (the emulator runs a debug build on a desktop 
 Owner, 2026-10-14: "option to automatically determine input sensitivity".
 
 "Automatic sensitivity" in Voice settings (`slimm.voice.input_threshold_auto`, off by default) hands the threshold to `NoiseFloorEstimator` in `slimm_rtc`.
-It reads the same 50 ms level readings as the meter, takes the 20th percentile of the last 12 s as the noise floor (speech is the loud minority, so it never lifts it), and keeps the threshold 12 dB above that, clamped to -60 to -38 dBFS.
-It rises at most 3 dB a second and falls at most 1 dB a second, ignores digital silence (a muted device), and waits for 3 s of readings before moving off the manual value.
+It reads the same 50 ms level readings as the meter, takes the 20th percentile of the last 12 s as the noise floor, and keeps the threshold 12 dB above that, clamped to -60 to -38 dBFS.
+When the 90th percentile stands 12 dB or more above the floor the window holds speech, and the threshold is also kept at least 24 dB under that speech level, so a loud talker is not left with a line far under their voice.
+Digital silence counts as a quiet reading: under Strong and Strongest the pauses are silent, and leaving them out made the speech look like the floor.
+A window of nothing but silence (a muted or dead device) reads as nothing: the threshold holds where it was, and nothing restarts or switches the mic.
+It rises at most 3 dB a second and falls at most 1 dB a second, and waits for 3 s of readings before moving off the manual value.
 The slider then shows where the threshold is but cannot be dragged; turning Automatic off keeps the last value as the manual one.
+The line is polled at 50 ms whenever Automatic is on and the mic is open, so opening Settings (which raises the rate for the meter) does not change where it lands.
+The line it learns is saved as the manual value while Automatic is on, in a call and in the Settings preview, so the preview and the next call start from the same place instead of from a stale one.
 It is off by default because the estimator has only been checked on synthetic levels, and an existing user who never touched the slider cannot be told from a new one.
+
+### Measured on synthetic speech and noise
+
+espeak-ng sentences (four voices, 48 kHz) at 22, 30 and 40 dB under full scale, over five noise scenes (quiet room, fan, keyboard, others talking, fan and keyboard), through the real `NoiseFloorEstimator` at the real poll rate.
+Standard is the raw level, Strong is rnnoise, Strongest is DeepFilterNet alone (an approximation of the real blend).
+The gate is modelled as level-only with 300 ms hold and 20 ms lookahead; the native voice detector is not modelled.
+Noise open is the share of non-speech time more than a second from speech where the gate is open; a clipped start is a word that loses more than 30 ms.
+The first 20 s are left out of the noise-open figure; the figures are means over scenes and speakers, at a 50 ms poll.
+
+| Suppression | | Threshold | Noise open | Clipped starts | Mean lost |
+| --- | --- | --- | --- | --- | --- |
+| Standard | before | -49.0 dB | 18.3% | 20.8% | 19.6 ms |
+| Standard | after | -44.5 dB | 14.0% | 20.8% | 19.8 ms |
+| Strong | before | -38.1 dB | 1.9% | 63.9% | 63.8 ms |
+| Strong | after | -50.4 dB | 6.5% | 22.8% | 19.1 ms |
+| Strongest | before | -42.8 dB | 1.3% | 56.4% | 93.8 ms |
+| Strongest | after | -53.1 dB | 6.4% | 19.5% | 23.4 ms |
+
+What the numbers showed:
+
+- Under Strong and Strongest the old line sat at about -40 dB even in a quiet room, because the silent pauses were skipped and the window held mostly speech. It clipped more than half of all word starts, which is why a soft voice was cut. That was the real problem.
+- Counting those pauses brings the line down to where the voice is. Strong and Strongest let more background noise through than before in this model, because the old line was above most speech and noise alike; the real gate also closes on rnnoise's voice detector at those levels, which the model leaves out, so the owner's own mic is the check for that.
+- Standard gets less noise at the same clipping.
+- Keyboard and other people talking stay open about half the time on a level gate at any setting; only a voice detector can tell them from speech.
+- The poll rate (50 ms with a meter, 100 ms without) moved the line by about 1 dB before, because each reading is the loudest frame since the last poll; it is now always 50 ms with Automatic on.
 
 ## Choosing a microphone
 
@@ -222,7 +252,7 @@ It must not go through a derived `Provider`: those refresh on a frame, and frame
 | --- | --- | --- | --- |
 | Out-of-call preview capture, loopback peers and `getInputGate` poll (`MicPreview`) | a screen holds it, its route is shown, no call is connecting or connected, app resumed | 50 ms; also kept running under a covered route and, minimised, until the next frame | 50 ms; closed (OS mic indicator off) on blur, minimise, background, a covered route, a call, or leaving the screen |
 | In-call gate poll, a meter mounted and shown | dock level bar (mic on), Voice settings meter, setup meter, app resumed | 50 ms always | 50 ms |
-| In-call gate poll, nothing displayed, mic open | a call is connected, unmuted | 50 ms always | 100 ms (your own speaking ring, the quiet log line, the Strong note and automatic sensitivity all read it) |
+| In-call gate poll, nothing displayed, mic open | a call is connected, unmuted | 50 ms always | 100 ms (your own speaking ring, the quiet log line and the Strong note read it); 50 ms while automatic sensitivity is on |
 | In-call gate poll, nothing displayed, mic muted or closed | a call is connected | 50 ms always | none: no reading has a consumer (the quiet note and the Strong note only watch an open mic) |
 | Sender level poll for the quiet log line (hosts without the gate) | a call is connected | 1 s | 2 s |
 | Local speaking ring from the gate | the mic is open in a call | always during a call | whenever the gate is read at 50 or 100 ms, so while the mic is open; measured onset to ring 90 ms median with no meter shown, against 194 ms from the SFU's flag on loopback (e2e `own_ring`) |

@@ -133,4 +133,24 @@ void main() {
       session.dispose();
     });
   });
+
+  test('automatic sensitivity reads at the display rate with no meter up', () {
+    fakeAsync((async) {
+      final (:gate, :session) = _joinedSession(async);
+      final plain = _pollsIn(async, gate, _window);
+      session.setAutoInputThreshold(true);
+      async.elapse(_settleAfterChange);
+      final auto = _pollsIn(async, gate, _window);
+      session.setLevelDisplayed(true);
+      async.elapse(_settleAfterChange);
+      final displayed = _pollsIn(async, gate, _window);
+      expect(auto, greaterThan(plain), reason: 'not the slower ring rate');
+      expect(
+        (auto - displayed).abs(),
+        lessThanOrEqualTo(2),
+        reason: 'the same reads whether or not Settings is open',
+      );
+      session.dispose();
+    });
+  });
 }

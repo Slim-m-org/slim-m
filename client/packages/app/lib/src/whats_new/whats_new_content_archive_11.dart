@@ -450,6 +450,15 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     headline: 'Games that remember you',
     points: [
       WhatsNewPoint(
+        'Automatic sensitivity no longer cuts off soft voices under Strong and '
+        'Strongest noise suppression, and the Settings meter shows the same '
+        'line your call uses.',
+      ),
+      WhatsNewPoint(
+        'After you jump to a search result, the chat stays on it while '
+        'pictures and older messages finish loading.',
+      ),
+      WhatsNewPoint(
         'Games and apps from modules can keep your settings and progress on '
         'your server, so they are there on every device you play on.',
       ),
@@ -485,6 +494,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
       WhatsNewPoint(
         'Voice commands hear "a space" when the "hey" is dropped, and you see '
         '"Listening" in the call header when the phrase alone was heard.',
+      ),
+      WhatsNewPoint(
+        'Launching a game or app opens it for you straight away. Its message '
+        'in the channel goes ten minutes after the last player leaves.',
+      ),
+      WhatsNewPoint(
+        'The call bar now shows the Open canvas button by default. You can '
+        'still move it to More from its menu.',
       ),
     ],
   ),

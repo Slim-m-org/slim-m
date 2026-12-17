@@ -127,7 +127,10 @@ class VoiceInputGate {
   void applyRate() => gate.setRate(_rate());
 
   InputGateRate _rate() {
-    if (_levelDisplayed) return InputGateRate.display;
+    // The estimator reads the loudest frame of each poll, so it needs the same poll whether or not a meter is up.
+    if (_levelDisplayed || (_autoThreshold != null && mic.open)) {
+      return InputGateRate.display;
+    }
     if (!mic.open) return InputGateRate.off;
     return InputGateRate.ring;
   }

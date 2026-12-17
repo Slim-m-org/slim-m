@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -125,15 +126,28 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
 
   /// Rows around the target finish loading after the jump (pictures, polls,
   /// reactions), which would push it away from where it landed; until the
-  /// reader scrolls or the flash ends, each frame puts it back.
+  /// reader touches the list or the flash ends, each frame puts it back.
   void _keepCentred() {
     final position = Scrollable.maybeOf(context)?.position;
     if (position == null) return;
-    var expected = position.pixels;
+    var readerMoved = false;
+    final router = GestureBinding.instance.pointerRouter;
+    void onPointer(PointerEvent event) {
+      if (event is PointerDownEvent || event is PointerScrollEvent) {
+        readerMoved = true;
+      }
+    }
+
+    router.addGlobalRoute(onPointer);
     final until = DateTime.now().add(_hold + _fadeOut);
     void check(Duration _) {
-      if (!mounted || _arrived || DateTime.now().isAfter(until)) return;
-      if ((position.pixels - expected).abs() > 1) return;
+      if (!mounted ||
+          _arrived ||
+          readerMoved ||
+          DateTime.now().isAfter(until)) {
+        router.removeGlobalRoute(onPointer);
+        return;
+      }
       final box = context.findRenderObject();
       final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
       if (box != null && viewport != null) {
@@ -141,10 +155,7 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
             .getOffsetToReveal(box, 0.5)
             .offset
             .clamp(position.minScrollExtent, position.maxScrollExtent);
-        if ((centred - position.pixels).abs() > 2) {
-          position.jumpTo(centred);
-          expected = position.pixels;
-        }
+        if ((centred - position.pixels).abs() > 2) position.jumpTo(centred);
       }
       SchedulerBinding.instance.addPostFrameCallback(check);
     }

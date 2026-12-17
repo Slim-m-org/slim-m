@@ -6,10 +6,13 @@
 /// widgets, this is the state they read and write.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_platform/platform.dart' show OverlayCorner;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../audio/lounge_tracks.dart';
@@ -41,6 +44,22 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
 
   Future<void> _saveSettled(String key, double value) async {
     _sliderWrites.save(await _ref.read(preferencesProvider.future), key, value);
+  }
+
+  /// The pinned list, with the canvas button added once to a list saved before it was pinned by default.
+  static List<String> _dockPinnedWithCanvas(SharedPreferences prefs) {
+    final saved = prefs.getStringList(VoiceSettingKeys.dockPinned);
+    if (prefs.getBool(VoiceSettingKeys.dockCanvasDefaulted) ?? false) {
+      return saved ?? const [dockCanvasId];
+    }
+    final pinned = saved == null
+        ? const [dockCanvasId]
+        : [...saved, if (!saved.contains(dockCanvasId)) dockCanvasId];
+    if (saved != null) {
+      unawaited(prefs.setStringList(VoiceSettingKeys.dockPinned, pinned));
+    }
+    unawaited(prefs.setBool(VoiceSettingKeys.dockCanvasDefaulted, true));
+    return pinned;
   }
 
   Future<void> _load() async {
@@ -83,7 +102,7 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
       autoWatchCameras:
           prefs.getBool(VoiceSettingKeys.autoWatchCameras) ?? true,
       showCaptions: prefs.getBool(VoiceSettingKeys.showCaptions) ?? false,
-      dockPinned: prefs.getStringList(VoiceSettingKeys.dockPinned) ?? const [],
+      dockPinned: _dockPinnedWithCanvas(prefs),
       pushToTalkEnabled:
           prefs.getBool(VoiceSettingKeys.pushToTalkEnabled) ?? false,
       // Any key a person picked; `V` for voice until they pick one.
@@ -440,6 +459,17 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
         .read(voiceControllerProvider.notifier)
         .input
         .setInputThreshold(clamped);
+    await _saveSettled(VoiceSettingKeys.inputThreshold, clamped);
+  }
+
+  /// Keeps where automatic sensitivity has put the line, so the next call and
+  /// the settings meter both start from it. Not pushed to the gate: the
+  /// estimator owns the line while automatic is on.
+  Future<void> rememberLearnedThreshold(double db) async {
+    final clamped = db.clamp(kInputFloorDb, 0.0);
+    if (!state.inputThresholdAuto) return;
+    if ((clamped - state.inputThresholdDb).abs() < 0.5) return;
+    state = state.copyWith(inputThresholdDb: clamped);
     await _saveSettled(VoiceSettingKeys.inputThreshold, clamped);
   }
 

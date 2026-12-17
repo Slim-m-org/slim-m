@@ -11,8 +11,8 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::store::{
-    DockProvenance, InstallModuleRequest, ModulePermissionSpec, ModulePlatform,
-    ModuleRuntimeLimits, WebPage,
+    DockProvenance, InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec,
+    ModulePlatform, ModuleRuntimeLimits, WebPage,
 };
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -37,6 +37,17 @@ pub struct Arena {
 
 /// Installs `id` as an approved, enabled module with a web app; `permission` is the module permission it asks for, and an id starting with `private` asks for no shared data.
 pub async fn install_app(w: &World, id: &str, max_players: u32, permission: Option<&str>) {
+    install_app_with(w, id, max_players, permission, &[]).await;
+}
+
+/// [`install_app`] with extension points, so the module can also be launched as an app.
+pub async fn install_app_with(
+    w: &World,
+    id: &str,
+    max_players: u32,
+    permission: Option<&str>,
+    extension_points: &[ModuleExtensionPointSpec<'_>],
+) {
     let wasm = canned_ok_wasm("hello");
     let sha = sha256_hex(PAGE);
     let host = ["web.app".to_owned()];
@@ -59,7 +70,7 @@ pub async fn install_app(w: &World, id: &str, max_players: u32, permission: Opti
                 approved_capabilities: &host,
                 runtime_limits: &ModuleRuntimeLimits::default(),
                 permissions: &permissions,
-                extension_points: &[],
+                extension_points,
             },
             &wasm,
             &DockProvenance {

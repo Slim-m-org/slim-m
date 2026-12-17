@@ -30,6 +30,7 @@ import 'module_panel_slot.dart';
 import 'module_about_sheet.dart';
 import '../../messages/providers/message_extras.dart';
 import '../../../providers/providers.dart';
+import '../../../routing/router.dart' show routerProvider;
 import '../../../routing/routes.dart';
 import '../providers/module_actions.dart';
 
@@ -37,7 +38,9 @@ import '../providers/module_actions.dart';
 /// local store and extras cache exactly as sending a poll does, so the surface
 /// appears at once without waiting for the echo. [onError] receives a
 /// human-readable message on an API failure; nothing is posted then. [id] is
-/// the caller's, kept across a retry of the same launch. Returns
+/// the caller's, kept across a retry of the same launch. An app with a web
+/// page then opens for the launcher, whether the message is new or the one
+/// still up (decision 0149). Returns
 /// whether the launch succeeded, so a caller that typed the launch (the `/name`
 /// alias) can keep the text to retry on failure and clear it only on success.
 Future<bool> launchApp({
@@ -50,6 +53,7 @@ Future<bool> launchApp({
   final actions = ref.read(moduleActionsProvider);
   final storeReady = ref.read(storeProvider.future);
   final extras = ref.read(messageExtrasProvider.notifier);
+  final router = app.webApp ? ref.read(routerProvider) : null;
   try {
     final sent = await actions.launchAppMessage(
       channelId: channelId,
@@ -60,6 +64,8 @@ Future<bool> launchApp({
     final store = await storeReady;
     await store.applyMessage(sent);
     extras.applyMessage(sent);
+    // Only the launcher's own device follows the launch; everyone else sees the message.
+    unawaited(router?.push<void>(Routes.webApp(channelId, app.moduleId)));
     return true;
   } on api.ApiException catch (e, stack) {
     api.reportFailure(api.LogTag.ui, 'open the app', e, stack);

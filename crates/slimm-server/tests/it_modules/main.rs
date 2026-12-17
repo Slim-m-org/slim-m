@@ -99,6 +99,7 @@ mod module_slots;
 mod module_timer_channels;
 mod module_timers;
 mod web_app_host;
+mod web_app_messages;
 mod web_app_saves;
 mod web_app_socket;
 mod web_app_store;

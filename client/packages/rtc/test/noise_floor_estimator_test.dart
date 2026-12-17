@@ -85,15 +85,53 @@ void main() {
     expect(down.thresholdDb, closeTo(-50, 2));
   });
 
-  test('silence never pulls the threshold down to open on nothing', () {
+  test('a window of nothing but silence leaves the threshold where it was', () {
     final estimator = NoiseFloorEstimator(initialThresholdDb: -50);
-    final feed = _Feed(estimator)..noise(-55, _s(40));
-    final settled = estimator.thresholdDb;
+    _Feed(estimator).noise(-55, _s(40));
+    for (var i = 0; i < _s(20); i++) {
+      estimator.add(-80);
+    }
+    final held = estimator.thresholdDb;
     for (var i = 0; i < _s(60); i++) {
       estimator.add(-80);
     }
-    expect(estimator.thresholdDb, settled);
-    feed.noise(-55, 1);
+    expect(estimator.thresholdDb, held);
+    expect(estimator.floorDb, isNull);
+  });
+
+  test('silent device from the start never moves the starting value', () {
+    final estimator = NoiseFloorEstimator(initialThresholdDb: -50);
+    for (var i = 0; i < _s(120); i++) {
+      estimator.add(-80);
+    }
+    expect(estimator.thresholdDb, -50);
+  });
+
+  test('pauses a suppressor emptied do not read as all speech', () {
+    final estimator = NoiseFloorEstimator(initialThresholdDb: -50);
+    _Feed(estimator).talk(-80, -30, _s(90));
+    expect(estimator.floorDb, -80);
+    expect(estimator.speechDb, closeTo(-30, 2));
+    expect(estimator.thresholdDb, closeTo(-54, 2));
+  });
+
+  test('a quiet talker gets a line they can cross', () {
+    final estimator = NoiseFloorEstimator(initialThresholdDb: -50);
+    _Feed(estimator).talk(-80, -42, _s(90));
+    expect(estimator.thresholdDb, lessThan(-52));
+  });
+
+  test('a loud talker is not left with a line far under their voice', () {
+    final estimator = NoiseFloorEstimator(initialThresholdDb: -50);
+    _Feed(estimator).talk(-58, -15, _s(90));
+    expect(estimator.thresholdDb, closeTo(-39, 2));
+    expect(estimator.thresholdDb, greaterThan(-46));
+  });
+
+  test('steady noise alone has no speech level', () {
+    final estimator = NoiseFloorEstimator(initialThresholdDb: -50);
+    _Feed(estimator).noise(-55, _s(60));
+    expect(estimator.speechDb, isNull);
   });
 
   test('a very quiet room is clamped so hiss cannot open the gate', () {

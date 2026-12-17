@@ -236,23 +236,25 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     if (token == null || targetId == null || token == _estimatedJumpToken) {
       return;
     }
-    final index = widget.messages.indexWhere((m) => m.id == targetId);
-    final span = widget.messages.length - 1;
-    if (index == -1 || span <= 0) return;
+    if (widget.messages.indexWhere((m) => m.id == targetId) == -1) return;
     _estimatedJumpToken = token;
-    unawaited(_refineJumpScroll(token, index, span));
+    unawaited(_refineJumpScroll(token, targetId));
   }
 
   /// [ScrollController.jumpTo] fires its listeners synchronously, and doing
   /// that straight out of [build] reaches a sibling `ValueListenableBuilder`
   /// mid-build, which Flutter refuses; every round below awaits a frame
   /// first, including the first, for that reason alone.
-  Future<void> _refineJumpScroll(int token, int index, int span) async {
+  Future<void> _refineJumpScroll(int token, String targetId) async {
     for (var round = 0; round < _jumpRefineRounds; round++) {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || widget.jumpToken != token) return;
       if (!widget.scrollController.hasClients) return;
       final position = widget.scrollController.position;
+      // Read each round: older rows paging in mid-jump change both the index and the span the estimate is a fraction of.
+      final index = widget.messages.indexWhere((m) => m.id == targetId);
+      final span = widget.messages.length - 1;
+      if (index == -1 || span <= 0) return;
       // Reversed: the newest sits at the minimum extent, the oldest at the maximum, so distance from the newest end is the fraction below.
       final fromNewest = widget.messages.length - 1 - index;
       final estimate = position.maxScrollExtent * fromNewest / span;
