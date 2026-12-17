@@ -65,6 +65,15 @@ class TtsFailed extends ServerEvent {
   final String channelId;
 }
 
+/// This account said the Space's wake phrase on its own in a call, so a
+/// command may follow. Delivered only to the account that spoke, never
+/// persisted, so it is shown once when it arrives.
+class VoiceCommandHeard extends ServerEvent {
+  const VoiceCommandHeard({required this.channelId});
+
+  final String channelId;
+}
+
 /// A line just kept in [transcriptId], sent only to the people in the call
 /// who may read it. Apply by [TranscriptLine.seq]; a gap means one was
 /// missed and the transcript route fills it.

@@ -335,3 +335,109 @@ async fn a_drop_in_under_a_minute_is_not_a_call() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["calls"], json!([]), "{body}");
 }
+
+impl World {
+    /// `count` calls of ten minutes, one per hour, the newest one ending two hours ago.
+    async fn past_calls(&self, count: i64) -> Vec<i64> {
+        let channel = ChannelId(self.channel.parse().unwrap());
+        let user = UserId(self.owner.1.parse().unwrap());
+        let mut starts = Vec::new();
+        for n in 0..count {
+            let start = now_ms() - (count - n + 1) * 3_600_000;
+            for (kind, at) in [
+                (VoiceEventKind::Joined, start),
+                (VoiceEventKind::Left, start + 600_000),
+            ] {
+                self.store
+                    .record_voice_event(channel, user, kind, at)
+                    .await
+                    .unwrap();
+            }
+            starts.push(start);
+        }
+        starts
+    }
+
+    async fn calls_query(&self, query: &str) -> Value {
+        let uri = format!("/channels/{}/voice/calls?{query}", self.channel);
+        let request = Request::builder()
+            .uri(uri)
+            .header("authorization", format!("Bearer {}", self.owner.0))
+            .body(Body::empty())
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+}
+
+fn started_of(body: &Value) -> Vec<i64> {
+    body["calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["started_at"].as_i64().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn paging_back_with_before_has_no_duplicate_and_no_gap() {
+    let w = world("slimm-call-history-paging").await;
+    let mut all = w.past_calls(25).await;
+    all.reverse();
+
+    let first = started_of(&w.calls_query("limit=10").await);
+    let mut seen = first.clone();
+    assert_eq!(first, all[..10]);
+    loop {
+        let before = *seen.last().unwrap();
+        let page = started_of(&w.calls_query(&format!("limit=10&before={before}")).await);
+        if page.is_empty() {
+            break;
+        }
+        assert!(
+            page.iter().all(|at| *at < before),
+            "{page:?} not before {before}"
+        );
+        seen.extend(page);
+    }
+    assert_eq!(seen, all);
+}
+
+#[tokio::test]
+async fn a_call_with_several_transcripts_lists_them_all_oldest_first() {
+    use slimm_server::ids::CallTranscriptId;
+    use slimm_server::store::{NewTranscript, TranscriptionMode};
+    let w = world("slimm-call-history-parts").await;
+    let channel = ChannelId(w.channel.parse().unwrap());
+    let user = UserId(w.owner.1.parse().unwrap());
+    let start = now_ms() - 10 * 3_600_000;
+    let end = start + 9 * 3_600_000;
+    for (kind, at) in [(VoiceEventKind::Joined, start), (VoiceEventKind::Left, end)] {
+        w.store
+            .record_voice_event(channel, user, kind, at)
+            .await
+            .unwrap();
+    }
+    let mut ids = Vec::new();
+    for hours in [0, 4, 8] {
+        let id = CallTranscriptId::generate();
+        let new = NewTranscript {
+            id,
+            channel_id: channel,
+            started_at: start + hours * 3_600_000 + 1_000,
+            mode: TranscriptionMode::Always,
+            started_by: None,
+        };
+        w.store.begin_call_transcript(&new).await.unwrap();
+        ids.push(id.to_string());
+    }
+
+    let body = w.calls_query("").await;
+    let call = &body["calls"][0];
+    assert_eq!(call["transcript_ids"], json!(ids), "{body}");
+    assert_eq!(call["transcript_id"], json!(ids[2]));
+}

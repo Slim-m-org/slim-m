@@ -17,6 +17,10 @@ pub const ARM_MS: i64 = 10_000;
 pub const COOLDOWN_MS: i64 = 5_000;
 
 const FILLERS: [&str; 5] = ["please", "um", "uh", "okay", "ok"];
+/// What can come before the phrase at the start of a line without it being part of a sentence.
+const LEAD_INS: [&str; 6] = ["please", "um", "uh", "okay", "ok", "so"];
+/// How a soft "hey" is written when it is dropped; taken only where a command follows or the line is the phrase.
+const SOFT_HEY: [&str; 4] = ["a", "ay", "eh", "8"];
 /// "clip" counts as a mark: it is what people say, and a mark is all this records.
 const MARK_VERBS: [&str; 3] = ["mark", "bookmark", "clip"];
 const RESERVED: [&str; 3] = ["mark", "note", "bookmark"];
@@ -133,6 +137,9 @@ fn command(rest: &[String]) -> Parsed {
 
 /// What `text` asks for under `phrase`: the phrase's words in order anywhere in
 /// the line, then the command right after it. A line holds at most one.
+///
+/// A dropped "hey" (see [`SOFT_HEY`]) counts only at the start of the line, and only
+/// with a command right after or nothing else said.
 pub fn parse(text: &str, phrase: &WakePhrase) -> Parsed {
     let words = words(text);
     let n = phrase.0.len();
@@ -143,9 +150,36 @@ pub fn parse(text: &str, phrase: &WakePhrase) -> Parsed {
             .enumerate()
             .all(|(k, want)| close_enough(&words[i + k], want))
     }) else {
-        return Parsed::None;
+        return soft_start(&words, phrase);
     };
     let rest = &words[end + n..];
+    if rest.iter().all(|w| FILLERS.contains(&w.as_str())) {
+        return Parsed::Wake;
+    }
+    command(rest)
+}
+
+/// The phrase with a dropped "hey", at the start of a line after any lead-ins.
+fn soft_start(words: &[String], phrase: &WakePhrase) -> Parsed {
+    if phrase.0.first().map(String::as_str) != Some("hey") {
+        return Parsed::None;
+    }
+    let lead = words
+        .iter()
+        .take_while(|w| LEAD_INS.contains(&w.as_str()))
+        .count();
+    let tail = &phrase.0[1..];
+    let at = &words[lead..];
+    let soft = at.first().is_some_and(|w| SOFT_HEY.contains(&w.as_str()));
+    let rest_matches = at.len() > tail.len()
+        && tail
+            .iter()
+            .zip(&at[1..])
+            .all(|(want, heard)| close_enough(heard, want));
+    if !soft || !rest_matches {
+        return Parsed::None;
+    }
+    let rest = &at[1 + tail.len()..];
     if rest.iter().all(|w| FILLERS.contains(&w.as_str())) {
         return Parsed::Wake;
     }
@@ -160,7 +194,8 @@ pub struct Listening {
 }
 
 impl Listening {
-    /// The command `text` gives, said by `who` in `session` at `at`, after the phrase, an earlier wake and the cooldown.
+    /// The command `text` gives, said by `who` in `session` at `at`, after the phrase, an earlier wake and the cooldown;
+    /// [`Parsed::Wake`] when the line only armed the speaker.
     pub fn hear(
         &mut self,
         (session, who): (uuid::Uuid, crate::ids::UserId),
@@ -172,7 +207,7 @@ impl Listening {
         let parsed = match parse(text, phrase) {
             Parsed::Wake => {
                 self.armed.insert(key, at + ARM_MS);
-                return Parsed::None;
+                return Parsed::Wake;
             }
             Parsed::None if self.armed.get(&key).is_some_and(|&until| at <= until) => {
                 command(&words(text))

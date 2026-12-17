@@ -4,6 +4,8 @@
 /// idle page and the in-call details panel both show these.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -14,8 +16,11 @@ import '../../../channels/providers/channel_by_id_provider.dart';
 import '../../../settings/providers/display_preferences.dart';
 import '../../providers/call_transcript.dart' show transcriptFocusProvider;
 import '../../providers/voice_call_history.dart';
+import '../../providers/voice_earlier_calls.dart';
+import 'call_fold_link.dart';
 import 'call_history_rows.dart';
 import 'call_moments_view.dart';
+import 'call_section_box.dart';
 import 'call_timeline_model.dart';
 import 'call_timeline_view.dart';
 import 'call_transcript_section.dart';
@@ -59,7 +64,9 @@ class CallDetailsSections extends ConsumerWidget {
   api.VoiceCall? _focusedCall(WidgetRef ref, List<api.VoiceCall> calls) {
     final focus = ref.watch(transcriptFocusProvider);
     if (focus == null || focus.channelId != channelId) return null;
-    return calls.where((c) => c.transcriptId == focus.transcriptId).firstOrNull;
+    return calls
+        .where((c) => c.transcriptIds.contains(focus.transcriptId))
+        .firstOrNull;
   }
 
   /// Keeps the call selected once the focus is spent.
@@ -74,8 +81,12 @@ class CallDetailsSections extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(voiceCallHistoryProvider(channelId));
-    // Newest first, so a call still going leads.
-    final calls = history.valueOrNull?.calls ?? const <api.VoiceCall>[];
+    // Newest first, so a call still going leads; the pages read after the first follow it.
+    final earlier = ref.watch(earlierCallsProvider(channelId));
+    final calls = allCalls(
+      history.valueOrNull?.calls ?? const <api.VoiceCall>[],
+      earlier,
+    );
     final selectedAt = ref.watch(selectedVoiceCallProvider(channelId));
     final focused = _focusedCall(ref, calls);
     final shown = focused ?? _selectedCall(calls, selectedAt);
@@ -102,17 +113,19 @@ class CallDetailsSections extends ConsumerWidget {
           canvasObjectCount: history.valueOrNull?.canvasObjectCount ?? 0,
           onOpenCanvas: onOpenCanvas,
         ),
-        if (shown.transcriptId case final transcriptId?)
+        if (shown.transcriptIds.isNotEmpty)
           CallTranscriptSection(
-            key: ValueKey('transcript-$transcriptId'),
+            key: ValueKey('transcript-${shown.transcriptIds.join()}'),
             channelId: channelId,
-            transcriptId: transcriptId,
+            transcriptIds: shown.transcriptIds,
+            compact: compact,
           ),
       ],
       if (others.isNotEmpty)
         _Earlier(
           channelId: channelId,
           calls: others,
+          earlier: earlier,
           retentionDays: history.valueOrNull?.retentionDays ?? 30,
           now: now,
           compact: compact,
@@ -126,50 +139,6 @@ class CallDetailsSections extends ConsumerWidget {
           section,
         ],
       ],
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.detail, this.trailing});
-
-  final String title;
-  final String? detail;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            title,
-            style: AppText.ui.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.semi,
-            ),
-          ),
-          if (detail != null) ...[
-            const SizedBox(width: AppSpacing.s8),
-            Expanded(
-              child: Text(
-                detail!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.code.copyWith(color: tokens.textSecondary),
-              ),
-            ),
-          ],
-          if (detail == null) const Spacer(),
-          if (trailing != null) ...[
-            const SizedBox(width: AppSpacing.s12),
-            trailing!,
-          ],
-        ],
-      ),
     );
   }
 }
@@ -212,7 +181,7 @@ class _LastCall extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionHeader(
+        CallSectionHeader(
           title: model.ongoing
               ? 'This call'
               : latest
@@ -245,30 +214,39 @@ class _Moments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final moments = CallTimelineModel.from(call, now: now).moments;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionHeader(
-          title: 'What happened',
-          detail: compact
-              ? null
-              : '${moments.length} ${moments.length == 1 ? 'moment' : 'moments'}',
-        ),
-        CallMomentsView(
+    return CallSectionBox(
+      key: callMomentsBoxKey,
+      header: CallSectionHeader(
+        title: 'What happened',
+        detail: compact
+            ? null
+            : '${moments.length} ${moments.length == 1 ? 'moment' : 'moments'}',
+      ),
+      body: CallScrollBody(
+        maxHeight: compact
+            ? null
+            : callSectionMaxHeight(
+                MediaQuery.sizeOf(context).height,
+                share: 0.3,
+                min: 160,
+                max: 300,
+              ),
+        child: CallMomentsView(
           moments: moments,
           canvasObjectCount: canvasObjectCount,
           onOpenCanvas: onOpenCanvas,
           collapsedTo: compact ? 4 : null,
         ),
-      ],
+      ),
     );
   }
 }
 
-class _Earlier extends ConsumerWidget {
+class _Earlier extends ConsumerStatefulWidget {
   const _Earlier({
     required this.channelId,
     required this.calls,
+    required this.earlier,
     required this.retentionDays,
     required this.now,
     required this.compact,
@@ -276,31 +254,108 @@ class _Earlier extends ConsumerWidget {
 
   final String channelId;
   final List<api.VoiceCall> calls;
+  final EarlierCalls earlier;
   final int retentionDays;
   final int now;
   final bool compact;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Earlier> createState() => _EarlierState();
+}
+
+/// Calls the page shows before "Show more", and each press adds.
+const _phoneCallsShown = 8;
+
+class _EarlierState extends ConsumerState<_Earlier> {
+  int _shown = _phoneCallsShown;
+
+  EarlierCallsController get _controller =>
+      ref.read(earlierCallsProvider(widget.channelId).notifier);
+
+  void _showMore() {
+    setState(() => _shown += _phoneCallsShown);
+    if (_shown >= widget.calls.length && !widget.earlier.done) {
+      unawaited(_controller.loadMore());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final name =
-        ref.watch(channelByIdProvider(channelId)).valueOrNull?.name ??
+        ref.watch(channelByIdProvider(widget.channelId)).valueOrNull?.name ??
         'this channel';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionHeader(
-          title: 'Earlier in #$name',
-          detail: compact ? null : 'kept $retentionDays days',
-        ),
-        CallHistoryRows(
-          compact: compact,
-          calls: calls,
-          now: now,
-          onSelect: (startedAt) =>
-              ref.read(selectedVoiceCallProvider(channelId).notifier).state =
-                  startedAt,
-        ),
-      ],
+    final compact = widget.compact;
+    final earlier = widget.earlier;
+    final shown = compact ? widget.calls.take(_shown).toList() : widget.calls;
+    final more = compact
+        ? widget.calls.length > _shown || !earlier.done
+        : !earlier.done;
+    return CallSectionBox(
+      key: callEarlierBoxKey,
+      header: CallSectionHeader(
+        title: 'Earlier in #$name',
+        detail: compact ? null : 'kept ${widget.retentionDays} days',
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CallHistoryRows(
+            compact: compact,
+            calls: shown,
+            now: widget.now,
+            maxHeight: compact
+                ? null
+                : callSectionMaxHeight(
+                    MediaQuery.sizeOf(context).height,
+                    share: 0.4,
+                    min: 200,
+                    max: 360,
+                  ),
+            hasMore: !compact && more,
+            onNearEnd: earlier.failed ? null : _controller.loadMore,
+            onSelect: (startedAt) =>
+                ref
+                        .read(
+                          selectedVoiceCallProvider(widget.channelId).notifier,
+                        )
+                        .state =
+                    startedAt,
+          ),
+          if (earlier.failed && !compact)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s12,
+                0,
+                AppSpacing.s12,
+                AppSpacing.s8,
+              ),
+              child: CallFoldLink(
+                label: 'Could not load earlier calls. Try again',
+                onPressed: _controller.loadMore,
+              ),
+            ),
+          if (compact && more)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s12,
+                0,
+                AppSpacing.s12,
+                AppSpacing.s8,
+              ),
+              child: CallFoldLink(
+                key: earlierShowMoreKey,
+                label: earlier.failed
+                    ? 'Could not load earlier calls. Try again'
+                    : 'Show more',
+                onPressed: _showMore,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
+
+const callEarlierBoxKey = Key('call-earlier-box');
+const callMomentsBoxKey = Key('call-moments-box');
+const earlierShowMoreKey = Key('earlier-calls-show-more');

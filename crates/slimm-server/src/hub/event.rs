@@ -488,6 +488,12 @@ pub enum Event {
         user_id: UserId,
         channel_id: ChannelId,
     },
+    /// `user_id` said the wake phrase alone in a call transcript, so a command may follow.
+    /// Private to `user_id`. Ephemeral: never persisted, no catch-up.
+    VoiceCommandHeard {
+        user_id: UserId,
+        channel_id: ChannelId,
+    },
     /// A voice session closed. Internal: only the module event consumer reads
     /// it, and no websocket frame is ever built from it.
     VoiceSessionClosed {

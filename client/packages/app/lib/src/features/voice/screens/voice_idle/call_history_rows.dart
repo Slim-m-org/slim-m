@@ -12,15 +12,22 @@ import '../../../../format.dart';
 import '../../../settings/providers/display_preferences.dart';
 import '../../../members/providers/user_profiles.dart';
 import '../../../members/widgets/user_avatar.dart';
+import 'call_section_box.dart';
 import 'call_timeline_model.dart';
 
-class CallHistoryRows extends StatelessWidget {
+/// The rows of "Earlier in #channel". With [maxHeight] they scroll in place,
+/// built only as they come into view, and ask for more as the end nears;
+/// without it they are laid out whole for the page to scroll.
+class CallHistoryRows extends StatefulWidget {
   const CallHistoryRows({
     super.key,
     required this.calls,
     required this.onSelect,
     required this.now,
     this.compact = false,
+    this.maxHeight,
+    this.hasMore = false,
+    this.onNearEnd,
   });
 
   /// Drops the clock range, which a phone-wide row has no room for; a row
@@ -30,26 +37,117 @@ class CallHistoryRows extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final int now;
 
+  /// The tallest the scrolling list grows; null lays every row out.
+  final double? maxHeight;
+
+  /// More calls can be read after the last one.
+  final bool hasMore;
+
+  /// The scroll came within a few rows of the end while [hasMore].
+  final VoidCallback? onNearEnd;
+
+  @override
+  State<CallHistoryRows> createState() => _CallHistoryRowsState();
+}
+
+class _CallHistoryRowsState extends State<CallHistoryRows> {
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_checkEnd);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkEnd();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Rows scrolled past the end by this many pixels' worth ask for the next page.
+  void _checkEnd() {
+    if (!widget.hasMore || !_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < _nearEnd) widget.onNearEnd?.call();
+  }
+
+  @override
+  void didUpdateWidget(CallHistoryRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A page that did not fill the list leaves the end in view, with no scroll to ask again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkEnd();
+    });
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       // The page shares the window with a docked chat, so its own width decides.
-      final compact = this.compact || box.maxWidth < _clockRangeWidth;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final call in calls)
-            _HistoryRow(
-              key: ValueKey('call-history-row-${call.startedAt}'),
-              model: CallTimelineModel.from(call, now: now),
-              onTap: () => onSelect(call.startedAt),
-              now: now,
-              compact: compact,
-            ),
-        ],
+      final compact = widget.compact || box.maxWidth < _clockRangeWidth;
+      final extent = AppTouchTargets.of(context)
+          ? AppSizes.rowTouch
+          : AppSpacing.s40;
+      final maxHeight = widget.maxHeight;
+      Widget row(api.VoiceCall call) => _HistoryRow(
+        key: ValueKey('call-history-row-${call.startedAt}'),
+        model: CallTimelineModel.from(call, now: widget.now),
+        onTap: () => widget.onSelect(call.startedAt),
+        now: widget.now,
+        compact: compact,
+      );
+      if (maxHeight == null) {
+        return Padding(
+          padding: EdgeInsets.all(CallScrollBody.padding.top),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final call in widget.calls) row(call)],
+          ),
+        );
+      }
+      final count = widget.calls.length + (widget.hasMore ? 1 : 0);
+      final height = (count * extent + 2 * CallScrollBody.padding.top).clamp(
+        0.0,
+        maxHeight,
+      );
+      return SizedBox(
+        height: height,
+        child: Scrollbar(
+          controller: _scroll,
+          child: ListView.builder(
+            controller: _scroll,
+            padding: EdgeInsets.all(CallScrollBody.padding.top),
+            itemExtent: extent,
+            itemCount: count,
+            itemBuilder: (context, i) =>
+                i < widget.calls.length ? row(widget.calls[i]) : const _Older(),
+          ),
+        ),
       );
     },
   );
+}
+
+/// Close enough to the end that the next page is asked for.
+const double _nearEnd = 160;
+
+/// The last row while more calls are being read.
+class _Older extends StatelessWidget {
+  const _Older();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Center(
+      child: Text(
+        'Loading earlier calls',
+        style: AppText.caption.copyWith(color: tokens.textSecondary),
+      ),
+    );
+  }
 }
 
 /// Below this a row's clock range crowds out its note and overflows.
@@ -125,13 +223,12 @@ class _HistoryRowState extends ConsumerState<_HistoryRow> {
             ),
             child: Row(
               children: [
-                SizedBox(
-                  width: AppSpacing.s40 + AppSpacing.s8,
-                  child: Text(
-                    day,
-                    style: AppText.ui.copyWith(color: tokens.textPrimary),
-                  ),
+                _Column(
+                  sample: '00 Mmm',
+                  text: day,
+                  style: AppText.ui.copyWith(color: tokens.textPrimary),
                 ),
+                const SizedBox(width: AppSpacing.s8),
                 if (!widget.compact) ...[
                   _Column(
                     sample: '00:00 PM–00:00 PM',
@@ -263,15 +360,19 @@ String callDayLabel(int epochMs, {required int now, bool short = false}) {
 
 /// A code-font cell as wide as its widest value, so the rows' columns line up.
 class _Column extends StatelessWidget {
-  const _Column({required this.sample, required this.text});
+  const _Column({required this.sample, required this.text, this.style});
 
   final String sample;
   final String text;
 
+  /// The code font in the secondary colour when null.
+  final TextStyle? style;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final style = AppText.code.copyWith(color: tokens.textSecondary);
+    final style =
+        this.style ?? AppText.code.copyWith(color: tokens.textSecondary);
     final width = (TextPainter(
       text: TextSpan(text: sample, style: style),
       textDirection: TextDirection.ltr,

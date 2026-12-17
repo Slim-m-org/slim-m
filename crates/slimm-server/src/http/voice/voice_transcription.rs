@@ -102,6 +102,11 @@ pub(crate) async fn resume_always(state: &AppState) {
     }
 }
 
+/// Starts the next `always` session for a call whose last one ended on a limit.
+pub(crate) async fn continue_always(state: &AppState, channel: ChannelId) {
+    ensure_always_for(state, channel, None).await;
+}
+
 async fn ensure_always_for(state: &AppState, channel: ChannelId, joiner: Option<UserId>) {
     match state.store.call_transcription().await {
         Ok(TranscriptionMode::Always) => {}

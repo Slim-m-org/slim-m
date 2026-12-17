@@ -99,9 +99,11 @@ class CallHeaderLine extends ConsumerWidget {
         ],
         if (ref.watch(callMarkChipProvider(channelId)) != null) ...[
           Text(' · ', style: facts),
-          CallMarkChipView(
-            channelId: channelId,
-            style: AppText.micro.copyWith(color: tokens.textSecondary),
+          Flexible(
+            child: CallMarkChipView(
+              channelId: channelId,
+              style: AppText.micro.copyWith(color: tokens.textSecondary),
+            ),
           ),
         ],
       ],

@@ -474,6 +474,18 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'Downloads show how much has arrived, the speed and the time left, '
         'can be cancelled, and are listed on screen from any channel.',
       ),
+      WhatsNewPoint(
+        'A voice channel page keeps every call from the last 30 days in a box '
+        'you scroll, and What happened and Transcript get their own boxes too.',
+      ),
+      WhatsNewPoint(
+        'Calls that run past four hours keep being transcribed, and a call '
+        'with several transcripts shows them as one.',
+      ),
+      WhatsNewPoint(
+        'Voice commands hear "a space" when the "hey" is dropped, and you see '
+        '"Listening" in the call header when the phrase alone was heard.',
+      ),
     ],
   ),
 ];

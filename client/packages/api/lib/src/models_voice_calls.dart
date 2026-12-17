@@ -62,7 +62,8 @@ class VoiceCall {
     required this.events,
     required this.canvas,
     this.transcriptId,
-  });
+    List<String> transcriptIds = const [],
+  }) : _transcriptIds = transcriptIds;
 
   final int startedAt;
 
@@ -77,12 +78,27 @@ class VoiceCall {
   /// may see it.
   final String? transcriptId;
 
+  final List<String> _transcriptIds;
+
+  /// Every transcript of the call, oldest first: a call past the time limit
+  /// has several. An older server sends only [transcriptId], which this holds.
+  List<String> get transcriptIds =>
+      _transcriptIds.isEmpty && transcriptId != null
+          ? [transcriptId!]
+          : _transcriptIds;
+
   bool get ongoing => endedAt == null;
 
   factory VoiceCall.fromJson(Map<String, dynamic> json) => VoiceCall(
         startedAt: json['started_at'] as int,
         endedAt: json['ended_at'] as int?,
         transcriptId: json['transcript_id'] as String?,
+        transcriptIds: [
+          if (json['transcript_ids'] case final List<dynamic> ids)
+            for (final id in ids) id as String
+          else if (json['transcript_id'] case final String id)
+            id,
+        ],
         events: [
           for (final raw in json['events'] as List<dynamic>)
             if (VoiceCallEventKind.parse(

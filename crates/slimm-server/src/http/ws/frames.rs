@@ -321,6 +321,9 @@ pub(super) enum ServerFrame {
     /// see [`crate::hub::Event::TtsFailed`].
     #[serde(rename = "tts.failed")]
     TtsFailed { channel_id: String },
+    /// This account said the wake phrase in a call; see [`crate::hub::Event::VoiceCommandHeard`].
+    #[serde(rename = "voice.command_heard")]
+    VoiceCommandHeard { channel_id: String },
     /// A DM call ring started; see [`crate::hub::Event::CallRinging`].
     #[serde(rename = "call.ringing")]
     CallRinging {

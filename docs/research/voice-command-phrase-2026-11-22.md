@@ -43,3 +43,36 @@ On noise alone whisper wrote "[BLANK_AUDIO]" and "(upbeat music)", and once a Ja
 - Ship spoken marks behind the per-Space switch, off by default, with the default phrase "hey space".
 - Keep the verbs to mark, bookmark, clip (a mark only) and note, each matched exactly.
 - Keep the 10 s wake window: the split clips were caught that way in 23 of 24 runs.
+
+## Follow-up (2026-12-17): a dropped "hey"
+
+The owner's calls never wrote "hey space" once; the likely attempts were written as "a space." and "8 spaces, whatever you're--".
+The base model drops the soft "hey", as the first run's top miss already showed ("A space. Clip that.").
+
+### What changed
+
+The parser accepts "a", "ay", "eh" and "8" for "hey", only when the phrase starts with "hey" and only in one place: at the start of a line, after any "okay", "so", "please", "um" or "uh".
+There it counts when a command follows directly ("a space, mark that") or when nothing else is said ("a space.").
+"a space to mark things", "I need a space, mark my words", "is there a space? mark that" and "a spaceship, mark that" stay ignored; `commands/tests.rs` pins each.
+A line that is only the phrase now tells its speaker, and nobody else, with a `voice.command_heard` event and a "Listening" chip in the call header.
+
+### Measured against the recorded whisper text
+
+The fixture holds every distinct set of lines whisper wrote for the 2026-11-22 corpus, 68 spoken-command transcriptions and 144 negative ones.
+The server's parser test replays it.
+
+| | Before | After |
+| --- | --- | --- |
+| Command transcriptions acted on | 59 of 68 | 61 of 68 |
+| False commands on the negatives | 0 of 144 | 0 of 144 |
+
+The two recovered are "A Space Clip That." and "A space. Clip that.".
+The remaining 7 are the ones the first run listed: "mark that" with the phrase below the endpointer, "no" for "note", "both mark", and "flip" or "Glipp" for "clip".
+
+### Not measured
+
+An initial prompt that names the phrase, and a fixed English language in `crates/slimm-listener/src/stt.rs`, both need the base model (`ggml-base.bin`) and a build of the listener with the `whisper` feature.
+Neither is on the machine this change was made on, so neither was tried and neither ships.
+Rerun `crates/slimm-listener/tests/wake_phrase.rs` with `LISTENER_TEST_MODEL`, `WAKE_CORPUS_DIR` and `WAKE_OUT` set, then `score.py` and `fixture.py`, with each setting in turn.
+Ship one only if the negatives still produce no false command.
+"8 spaces" and the other weak spellings are also untested against the real model on real voices; that needs the owner in a call.

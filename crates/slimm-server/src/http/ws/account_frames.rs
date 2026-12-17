@@ -118,6 +118,15 @@ pub(super) fn authorize(ctx: &SessionContext, event: &Event) -> Option<Authoriza
                 channel_id: channel_id.to_string(),
             },
         ),
+        Event::VoiceCommandHeard {
+            user_id,
+            channel_id,
+        } => (
+            *user_id,
+            ServerFrame::VoiceCommandHeard {
+                channel_id: channel_id.to_string(),
+            },
+        ),
         Event::DmLeft {
             user_id,
             channel_id,
