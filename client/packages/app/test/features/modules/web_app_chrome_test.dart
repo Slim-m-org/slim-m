@@ -16,6 +16,8 @@ import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/features/voice/providers/call_audio_ask.dart';
 import 'package:slimm_app/src/providers/app_lock_controller.dart';
 import 'package:slimm_app/src/providers/chrome_cover.dart';
+import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
+import 'package:slimm_design_system/design_system.dart' show AppSpinner;
 import 'package:slimm_platform/platform.dart' show BiometricAuthChannel;
 
 import 'web_app_harness.dart';
@@ -185,6 +187,28 @@ void main() {
     await settle(tester);
     expect(rig.host.ratios.last, 2);
     expect(rig.host.rects.last.width, closeTo(450, 0.5));
+  });
+
+  webAppTest('a display scale change while open is sent with the new size', (
+    tester,
+  ) async {
+    final rig = await _open(tester);
+    tester.view.devicePixelRatio = 1.25;
+    await settle(tester);
+    expect(rig.host.ratios.last, 1.25);
+    expect(rig.host.rects.last.width, closeTo(720, 0.5));
+  });
+
+  webAppTest('the loading spinner is gone once the page has loaded', (
+    tester,
+  ) async {
+    final rig = await _open(tester);
+    expect(find.bySubtype<AppSpinner>(), findsOneWidget);
+    rig.host.emit(WebAppEvent.loaded);
+    await settle(tester);
+    rig.container.read(pageCoversProvider.notifier).state = 1;
+    await settle(tester);
+    expect(find.bySubtype<AppSpinner>(), findsNothing);
   });
 
   webAppTest('opened on a 1.5x window the page fills it', (tester) async {

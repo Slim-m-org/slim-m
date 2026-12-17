@@ -53,6 +53,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   String? _url;
   String _failure = '';
   bool _fullscreen = false;
+  bool _loaded = false;
   int _attempt = 0;
   Timer? _seated;
 
@@ -94,7 +95,10 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     final host = ref.read(webAppHostProvider);
 
     final dark = Theme.of(context).brightness == Brightness.dark;
-    setState(() => _phase = _Phase.starting);
+    setState(() {
+      _phase = _Phase.starting;
+      _loaded = false;
+    });
     final api.WebAppSession session;
     try {
       session = await _api.openWebAppSession(widget.channelId, widget.moduleId);
@@ -139,6 +143,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     if (!mounted || _phase != _Phase.native) return;
     switch (event) {
       case WebAppEvent.loaded:
+        setState(() => _loaded = true);
         _countSelf();
       case WebAppEvent.failed:
         _fail('The page could not load.');
@@ -203,7 +208,8 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     ),
     _Phase.native => Stack(
       children: [
-        const Center(child: AppSpinner(size: AppSpinnerSize.md)),
+        // A menu over the page hides it, which must not look like loading again.
+        if (!_loaded) const Center(child: AppSpinner(size: AppSpinnerSize.md)),
         WebAppNativeView(
           host: ref.read(webAppHostProvider)!,
           url: _url!,

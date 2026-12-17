@@ -39,19 +39,20 @@ class WebAppNativeView extends ConsumerStatefulWidget {
   ConsumerState<WebAppNativeView> createState() => _WebAppNativeViewState();
 }
 
-class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
+class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
+    with WidgetsBindingObserver {
   StreamSubscription<WebAppEvent>? _events;
   bool _open = false;
   bool _shown = false;
   bool _sendQueued = false;
   Rect? _rect;
-  double _ratio = 1;
   (Rect, double)? _sentBounds;
   bool? _sentVisible;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _events = widget.host.events.listen(widget.onEvent);
     unawaited(_openView());
   }
@@ -89,9 +90,10 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
     final rect = _rect;
     if (!mounted || !_open || rect == null || rect.isEmpty) return;
     final host = widget.host;
-    if (_sentBounds != (rect, _ratio)) {
-      _sentBounds = (rect, _ratio);
-      await host.bounds(this, rect, _ratio);
+    final bounds = (rect, View.of(context).devicePixelRatio);
+    if (_sentBounds != bounds) {
+      _sentBounds = bounds;
+      await host.bounds(this, rect, bounds.$2);
     }
     if (!mounted) return;
     final shown = _shown && ref.read(appVisibleProvider);
@@ -102,18 +104,13 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView> {
     if (shown && wasHidden && mounted) await host.focus(this);
   }
 
+  /// The display scale can change with the page open, and `View.of` tells nobody.
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final ratio = View.of(context).devicePixelRatio;
-    if (ratio != _ratio) {
-      _ratio = ratio;
-      _queueSend();
-    }
-  }
+  void didChangeMetrics() => _queueSend();
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_events?.cancel());
     unawaited(widget.host.close(this));
     super.dispose();
