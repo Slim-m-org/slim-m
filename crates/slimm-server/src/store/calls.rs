@@ -23,8 +23,10 @@
 
 use sqlx::QueryBuilder;
 
+use super::messages::message_ops::insert_message_op;
+use super::messages::message_reads::fetch_message;
 use super::messages::row::{NewRow, insert_message_row};
-use super::{Sent, Store, now_ms};
+use super::{Message, Sent, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// How a DM call ended, and how long it lasted if it happened at all.
@@ -38,7 +40,59 @@ pub struct CallRecord {
     pub created_at: i64,
 }
 
+/// An answered call's record after it was given its length.
+#[derive(Debug, Clone)]
+pub struct CallLength {
+    pub message: Message,
+    pub record: CallRecord,
+    /// The record's edit in the message op stream, which is how offline clients learn of it.
+    pub op_seq: i64,
+}
+
 impl Store {
+    /// Gives an answered call's record its length, unless it already holds one at least as long.
+    ///
+    /// The record is a message, so this is an edit in the channel's op stream. `None` when
+    /// nothing changed: the message is gone, or a longer length was stored first.
+    pub async fn set_call_duration(
+        &self,
+        message_id: MessageId,
+        duration_ms: i64,
+    ) -> anyhow::Result<Option<CallLength>> {
+        let mut tx = self.begin_write().await?;
+        let updated = sqlx::query!(
+            r#"UPDATE call_records SET duration_ms = ?
+               WHERE message_id = ? AND outcome = 'answered'
+                 AND (duration_ms IS NULL OR duration_ms < ?)
+               RETURNING channel_id AS "channel_id!: ChannelId",
+                         caller_id AS "caller_id: UserId",
+                         outcome AS "outcome!", created_at AS "created_at!""#,
+            duration_ms,
+            message_id,
+            duration_ms
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = updated else {
+            tx.commit().await?;
+            return Ok(None);
+        };
+        let op_seq =
+            insert_message_op(&mut tx, row.channel_id, message_id, "edit", None, now_ms()).await?;
+        let message = fetch_message(&mut *tx, message_id).await?;
+        tx.commit().await?;
+        Ok(message.map(|message| CallLength {
+            message,
+            op_seq,
+            record: CallRecord {
+                caller_id: row.caller_id,
+                outcome: row.outcome,
+                duration_ms: Some(duration_ms),
+                created_at: row.created_at,
+            },
+        }))
+    }
+
     /// Writes the message that carries a finished call, and the record itself.
     ///
     /// The message content is deliberately empty. What to say about a call is

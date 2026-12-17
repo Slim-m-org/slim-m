@@ -255,14 +255,18 @@ async fn channel_frame(
             message,
             op_seq,
             forwarded,
+            call,
             lookups,
         }) => {
             super::message_frames::edited(
                 store,
                 ctx.user_id,
                 (*message).clone(),
-                op_seq,
-                forwarded.as_deref().cloned(),
+                (
+                    op_seq,
+                    forwarded.as_deref().cloned(),
+                    call.as_deref().cloned(),
+                ),
                 &lookups,
             )
             .await

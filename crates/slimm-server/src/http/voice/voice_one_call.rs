@@ -165,4 +165,5 @@ async fn end_call(state: &AppState, user_id: UserId, channel_id: ChannelId) {
             tracing::warn!(%err, %channel_id, "could not end a member's older call");
         }
     }
+    super::voice_ring::finish_call(state, channel_id).await;
 }

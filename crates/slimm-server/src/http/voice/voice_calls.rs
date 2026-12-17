@@ -21,7 +21,7 @@ use crate::permissions::Permissions;
 use crate::presence::Visibility;
 use crate::ratelimit::Class;
 use crate::store::{CALL_HISTORY_RETENTION_DAYS, VoiceEvent, bucket_activity};
-use crate::voice::VoiceError;
+use crate::voice::{RoomParticipant, VoiceError};
 
 const DEFAULT_CALLS: usize = 10;
 const MAX_CALLS: usize = 30;
@@ -204,4 +204,27 @@ async fn hidden_from(
         .into_iter()
         .filter(|id| visibilities.get(id) == Some(&Visibility::Hidden))
         .collect())
+}
+
+/// When the call going on in `channel_id` began: the room's last move from empty to occupied in
+/// the recorded history, so it holds when the starter leaves. `None` when the history shows no
+/// open call, as before a webhook lands or on a deployment without one.
+pub(super) async fn call_start(
+    state: &AppState,
+    viewer: UserId,
+    channel_id: ChannelId,
+    connected: &[RoomParticipant],
+) -> Result<Option<i64>, ApiError> {
+    let present: HashSet<UserId> = connected.iter().map(|p| p.user_id).collect();
+    let all = state.store.voice_events(channel_id).await?;
+    let hidden = hidden_from(state, viewer, &all).await?;
+    let events: Vec<VoiceEvent> = all
+        .into_iter()
+        .filter(|e| !hidden.contains(&e.user_id))
+        .collect();
+    Ok(segment(&events, &present)
+        .into_iter()
+        .next()
+        .filter(|call| call.ended_at.is_none())
+        .map(|call| call.started_at))
 }

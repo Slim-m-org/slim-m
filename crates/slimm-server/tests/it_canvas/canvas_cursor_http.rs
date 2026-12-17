@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use slimm_server::hub::{Event, Hub};
 use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::permissions::Permissions;
+use slimm_server::ratelimit::Class;
 use tower::ServiceExt;
 
 use crate::support;
@@ -245,13 +246,15 @@ async fn a_cursor_is_held_on_a_few_boards_per_user() {
     assert_eq!(statuses[4], StatusCode::CONFLICT);
 }
 
+/// Spends the budget through the limiter itself: a flood over HTTP races the
+/// refill, and on a slow runner 200 requests took long enough to never run out.
 #[tokio::test]
-async fn a_flood_of_puts_is_rate_limited() {
+async fn a_put_over_the_canvas_budget_is_rate_limited() {
     let w = world().await;
-    let mut limited = false;
-    for _ in 0..200 {
-        let (status, _) = w.put(json!({ "x": 0.0, "y": 0.0 })).await;
-        limited |= status == StatusCode::TOO_MANY_REQUESTS;
-    }
-    assert!(limited, "the canvas write budget never ran out");
+    let (status, _) = w.put(json!({ "x": 0.0, "y": 0.0 })).await;
+    assert_eq!(status, StatusCode::OK, "the first put is within budget");
+    let key = format!("u:{}", w.bob.1);
+    while w.state.limiter.check(Class::Canvas, &key) {}
+    let (status, _) = w.put(json!({ "x": 0.0, "y": 0.0 })).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
 }
