@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.156.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.155.0...client-v0.156.0) (2026-12-18)
+
+
+### Features
+
+* canvas opening view, iOS Live Activity, 120 fps shares and a Linux web app crash fix ([#2622](https://github.com/Slim-m-org/slim-m/issues/2622)) ([0e8b968](https://github.com/Slim-m-org/slim-m/commit/0e8b9684df8187e45218c078003ac18fa334e281))
+* **client:** a worded way back to chat from a web app, and pages can offer their own ([#2626](https://github.com/Slim-m-org/slim-m/issues/2626)) ([268daa6](https://github.com/Slim-m-org/slim-m/commit/268daa6d9f70fa69a431de5e27497c4e6dbb51f2))
+
+
+### Bug Fixes
+
+* **client:** show the stream volume when a share's sound arrives after its picture ([#2625](https://github.com/Slim-m-org/slim-m/issues/2625)) ([a77d5e1](https://github.com/Slim-m-org/slim-m/commit/a77d5e1c443f7424862efef80f1bd4868376faab))
+
 ## [0.155.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.154.0...client-v0.155.0) (2026-12-18)
 
 
