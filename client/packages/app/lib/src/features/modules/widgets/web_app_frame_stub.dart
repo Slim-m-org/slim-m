@@ -10,6 +10,7 @@ class WebAppFrame extends StatelessWidget {
     required this.url,
     this.onLoaded,
     this.onNavigated,
+    this.onLeave,
     this.blocked = false,
   });
 
@@ -18,6 +19,9 @@ class WebAppFrame extends StatelessWidget {
 
   /// The frame loaded a second time, so the page took itself somewhere else.
   final VoidCallback? onNavigated;
+
+  /// The page asked to be closed, with its own leave button.
+  final VoidCallback? onLeave;
 
   /// Something in the app chrome is over the page: no pointer, no keyboard.
   final bool blocked;

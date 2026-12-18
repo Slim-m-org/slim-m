@@ -164,7 +164,11 @@ Proof would need the match to run on the server, which a page of any kind cannot
 
 Native channel `top.npcserver.slimm/web_app`:
 `probe -> bool`, `open {url} -> bool`, `bounds {x, y, width, height, pixelRatio}` in logical window pixels, `visible {on}`, `focus`, `close`;
-and back to Dart `event {"event":"loaded"|"failed"|"crashed"}`.
+and back to Dart `event {"event":"loaded"|"failed"|"crashed"|"left"}`.
+
+A page can offer its own way out.
+In a frame it posts `slimm:leave` to its parent; elsewhere it calls `window.close()`, which the native view reports as `left`.
+The app then closes the page as its own "Back to chat" button does; an older client ignores both, so the page must say where that button is.
 
 ## Launching
 

@@ -14,6 +14,9 @@ bool get _hasWindow =>
 Future<bool> webAppIsFullscreen() async =>
     _hasWindow && await windowManager.isFullScreen();
 
+/// Nothing to follow: in a window only the app's own button changes it.
+Stream<bool> webAppFullscreenChanges() => const Stream.empty();
+
 /// Puts the window into or out of full screen.
 Future<void> setWebAppFullscreen(bool on) async {
   if (_hasWindow) await windowManager.setFullScreen(on);

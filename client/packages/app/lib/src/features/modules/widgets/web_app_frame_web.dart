@@ -8,6 +8,8 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import '../providers/web_app_url.dart' show webAppLeaveMessage;
+
 int _nextId = 0;
 
 class WebAppFrame extends StatefulWidget {
@@ -16,6 +18,7 @@ class WebAppFrame extends StatefulWidget {
     required this.url,
     this.onLoaded,
     this.onNavigated,
+    this.onLeave,
     this.blocked = false,
   });
 
@@ -24,6 +27,9 @@ class WebAppFrame extends StatefulWidget {
 
   /// The frame loaded a second time, so the page took itself somewhere else.
   final VoidCallback? onNavigated;
+
+  /// The page asked to be closed, with its own leave button.
+  final VoidCallback? onLeave;
 
   /// Something in the app chrome is over the page: no pointer, no keyboard.
   final bool blocked;
@@ -36,6 +42,13 @@ class _WebAppFrameState extends State<WebAppFrame> {
   late final String _viewType = 'slimm-web-app-${++_nextId}';
   final web.HTMLIFrameElement _frame = web.HTMLIFrameElement();
   int _loads = 0;
+  late final JSFunction _onMessage = _message.toJS;
+
+  /// The page's origin is opaque, so the sender is told by its window.
+  void _message(web.MessageEvent event) {
+    if (event.source != _frame.contentWindow) return;
+    if (event.data.dartify() == webAppLeaveMessage) widget.onLeave?.call();
+  }
 
   @override
   void initState() {
@@ -61,6 +74,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
         if (!widget.blocked) _frame.focus();
       }.toJS,
     );
+    web.window.addEventListener('message', _onMessage);
     ui_web.platformViewRegistry.registerViewFactory(
       _viewType,
       (int _) => _frame,
@@ -86,6 +100,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
 
   @override
   void dispose() {
+    web.window.removeEventListener('message', _onMessage);
     _frame.src = 'about:blank';
     super.dispose();
   }

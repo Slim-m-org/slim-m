@@ -13,7 +13,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_platform/platform.dart' show isDesktopHost;
 
 /// What the native view reports back about its page.
-enum WebAppEvent { loaded, failed, crashed }
+enum WebAppEvent {
+  loaded,
+  failed,
+  crashed,
+
+  /// The page asked to be closed, with its own leave button.
+  left,
+}
 
 /// The one native web app view of the process, owned by whoever opened it
 /// last: a call from anyone else is ignored, so a page that is on its way out

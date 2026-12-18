@@ -40,7 +40,7 @@ void main() {
       await tester.tap(find.text('Join'));
       await settle(tester);
       // The server only drops the seat once the page's socket has closed.
-      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.tap(find.text('Back to chat'));
       await settle(tester);
       rig.server.playing = 0;
       await tester.pump(const Duration(seconds: 3));

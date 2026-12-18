@@ -14,7 +14,7 @@
 /// Everything runs on the UI thread.
 namespace slimm_web_app {
 
-// "loaded", "failed" or "crashed".
+// "loaded", "failed", "crashed" or "left".
 using EventHandler = std::function<void(const std::string& event)>;
 
 // Whether the Evergreen WebView2 runtime is installed.

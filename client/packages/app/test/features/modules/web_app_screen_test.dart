@@ -94,9 +94,31 @@ void main() {
     await rig.pump(tester);
     await rig.openPage(tester);
     expect(rig.host.calls, isNot(contains('close')));
-    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.text('Back to chat'));
     await settle(tester);
     expect(rig.host.calls.last, 'close');
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  webAppTest('the page can ask to be left', (tester) async {
+    final rig = WebAppRig();
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    rig.host.emit(WebAppEvent.left);
+    await settle(tester);
+    expect(rig.host.calls.last, 'close');
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  webAppTest('a narrow window still words the way out', (tester) async {
+    final rig = WebAppRig();
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    tester.view.physicalSize = const Size(390, 800);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Back'));
+    await settle(tester);
     expect(find.text('home'), findsOneWidget);
   });
 
