@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.154.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.153.0...client-v0.154.0) (2026-12-18)
+
+
+### Features
+
+* downloads, call history boxes, temporary app messages, mic sensitivity and panel swipe ([#2617](https://github.com/Slim-m-org/slim-m/issues/2617)) ([4242a54](https://github.com/Slim-m-org/slim-m/commit/4242a543fbc00852b82cea95e46804afec3f59ae))
+* **server:** a web app can remember settings for each player ([#2612](https://github.com/Slim-m-org/slim-m/issues/2612)) ([939e62b](https://github.com/Slim-m-org/slim-m/commit/939e62b1955e53ef3d746060165fb76e5a7440a5))
+* **server:** web apps get a general data store on the Space ([#2615](https://github.com/Slim-m-org/slim-m/issues/2615)) ([9f55137](https://github.com/Slim-m-org/slim-m/commit/9f55137ad9b3bfb153d43127fc54257aa87ec292))
+
 ## [0.153.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.152.0...client-v0.153.0) (2026-12-17)
 
 
