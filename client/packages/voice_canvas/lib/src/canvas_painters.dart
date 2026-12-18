@@ -39,14 +39,21 @@ export 'canvas_note_layout.dart';
 /// The background lattice, at a spacing quantised to the zoom so the mesh
 /// keeps roughly the same density on screen at any scale.
 class GridPainter extends CustomPainter {
-  GridPainter({required this.document, required this.line, this.letterbox})
-      : super(repaint: document);
+  GridPainter({
+    required this.document,
+    required this.line,
+    this.letterbox,
+    this.sharedOutline,
+  }) : super(repaint: document);
 
   final CanvasDocument document;
   final Color line;
 
   /// The tint outside the shared board; null leaves it unframed.
   final Color? letterbox;
+
+  /// The shared area's outline, drawn only once zoomed in past it; null draws none.
+  final Color? sharedOutline;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -78,6 +85,26 @@ class GridPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
+    _paintSharedOutline(canvas);
+  }
+
+  void _paintSharedOutline(Canvas canvas) {
+    final shared = document.sharedArea;
+    if (sharedOutline == null || shared == null) return;
+    final camera = document.camera;
+    if (camera.zoom <= document.sharedFitZoom + 1e-6) return;
+    canvas.drawRect(
+      Rect.fromLTWH(
+        (shared.left - camera.x) * camera.zoom,
+        (shared.top - camera.y) * camera.zoom,
+        shared.width * camera.zoom,
+        shared.height * camera.zoom,
+      ),
+      Paint()
+        ..color = sharedOutline!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
   }
 
   void _paintLattice(Canvas canvas, Size size) {
@@ -108,6 +135,7 @@ class GridPainter extends CustomPainter {
   bool shouldRepaint(GridPainter oldDelegate) =>
       oldDelegate.line != line ||
       oldDelegate.letterbox != letterbox ||
+      oldDelegate.sharedOutline != sharedOutline ||
       !identical(oldDelegate.document, document);
 }
 

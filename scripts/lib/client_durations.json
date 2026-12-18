@@ -332,6 +332,7 @@
 "test/features/canvas/canvas_board_focus_ring_test.dart": 0.9,
 "test/features/canvas/canvas_board_keys_test.dart": 2.6,
 "test/features/canvas/canvas_board_object_semantics_test.dart": 1.1,
+"test/features/canvas/canvas_board_overview_test.dart": 1.5,
 "test/features/canvas/canvas_board_pager_test.dart": 0.5,
 "test/features/canvas/canvas_board_pane_test.dart": 2.3,
 "test/features/canvas/canvas_board_presence_layout_test.dart": 0.5,

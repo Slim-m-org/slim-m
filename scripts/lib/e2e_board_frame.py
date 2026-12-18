@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Where the shared board sits on a client's page.
 
-A canvas opens on the 1920x1080 shared area at the zoom that fits it, inside a
-board twice that size (docs/decisions/0073-shared-canvas-board.md). Most canvas
+The shared area is 1920x1080, inside a board twice that size
+(docs/decisions/0073-shared-canvas-board.md). A canvas opens zoomed in on a quarter
+of it or on its content (docs/decisions/0150-canvas-opening-view-and-scale.md), and
+the Fit chip brings it back to the shared area at 100%. Most canvas
 scenarios think in world pixels at zoom 1, so [fit_to_board_zoom_one] sizes
 the window until the surface is exactly the shared area's width, and
 [board_frame] says where the shared area starts on the page.
@@ -34,7 +36,7 @@ def _metrics(client, width, height):
 
 
 def fit_to_board_zoom_one(client):
-    """Sizes the window so the surface is the board's width and taller.
+    """Sizes the window so the surface is the board's width and taller, then fits the view to the shared area.
 
     The docked member list goes first (the header's members button closes it), and the surface would widen under a window sized
     with it open.
@@ -48,6 +50,7 @@ def fit_to_board_zoom_one(client):
     assert abs(rect["width"] - SHARED_W) < 1 and rect["height"] >= SHARED_H, \
         f"{client.name}: surface is {rect['width']}x{rect['height']}, not the shared area"
     _dock_insets.pop(client.name, None)
+    show_shared_area(client)
 
 
 _ZOOM_PERCENT = re.compile(r"zoom (\d+) percent")

@@ -15,34 +15,42 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import 'canvas_pane_harness.dart';
 
 void main() {
-  testWidgets('opens on the pan tool with the shared area fitted', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final fixture = CanvasPaneFixture();
-    final container = fixture.container();
-    addTearDown(container.dispose);
-    addTearDown(fixture.events.close);
+  testWidgets(
+    'opens on the pan tool at the opening view, and Fit shows the shared area',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fixture = CanvasPaneFixture();
+      final container = fixture.container();
+      addTearDown(container.dispose);
+      addTearDown(fixture.events.close);
 
-    await pumpCanvasPane(tester, container, board: true, tool: null);
+      await pumpCanvasPane(tester, container, board: true, tool: null);
 
-    final document = surfaceDocument(tester);
-    expect(document.isFitted, isTrue);
-    expect(
-      document.worldView.inflate(1e-6).contains(canvasSharedArea.topLeft),
-      isTrue,
-    );
-    expect(
-      document.worldView.inflate(1e-6).contains(canvasSharedArea.bottomRight),
-      isTrue,
-    );
-    expect(document.camera.zoom, closeTo(document.sharedFitZoom, 1e-9));
-    expect(document.worldView.width, lessThan(canvasBoard.width));
-    final surface = tester.widget<CanvasSurface>(find.byType(CanvasSurface));
-    expect(surface.tool, CanvasTool.pan);
-  });
+      final document = surfaceDocument(tester);
+      expect(document.isAtOpening, isTrue);
+      final quarter = canvasOpeningView(canvasSharedArea);
+      expect(
+        document.worldView.inflate(1e-6).contains(quarter.topLeft),
+        isTrue,
+      );
+      expect(document.camera.zoom, closeTo(document.sharedFitZoom * 2, 1e-9));
+      document.fitBoard();
+      expect(
+        document.worldView.inflate(1e-6).contains(canvasSharedArea.topLeft),
+        isTrue,
+      );
+      expect(
+        document.worldView.inflate(1e-6).contains(canvasSharedArea.bottomRight),
+        isTrue,
+      );
+      expect(document.camera.zoom, closeTo(document.sharedFitZoom, 1e-9));
+      expect(document.worldView.width, lessThan(canvasBoard.width));
+      final surface = tester.widget<CanvasSurface>(find.byType(CanvasSurface));
+      expect(surface.tool, CanvasTool.pan);
+    },
+  );
 
   testWidgets('the same stroke keeps its screen thickness at any zoom', (
     tester,

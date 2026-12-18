@@ -5,16 +5,48 @@ part of 'canvas_document.dart';
 /// whole of it is in view, and what may be placed on it. Decision 0073.
 extension CanvasDocumentBoard on CanvasDocument {
   /// Fixes the shared board: the camera then never leaves it and opens on
-  /// [sharedArea] (the whole board when omitted). Null lifts the constraint.
-  void setBoard(ui.Rect? board, {ui.Rect? sharedArea}) {
-    if (board == _board && sharedArea == _sharedArea) return;
+  /// [openingView] when given, else on [sharedArea] (the whole board when
+  /// omitted). Null lifts the constraint.
+  void setBoard(ui.Rect? board, {ui.Rect? sharedArea, ui.Rect? openingView}) {
+    if (board == _board &&
+        sharedArea == _sharedArea &&
+        openingView == _openingView) {
+      return;
+    }
     _board = board;
     _sharedArea = sharedArea;
-    _atFit = true;
+    _openingView = board == null ? null : openingView;
+    _atOpening = _openingView != null;
+    _atFit = !_atOpening;
     _retrackAllOutside();
-    _camera = board == null ? _clamp(_camera) : _sharedCamera(board);
+    _camera = board == null ? _clamp(_camera) : _homeCamera(board);
     _reculled();
   }
+
+  /// Whether the camera still sits on the opening view, untouched since the board was set.
+  bool get isAtOpening => _board != null && _atOpening;
+
+  /// Reframes an untouched opening view on the drawn content, once it has loaded; a moved camera is left alone.
+  void settleOpeningView() {
+    final board = _board;
+    if (board == null || !_atOpening) return;
+    _openingView = canvasOpeningView(_sharedRect, boardContentBounds);
+    _camera = _homeCamera(board);
+    _atFit = _isSharedCamera(_camera, board);
+    _reculled();
+  }
+
+  ui.Rect? get openingView => _openingView;
+
+  Camera _homeCamera(ui.Rect board) {
+    final opening = _openingView;
+    return _atOpening && opening != null
+        ? _openingCamera(board, opening)
+        : _sharedCamera(board);
+  }
+
+  Camera _openingCamera(ui.Rect board, ui.Rect opening) =>
+      cameraForBoardView(opening, board, _fitView);
 
   ui.Rect? get board => _board;
 
