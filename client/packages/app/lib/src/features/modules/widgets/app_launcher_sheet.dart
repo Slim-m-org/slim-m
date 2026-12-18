@@ -28,6 +28,7 @@ import '../entry_kind.dart';
 import 'entry_kind_style.dart';
 import 'module_panel_slot.dart';
 import 'module_about_sheet.dart';
+import 'web_app_thumb.dart';
 import '../../messages/providers/message_extras.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/router.dart' show routerProvider;
@@ -249,11 +250,13 @@ Widget _appRows(
               shownAs: app.name,
             ),
           ),
-          leading: Icon(
-            EntryKind.app.icon,
-            size: AppSizes.icon16,
-            color: tokens.textSecondary,
-          ),
+          leading: app.webApp
+              ? const WebAppThumb()
+              : Icon(
+                  EntryKind.app.icon,
+                  size: AppSizes.icon16,
+                  color: tokens.textSecondary,
+                ),
           trailing: ModuleNetworkBadge(module: app.module),
           trailingExtra: ModuleAboutButton(module: app.module),
           onTap: () {
