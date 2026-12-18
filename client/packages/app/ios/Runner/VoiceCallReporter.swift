@@ -373,6 +373,7 @@ final class VoiceCallChannel: NSObject {
   let lifecycle: OutgoingCallLifecycle
   private let audioSession = AudioSessionObserver()
   private let lockScreen = LockScreenCallControls()
+  private let liveActivity = CallLiveActivity()
   private var flutterChannel: FlutterMethodChannel?
 
   init(provider: CXProvider) {
@@ -389,9 +390,11 @@ final class VoiceCallChannel: NSObject {
     }
     lifecycle.onEvent = sendEvent
     audioSession.onEvent = sendEvent
-    lockScreen.onControl = { [weak self] action in
+    let sendControl: (String) -> Void = { [weak self] action in
       self?.flutterChannel?.invokeMethod("callControl", arguments: ["action": action])
     }
+    lockScreen.onControl = sendControl
+    liveActivity.onControl = sendControl
   }
 
   func attach(to messenger: FlutterBinaryMessenger) {
@@ -413,12 +416,17 @@ final class VoiceCallChannel: NSObject {
     case "callEnded":
       lifecycle.callEnded(callId: Self.callId(from: call))
       lockScreen.end()
+      liveActivity.end()
       result(nil)
     case "callPresentation":
-      if let args = call.arguments as? [String: Any] { lockScreen.present(args) }
+      if let args = call.arguments as? [String: Any] {
+        lockScreen.present(args)
+        liveActivity.present(args)
+      }
       result(nil)
     case "callPresentationEnded":
       lockScreen.end()
+      liveActivity.end()
       result(nil)
     case "callMuted":
       let args = call.arguments as? [String: Any]

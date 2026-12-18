@@ -106,6 +106,9 @@
 	     archive. Nothing in slim-m calls a location API. -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>slim-m never asks for your location. This entry exists because DKImagePickerController (an image-attachment picker) links against Core Location for photo EXIF geotag handling; we never request or transmit location data.</string>
+	<!-- A voice-channel call shows a Live Activity (CallActivity extension) with Mute and Hang up. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<!-- `audio` because a call records and plays audio in the background. `voip`
 	     because AppDelegate constructs VoipPushRegistrar, which reports every
 	     VoIP push to CallKit. remote-notification is the content-free wake.

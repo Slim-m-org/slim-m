@@ -124,6 +124,28 @@ final class VoipCallHandlerTests: XCTestCase {
     XCTAssertEqual(provider.ended.first?.reason, .failed)
   }
 
+  func testARingShowsTheCallerNameTheSealGave() {
+    let provider = RecordingProvider()
+    let handler = VoipCallHandler(
+      provider: provider, onMain: { $0() }, callerName: { _ in "Alice" })
+    handler.handle(payload: ["payload": "x"]) {}
+    XCTAssertEqual(provider.reported.first?.update.localizedCallerName, "Alice")
+  }
+
+  func testARingWithNoReadableNameFallsBackToTheGenericOne() {
+    let provider = RecordingProvider()
+    VoipCallHandler(provider: provider, onMain: { $0() }).handle(payload: [:]) {}
+    XCTAssertEqual(provider.reported.first?.update.localizedCallerName, VoipCallHandler.unknownCaller)
+  }
+
+  func testNoNameIsReadWithoutAPayloadOrAKey() {
+    XCTAssertNil(VoipCallHandler.callerName(in: [:], privateKey: [UInt8](repeating: 1, count: 32)))
+    XCTAssertNil(VoipCallHandler.callerName(in: ["payload": "AAAA"], privateKey: nil))
+    XCTAssertNil(
+      VoipCallHandler.callerName(in: ["payload": "AAAA"], privateKey: [UInt8](repeating: 1, count: 32)),
+      "ciphertext that is not a seal for this key reads as no name")
+  }
+
   func testAVoipTypedPushGoesThroughTheReportingPath() {
     let provider = RecordingProvider()
     var completed = false
