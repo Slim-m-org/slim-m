@@ -27,7 +27,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../providers/app_launches.dart';
 import '../../messages/providers/message_extras.dart';
 import 'module_command_output.dart';
-import 'web_app_play_button.dart';
+import '../providers/web_apps.dart';
+import 'web_app_card.dart';
 
 class AppSurfaceView extends ConsumerStatefulWidget {
   const AppSurfaceView({
@@ -40,7 +41,7 @@ class AppSurfaceView extends ConsumerStatefulWidget {
 
   final String messageId;
 
-  /// The channel the message is in; with it, an app that carries a web app gets a Play button.
+  /// The channel the message is in; with it, an app that carries a web app renders as a compact [WebAppCard].
   final String? channelId;
   final api.AppSurface surface;
 
@@ -73,6 +74,18 @@ class _AppSurfaceViewState extends ConsumerState<AppSurfaceView> {
 
   @override
   Widget build(BuildContext context) {
+    final channelId = widget.channelId;
+    if (channelId != null) {
+      final apps = ref.watch(webAppsProvider(channelId));
+      final app = apps.valueOrNull == null
+          ? null
+          : webAppOf(apps.valueOrNull!, widget.surface.moduleId);
+      if (app != null) {
+        return WebAppCard(channelId: channelId, moduleId: app.moduleId);
+      }
+      // The card replaces the scene, so no scene is run while the page list is still unknown.
+      if (apps.isLoading) return const SizedBox.shrink();
+    }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final sharedRun = _sharedRun();
     final launch = ref.watch(
@@ -124,11 +137,6 @@ class _AppSurfaceViewState extends ConsumerState<AppSurfaceView> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.s8),
                 child: AppSpinner(size: AppSpinnerSize.md),
-              ),
-            if (widget.channelId case final channelId?)
-              WebAppPlayButton(
-                channelId: channelId,
-                moduleId: widget.surface.moduleId,
               ),
           ],
         ),

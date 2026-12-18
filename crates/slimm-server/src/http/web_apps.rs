@@ -46,6 +46,11 @@ struct WebAppDto {
     title: String,
     max_players: u32,
     playing: u32,
+    players: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_ended_at: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -60,7 +65,7 @@ async fn list(
 ) -> Result<Json<WebAppsDto>, ApiError> {
     let channel = web_relay::channel(&state, ctx.user_id, &channel).await?;
     let apps = state.store.list_module_web_apps().await?;
-    let playing = state.dock.web_relay().playing_in(channel);
+    let rooms = state.dock.web_relay().sessions_in(channel);
     let mut out = Vec::new();
     for module in state.store.list_installed_modules().await? {
         let Some(app) = apps.get(&module.id) else {
@@ -72,8 +77,15 @@ async fn list(
         if !web_relay::may_play(&state, ctx.user_id, &module.id, app).await? {
             continue;
         }
+        let room = rooms.get(&module.id);
+        let players: Vec<String> = room
+            .map(|r| r.players.iter().map(ToString::to_string).collect())
+            .unwrap_or_default();
         out.push(WebAppDto {
-            playing: playing.get(&module.id).copied().unwrap_or(0),
+            playing: u32::try_from(players.len()).unwrap_or(u32::MAX),
+            started_at: room.and_then(|r| r.started_at_ms),
+            last_ended_at: room.and_then(|r| r.last_ended_at_ms),
+            players,
             module_id: module.id,
             title: app.title.clone(),
             max_players: app.max_players,

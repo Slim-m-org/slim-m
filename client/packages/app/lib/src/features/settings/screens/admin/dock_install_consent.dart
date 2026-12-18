@@ -10,9 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import 'dock_consent_sheet.dart';
 import 'dock_host_access_card.dart';
-import 'dock_limits_card.dart';
 import 'dock_schedule_card.dart' show dockEveryWords;
+
+export 'dock_consent_sheet.dart' show DockAccessChoice, dockInstallConfirmKey;
+export 'dock_verified_badge.dart' show DockVerifiedBadge;
 
 /// Official-registry modules are verified; every community source is not.
 bool dockIsVerified(String? source) => source == null || source == 'official';
@@ -58,10 +61,9 @@ bool dockNeedsReapproval(
     'events' =>
       newBuild || dockNewSubscriptions(manifest, installed).isNotEmpty,
     'data.store' => newBuild || dockDataWidened(manifest, installed),
-    // The installed record does not carry the module's words, so an update always asks again.
-    'call.audio' => true,
-    // Either of its two artifacts may have changed, and the record keeps only the wasm's.
-    dockWebAppCapability => true,
+    // The record keeps neither the module's words nor its page, so a new version is the only sign they changed.
+    'call.audio' ||
+    dockWebAppCapability => newBuild || installed.version != manifest.version,
     _ => false,
   };
 }
@@ -117,23 +119,8 @@ List<String> dockConsentChanges(
       'Now listens for ${newSubscriptions.join(', ')}.',
     if (approved.contains('data.store') && dockDataWidened(manifest, installed))
       'Now asks for more room in its data store.',
-    if (installed.artifactSha256 != manifest.artifact.sha256 &&
-        approved.any(_reaskedOnNewBuild.contains))
-      'This is a new build of the module code.',
   ];
 }
-
-const _reaskedOnNewBuild = {
-  api.kNetFetchCapability,
-  'schedule',
-  'events',
-  'data.store',
-  'log.read',
-  'interceptors',
-  'permission.hook',
-  'call.audio',
-  dockWebAppCapability,
-};
 
 /// The sentences for schedule entries that are new or run at another interval.
 List<String> dockScheduleChanges(
@@ -175,58 +162,18 @@ bool dockNeedsConsent({
   required bool firstInstall,
 }) => newCapabilities.isNotEmpty || (firstInstall && !verified);
 
-/// A "Verified" mark for a module from the official registry: the icon alone,
-/// named by its tooltip and semantics label so a row stays on one line.
+/// The one consent sheet, as a yes or no: resolves true once the admin agrees.
 ///
-/// [tapToShow] also opens the tooltip on a tap. That is an owner exception to
-/// desktop-vs-mobile.md "never a tooltip on touch" (owner, 2026-11-02): the
-/// consent sheet shows only the badge, and a finger cannot hover. The sentence
-/// is also the semantics label, so the tooltip is never the only carrier.
-/// Rows leave it off so a tap on the badge still opens the row.
-class DockVerifiedBadge extends StatelessWidget {
-  const DockVerifiedBadge({
-    super.key,
-    this.message = 'Verified',
-    this.tapToShow = false,
-  });
-
-  final String message;
-  final bool tapToShow;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final badge = Tooltip(
-      message: message,
-      // The Semantics below already names it.
-      excludeFromSemantics: true,
-      triggerMode: tapToShow ? TooltipTriggerMode.tap : null,
-      child: Semantics(
-        label: message,
-        child: ExcludeSemantics(
-          child: Icon(
-            AppIcons.verified,
-            size: AppSizes.icon16,
-            color: tokens.accent,
-          ),
-        ),
-      ),
-    );
-    if (!tapToShow) return badge;
-    return AppTouchHitArea(alignment: Alignment.centerLeft, child: badge);
-  }
-}
-
-/// Resolves true once the admin agrees, false when they back out or close it.
-///
-/// [title] and [intro] replace the headline and the line above the list, and
-/// [confirmLabel] and [cancelLabel] rename the two buttons.
+/// [installed] is what is being replaced, so the sheet can say "from X to Y"
+/// and mark which access is new. [title] and [intro] replace the headline and
+/// the line above the list; [confirmLabel] and [cancelLabel] rename the buttons.
 Future<bool> showDockInstallConsent(
   BuildContext context, {
   required api.DockManifest manifest,
   required List<String> capabilities,
   required bool verified,
   required bool isUpdate,
+  api.InstalledDockModule? installed,
   bool localNetwork = false,
   List<String> changes = const [],
   String? title,
@@ -234,14 +181,16 @@ Future<bool> showDockInstallConsent(
   String? confirmLabel,
   String? cancelLabel,
 }) async {
-  final agreed = await showAppSheet<bool>(
+  final choice = await showAppSheet<DockAccessChoice>(
     context,
     scrolls: true,
-    builder: (context) => _ConsentSheet(
+    builder: (context) => DockConsentSheet(
       manifest: manifest,
       capabilities: capabilities,
       verified: verified,
       isUpdate: isUpdate,
+      installed: installed,
+      approved: capabilities.toSet(),
       localNetwork: localNetwork,
       title: title,
       intro: intro,
@@ -250,255 +199,26 @@ Future<bool> showDockInstallConsent(
       cancelLabel: cancelLabel,
     ),
   );
-  return agreed ?? false;
+  return choice != null;
 }
 
-class _ConsentSheet extends StatefulWidget {
-  const _ConsentSheet({
-    required this.manifest,
-    required this.capabilities,
-    required this.verified,
-    required this.isUpdate,
-    required this.localNetwork,
-    required this.title,
-    required this.intro,
-    required this.changes,
-    required this.confirmLabel,
-    required this.cancelLabel,
-  });
-
-  final api.DockManifest manifest;
-
-  /// What an update changed about the module's reach or timer.
-  final List<String> changes;
-  final bool localNetwork;
-  final String? title;
-  final String? intro;
-  final String? confirmLabel;
-  final String? cancelLabel;
-  final List<String> capabilities;
-  final bool verified;
-  final bool isUpdate;
-
-  @override
-  State<_ConsentSheet> createState() => _ConsentSheetState();
-}
-
-class _ConsentSheetState extends State<_ConsentSheet> {
-  bool _understood = false;
-
-  /// Hearing a call reaches people other than the admin, so even a verified module needs the tick (decision 0105).
-  bool get _needsTick =>
-      widget.capabilities.contains(dockCallAudioCapability) ||
-      (!widget.verified && widget.capabilities.isNotEmpty);
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final verb = widget.isUpdate ? 'Update' : 'Install';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s16,
-        0,
-        AppSpacing.s16,
-        AppSpacing.s16,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(child: SingleChildScrollView(child: _details(tokens, verb))),
-          const SizedBox(height: AppSpacing.s16),
-          if (_needsTick) ...[
-            _acknowledgement(tokens),
-            const SizedBox(height: AppSpacing.s16),
-          ],
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  label: widget.cancelLabel ?? 'Cancel',
-                  variant: AppButtonVariant.ghost,
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: AppButton(
-                  label: widget.confirmLabel ?? verb,
-                  variant: AppButtonVariant.primary,
-                  disabled: _needsTick && !_understood,
-                  onPressed: () => Navigator.of(context).pop(true),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _details(AppTokens tokens, String verb) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        widget.title ?? '$verb ${widget.manifest.name}?',
-        style: AppText.body.copyWith(
-          color: tokens.textPrimary,
-          fontWeight: AppWeights.semi,
-        ),
-      ),
-      const SizedBox(height: AppSpacing.s8),
-      _standing(tokens),
-      const SizedBox(height: AppSpacing.s12),
-      if (widget.capabilities.isNotEmpty) ...[
-        Text(
-          widget.intro ??
-              (widget.isUpdate
-                  ? 'This version asks for new access. It can:'
-                  : 'This module can:'),
-          style: AppText.body.copyWith(color: tokens.textPrimary),
-        ),
-        const SizedBox(height: AppSpacing.s8),
-        for (final change in widget.changes)
-          _CapabilityLine(text: change, verified: false),
-        for (final capability in widget.capabilities)
-          _CapabilityLine(
-            text: dockCapabilityWarning(
-              capability,
-              details: dockCapabilityDetails(widget.manifest, capability),
-            )!,
-            verified: widget.verified,
-          ),
-        if (widget.localNetwork &&
-            widget.capabilities.contains(api.kNetFetchCapability))
-          _CapabilityLine(
-            text: dockLocalNetworkWarning,
-            verified: widget.verified,
-          ),
-        if (widget.capabilities.contains(dockCallAudioCapability) &&
-            widget.manifest.callAudio != null)
-          _CallAudioWords(words: widget.manifest.callAudio!),
-      ] else
-        Text(
-          'It runs code on your server with no access to your space.',
-          style: AppText.body.copyWith(color: tokens.textSecondary),
-        ),
-      const SizedBox(height: AppSpacing.s8),
-      Text(
-        DockLimitsCard.summary(widget.manifest.runtime.limits),
-        style: AppText.caption.copyWith(color: tokens.textSecondary),
-      ),
-    ],
-  );
-
-  Widget _standing(AppTokens tokens) {
-    if (widget.verified) {
-      final room = AppTouchTargets.of(context)
-          ? (AppSizes.rowTouch - AppSizes.icon16) / 2
-          : 0.0;
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: room),
-        child: const Align(
-          alignment: Alignment.centerLeft,
-          child: DockVerifiedBadge(
-            message: 'From the official slim-addons registry.',
-            tapToShow: true,
-          ),
-        ),
-      );
-    }
-    return AppCallout(
-      child: Text(
-        'Not verified. slim-m has not reviewed this module.',
-        style: AppText.body.copyWith(color: tokens.warnText),
-      ),
-    );
-  }
-
-  Widget _acknowledgement(AppTokens tokens) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: () => setState(() => _understood = !_understood),
-    child: Row(
-      children: [
-        AppToggle(
-          value: _understood,
-          onChanged: (v) => setState(() => _understood = v),
-          semanticLabel: 'I understand what this module can do',
-        ),
-        const SizedBox(width: AppSpacing.s12),
-        Expanded(
-          child: Text(
-            'I understand what this module can do',
-            style: AppText.body.copyWith(color: tokens.textPrimary),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _CapabilityLine extends StatelessWidget {
-  const _CapabilityLine({required this.text, required this.verified});
-
-  final String text;
-  final bool verified;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            verified ? AppIcons.info : AppIcons.warning,
-            size: AppSizes.icon16,
-            color: verified ? tokens.textSecondary : tokens.warnText,
-          ),
-          const SizedBox(width: AppSpacing.s8),
-          Expanded(
-            child: Text(
-              text,
-              style: AppText.body.copyWith(color: tokens.textPrimary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The module's own words about the calls it hears, as everyone in a call will see them.
-class _CallAudioWords extends StatelessWidget {
-  const _CallAudioWords({required this.words});
-
-  final api.DockCallAudio words;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      key: const ValueKey('call-audio-words'),
-      padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-      child: AppCallout(
-        tone: AppCalloutTone.warn,
-        icon: AppIcons.callAudio,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'In the module\'s own words. slim-m cannot check them.',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s4),
-            Text('What it does: ${words.purpose}'),
-            const SizedBox(height: AppSpacing.s4),
-            Text('What it keeps: ${words.keeps}'),
-          ],
-        ),
-      ),
-    );
-  }
-}
+/// The same sheet with a switch per access, for a first install; null when cancelled.
+Future<DockAccessChoice?> showDockInstallChoice(
+  BuildContext context, {
+  required api.DockManifest manifest,
+  required bool verified,
+  required Set<String> approved,
+  required bool localNetwork,
+}) => showAppSheet<DockAccessChoice>(
+  context,
+  scrolls: true,
+  builder: (context) => DockConsentSheet(
+    manifest: manifest,
+    capabilities: grantableHostCapabilities(manifest.capabilities),
+    verified: verified,
+    isUpdate: false,
+    approved: approved,
+    localNetwork: localNetwork,
+    choose: true,
+  ),
+);

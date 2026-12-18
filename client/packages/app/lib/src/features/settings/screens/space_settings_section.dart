@@ -339,6 +339,7 @@ SettingsPaneGroup _addonsGroup(_SpaceAccess access) {
           label: 'Modules',
           icon: AppIcons.dock,
           compactRoute: Routes.adminDock,
+          scrollable: false,
           builder: (_) => const DockPane(),
         ),
       if (access.canManageServer)

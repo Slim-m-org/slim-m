@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/modules/providers/app_launch.dart';
 import 'package:slimm_app/src/features/modules/providers/module_panels.dart';
+import 'package:slimm_app/src/features/modules/providers/web_apps.dart';
 import 'package:slimm_app/src/features/modules/screens/module_panel_screen.dart';
 import 'package:slimm_app/src/features/modules/widgets/app_launcher_sheet.dart';
 import 'package:slimm_app/src/routing/routes.dart';
@@ -33,7 +34,10 @@ Future<ProviderContainer> _pump(
   final s = setup(
     httpClient: (server ?? BoardServer()).client(),
     signedIn: true,
-    extraOverrides: [appLaunchProvider.overrideWith((ref) async => apps)],
+    extraOverrides: [
+      appLaunchProvider.overrideWith((ref) async => apps),
+      webAppsProvider.overrideWith((ref, _) async => const []),
+    ],
   );
   addTearDown(() => teardown(tester, s.container, s.db));
   final router = GoRouter(

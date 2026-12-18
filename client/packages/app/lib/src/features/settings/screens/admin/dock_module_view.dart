@@ -44,6 +44,7 @@ class DockManifestView extends StatelessWidget {
     required this.onToggleHostCapability,
     required this.onDiscardAccess,
     this.reapprove = const [],
+    this.onApproveAgain,
     this.localNetworkApproved = false,
     this.onLocalNetworkChanged,
     this.scheduleChannels = const [],
@@ -85,6 +86,9 @@ class DockManifestView extends StatelessWidget {
   /// admin turns it on again.
   final List<String> reapprove;
 
+  /// Approves [reapprove] and installs the new version in one explicit step.
+  final VoidCallback? onApproveAgain;
+
   /// The second, separate yes for net.fetch to reach the local network.
   final bool localNetworkApproved;
   final ValueChanged<bool>? onLocalNetworkChanged;
@@ -109,15 +113,20 @@ class DockManifestView extends StatelessWidget {
   final ValueChanged<bool> onSetEnabled;
   final VoidCallback onUninstall;
 
-  /// How many switches differ from what this space approved at its last
-  /// install, which is when a Save is needed for them to take effect.
+  /// How many switches differ from what a fresh open shows: what this space
+  /// approved, less the powers this version asks again. Opening the page is
+  /// never a change, so the Save bar waits for a flip.
   int get _accessChanges {
     final it = installed;
     if (it == null) return 0;
-    final current = it.approvedHostCapabilities.toSet();
-    return current.difference(approvedHostCapabilities).length +
-        approvedHostCapabilities.difference(current).length +
-        (it.localNetworkApproved != localNetworkApproved ? 1 : 0);
+    final kept = {
+      for (final c in it.approvedHostCapabilities)
+        if (!dockNeedsReapproval(c, manifest, it)) c,
+    };
+    final keptLocal = dockLocalNetworkCarries(manifest, it, kept);
+    return kept.difference(approvedHostCapabilities).length +
+        approvedHostCapabilities.difference(kept).length +
+        (keptLocal != localNetworkApproved ? 1 : 0);
   }
 
   bool get _updatePending =>
@@ -252,6 +261,7 @@ class DockManifestView extends StatelessWidget {
           localNetworkApproved: localNetworkApproved,
           onLocalNetworkChanged: onLocalNetworkChanged,
           reapprove: reapprove,
+          onApproveAgain: onApproveAgain,
           enabled: !busy,
         )
       else

@@ -372,7 +372,10 @@ void main() {
       await tapDock(tester, 'Update all');
       expect(tester.takeException(), isNull);
       expect(find.text('Mod a is updated. Give back its access?'), findsOne);
-      expect(find.text(dockCapabilityWarning('kv.store')!), findsOneWidget);
+      expect(
+        find.text(dockHostCapabilities['kv.store']!.description),
+        findsOneWidget,
+      );
 
       await tapDock(tester, 'Give access back');
 
@@ -454,7 +457,10 @@ void main() {
 
       await tapDock(tester, 'Update all');
 
-      expect(find.text(dockCapabilityWarning('kv.store')!), findsOneWidget);
+      expect(
+        find.text(dockHostCapabilities['kv.store']!.description),
+        findsOneWidget,
+      );
       expect(
         find.text(_hookWarning('interceptors', ['channel_id', 'content'])),
         findsOneWidget,

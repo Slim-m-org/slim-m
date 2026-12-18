@@ -41,6 +41,7 @@ class DockScreen extends StatelessWidget {
     title: 'Modules',
     backTooltip: 'Back to Space settings',
     backFallback: Routes.spaceSettings,
+    scrollable: false,
     child: DockPane(),
   );
 }
@@ -160,6 +161,7 @@ class _DockPaneState extends ConsumerState<DockPane>
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Outside the list so Installed / Browse stays in reach however far it is scrolled.
             DockPaneHeader(
               filter: filter,
               onFilter: (f) => setState(() => _filter = f),
@@ -171,30 +173,39 @@ class _DockPaneState extends ConsumerState<DockPane>
                   unawaited(showManageDockSourcesSheet(context)),
             ),
             const SizedBox(height: AppSpacing.s12),
-            if (actionError case final message?) ...[
-              AppErrorState(message: message, onDismiss: clearActionError),
-              const SizedBox(height: AppSpacing.s12),
-            ],
-            if (outdated.isNotEmpty || updateSummary != null) ...[
-              _UpdateAllBar(
-                count: outdated.length,
-                busy: _updatingAll,
-                summary: updateSummary,
-                onUpdateAll: () => unawaited(_updateAll(outdated)),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (actionError case final message?) ...[
+                    AppErrorState(
+                      message: message,
+                      onDismiss: clearActionError,
+                    ),
+                    const SizedBox(height: AppSpacing.s12),
+                  ],
+                  if (outdated.isNotEmpty || updateSummary != null) ...[
+                    _UpdateAllBar(
+                      count: outdated.length,
+                      busy: _updatingAll,
+                      summary: updateSummary,
+                      onUpdateAll: () => unawaited(_updateAll(outdated)),
+                    ),
+                    const SizedBox(height: AppSpacing.s12),
+                  ],
+                  AppInput(
+                    controller: _query,
+                    placeholder: 'Search modules',
+                    semanticLabel: 'Search modules',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: AppSpacing.s12),
+                  if (filter == DockListFilter.installed)
+                    ..._installedView(catalog, needle)
+                  else
+                    ..._browseView(catalog, needle),
+                ],
               ),
-              const SizedBox(height: AppSpacing.s12),
-            ],
-            AppInput(
-              controller: _query,
-              placeholder: 'Search modules',
-              semanticLabel: 'Search modules',
-              onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: AppSpacing.s12),
-            if (filter == DockListFilter.installed)
-              ..._installedView(catalog, needle)
-            else
-              ..._browseView(catalog, needle),
           ],
         );
       },

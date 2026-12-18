@@ -44,7 +44,6 @@ import 'dock_host_access_card.dart';
 import 'dock_connector_consent.dart';
 import 'dock_host_run_ask.dart' show dockApproveAll;
 import 'dock_file_install.dart';
-import 'dock_install_access_sheet.dart';
 import 'dock_install_consent.dart';
 
 class DockModuleScreen extends ConsumerStatefulWidget {
@@ -118,6 +117,19 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
         if (dockNeedsReapproval(c, manifest, installed)) c,
   ];
 
+  /// Approves what this version asks again and installs it, the explicit way out of the notice.
+  void _approveAgain(
+    api.DockManifest manifest,
+    api.InstalledDockModule installed,
+  ) {
+    final next = {
+      ..._approvedFor(manifest, installed),
+      ..._reapprovalsFor(manifest, installed),
+    };
+    setState(() => _hostApproved = next);
+    unawaited(_install(manifest, wasInstalled: true));
+  }
+
   void _toggleHostCapability(String capability, bool approved) {
     final installed = ref
         .read(dockCatalogProvider)
@@ -155,23 +167,29 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
         .read(dockCatalogProvider)
         .valueOrNull
         ?.installedFor(manifest.id);
+    var consented = false;
     if (!wasInstalled &&
         grantableHostCapabilities(manifest.capabilities).isNotEmpty) {
       final initial = _approvedFor(manifest, current);
-      final choice = await showDockInstallAccessSheet(
+      final choice = await showDockInstallChoice(
         context,
         manifest: manifest,
+        verified: dockIsVerified(widget.source),
         approved: initial,
         localNetwork: _localFor(manifest, current, initial),
       );
       if (choice == null || !mounted) return;
+      consented = true;
       setState(() {
         _hostApproved = choice.approved;
         _localNetwork = choice.localNetwork;
       });
     }
     final approved = _approvedFor(manifest, current);
-    if (!await _consented(manifest, current, approved, wasInstalled)) return;
+    if (!consented &&
+        !await _consented(manifest, current, approved, wasInstalled)) {
+      return;
+    }
     setState(() => _busy = true);
     final ok = await guard(
       whatFailed: wasInstalled
@@ -317,6 +335,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       capabilities: asked,
       verified: verified,
       isUpdate: wasInstalled,
+      installed: current,
       localNetwork: _localFor(manifest, current, approved),
       changes: dockConsentChanges(manifest, current),
     );
@@ -481,6 +500,9 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
           installed: installed,
           approvedHostCapabilities: _approvedFor(m, installed),
           reapprove: _reapprovalsFor(m, installed),
+          onApproveAgain: installed == null
+              ? null
+              : () => _approveAgain(m, installed),
           localNetworkApproved: _localFor(
             m,
             installed,

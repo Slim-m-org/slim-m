@@ -20,6 +20,8 @@ import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
+import 'package:slimm_app/src/features/settings/screens/admin/dock_install_consent.dart'
+    show dockInstallConfirmKey;
 import '../../support/dock_page_helpers.dart';
 import '../../ui_snapshot_support.dart';
 import '../../support/toast_host.dart';
@@ -231,7 +233,6 @@ void main() {
     expect(_switches(tester), [false, true]);
 
     await confirmInstallAccess(tester);
-    await tester.tap(find.text('Install'));
     await tester.pumpAndSettle();
     expect(installs.single['approved_host_capabilities'], ['message.post']);
     await expireToasts(tester);
@@ -270,10 +271,65 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Save changes'));
+    expect(find.text('Save changes'), findsNothing);
+    expect(find.textContaining('unsaved'), findsNothing);
+
+    await tester.tap(find.text('Approve'));
     await tester.pumpAndSettle();
-    expect(installs.single['approved_host_capabilities'], ['kv.store']);
+    expect(installs.single['approved_host_capabilities'], [
+      'kv.store',
+      'message.post',
+    ]);
     await expireToasts(tester);
+  });
+
+  group('a web app page that was approved', () {
+    const withPage = {
+      'capabilities': ['kv.store', 'message.post', 'web.app'],
+    };
+
+    testWidgets('opens with its switch on and nothing unsaved', (tester) async {
+      await _pump(
+        tester,
+        installedApproved: ['kv.store', 'web.app'],
+        manifestExtras: withPage,
+      );
+
+      expect(_switches(tester), [true, false, true]);
+      expect(find.textContaining('approved again'), findsNothing);
+      expect(find.textContaining('unsaved'), findsNothing);
+      expect(find.text('Save changes'), findsNothing);
+    });
+
+    testWidgets('a new build opens clean and approves in one press', (
+      tester,
+    ) async {
+      final installs = await _pump(
+        tester,
+        installedApproved: ['kv.store', 'web.app'],
+        installedSha: List.filled(64, 'b').join(),
+        manifestExtras: withPage,
+      );
+
+      expect(_switches(tester), [true, false, false]);
+      expect(
+        find.text('This version needs Open its own page approved again.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('unsaved'), findsNothing);
+
+      await tester.tap(find.text('Approve'));
+      await settleDock(tester);
+      expect(find.text('Update Ladder?'), findsOneWidget);
+      expect(find.text('Open its own page'), findsWidgets);
+      await tester.tap(find.byKey(dockInstallConfirmKey));
+      await settleDock(tester);
+      expect(installs.single['approved_host_capabilities'], [
+        'kv.store',
+        'web.app',
+      ]);
+      await expireToasts(tester);
+    });
   });
 
   group('a hook on the same version', () {

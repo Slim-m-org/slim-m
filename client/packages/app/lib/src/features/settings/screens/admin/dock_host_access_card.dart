@@ -10,6 +10,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../widgets/settings_info_line.dart';
 import '../../widgets/settings_section_header.dart';
@@ -225,6 +226,7 @@ class DockHostAccessCard extends StatelessWidget {
     this.localNetworkApproved = false,
     this.onLocalNetworkChanged,
     this.reapprove = const [],
+    this.onApproveAgain,
     this.enabled = true,
   });
 
@@ -239,6 +241,9 @@ class DockHostAccessCard extends StatelessWidget {
 
   /// Capabilities this version needs approved again.
   final List<String> reapprove;
+
+  /// Approves [reapprove] in one press, shown beside the notice.
+  final VoidCallback? onApproveAgain;
   final bool enabled;
 
   @override
@@ -248,10 +253,28 @@ class DockHostAccessCard extends StatelessWidget {
     return SettingsSectionCard(
       title: 'Access',
       children: [
-        if (reapprove.isNotEmpty)
+        if (reapprove.isNotEmpty) ...[
           SettingsInfoLine(
             'This version needs ${_labels(reapprove)} approved again.',
+            warn: true,
           ),
+          if (onApproveAgain != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                0,
+                AppSpacing.s16,
+                AppSpacing.s12,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppButton(
+                  label: 'Approve',
+                  onPressed: enabled ? onApproveAgain : null,
+                ),
+              ),
+            ),
+        ],
         for (final capability in grantable) ...[
           SettingsToggleRow(
             label: dockHostCapabilities[capability]!.label,

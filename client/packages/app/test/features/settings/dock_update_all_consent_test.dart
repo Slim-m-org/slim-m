@@ -38,10 +38,7 @@ void main() {
     await tapDock(tester, 'Update all');
 
     expect(find.text('Update Mod b?'), findsOneWidget);
-    expect(
-      find.text('Can keep its own private data on your server.'),
-      findsOneWidget,
-    );
+    expect(find.text('A small private store for this module.'), findsOneWidget);
     expect(find.textContaining('Open it to review'), findsNothing);
     expect(find.text('Dismiss'), findsNothing);
     expect(world.installs, ['a']);

@@ -297,6 +297,7 @@ Future<bool> _askAbout(
   capabilities: ask.capabilities,
   verified: dockIsVerified(item.source),
   isUpdate: true,
+  installed: current,
   title: updated ? '${manifest.name} is updated. Give back its access?' : null,
   intro: switch ((updated, ask.reapproveOnly)) {
     (true, _) => 'The update took this access back. It can:',

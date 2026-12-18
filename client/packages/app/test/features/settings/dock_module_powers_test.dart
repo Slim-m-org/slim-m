@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_install_access_sheet.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/dock_install_consent.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -199,19 +199,17 @@ Future<void> _openAccess(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Confirms the access sheet as it stands, opening it first if needed.
-Future<void> _confirmAccess(WidgetTester tester) async {
-  if (find.byKey(dockInstallAccessConfirmKey).evaluate().isEmpty) {
+/// Confirms the install sheet as it stands, ticking the acknowledgement it asks of an unverified module.
+Future<void> _install(WidgetTester tester) async {
+  if (find.byKey(dockInstallConfirmKey).evaluate().isEmpty) {
     await _openAccess(tester);
   }
-  await tester.tap(find.byKey(dockInstallAccessConfirmKey));
-  await tester.pumpAndSettle();
-}
-
-/// Confirms the access sheet, then the consent sheet's own Install.
-Future<void> _install(WidgetTester tester) async {
-  await _confirmAccess(tester);
-  await tester.tap(find.widgetWithText(AppButton, 'Install'));
+  final tick = find.text('I understand what this module can do');
+  if (tick.evaluate().isNotEmpty) {
+    await tester.tap(tick);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.byKey(dockInstallConfirmKey));
   await tester.pumpAndSettle();
 }
 
@@ -340,7 +338,7 @@ void main() {
     await expireToasts(tester);
   });
 
-  testWidgets('the consent sheet lists Private network as its own line', (
+  testWidgets('the install sheet offers Private network as its own row', (
     tester,
   ) async {
     await _pump(
@@ -352,30 +350,9 @@ void main() {
     await _openAccess(tester);
     await _flip(tester, 'Reach the internet');
     await _flip(tester, 'Private network');
-    await _confirmAccess(tester);
-    expect(find.text('This module can:'), findsOneWidget);
-    expect(
-      find.textContaining('private network'),
-      findsOneWidget,
-      reason: 'its own line in the consent sheet',
-    );
+    expect(find.textContaining('private network'), findsOneWidget);
+    expect(find.text('This module can:'), findsNothing);
     await writeSnapshot(tester, 'dock-consent-network-local-phone');
-  });
-
-  testWidgets('the consent sheet omits the local line while it is off', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      asks: ['net.fetch'],
-      network: _localNetwork,
-      community: true,
-    );
-    await _openAccess(tester);
-    await _flip(tester, 'Reach the internet');
-    await _confirmAccess(tester);
-    expect(find.text('This module can:'), findsOneWidget);
-    expect(find.textContaining('private network'), findsNothing);
   });
 
   testWidgets('the consent sheet at desktop width', (tester) async {
@@ -389,7 +366,6 @@ void main() {
     await _openAccess(tester);
     await _flip(tester, 'Reach the internet');
     await _flip(tester, 'Private network');
-    await _confirmAccess(tester);
     await writeSnapshot(tester, 'dock-consent-network-local-desktop');
   });
 
