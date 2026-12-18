@@ -196,6 +196,8 @@ void ConfigureSettings(const slimm_webkit::Api* api, GtkWidget* view) {
   SetBool(settings, "javascript-can-open-windows-automatically", false);
   SetBool(settings, "allow-file-access-from-file-urls", false);
   SetBool(settings, "allow-universal-access-from-file-urls", false);
+  // GPU 2D canvases next to WebGL crash NVIDIA 620's EGL (divide by zero); WebGL stays on the GPU.
+  SetBool(settings, "enable-2d-canvas-acceleration", false);
   GParamSpec* policy = g_object_class_find_property(
       G_OBJECT_GET_CLASS(settings), "hardware-acceleration-policy");
   if (policy == nullptr) return;

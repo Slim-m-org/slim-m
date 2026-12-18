@@ -233,15 +233,16 @@ class LocalNotifications {
         _browser = browser,
         _windowsToasts =
             windowsToasts ?? const MethodChannel(windowsToastsChannelName),
-        _plugin = plugin ?? _defaultPlugin(isLinux ?? isLinuxHost),
+        _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
         _isAndroid = isAndroid ?? isAndroidHost,
         _isLinux = isLinux ?? isLinuxHost,
         _isWindows = isWindows ?? isWindowsHost,
         _permissionRequester = permissionRequester;
 
-  static FlutterLocalNotificationsPlugin _defaultPlugin(bool isLinux) {
-    if (isLinux) linux_identity.registerLinuxNotificationIdentity(_appName);
-    return FlutterLocalNotificationsPlugin();
+  /// Names Linux notifications after the app, not the bundle's pubspec name;
+  /// call once at startup, after Flutter has registered its plugins.
+  static void nameLinuxNotifications() {
+    if (isLinuxHost) linux_identity.registerLinuxNotificationIdentity(_appName);
   }
 
   final FlutterLocalNotificationsPlugin _plugin;

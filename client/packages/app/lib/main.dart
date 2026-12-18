@@ -114,6 +114,7 @@ Future<void> main([List<String> args = const []]) async {
   rememberLaunchArguments(args);
   linuxSessionBusEnabled = isLinuxHost;
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  LocalNotifications.nameLinuxNotifications();
   final shell = await startPlatform(binding);
 
   final host = createAccountHost(shell, await resolveOfficialServer());
