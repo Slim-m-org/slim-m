@@ -24,6 +24,7 @@ import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/app_launch.dart';
 import '../providers/module_panels.dart';
+import '../providers/web_apps.dart';
 import '../entry_kind.dart';
 import 'entry_kind_style.dart';
 import 'module_panel_slot.dart';
@@ -139,6 +140,14 @@ Future<void> showAppLauncherSheet(
                           channelId,
                           found.apps,
                           onError,
+                          {
+                            for (final web
+                                in sheetRef
+                                        .watch(webAppsProvider(channelId))
+                                        .valueOrNull ??
+                                    const <api.WebApp>[])
+                              web.moduleId: web.maxPlayers,
+                          },
                         ),
                         if (found.panels.isNotEmpty)
                           _PanelRows(
@@ -234,6 +243,7 @@ Widget _appRows(
   String channelId,
   List<api.App> list,
   void Function(String message)? onError,
+  Map<String, int> maxPlayers,
 ) {
   final tokens = Theme.of(sheetContext).extension<AppTokens>()!;
   return Column(
@@ -244,11 +254,15 @@ Widget _appRows(
         AppListRow(
           label: app.name,
           subtitle: appEntryDetail(
-            description: moduleCommandDetail(
-              app.description,
-              app.module,
-              shownAs: app.name,
-            ),
+            description: [
+              moduleCommandDetail(
+                app.description,
+                app.module,
+                shownAs: app.name,
+              ),
+              if (maxPlayers[app.moduleId] case final max?)
+                'Up to $max players',
+            ].nonNulls.where((part) => part.isNotEmpty).join(' - '),
           ),
           leading: app.webApp
               ? const WebAppThumb()

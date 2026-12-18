@@ -9,12 +9,24 @@ class WebApp {
     required this.title,
     required this.maxPlayers,
     required this.playing,
+    this.players = const [],
+    this.startedAtMs,
+    this.lastEndedAtMs,
   });
 
   final String moduleId;
   final String title;
   final int maxPlayers;
   final int playing;
+
+  /// User ids connected now, at most [maxPlayers].
+  final List<String> players;
+
+  /// When the current or most recent session began, in Unix ms.
+  final int? startedAtMs;
+
+  /// When the room last emptied after a session, in Unix ms; null while live or never played.
+  final int? lastEndedAtMs;
 
   /// A list entry, or `null` when it is not one.
   static WebApp? tryParse(Object? json) {
@@ -29,6 +41,14 @@ class WebApp {
       title: title,
       maxPlayers: max is int ? max : 16,
       playing: playing is int && playing >= 0 ? playing : 0,
+      players: [
+        if (json['players'] case final List<Object?> ids)
+          for (final id in ids)
+            if (id is String) id,
+      ],
+      startedAtMs: json['started_at'] is int ? json['started_at'] as int : null,
+      lastEndedAtMs:
+          json['last_ended_at'] is int ? json['last_ended_at'] as int : null,
     );
   }
 

@@ -52,7 +52,7 @@ async fn the_list_offers_what_the_member_may_play() {
     assert_eq!(status, StatusCode::OK, "{list}");
     assert_eq!(
         list,
-        json!({"apps": [{"module_id": "arena", "title": "Low Poly Arena", "max_players": 12, "playing": 0}]})
+        json!({"apps": [{"module_id": "arena", "title": "Low Poly Arena", "max_players": 12, "playing": 0, "players": []}]})
     );
 
     let (w, _, channel) = playable("slimm-wa-list-denied", false).await;
@@ -305,4 +305,34 @@ async fn the_list_counts_who_is_playing() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["apps"][0]["playing"], 1);
+}
+
+#[tokio::test]
+async fn the_list_names_the_players_and_when_the_session_ran() {
+    let a = arena("slimm-wa-sessions", 12).await;
+    let nia = a.member("ann").await;
+    let path = format!("/channels/{}/web-apps", a.channel);
+    let (_, idle) = call(&a.w, "GET", &path, &nia.token, None).await;
+    assert_eq!(idle["apps"][0]["players"], json!([]));
+    assert!(idle["apps"][0].get("started_at").is_none());
+
+    let (mut socket, _) = a.join(&nia).await;
+    let (_, live) = call(&a.w, "GET", &path, &nia.token, None).await;
+    assert_eq!(live["apps"][0]["players"], json!([nia.user.to_string()]));
+    assert!(live["apps"][0]["started_at"].as_i64().unwrap() > 0);
+    assert!(live["apps"][0].get("last_ended_at").is_none());
+
+    socket.close(None).await.unwrap();
+    for _ in 0..50 {
+        let (_, over) = call(&a.w, "GET", &path, &nia.token, None).await;
+        if over["apps"][0]["playing"] == 0 && over["apps"][0].get("last_ended_at").is_some() {
+            assert_eq!(over["apps"][0]["players"], json!([]));
+            assert!(
+                over["apps"][0]["last_ended_at"].as_i64() >= over["apps"][0]["started_at"].as_i64()
+            );
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the room never reported its end");
 }

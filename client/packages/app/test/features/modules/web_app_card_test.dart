@@ -3,11 +3,10 @@
 /// with a web app, with who is playing, and a press opens the page.
 library;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../web_app_card_support.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/modules/widgets/web_app_card.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import 'web_app_harness.dart';
 
@@ -62,7 +61,7 @@ void main() {
   for (final (label, width) in const [('desktop', 760.0), ('phone', 358.0)]) {
     testWidgets('the card is compact at $label width', (tester) async {
       await tester.pumpWidget(
-        _host(
+        webAppCardHost(
           width,
           const api.WebApp(
             moduleId: 'arena',
@@ -78,14 +77,14 @@ void main() {
         card.width,
         width < webAppCardMaxWidth ? width : webAppCardMaxWidth,
       );
-      expect(card.height, lessThan(72));
+      expect(card.height, lessThan(84));
       expect(find.text('Join'), findsOneWidget);
     });
   }
 
   testWidgets('an empty room offers Play, not Join', (tester) async {
     await tester.pumpWidget(
-      _host(
+      webAppCardHost(
         400,
         const api.WebApp(
           moduleId: 'arena',
@@ -99,17 +98,59 @@ void main() {
     expect(find.text('Play'), findsOneWidget);
     expect(find.text('Join'), findsNothing);
   });
-}
 
-Widget _host(double width, api.WebApp app) => MaterialApp(
-  theme: buildTheme(Brightness.dark, AppTokens.dark),
-  home: Scaffold(
-    body: Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: width,
-        child: WebAppCardBody(app: app, onPlay: () {}),
+  testWidgets('a live session says how long it has run', (tester) async {
+    final now = DateTime.fromMillisecondsSinceEpoch(1000000000);
+    await tester.pumpWidget(
+      webAppCardHost(
+        400,
+        api.WebApp(
+          moduleId: 'arena',
+          title: 'Low Poly Arena',
+          maxPlayers: 12,
+          playing: 2,
+          players: const ['u1', 'u2'],
+          startedAtMs: now.millisecondsSinceEpoch - 12 * 60000,
+        ),
+        now: now,
       ),
-    ),
-  ),
-);
+    );
+    expect(find.text('Playing for 12 min'), findsOneWidget);
+    expect(find.text('Join'), findsOneWidget);
+  });
+
+  testWidgets('an ended session says so and offers Play', (tester) async {
+    await tester.pumpWidget(
+      webAppCardHost(
+        400,
+        const api.WebApp(
+          moduleId: 'arena',
+          title: 'Low Poly Arena',
+          maxPlayers: 12,
+          playing: 0,
+          startedAtMs: 1000000,
+          lastEndedAtMs: 1000000 + 12 * 60000,
+        ),
+      ),
+    );
+    expect(find.text('Ended, played 12 min'), findsOneWidget);
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Join'), findsNothing);
+  });
+
+  testWidgets('more than four players collapse into +N', (tester) async {
+    await tester.pumpWidget(
+      webAppCardHost(
+        400,
+        const api.WebApp(
+          moduleId: 'arena',
+          title: 'Low Poly Arena',
+          maxPlayers: 12,
+          playing: 6,
+          players: ['a', 'b', 'c', 'd', 'e', 'f'],
+        ),
+      ),
+    );
+    expect(find.text('+2'), findsOneWidget);
+  });
+}

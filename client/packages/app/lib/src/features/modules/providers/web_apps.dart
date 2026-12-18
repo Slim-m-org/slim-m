@@ -39,3 +39,20 @@ api.WebApp? webAppOf(List<api.WebApp> apps, String moduleId) {
 /// "3 playing", "1 playing" or "Nobody playing".
 String webAppPlayingWords(int playing) =>
     playing <= 0 ? 'Nobody playing' : '$playing playing';
+
+/// "Playing for 12 min" while a session is live, "Ended, played 12 min" once it
+/// has, or null when the server has no session to report.
+String? webAppTimeWords(api.WebApp app, DateTime now) {
+  final started = app.startedAtMs;
+  if (started == null) return null;
+  final ended = app.lastEndedAtMs;
+  if (app.playing > 0) {
+    final minutes = (now.millisecondsSinceEpoch - started) ~/ 60000;
+    return minutes < 1 ? 'Just started' : 'Playing for $minutes min';
+  }
+  if (ended == null) return null;
+  final minutes = (ended - started) ~/ 60000;
+  return minutes < 1
+      ? 'Ended, played under a minute'
+      : 'Ended, played $minutes min';
+}

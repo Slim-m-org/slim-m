@@ -63,6 +63,7 @@ struct Room {
     max_players: u32,
     seats: Vec<Seat>,
     host: Option<String>,
+    started_at_ms: i64,
 }
 
 #[derive(Default)]
@@ -71,6 +72,8 @@ struct Inner {
     resumes: HashMap<String, (RoomKey, String)>,
     /// When each room last lost its final seat, for [`Relay::idle_since`].
     vacated: HashMap<RoomKey, i64>,
+    /// When the session that ended at `vacated` began.
+    last_started: HashMap<RoomKey, i64>,
 }
 
 /// Where a connection sits: its room and its peer id.
@@ -146,6 +149,11 @@ fn deliver(room: &Room, frame: &Arc<str>, wanted: impl Fn(&Seat) -> bool) -> Vec
 }
 
 impl Inner {
+    fn vacate(&mut self, key: &RoomKey, started_at_ms: i64) {
+        self.vacated.insert(key.clone(), crate::store::now_ms());
+        self.last_started.insert(key.clone(), started_at_ms);
+    }
+
     /// Takes `peer` out of its room at once, closing its connection with `reason` and telling the others.
     fn remove(&mut self, key: &RoomKey, peer: &str, reason: &'static str) {
         let mut work = VecDeque::from([(peer.to_owned(), reason)]);
@@ -162,8 +170,9 @@ impl Inner {
                 let _ = kick.send(reason);
             }
             if room.seats.is_empty() {
+                let started = room.started_at_ms;
                 self.rooms.remove(key);
-                self.vacated.insert(key.clone(), crate::store::now_ms());
+                self.vacate(key, started);
                 return;
             }
             let mut slow = deliver(room, &frames::leave(&seat.id), |_| true);
@@ -181,7 +190,7 @@ impl Inner {
             let Some(room) = self.rooms.remove(&key) else {
                 continue;
             };
-            self.vacated.insert(key.clone(), crate::store::now_ms());
+            self.vacate(&key, room.started_at_ms);
             for mut seat in room.seats {
                 self.resumes.remove(&seat.resume_hash);
                 if let Some(kick) = seat.conn.as_mut().and_then(|c| c.kick.take()) {
@@ -274,6 +283,7 @@ impl Relay {
                     max_players,
                     seats: Vec::new(),
                     host: None,
+                    started_at_ms: crate::store::now_ms(),
                 },
             );
         }
@@ -457,20 +467,6 @@ impl Relay {
             .end_where(|k| k.module_id == module_id, "module_off");
     }
 
-    /// How many are connected in each module's room in `channel`.
-    pub(crate) fn playing_in(&self, channel: ChannelId) -> HashMap<String, u32> {
-        let inner = self.lock();
-        inner
-            .rooms
-            .iter()
-            .filter(|(k, _)| k.channel_id == channel)
-            .map(|(k, room)| {
-                let live = room.seats.iter().filter(|s| s.conn.is_some()).count();
-                (k.module_id.clone(), u32::try_from(live).unwrap_or(u32::MAX))
-            })
-            .collect()
-    }
-
     /// Since when nobody has held a seat in `module_id`'s room in `channel`, or `None` while someone does.
     /// A seat in its resume window still counts, and a room never seen since the server started counts from the start.
     pub(crate) fn idle_since(&self, channel: ChannelId, module_id: &str) -> Option<i64> {
@@ -528,6 +524,7 @@ fn welcome_to(room: &Room, peer: &str, resume: &str) {
 }
 
 mod host;
+mod view;
 
 #[cfg(test)]
 mod tests;
