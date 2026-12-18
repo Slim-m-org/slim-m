@@ -125,7 +125,8 @@ void main() {
           _role('r-mods', 'mods'),
         ]);
       }
-      if (path == '/roles/module-permissions') {
+      if (path == '/roles/module-permissions' ||
+          path == '/roles/module-permission-grants') {
         return _json(<Map<String, dynamic>>[]);
       }
       if (path.endsWith('/module-permissions') && request.method == 'GET') {
@@ -230,7 +231,8 @@ void main() {
       if (path == '/roles') {
         return _json([_role('r-everyone', 'everyone')]);
       }
-      if (path == '/roles/module-permissions') {
+      if (path == '/roles/module-permissions' ||
+          path == '/roles/module-permission-grants') {
         return _json(<Map<String, dynamic>>[]);
       }
       if (path.endsWith('/module-permissions') && request.method == 'GET') {

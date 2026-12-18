@@ -95,12 +95,12 @@ class _Server {
         },
       ]);
     }
-    if (path == '/roles/r-mods/module-permissions' && r.method == 'GET') {
+    if (path == '/roles/module-permission-grants' && r.method == 'GET') {
       permissionReads++;
       return _json([
         if (holdsBoth)
           for (final k in ['play', 'edit'])
-            {'module_id': 'game-of-life', 'perm_key': k},
+            {'role_id': 'r-mods', 'module_id': 'game-of-life', 'perm_key': k},
       ]);
     }
     if (path.contains('/module-permissions/') && r.method == 'DELETE') {

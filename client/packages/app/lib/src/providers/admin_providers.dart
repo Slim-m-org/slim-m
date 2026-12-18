@@ -239,6 +239,9 @@ void _onRoleChanged(Ref ref, Object event) {
       ref.exists(roleModulePermissionsProvider(event.roleId))) {
     ref.invalidate(roleModulePermissionsProvider(event.roleId));
   }
+  if (ref.exists(allRoleModulePermissionsProvider)) {
+    ref.invalidate(allRoleModulePermissionsProvider);
+  }
 }
 
 void _onOverwriteChanged(Ref ref, api.OverwriteChanged event) {
@@ -473,6 +476,25 @@ final modulePermissionsProvider =
     FutureProvider.autoDispose<List<api.ModulePermission>>(
       (ref) => ref.watch(apiProvider).listModulePermissions(),
     );
+
+/// Every role's module permissions, keyed by role id, read in one request.
+/// A server older than that route answers 404, so this falls back to one read per role.
+final allRoleModulePermissionsProvider =
+    FutureProvider.autoDispose<Map<String, List<api.GrantedModulePermission>>>((
+      ref,
+    ) async {
+      final client = ref.watch(apiProvider);
+      try {
+        return await client.listAllRoleModulePermissions();
+      } on api.NotFoundException catch (e, st) {
+        api.AppLog.swallowed(api.LogTag.net, 'Bulk role grants missing', e, st);
+        final roles = await ref.watch(rolesProvider.future);
+        final grants = await Future.wait([
+          for (final role in roles) client.listRoleModulePermissions(role.id),
+        ]);
+        return {for (var i = 0; i < roles.length; i++) roles[i].id: grants[i]};
+      }
+    });
 
 /// The module permissions one role currently holds.
 final roleModulePermissionsProvider = FutureProvider.autoDispose

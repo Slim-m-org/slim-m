@@ -107,7 +107,7 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
     if (!mounted) return;
     setState(() => _pending.remove(role.id));
     // A half-applied change leaves the server holding something in between.
-    ref.invalidate(roleModulePermissionsProvider(role.id));
+    ref.invalidate(allRoleModulePermissionsProvider);
     if (ok && value) await _enableIfOff();
     if (!mounted) return;
     // Invalidated after the enable, so the refetch sees the module as on.
@@ -144,12 +144,10 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
 
   /// The roles that hold every key, named on the folded row.
   String _summary(List<api.Role> roles) {
+    final grants = ref.watch(allRoleModulePermissionsProvider).valueOrNull;
     final holding = [
       for (final role in roles)
-        if (_holdsAll(
-          ref.watch(roleModulePermissionsProvider(role.id)).valueOrNull ??
-              const [],
-        ))
+        if (_holdsAll(grants?[role.id] ?? const []))
           role.isEveryone ? 'Everyone' : role.name,
     ];
     if (holding.isEmpty) return 'Nobody yet';
@@ -243,8 +241,8 @@ class _RoleItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final granted = ref.watch(roleModulePermissionsProvider(role.id));
-    final held = holdsAll(granted.valueOrNull ?? const []);
+    final granted = ref.watch(allRoleModulePermissionsProvider);
+    final held = holdsAll(granted.valueOrNull?[role.id] ?? const []);
     final ready = granted.hasValue && !busy;
     return AppMenuItem(
       label: role.isEveryone ? 'Everyone' : role.name,

@@ -4130,6 +4130,26 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /roles/module-permission-grants:
+    get:
+      operationId: listAllRoleModulePermissions
+      tags: [roles]
+      summary: List every role's module-permission grants in one response. Requires MANAGE_ROLES.
+      responses:
+        "200":
+          description: One row per grant, across all roles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RoleModulePermissionGrant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /roles/{roleId}/module-permissions:
     parameters:
       - name: roleId
@@ -22377,6 +22397,17 @@ components:
         description:
           type: string
 
+    RoleModulePermissionGrant:
+      type: object
+      required: [role_id, module_id, perm_key]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        module_id:
+          type: string
+        perm_key:
+          type: string
     GrantedModulePermission:
       type: object
       required: [module_id, perm_key]

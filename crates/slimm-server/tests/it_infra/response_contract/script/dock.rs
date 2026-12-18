@@ -136,6 +136,12 @@ pub(super) async fn dock_calls(c: &mut Contract, root: &str, admin_id: &str, cha
         root,
     )
     .await;
+    c.get(
+        "listAllRoleModulePermissions",
+        "/roles/module-permission-grants",
+        root,
+    )
+    .await;
 
     // ADMINISTRATOR does not carry module permissions (decision 0021), so the admin needs the role assigned to actually hold `run`.
     c.bare(

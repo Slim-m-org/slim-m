@@ -2279,6 +2279,7 @@
 "test/home_shell_canvas_test.dart": 3.1,
 "test/picker_extensions_test.dart": 0.5,
 "test/providers/active_account_mount_test.dart": 1.0,
+"test/providers/all_role_module_permissions_test.dart": 0.8,
 "test/providers/app_badge_sync_hidden_test.dart": 0.8,
 "test/providers/app_lifecycle_focus_test.dart": 0.9,
 "test/providers/app_lifecycle_port_test.dart": 0.7,

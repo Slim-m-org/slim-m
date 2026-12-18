@@ -112,6 +112,30 @@ impl Store {
             .collect())
     }
 
+    /// Every role's module-permission grants in one read, for screens that summarize all roles.
+    pub async fn all_role_module_permissions(
+        &self,
+    ) -> anyhow::Result<Vec<(RoleId, GrantedModulePermission)>> {
+        let rows = sqlx::query!(
+            r#"SELECT role_id AS "role_id!: RoleId", module_id AS "module_id!", perm_key AS "perm_key!"
+               FROM role_module_permissions ORDER BY role_id, module_id, perm_key"#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                (
+                    r.role_id,
+                    GrantedModulePermission {
+                        module_id: r.module_id,
+                        perm_key: r.perm_key,
+                    },
+                )
+            })
+            .collect())
+    }
+
     /// Grants a module permission to a role. Idempotent. Refuses a
     /// `(module_id, perm_key)` no installed module currently declares.
     pub async fn grant_module_permission(
