@@ -1404,6 +1404,7 @@
 "test/features/messages/reply_parent_sweep_test.dart": 1.6,
 "test/features/messages/reply_quote_hit_area_test.dart": 1.5,
 "test/features/messages/reply_quote_test.dart": 2.2,
+"test/features/messages/reply_quote_poll_test.dart": 1.0,
 "test/features/messages/reply_ui_compact_test.dart": 2.8,
 "test/features/messages/report_card_actions_test.dart": 4.1,
 "test/features/messages/report_card_ephemeral_test.dart": 2.0,

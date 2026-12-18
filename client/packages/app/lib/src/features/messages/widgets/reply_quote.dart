@@ -126,6 +126,13 @@ class ReplyQuote extends ConsumerWidget {
           );
     final hasText =
         resolved != null && plainPreview(resolved.content).isNotEmpty;
+    final pollQuestion = resolved == null
+        ? null
+        : ref.watch(
+            messageExtrasProvider.select(
+              (extras) => extras[resolved.id]?.poll?.question,
+            ),
+          );
     final showThumb = resolved != null && !hasText && attachments.length == 1;
     final snippet = switch (resolved) {
       null when loading => 'Loading...',
@@ -134,7 +141,9 @@ class ReplyQuote extends ConsumerWidget {
         attachments,
       ),
       _ => previewSnippet(
-        rewriteMentions(resolved.content, mentionNames),
+        hasText
+            ? rewriteMentions(resolved.content, mentionNames)
+            : pollQuestion ?? '',
         maxRunes: _quoteMaxRunes,
       ),
     };
