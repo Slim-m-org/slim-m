@@ -293,7 +293,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         onAccountFound: () => accountFound = true,
       );
       if (result == ConnectResult.noAccount && mounted) {
-        _offerToCreate(username);
+        _onUnknownName(username);
       }
     } on UnauthorizedException catch (e, stack) {
       reportFailure(LogTag.auth, 'sign in', e, stack);
@@ -325,6 +325,23 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Without an invite there is no joining an invite-only Space, so a typo stays a typo.
+  void _onUnknownName(String username) {
+    if (_probe.probed case Version(
+      inviteRequired: true,
+      claimed: != false,
+    ) when !_invited) {
+      setState(
+        () => _error = (
+          SignInErrorField.username,
+          unknownNameOnInviteOnlySpace(username),
+        ),
+      );
+      return;
+    }
+    _offerToCreate(username);
   }
 
   /// Opens the create step for [username], which the server has no account for.
