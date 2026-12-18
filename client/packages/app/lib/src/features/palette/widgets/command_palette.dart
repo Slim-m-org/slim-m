@@ -46,6 +46,7 @@ import 'command_palette_compact.dart';
 import 'command_palette_items.dart';
 import 'command_palette_results.dart';
 import 'command_palette_sections.dart';
+import 'palette_message_menu.dart' show PaletteMenuHandle;
 import 'palette_section_builder.dart';
 import 'command_palette_rows.dart';
 import 'palette_filter_chips.dart';
@@ -145,6 +146,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
 
   /// Set while a chosen result runs, so a second Enter or tap cannot start it again.
   bool _running = false;
+  final _menu = PaletteMenuHandle();
 
   @override
   void dispose() {
@@ -317,6 +319,8 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1),
       const SingleActivator(LogicalKeyboardKey.enter, shift: true):
           _showFullResults,
+      const SingleActivator(LogicalKeyboardKey.contextMenu): _menu.open,
+      const SingleActivator(LogicalKeyboardKey.f10, shift: true): _menu.open,
       const SingleActivator(LogicalKeyboardKey.tab): () => _tab(1),
       const SingleActivator(LogicalKeyboardKey.tab, shift: true): () =>
           _tab(-1),
@@ -477,6 +481,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
           ? MediaQuery.sizeOf(context).height * 0.7
           : _resultsMaxHeight,
       onRun: _run,
+      menuHandle: _menu,
       notice: (
         forbidden: asked && _messages.forbidden,
         failed: _messages.failed && !_field.typingValue,

@@ -24,23 +24,24 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_link.dart';
-import '../../messages/providers/message_actions.dart';
-import '../../messages/providers/message_editing.dart';
-import '../../messages/providers/message_extras.dart';
-import '../../messages/providers/message_selection.dart';
-import '../providers/pins_controller.dart';
+import '../providers/message_actions.dart';
+import '../providers/message_api_actions.dart';
+import '../providers/message_editing.dart';
+import '../providers/message_extras.dart';
+import '../providers/message_selection.dart';
+import '../../channels/providers/pins_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
-import '../providers/threads.dart';
+import '../../channels/providers/threads.dart';
 import '../../../routing/breakpoints.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/menu_outcome.dart';
 import '../../members/providers/bot_ui_uses.dart';
 import '../../members/widgets/bot_menu_sections.dart';
 import '../../../widgets/confirm_dialog.dart';
-import '../../messages/widgets/forward_message.dart' show forwardMessage;
-import '../../messages/widgets/message_context_menu.dart';
-import '../../messages/widgets/message_link_urls.dart';
+import 'forward_message.dart' show forwardMessage;
+import 'message_context_menu.dart';
+import 'message_link_urls.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/widgets/safety_actions.dart';
 
@@ -171,7 +172,7 @@ Future<void> saveMessageForLater(
 ) async {
   final failure = await runGuarded(
     whatFailed: 'save the message',
-    action: () => ref.read(apiProvider).saveMessage(message.id),
+    action: () => ref.read(messageApiActionsProvider).saveMessage(message.id),
   );
   if (!context.mounted) return;
   if (failure != null) {
@@ -314,6 +315,11 @@ void openThreadPresenting(
 /// [onReply] and [onEdit] stay callbacks into the caller because both swap
 /// state the screen itself holds (the reply banner, the inline edit field),
 /// not state this file has anywhere to keep.
+///
+/// [inPlace] is for a message shown out of its channel (a search hit): it drops
+/// what needs the transcript around it (edit, delete, pin, thread, selection), and
+/// [attachmentIds] names the files a forward carries, which the hit knows and
+/// the extras store may not.
 MessageActions messageActionsFor(
   WidgetRef ref,
   BuildContext context,
@@ -327,20 +333,24 @@ MessageActions messageActionsFor(
   required void Function(Message) onReply,
   required void Function(Message) onEdit,
   List<api.ChannelBotUi> botUi = const [],
+  bool inPlace = false,
+  List<String>? attachmentIds,
 }) {
   final pinned = pinnedIds.contains(message.id);
   return MessageActions(
     canReply: canReplyToMessage(message, myPermissions),
     onReply: () => onReply(message),
-    canEdit: canEditMessage(
-      message,
-      myId,
-      ref.read(messageExtrasProvider)[message.id],
-    ),
+    canEdit:
+        !inPlace &&
+        canEditMessage(
+          message,
+          myId,
+          ref.read(messageExtrasProvider)[message.id],
+        ),
     onEdit: () => onEdit(message),
-    canDelete: canDeleteMessage(message, myId, myPermissions),
+    canDelete: !inPlace && canDeleteMessage(message, myId, myPermissions),
     onDelete: () => unawaited(confirmAndDeleteMessage(context, message)),
-    canManagePins: canManageMessagePin(message, myPermissions),
+    canManagePins: !inPlace && canManageMessagePin(message, myPermissions),
     pinned: pinned,
     onTogglePin: () => unawaited(
       toggleMessagePin(
@@ -355,11 +365,13 @@ MessageActions messageActionsFor(
     onReport: () => unawaited(reportMessage(context, message)),
     canBlockAuthor: canBlockMessageAuthor(message, myId),
     onBlockAuthor: () => unawaited(blockMessageAuthor(context, message)),
-    canOpenThread: canOpenThreadFor(
-      message,
-      myPermissions,
-      channelIsThread: channelIsThread,
-    ),
+    canOpenThread:
+        !inPlace &&
+        canOpenThreadFor(
+          message,
+          myPermissions,
+          channelIsThread: channelIsThread,
+        ),
     onOpenThread: () => unawaited(openThreadForMessage(context, message)),
     hasExistingThread: hasExistingThread,
     canCopyLink: canCopyMessageLink(message),
@@ -371,10 +383,13 @@ MessageActions messageActionsFor(
         : messageLinkUrls(message.content),
     onCopyLinkAddress: (url) => unawaited(copyLinkAddress(ref, context, url)),
     canForward: canForwardMessage(message),
-    onForward: () => unawaited(forwardMessage(context, ref, message)),
+    onForward: () => unawaited(
+      forwardMessage(context, ref, message, attachmentIds: attachmentIds),
+    ),
     canSave: canSaveMessage(message),
     onSave: () => unawaited(saveMessageForLater(ref, context, message)),
-    onStartSelecting: canStartSelectingMessages(message, myPermissions)
+    onStartSelecting:
+        !inPlace && canStartSelectingMessages(message, myPermissions)
         ? () => ref
               .read(messageSelectionProvider(channelId).notifier)
               .start(message.id)

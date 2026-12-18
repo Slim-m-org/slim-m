@@ -45,7 +45,7 @@ import '../../messages/widgets/message_selection_bar.dart';
 import '../../messages/widgets/reply_banner.dart';
 import '../../members/widgets/timeout_banner.dart';
 import '../../share/providers/incoming_share.dart';
-import 'channel_message_actions.dart';
+import '../../messages/widgets/message_action_handlers.dart';
 
 /// Shown when the message being replied to is deleted while the reply is typed.
 const replyGoneNotice = 'The message you were replying to was deleted.';

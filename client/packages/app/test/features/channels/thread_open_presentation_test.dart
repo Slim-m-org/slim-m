@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_app/src/features/channels/providers/threads.dart';
-import 'package:slimm_app/src/features/channels/screens/channel_message_actions.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_action_handlers.dart';
 
 Future<BuildContext> _pumpAtWidth(
   WidgetTester tester,

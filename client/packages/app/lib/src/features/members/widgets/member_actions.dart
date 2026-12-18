@@ -2,7 +2,7 @@
 /// Acting on one member, from the row's own context menu.
 ///
 /// Split out of `member_pane.dart`, for the same reason
-/// `channel_message_actions.dart` was split out of `channel_screen.dart`:
+/// `message_action_handlers.dart` was split out of `channel_screen.dart`:
 /// both need a [BuildContext] to put a snackbar in front of somebody, which
 /// is not something the pure roster/presence layer in
 /// `providers/member_presence.dart` needs at all.
