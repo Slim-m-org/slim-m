@@ -96,6 +96,7 @@ class _UsableCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = community.memberCount;
+    final online = community.onlineCount;
     final meta = [
       '$count ${count == 1 ? 'member' : 'members'}',
       if (member) 'Joined',
@@ -118,8 +119,9 @@ class _UsableCard extends ConsumerWidget {
               ),
       ),
       title: community.name,
-      subtitle: community.description.isEmpty ? meta : community.description,
-      meta: community.description.isEmpty ? null : meta,
+      subtitle: community.description.isEmpty ? null : community.description,
+      meta: meta,
+      online: online,
       action: AppButton(
         label: member ? 'Open' : 'Join',
         size: AppButtonSize.sm,
@@ -135,16 +137,48 @@ class _CardFrame extends StatelessWidget {
   const _CardFrame({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.meta,
+    this.online,
     this.action,
   });
 
   final Widget icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final String? meta;
+
+  /// Members online now; null draws no count.
+  final int? online;
   final Widget? action;
+
+  Widget _metaRow(AppTokens tokens, String meta) {
+    final style = AppText.caption.copyWith(color: tokens.textSecondary);
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+        if (online case final online?) ...[
+          const SizedBox(width: AppSpacing.s8),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.accent,
+              shape: BoxShape.circle,
+            ),
+            child: const SizedBox.square(dimension: AppSpacing.s8),
+          ),
+          const SizedBox(width: AppSpacing.s4),
+          Text('$online online', maxLines: 1, style: style),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -175,23 +209,16 @@ class _CardFrame extends StatelessWidget {
                       fontWeight: AppWeights.semi,
                     ),
                   ),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(
-                      color: tokens.textSecondary,
-                    ),
-                  ),
-                  if (meta case final meta?)
+                  if (subtitle case final subtitle?)
                     Text(
-                      meta,
-                      maxLines: 1,
+                      subtitle,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.caption.copyWith(
                         color: tokens.textSecondary,
                       ),
                     ),
+                  if (meta case final meta?) _metaRow(tokens, meta),
                 ],
               ),
             ),

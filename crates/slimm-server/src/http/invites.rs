@@ -30,6 +30,7 @@ use super::role_ladder::{Ladder, hand_assignable};
 use crate::hub::Event;
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
+use crate::presence::Visibility;
 use crate::ratelimit::Class;
 use crate::store::{GrantReach, Invite, InviteCheck, InviteScope, RedeemError, now_ms};
 
@@ -113,6 +114,8 @@ struct InviteCommunity {
     name: String,
     /// How many live accounts the deployment has.
     member_count: i64,
+    /// Members connected now who have not chosen to appear offline.
+    online_count: i64,
     /// The inviter's current display name; null if their account has since
     /// been deleted.
     invited_by: Option<String>,
@@ -395,12 +398,14 @@ async fn check(
         InviteCheck::Usable(meta) => {
             let name = state.store.deployment_name().await?;
             let member_count = state.store.member_count().await?;
+            let online_count = online_count(&state).await?;
             let landing = state.store.space_landing().await?;
             Ok(Json(CheckResponse {
                 usable: true,
                 community: Some(InviteCommunity {
                     name,
                     member_count,
+                    online_count,
                     invited_by: meta.invited_by,
                     uses_remaining: meta.uses_remaining,
                     expires_at: meta.expires_at,
@@ -412,6 +417,17 @@ async fn check(
             }))
         }
     }
+}
+
+/// Connected members who are not hidden: one visibility query for the whole set, never one per member.
+async fn online_count(state: &AppState) -> Result<i64, ApiError> {
+    let connected = state.hub.presence().connected_ids();
+    let visibility = state.store.presence_visibility_many(&connected).await?;
+    let shown = visibility
+        .values()
+        .filter(|v| **v != Visibility::Hidden)
+        .count();
+    Ok(i64::try_from(shown).unwrap_or(i64::MAX))
 }
 
 /// Spends an invite for the signed-in account. A fresh spend publishes

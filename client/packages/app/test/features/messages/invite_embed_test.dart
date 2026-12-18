@@ -125,6 +125,35 @@ void main() {
       expect(joinedCode, 'abc123');
     });
 
+    testWidgets('the online count shows only when the server sent one', (
+      tester,
+    ) async {
+      const withOnline = InviteCommunity(
+        name: 'Ridgeline',
+        memberCount: 12,
+        invitedBy: null,
+        usesRemaining: null,
+        expiresAt: null,
+        onlineCount: 4,
+      );
+      await _pump(
+        tester,
+        preview: UsableInvitePreview(withOnline, Uri.parse(_key.origin)),
+      );
+      expect(find.text('4 online'), findsOneWidget);
+      expect(find.text('12 members'), findsOneWidget);
+    });
+
+    testWidgets('no online count from an older server draws none', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        preview: UsableInvitePreview(_community, Uri.parse(_key.origin)),
+      );
+      expect(find.textContaining('online'), findsNothing);
+    });
+
     testWidgets('a Space the viewer already belongs to offers Open', (
       tester,
     ) async {

@@ -20479,6 +20479,13 @@ components:
               type: integer
               format: int64
               description: How many live accounts the deployment has.
+            online_count:
+              type: integer
+              format: int64
+              description: >-
+                How many members are connected now, counting online, away and
+                do-not-disturb and leaving out anyone who chose to appear
+                offline. Absent from servers that predate it.
             invited_by:
               type: [string, "null"]
               description: >-

@@ -359,6 +359,11 @@ impl PresenceTracker {
         self.activities(target)
     }
 
+    /// Everyone with a live connection right now, whatever they chose to show.
+    pub fn connected_ids(&self) -> Vec<UserId> {
+        lock(&self.state).keys().copied().collect()
+    }
+
     pub fn is_connected(&self, user_id: UserId) -> bool {
         lock(&self.state).contains_key(&user_id)
     }
