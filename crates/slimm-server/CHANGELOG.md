@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.125.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.124.0...server-v0.125.0) (2026-12-18)
+
+
+### Features
+
+* downloads, call history boxes, temporary app messages, mic sensitivity and panel swipe ([#2617](https://github.com/Slim-m-org/slim-m/issues/2617)) ([4242a54](https://github.com/Slim-m-org/slim-m/commit/4242a543fbc00852b82cea95e46804afec3f59ae))
+* **server:** a web app can remember settings for each player ([#2612](https://github.com/Slim-m-org/slim-m/issues/2612)) ([939e62b](https://github.com/Slim-m-org/slim-m/commit/939e62b1955e53ef3d746060165fb76e5a7440a5))
+* **server:** web apps get a general data store on the Space ([#2615](https://github.com/Slim-m-org/slim-m/issues/2615)) ([9f55137](https://github.com/Slim-m-org/slim-m/commit/9f55137ad9b3bfb153d43127fc54257aa87ec292))
+
+
+### Bug Fixes
+
+* **server:** a large upload finishes even when a proxy drops the request ([#2616](https://github.com/Slim-m-org/slim-m/issues/2616)) ([affa807](https://github.com/Slim-m-org/slim-m/commit/affa8075c152ed5e07d8e78b8a22ad7d715172e5))
+
 ## [0.124.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.123.1...server-v0.124.0) (2026-12-17)
 
 
