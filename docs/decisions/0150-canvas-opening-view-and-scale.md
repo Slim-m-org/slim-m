@@ -23,11 +23,16 @@ He then asked for the call on what "100%" should mean to be made for the project
   - An empty board opens on the middle quarter of the shared area, 960 by 540 world units centred on the shared area's centre.
     The zoom pill reads about 200 percent.
   - A board with content opens on its content bounds plus padding, held between the shared area (100 percent) and that quarter view (200 percent).
-    The frame is set once, when the whole board has loaded, and only while the viewer has not moved.
+    The frame is set at most once per open canvas, when the whole board has loaded or when paging has given up and what loaded is all there is, and only while the viewer has not moved.
+    A resync, a retry, or the viewer's first stroke, placement, note edit, pan or zoom ends it; nothing reframes the view afterwards.
+  - A device that joins the channel's call after the canvas opened, or whose participant list arrives late, moves to the shared area at once if it is still on the opening view, since its camera tiles start there.
   - The session view memory (`CanvasViewMemory`) still wins when the viewer moved in this session.
     A viewer who chose Fit is refitted on reopening; one who never moved gets the opening view again.
+  A shared-area fit the engine chose (opening in a call, or a call starting) is not a choice and is not remembered until the viewer acts.
 - A tapped note, shape or frame takes a default width of about 170 logical px on screen, converted to world units by the current zoom, never past the old world default and never under a third of it.
   Dragged sizes are unchanged and nothing already on a board is rescaled.
+  A draft note fixes its size when it opens; the saved note is exactly that size, and placing a note never moves the camera.
+  A note too small on screen to type into (under body text) is edited in a field drawn up to twice as large over it, anchored at its top left; the note's geometry and the shared camera do not change.
 - Sense of scale:
   - Past 100 percent the shared area's outline is drawn thinly in `borderStrong`.
     The board's own edge, drawn with the clip, is always shown.

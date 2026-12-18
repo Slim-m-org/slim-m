@@ -554,6 +554,7 @@
 "test/features/canvas/canvas_undo_gone_and_retry_test.dart": 0.7,
 "test/features/canvas/canvas_video_interest_test.dart": 1.7,
 "test/features/canvas/canvas_view_change_gate_test.dart": 1.5,
+"test/features/canvas/canvas_opening_view_engine_test.dart": 2.0,
 "test/features/canvas/canvas_view_memory_test.dart": 2.1,
 "test/features/canvas/canvas_view_mode_test.dart": 2.0,
 "test/features/canvas/canvas_view_privacy_test.dart": 2.6,

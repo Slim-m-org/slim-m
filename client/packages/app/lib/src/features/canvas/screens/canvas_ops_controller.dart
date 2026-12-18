@@ -139,6 +139,7 @@ class CanvasOpsController {
     this.onRemoveFailed,
     this.onObjectPlaced,
     this.onUnknownOutcome,
+    this.onWrite,
     this.isLocked = _nothingLocked,
   });
 
@@ -157,6 +158,7 @@ class CanvasOpsController {
 
   /// Mints the op id once so every retry of one request is the same op.
   Future<T> _sendOp<T>(Future<T> Function(String opId) send) {
+    onWrite?.call();
     final opId = newCanvasOpId();
     return retryCanvasRequest(() => send(opId), giveUp: () => _disposed);
   }
@@ -188,6 +190,9 @@ class CanvasOpsController {
       onError(message);
     }
   }
+
+  /// Called as this viewer sends a change to the board.
+  final VoidCallback? onWrite;
 
   /// Called after a change failed with no reply, where the server may have applied it.
   final Future<void> Function()? onUnknownOutcome;

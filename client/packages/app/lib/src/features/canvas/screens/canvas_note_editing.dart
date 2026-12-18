@@ -100,8 +100,11 @@ class CanvasNoteEditing {
 
   void _openDraft(Offset world, Size? draggedSize, String text) {
     final scale = defaultBoxScale(_document.camera.zoom);
-    final width = draggedSize?.width ?? defaultNoteWidth * scale;
-    final height = draggedSize?.height ?? defaultNoteHeight * scale;
+    final size =
+        draggedSize ??
+        Size(defaultNoteWidth * scale, defaultNoteHeight * scale);
+    final width = size.width;
+    final height = size.height;
     final box = _document.placeOnBoard(
       Rect.fromCenter(center: world, width: width, height: height),
     );
@@ -133,7 +136,7 @@ class CanvasNoteEditing {
         objectId: id,
         initialText: text,
         startBounds: (x: box.left, y: box.top, w: box.width, h: box.height),
-        draft: CanvasNoteDraft(world: world, draggedSize: draggedSize),
+        draft: CanvasNoteDraft(world: world, size: size),
         emojiIndex: _emojiIndex,
       ),
     );
@@ -180,7 +183,7 @@ class CanvasNoteEditing {
     if (s != null && draft != null) {
       final text = s.controller.text;
       _close();
-      _openDraft(draft.world, draft.draggedSize, text);
+      _openDraft(draft.world, draft.size, text);
       return;
     }
     engine.reportError('That note was removed while you were editing it.');
@@ -239,7 +242,7 @@ class CanvasNoteEditing {
     final placed = await placement().placeNote(
       draft.world,
       text,
-      draggedSize: draft.draggedSize,
+      draggedSize: draft.size,
       style: style,
       onError: engine.reportError,
     );
@@ -248,7 +251,7 @@ class CanvasNoteEditing {
       return;
     }
     // Typed text outlives a failed placement: the draft opens again with it.
-    _openDraft(draft.world, draft.draggedSize, text);
+    _openDraft(draft.world, draft.size, text);
     _document.setNoteStyle(session!.objectId, style);
   }
 
