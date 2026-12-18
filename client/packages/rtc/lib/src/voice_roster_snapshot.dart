@@ -65,6 +65,7 @@ VoiceParticipant _toParticipant(
     isLocal: isLocal,
     isScreenSharing: isSharingScreen(p),
     isCameraOn: hasCameraTrack(p),
+    hasShareAudio: hasShareAudioTrack(audio.map((t) => t.source)),
     audioLevel: p.audioLevel,
     // The local flag is known at once; the attribute only comes back from the server.
     isDeafened: deafened ?? deafenedFromAttributes(p.attributes),
@@ -120,6 +121,10 @@ bool isSharingScreen(lk.Participant? p) => _publishesLiveVideo(
 /// [isSharingScreen] uses for a screen share.
 bool hasCameraTrack(lk.Participant? p) =>
     _publishesLiveVideo(p, lk.TrackSource.camera);
+
+/// Whether any published audio of these [sources] is a shared screen's sound.
+bool hasShareAudioTrack(Iterable<lk.TrackSource> sources) =>
+    sources.contains(lk.TrackSource.screenShareAudio);
 
 bool _publishesLiveVideo(lk.Participant? p, lk.TrackSource source) => p == null
     ? false

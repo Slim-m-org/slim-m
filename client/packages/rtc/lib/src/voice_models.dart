@@ -103,6 +103,7 @@ class VoiceParticipant {
     required this.isLocal,
     required this.isScreenSharing,
     this.isCameraOn = false,
+    this.hasShareAudio = false,
     this.audioLevel = 0,
     this.isDeafened = false,
     this.presence = CallPresence.live,
@@ -132,6 +133,10 @@ class VoiceParticipant {
   /// watched through `screenShareViewFor`.
   final bool isCameraOn;
 
+  /// Whether their screen share carries sound. It is published after the
+  /// picture, so it is part of `==`: its arrival has to redraw the share.
+  final bool hasShareAudio;
+
   /// The level LiveKit reported when this roster was built, 0 to 1.
   ///
   /// Left out of `==` because the SFU re-reports it about twice a second per
@@ -154,6 +159,7 @@ class VoiceParticipant {
     bool? isLocal,
     bool? isScreenSharing,
     bool? isCameraOn,
+    bool? hasShareAudio,
     double? audioLevel,
     bool? isDeafened,
     CallPresence? presence,
@@ -166,6 +172,7 @@ class VoiceParticipant {
         isLocal: isLocal ?? this.isLocal,
         isScreenSharing: isScreenSharing ?? this.isScreenSharing,
         isCameraOn: isCameraOn ?? this.isCameraOn,
+        hasShareAudio: hasShareAudio ?? this.hasShareAudio,
         audioLevel: audioLevel ?? this.audioLevel,
         isDeafened: isDeafened ?? this.isDeafened,
         presence: presence ?? this.presence,
@@ -181,6 +188,7 @@ class VoiceParticipant {
       other.isLocal == isLocal &&
       other.isScreenSharing == isScreenSharing &&
       other.isCameraOn == isCameraOn &&
+      other.hasShareAudio == hasShareAudio &&
       other.isDeafened == isDeafened &&
       other.presence == presence;
 
@@ -193,6 +201,7 @@ class VoiceParticipant {
         isLocal,
         isScreenSharing,
         isCameraOn,
+        hasShareAudio,
         isDeafened,
         presence,
       );

@@ -9,6 +9,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/voice_controller.dart';
 import 'participant_audio_controls.dart';
+import 'stream_quality_row.dart';
 
 /// The rows one stream's context menu can offer; a null callback drops its row.
 class ShareStageMenu {
@@ -27,6 +28,7 @@ class ShareStageMenu {
   final VoidCallback? onPopOut;
 
   /// The slider itself, so volume is one drag in the menu and not a second click.
+  /// Null for a share without sound, which a watched stream's menu says instead.
   final Widget? streamVolume;
 
   /// The read-only received-quality row, for a stream we are watching.
@@ -60,7 +62,14 @@ List<Widget> shareStageMenuItems(VoidCallback close, ShareStageMenu menu) {
   );
   return [
     if (onPopOut != null) row('Pop out stream', AppIcons.popOut, onPopOut),
-    if (streamVolume != null) streamVolume,
+    if (streamVolume != null)
+      streamVolume
+    else if (quality != null)
+      const StreamFactRow(
+        icon: AppIcons.speakerOff,
+        label: 'Stream sound',
+        value: 'None',
+      ),
     if (quality != null) quality,
     if (onFocus != null)
       row(

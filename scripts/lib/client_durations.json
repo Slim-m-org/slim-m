@@ -2121,6 +2121,7 @@
 "test/features/voice/stopped_share_restore_test.dart": 1.9,
 "test/features/voice/stream_control_strip_test.dart": 2.0,
 "test/features/voice/stream_quality_row_test.dart": 1.4,
+"test/features/voice/stream_volume_late_sound_test.dart": 2.0,
 "test/features/voice/stream_volume_test.dart": 2.0,
 "test/features/voice/toast_clears_dock_test.dart": 3.0,
 "test/features/voice/transcript_blocks_test.dart": 0.9,
