@@ -76,6 +76,7 @@ final class VoipCallHandler {
   private let provider: CallReporting
   private let schedule: Schedule
   private let onMain: MainHop
+  private let callerName: ([AnyHashable: Any]) -> String?
   private var ringTimers: [UUID: DispatchWorkItem] = [:]
   private let ringTimersLock = NSLock()
   private var answered: [UUID] = []
@@ -90,10 +91,12 @@ final class VoipCallHandler {
   init(
     provider: CallReporting,
     onMain: @escaping MainHop = hopToMain,
+    callerName: @escaping ([AnyHashable: Any]) -> String? = { _ in nil },
     schedule: @escaping Schedule = { delay, timer in
       DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
     }
   ) {
+    self.callerName = callerName
     self.provider = provider
     self.onMain = onMain
     self.schedule = schedule
@@ -171,12 +174,27 @@ final class VoipCallHandler {
     return previous
   }
 
-  /// The caller name every call shows.
-  ///
-  /// The relay delivers only the sealed envelope, which this target holds no key for,
-  /// so there is no caller to read until the app is foregrounded and can resolve the channel.
-  /// A generic string is the honest thing to display rather than a guess.
+  /// The name a ring shows when its envelope cannot be opened or carries none.
   static let unknownCaller = "Incoming call"
+
+  /// The key the relay puts the sealed envelope under in the VoIP payload.
+  static let payloadKey = "payload"
+
+  /// The caller named inside the sealed envelope, or nil for anything that stops it being read.
+  ///
+  /// The name is never in the clear: it rides in the same per-device seal as every push, and only
+  /// a device that asked for content gets it. Nothing here may block or throw before CallKit is told.
+  static func callerName(in payload: [AnyHashable: Any], privateKey: [UInt8]?) -> String? {
+    guard let encoded = payload[payloadKey] as? String,
+      let sealed = Data(base64Encoded: encoded),
+      let privateKey,
+      let plaintext = PushSealedBox.open([UInt8](sealed), privateKey: privateKey),
+      let envelope = PushEnvelope.decode(plaintext),
+      let name = envelope.callerName?.trimmingCharacters(in: .whitespacesAndNewlines),
+      !name.isEmpty
+    else { return nil }
+    return name
+  }
 
   /// The one entry point PushKit's delegate uses, so the type check lives where the
   /// invariant is tested. A non-VoIP type is never delivered to this registry, but
@@ -194,12 +212,11 @@ final class VoipCallHandler {
   }
 
   /// Handles one VoIP push. `completion` is PushKit's, and is called only
-  /// after CallKit has been told about the call. The payload is sealed, so it is
-  /// never read: every push is its own call.
+  /// after CallKit has been told about the call. Every push is its own call, named when the seal opens.
   func handle(payload: [AnyHashable: Any], completion: @escaping () -> Void) {
     let callId = UUID()
     let update = CXCallUpdate()
-    update.localizedCallerName = Self.unknownCaller
+    update.localizedCallerName = callerName(payload) ?? Self.unknownCaller
     update.hasVideo = false
     update.supportsGrouping = false
     update.supportsUngrouping = false
@@ -393,7 +410,9 @@ final class VoipPushRegistrar: NSObject, PKPushRegistryDelegate, CXProviderDeleg
     configuration.ringtoneSound = callKitRingtoneFileName
     provider = CXProvider(configuration: configuration)
 
-    handler = VoipCallHandler(provider: provider)
+    handler = VoipCallHandler(
+      provider: provider,
+      callerName: { VoipCallHandler.callerName(in: $0, privateKey: PushKeychain.privateKey()) })
     super.init()
 
     handler.onEvent = { [weak self] event in self?.onCallEvent?(event) }

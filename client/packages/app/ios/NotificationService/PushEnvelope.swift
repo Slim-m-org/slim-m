@@ -54,6 +54,7 @@ struct PushEnvelope: Decodable {
   var actorName: String? = nil
   var channelName: String? = nil
   var title: String? = nil
+  var callerName: String? = nil
 
   static let mentionKind = "mention"
   static let securityKind = "security"
@@ -80,6 +81,7 @@ struct PushEnvelope: Decodable {
     case actorName = "actor_name"
     case channelName = "channel_name"
     case title
+    case callerName = "caller_name"
   }
 
   /// Decodes, or nil for anything this build should not act on. An unknown

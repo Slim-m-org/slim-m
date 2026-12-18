@@ -12,7 +12,7 @@
 	<key>teamID</key>
 	<string>76S78SUWVM</string>
 	<!-- Every embedded bundle needs its own entry under manual signing, and
-	     the three extensions are separate bundles with their own ids. Each profile
+	     the four extensions are separate bundles with their own ids. Each profile
 	     has to exist in the portal and be installed on the runner alongside
 	     the app's, or the export fails naming that id. -->
 	<key>provisioningProfiles</key>
@@ -25,6 +25,8 @@
 		<string>slim-m Notification Service App Store</string>
 		<key>top.npcserver.slimm.ShareExtension</key>
 		<string>slim-m Share Extension App Store</string>
+		<key>top.npcserver.slimm.CallActivity</key>
+		<string>slim-m Call Activity App Store</string>
 	</dict>
 	<key>signingCertificate</key>
 	<string>Apple Distribution</string>

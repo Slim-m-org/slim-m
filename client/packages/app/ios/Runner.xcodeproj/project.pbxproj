@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A11C0DE00AE000000000011 /* CallActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE000000000003 /* CallActivityWidget.swift */; };
+		7A11C0DE00AE000000000012 /* CallActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE000000000001 /* CallActivityAttributes.swift */; };
+		7A11C0DE00AE000000000013 /* CallActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE000000000002 /* CallActivityIntents.swift */; };
+		7A11C0DE00AE000000000014 /* CallActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE000000000001 /* CallActivityAttributes.swift */; };
+		7A11C0DE00AE000000000015 /* CallActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE000000000002 /* CallActivityIntents.swift */; };
+		7A11C0DE00AE000000000016 /* CallLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE00000000000B /* CallLiveActivity.swift */; };
+		7A11C0DE00AE000000000017 /* CallActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE00000000000A /* CallActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7A11C0DE00AE000000000018 /* CallLiveActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE00000000000C /* CallLiveActivityTests.swift */; };
 		7A11C0DE000D000000000004 /* ChannelCallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000D000000000003 /* ChannelCallTests.swift */; };
 		7A11C0DE000D000000000002 /* LockScreenCallControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000D000000000001 /* LockScreenCallControls.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -81,6 +89,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		7A11C0DE00AE000000000051 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7A11C0DE00AE000000000041;
+			remoteInfo = CallActivity;
+		};
 		331C8085294A63A400263BE5 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
@@ -131,6 +146,7 @@
 				7A11C0DE0002000000000017 /* BroadcastExtension.appex in Embed Foundation Extensions */,
 				7A11C0DE0006000000000018 /* NotificationService.appex in Embed Foundation Extensions */,
 				7A11C0DE000C000000000018 /* ShareExtension.appex in Embed Foundation Extensions */,
+				7A11C0DE00AE000000000017 /* CallActivity.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -138,6 +154,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7A11C0DE00AE000000000001 /* CallActivityAttributes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallActivityAttributes.swift; sourceTree = "<group>"; };
+		7A11C0DE00AE000000000002 /* CallActivityIntents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallActivityIntents.swift; sourceTree = "<group>"; };
+		7A11C0DE00AE000000000003 /* CallActivityWidget.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallActivityWidget.swift; sourceTree = "<group>"; };
+		7A11C0DE00AE000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7A11C0DE00AE00000000000A /* CallActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CallActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A11C0DE00AE00000000000B /* CallLiveActivity.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallLiveActivity.swift; sourceTree = "<group>"; };
+		7A11C0DE00AE00000000000C /* CallLiveActivityTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallLiveActivityTests.swift; sourceTree = "<group>"; };
 		7A11C0DE000D000000000003 /* ChannelCallTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChannelCallTests.swift; sourceTree = "<group>"; };
 		7A11C0DE000D000000000001 /* LockScreenCallControls.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LockScreenCallControls.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
@@ -212,6 +235,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		7A11C0DE00AE000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EB1CF9000F007C117D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -255,6 +285,7 @@
 				7A11C0DE000600000000000E /* NotificationSoundTests.swift */,
 				7A11C0DE000B000000000002 /* BadgeCountTests.swift */,
 				7A11C0DE000C00000000000D /* ShareIntakeRulesTests.swift */,
+				7A11C0DE00AE00000000000C /* CallLiveActivityTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -302,6 +333,17 @@
 			path = NotificationService;
 			sourceTree = "<group>";
 		};
+		7A11C0DE00AE000000000031 /* CallActivity */ = {
+			isa = PBXGroup;
+			children = (
+				7A11C0DE00AE000000000003 /* CallActivityWidget.swift */,
+				7A11C0DE00AE000000000001 /* CallActivityAttributes.swift */,
+				7A11C0DE00AE000000000002 /* CallActivityIntents.swift */,
+				7A11C0DE00AE000000000004 /* Info.plist */,
+			);
+			path = CallActivity;
+			sourceTree = "<group>";
+		};
 		7A11C0DE000C000000000031 /* ShareExtension */ = {
 			isa = PBXGroup;
 			children = (
@@ -336,6 +378,7 @@
 				7A11C0DE0002000000000021 /* BroadcastExtension */,
 				7A11C0DE0006000000000031 /* NotificationService */,
 				7A11C0DE000C000000000031 /* ShareExtension */,
+				7A11C0DE00AE000000000031 /* CallActivity */,
 				7A11C0DE0008000000000001 /* Audio */,
 			);
 			sourceTree = "<group>";
@@ -348,6 +391,7 @@
 				7A11C0DE0002000000000009 /* BroadcastExtension.appex */,
 				7A11C0DE000600000000000A /* NotificationService.appex */,
 				7A11C0DE000C00000000000A /* ShareExtension.appex */,
+				7A11C0DE00AE00000000000A /* CallActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -371,6 +415,7 @@
 				7A11C0DE0005000000000003 /* ClipboardPasteBridge.h */,
 				7A11C0DE0003000000000001 /* VoiceCallReporter.swift */,
 				7A11C0DE000D000000000001 /* LockScreenCallControls.swift */,
+				7A11C0DE00AE00000000000B /* CallLiveActivity.swift */,
 				7A11C0DE000200000000000A /* BroadcastChannel.swift */,
 				7A11C0DE000B000000000003 /* AppBadgeChannel.swift */,
 				7A11C0DE000C00000000000B /* ShareIntakeChannel.swift */,
@@ -388,6 +433,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		7A11C0DE00AE000000000041 /* CallActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A11C0DE00AE000000000042 /* Build configuration list for PBXNativeTarget "CallActivity" */;
+			buildPhases = (
+				7A11C0DE00AE000000000032 /* Sources */,
+				7A11C0DE00AE000000000033 /* Frameworks */,
+				7A11C0DE00AE000000000034 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CallActivity;
+			productName = CallActivity;
+			productReference = 7A11C0DE00AE00000000000A /* CallActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		331C8080294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 331C8087294A63A400263BE5 /* Build configuration list for PBXNativeTarget "RunnerTests" */;
@@ -423,6 +485,7 @@
 				7A11C0DE0002000000000052 /* PBXTargetDependency */,
 				7A11C0DE0006000000000052 /* PBXTargetDependency */,
 				7A11C0DE000C000000000052 /* PBXTargetDependency */,
+				7A11C0DE00AE000000000052 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -510,6 +573,9 @@
 					7A11C0DE000C000000000041 = {
 						CreatedOnToolsVersion = 15.0;
 					};
+					7A11C0DE00AE000000000041 = {
+						CreatedOnToolsVersion = 15.0;
+					};
 				};
 			};
 			buildConfigurationList = 97C146E91CF9000F007C117D /* Build configuration list for PBXProject "Runner" */;
@@ -533,11 +599,19 @@
 				7A11C0DE0002000000000041 /* BroadcastExtension */,
 				7A11C0DE0006000000000041 /* NotificationService */,
 				7A11C0DE000C000000000041 /* ShareExtension */,
+				7A11C0DE00AE000000000041 /* CallActivity */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		7A11C0DE00AE000000000034 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807F294A63A400263BE5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -620,6 +694,16 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7A11C0DE00AE000000000032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A11C0DE00AE000000000011 /* CallActivityWidget.swift in Sources */,
+				7A11C0DE00AE000000000012 /* CallActivityAttributes.swift in Sources */,
+				7A11C0DE00AE000000000013 /* CallActivityIntents.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807D294A63A400263BE5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -639,6 +723,7 @@
 				7A11C0DE000B000000000013 /* BadgeCountTests.swift in Sources */,
 				7A11C0DE000C000000000016 /* ShareIntakeRules.swift in Sources */,
 				7A11C0DE000C000000000017 /* ShareIntakeRulesTests.swift in Sources */,
+				7A11C0DE00AE000000000018 /* CallLiveActivityTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -654,6 +739,9 @@
 				7A11C0DE0005000000000002 /* ClipboardPasteBridge.m in Sources */,
 				7A11C0DE0003000000000002 /* VoiceCallReporter.swift in Sources */,
 				7A11C0DE000D000000000002 /* LockScreenCallControls.swift in Sources */,
+				7A11C0DE00AE000000000016 /* CallLiveActivity.swift in Sources */,
+				7A11C0DE00AE000000000014 /* CallActivityAttributes.swift in Sources */,
+				7A11C0DE00AE000000000015 /* CallActivityIntents.swift in Sources */,
 				7A11C0DE0002000000000018 /* BroadcastChannel.swift in Sources */,
 				7A11C0DE000B000000000014 /* AppBadgeChannel.swift in Sources */,
 				7A11C0DE000B000000000091 /* ProtectedDataChannel.swift in Sources */,
@@ -715,6 +803,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		7A11C0DE00AE000000000052 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7A11C0DE00AE000000000041 /* CallActivity */;
+			targetProxy = 7A11C0DE00AE000000000051 /* PBXContainerItemProxy */;
+		};
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
@@ -1298,9 +1391,101 @@
 			};
 			name = Profile;
 		};
+		7A11C0DE00AE000000000043 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
+			buildSettings = {
+				/* An app extension must not carry a Frameworks directory: the
+				   store refuses the bundle with error 90206. The containing app
+				   embeds the Swift runtime for both. */
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 76S78SUWVM;
+				INFOPLIST_FILE = CallActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = top.npcserver.slimm.CallActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7A11C0DE00AE000000000044 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			buildSettings = {
+				/* An app extension must not carry a Frameworks directory: the
+				   store refuses the bundle with error 90206. The containing app
+				   embeds the Swift runtime for both. */
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 76S78SUWVM;
+				INFOPLIST_FILE = CallActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = top.npcserver.slimm.CallActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "slim-m Call Activity App Store";
+				SKIP_INSTALL = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		7A11C0DE00AE000000000045 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			buildSettings = {
+				/* An app extension must not carry a Frameworks directory: the
+				   store refuses the bundle with error 90206. The containing app
+				   embeds the Swift runtime for both. */
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 76S78SUWVM;
+				INFOPLIST_FILE = CallActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = top.npcserver.slimm.CallActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		7A11C0DE00AE000000000042 /* Build configuration list for PBXNativeTarget "CallActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A11C0DE00AE000000000043 /* Debug */,
+				7A11C0DE00AE000000000044 /* Release */,
+				7A11C0DE00AE000000000045 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		331C8087294A63A400263BE5 /* Build configuration list for PBXNativeTarget "RunnerTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

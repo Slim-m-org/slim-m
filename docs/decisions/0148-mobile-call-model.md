@@ -40,18 +40,21 @@ Hold music and sound clips read `category == .playAndRecord`; a channel session 
 
 ## What is not built
 
-- **iOS lock-screen hang up.** `MPRemoteCommandCenter` has no mute or leave command; the lock screen offers play and pause only, so pause is mute and stop is wired but not shown there.
-  Hanging up from the iOS lock screen needs an ActivityKit Live Activity with App Intent buttons.
-  That is a new widget extension target, the `NSSupportsLiveActivities` entitlement and signing, which cannot be built or checked on Linux; it is left as the open card for the member request (a Live Activity or the media card only on iOS).
-- **The caller's name on the iOS DM ring.** The ring payload is sealed to a key Swift does not hold, so CallKit shows "Incoming call".
-  Two ways out, both needing an owner decision first: a cleartext display-name field in the VoIP push (a privacy cost, the name rides APNs unsealed), or opening the seal in the push handler (PushKit leaves very little time, and Swift has no key today).
-  Nothing was changed.
 - The lock screen shows the channel name on Android because the card is public.
   If the name should not show while the phone is locked, switch the notification to private with a public version that omits it.
+
+## Added later
+
+- **iOS Live Activity for a voice channel.** The `CallActivity` widget extension shows the channel, a running clock (a timer-style `Text`, so it ticks without updates), and Mute and Hang up buttons (App Intents, iOS 17).
+  It follows the presentation Dart already sends the lock-screen card: starts when the call connects, updates on a mute change, ends with the call.
+  Button presses return through the same `callControl` channel as the lock-screen card.
+  It needs the `top.npcserver.slimm.CallActivity` App ID, the `slim-m Call Activity App Store` profile and the `IOS_ACTIVITY_PROVISIONING_PROFILE` secret; until the secret exists the iOS release jobs skip.
+- **The caller's name on the iOS DM ring.** No cleartext field and no new payload: the ring envelope already carries `caller_name`, sealed per device and only for a device that asked for content.
+  `VoipCallHandler` opens that seal with the push key the app already shares through the keychain group, then reports CallKit; any failure reports "Incoming call" exactly as before.
 
 ## Verified, and what still needs hardware
 
 Run on the Android emulator against a local server and LiveKit: the notification card, its Mute, Speaker and Hang up buttons, the audio focus request, and its release on leave.
 Unit tested only: every Dart decision, the iOS `callStarted` branching and the now-playing mapping (XCTest, run in CI), and the source parity gate.
-Needs an iPhone: no green pill or call screen for a channel, ten minutes locked in a channel, music ducking and resuming, echo on the loudspeaker with ducking, a cellular call interrupting and the call recovering, the now-playing card, AirPods, and a DM call from a killed app.
+Needs an iPhone: the Live Activity (start, mute, hang up, end, a killed app, activities turned off), the caller's name on a ring from a killed app and on a locked phone, no green pill or call screen for a channel, ten minutes locked in a channel, music ducking and resuming, echo on the loudspeaker with ducking, a cellular call interrupting and the call recovering, the now-playing card, AirPods, and a DM call from a killed app.
 The Android and iOS checklists are in `docs/OPEN-QUESTIONS.md`.
