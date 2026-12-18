@@ -28,6 +28,9 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'browser_attention.dart';
 import 'host_platform.dart';
 import 'install_format.dart' show runningWindowsToastIcon;
+import 'linux_notification_identity_stub.dart'
+    if (dart.library.io) 'linux_notification_identity_io.dart'
+    as linux_identity;
 
 const _appName = 'slim-m';
 
@@ -230,11 +233,16 @@ class LocalNotifications {
         _browser = browser,
         _windowsToasts =
             windowsToasts ?? const MethodChannel(windowsToastsChannelName),
-        _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+        _plugin = plugin ?? _defaultPlugin(isLinux ?? isLinuxHost),
         _isAndroid = isAndroid ?? isAndroidHost,
         _isLinux = isLinux ?? isLinuxHost,
         _isWindows = isWindows ?? isWindowsHost,
         _permissionRequester = permissionRequester;
+
+  static FlutterLocalNotificationsPlugin _defaultPlugin(bool isLinux) {
+    if (isLinux) linux_identity.registerLinuxNotificationIdentity(_appName);
+    return FlutterLocalNotificationsPlugin();
+  }
 
   final FlutterLocalNotificationsPlugin _plugin;
   final MethodChannel _windowsToasts;
