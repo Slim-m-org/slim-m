@@ -260,7 +260,7 @@ void main() {
     await tester.enterText(_input('Username'), 'riley');
     await _wait(tester);
 
-    expect(find.textContaining('There is no account named'), findsNothing);
+    expect(find.textContaining('No account named'), findsNothing);
   });
 
   group('a server from before the username check', () {
@@ -286,7 +286,7 @@ void main() {
       await _wait(tester);
 
       expect(find.text('Create an account'), findsOneWidget);
-      expect(find.textContaining('There is no account named'), findsNothing);
+      expect(find.textContaining('No account named'), findsNothing);
     });
   });
 }
