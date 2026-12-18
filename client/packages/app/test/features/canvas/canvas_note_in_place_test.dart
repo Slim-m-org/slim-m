@@ -31,6 +31,10 @@ Map<String, dynamic> _note({
 const _onNote = Offset(300, 200);
 const _empty = Offset(700, 500);
 final _editorRect = find.byKey(const ValueKey('canvas-note-editor-rect'));
+final _editable = find.descendant(
+  of: _editorRect,
+  matching: find.byWidgetPredicate((w) => w is EditableText),
+);
 
 Future<CanvasPaneFixture> _pane(
   WidgetTester tester, {
@@ -96,13 +100,7 @@ Future<void> _openEditor(WidgetTester tester) async {
 }
 
 Future<void> _type(WidgetTester tester, String text) async {
-  await tester.enterText(
-    find.descendant(
-      of: _editorRect,
-      matching: find.byWidgetPredicate((w) => w is EditableText),
-    ),
-    text,
-  );
+  await tester.enterText(_editable, text);
   await tester.pump();
 }
 
@@ -158,12 +156,7 @@ void main() {
       expect(document.camera, camera);
       expect(field.topLeft, note.topLeft);
       expect(field.width, greaterThan(note.width));
-      final text = tester.widget<EditableText>(
-        find.descendant(
-          of: _editorRect,
-          matching: find.byWidgetPredicate((w) => w is EditableText),
-        ),
-      );
+      final text = tester.widget<EditableText>(_editable);
       expect(text.style.fontSize, greaterThanOrEqualTo(15 - 0.01));
     });
 

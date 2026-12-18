@@ -12,6 +12,8 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../support/async_wait.dart';
 import 'canvas_pane_harness.dart';
 
+final _editable = find.byWidgetPredicate((w) => w is EditableText);
+
 void main() {
   testWidgets(
     'a small dragged draft is focused and the view magnifies at most 2x',
@@ -38,19 +40,14 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      final field = tester.widget<EditableText>(
-        find.byWidgetPredicate((w) => w is EditableText),
-      );
+      final field = tester.widget<EditableText>(_editable);
       expect(field.focusNode.hasFocus, isTrue);
       await pumpFrames(tester, frames: 30);
       final after = surfaceDocument(tester).camera;
       expect(field.focusNode.hasFocus, isTrue);
       expect(after.zoom, lessThanOrEqualTo(before.zoom * 2));
 
-      await tester.enterText(
-        find.byWidgetPredicate((w) => w is EditableText),
-        'phone note',
-      );
+      await tester.enterText(_editable, 'phone note');
       await tester.pump();
       expect(field.controller.text, 'phone note');
     },
@@ -115,14 +112,9 @@ void main() {
     final draftId = document.selectedObjectId.value!;
     final draft = document.objectBounds(draftId)!;
     expect(document.camera, before);
-    final field = tester.widget<EditableText>(
-      find.byWidgetPredicate((w) => w is EditableText),
-    );
+    final field = tester.widget<EditableText>(_editable);
     expect(field.style.fontSize, greaterThanOrEqualTo(AppText.body.fontSize!));
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is EditableText),
-      'hi',
-    );
+    await tester.enterText(_editable, 'hi');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
