@@ -127,32 +127,28 @@ ProviderContainer _connectedContainer() => ProviderContainer(
 );
 
 void main() {
-  testWidgets(
-    "a real voice channel's in-call dock lists its own canvas in More",
-    (tester) async {
-      final container = _connectedContainer();
-      addTearDown(container.dispose);
+  testWidgets("a real voice channel's in-call dock pins its own canvas button", (
+    tester,
+  ) async {
+    final container = _connectedContainer();
+    addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildTheme(Brightness.light, AppTokens.light),
-            home: const Scaffold(body: VoiceScreen(channelId: 'channel-1')),
-          ),
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const Scaffold(body: VoiceScreen(channelId: 'channel-1')),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.bySemanticsLabel('More'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Open canvas'), findsOneWidget);
+    expect(find.bySemanticsLabel('Open canvas'), findsOneWidget);
 
-      // Stops the heartbeat timer `connected` started, before the pending-timer check that runs ahead of `addTearDown`.
-      await container.read(voiceControllerProvider.notifier).leave();
-    },
-  );
+    // Stops the heartbeat timer `connected` started, before the pending-timer check that runs ahead of `addTearDown`.
+    await container.read(voiceControllerProvider.notifier).leave();
+  });
 
   testWidgets(
     "a DM's call offers no canvas toggle at all - canvas is not a DM's to "

@@ -104,10 +104,7 @@ void main() {
   ) async {
     final patches = await _pump(tester, mode: 'always');
     expect(
-      find.text(
-        'Say "hey space, mark that" or "hey space, note ...", '
-        'and it lands a few seconds later.',
-      ),
+      find.text('Say "hey space, mark that" or "hey space, note ...".'),
       findsOneWidget,
     );
     tester.widget<SettingsToggleRow>(_switch).onChanged!(true);

@@ -37,6 +37,12 @@ Future<void> _pick(WidgetTester tester, String row) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+Future<void> _tapPinnedCanvas(WidgetTester tester) async {
+  await tester.tap(find.bySemanticsLabel('Open canvas'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 int _rows(WidgetTester tester) => tester
     .widget<FloatingDockCard>(find.bySubtype<FloatingDockCard>())
     .rows
@@ -44,7 +50,7 @@ int _rows(WidgetTester tester) => tester
 
 void main() {
   testWidgets(
-    'More opens the canvas, then the dock itself closes it, at desktop width',
+    'the pinned button opens the canvas, then the dock itself closes it, at desktop width',
     (tester) async {
       final container = await pumpVoiceCallDock(
         tester,
@@ -53,7 +59,7 @@ void main() {
       );
 
       expect(container.read(canvasOpenProvider), isNull);
-      await _pick(tester, 'Open canvas');
+      await _tapPinnedCanvas(tester);
       expect(container.read(canvasOpenProvider), 'c1');
 
       await tester.pump();
@@ -63,7 +69,9 @@ void main() {
     },
   );
 
-  testWidgets('More reaches the same provider at phone width', (tester) async {
+  testWidgets('the pinned button reaches the same provider at phone width', (
+    tester,
+  ) async {
     final container = await pumpVoiceCallDock(
       tester,
       _connected,
@@ -72,9 +80,22 @@ void main() {
       touch: true,
     );
 
-    await _pick(tester, 'Open canvas');
+    await _tapPinnedCanvas(tester);
     expect(container.read(canvasOpenProvider), 'c1');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a narrow dock keeps the canvas in More', (tester) async {
+    final container = await pumpVoiceCallDock(
+      tester,
+      _connected,
+      canvasChannelId: 'c1',
+      width: 320,
+      touch: true,
+    );
+
+    await _pick(tester, 'Open canvas');
+    expect(container.read(canvasOpenProvider), 'c1');
   });
 
   testWidgets(

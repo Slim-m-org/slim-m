@@ -56,10 +56,27 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
         ? const [dockCanvasId]
         : [...saved, if (!saved.contains(dockCanvasId)) dockCanvasId];
     if (saved != null) {
-      unawaited(prefs.setStringList(VoiceSettingKeys.dockPinned, pinned));
+      _rememberQuietly(
+        prefs.setStringList(VoiceSettingKeys.dockPinned, pinned),
+      );
     }
-    unawaited(prefs.setBool(VoiceSettingKeys.dockCanvasDefaulted, true));
+    _rememberQuietly(prefs.setBool(VoiceSettingKeys.dockCanvasDefaulted, true));
     return pinned;
+  }
+
+  /// A failed write only means the migration runs again next launch.
+  static void _rememberQuietly(Future<bool> write) {
+    unawaited(
+      write.catchError((Object error, StackTrace stack) {
+        AppLog.swallowed(
+          LogTag.voice,
+          'Could not save the dock canvas default; it applies again next launch',
+          error,
+          stack,
+        );
+        return false;
+      }),
+    );
   }
 
   Future<void> _load() async {

@@ -26,6 +26,12 @@ class _CountingPrefs extends Fake implements SharedPreferences {
   }
 
   @override
+  Future<bool> setBool(String key, bool value) async => true;
+
+  @override
+  Future<bool> setStringList(String key, List<String> value) async => true;
+
+  @override
   String? getString(String key) => null;
 
   @override

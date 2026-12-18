@@ -59,14 +59,10 @@ void main() {
       );
       expect(
         find.byIcon(AppIcons.canvas),
-        findsNothing,
-        reason:
-            'the canvas entry is in the dock\'s More menu, in no header row',
+        findsOneWidget,
+        reason: 'the canvas button is pinned in the dock, in no header row',
       );
-      await tester.tap(find.bySemanticsLabel('More'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Open canvas'), findsOneWidget);
+      expect(find.bySemanticsLabel('Open canvas'), findsOneWidget);
       for (final label in [
         'Toggle text chat',
         'Search messages',
