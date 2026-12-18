@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT role_id AS \"role_id!: RoleId\", module_id AS \"module_id!\", perm_key AS \"perm_key!\"\n               FROM role_module_permissions ORDER BY role_id, module_id, perm_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "role_id!: RoleId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "role_module_permissions",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "name": "module_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "role_module_permissions",
+            "name": "module_id"
+          }
+        }
+      },
+      {
+        "name": "perm_key!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "role_module_permissions",
+            "name": "perm_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "729b6b60eb15ad3bf536aedff8e7233862133ab12096d38566ab4f71154c3d3e"
+}

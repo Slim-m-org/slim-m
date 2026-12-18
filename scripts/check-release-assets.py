@@ -112,6 +112,10 @@ def judge(tag, names, published_at, now, grace, manifest_platforms=None, exempt=
     return "incomplete", missing
 
 
+_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+_TAG = re.compile(r"[a-z]+-v\d+\.\d+\.\d+")
+
+
 def gh_get(path):
     done = subprocess.run(
         ["gh", "api", path], capture_output=True, text=True, check=True
@@ -161,6 +165,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if bool(args.tag) == (args.recent is not None):
         ap.error("give a tag or --recent DAYS, not both and not neither")
+    if not _REPO.fullmatch(args.repo):
+        ap.error(f"--repo must look like owner/name, got {args.repo!r}")
+    if args.tag and not _TAG.fullmatch(args.tag):
+        ap.error(f"tag must look like client-v1.2.3, got {args.tag!r}")
 
     now = datetime.now(timezone.utc)
     grace = timedelta(minutes=args.grace_minutes)

@@ -45,7 +45,11 @@ class NoAccountNotice extends StatelessWidget {
   Widget build(BuildContext context) => ServerNotice(
     icon: AppIcons.info,
     message:
-        'There is no account named $username on ${space ?? 'this Space'}. '
-        'Create it here, or go back if you already have one.',
+        'No account named $username on ${space ?? 'this Space'}. '
+        'Check the spelling, or create it here.',
   );
 }
+
+/// The username field's answer to a name an invite-only Space has no account for.
+String unknownNameOnInviteOnlySpace(String username) =>
+    'No account named $username. Check the spelling.';

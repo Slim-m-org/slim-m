@@ -31,7 +31,9 @@ final _address = Uri.parse('https://chat.example');
 
 /// A Space with one account, `rbsheeh`, answering as the real server does.
 class _Space {
-  _Space({this.checksNames = true});
+  _Space({this.checksNames = true, this.inviteRequired = false});
+
+  final bool inviteRequired;
 
   /// False for a server from before the username check.
   final bool checksNames;
@@ -45,6 +47,7 @@ class _Space {
         'space_name': 'Hearth',
         'version': '0.134.0',
         'protocol': 1,
+        if (inviteRequired) 'invite_required': true,
         'capabilities': ['report', 'block', if (checksNames) 'username_check'],
       });
     }
@@ -170,8 +173,8 @@ void main() {
     expect(find.text('Create an account'), findsOneWidget);
     expect(
       find.text(
-        'There is no account named rbsheehy on Hearth. Create it here, or '
-        'go back if you already have one.',
+        'No account named rbsheehy on Hearth. Check the spelling, or create '
+        'it here.',
       ),
       findsOneWidget,
     );
@@ -186,6 +189,28 @@ void main() {
       '/auth/login',
     ]);
     expect(container.read(sessionProvider).tokens?.userId, 'user-1');
+  });
+
+  testWidgets('on an invite-only Space a misremembered username stays on '
+      'sign-in and says so on the name', (tester) async {
+    final space = _Space(inviteRequired: true);
+    final container = await _open(tester, space);
+
+    await _continueAs(tester, 'rbsheehy', 'the real password');
+
+    expect(space.calls, ['/auth/username/check']);
+    expect(container.read(sessionProvider).tokens, isNull);
+    expect(
+      find.text('No account named rbsheehy. Check the spelling.'),
+      findsOneWidget,
+    );
+    expect(_input('Confirm password'), findsNothing);
+    expect(find.text('Create an account'), findsNothing);
+    expect(_button('Create an account instead'), findsOneWidget);
+
+    await tester.enterText(_input('Username'), 'rbsheeh');
+    await _wait(tester);
+    expect(find.textContaining('No account named'), findsNothing);
   });
 
   testWidgets('a new username creates the account once the password is '
@@ -235,7 +260,7 @@ void main() {
     await tester.enterText(_input('Username'), 'riley');
     await _wait(tester);
 
-    expect(find.textContaining('There is no account named'), findsNothing);
+    expect(find.textContaining('No account named'), findsNothing);
   });
 
   group('a server from before the username check', () {
@@ -261,7 +286,7 @@ void main() {
       await _wait(tester);
 
       expect(find.text('Create an account'), findsOneWidget);
-      expect(find.textContaining('There is no account named'), findsNothing);
+      expect(find.textContaining('No account named'), findsNothing);
     });
   });
 }

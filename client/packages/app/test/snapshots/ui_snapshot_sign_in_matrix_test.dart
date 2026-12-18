@@ -187,7 +187,7 @@ void _expectStep(_Step step) {
       'Sign in or create an account',
       'Create an account instead',
     ),
-    _Step.noAccount => ('Create an account', 'There is no account named dana'),
+    _Step.noAccount => ('Create an account', 'No account named dana'),
     _Step.mismatch => ('Create an account', 'The passwords do not match.'),
     _Step.wrongPassword => ('Welcome back', 'Wrong password for dana.'),
   };

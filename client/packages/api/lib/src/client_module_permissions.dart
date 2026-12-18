@@ -31,6 +31,20 @@ extension SlimmApiModulePermissions on SlimmApi {
         .toList(growable: false);
   }
 
+  /// Every role's module-permission grants in one call, keyed by role id.
+  /// A role holding nothing is absent from the map.
+  Future<Map<String, List<GrantedModulePermission>>>
+      listAllRoleModulePermissions() async {
+    final json = await send('GET', '/roles/module-permission-grants');
+    final byRole = <String, List<GrantedModulePermission>>{};
+    for (final row in (json as List<dynamic>).cast<Map<String, dynamic>>()) {
+      (byRole[row['role_id'] as String] ??= []).add(
+        GrantedModulePermission.fromJson(row),
+      );
+    }
+    return byRole;
+  }
+
   /// Grants a module permission to a role. Idempotent. Refused with 404 if
   /// no installed module currently declares `(moduleId, permKey)`.
   Future<void> grantModulePermission({

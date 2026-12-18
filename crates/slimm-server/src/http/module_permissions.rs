@@ -38,6 +38,7 @@ const BODY_LIMIT: usize = 256;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/roles/module-permissions", get(list_catalog))
+        .route("/roles/module-permission-grants", get(list_all_grants))
         .route("/roles/{role_id}/module-permissions", get(list_role_grants))
         .route(
             "/roles/{role_id}/module-permissions/{module_id}/{perm_key}",
@@ -93,6 +94,31 @@ async fn list_catalog(
     let rows = state.store.list_module_permissions().await?;
     Ok(Json(
         rows.into_iter().map(ModulePermissionDto::from).collect(),
+    ))
+}
+
+#[derive(Serialize)]
+struct RoleGrantDto {
+    role_id: String,
+    module_id: String,
+    perm_key: String,
+}
+
+/// Every role's grants in one response, so a screen listing all roles does not fetch per role.
+async fn list_all_grants(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<RoleGrantDto>>, ApiError> {
+    require_manage_roles(&state, ctx.user_id).await?;
+    let rows = state.store.all_role_module_permissions().await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(role_id, g)| RoleGrantDto {
+                role_id: role_id.to_string(),
+                module_id: g.module_id,
+                perm_key: g.perm_key,
+            })
+            .collect(),
     ))
 }
 

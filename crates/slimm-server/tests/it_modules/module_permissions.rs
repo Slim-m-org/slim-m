@@ -226,6 +226,24 @@ async fn module_permissions_round_trip_over_the_roles_api() {
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0]["perm_key"], json!("run"));
 
+    let all_forbidden = router
+        .clone()
+        .oneshot(req("GET", "/roles/module-permission-grants", member_token))
+        .await
+        .unwrap();
+    assert_eq!(all_forbidden.status(), StatusCode::FORBIDDEN);
+    let all_response = router
+        .clone()
+        .oneshot(req("GET", "/roles/module-permission-grants", admin_token))
+        .await
+        .unwrap();
+    assert_eq!(all_response.status(), StatusCode::OK);
+    let all = json_body(all_response).await;
+    assert_eq!(
+        all,
+        json!([{"role_id": role.to_string(), "module_id": "code-exec", "perm_key": "run"}])
+    );
+
     let revoke_response = router
         .oneshot(req("DELETE", &grant_uri, admin_token))
         .await

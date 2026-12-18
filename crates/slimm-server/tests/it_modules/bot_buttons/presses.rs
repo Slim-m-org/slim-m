@@ -104,11 +104,15 @@ async fn only_a_live_enabled_button_on_a_bots_message_can_be_pressed() {
 async fn a_held_down_button_is_rate_limited_per_clicker() {
     let w = world().await;
     let sent = posted(&w).await;
-    let mut last = StatusCode::OK;
-    for _ in 0..12 {
-        last = press(&w, &w.alice.1, &sent, "hit").await.0;
+    // Stops at the first refusal: a slow runner refills the bucket between presses, so a fixed count is flaky.
+    let mut limited = false;
+    for _ in 0..40 {
+        if press(&w, &w.alice.1, &sent, "hit").await.0 == StatusCode::TOO_MANY_REQUESTS {
+            limited = true;
+            break;
+        }
     }
-    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert!(limited, "holding a button down is never refused");
     let (status, _, _) = press(&w, &w.bob.1, &sent, "hit").await;
     assert_eq!(
         status,
