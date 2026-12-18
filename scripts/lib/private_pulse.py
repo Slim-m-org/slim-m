@@ -42,7 +42,7 @@ def _await_server(server, proc, timeout=30):
 @contextlib.contextmanager
 def private_server():
     """Yields the PULSE_SERVER string; it is also set in this process's environment meanwhile."""
-    root = tempfile.mkdtemp(prefix="slimm-pw-", dir=os.environ.get("TMPDIR"))
+    root = tempfile.mkdtemp(prefix="slimm-pw-")
     os.chmod(root, 0o700)
     server = f"unix:{os.path.join(root, 'pulse', 'native')}"
     before = os.environ.get("PULSE_SERVER")

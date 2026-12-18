@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Drives `judge` in scripts/check-release-assets.py with fake asset lists."""
+import contextlib
 import importlib.util
+import io
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -149,6 +151,13 @@ class ExemptTags(unittest.TestCase):
 
     def test_the_repo_file_exempts_only_the_known_incidents(self):
         self.assertEqual(mod.exempt_tags(), {"client-v0.91.0", "client-v0.101.1", "client-v0.128.0"})
+
+
+class ArgumentTest(unittest.TestCase):
+    def test_a_tag_or_repo_that_could_be_a_flag_is_refused(self):
+        for argv in (["--repo", "--paginate", "client-v1.2.3"], ["--", "-X"], ["client-v1.2.3; rm"]):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                mod.main(argv)
 
 
 if __name__ == "__main__":
