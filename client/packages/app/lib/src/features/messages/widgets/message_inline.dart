@@ -14,6 +14,7 @@
 /// nesting at all, which is why this is a parser rather than a bigger regex.
 library;
 
+import '../../../invite_link.dart';
 import 'message_fences.dart';
 import 'message_inline_nodes.dart';
 
@@ -397,16 +398,26 @@ _Token? _linkToken(String s, int i) {
 /// A URL in angle brackets, `<https://...>`, is skipped too: it is how a
 /// person asks for the link with no card.
 ///
+/// Invite links are the card's own, [invites] picks them alone and otherwise leaves them out.
+///
 /// A URL inside a spoiler is deliberately skipped: an open preview card below
 /// the message would show the title and image the `||spoiler||` exists to
 /// hide, so a spoilered link gets no card.
-List<String> extractLinkPreviewUrls(String content, {int max = 2}) {
+List<String> extractLinkPreviewUrls(
+  String content, {
+  int max = 2,
+  bool invites = false,
+}) {
   final urls = <String>[];
   void walk(List<InlineNode> nodes) {
     for (final node in nodes) {
       if (urls.length >= max) return;
       if (node case InlineLink(:final url, :final noPreview)) {
-        if (!noPreview && !urls.contains(url)) urls.add(url);
+        if (!noPreview &&
+            !urls.contains(url) &&
+            (parseInviteLink(url) != null) == invites) {
+          urls.add(url);
+        }
         continue;
       }
       final inner = switch (node) {

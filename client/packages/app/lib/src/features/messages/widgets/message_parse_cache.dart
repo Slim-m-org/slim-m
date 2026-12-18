@@ -61,3 +61,10 @@ final _previewUrls = ParseCache<List<String>>(extractLinkPreviewUrls);
 
 /// Cached [extractLinkPreviewUrls] of [content] at its default cap; the returned list is shared, never mutate it.
 List<String> cachedLinkPreviewUrls(String content) => _previewUrls.of(content);
+
+final _inviteUrls = ParseCache<List<String>>(
+  (content) => extractLinkPreviewUrls(content, invites: true),
+);
+
+/// The invite links in [content], for the invite cards; the list is shared, never mutate it.
+List<String> cachedInviteUrls(String content) => _inviteUrls.of(content);
