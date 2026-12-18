@@ -7,12 +7,15 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show Message;
 
 import '../../../providers/providers.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../channels/providers/channel_permissions.dart';
+import '../../channels/providers/mounted_channels.dart';
+import '../../channels/widgets/channel_rail.dart' show channelIdInPath;
 import '../../emoji/widgets/emoji_picker.dart'
     show EmojiPickerAnchor, EmojiPickerAnchorState;
 import '../../messages/providers/local_message_of.dart';
@@ -80,52 +83,82 @@ class _PaletteMessageMenuState extends ConsumerState<PaletteMessageMenu> {
     if (!_near) setState(() => _near = true);
   }
 
-  bool _reacted(String emoji) {
-    final known = ref.read(messageExtrasProvider)[_hit.id]?.reactions;
-    return (known ?? _hit.reactions).any((r) => r.emoji == emoji && r.reacted);
+  /// The emoji the viewer reacted with: the extras store's tally once it has one, else the hit's own.
+  Set<String> _reactedEmoji(WidgetRef r) {
+    final known = r.watch(
+      messageExtrasProvider.select((m) => m[_hit.id]?.reactions),
+    );
+    return {
+      if (known != null)
+        for (final t in known)
+          if (t.reacted)
+            t.emoji
+          else
+            for (final t in _hit.reactions)
+              if (t.reacted) t.emoji,
+    };
   }
 
-  void _react(String emoji) =>
-      setReaction(ref, _hit.id, emoji, wasActive: _reacted(emoji));
+  void _react(String emoji) {
+    final extras = ref.read(messageExtrasProvider.notifier);
+    if (!ref.read(messageExtrasProvider).containsKey(_hit.id)) {
+      extras.applyMessage(_hit);
+    }
+    final wasActive = extras
+        .extrasFor(_hit.id)
+        .reactions
+        .any((r) => r.emoji == emoji && r.reacted);
+    setReaction(ref, _hit.id, emoji, wasActive: wasActive);
+  }
 
+  /// The reply is queued for the channel's composer; a channel showing a call or canvas has none, so nothing is queued there.
   Future<void> _reply(BuildContext context, Message message) async {
-    ref.read(pendingReplyProvider.notifier).state = message;
+    final channelId = message.channelId;
+    final path = GoRouter.of(context).state.uri.path;
+    final nothingTakesIt =
+        channelIdInPath(path) == channelId &&
+        !ref.read(mountedChannelsProvider).isOpen(channelId);
+    if (!nothingTakesIt) {
+      ref.read(pendingReplyProvider.notifier).state = message;
+    }
     await widget.item.onSelect(context, ref);
     if (context.mounted) Navigator.of(context).pop();
   }
 
-  List<Widget> _items(BuildContext context, VoidCallback close) {
-    final message = localMessageOf(_hit);
-    final actions = messageActionsFor(
-      ref,
-      context,
-      message,
-      channelId: message.channelId,
-      channelIsThread: _hit.threadParentChannelId != null,
-      hasExistingThread: false,
-      myId: ref.read(sessionProvider).tokens?.userId,
-      myPermissions: ref.read(myChannelPermissionsProvider(message.channelId)),
-      pinnedIds: const {},
-      onReply: (m) => _reply(context, m),
-      onEdit: (_) {},
-      inPlace: true,
-      attachmentIds: [for (final a in _hit.attachments) a.id],
-    );
-    return [
-      MessageMenuBody(
-        actions: actions,
-        content: message.content,
-        reacted: {
-          for (final r in _hit.reactions)
-            if (r.reacted) r.emoji,
-        },
-        onAddReaction: () =>
-            _picker.currentState?.open(at: _region.currentState?.anchor),
-        onPickReaction: _react,
-        close: close,
-      ),
-    ];
-  }
+  /// Rebuilds the open menu as permissions and reactions land, so a slow load never leaves Reply missing.
+  List<Widget> _items(BuildContext context, VoidCallback close) => [
+    Consumer(
+      builder: (_, watching, _) {
+        final message = localMessageOf(_hit);
+        final actions = messageActionsFor(
+          ref,
+          context,
+          message,
+          channelId: message.channelId,
+          channelIsThread: _hit.threadParentChannelId != null,
+          hasExistingThread: false,
+          myId: ref.read(sessionProvider).tokens?.userId,
+          myPermissions: watching.watch(
+            myChannelPermissionsProvider(message.channelId),
+          ),
+          pinnedIds: const {},
+          onReply: (m) => _reply(context, m),
+          onEdit: (_) {},
+          inPlace: true,
+          attachmentIds: [for (final a in _hit.attachments) a.id],
+        );
+        return MessageMenuBody(
+          actions: actions,
+          content: message.content,
+          reacted: _reactedEmoji(watching),
+          onAddReaction: () =>
+              _picker.currentState?.open(at: _region.currentState?.anchor),
+          onPickReaction: _react,
+          close: close,
+        );
+      },
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {

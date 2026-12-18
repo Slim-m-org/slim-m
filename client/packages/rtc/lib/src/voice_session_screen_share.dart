@@ -167,7 +167,11 @@ class VoiceScreenShare {
     ScreenShareQuality chosen,
   ) async {
     if (!enabled || chosen.fps <= ScreenShareFps.fps60.value) return chosen;
-    await codec.warm;
+    if (!await probeAnswered(codec.warm)) {
+      AppLog.info(
+          LogTag.voice, 'The encoder probe did not answer; sharing at 60 fps');
+      return clampShareFrameRate(chosen, highFrameRateAvailable: false);
+    }
     final allowed = clampShareFrameRate(
       chosen,
       highFrameRateAvailable: codec.highFrameRateAvailable,

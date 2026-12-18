@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/channels/providers/mounted_channels.dart';
+import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/features/messages/providers/pending_reply.dart';
 import 'package:slimm_app/src/features/palette/widgets/command_palette.dart'
     show paletteSearchDebounce;
@@ -33,20 +35,33 @@ const _hit = {
   'edited_at': null,
 };
 
+final _perms = StateProvider<int>((ref) => Perm.sendMessages);
+
+class _NeverMounted extends MountedChannels {
+  @override
+  bool isOpen(String channelId) => false;
+}
+
 Future<({ProviderContainer container, SlimmDatabase db})> _open(
   WidgetTester tester, {
   Size size = const Size(1400, 900),
+  Map<String, dynamic> hit = _hit,
+  String initial = '/channels',
+  List<Override> extra = const [],
 }) async {
   final setup = setupPalette(
-    hits: const [_hit],
+    hits: [hit],
     overrides: [
-      myChannelPermissionsProvider('ch1').overrideWithValue(Perm.sendMessages),
+      myChannelPermissionsProvider(
+        'ch1',
+      ).overrideWith((ref) => ref.watch(_perms)),
+      ...extra,
     ],
   );
   await MessageStore(setup.db).upsertChannels(const [
     api.Channel(id: 'ch1', name: 'general', kind: 'text', createdAt: 0),
   ]);
-  await pump(tester, setup.container, size: size);
+  await pump(tester, setup.container, size: size, initial: initial);
   await pressCtrlK(tester);
   await tester.enterText(find.byKey(_input), 'zebra');
   await tester.pump(paletteSearchDebounce);
@@ -158,4 +173,70 @@ void main() {
       await teardown(tester, setup.container, setup.db);
     },
   );
+
+  testWidgets('Reply appears in an open menu once permissions land', (
+    tester,
+  ) async {
+    final setup = await _open(tester, size: const Size(390, 844));
+    setup.container.read(_perms.notifier).state = 0;
+    await tester.longPress(find.text(_hitText), warnIfMissed: false);
+    await pumpFrames(tester);
+    expect(find.text('Copy text'), findsOneWidget);
+    expect(find.text('Reply'), findsNothing);
+
+    setup.container.read(_perms.notifier).state = Perm.sendMessages;
+    await pumpFrames(tester);
+
+    expect(find.text('Reply'), findsOneWidget);
+
+    await teardown(tester, setup.container, setup.db);
+  });
+
+  testWidgets('removing one of two reactions keeps the other set', (
+    tester,
+  ) async {
+    const up = '\u{1F44D}';
+    const heart = '\u{2764}\u{FE0F}';
+    final setup = await _open(
+      tester,
+      hit: {
+        ..._hit,
+        'reactions': [
+          {'emoji': up, 'count': 1, 'reacted': true},
+          {'emoji': heart, 'count': 1, 'reacted': true},
+        ],
+      },
+    );
+    await _rightClickHit(tester);
+    await tester.tap(find.text(up).last);
+    await pumpFrames(tester);
+
+    final held = setup.container.read(messageExtrasProvider)['m1']!.reactions;
+    expect(held.firstWhere((r) => r.emoji == heart).reacted, isTrue);
+    await _rightClickHit(tester);
+    await tester.tap(find.text(heart).last);
+    await pumpFrames(tester);
+
+    final after = setup.container.read(messageExtrasProvider)['m1']!.reactions;
+    expect(after.any((r) => r.emoji == heart && r.reacted), isFalse);
+
+    await teardown(tester, setup.container, setup.db);
+  });
+
+  testWidgets('reply in a channel with no chat open queues nothing', (
+    tester,
+  ) async {
+    final setup = await _open(
+      tester,
+      initial: '/channels/ch1',
+      extra: [mountedChannelsProvider.overrideWith((ref) => _NeverMounted())],
+    );
+    await _rightClickHit(tester);
+    await tester.tap(find.text('Reply'));
+    await pumpFrames(tester, frames: 30);
+
+    expect(setup.container.read(pendingReplyProvider), isNull);
+
+    await teardown(tester, setup.container, setup.db);
+  });
 }
