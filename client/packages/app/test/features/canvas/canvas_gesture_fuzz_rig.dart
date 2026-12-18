@@ -122,7 +122,7 @@ List<Map<String, dynamic>> seededBoard() => [
       'color': 'annotation',
     },
     x: 200,
-    y: 200,
+    y: 430,
     w: 300,
     h: 90,
     seq: 1,

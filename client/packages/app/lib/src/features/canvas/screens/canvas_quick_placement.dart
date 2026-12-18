@@ -43,6 +43,20 @@ const double defaultShapeHeight = 120;
 const double defaultFrameWidth = 480;
 const double defaultFrameHeight = 320;
 
+/// How wide a tapped note, shape or frame looks on screen, in logical pixels, so a new object is small against the board whatever the zoom.
+const double defaultNoteScreenWidth = 170;
+
+/// The smallest share of a default box a high zoom shrinks it to.
+const double minDefaultBoxScale = 1 / 3;
+
+/// What a default box is scaled by at [zoom]: the size that looks [defaultNoteScreenWidth] wide, never past the world default and never under its floor.
+double defaultBoxScale(double zoom) => zoom <= 0
+    ? 1
+    : (defaultNoteScreenWidth / zoom / defaultNoteWidth).clamp(
+        minDefaultBoxScale,
+        1.0,
+      );
+
 /// A module tile's default box: a third of the shared area wide, 4:3, room for a board and its controls.
 const double defaultModuleTileWidth = 640;
 const double defaultModuleTileHeight = 480;
@@ -96,12 +110,13 @@ class CanvasQuickPlacement {
     CanvasNoteStyle style = const CanvasNoteStyle(),
     required void Function(String message) onError,
   }) {
-    final width = draggedSize?.width ?? defaultNoteWidth;
+    final scale = defaultBoxScale(document.camera.zoom);
+    final width = draggedSize?.width ?? defaultNoteWidth * scale;
     final fontSize = noteFontSizeForWidth(width);
     final box = noteBoxFor(
       text,
       width: width,
-      minHeight: draggedSize?.height ?? defaultNoteHeight,
+      minHeight: draggedSize?.height ?? defaultNoteHeight * scale,
       fit: document.board?.size,
       fontSize: noteTextSizeOf(fontSize, style),
       spans: noteSpans,
@@ -125,14 +140,17 @@ class CanvasQuickPlacement {
     Offset world, {
     Size? draggedSize,
     required void Function(String message) onError,
-  }) => _place(
-    kind: 'frame',
-    world: world,
-    w: draggedSize?.width ?? defaultFrameWidth,
-    h: draggedSize?.height ?? defaultFrameHeight,
-    props: const {},
-    onError: onError,
-  );
+  }) {
+    final scale = defaultBoxScale(document.camera.zoom);
+    return _place(
+      kind: 'frame',
+      world: world,
+      w: draggedSize?.width ?? defaultFrameWidth * scale,
+      h: draggedSize?.height ?? defaultFrameHeight * scale,
+      props: const {},
+      onError: onError,
+    );
+  }
 
   /// Places a text box carrying [props] with its top left at [world], sized to the text.
   Future<api.CanvasObject?> placeText(
@@ -161,18 +179,21 @@ class CanvasQuickPlacement {
     bool flipX = false,
     bool flipY = false,
     required void Function(String message) onError,
-  }) => _place(
-    kind: 'shape',
-    world: world,
-    w: draggedSize?.width ?? defaultShapeWidth,
-    h: draggedSize?.height ?? defaultShapeHeight,
-    props: {
-      'shape': canvasShapeKindToWire(shapeKind),
-      if (flipX) 'flip_x': true,
-      if (flipY) 'flip_y': true,
-    },
-    onError: onError,
-  );
+  }) {
+    final scale = defaultBoxScale(document.camera.zoom);
+    return _place(
+      kind: 'shape',
+      world: world,
+      w: draggedSize?.width ?? defaultShapeWidth * scale,
+      h: draggedSize?.height ?? defaultShapeHeight * scale,
+      props: {
+        'shape': canvasShapeKindToWire(shapeKind),
+        if (flipX) 'flip_x': true,
+        if (flipY) 'flip_y': true,
+      },
+      onError: onError,
+    );
+  }
 
   /// Places [stamp] centred at [world], its longest side [side]; a picture keeps the shape [aspect], its width over its height.
   Future<api.CanvasObject?> placeStamp(

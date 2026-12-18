@@ -17,7 +17,7 @@ Offset centerOf(FuzzRig rig, String id) {
 
 /// A vertex of a seeded stroke, which the bounding box centre is not.
 Offset onStroke(FuzzRig rig, String id) => rig.toScreen(switch (id) {
-  's1' => const Offset(350, 290),
+  's1' => const Offset(350, 520),
   _ => const Offset(800, 750),
 });
 
