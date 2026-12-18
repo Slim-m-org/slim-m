@@ -47,10 +47,17 @@ Future<void> openInstallAccess(WidgetTester tester) async {
   }
 }
 
-/// Confirms the install access sheet with whatever its switches show.
+/// Confirms the install sheet with whatever its switches show.
 Future<void> confirmInstallAccess(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('dock-install-access-confirm')));
+  await tester.tap(find.byKey(const Key('dock-install-confirm')));
   for (var i = 0; i < 3; i++) {
+    await tester.pump(_settle);
+  }
+}
+
+/// Lets a route, sheet or request settle without waiting for every animation to end.
+Future<void> settleDock(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
     await tester.pump(_settle);
   }
 }

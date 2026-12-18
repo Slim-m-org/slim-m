@@ -166,6 +166,56 @@ void main() {
     },
   );
 
+  for (final (label, size) in [
+    ('phone', const Size(390, 800)),
+    ('desktop', const Size(1100, 800)),
+  ]) {
+    testWidgets(
+      'the Installed and Browse switch stays put while the list scrolls on a $label',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final many = [
+          for (var i = 0; i < 40; i++)
+            {
+              'id': 'mod-$i',
+              'name': 'Module $i',
+              'version': '1.0.0',
+              'summary': 'Does thing $i.',
+            },
+        ];
+        final client = MockClient((request) async {
+          if (request.url.path == '/space/dock/modules') return _json(many);
+          if (request.url.path == '/space/dock/installed') {
+            return _json(<Map<String, dynamic>>[]);
+          }
+          throw StateError(
+            'unexpected request: ${request.method} ${request.url}',
+          );
+        });
+        final container = _containerFor(client);
+        addTearDown(container.dispose);
+        await tester.pumpWidget(_app(container));
+        await settleDock(tester);
+
+        final before = tester.getTopLeft(find.text('Browse'));
+        final row = tester.getTopLeft(find.text('Module 3')).dy;
+        await tester.drag(find.text('Module 3'), const Offset(0, -600));
+        await settleDock(tester);
+        expect(
+          tester.getTopLeft(find.text('Module 3')).dy,
+          lessThan(row - 400),
+          reason: 'the list scrolled',
+        );
+
+        expect(tester.getTopLeft(find.text('Browse')), before);
+        await tester.tap(find.text('Installed'));
+        await settleDock(tester);
+        expect(find.text('No modules installed yet.'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('opening a module and installing it shows the install as done', (
     tester,
   ) async {
@@ -211,8 +261,6 @@ void main() {
 
     await openInstallAccess(tester);
     await confirmInstallAccess(tester);
-    // It asks the host for access, so the consent step comes first.
-    await tester.tap(find.text('Install'));
     await tester.pumpAndSettle();
 
     expect(installedPath, '/space/dock/modules/code-exec/install');

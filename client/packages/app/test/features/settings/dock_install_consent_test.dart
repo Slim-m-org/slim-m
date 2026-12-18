@@ -7,7 +7,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_install_access_sheet.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/settings/screens/admin/dock_install_consent.dart';
@@ -21,15 +20,10 @@ import '../../support/toast_host.dart';
 
 Finder _pageButton(String label) => find.text(label);
 
-/// Presses the page's Install and, on a first install that asks for access, confirms that sheet with its switches as they are.
+/// Presses the page's Install, which opens the one consent sheet.
 Future<void> _pressInstall(WidgetTester tester) async {
   await tester.tap(_pageButton('Install v1.0.0'));
   await _settleSheet(tester);
-  final confirm = find.byKey(dockInstallAccessConfirmKey);
-  if (confirm.evaluate().isNotEmpty) {
-    await tester.tap(confirm);
-    await _settleSheet(tester);
-  }
 }
 
 Future<void> _settleSheet(WidgetTester tester) async {
@@ -75,9 +69,7 @@ void main() {
     await expireToasts(tester);
   });
 
-  testWidgets('the sheet lists each requested capability sentence', (
-    tester,
-  ) async {
+  testWidgets('the sheet lists each access as a labelled row', (tester) async {
     await consentPump(
       tester,
       community: true,
@@ -85,17 +77,27 @@ void main() {
     );
     await _pressInstall(tester);
     await tester.pumpAndSettle();
-    expect(
-      find.text('Can keep its own private data on your server.'),
-      findsOneWidget,
+    expect(_inSheet('Remember data'), findsOneWidget);
+    expect(_inSheet('A small private store for this module.'), findsOneWidget);
+    expect(_inSheet('Post messages'), findsOneWidget);
+    expect(find.textContaining('Each run is limited'), findsNothing);
+  });
+
+  testWidgets('the run limits show only for a module that runs commands', (
+    tester,
+  ) async {
+    await consentPump(
+      tester,
+      community: true,
+      asks: ['kv.store'],
+      extras: {
+        'extension_points': [
+          {'kind': 'command', 'name': 'roll', 'command': 'roll'},
+        ],
+      },
     );
-    expect(
-      find.text(
-        'Can post messages in your space as whoever runs it, marked as '
-        'this module.',
-      ),
-      findsOneWidget,
-    );
+    await _pressInstall(tester);
+    await _settleSheet(tester);
     expect(find.textContaining('Each run is limited to 32 MB'), findsOneWidget);
   });
 
@@ -124,7 +126,7 @@ void main() {
     await tester.tap(_pageButton('Install v1.0.0'));
     await _settleSheet(tester);
     expect(find.textContaining('Posts as whoever runs it'), findsOneWidget);
-    expect(find.byKey(dockInstallAccessConfirmKey), findsOneWidget);
+    expect(find.byKey(dockInstallConfirmKey), findsOneWidget);
   });
 
   testWidgets('the registry sentence hides behind the badge until tapped', (
@@ -200,10 +202,7 @@ void main() {
     await _pressInstall(tester);
     await tester.pumpAndSettle();
     expect(find.textContaining('Not verified'), findsOneWidget);
-    expect(
-      find.text('It runs code on your server with no access to your space.'),
-      findsOneWidget,
-    );
+    expect(_inSheet('Needs no access to your space.'), findsOneWidget);
     expect(find.text('I understand what this module can do'), findsNothing);
     expect(_sheetButtonDisabled(tester, 'Install'), isFalse);
   });
@@ -232,16 +231,57 @@ void main() {
     await tester.tap(_pageButton('Update to v2.0.0'));
     await tester.pumpAndSettle();
 
-    expect(find.text('This version asks for new access. It can:'), findsOne);
-    expect(find.textContaining('post messages'), findsOneWidget);
+    expect(_inSheet('New access'), findsOneWidget);
+    expect(_inSheet('v1.0.0 to v2.0.0'), findsOneWidget);
+    expect(_inSheet('Post messages'), findsOneWidget);
     expect(
-      find.textContaining('keep its own private data'),
+      _inSheet('Remember data'),
       findsNothing,
       reason: 'only what is new is asked about',
     );
     expect(_sheetButtonDisabled(tester, 'Update'), isTrue);
     expect(installs, isEmpty);
   });
+
+  testWidgets('an update says from and to, marks what is new, hides the fuel', (
+    tester,
+  ) async {
+    await consentPump(
+      tester,
+      version: '2.0.0',
+      installedVersion: '1.0.0',
+      installedHad: ['kv.store'],
+      asks: ['kv.store', 'web.app'],
+    );
+    await tester.tap(_pageButton('Update to v2.0.0'));
+    await _settleSheet(tester);
+
+    expect(_inSheet('Update ladder?'), findsOneWidget);
+    expect(_inSheet('v1.0.0 to v2.0.0'), findsOneWidget);
+    expect(_inSheet('does something'), findsOneWidget);
+    expect(_inSheet('Open its own page'), findsOneWidget);
+    expect(_inSheet('NEW'), findsOneWidget);
+    expect(_inSheet('This is a new build of the module code.'), findsNothing);
+    expect(find.textContaining('Each run is limited'), findsNothing);
+    expect(find.byIcon(AppIcons.warning), findsNothing);
+  });
+
+  testWidgets(
+    'a first install is one sheet, not an access sheet then a second',
+    (tester) async {
+      final installs = await consentPump(tester, asks: ['kv.store']);
+      await _pressInstall(tester);
+      await _settleSheet(tester);
+
+      expect(_inSheet('Install ladder?'), findsOneWidget);
+      expect(_inSheet('Remember data'), findsOneWidget);
+      expect(find.text('This module can:'), findsNothing);
+      await tester.tap(find.byKey(dockInstallConfirmKey));
+      await _settleSheet(tester);
+      expect(installs, hasLength(1));
+      await expireToasts(tester);
+    },
+  );
 
   testWidgets('an update asking for nothing new goes straight through', (
     tester,
@@ -419,7 +459,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        _inSheet('Can see when members join and leave voice calls.'),
+        _inSheet('Reads when members join and leave voice calls.'),
         findsOneWidget,
       );
       expect(_sheetButtonDisabled(tester, 'Install'), isTrue);
@@ -440,7 +480,7 @@ void main() {
       await tester.tap(_pageButton('Update to v2.0.0'));
       await tester.pumpAndSettle();
       expect(
-        _inSheet('Can see when members join and leave voice calls.'),
+        _inSheet('Reads when members join and leave voice calls.'),
         findsOneWidget,
       );
       expect(_sheetButtonDisabled(tester, 'Update'), isTrue);

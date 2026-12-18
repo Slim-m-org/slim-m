@@ -66,9 +66,7 @@ void main() {
       'net.fetch',
       'schedule',
     ]);
-    expect(dockConsentChanges(manifest, _installed()), [
-      'This is a new build of the module code.',
-    ]);
+    expect(dockConsentChanges(manifest, _installed()), isEmpty);
   });
 
   test('a new build of a module that was never approved to fetch is not', () {
@@ -143,9 +141,7 @@ void main() {
         'data.store',
         'log.read',
       ]);
-      expect(dockConsentChanges(manifest, installed()), [
-        'This is a new build of the module code.',
-      ]);
+      expect(dockConsentChanges(manifest, installed()), isEmpty);
     });
 
     test('a new subscription asks for events and names it', () {
