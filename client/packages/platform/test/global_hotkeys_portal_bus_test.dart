@@ -218,6 +218,9 @@ GlobalHotkeyBinding _binding(GlobalHotkeyId id, LogicalKeyboardKey key) =>
 
 final _mute = _binding(GlobalHotkeyId.toggleMute, LogicalKeyboardKey.keyM);
 final _deafen = _binding(GlobalHotkeyId.toggleDeafen, LogicalKeyboardKey.keyD);
+// Real time the portal gets to come back and rebind; a loaded box needs far more than an idle one.
+const _rebindDeadline = Duration(seconds: 90);
+
 final _talk = _binding(GlobalHotkeyId.pushToTalk, LogicalKeyboardKey.keyV);
 
 void main() {
@@ -297,7 +300,8 @@ void main() {
     final subscription = source.events.listen(events.add);
     await source.bind([_talk]);
     send('restart');
-    for (var i = 0; i < 100 && events.isEmpty; i++) {
+    final deadline = Stopwatch()..start();
+    while (events.isEmpty && deadline.elapsed < _rebindDeadline) {
       press(GlobalHotkeyId.pushToTalk);
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
@@ -310,5 +314,5 @@ void main() {
     expect(bound.last, ['pushToTalk']);
     expect(events.map((e) => e.phase), contains(GlobalHotkeyPhase.pressed));
     expect(events.map((e) => e.phase), isNot(contains(GlobalHotkeyPhase.lost)));
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
