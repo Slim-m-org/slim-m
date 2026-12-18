@@ -258,6 +258,7 @@ class InviteCommunity {
     this.bannerUpdatedAt,
     this.iconUpdatedAt,
     this.allowTrial = false,
+    this.onlineCount,
   });
 
   /// This deployment's display name.
@@ -289,6 +290,9 @@ class InviteCommunity {
   /// Whether this code may create a trial account; the space setting must also be on.
   final bool allowTrial;
 
+  /// Members connected now; null from a server that predates the field.
+  final int? onlineCount;
+
   factory InviteCommunity.fromJson(Map<String, dynamic> json) =>
       InviteCommunity(
         name: json['name'] as String,
@@ -300,6 +304,7 @@ class InviteCommunity {
         bannerUpdatedAt: json['banner_updated_at'] as int?,
         iconUpdatedAt: json['icon_updated_at'] as int?,
         allowTrial: json['allow_trial'] as bool? ?? false,
+        onlineCount: json['online_count'] as int?,
       );
 }
 

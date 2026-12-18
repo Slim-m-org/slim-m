@@ -13,7 +13,7 @@ use slimm_server::store::Store;
 use tower::ServiceExt;
 
 use crate::support;
-use support::overwrite_harness::{app, new_store, register, request};
+use support::overwrite_harness::{new_store, register, request};
 
 const PNG: [u8; 57] = [
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -24,6 +24,7 @@ const PNG: [u8; 57] = [
 
 struct World {
     router: Router,
+    state: slimm_server::http::AppState,
     store: Store,
     admin: String,
     admin_id: String,
@@ -35,8 +36,10 @@ async fn world() -> World {
     let (store, guard) = new_store("slimm-invite-landing").await;
     let (admin, admin_id) = register(&store, "root").await;
     let (member, _) = register(&store, "nia-private-name").await;
+    let state = support::app::state(store.clone());
     World {
-        router: app(store.clone()),
+        router: slimm_server::http::router(state.clone()),
+        state,
         store,
         admin,
         admin_id,
@@ -149,6 +152,7 @@ async fn unauthenticated_check_carries_only_the_public_fields() {
             "invited_by",
             "member_count",
             "name",
+            "online_count",
             "uses_remaining"
         ]
     );
@@ -332,4 +336,32 @@ async fn only_a_server_manager_changes_the_icon_and_it_must_be_a_small_image() {
     assert!(settings["icon_updated_at"].is_null());
     let after = w.raw("GET", "/space/icon", Some(&w.admin), None).await;
     assert_eq!(after.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn online_count_skips_hidden_and_disconnected_members() {
+    let w = world().await;
+    let code = w.invite().await;
+    let uri = format!("/invites/{code}/check");
+    let (_, body) = w.call("GET", &uri, None, None).await;
+    assert_eq!(body["community"]["online_count"], 0);
+
+    let presence = w.state.hub.presence();
+    let admin = UserId(w.admin_id.parse().unwrap());
+    presence.connect(admin);
+    let (_, body) = w.call("GET", &uri, None, None).await;
+    assert_eq!(body["community"]["online_count"], 1);
+
+    let hidden = w.store.list_members(None, 10).await.unwrap();
+    let member = hidden.iter().find(|m| m.id != admin).unwrap().id;
+    presence.connect(member);
+    w.store
+        .set_presence_visibility(member, slimm_server::presence::Visibility::Hidden)
+        .await
+        .unwrap();
+    let (_, body) = w.call("GET", &uri, None, None).await;
+    assert_eq!(
+        body["community"]["online_count"], 1,
+        "a hidden member counted"
+    );
 }
