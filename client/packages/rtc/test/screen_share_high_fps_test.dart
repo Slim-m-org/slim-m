@@ -2,6 +2,8 @@
 /// When a share may run above 60 fps, and what it drops to otherwise.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -50,6 +52,48 @@ void main() {
       ]) {
         expect(_supported(platform: p), isFalse, reason: p.name);
       }
+    });
+  });
+
+  group('highFrameRateSupported codec decision', () {
+    test('is withdrawn when the space prefers software codecs', () {
+      expect(
+        highFrameRateSupported(
+          platform: VideoPlatform.linux,
+          probe: _gpu,
+          acceleration: HardwareAcceleration.auto,
+          space: SpaceCodecPreference.software,
+        ),
+        isFalse,
+      );
+    });
+
+    test('is withdrawn when the probed encoder is distrusted', () {
+      expect(
+        highFrameRateSupported(
+          platform: VideoPlatform.linux,
+          probe: _gpu,
+          acceleration: HardwareAcceleration.auto,
+          distrustedEncoder: 'nvenc',
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('probeAnswered', () {
+    test('is true when the probe answers in time', () async {
+      expect(await probeAnswered(Future<void>.value()), isTrue);
+    });
+
+    test('is false when the probe never answers', () async {
+      expect(
+        await probeAnswered(
+          Completer<void>().future,
+          wait: const Duration(milliseconds: 10),
+        ),
+        isFalse,
+      );
     });
   });
 

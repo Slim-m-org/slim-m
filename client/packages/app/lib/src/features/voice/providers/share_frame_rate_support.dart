@@ -5,6 +5,9 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../providers/server_info.dart';
+import 'encoder_verdict.dart';
+import 'space_video_limits.dart';
 import 'voice_settings_controller.dart';
 
 /// True once the hardware encoder probe has answered and acceleration is on.
@@ -12,7 +15,13 @@ final highFrameRateAvailableProvider = FutureProvider<bool>((ref) async {
   final acceleration = ref.watch(
     voiceSettingsControllerProvider.select((s) => s.hardwareAcceleration),
   );
+  final space = ref.watch(
+    serverInfoProvider.select((s) => s.valueOrNull?.videoLimits.codec ?? ''),
+  );
+  final distrusted = ref.watch(distrustedEncoderProvider);
   return highFrameRateSupported(
+    space: spaceCodecPreferenceFrom(space),
+    distrustedEncoder: distrusted,
     platform: currentVideoPlatform(),
     probe: await sharedHardwareEncoderProbe.probe(),
     acceleration: acceleration,

@@ -44,6 +44,8 @@ class VideoCodecSelector {
         platform: _platform,
         probe: _known,
         acceleration: _softwareForced ? HardwareAcceleration.off : acceleration,
+        space: space,
+        distrustedEncoder: distrustedEncoder,
       );
 
   /// The user's Hardware acceleration setting.
