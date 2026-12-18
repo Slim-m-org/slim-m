@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.155.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.154.0...client-v0.155.0) (2026-12-18)
+
+
+### Features
+
+* compact game cards, invite cards in chat, and a clearer module consent flow ([#2621](https://github.com/Slim-m-org/slim-m/issues/2621)) ([26e9822](https://github.com/Slim-m-org/slim-m/commit/26e982258a17048c4f0ad6f432d0126ebc5c6495))
+
+
+### Bug Fixes
+
+* batch 56 - one request for role grants, poll reply quotes, unknown sign-in names, sonar findings ([#2618](https://github.com/Slim-m-org/slim-m/issues/2618)) ([fce9ebb](https://github.com/Slim-m-org/slim-m/commit/fce9ebba2ae017347f1bf34401405f8040df3f5c))
+
 ## [0.154.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.153.0...client-v0.154.0) (2026-12-18)
 
 
