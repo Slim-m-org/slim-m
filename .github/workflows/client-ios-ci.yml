@@ -129,7 +129,8 @@ jobs:
           for f in client/packages/app/ios/Runner/*.swift \
                    client/packages/app/ios/Runner/*.m \
                    client/packages/app/ios/NotificationService/*.swift \
-                   client/packages/app/ios/ShareExtension/*.swift; do
+                   client/packages/app/ios/ShareExtension/*.swift \
+                   client/packages/app/ios/CallActivity/*.swift; do
             [ -e "$f" ] || continue
             name=$(basename "$f")
             grep -qF "$name in Sources" <<<"$sources" || {
@@ -227,7 +228,7 @@ jobs:
       - name: the app extensions embed no frameworks
         run: |
           set -euo pipefail
-          for name in BroadcastExtension ShareExtension; do
+          for name in BroadcastExtension ShareExtension CallActivity; do
             found=0
             while IFS= read -r appex; do
               found=1

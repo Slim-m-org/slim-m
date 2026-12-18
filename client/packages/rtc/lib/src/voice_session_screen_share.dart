@@ -9,11 +9,12 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'broadcast_bridge.dart';
 import 'desktop_sources.dart';
-import 'package:slimm_api/api.dart' show LogTag, reportFailure;
+import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
 
 import 'screen_share.dart';
 import 'screen_share_audio_mute.dart';
 import 'screen_share_control.dart';
+import 'screen_share_high_fps.dart';
 import 'screen_share_local.dart';
 import 'screen_share_source_watch.dart';
 import 'screen_share_publish.dart';
@@ -130,8 +131,8 @@ class VoiceScreenShare {
   }
 
   Future<ScreenShareOutcome> _apply(bool enabled, ShareRequest request) async {
-    final ShareRequest(:quality, :sourceId, :includeAudio, :maxHeight) =
-        request;
+    final ShareRequest(:sourceId, :includeAudio, :maxHeight) = request;
+    final quality = await _allowedQuality(enabled, request.quality);
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
     if (!enabled) localShareCapturedSize.value = null;
@@ -159,6 +160,28 @@ class VoiceScreenShare {
     );
     host.refresh();
     return outcome;
+  }
+
+  Future<ScreenShareQuality> _allowedQuality(
+    bool enabled,
+    ScreenShareQuality chosen,
+  ) async {
+    if (!enabled || chosen.fps <= ScreenShareFps.fps60.value) return chosen;
+    if (!await probeAnswered(codec.warm)) {
+      AppLog.info(
+          LogTag.voice, 'The encoder probe did not answer; sharing at 60 fps');
+      return clampShareFrameRate(chosen, highFrameRateAvailable: false);
+    }
+    final allowed = clampShareFrameRate(
+      chosen,
+      highFrameRateAvailable: codec.highFrameRateAvailable,
+      spaceMaxBitrateKbps: codec.spaceMaxBitrateKbps,
+    );
+    if (allowed != chosen) {
+      AppLog.info(LogTag.voice,
+          'Share ${chosen.id} is not available here; sharing ${allowed.id}');
+    }
+    return allowed;
   }
 
   Future<({int width, int height})?> _measureAndKeep(

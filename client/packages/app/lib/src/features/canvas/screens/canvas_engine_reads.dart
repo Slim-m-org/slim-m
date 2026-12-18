@@ -6,6 +6,31 @@ const _readFailureTag = 'load canvas contents';
 /// The region reads of [CanvasEngine]: one pass over the padded view, and the
 /// background walk over the rest of the board once it lands.
 extension CanvasEngineReads on CanvasEngine {
+  CanvasCommitQueue _newCommitQueue() => CanvasCommitQueue(
+    onWrite: _opening.viewerActed,
+    client: _client,
+    channelId: channelId,
+    onPlaced: _apply,
+    onFailed: (id, message) {
+      document
+        ..kill(id)
+        ..refresh();
+      reportError(message);
+    },
+    onRemoved: (id) {
+      document
+        ..removeObject(id)
+        // The removal's seq is unread; the cursor bounds it, and the feed replays it if a stale read lands first.
+        ..confirmRemoved([id], sync.asOfSeq ?? 0)
+        ..refresh();
+      reportError('That stroke was erased while it was being saved.');
+    },
+    onEraseOnConfirm: (id) => unawaited(ops.eraseOnConfirm(id)),
+    timedOutUntil: () => _ref.read(meProvider).valueOrNull?.timedOutUntil,
+    onUnsaved: (id, {required unsaved}) =>
+        document.setUnsaved(id, unsaved: unsaved),
+  );
+
   /// Ends in the same turn it decides to, so a read asked for in between
   /// starts a pass of its own instead of joining one that is over.
   Future<void> _readUntilSettled(bool keepError) async {
@@ -148,6 +173,7 @@ extension CanvasEngineReads on CanvasEngine {
       ).run();
       if (!mounted) return;
       if (complete) _fetched = world;
+      _opening.settle();
       _emit((s) => s.copyWith(truncated: !complete, clearPaging: true));
     } on api.ApiException catch (error, stack) {
       api.reportFailure(
@@ -157,7 +183,10 @@ extension CanvasEngineReads on CanvasEngine {
         stack,
       );
       _boardPaged = false;
-      if (mounted) _emit((s) => s.copyWith(clearPaging: true));
+      if (mounted) {
+        _opening.settle();
+        _emit((s) => s.copyWith(clearPaging: true));
+      }
     } finally {
       _paging = false;
     }

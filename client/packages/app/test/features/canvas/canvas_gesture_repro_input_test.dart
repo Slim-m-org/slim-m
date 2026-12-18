@@ -245,6 +245,17 @@ void main() {
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         try {
           final rig = await FuzzRig.start(tester, phone: true);
+          // The zoom a phone opened at before its floor reached the whole board.
+          rig.document.setCamera(
+            Camera(
+              y: canvasBoard.top,
+              zoom: boardCoverZoom(
+                canvasBoard,
+                Size(390, 844 - rig.document.bottomInset),
+              ),
+            ),
+          );
+          await tester.pump();
           final pointer = await down(
             tester,
             onStroke(rig, 's1') + const Offset(0, 8),

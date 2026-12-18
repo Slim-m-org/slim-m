@@ -29,6 +29,7 @@ class CanvasPresenceLayout {
     this.tileHeight = 160,
     this.gap = 24,
     this.margin = 24,
+    this.topInset = defaultTopInset,
     this.maxRowWidth,
   });
 
@@ -40,6 +41,13 @@ class CanvasPresenceLayout {
   /// default camera (top-left at world `(0, 0)`) starts with bubbles already
   /// in view rather than off past the edge of the initial viewport.
   final double margin;
+
+  /// World units added above the first row, so an untouched tile opens clear of the view and zoom chips in the pane's top left corner.
+  ///
+  /// A constant rather than a function of the viewer's zoom, so every viewer still computes the same default spot. 152 plus [margin] is about 80 screen px at the 0.45 fit zoom of a 900 by 600 pane and more than that on anything larger.
+  final double topInset;
+
+  static const defaultTopInset = 152.0;
 
   /// How wide a row of tiles may grow before the next one wraps onto a new
   /// row, or null for the single unbounded row this class used to always
@@ -72,6 +80,7 @@ class CanvasPresenceLayout {
         tileHeight: tileHeight,
         gap: gap,
         margin: margin,
+        topInset: topInset,
         maxRowWidth: width > 0 ? width : null,
       );
 
@@ -90,7 +99,8 @@ class CanvasPresenceLayout {
     final placed = <String, Rect>{};
     final limit = maxRowWidth;
     var left = margin;
-    var top = margin;
+    final firstTop = margin + topInset;
+    var top = firstTop;
     var rowHeight = 0.0;
     for (final key in sorted) {
       final size = sizeFor?.call(key) ?? Size(tileWidth, tileHeight);

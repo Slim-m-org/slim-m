@@ -69,6 +69,12 @@ import UserNotifications
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  /// Best effort: iOS gives no time guarantee, and a killed run is cleared at the next launch.
+  override func applicationWillTerminate(_ application: UIApplication) {
+    voiceCallChannel?.endLiveActivity()
+    super.applicationWillTerminate(application)
+  }
+
   override func application(
     _ application: UIApplication,
     supportedInterfaceOrientationsFor window: UIWindow?

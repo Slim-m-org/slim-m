@@ -13,6 +13,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../screen_overlay/providers/screen_overlay_controller.dart'
     show screenOverlaySupportProvider, screenOverlaySupportedProvider;
+import '../providers/share_frame_rate_support.dart';
 import '../providers/live_quality_restart.dart'
     show shareSettingsPendingNote, shareSettingsPendingProvider;
 import '../providers/video_pause.dart';
@@ -56,6 +57,8 @@ class VideoQualitySection extends ConsumerWidget {
     final spaceBitrateCapKbps =
         ref.watch(serverInfoProvider).valueOrNull?.videoLimits.maxBitrateKbps ??
         0;
+    final highFps =
+        ref.watch(highFrameRateAvailableProvider).valueOrNull ?? false;
     final cameraReach = ref.watch(cameraReachProvider);
     final stamps = ref.watch(canvasStampsSupportedProvider);
     final supportsAudio = ref
@@ -141,8 +144,18 @@ class VideoQualitySection extends ConsumerWidget {
                 spaceBitrateCapKbps,
               ),
               values: ScreenShareFps.values,
-              selected: settings.screenShareQuality.frameRate,
+              selected: effectiveShareFps(
+                settings.screenShareQuality,
+                highFrameRateAvailable: highFps,
+                spaceCapKbps: spaceBitrateCapKbps,
+              ),
               nameOf: (f) => f.label,
+              disabledReasonOf: (f) => shareFrameRateBlockedReason(
+                f,
+                resolution: settings.screenShareQuality.resolution,
+                highFrameRateAvailable: highFps,
+                spaceCapKbps: spaceBitrateCapKbps,
+              ),
               onSelected: notifier.setScreenShareFps,
             ),
             // Absent, never disabled, where this platform cannot publish it; see supportsScreenShareAudio.

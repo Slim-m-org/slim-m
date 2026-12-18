@@ -38,15 +38,17 @@ import 'reply_target_summary.dart' show ReplyAttachmentThumb;
 Future<void> forwardMessage(
   BuildContext context,
   WidgetRef ref,
-  Message message,
-) async {
+  Message message, {
+  List<String>? attachmentIds,
+}) async {
   final extras = ref.read(messageExtrasProvider.notifier).extrasFor(message.id);
   final target = await showAppSheet<ForwardTarget>(
     context,
     scrolls: true,
     builder: (context) => _ForwardSheet(
       message: message,
-      attachmentIds: [for (final a in extras.attachments) a.id],
+      attachmentIds:
+          attachmentIds ?? [for (final a in extras.attachments) a.id],
     ),
   );
   if (target == null || !context.mounted) return;

@@ -103,3 +103,7 @@ class ChannelHardwareEncoderProbe implements HardwareEncoderProbe {
     }
   }
 }
+
+/// The one probe a run shares, because answering it encodes real frames.
+final HardwareEncoderProbe sharedHardwareEncoderProbe =
+    ChannelHardwareEncoderProbe();

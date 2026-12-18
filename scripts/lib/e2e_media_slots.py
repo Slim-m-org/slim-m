@@ -54,8 +54,8 @@ _DRAG_ONE = (70, 50)
 _DRAG_TWO = (120, 90)
 
 
-# Off the tile's centre: an untouched tile sits under the board's zoom chips, and its corner controls show on hover.
-_GRAB = (25, 0)
+# The tile's centre: an untouched tile opens clear of the board's zoom chips.
+_GRAB = (0, 0)
 
 
 def _drag_tile(client, label, dx, dy):

@@ -67,16 +67,16 @@ void main() {
 
       final expected = noteBoxFor(
         longText,
-        width: defaultNoteWidth,
-        minHeight: defaultNoteHeight,
-        fontSize: noteFontSizeForWidth(defaultNoteWidth),
+        width: defaultNoteWidth * defaultBoxScale(1),
+        minHeight: defaultNoteHeight * defaultBoxScale(1),
+        fontSize: noteFontSizeForWidth(defaultNoteWidth * defaultBoxScale(1)),
       );
       expect(requests.single['w'], expected.width);
       expect(requests.single['h'], expected.height);
       expect(requests.single['props'], isNot(contains('font_size')));
       expect(
         requests.single['h'],
-        greaterThan(defaultNoteHeight),
+        greaterThan(defaultNoteHeight * defaultBoxScale(1)),
         reason: 'the whole point: a long note gets more than the default',
       );
     },
@@ -334,7 +334,107 @@ void main() {
       onError: (_) => fail('must not error'),
     );
 
-    expect(requests.single['w'], defaultShapeWidth);
-    expect(requests.single['h'], defaultShapeHeight);
+    expect(requests.single['w'], defaultShapeWidth * defaultBoxScale(1));
+    expect(requests.single['h'], defaultShapeHeight * defaultBoxScale(1));
+  });
+
+  group('a tapped box is sized to the view, not to the board', () {
+    Future<List<Map<String, dynamic>>> placeAt(
+      double zoom,
+      Future<void> Function(CanvasQuickPlacement placement) place,
+    ) async {
+      final requests = <Map<String, dynamic>>[];
+      final client = testApi(
+        (request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          requests.add(body);
+          return http.Response(
+            jsonEncode({
+              ...body,
+              'z_index': 1,
+              'author_id': 'me',
+              'seq': 1,
+              'created_at': 0,
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        },
+        session: api.SessionStore(
+          tokens: const api.TokenPair(
+            userId: 'me',
+            accessToken: 'access',
+            refreshToken: 'refresh',
+            accessExpiresAt: 0,
+          ),
+        ),
+      );
+      final document = CanvasDocument()
+        ..setBoard(canvasBoard, sharedArea: canvasSharedArea)
+        ..setCamera(Camera(zoom: zoom));
+      await place(
+        CanvasQuickPlacement(
+          client: client,
+          channelId: 'c1',
+          document: document,
+          timedOutUntil: () => null,
+        ),
+      );
+      return requests;
+    }
+
+    Future<double> shapeWidthAt(double zoom) async {
+      final sent = await placeAt(
+        zoom,
+        (p) => p.placeShape(
+          Offset.zero,
+          CanvasShapeKind.rectangle,
+          onError: (_) => fail('must not error'),
+        ),
+      );
+      return (sent.single['w'] as num).toDouble();
+    }
+
+    testWidgets('zooming in makes a new shape smaller in the world', (
+      tester,
+    ) async {
+      final near = await shapeWidthAt(1.5);
+      final mid = await shapeWidthAt(0.8);
+
+      expect(near, lessThan(mid));
+      expect(
+        near * 1.5,
+        closeTo(defaultShapeWidth * defaultBoxScale(1.5) * 1.5, 0.01),
+      );
+    });
+
+    testWidgets('zoomed out it stops at the world default', (tester) async {
+      expect(await shapeWidthAt(0.1), defaultShapeWidth);
+    });
+
+    testWidgets('zoomed far in it stops at the floor', (tester) async {
+      expect(
+        await shapeWidthAt(8),
+        closeTo(defaultShapeWidth * minDefaultBoxScale, 0.001),
+      );
+    });
+
+    testWidgets('a tapped note takes the same share of its default box', (
+      tester,
+    ) async {
+      final sent = await placeAt(
+        1.5,
+        (p) => p.placeNote(
+          Offset.zero,
+          'hi',
+          onError: (_) => fail('must not error'),
+        ),
+      );
+
+      expect(
+        (sent.single['w'] as num).toDouble(),
+        closeTo(defaultNoteWidth * defaultBoxScale(1.5), 0.001),
+      );
+    });
   });
 }

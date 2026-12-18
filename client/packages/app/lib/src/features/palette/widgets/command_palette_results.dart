@@ -12,6 +12,7 @@ import '../../members/providers/known_mention_names.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import 'command_palette_items.dart';
 import 'command_palette_rows.dart';
+import 'palette_message_menu.dart';
 import 'palette_reveal.dart';
 
 /// One titled run of rows; [count] is what its header shows, when not the row count.
@@ -39,6 +40,7 @@ class PaletteResultsList extends ConsumerWidget {
     required this.maxHeight,
     required this.onRun,
     required this.notice,
+    this.menuHandle,
   });
 
   final List<PaletteSection> sections;
@@ -50,6 +52,9 @@ class PaletteResultsList extends ConsumerWidget {
   final double maxHeight;
   final ValueChanged<PaletteResultItem> onRun;
   final PaletteSearchNotice notice;
+
+  /// Reaches the highlighted message hit's menu, for the keyboard.
+  final PaletteMenuHandle? menuHandle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -136,15 +141,19 @@ class PaletteResultsList extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (i == 0) header,
-                PaletteResultRow(
-                  item: item,
-                  query: query,
-                  highlighted: at == highlighted,
-                  touch: compact,
-                  onTap: () => onRun(item),
-                  knownUsernames: lookups.usernames,
-                  knownRoleNames: lookups.roles,
-                  customEmoji: lookups.emoji,
+                _withMenu(
+                  item,
+                  at == highlighted,
+                  PaletteResultRow(
+                    item: item,
+                    query: query,
+                    highlighted: at == highlighted,
+                    touch: compact,
+                    onTap: () => onRun(item),
+                    knownUsernames: lookups.usernames,
+                    knownRoleNames: lookups.roles,
+                    customEmoji: lookups.emoji,
+                  ),
                 ),
               ],
             ),
@@ -154,6 +163,18 @@ class PaletteResultsList extends ConsumerWidget {
     }
     return rows;
   }
+
+  /// Only a message hit has a menu; the others open and nothing more.
+  Widget _withMenu(PaletteResultItem item, bool highlighted, Widget row) =>
+      item.kind == PaletteKind.message && item.message != null
+      ? PaletteMessageMenu(
+          key: ValueKey(item.message!.id),
+          item: item,
+          highlighted: highlighted,
+          handle: menuHandle,
+          child: row,
+        )
+      : row;
 
   List<Widget> _forbidden(AppTokens tokens) => [
     const PaletteSectionHeader(label: 'Messages', count: 0),

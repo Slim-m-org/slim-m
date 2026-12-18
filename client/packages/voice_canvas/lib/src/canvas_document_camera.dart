@@ -12,6 +12,9 @@ extension CanvasDocumentCamera on CanvasDocument {
         board == null && (clamped.x != next.x || clamped.y != next.y);
     if (board != null && !_viewport.isEmpty) {
       _atFit = _isSharedCamera(clamped, board);
+      if (_openingView != null) {
+        _atOpening = clamped == _openingCamera(board, _openingView!);
+      }
     }
     if (clamped == _camera) return;
     _camera = clamped;
@@ -22,7 +25,9 @@ extension CanvasDocumentCamera on CanvasDocument {
     if (size == _viewport) return;
     _viewport = size;
     final board = _board;
-    _camera = board != null && _atFit ? _sharedCamera(board) : _clamp(_camera);
+    _camera = board != null && (_atFit || _atOpening)
+        ? _homeCamera(board)
+        : _clamp(_camera);
     if (board != null && !size.isEmpty) {
       _atFit = _isSharedCamera(_camera, board);
     }

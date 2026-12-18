@@ -45,6 +45,7 @@ import 'canvas_presence_geometry.dart'
     show presenceTileIdentity, presenceTileKind;
 import 'canvas_object_locks.dart';
 import 'canvas_object_preview_relay.dart';
+import 'canvas_opening_view.dart';
 import 'canvas_ops_controller.dart';
 import 'canvas_personal_layout_keeper.dart';
 import 'canvas_stroke_preview_relay.dart';
@@ -102,7 +103,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
       }
     });
     // No fetch here: CanvasSurface's first setViewport call reaches _onCameraMoved below and fetches the real region, not a wasted one against a zero viewport.
-    document.setBoard(canvasBoard, sharedArea: canvasSharedArea);
+    _opening.open();
     document.addListener(_onCameraMoved);
     document.addListener(_follower.onViewMoved);
     viewMode.addListener(_follower.onViewModeChanged);
@@ -120,6 +121,12 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
   }
 
   /// Resolved up front: the provider that made it is gone by [dispose].
+  late final CanvasOpeningView _opening = CanvasOpeningView(
+    ref: _ref,
+    document: document,
+    channelId: channelId,
+  );
+
   late final CanvasViewMemory _viewMemory = _ref.read(canvasViewMemoryProvider);
 
   /// Puts the camera back where this viewer left it in the shared view, once the pane has a size to hold it to.
@@ -129,7 +136,9 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
     void apply() {
       if (document.viewport.isEmpty) return;
       document.removeListener(apply);
-      if (!viewMode.personal && _focusedTile == null) document.setCamera(kept);
+      if (viewMode.personal || _focusedTile != null) return;
+      _opening.viewerActed();
+      kept.onShared ? document.fitBoard() : document.setCamera(kept.camera);
     }
 
     document.addListener(apply);
@@ -139,7 +148,11 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
   void _rememberSharedView() {
     final held = _focusedTile != null || _viewRelay?.following.value != null;
     if (held || viewMode.personal || document.viewport.isEmpty) return;
-    _viewMemory.keep(channelId, document.isFitted ? null : document.camera);
+    _viewMemory.keepViewOf(
+      channelId,
+      document,
+      engineChose: _opening.untouched,
+    );
   }
 
   String? _focusedTile;
@@ -264,29 +277,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
   Rect? _lastCameraView;
 
   CanvasCommitQueue? _queue;
-  CanvasCommitQueue get commits => _queue ??= CanvasCommitQueue(
-    client: _client,
-    channelId: channelId,
-    onPlaced: _apply,
-    onFailed: (id, message) {
-      document
-        ..kill(id)
-        ..refresh();
-      reportError(message);
-    },
-    onRemoved: (id) {
-      document
-        ..removeObject(id)
-        // The removal's seq is unread; the cursor bounds it, and the feed replays it if a stale read lands first.
-        ..confirmRemoved([id], sync.asOfSeq ?? 0)
-        ..refresh();
-      reportError('That stroke was erased while it was being saved.');
-    },
-    onEraseOnConfirm: (id) => unawaited(ops.eraseOnConfirm(id)),
-    timedOutUntil: () => _ref.read(meProvider).valueOrNull?.timedOutUntil,
-    onUnsaved: (id, {required unsaved}) =>
-        document.setUnsaved(id, unsaved: unsaved),
-  );
+  CanvasCommitQueue get commits => _queue ??= _newCommitQueue();
 
   CanvasOpsController? _opsController;
   CanvasOpsController get ops => _opsController ??= CanvasOpsController(
@@ -300,6 +291,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
       return fetch(keepError: true);
     },
     isLocked: objectLocks.isLocked,
+    onWrite: _opening.viewerActed,
     onObjectPlaced: hydrator.hydrate,
     onUnknownOutcome: sync.catchUp,
   );

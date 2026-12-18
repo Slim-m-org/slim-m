@@ -77,7 +77,14 @@ http.Client fakeClient({
     if (searchForbidden) {
       return http.Response(jsonEncode({'error': 'denied'}), 403);
     }
-    return http.Response(jsonEncode(hitsFor?.call(request.url) ?? hits), 200);
+    return http.Response.bytes(
+      utf8.encode(jsonEncode(hitsFor?.call(request.url) ?? hits)),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  }
+  if (request.url.path.contains('/reactions/')) {
+    return http.Response('', 204);
   }
   if (request.method == 'POST' && request.url.path == '/dms/other') {
     return http.Response(

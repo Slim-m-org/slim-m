@@ -51,9 +51,9 @@ Future<void> _pump(WidgetTester tester, Size size) async {
   await pumpCanvasPane(tester, container, board: true, tool: null);
 }
 
-/// Where the shared area lands on screen at the opening fit.
+/// Where the shared area lands on screen once the view is fitted to it.
 Rect _sharedOnScreen(WidgetTester tester) {
-  final document = surfaceDocument(tester);
+  final document = surfaceDocument(tester)..fitBoard();
   final origin = tester.getTopLeft(find.byType(CanvasSurface));
   final zoom = document.camera.zoom;
   final view = document.worldView.topLeft;

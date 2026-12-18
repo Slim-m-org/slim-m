@@ -67,6 +67,7 @@ class CanvasCommitQueue {
     required this.onEraseOnConfirm,
     required this.timedOutUntil,
     this.onUnsaved,
+    this.onWrite,
   });
 
   final api.SlimmApi client;
@@ -96,6 +97,9 @@ class CanvasCommitQueue {
   /// Told when a stroke's save starts being retried, and again when it settles either way.
   final void Function(String id, {required bool unsaved})? onUnsaved;
 
+  /// Called as this viewer queues a placement.
+  final void Function()? onWrite;
+
   final List<CanvasCommit> _pending = <CanvasCommit>[];
   final Set<String> _armedForRemoval = <String>{};
   final Set<String> _attempted = <String>{};
@@ -111,6 +115,7 @@ class CanvasCommitQueue {
 
   void add(CanvasCommit commit) {
     if (_closed) return;
+    onWrite?.call();
     if (_retrying) onUnsaved?.call(commit.id, unsaved: true);
     _pending.add(commit);
     unawaited(_drain());

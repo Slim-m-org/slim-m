@@ -65,7 +65,7 @@ void main() {
     final firstId = fixture.posted.single['id'] as String;
 
     gesture = await tester.startGesture(
-      screenFor(tester, const Offset(200, 200)),
+      screenFor(tester, const Offset(320, 260)),
     );
     await gesture.up();
     await tester.pumpAndSettle();

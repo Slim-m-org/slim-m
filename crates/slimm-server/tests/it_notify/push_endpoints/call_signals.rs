@@ -31,6 +31,18 @@ pub(crate) async fn register_device(
     push_token: &str,
     voip_push_token: Option<&str>,
 ) -> SecretKey {
+    register_device_content(app, token, platform, push_token, voip_push_token, false).await
+}
+
+/// As [`register_device`], with the device's content preference chosen.
+async fn register_device_content(
+    app: &axum::Router,
+    token: &str,
+    platform: &str,
+    push_token: &str,
+    voip_push_token: Option<&str>,
+    include_content: bool,
+) -> SecretKey {
     let secret = SecretKey::generate(&mut OsRng);
     let response = app
         .clone()
@@ -43,7 +55,7 @@ pub(crate) async fn register_device(
                 "push_token": push_token,
                 "voip_push_token": voip_push_token,
                 "push_public_key": BASE64.encode(secret.public_key().as_bytes()),
-                "include_content": false,
+                "include_content": include_content,
                 "include_content_chosen": true,
             })),
         ))
@@ -294,4 +306,49 @@ async fn a_ring_the_relay_asked_to_retry_is_not_resent_after_the_call_ended() {
 
     let rings = with_kind(&call.mock.all_messages(), "call").len();
     assert_eq!(rings, 1, "the ring was sent again after its call ended");
+}
+
+fn unseal_ring(secret: &SecretKey, message: &Value) -> Value {
+    let sealed = BASE64.decode(message["payload"].as_str().unwrap()).unwrap();
+    serde_json::from_slice(&secret.unseal(&sealed).expect("unseal")).unwrap()
+}
+
+#[tokio::test]
+async fn the_ios_ring_names_the_caller_only_inside_the_seal_for_a_device_that_wants_content() {
+    let call = call_setup().await;
+    let with_name = register_device_content(
+        &call.app,
+        &call.bob_token,
+        "ios",
+        "bob-apns",
+        Some("bob-voip"),
+        true,
+    )
+    .await;
+    call.ring().await;
+    let messages = call.wait_for_kind("call").await;
+    let ring = with_kind(&messages, "call")[0];
+    assert_eq!(ring["token"], "bob-voip");
+    assert!(
+        !ring.to_string().contains("alice"),
+        "the name must never ride in the clear"
+    );
+    assert_eq!(unseal_ring(&with_name, ring)["caller_name"], "alice");
+}
+
+#[tokio::test]
+async fn the_ios_ring_carries_no_name_for_a_device_that_opted_out_of_content() {
+    let call = call_setup().await;
+    let bare = register_device(
+        &call.app,
+        &call.bob_token,
+        "ios",
+        "bob-apns",
+        Some("bob-voip"),
+    )
+    .await;
+    call.ring().await;
+    let messages = call.wait_for_kind("call").await;
+    let ring = with_kind(&messages, "call")[0];
+    assert!(unseal_ring(&bare, ring).get("caller_name").is_none());
 }

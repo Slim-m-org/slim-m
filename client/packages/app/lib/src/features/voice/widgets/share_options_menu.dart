@@ -19,6 +19,8 @@ import '../../../widgets/control_menu_entries.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart' show ControlOptionEntry;
 import '../providers/live_quality_restart.dart';
+import '../providers/share_frame_rate_support.dart';
+import '../../../providers/server_info.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart';
@@ -138,6 +140,17 @@ List<ControlOptionEntry> _qualityChoices(
   final shown = effectiveShareResolution(chosen, maxHeight);
   const resolutions = ScreenShareResolution.values;
   const rates = ScreenShareFps.values;
+  final highFps =
+      ref.watch(highFrameRateAvailableProvider).valueOrNull ?? false;
+  final capKbps =
+      ref.watch(serverInfoProvider).valueOrNull?.videoLimits.maxBitrateKbps ??
+      0;
+  String? blocked(ScreenShareFps f) => shareFrameRateBlockedReason(
+    f,
+    resolution: chosen,
+    highFrameRateAvailable: highFps,
+    spaceCapKbps: capKbps,
+  );
   return [
     ControlSegmented(
       label: 'Resolution',
@@ -155,8 +168,21 @@ List<ControlOptionEntry> _qualityChoices(
     ),
     ControlSegmented(
       label: 'Frame rate',
-      options: [for (final f in rates) AppSegmentedOption(label: f.label)],
-      selectedIndex: rates.indexOf(settings.screenShareQuality.frameRate),
+      options: [
+        for (final f in rates)
+          AppSegmentedOption(
+            label: f.label,
+            disabled: blocked(f) != null,
+            disabledReason: blocked(f),
+          ),
+      ],
+      selectedIndex: rates.indexOf(
+        effectiveShareFps(
+          settings.screenShareQuality,
+          highFrameRateAvailable: highFps,
+          spaceCapKbps: capKbps,
+        ),
+      ),
       onSelected: (i) => unawaited(notifier.setScreenShareFps(rates[i])),
     ),
     if (ref.watch(shareSettingsPendingProvider))

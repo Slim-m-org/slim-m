@@ -122,7 +122,7 @@ List<Map<String, dynamic>> seededBoard() => [
       'color': 'annotation',
     },
     x: 200,
-    y: 200,
+    y: 430,
     w: 300,
     h: 90,
     seq: 1,
@@ -287,6 +287,8 @@ class FuzzRig {
     // Registered after the container's, so it runs first and unmounts the pane while the container is alive.
     addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
     await tester.pumpAndSettle();
+    surfaceDocument(tester).fitBoard();
+    await tester.pump();
     return FuzzRig._(tester, fixture, container, frames, phone);
   }
 

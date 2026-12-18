@@ -86,6 +86,12 @@ Future<int> _pumpAt(
   return _rowCount(tester);
 }
 
+/// The share menu's server-info read is auto-disposed when a sweep step replaces the dock; let that land.
+Future<void> _flushDisposals(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(milliseconds: 1));
+}
+
 void main() {
   for (final tool in [CanvasTool.pen, CanvasTool.shape, CanvasTool.eraser]) {
     testWidgets('nothing clips or scrolls from 360 to 1100 wide ($tool)', (
@@ -98,6 +104,7 @@ void main() {
         expect(rows, greaterThanOrEqualTo(previous), reason: 'at $pane');
         previous = rows;
       }
+      await _flushDisposals(tester);
     });
   }
 
@@ -109,11 +116,13 @@ void main() {
       final rows = await _pumpAt(tester, pane, CanvasTool.pen, stamps: true);
       expect(rows, inInclusiveRange(1, 3), reason: 'at $pane');
     }
+    await _flushDisposals(tester);
   });
 
   testWidgets('the 795dp pane a 1280 window gets is one row', (tester) async {
     expect(await _pumpAt(tester, 795, CanvasTool.pen), 1);
     expect(tester.getSize(find.byType(FloatingDockCard)).height, lessThan(60));
+    await _flushDisposals(tester);
   });
 
   testWidgets('a mid-width pane takes two rows, a narrow one three', (
@@ -122,6 +131,7 @@ void main() {
     expect(await _pumpAt(tester, 560, CanvasTool.pen), 2);
     expect(await _pumpAt(tester, 420, CanvasTool.pen), 2);
     expect(await _pumpAt(tester, 360, CanvasTool.pen), 3);
+    await _flushDisposals(tester);
   });
 
   testWidgets('the thresholds sit just above what each layout needs', (
@@ -163,5 +173,6 @@ void main() {
       await switchesAt(2, 300),
       inInclusiveRange(twoRow, twoRow + headroom),
     );
+    await _flushDisposals(tester);
   });
 }

@@ -135,13 +135,13 @@ void main() {
   ) async {
     final engine = await _pane(tester);
     final dock = tester.getRect(_dock());
-    final zoom = tester.getRect(find.text('100%'));
+    final zoom = tester.getRect(find.text('200%'));
 
     engine.reportError(_failure);
     await pumpFrames(tester, frames: 20);
 
     expect(tester.getRect(_dock()), dock);
-    expect(tester.getRect(find.text('100%')), zoom);
+    expect(tester.getRect(find.text('200%')), zoom);
   });
 
   testWidgets('hidden ink is said beside the zoom readout it depends on', (

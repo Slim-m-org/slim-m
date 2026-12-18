@@ -181,7 +181,10 @@ void main() {
       viewport: Size.zero,
     );
 
-    expect(rects[keys.single]!.topLeft, const Offset(24, 24));
+    expect(
+      rects[keys.single]!.topLeft,
+      Offset(layout.margin, layout.margin + layout.topInset),
+    );
   });
 
   test('a blocked tile keeps its slot so the others do not move', () {

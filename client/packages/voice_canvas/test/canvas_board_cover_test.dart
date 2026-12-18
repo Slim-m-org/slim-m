@@ -18,9 +18,19 @@ void _expectInsideBoard(CanvasDocument document, {double inset = 0}) {
     document.viewport.width / camera.zoom,
     (document.viewport.height - inset) / camera.zoom,
   );
+  final letterboxed = view.width > canvasBoard.width + 1e-6 ||
+      view.height > canvasBoard.height + 1e-6;
+  if (letterboxed) {
+    expect(view.inflate(1e-6).overlaps(canvasBoard), isTrue);
+    return;
+  }
   expect(canvasBoard.inflate(1e-6).contains(view.topLeft), isTrue);
   expect(canvasBoard.inflate(1e-6).contains(view.bottomRight), isTrue);
 }
+
+double _expectedFloor(Size pane) => pane.height > pane.width
+    ? boardFitZoom(canvasBoard, pane)
+    : boardCoverZoom(canvasBoard, pane);
 
 void main() {
   const panes = [Size(1200, 900), Size(390, 844), Size(2560, 1000)];
@@ -37,8 +47,7 @@ void main() {
       final document = _document(pane);
       document.setCamera(const Camera(zoom: 0.01));
       expect(document.camera.zoom, closeTo(document.zoomFloor, 1e-9));
-      expect(
-          document.zoomFloor, closeTo(boardCoverZoom(canvasBoard, pane), 1e-9));
+      expect(document.zoomFloor, closeTo(_expectedFloor(pane), 1e-9));
       _expectInsideBoard(document);
     }
   });
@@ -87,10 +96,23 @@ void main() {
     expect(document.worldView.contains(tile.center), isTrue);
   });
 
-  test('a tall pane opens at the floor and still reads as 100 percent', () {
+  test('a phone can zoom out until the whole board is in view', () {
+    const pane = Size(390, 844);
+    final document = _document(pane);
+    document.setCamera(const Camera(zoom: 0.01));
+    final view = document.worldView;
+    expect(view.width, greaterThanOrEqualTo(canvasBoard.width - 1e-6));
+    expect(view.height, greaterThanOrEqualTo(canvasBoard.height - 1e-6));
+    expect(view.inflate(1e-6).contains(canvasBoard.topLeft), isTrue);
+    expect(view.inflate(1e-6).contains(canvasBoard.bottomRight), isTrue);
+    expect(document.camera.zoom, closeTo(390 / canvasBoard.width, 1e-9));
+  });
+
+  test('a tall pane still reads its shared fit as 100 percent', () {
     final document = _document(const Size(390, 844));
+    document.fitBoard();
     expect(document.isFitted, isTrue);
-    expect(document.camera.zoom, closeTo(document.zoomFloor, 1e-9));
-    expect(document.sharedFitZoom, closeTo(document.camera.zoom, 1e-9));
+    expect(document.sharedFitZoom, closeTo(390 / canvasSharedArea.width, 1e-9));
+    expect(document.camera.zoom, closeTo(document.sharedFitZoom, 1e-9));
   });
 }

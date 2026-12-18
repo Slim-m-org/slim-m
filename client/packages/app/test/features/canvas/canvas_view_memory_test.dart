@@ -86,7 +86,7 @@ void main() {
     await _settle();
 
     final (other, _) = await open('c2');
-    expect(other.document.isFitted, isTrue);
+    expect(other.document.isAtOpening, isTrue);
   });
 
   test('coming back to the fit forgets the old pan', () async {
@@ -98,6 +98,16 @@ void main() {
 
     final (second, _) = await open('c1');
     expect(second.document.isFitted, isTrue);
+  });
+
+  test('an untouched opening view is not kept', () async {
+    final (first, sub) = await open('c1');
+    expect(first.document.isAtOpening, isTrue);
+    sub.close();
+    await _settle();
+
+    final (second, _) = await open('c1');
+    expect(second.document.isAtOpening, isTrue);
   });
 
   test('following someone is not kept as the viewer\'s own view', () async {
