@@ -503,8 +503,6 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'The call bar now shows the Open canvas button by default. You can '
         'still move it to More from its menu.',
       ),
-      ),
-      WhatsNewPoint(
       WhatsNewPoint('Swipe down on the emoji, GIF or photo panel to close it.'),
     ],
   ),
