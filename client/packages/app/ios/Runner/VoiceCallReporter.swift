@@ -395,7 +395,10 @@ final class VoiceCallChannel: NSObject {
     }
     lockScreen.onControl = sendControl
     liveActivity.onControl = sendControl
+    liveActivity.endLeftovers()
   }
+
+  func endLiveActivity() { liveActivity.end() }
 
   func attach(to messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: Self.name, binaryMessenger: messenger)

@@ -18,12 +18,12 @@ import WidgetKit
   struct CallActivityWidget: Widget {
     var body: some WidgetConfiguration {
       ActivityConfiguration(for: CallActivityAttributes.self) { context in
-        CallActivityLockScreen(name: context.attributes.channelName, state: context.state)
+        CallActivityLockScreen(name: context.state.title, state: context.state)
           .padding(16)
       } dynamicIsland: { context in
         DynamicIsland {
           DynamicIslandExpandedRegion(.leading) {
-            Label(context.attributes.channelName, systemImage: "waveform").lineLimit(1)
+            Label(context.state.title, systemImage: "waveform").lineLimit(1)
           }
           DynamicIslandExpandedRegion(.trailing) {
             CallClock(startedAt: context.state.startedAt).frame(maxWidth: 64)

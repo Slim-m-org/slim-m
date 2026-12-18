@@ -7,11 +7,15 @@ private final class RecordingActivityHost: CallActivityHosting {
   var isAvailable = true
   var events: [String] = []
   var snapshots: [CallActivitySnapshot] = []
+  var startSucceeds = true
 
-  func start(_ snapshot: CallActivitySnapshot) {
+  func start(_ snapshot: CallActivitySnapshot) -> Bool {
     events.append("start")
     snapshots.append(snapshot)
+    return startSucceeds
   }
+
+  func endAll() { events.append("endAll") }
 
   func update(_ snapshot: CallActivitySnapshot) {
     events.append("update")
@@ -67,6 +71,52 @@ final class CallLiveActivityTests: XCTestCase {
     activity.end()
     activity.present(presentation())
     XCTAssertEqual(host.events, ["start", "end", "start"])
+  }
+
+  func testALeftoverActivityIsEndedAtLaunchButNotWhileACallIsLive() {
+    let host = RecordingActivityHost()
+    let activity = CallLiveActivity(host: host, now: { self.now })
+    activity.endLeftovers()
+    activity.present(presentation())
+    activity.endLeftovers()
+    XCTAssertEqual(host.events, ["endAll", "start"])
+  }
+
+  func testNothingIsEndedAtLaunchWhereActivitiesAreOff() {
+    let host = RecordingActivityHost()
+    host.isAvailable = false
+    CallLiveActivity(host: host, now: { self.now }).endLeftovers()
+    XCTAssertEqual(host.events, [])
+  }
+
+  func testAChangedTitleIsSentWithTheUpdate() {
+    let host = RecordingActivityHost()
+    let activity = CallLiveActivity(host: host, now: { self.now })
+    activity.present(["title": "", "muted": false])
+    activity.present(presentation(title: "General"))
+    XCTAssertEqual(host.events, ["start", "update"])
+    XCTAssertEqual(host.snapshots.map { $0.title }, ["Voice call", "General"])
+  }
+
+  func testAFailedStartIsRetriedByTheNextPresentation() {
+    let host = RecordingActivityHost()
+    host.startSucceeds = false
+    let activity = CallLiveActivity(host: host, now: { self.now })
+    activity.present(presentation())
+    host.startSucceeds = true
+    activity.present(presentation())
+    activity.present(presentation(muted: true))
+    XCTAssertEqual(host.events, ["start", "start", "update"])
+  }
+
+  func testUpdatesReachTheHostInTheOrderTheyWerePresented() {
+    let host = RecordingActivityHost()
+    let activity = CallLiveActivity(host: host, now: { self.now })
+    activity.present(presentation())
+    activity.present(presentation(muted: true))
+    activity.present(presentation(muted: false))
+    activity.present(presentation(muted: true))
+    XCTAssertEqual(host.snapshots.map { $0.muted }, [false, true, false, true])
   }
 
   func testNothingIsStartedWhereActivitiesAreOff() {

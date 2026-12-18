@@ -7,15 +7,15 @@ import Foundation
   /// The Live Activity's data, shared by the app that drives it and the widget extension that draws it.
   ///
   /// The clock is a timer-style `Text` over `startedAt`, so it ticks on the lock screen without any
-  /// update; only a mute change pushes new state.
+  /// update; a mute or title change pushes new state. The title lives in the state, not the fixed
+  /// attributes, so it can change after the activity starts.
   @available(iOS 16.2, *)
   struct CallActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
+      var title: String
       var muted: Bool
       var startedAt: Date
     }
-
-    var channelName: String
   }
 #endif
 
