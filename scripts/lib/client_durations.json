@@ -1521,7 +1521,7 @@
 "test/features/modules/web_app_chrome_test.dart": 6.0,
 "test/features/modules/web_app_count_test.dart": 3.0,
 "test/features/modules/web_app_host_test.dart": 0.6,
-"test/features/modules/web_app_play_button_test.dart": 2.5,
+"test/features/modules/web_app_card_test.dart": 2.5,
 "test/features/modules/web_app_screen_test.dart": 6.0,
 "test/features/modules/web_app_url_test.dart": 0.6,
 "test/features/palette/command_palette_async_test.dart": 5.1,

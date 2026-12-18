@@ -8,14 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
 import 'package:slimm_app/src/features/modules/providers/web_apps.dart';
-import 'package:slimm_app/src/features/modules/widgets/web_app_play_button.dart';
+import 'package:slimm_app/src/features/modules/widgets/web_app_card.dart';
 
 import 'web_app_harness.dart';
 
 const _cards = Column(
   children: [
-    WebAppPlayButton(channelId: 'c1', moduleId: 'arena'),
-    WebAppPlayButton(channelId: 'c1', moduleId: 'arena'),
+    WebAppCard(channelId: 'c1', moduleId: 'arena'),
+    WebAppCard(channelId: 'c1', moduleId: 'arena'),
   ],
 );
 
@@ -34,10 +34,10 @@ void main() {
       final rig = WebAppRig();
       await rig.pump(
         tester,
-        home: const WebAppPlayButton(channelId: 'c1', moduleId: 'arena'),
+        home: const WebAppCard(channelId: 'c1', moduleId: 'arena'),
       );
       await settle(tester);
-      await tester.tap(find.text('Play'));
+      await tester.tap(find.text('Join'));
       await settle(tester);
       // The server only drops the seat once the page's socket has closed.
       await tester.tap(find.bySemanticsLabel('Back'));
@@ -68,7 +68,7 @@ void main() {
     final rig = WebAppRig();
     await rig.pump(
       tester,
-      home: const WebAppPlayButton(channelId: 'c1', moduleId: 'arena'),
+      home: const WebAppCard(channelId: 'c1', moduleId: 'arena'),
     );
     await settle(tester);
     expect(find.text('3 playing'), findsOneWidget);
@@ -82,7 +82,7 @@ void main() {
     final rig = WebAppRig();
     await rig.pump(
       tester,
-      home: const WebAppPlayButton(channelId: 'c1', moduleId: 'arena'),
+      home: const WebAppCard(channelId: 'c1', moduleId: 'arena'),
     );
     await settle(tester);
     await tester.pumpWidget(const SizedBox());
@@ -95,7 +95,7 @@ void main() {
     final rig = WebAppRig();
     await rig.pump(
       tester,
-      home: const WebAppPlayButton(channelId: 'c1', moduleId: 'arena'),
+      home: const WebAppCard(channelId: 'c1', moduleId: 'arena'),
     );
     await settle(tester);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

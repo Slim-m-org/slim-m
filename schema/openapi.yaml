@@ -19089,6 +19089,19 @@ components:
               playing:
                 type: integer
                 format: int32
+              players:
+                type: array
+                description: User ids connected now, at most `max_players`.
+                items:
+                  type: string
+              started_at:
+                type: integer
+                format: int64
+                description: Unix ms the current or most recent session began; absent when none ran since the server started.
+              last_ended_at:
+                type: integer
+                format: int64
+                description: Unix ms the room last became empty after a session; absent while it is live or never ran. In memory only.
     WebAppSession:
       type: object
       required: [page_path, socket_path, ticket, expires_at_ms]
