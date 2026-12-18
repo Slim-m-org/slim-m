@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.127.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.126.0...server-v0.127.0) (2026-12-18)
+
+
+### Features
+
+* canvas opening view, iOS Live Activity, 120 fps shares and a Linux web app crash fix ([#2622](https://github.com/Slim-m-org/slim-m/issues/2622)) ([0e8b968](https://github.com/Slim-m-org/slim-m/commit/0e8b9684df8187e45218c078003ac18fa334e281))
+
 ## [0.126.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.125.0...server-v0.126.0) (2026-12-18)
 
 
