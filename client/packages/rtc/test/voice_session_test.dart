@@ -325,7 +325,7 @@ void main() {
       for (final q in ScreenShareQuality.all) {
         expect(q.width, greaterThan(0));
         expect(q.height, greaterThan(0));
-        expect(q.fps, inInclusiveRange(1, 60));
+        expect(q.fps, inInclusiveRange(1, 120));
         expect(q.maxBitrate,
             inInclusiveRange(1, ScreenShareQuality.bitrateCeiling),
             reason: '${q.id} must stay inside a home upload');

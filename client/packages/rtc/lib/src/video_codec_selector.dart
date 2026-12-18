@@ -10,6 +10,7 @@ import 'package:livekit_client/src/stats/stats.dart' show VideoSenderStats;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'hardware_encoder_probe.dart';
+import 'screen_share_high_fps.dart';
 import 'video_codec_path.dart';
 import 'video_codec_policy.dart';
 
@@ -26,7 +27,7 @@ VideoPlatform currentVideoPlatform() {
 
 class VideoCodecSelector {
   VideoCodecSelector({HardwareEncoderProbe? probe, VideoPlatform? platform})
-      : _probe = probe ?? ChannelHardwareEncoderProbe(),
+      : _probe = probe ?? sharedHardwareEncoderProbe,
         _platform = platform ?? currentVideoPlatform() {
     warm = _probe.probe().then((r) => _known = r, onError: (Object _) {});
   }
@@ -37,6 +38,13 @@ class VideoCodecSelector {
 
   final HardwareEncoderProbe _probe;
   final VideoPlatform _platform;
+
+  /// Whether a share may be offered above 60 fps; false until the probe answers.
+  bool get highFrameRateAvailable => highFrameRateSupported(
+        platform: _platform,
+        probe: _known,
+        acceleration: _softwareForced ? HardwareAcceleration.off : acceleration,
+      );
 
   /// The user's Hardware acceleration setting.
   HardwareAcceleration acceleration = HardwareAcceleration.auto;
