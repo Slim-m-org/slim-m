@@ -11,7 +11,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -135,40 +134,10 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
     }
   }
 
-  bool _onScroll(ScrollNotification n, ComposerPanelDrag? drag) {
-    final atTop = n.metrics.pixels <= n.metrics.minScrollExtent;
-    final pulled = drag?.dragging() ?? false;
-    if (drag != null &&
-        n is OverscrollNotification &&
-        n.dragDetails != null &&
-        atTop) {
-      if (n.overscroll < 0) _afterLayout(() => drag.dragBy(-n.overscroll));
-    } else if (drag != null &&
-        n is ScrollUpdateNotification &&
-        n.dragDetails != null &&
-        pulled &&
-        (n.scrollDelta ?? 0) > 0) {
-      _afterLayout(() => drag.dragBy(-(n.scrollDelta ?? 0)));
-    } else if (drag != null && n is ScrollEndNotification && pulled) {
-      final velocity = n.dragDetails?.primaryVelocity ?? 0;
-      _afterLayout(() => drag.dragEnd(velocity));
-    }
+  void _onScroll(ScrollNotification n) {
     if (n.metrics.extentAfter < photoStripMaxTileExtent * 3) {
-      _afterLayout(() => unawaited(_loadMore()));
+      unawaited(_loadMore());
     }
-    return false;
-  }
-
-  /// Runs [change] now, or after this frame when a notification arrives mid-layout.
-  void _afterLayout(VoidCallback change) {
-    if (SchedulerBinding.instance.schedulerPhase !=
-        SchedulerPhase.persistentCallbacks) {
-      change();
-      return;
-    }
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) change();
-    });
   }
 
   Future<void> _manage() async {
@@ -317,8 +286,8 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
   );
 
   Widget _grid() => Builder(
-    builder: (context) => NotificationListener<ScrollNotification>(
-      onNotification: (n) => _onScroll(n, ComposerPanelDrag.maybeOf(context)),
+    builder: (context) => ComposerPanelScrollHandoff(
+      onScroll: _onScroll,
       child: GridView.builder(
         padding: const EdgeInsets.all(AppSpacing.s4).copyWith(
           top: 0,

@@ -66,25 +66,27 @@ class _ComposerInlinePickerState extends State<ComposerInlinePicker> {
         children: [
           if (widget.showGifTab) WarmTrendingGifs(channelId: widget.channelId),
           Expanded(
-            child: switch (_tab) {
-              // Space list only: a phone's keyboard already has every native emoji.
-              ComposerPickerTab.emoji => SpaceEmojiSheetBody(
-                compact: true,
-                trailing: switcher,
-                rowWrapper: topRow,
-                onSelect: widget.onSelectEmoji,
-              ),
-              ComposerPickerTab.gif => GifPickerBody(
-                compact: true,
-                fill: true,
-                trailing: switcher,
-                rowWrapper: topRow,
-                channelId: widget.channelId,
-                onPicked: widget.onPickedGif,
-                initialQuery: widget.request.gifQuery,
-                focusSearch: widget.request.focusesSearch,
-              ),
-            },
+            child: ComposerPanelScrollHandoff(
+              child: switch (_tab) {
+                // Space list only: a phone's keyboard already has every native emoji.
+                ComposerPickerTab.emoji => SpaceEmojiSheetBody(
+                  compact: true,
+                  trailing: switcher,
+                  rowWrapper: topRow,
+                  onSelect: widget.onSelectEmoji,
+                ),
+                ComposerPickerTab.gif => GifPickerBody(
+                  compact: true,
+                  fill: true,
+                  trailing: switcher,
+                  rowWrapper: topRow,
+                  channelId: widget.channelId,
+                  onPicked: widget.onPickedGif,
+                  initialQuery: widget.request.gifQuery,
+                  focusSearch: widget.request.focusesSearch,
+                ),
+              },
+            ),
           ),
         ],
       ),

@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 /// The gap between the composer and a panel, where its bottom padding sits with no panel open.
@@ -62,6 +63,69 @@ class ComposerPanelTopRow extends StatelessWidget {
   }
 }
 
+/// Hands a vertical scrollable's pull past its top to the panel's swipe-down.
+///
+/// Wrap the panel's grid; the grid scrolls as usual, and a downward drag that
+/// starts at its top pulls the panel instead, closing it past the threshold.
+class ComposerPanelScrollHandoff extends StatelessWidget {
+  const ComposerPanelScrollHandoff({
+    super.key,
+    required this.child,
+    this.onScroll,
+  });
+
+  final Widget child;
+
+  /// Sees every vertical scroll notification too, for a grid that also pages.
+  final void Function(ScrollNotification n)? onScroll;
+
+  @override
+  Widget build(BuildContext context) {
+    final drag = ComposerPanelDrag.maybeOf(context);
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.metrics.axis != Axis.vertical) return false;
+        onScroll?.call(n);
+        if (drag != null) _handOff(n, drag);
+        return false;
+      },
+      // A bouncing grid would stretch under the finger while the panel also moves.
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(
+          context,
+        ).copyWith(physics: const ClampingScrollPhysics()),
+        child: child,
+      ),
+    );
+  }
+
+  void _handOff(ScrollNotification n, ComposerPanelDrag drag) {
+    final atTop = n.metrics.pixels <= n.metrics.minScrollExtent;
+    final pulled = drag.dragging();
+    if (n is OverscrollNotification && n.dragDetails != null && atTop) {
+      if (n.overscroll < 0) _afterLayout(() => drag.dragBy(-n.overscroll));
+    } else if (n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        pulled &&
+        (n.scrollDelta ?? 0) > 0) {
+      _afterLayout(() => drag.dragBy(-(n.scrollDelta ?? 0)));
+    } else if (n is ScrollEndNotification && pulled) {
+      final velocity = n.dragDetails?.primaryVelocity ?? 0;
+      _afterLayout(() => drag.dragEnd(velocity));
+    }
+  }
+
+  /// Runs [change] now, or after this frame when a notification arrives mid-layout.
+  static void _afterLayout(VoidCallback change) {
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      change();
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) => change());
+  }
+}
+
 class ComposerPanelFrame extends StatefulWidget {
   const ComposerPanelFrame({
     super.key,
@@ -103,11 +167,13 @@ class _ComposerPanelFrameState extends State<ComposerPanelFrame>
   }
 
   void _dragBy(double dy) {
+    if (!mounted) return;
     _settle.stop();
     setState(() => _drag = (_drag + dy).clamp(0, double.infinity));
   }
 
   void _dragEnd(double velocity) {
+    if (!mounted) return;
     if (_drag >= _closeDistance || velocity >= _closeVelocity) {
       AppHaptics.selection();
       widget.onClose();

@@ -855,6 +855,7 @@
 "test/features/composer/composer_mic_sleep_test.dart": 1.0,
 "test/features/composer/composer_panel_edge_test.dart": 4.4,
 "test/features/composer/composer_panel_shell_cases_test.dart": 2.8,
+"test/features/composer/composer_panel_swipe_test.dart": 1.6,
 "test/features/composer/composer_paste_chord_text_test.dart": 1.4,
 "test/features/composer/composer_paste_files_test.dart": 0.6,
 "test/features/composer/composer_paste_image_test.dart": 1.3,
