@@ -38,6 +38,31 @@ void main() {
     expect(passesActivationThreshold(true, 0.99, -5.0), isFalse);
   });
 
+  test('only a shared screen\'s own audio counts as share sound', () {
+    expect(hasShareAudioTrack([lk.TrackSource.microphone]), isFalse);
+    expect(
+      hasShareAudioTrack(
+        [lk.TrackSource.microphone, lk.TrackSource.screenShareAudio],
+      ),
+      isTrue,
+    );
+  });
+
+  test('a share whose sound arrives later is a different roster', () {
+    const silent = VoiceParticipant(
+      identity: 'u-ada',
+      name: 'Ada',
+      isSpeaking: false,
+      isMuted: false,
+      isLocal: false,
+      isScreenSharing: true,
+    );
+    final heard = silent.copyWith(hasShareAudio: true);
+    expect(heard, isNot(silent));
+    expect(heard.hasShareAudio, isTrue);
+    expect(heard.copyWith(), heard);
+  });
+
   group('anyLiveVideo - a muted publication is not a live track', () {
     test('an unmuted camera publication reads as live', () {
       expect(

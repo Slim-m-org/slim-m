@@ -112,6 +112,7 @@ export 'src/voice_roster_snapshot.dart'
     show
         anyLiveVideo,
         deafenedFromAttributes,
+        hasShareAudioTrack,
         isSpeakingNow,
         passesActivationThreshold;
 export 'src/voice_session.dart';

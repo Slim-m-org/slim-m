@@ -245,7 +245,8 @@ class CanvasCallParticipants {
       a.isDeafened == b.isDeafened &&
       a.isLocal == b.isLocal &&
       a.isScreenSharing == b.isScreenSharing &&
-      a.isCameraOn == b.isCameraOn;
+      a.isCameraOn == b.isCameraOn &&
+      a.hasShareAudio == b.hasShareAudio;
 
   @override
   bool operator ==(Object other) {

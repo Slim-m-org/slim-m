@@ -78,17 +78,41 @@ class StreamQualityRow extends StatelessWidget {
     sampler: sampler,
     identity: identity,
     source: source,
-    builder: (context, label) => _row(context, label ?? 'Measuring'),
+    builder: (_, label) => StreamFactRow(
+      icon: AppIcons.requestLatency,
+      label: 'Quality',
+      semanticLabel: 'Receiving quality',
+      value: label ?? 'Measuring',
+    ),
   );
+}
 
-  Widget _row(BuildContext context, String value) {
+/// One read-only fact about a watched stream, as a quiet menu row.
+class StreamFactRow extends StatelessWidget {
+  const StreamFactRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.semanticLabel,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  /// Spoken in place of [label].
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final touch = AppTouchTargets.of(context);
     final style = (touch ? AppText.body : AppText.ui).copyWith(
       color: tokens.textSecondary,
     );
     return Semantics(
-      label: 'Receiving quality, $value',
+      label: '${semanticLabel ?? label}, $value',
       container: true,
       excludeSemantics: true,
       child: Container(
@@ -97,14 +121,10 @@ class StreamQualityRow extends StatelessWidget {
         child: Row(
           spacing: touch ? AppSpacing.s12 : AppSpacing.s8,
           children: [
-            Icon(
-              AppIcons.requestLatency,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
-            ),
+            Icon(icon, size: AppSizes.icon16, color: tokens.textSecondary),
             Expanded(
               child: Text(
-                'Quality',
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: style,
