@@ -20,6 +20,7 @@ class CanvasOpeningView {
   final String channelId;
 
   bool _settled = false;
+  bool _viewerActed = false;
   bool _engineFitted = false;
 
   bool get _inCall => ref.read(canvasCallPeopleProvider(channelId)).isNotEmpty;
@@ -39,7 +40,7 @@ class CanvasOpeningView {
   }
 
   void _moveToShared() {
-    if (!document.isAtOpening) return;
+    if (_viewerActed || !document.isAtOpening) return;
     document.fitBoard();
     _engineFitted = true;
   }
@@ -57,6 +58,7 @@ class CanvasOpeningView {
 
   /// The viewer drew, placed, edited or restored a view: the engine reframes nothing after this.
   void viewerActed() {
+    _viewerActed = true;
     _settled = true;
     _engineFitted = false;
   }

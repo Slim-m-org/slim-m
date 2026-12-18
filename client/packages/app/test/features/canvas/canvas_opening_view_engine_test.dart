@@ -141,6 +141,19 @@ void main() {
   );
 
   test(
+    'a call that starts after the viewer drew leaves the view alone',
+    () async {
+      boot();
+      final engine = await open(touch: true);
+      final before = engine.document.camera;
+      container.read(_call.notifier).state = const [_ada];
+      await container.pump();
+      expect(engine.document.camera, before);
+      expect(engine.document.isFitted, isFalse);
+    },
+  );
+
+  test(
     'an untouched canvas opened in a call is not remembered as a chosen fit',
     () async {
       boot(inCall: const [_ada]);
