@@ -25,10 +25,14 @@ class CanvasViewMemory {
 }
 
 extension CanvasViewMemoryOf on CanvasViewMemory {
-  /// Keeps where [document] is looking, or nothing while it is still on its untouched opening view.
-  void keepViewOf(String channelId, CanvasDocument document) => keep(
+  /// Keeps where [document] is looking, or nothing while it is on a view the engine chose and the viewer never changed ([engineChose]).
+  void keepViewOf(
+    String channelId,
+    CanvasDocument document, {
+    bool engineChose = false,
+  }) => keep(
     channelId,
-    document.isAtOpening ? null : document.camera,
+    document.isAtOpening || engineChose ? null : document.camera,
     onShared: document.isFitted,
   );
 }

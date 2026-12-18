@@ -67,12 +67,12 @@ class CanvasNoteEditSession {
   }
 }
 
-/// A note not placed yet: the spot asked for and the size it was dragged out to, if any.
+/// A note not placed yet: the spot asked for and the size fixed when its draft opened, which the saved note keeps.
 class CanvasNoteDraft {
-  const CanvasNoteDraft({required this.world, this.draggedSize});
+  const CanvasNoteDraft({required this.world, required this.size});
 
   final Offset world;
-  final Size? draggedSize;
+  final Size size;
 }
 
 class CanvasNoteEditor extends StatefulWidget {
@@ -105,13 +105,9 @@ class CanvasNoteEditor extends StatefulWidget {
   State<CanvasNoteEditor> createState() => _CanvasNoteEditorState();
 }
 
-class _CanvasNoteEditorState extends State<CanvasNoteEditor>
-    with SingleTickerProviderStateMixin {
+class _CanvasNoteEditorState extends State<CanvasNoteEditor> {
   CanvasNoteEditSession get _session => widget.session;
   bool _done = false;
-  late final AnimationController _ease = AnimationController(vsync: this);
-  Camera? _easeFrom;
-  Camera? _easeTo;
 
   @override
   void initState() {
@@ -122,14 +118,12 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _session.focusNode.requestFocus();
-      _easeToReadable();
     });
   }
 
   @override
   void dispose() {
     _session.controller.removeListener(_grow);
-    _ease.dispose();
     if (!widget.document.isDisposed &&
         widget.document.editingObjectId.value == _session.objectId) {
       widget.document.editingObjectId.value = null;
@@ -181,53 +175,6 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
       ..refresh();
   }
 
-  /// A note smaller on screen than body text is not typed into: the camera eases in, a move the system makes and so may animate.
-  void _easeToReadable() {
-    final document = widget.document;
-    final bounds = document.objectBounds(_session.objectId);
-    if (bounds == null) return;
-    final camera = document.camera;
-    final screenFont = _fontWorld(bounds.w, bounds.h) * camera.zoom;
-    final body = AppText.body.fontSize!;
-    if (screenFont >= body) return;
-    final reach = math.max(camera.zoom * _maxEaseGain, 1.0);
-    final zoom = math
-        .min(camera.zoom * body / screenFont, reach)
-        .clamp(camera.zoom, maxZoom);
-    final center = Offset(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2);
-    final view = document.viewport;
-    final target = Camera(
-      x: center.dx - view.width / (2 * zoom),
-      y: center.dy - view.height / (3 * zoom),
-      zoom: zoom,
-    );
-    final duration = AppMotion.reduced(context, AppMotion.base);
-    if (duration == Duration.zero) {
-      document.setCamera(target);
-      return;
-    }
-    _easeFrom = camera;
-    _easeTo = target;
-    _ease
-      ..duration = duration
-      ..addListener(_stepEase)
-      ..forward(from: 0);
-  }
-
-  void _stepEase() {
-    final from = _easeFrom;
-    final to = _easeTo;
-    if (from == null || to == null) return;
-    final t = Curves.easeOut.transform(_ease.value);
-    widget.document.setCamera(
-      Camera(
-        x: from.x + (to.x - from.x) * t,
-        y: from.y + (to.y - from.y) * t,
-        zoom: from.zoom + (to.zoom - from.zoom) * t,
-      ),
-    );
-  }
-
   void _commit() {
     if (_done) return;
     final text = _session.controller.text.trim();
@@ -270,15 +217,18 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
         final style =
             widget.document.noteStyleOf(_session.objectId) ??
             const CanvasNoteStyle();
-        final fontScreen = _fontWorld(bounds.w, bounds.h) * camera.zoom;
-        final pad = noteWorldPad * camera.zoom;
-        final rect = Rect.fromLTWH(
+        final noteScreen = Rect.fromLTWH(
           (bounds.x - camera.x) * camera.zoom,
           (bounds.y - camera.y) * camera.zoom,
           bounds.w * camera.zoom,
           bounds.h * camera.zoom,
         );
-        _endWhenOutOfView(rect);
+        final noteFont = _fontWorld(bounds.w, bounds.h) * camera.zoom;
+        final gain = _fieldGain(noteFont);
+        final fontScreen = noteFont * gain;
+        final pad = noteWorldPad * camera.zoom * gain;
+        final rect = _enlarged(noteScreen, gain);
+        _endWhenOutOfView(noteScreen);
         _keepAboveKeyboard(rect, inset);
         final ink = widget.palette.inkOf(style, AppCanvasColors.note);
         return Stack(
@@ -319,6 +269,28 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
     );
   }
 
+  /// How much the typing field is drawn larger than the note beneath it, so a note too small on screen is still typed into at body size; the camera and the note's own size never change.
+  double _fieldGain(double fontScreen) {
+    final body = AppText.body.fontSize!;
+    if (fontScreen <= 0 || fontScreen >= body) return 1;
+    return math.min(body / fontScreen, _maxFieldGain);
+  }
+
+  /// [note] scaled by [gain] from its top left, held inside the pane's width when it fits.
+  Rect _enlarged(Rect note, double gain) {
+    if (gain == 1) return note;
+    final grown = Rect.fromLTWH(
+      note.left,
+      note.top,
+      note.width * gain,
+      note.height * gain,
+    );
+    final width = widget.document.viewport.width;
+    final over = grown.right - (width - AppSpacing.s8);
+    if (width <= 0 || over <= 0) return grown;
+    return grown.shift(Offset(-math.min(over, math.max(0.0, grown.left)), 0));
+  }
+
   /// A note panned out of the pane is committed (or dropped when empty), so no bar is left editing it from afar.
   void _endWhenOutOfView(Rect rect) {
     final view = widget.document.viewport;
@@ -346,6 +318,6 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor>
 
   static const double _barRoom = 64;
 
-  /// The most one note opening may magnify the view: a small box someone drew is not worth a 4x jump.
-  static const double _maxEaseGain = 2;
+  /// The most the field is enlarged over a note too small to type into: past it the text stays small rather than cover the board.
+  static const double _maxFieldGain = 2;
 }

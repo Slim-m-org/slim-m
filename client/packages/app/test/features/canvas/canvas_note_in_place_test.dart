@@ -127,7 +127,7 @@ Rect _noteRectOnScreen(WidgetTester tester) {
 
 void main() {
   group('the field is the note', () {
-    for (final zoom in [0.5, 1.0, 2.0]) {
+    for (final zoom in [1.0, 2.0]) {
       testWidgets('its rect equals the note rect at zoom $zoom', (
         tester,
       ) async {
@@ -142,18 +142,29 @@ void main() {
       });
     }
 
-    testWidgets('a note too small to read eases the camera up to body text', (
+    testWidgets('a note too small to read is typed into in a larger field', (
       tester,
     ) async {
       await _pane(tester, note: _note());
       final document = surfaceDocument(tester)
         ..setCamera(const Camera(zoom: 0.5));
       await tester.pump();
+      final camera = document.camera;
       await _openEditor(tester);
       await pumpFrames(tester, frames: 30);
 
-      final screenFont = noteFontSizeFor(330, 210) * document.camera.zoom;
-      expect(screenFont, greaterThanOrEqualTo(15 - 0.01));
+      final note = _noteRectOnScreen(tester);
+      final field = tester.getRect(_editorRect);
+      expect(document.camera, camera);
+      expect(field.topLeft, note.topLeft);
+      expect(field.width, greaterThan(note.width));
+      final text = tester.widget<EditableText>(
+        find.descendant(
+          of: _editorRect,
+          matching: find.byWidgetPredicate((w) => w is EditableText),
+        ),
+      );
+      expect(text.style.fontSize, greaterThanOrEqualTo(15 - 0.01));
     });
 
     testWidgets('it follows a remote move of the note', (tester) async {
