@@ -6,6 +6,24 @@ const _readFailureTag = 'load canvas contents';
 /// The region reads of [CanvasEngine]: one pass over the padded view, and the
 /// background walk over the rest of the board once it lands.
 extension CanvasEngineReads on CanvasEngine {
+  /// Whether this device is in this channel's call: its tiles start on the shared area, so the canvas keeps that framing.
+  bool get _inCall => _ref.read(canvasCallPeopleProvider(channelId)).isNotEmpty;
+
+  void _openBoard() => document.setBoard(
+    canvasBoard,
+    sharedArea: canvasSharedArea,
+    openingView: _inCall ? null : canvasOpeningView(canvasSharedArea),
+  );
+
+  /// Frames the opening view on the loaded content, or on the shared area when a call's tiles sit there.
+  void _settleOpeningView() {
+    if (_inCall) {
+      if (document.isAtOpening) document.fitBoard();
+      return;
+    }
+    document.settleOpeningView();
+  }
+
   /// Ends in the same turn it decides to, so a read asked for in between
   /// starts a pass of its own instead of joining one that is over.
   Future<void> _readUntilSettled(bool keepError) async {
@@ -147,7 +165,10 @@ extension CanvasEngineReads on CanvasEngine {
         isCancelled: () => !mounted,
       ).run();
       if (!mounted) return;
-      if (complete) _fetched = world;
+      if (complete) {
+        _fetched = world;
+        _settleOpeningView();
+      }
       _emit((s) => s.copyWith(truncated: !complete, clearPaging: true));
     } on api.ApiException catch (error, stack) {
       api.reportFailure(

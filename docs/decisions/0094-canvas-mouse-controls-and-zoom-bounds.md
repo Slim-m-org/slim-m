@@ -62,3 +62,7 @@ Then an in-progress pen stroke or shape drag is dropped without being sent, and 
 Then an open docked thread pane closes, as it did before.
 Then an armed tool other than Pan returns to Pan.
 Only with Pan armed does Esc fall through to deselect, the docked member pane, and leaving fullscreen, so one press never does two of these.
+
+## Revision: opening view and zoom floor (2026-12-18)
+
+[0150](0150-canvas-opening-view-and-scale.md) amends this: a canvas opens on a quarter of the shared area or its content, not the shared area, and a portrait pane's zoom floor is the contain fit. 100% still means the shared area.

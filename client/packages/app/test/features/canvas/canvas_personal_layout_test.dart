@@ -343,6 +343,7 @@ void main() {
     final session = _Session(db, writes);
     addTearDown(session.close);
     final engine = await session.open('c1');
+    engine.document.fitBoard();
     engine.viewMode.showPersonal();
     engine.tileOverrides.setRect('screen:a', _place);
     await Future<void>.delayed(const Duration(milliseconds: 30));

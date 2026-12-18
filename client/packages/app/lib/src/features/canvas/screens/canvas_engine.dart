@@ -46,6 +46,7 @@ import 'canvas_presence_geometry.dart'
 import 'canvas_object_locks.dart';
 import 'canvas_object_preview_relay.dart';
 import 'canvas_ops_controller.dart';
+import 'canvas_people_panel.dart' show canvasCallPeopleProvider;
 import 'canvas_personal_layout_keeper.dart';
 import 'canvas_stroke_preview_relay.dart';
 import 'canvas_view_follower.dart';
@@ -102,7 +103,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
       }
     });
     // No fetch here: CanvasSurface's first setViewport call reaches _onCameraMoved below and fetches the real region, not a wasted one against a zero viewport.
-    document.setBoard(canvasBoard, sharedArea: canvasSharedArea);
+    _openBoard();
     document.addListener(_onCameraMoved);
     document.addListener(_follower.onViewMoved);
     viewMode.addListener(_follower.onViewModeChanged);
@@ -129,7 +130,8 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
     void apply() {
       if (document.viewport.isEmpty) return;
       document.removeListener(apply);
-      if (!viewMode.personal && _focusedTile == null) document.setCamera(kept);
+      if (viewMode.personal || _focusedTile != null) return;
+      kept.onShared ? document.fitBoard() : document.setCamera(kept.camera);
     }
 
     document.addListener(apply);
@@ -139,7 +141,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
   void _rememberSharedView() {
     final held = _focusedTile != null || _viewRelay?.following.value != null;
     if (held || viewMode.personal || document.viewport.isEmpty) return;
-    _viewMemory.keep(channelId, document.isFitted ? null : document.camera);
+    _viewMemory.keepViewOf(channelId, document);
   }
 
   String? _focusedTile;

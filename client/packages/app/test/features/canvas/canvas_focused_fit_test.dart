@@ -173,6 +173,7 @@ void main() {
   testWidgets('a fitted board comes back fitted', (tester) async {
     final (:container, :fixture) = await _pump(tester);
     final document = surfaceDocument(tester);
+    document.fitBoard();
     final before = document.camera;
     expect(document.isFitted, isTrue);
 

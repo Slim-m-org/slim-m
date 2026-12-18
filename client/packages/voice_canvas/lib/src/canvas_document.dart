@@ -89,6 +89,8 @@ class CanvasDocument extends ChangeNotifier {
   ui.Rect? _board;
   ui.Rect? _sharedArea;
   bool _atFit = true;
+  ui.Rect? _openingView;
+  bool _atOpening = false;
 
   /// True while [setCamera] is pinning the camera to `worldLimit`: the feedback that the bounded world ended.
   final ValueNotifier<bool> worldEdgeHit = ValueNotifier<bool>(false);
@@ -193,7 +195,9 @@ class CanvasDocument extends ChangeNotifier {
     if (next == _bottomInset) return;
     _bottomInset = next;
     final board = _board;
-    _camera = board != null && _atFit ? _sharedCamera(board) : _clamp(_camera);
+    _camera = board != null && (_atFit || _atOpening)
+        ? _homeCamera(board)
+        : _clamp(_camera);
     _reculled();
   }
 

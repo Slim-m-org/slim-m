@@ -80,3 +80,7 @@ Old drawings keep their world coordinates and sit in the middle quarter.
 Closing the canvas and reopening it in the same channel now puts the viewer's own pan and zoom back (`CanvasViewMemory`), so "opening a canvas always fits the board" holds only for a viewer who was on the fit.
 Following someone, a focused tile and the personal view still win, and a reload forgets it.
 A tile that appears while the viewer is panned or zoomed away does not move their view: the view is theirs, the same as when they zoom in during a session, and zooming out or panning brings the tile back.
+
+## Revision: opening view and zoom floor (2026-12-18)
+
+[0150](0150-canvas-opening-view-and-scale.md) amends this: a canvas opens on a quarter of the shared area or its content, not the shared area, and a portrait pane's zoom floor is the contain fit. 100% still means the shared area.

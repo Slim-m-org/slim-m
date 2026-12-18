@@ -39,6 +39,7 @@ class CanvasGridLayer extends StatelessWidget {
     required this.document,
     required this.line,
     this.letterbox,
+    this.sharedOutline,
   });
 
   final CanvasDocument document;
@@ -46,6 +47,9 @@ class CanvasGridLayer extends StatelessWidget {
 
   /// The tint outside the shared board, when the document has one.
   final Color? letterbox;
+
+  /// The shared area's outline, shown while zoomed in past it.
+  final Color? sharedOutline;
 
   @override
   Widget build(BuildContext context) => Positioned.fill(
@@ -55,6 +59,7 @@ class CanvasGridLayer extends StatelessWidget {
               document: document,
               line: line,
               letterbox: letterbox,
+              sharedOutline: sharedOutline,
             ),
           ),
         ),

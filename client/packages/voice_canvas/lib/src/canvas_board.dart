@@ -29,22 +29,45 @@ double boardCoverZoom(Rect board, Size viewport) {
   return math.max(viewport.width / board.width, viewport.height / board.height);
 }
 
-/// The lowest zoom a viewer may take over [board]: the cover, so no view shows
-/// past an edge, or the fit when even the cover is beyond [maxZoom].
+/// The lowest zoom a viewer may take over [board]: the cover on a landscape
+/// pane, so no view shows past an edge, and the contain fit on a portrait one,
+/// so a phone can see the whole board letterboxed. Decision 0150.
 double boardZoomFloor(Rect board, Size viewport) {
+  if (viewport.isEmpty) return 1;
+  if (viewport.height > viewport.width) return boardFitZoom(board, viewport);
   final cover = boardCoverZoom(board, viewport);
   return cover <= maxZoom ? cover : boardFitZoom(board, viewport);
+}
+
+/// The world frame a canvas opens on: the middle quarter of [shared] when
+/// there is no [content], else [content] plus padding, held between that
+/// quarter and [shared] itself. Decision 0150.
+Rect canvasOpeningView(Rect shared, [Rect? content]) {
+  final quarter = Size(shared.width / 2, shared.height / 2);
+  if (content == null) {
+    return Rect.fromCenter(
+      center: shared.center,
+      width: quarter.width,
+      height: quarter.height,
+    );
+  }
+  final padded = content.inflate(
+    math.max(content.width, content.height) * 0.1 + 48,
+  );
+  final scale = math
+      .max(padded.width / quarter.width, padded.height / quarter.height)
+      .clamp(1.0, 2.0);
+  return Rect.fromCenter(
+    center: padded.center,
+    width: quarter.width * scale,
+    height: quarter.height * scale,
+  );
 }
 
 /// The camera that shows the whole [board], centred and letterboxed.
 Camera boardFitCamera(Rect board, Size viewport) {
   final fit = boardFitZoom(board, viewport);
-  return clampCameraToBoard(
-    Camera(zoom: fit),
-    board,
-    viewport,
-    floor: fit,
-  );
+  return clampCameraToBoard(Camera(zoom: fit), board, viewport, floor: fit);
 }
 
 /// The camera that shows [shared] at its fit zoom, held to [board].

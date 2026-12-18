@@ -13,6 +13,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/canvas/screens/canvas_engine.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_people_panel.dart'
+    show canvasCallPeopleProvider;
+import 'package:slimm_rtc/rtc.dart' show VoiceParticipant;
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -30,6 +33,16 @@ http.Response jsonOf(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
   headers: {'content-type': 'application/json'},
+);
+
+const _caller = VoiceParticipant(
+  identity: 'fuzz-caller',
+  name: 'Caller',
+  isSpeaking: false,
+  isMuted: false,
+  isLocal: true,
+  isScreenSharing: false,
+  isCameraOn: false,
 );
 
 class FuzzFrame {
@@ -146,6 +159,10 @@ class FuzzClient {
         syncControllerProvider.overrideWith(NoopSyncController.new),
         liveEventsProvider.overrideWithValue(events.stream),
         mockApiOverride(_handle),
+        // In a call the canvas opens on the shared area, the framing these runs were written against.
+        canvasCallPeopleProvider(
+          fuzzChannel,
+        ).overrideWithValue(const [_caller]),
       ],
     );
     _subscription = container.listen(

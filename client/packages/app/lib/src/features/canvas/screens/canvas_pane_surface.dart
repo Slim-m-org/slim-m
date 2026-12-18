@@ -26,6 +26,7 @@ import '../providers/canvas_pen_style.dart';
 import 'canvas_presence_frame.dart';
 import 'canvas_presence_layer.dart';
 import 'canvas_selection_semantics.dart';
+import 'canvas_board_overview.dart';
 import 'canvas_tool_wheel_layer.dart';
 import 'canvas_world_edge_glow.dart';
 import 'canvas_zoom_indicator.dart';
@@ -134,6 +135,7 @@ class CanvasPaneSurface extends StatelessWidget {
           document: document,
           line: tokens.borderSubtle,
           letterbox: tokens.surfaceSunken,
+          sharedOutline: tokens.borderStrong,
         ),
         if (focusedTileKey case final key?)
           CanvasFocusedFit(
@@ -316,6 +318,8 @@ class CanvasPaneSurface extends StatelessWidget {
           tileOverrides: tileOverrides,
           tokens: tokens,
         ),
+        // Below the zoom cluster and the dock, in the corner both leave free.
+        CanvasBoardOverview(document: document, tokens: tokens),
         CanvasZoomIndicator(
           document: document,
           tokens: tokens,
