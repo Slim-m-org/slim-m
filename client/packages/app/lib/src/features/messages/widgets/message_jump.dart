@@ -29,7 +29,7 @@ import '../../../routing/routes.dart';
 /// Takes a [GoRouter] and a [ProviderReader] rather than a [BuildContext]:
 /// every call site either already has both to hand or pops a sheet, a dialog
 /// or a menu on its way here, and a context read after that pop is not safe
-/// to trust (see `channel_message_actions.dart`'s `reportMessage` for the
+/// to trust (see `message_action_handlers.dart`'s `reportMessage` for the
 /// same shape). The jump itself is never awaited by the caller: it runs in
 /// the background so a tap closes whatever it was made from immediately
 /// rather than waiting on however many pages the jump takes.

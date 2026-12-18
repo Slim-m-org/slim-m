@@ -27,6 +27,7 @@ import '../providers/channel_history.dart';
 import '../../messages/providers/message_actions.dart';
 import '../../messages/providers/message_context_window.dart';
 import '../../messages/providers/message_jump.dart';
+import '../../messages/providers/pending_reply.dart';
 import '../providers/mounted_channels.dart';
 import '../../../providers/providers.dart';
 import '../../messages/providers/reply_mention_preference.dart';
@@ -167,6 +168,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
       channelId: () => widget.channelId,
     );
     unawaited(_fillFromRestore());
+    Future.microtask(_takePendingReply);
   }
 
   /// A reload opens on this channel before the disk read has finished, so the first draft lookup is empty.
@@ -193,6 +195,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
           .read(messageContextWindowProvider(oldWidget.channelId).notifier)
           .close();
       _replyingTo = null;
+      Future.microtask(_takePendingReply);
       _scrollTracker.resetForChannelSwitch();
       _drafts.save(oldWidget.channelId, _composer.text);
       _composer.text = _drafts.draftFor(widget.channelId);
@@ -281,6 +284,16 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
 
   void _cancelReply() => setState(() => _replyingTo = null);
 
+  /// A reply started from a search hit, waiting here for this channel to open.
+  void _takePendingReply() {
+    final pending = ref.read(pendingReplyProvider);
+    if (!mounted || pending == null || pending.channelId != widget.channelId) {
+      return;
+    }
+    ref.read(pendingReplyProvider.notifier).state = null;
+    _startReply(pending);
+  }
+
   /// The same test `ViewingReporter` applies before telling the server a channel is open.
   bool get _watched =>
       ref.read(appFocusedProvider) && ref.read(accountActiveProvider);
@@ -331,6 +344,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     final layout = LayoutClass.of(context);
     ref.listen(appFocusedProvider, (_, _) => _readWhatArrivedUnwatched());
     ref.listen(accountActiveProvider, (_, _) => _readWhatArrivedUnwatched());
+    ref.listen(pendingReplyProvider, (_, _) => _takePendingReply());
     final blocked = ref.watch(blocksProvider.select((state) => state.ids));
 
     return storeAsync.when(

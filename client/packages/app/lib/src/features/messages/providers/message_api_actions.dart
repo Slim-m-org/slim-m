@@ -48,6 +48,8 @@ class MessageApiActions {
 
   Future<ReadState> markUnread(String channelId) => _api.markUnread(channelId);
 
+  Future<void> saveMessage(String messageId) => _api.saveMessage(messageId);
+
   Future<void> unsaveMessage(String messageId) => _api.unsaveMessage(messageId);
 
   Future<List<ChannelReadState>> markChannelsRead(List<String> channelIds) =>

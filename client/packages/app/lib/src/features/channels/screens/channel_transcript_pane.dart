@@ -50,7 +50,7 @@ import '../../messages/widgets/message_jump_status.dart';
 import '../../messages/widgets/message_transcript.dart';
 import '../../messages/widgets/message_transcript_widgets.dart';
 import '../../messages/widgets/thread_parent_card.dart';
-import 'channel_message_actions.dart';
+import '../../messages/widgets/message_action_handlers.dart';
 import 'channel_screen_streams.dart';
 import 'channel_transcript_scroll.dart';
 
@@ -248,7 +248,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
           history: shownHistory,
           onLoadOlder: () => unawaited(paging.loadOlder()),
           onRetryOlder: () => unawaited(paging.retry()),
-          // The policy itself lives in `channel_message_actions.dart`; this only supplies the pane's own state.
+          // The policy itself lives in `message_action_handlers.dart`; this only supplies the pane's own state.
           actionsFor: (message, hasExistingThread) => messageActionsFor(
             ref,
             context,

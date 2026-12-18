@@ -20,7 +20,7 @@ class PresenceStack extends StatefulWidget {
     required this.onCommit,
     this.onVideoInterest,
     this.hideSelfCamera = false,
-    this.layout = const CanvasPresenceLayout(),
+    this.layout = const CanvasPresenceLayout(topInset: 0),
     this.tool = CanvasTool.pan,
     this.participantMenuItemsBuilder,
     this.focusedKey,

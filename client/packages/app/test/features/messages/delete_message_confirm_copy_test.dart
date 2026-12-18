@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// A message's own actions menu and a report card's moderation action both
 /// confirm a delete with `confirmDangerousAction`, and this drives both real
-/// call sites - `confirmAndDeleteMessage` (`channel_message_actions.dart`)
+/// call sites - `confirmAndDeleteMessage` (`message_action_handlers.dart`)
 /// and `deleteReportedMessage` (`report_card_actions.dart`) - through their
 /// actual dialog rather than a hand-typed copy of it, so a future edit that
 /// re-diverges the two titles (screen-review overlays.md's low finding)
@@ -16,7 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/report_card_actions.dart';
-import 'package:slimm_app/src/features/channels/screens/channel_message_actions.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_action_handlers.dart';
 import 'package:slimm_app/src/widgets/confirm_dialog.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';

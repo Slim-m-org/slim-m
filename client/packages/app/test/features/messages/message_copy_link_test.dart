@@ -18,7 +18,7 @@ import 'package:slimm_app/src/message_link.dart';
 import 'package:slimm_app/src/features/messages/providers/message_actions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
-import 'package:slimm_app/src/features/channels/screens/channel_message_actions.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_action_handlers.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_context_menu.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';

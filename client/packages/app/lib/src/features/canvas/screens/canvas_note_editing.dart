@@ -99,8 +99,9 @@ class CanvasNoteEditing {
   }
 
   void _openDraft(Offset world, Size? draggedSize, String text) {
-    final width = draggedSize?.width ?? defaultNoteWidth;
-    final height = draggedSize?.height ?? defaultNoteHeight;
+    final scale = defaultBoxScale(_document.camera.zoom);
+    final width = draggedSize?.width ?? defaultNoteWidth * scale;
+    final height = draggedSize?.height ?? defaultNoteHeight * scale;
     final box = _document.placeOnBoard(
       Rect.fromCenter(center: world, width: width, height: height),
     );

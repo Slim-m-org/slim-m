@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 /// The shared confirmation copy for deleting a message, used identically by
-/// `channel_message_actions.dart` (a message's own actions menu) and
+/// `message_action_handlers.dart` (a message's own actions menu) and
 /// `report_card_actions.dart` (a moderator deleting a reported message) - one
 /// constant rather than two call sites hand-typing the same words, so an
 /// edit to one cannot leave the other one word off without changing both.
