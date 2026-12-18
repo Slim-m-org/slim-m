@@ -17,6 +17,8 @@
 /// thread the roster through by accident.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -25,6 +27,7 @@ import 'call_recap.dart';
 import 'voice_state.dart' show ShareAudio;
 import 'mic_level_ballistics.dart';
 import 'voice_controller.dart';
+import 'voice_settings_controller.dart' show voiceSettingsControllerProvider;
 
 class VoiceFlags {
   const VoiceFlags({
@@ -239,10 +242,20 @@ final localReportedLevelProvider = StreamProvider.autoDispose<double>(
 );
 
 /// Where automatic sensitivity has put the gate threshold, as it moves.
-final autoInputThresholdProvider = StreamProvider.autoDispose<double>(
-  (ref) =>
-      ref.watch(voiceControllerProvider.notifier).input.autoInputThresholds,
-);
+final autoInputThresholdProvider = StreamProvider.autoDispose<double>((ref) {
+  final lines = ref
+      .watch(voiceControllerProvider.notifier)
+      .input
+      .autoInputThresholds;
+  return lines.map((db) {
+    unawaited(
+      ref
+          .read(voiceSettingsControllerProvider.notifier)
+          .rememberLearnedThreshold(db),
+    );
+    return db;
+  });
+});
 
 /// Your own mic's level, 0 to 1, for the dock's level bar; its own slice so
 /// only that bar rebuilds when the level moves. From the input gate where

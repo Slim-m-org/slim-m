@@ -18,6 +18,7 @@ const callMarkChipKey = Key('call-mark-chip');
 
 /// What the chip says about [chip], [me] being this account.
 String callMarkChipText(CallMarkChip chip, {String? me, String? name}) {
+  if (chip.listening) return 'Listening - say mark that, or note ...';
   if (chip.notice case final notice?) return notice;
   if (chip.authorId == me) return chip.note ? 'Note saved' : 'Marked';
   final who = name ?? 'Someone';
@@ -44,7 +45,9 @@ class CallMarkChipView extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          chip.notice != null
+          chip.listening
+              ? AppIcons.mic
+              : chip.notice != null
               ? AppIcons.info
               : chip.note
               ? AppIcons.callNote
@@ -53,7 +56,14 @@ class CallMarkChipView extends ConsumerWidget {
           color: tokens.textSecondary,
         ),
         const SizedBox(width: AppSpacing.s4),
-        Text(text, style: style),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
       ],
     );
   }

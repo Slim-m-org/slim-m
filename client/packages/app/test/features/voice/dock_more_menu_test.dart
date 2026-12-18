@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The call dock keeps the primary controls and one More button, whatever the call offers.
 ///
-/// Soundboard, the canvas toggle and the Captions entry live in More; a pinned item
-/// returns to the dock, and captions being on keeps the Captions entry there too.
+/// Soundboard and the Captions entry live in More, and the canvas toggle joins them
+/// where the row has no room for it; a pinned item returns to the dock, and captions
+/// being on keeps the Captions entry there too.
 library;
 
 import 'package:flutter/material.dart';
@@ -74,14 +75,14 @@ void main() {
         'clipped', (tester) async {
       await _pump(tester, width);
       expect(tester.takeException(), isNull);
-      for (final gone in [
-        'Soundboard',
-        'Mark this moment',
-        'Open canvas',
-        'Captions',
-      ]) {
+      for (final gone in ['Soundboard', 'Mark this moment', 'Captions']) {
         expect(_button(gone), findsNothing, reason: '$gone is in More');
       }
+      expect(
+        _button('Open canvas'),
+        width < 600 ? findsNothing : findsOneWidget,
+        reason: 'pinned by default, so only a dock too narrow for it moves it',
+      );
       final more = tester.getRect(_button('More'));
       final share = tester.getRect(_button('Share a screen'));
       final leave = tester.getRect(_button('Leave call'));
@@ -102,7 +103,11 @@ void main() {
       await _pump(tester, width);
       await _openMore(tester);
       expect(tester.takeException(), isNull);
-      for (final row in ['Soundboard', 'Open canvas', 'Captions']) {
+      for (final row in [
+        'Soundboard',
+        if (width < 600) 'Open canvas',
+        'Captions',
+      ]) {
         final rect = tester.getRect(find.text(row).first);
         expect(rect.left, greaterThanOrEqualTo(0), reason: row);
         expect(rect.right, lessThanOrEqualTo(width), reason: row);
@@ -171,7 +176,10 @@ void main() {
     expect(pinned.left, greaterThanOrEqualTo(share.right));
     expect(pinned.right, lessThanOrEqualTo(more.left));
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('slimm.voice.dock_pinned'), ['soundboard']);
+    expect(prefs.getStringList('slimm.voice.dock_pinned'), [
+      'canvas',
+      'soundboard',
+    ]);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
 

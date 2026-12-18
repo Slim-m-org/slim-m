@@ -53,6 +53,7 @@ class App {
     required this.name,
     this.description,
     this.module,
+    this.webApp = false,
   });
 
   final String moduleId;
@@ -65,12 +66,16 @@ class App {
   /// The module behind it and what it may do; null from an older server.
   final ModuleInfo? module;
 
+  /// Whether the module carries a web app, which opens for whoever launches it.
+  final bool webApp;
+
   factory App.fromJson(Map<String, dynamic> json) => App(
         moduleId: json['module_id'] as String,
         command: json['command'] as String,
         name: json['name'] as String,
         description: json['description'] as String?,
         module: ModuleInfo.fromJson(json['module']),
+        webApp: json['web_app'] == true,
       );
 }
 

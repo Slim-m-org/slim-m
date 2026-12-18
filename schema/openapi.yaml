@@ -6345,7 +6345,9 @@ paths:
         named app (installed, enabled, and holding its declared permission),
         the same three checks `listApps` filters on. A fresh launch inside the
         channel's slow-mode window is refused with 429, as `sendMessage` is;
-        a retry of a stored `id` is not. The message carries only
+        a retry of a stored `id` is not. When the module carries a web app and
+        its launch message is still up in this channel, that message is
+        returned instead of a second one (decision 0149). The message carries only
         which module and command to launch; the surface's live, shared state is
         the module's own output, run and seen by everyone through the shared
         code-run route at block 0, exactly like a fenced code block. slim has no
@@ -10230,7 +10232,10 @@ paths:
         audio or speaking is stored. Someone whose presence is hidden is left
         out for every viewer but themselves. A finished call shorter than a
         minute is left out; a call still going is always listed. Needs
-        `VIEW_CHANNEL`. `limit` is 1 to 30, 10 by default.
+        `VIEW_CHANNEL`. `limit` is 1 to 30, 10 by default. `before` is a
+        call's `started_at`: only calls that started earlier come back, so
+        repeating the request with the oldest `started_at` seen walks the
+        whole history.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - name: limit
@@ -10239,6 +10244,12 @@ paths:
           schema:
             type: integer
             format: int32
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: The channel's recent calls.
@@ -19703,6 +19714,11 @@ components:
           description: A short human summary of what the app is.
         module:
           $ref: "#/components/schemas/ModuleInfo"
+        web_app:
+          type: boolean
+          description: >
+            True when the module carries a web app (decision 0149), which the
+            client opens for whoever launches it. Absent otherwise.
     ModulePanel:
       type: object
       required: [module_id, command, name]
@@ -21235,7 +21251,16 @@ components:
           description: >
             The transcript the server kept of this call (decision 0113), present
             only when one started inside the call and the caller holds
-            `VIEW_TRANSCRIPTS` on the channel.
+            `VIEW_TRANSCRIPTS` on the channel. The last of `transcript_ids`.
+        transcript_ids:
+          type: array
+          description: >
+            Every transcript the server kept of this call, oldest first. A
+            call longer than the time limit has several, and the page reads
+            them as one. Absent when there is none.
+          items:
+            type: string
+            format: uuid
         started_at:
           type: integer
           format: int64
@@ -25635,6 +25660,7 @@ components:
         - $ref: "#/components/schemas/VoiceNotice"
         - $ref: "#/components/schemas/SoundboardPlayed"
         - $ref: "#/components/schemas/TtsFailed"
+        - $ref: "#/components/schemas/VoiceCommandHeard"
         - $ref: "#/components/schemas/ServerPong"
         - $ref: "#/components/schemas/ServerError"
     CanvasObjectPlaced:
@@ -27625,6 +27651,23 @@ components:
         type:
           type: string
           enum: [tts.failed]
+        channel_id:
+          type: string
+          format: uuid
+
+    VoiceCommandHeard:
+      type: object
+      required: [type, channel_id]
+      description: >
+        The account said the Space's wake phrase on its own in a call whose
+        transcript has voice commands on, so a command may follow within a few
+        seconds. Delivered only to the connections of the account that spoke,
+        never persisted, with no catch-up. The client shows a short
+        "Listening" chip in the call header.
+      properties:
+        type:
+          type: string
+          enum: [voice.command_heard]
         channel_id:
           type: string
           format: uuid

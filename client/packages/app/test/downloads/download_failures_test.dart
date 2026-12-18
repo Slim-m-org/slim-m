@@ -71,7 +71,7 @@ void main() {
   Future<void> settle(WidgetTester tester) =>
       tester.pump(const Duration(milliseconds: 200));
 
-  testWidgets('a running download shows nothing and moves nothing', (
+  testWidgets('a running download shows its status and moves nothing', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -81,8 +81,8 @@ void main() {
     server.body.add([1, 2, 3]);
     await settle(tester);
 
-    expect(find.text('Win11.iso'), findsNothing);
-    expect(find.text('Cancel'), findsNothing);
+    expect(find.text('3 B of 100 B'), findsOneWidget);
+    expect(find.byTooltip('Cancel download'), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(contentKey)), before);
 
     unawaited(server.body.close());
@@ -90,7 +90,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('a finished download says so with a toast and no card', (
+  testWidgets('a finished download says so with a toast and a Saved row', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -105,6 +105,7 @@ void main() {
       'Saved Win11.iso.',
     ]);
     expect(find.byType(AppErrorState), findsNothing);
+    expect(find.text('Saved'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 

@@ -99,6 +99,10 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       _phase = _Phase.starting;
       _loaded = false;
     });
+    if (await _roomIsFull()) {
+      if (mounted && attempt == _attempt) _fail('This room is full right now.');
+      return;
+    }
     final api.WebAppSession session;
     try {
       session = await _api.openWebAppSession(widget.channelId, widget.moduleId);
@@ -123,6 +127,20 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       setState(() => _phase = _Phase.native);
     } else {
       await _toBrowser();
+    }
+  }
+
+  /// Read fresh, so a launch that raced the last player in is told, not left on a blank page.
+  Future<bool> _roomIsFull() async {
+    try {
+      final apps = await _account.refresh(
+        webAppsProvider(widget.channelId).future,
+      );
+      final app = webAppOf(apps, widget.moduleId);
+      return app != null && app.playing >= app.maxPlayers;
+    } on Object catch (e, st) {
+      api.AppLog.swallowed(api.LogTag.net, 'Web app room check failed', e, st);
+      return false;
     }
   }
 

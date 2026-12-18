@@ -173,6 +173,24 @@ and back to Dart `event {"event":"loaded"|"failed"|"crashed"}`.
 - Under that surface the client draws one button, "Play", with how many are playing. It opens the page for that channel.
 - An older client shows the scene without the button.
 
+### The message is temporary
+
+Added 2026-12-17.
+The owner: "i think it should be a transient message, if i launch the app keep me in it, but when i close out and no one is playing anymore maybe we remove the message after like 10 minutes of nothing".
+
+- Whoever launches the app is taken into it, on the device they launched from and nowhere else; everyone else sees the message and its Play button.
+  Closing the app returns to the channel.
+  If the page cannot open (no web view, no access, a full room) they stay on the message and the screen says why.
+- `GET /modules/apps` carries `web_app: true` for a module with a web page, so the client knows to open it.
+- A launch of a module with a web page, while its message in that channel is still up, answers with that message instead of posting a second one.
+  Any other app posts each time, as before.
+- Ten minutes after the last seat left its room, the server deletes the message through the ordinary delete, so it fans out, leaves a tombstone and frees what it held like any other.
+  The delete names no member, so no moderation audit row blames anyone.
+- Only a message that launched a module with a web page qualifies, never a message that merely mentions the module.
+  A pinned message, one with a reply and one that starts a thread are kept.
+- Rooms live in memory, so a seat in its 30 second resume window still counts as someone being there, and after a restart a message counts as empty from the moment the server started: nothing is removed at once.
+  Ten minutes from the start, from the last seat to leave, or from when the message was posted, whichever is latest.
+
 ## What it never does
 
 - The page gets no session token, no cookie, no user id, no message and no file.

@@ -284,7 +284,7 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
       children: [
         SettingsSectionCard(
           title: 'Voice commands',
-          description: 'Say "$phrase, mark that" in a call.',
+          description: 'Say "$phrase, mark that" or "$phrase, note ...".',
           children: [
             SettingsToggleRow(
               label: voiceCommandsToggleLabel,

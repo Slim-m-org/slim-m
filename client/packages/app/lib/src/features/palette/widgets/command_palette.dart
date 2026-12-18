@@ -37,6 +37,7 @@ import '../../../providers/store_stream.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../channels/widgets/category_tree.dart' show categoryPaths;
+import '../../modules/providers/app_launch.dart' show appLaunchProvider;
 import '../providers/conversation_search_memory.dart';
 import '../providers/palette_message_search.dart';
 import '../providers/palette_transcript_search.dart';
@@ -441,6 +442,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         messages: _messages,
         transcriptHits: _transcripts.results,
         currentChannelId: widget.currentChannelId,
+        apps: ref.watch(appLaunchProvider).valueOrNull ?? const [],
         mentionNames: ref.watch(mentionNamesProvider),
         around: ref.watch(aroundUserIdsProvider),
         showFullResults: _showFullResults,

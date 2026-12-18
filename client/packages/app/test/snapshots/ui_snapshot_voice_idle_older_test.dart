@@ -70,7 +70,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         final row = find.byKey(ValueKey('call-history-row-$_older'));
-        await tester.scrollUntilVisible(row, 200);
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.bySubtype<Scrollable>().first,
+        );
         await tester.tap(row);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));

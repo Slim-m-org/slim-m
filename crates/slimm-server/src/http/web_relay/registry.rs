@@ -69,6 +69,8 @@ struct Room {
 struct Inner {
     rooms: HashMap<RoomKey, Room>,
     resumes: HashMap<String, (RoomKey, String)>,
+    /// When each room last lost its final seat, for [`Relay::idle_since`].
+    vacated: HashMap<RoomKey, i64>,
 }
 
 /// Where a connection sits: its room and its peer id.
@@ -98,6 +100,7 @@ pub struct Relay {
     open: Arc<AtomicUsize>,
     pub(super) pending: Pending,
     next_serial: AtomicU64,
+    started_at_ms: i64,
 }
 
 impl Default for Relay {
@@ -109,6 +112,7 @@ impl Default for Relay {
             open: Arc::default(),
             pending: Pending::default(),
             next_serial: AtomicU64::new(1),
+            started_at_ms: crate::store::now_ms(),
         }
     }
 }
@@ -159,6 +163,7 @@ impl Inner {
             }
             if room.seats.is_empty() {
                 self.rooms.remove(key);
+                self.vacated.insert(key.clone(), crate::store::now_ms());
                 return;
             }
             let mut slow = deliver(room, &frames::leave(&seat.id), |_| true);
@@ -176,6 +181,7 @@ impl Inner {
             let Some(room) = self.rooms.remove(&key) else {
                 continue;
             };
+            self.vacated.insert(key.clone(), crate::store::now_ms());
             for mut seat in room.seats {
                 self.resumes.remove(&seat.resume_hash);
                 if let Some(kick) = seat.conn.as_mut().and_then(|c| c.kick.take()) {
@@ -271,7 +277,7 @@ impl Relay {
                 },
             );
         }
-        let Inner { rooms, resumes } = &mut *inner;
+        let Inner { rooms, resumes, .. } = &mut *inner;
         let room = rooms.get_mut(&key).ok_or("room_full")?;
         if room.seats.len() >= usize::try_from(room.max_players).unwrap_or(usize::MAX) {
             return Err("room_full");
@@ -326,7 +332,7 @@ impl Relay {
     /// Takes a dropped seat back with a fresh token, closing a connection that still holds it.
     pub(super) fn resume(&self, token: &str, conn: Conn) -> Result<Seated, &'static str> {
         let mut inner = self.lock();
-        let Inner { rooms, resumes } = &mut *inner;
+        let Inner { rooms, resumes, .. } = &mut *inner;
         let (key, peer) = resumes.remove(&hash_secret(token)).ok_or("bad_ticket")?;
         let room = rooms.get_mut(&key).ok_or("bad_ticket")?;
         let at = room
@@ -463,6 +469,26 @@ impl Relay {
                 (k.module_id.clone(), u32::try_from(live).unwrap_or(u32::MAX))
             })
             .collect()
+    }
+
+    /// Since when nobody has held a seat in `module_id`'s room in `channel`, or `None` while someone does.
+    /// A seat in its resume window still counts, and a room never seen since the server started counts from the start.
+    pub(crate) fn idle_since(&self, channel: ChannelId, module_id: &str) -> Option<i64> {
+        let inner = self.lock();
+        let key = RoomKey {
+            module_id: module_id.to_owned(),
+            channel_id: channel,
+        };
+        if inner.rooms.get(&key).is_some_and(|r| !r.seats.is_empty()) {
+            return None;
+        }
+        Some(
+            inner
+                .vacated
+                .get(&key)
+                .copied()
+                .unwrap_or(self.started_at_ms),
+        )
     }
 
     /// Tickets, for the routes that hand them out.

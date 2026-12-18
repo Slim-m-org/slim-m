@@ -450,6 +450,15 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
     headline: 'Games that remember you',
     points: [
       WhatsNewPoint(
+        'Automatic sensitivity no longer cuts off soft voices under Strong and '
+        'Strongest noise suppression, and the Settings meter shows the same '
+        'line your call uses.',
+      ),
+      WhatsNewPoint(
+        'After you jump to a search result, the chat stays on it while '
+        'pictures and older messages finish loading.',
+      ),
+      WhatsNewPoint(
         'Games and apps from modules can keep your settings and progress on '
         'your server, so they are there on every device you play on.',
       ),
@@ -458,6 +467,43 @@ const List<WhatsNewEntry> whatsNewArchiveEntries11 = [
         'as a leaderboard, says so before you install it. Clear data on its '
         'page now removes what it kept for members too.',
       ),
+      WhatsNewPoint(
+        'Swiping from the left edge of the screen always opens the channel '
+        'list now, even over a message.',
+      ),
+      WhatsNewPoint(
+        'Attaching a photo or video in the browser now offers both, not only '
+        'photos.',
+      ),
+      WhatsNewPoint(
+        'The slash menu, the apps menu and search now show whether a pick '
+        'opens an app, runs a command or only types text.',
+      ),
+      WhatsNewPoint(
+        'Downloads show how much has arrived, the speed and the time left, '
+        'can be cancelled, and are listed on screen from any channel.',
+      ),
+      WhatsNewPoint(
+        'A voice channel page keeps every call from the last 30 days in a box '
+        'you scroll, and What happened and Transcript get their own boxes too.',
+      ),
+      WhatsNewPoint(
+        'Calls that run past four hours keep being transcribed, and a call '
+        'with several transcripts shows them as one.',
+      ),
+      WhatsNewPoint(
+        'Voice commands hear "a space" when the "hey" is dropped, and you see '
+        '"Listening" in the call header when the phrase alone was heard.',
+      ),
+      WhatsNewPoint(
+        'Launching a game or app opens it for you straight away. Its message '
+        'in the channel goes ten minutes after the last player leaves.',
+      ),
+      WhatsNewPoint(
+        'The call bar now shows the Open canvas button by default. You can '
+        'still move it to More from its menu.',
+      ),
+      WhatsNewPoint('Swipe down on the emoji, GIF or photo panel to close it.'),
     ],
   ),
 ];

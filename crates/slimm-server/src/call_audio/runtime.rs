@@ -20,6 +20,8 @@ use crate::store::{TranscriptionMode, now_ms};
 const TICK: Duration = Duration::from_secs(1);
 /// A session's module and channel list are re-read this many ticks apart.
 const STANDING_EVERY_TICKS: u64 = 5;
+/// A machine that ended a transcript for overload waits this long before it is asked again.
+const OVERLOAD_PAUSE: Duration = Duration::from_secs(60);
 
 /// Starts the loop that listens to the link; `None` when call audio is off.
 pub fn spawn(state: AppState) -> Option<tokio::task::JoinHandle<()>> {
@@ -202,7 +204,26 @@ pub async fn apply(state: &AppState, outcome: Outcome) -> bool {
         }
     }
     publish(state, &outcome, ended);
+    if outcome.consumer == Consumer::Transcript
+        && let Some(reason) = ended
+    {
+        follow_on(state, outcome.channel, reason);
+    }
     true
+}
+
+/// A transcript that hit its limit or the machine's load is followed by a new one while people are still there.
+fn follow_on(state: &AppState, channel: crate::ids::ChannelId, reason: EndReason) {
+    let pause = match reason {
+        EndReason::TimeLimit => Duration::ZERO,
+        EndReason::Overload => OVERLOAD_PAUSE,
+        _ => return,
+    };
+    let state = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(pause).await;
+        crate::http::continue_always(&state, channel).await;
+    });
 }
 
 /// One query for everyone named; a person who cannot be read is left out and the module falls back.

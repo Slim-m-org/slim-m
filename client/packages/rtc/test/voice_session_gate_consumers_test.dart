@@ -131,12 +131,15 @@ void main() {
     expect(ring, lessThan(shown));
   });
 
-  test('Strong and automatic sensitivity keep the ring pace', () async {
+  test('Strong keeps the ring pace; automatic sensitivity reads at 50 ms',
+      () async {
     await start(micOn: true);
     rig.session.setStrongNoiseSuppression(true);
-    rig.session.setAutoInputThreshold(true);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(rig.gate.rate, InputGateRate.ring);
+    rig.session.setAutoInputThreshold(true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(rig.gate.rate, InputGateRate.display);
   });
 
   test('muting stops the polling and unmuting resumes it', () async {

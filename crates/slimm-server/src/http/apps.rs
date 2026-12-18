@@ -82,6 +82,9 @@ struct AppDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
     module: ModuleInfoDto,
+    /// Present and true when the module carries a web app, which opens for whoever launches it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    web_app: bool,
 }
 
 #[derive(Deserialize)]
@@ -149,6 +152,9 @@ async fn create(
     let id = MessageId(parse_uuid(&req.id)?);
     // Never on a retry: a launch that already landed must not be refused for arriving too soon.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
+    if !stored_already && let Some(up) = web_app_message_up(&state, channel_id, &req).await? {
+        return Ok(Json(up));
+    }
     let slow_mode_window_ms = match stored_already {
         true => None,
         false => enforce_slow_mode(&state, channel_id, ctx.user_id).await?,
@@ -260,6 +266,29 @@ async fn create(
     Ok(Json(dto))
 }
 
+/// The message of this app that is still up, for a launch to join instead of posting a second one.
+/// Only a module with a web app has one: any other app is posted again each time.
+async fn web_app_message_up(
+    state: &AppState,
+    channel_id: ChannelId,
+    req: &LaunchAppRequest,
+) -> Result<Option<MessageDto>, ApiError> {
+    if state.store.module_web_app(&req.module_id).await?.is_none() {
+        return Ok(None);
+    }
+    let Some(message) = state
+        .store
+        .live_app_message(channel_id, &req.module_id, &req.command)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let surface = state.store.app_surface_for_message(message.id).await?;
+    let mut dto = MessageDto::from(message);
+    dto.app_surface = surface.map(Into::into);
+    Ok(Some(dto))
+}
+
 /// Whether `user_id` may launch `command` on `module_id`: the same three checks
 /// [`list_apps`] filters on, so a launch can only name an app that discovery
 /// would have offered. Installed, enabled, an `app` extension point of that
@@ -285,10 +314,12 @@ async fn list_apps(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<AppDto>>, ApiError> {
+    let web_apps = state.store.list_module_web_apps().await?;
     let apps = reachable_extension_points(&state, ctx.user_id, "app")
         .await?
         .into_iter()
         .map(|r| AppDto {
+            web_app: web_apps.contains_key(&r.module_id),
             module_id: r.module_id,
             command: r.command,
             name: r.point.name,

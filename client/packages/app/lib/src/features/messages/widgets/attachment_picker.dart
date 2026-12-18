@@ -17,6 +17,7 @@
 library;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -70,16 +71,43 @@ Future<PlatformFile?> _pickPhotoLibrary() => pickFromStartFolder(
   ),
 );
 
-Future<PlatformFile?> _pickMediaLibrary() => pickFromStartFolder(
-  (start) => FilePicker.pickFile(
-    dialogTitle: 'Choose a photo or video',
-    initialDirectory: start,
-    type: FileType.media,
-    darwinOptions: const DarwinOptions(
-      assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+/// Every picture and video type a message takes, for a picker that filters by extension.
+const mediaExtensions = [
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'heic',
+  'heif',
+  ...videoFileExtensions,
+];
+
+/// The filter for a photo-or-video pick.
+///
+/// `file_picker_web` turns `FileType.media` into `accept="video/*|image/*"`,
+/// which is not a valid list (tokens are comma separated), so the browser
+/// drops the filter or shows only photos; web names the extensions instead.
+({FileType type, List<String>? extensions}) mediaPickFilter({
+  required bool web,
+}) => web
+    ? (type: FileType.custom, extensions: mediaExtensions)
+    : (type: FileType.media, extensions: null);
+
+Future<PlatformFile?> _pickMediaLibrary() {
+  final filter = mediaPickFilter(web: kIsWeb);
+  return pickFromStartFolder(
+    (start) => FilePicker.pickFile(
+      dialogTitle: 'Choose a photo or video',
+      initialDirectory: start,
+      type: filter.type,
+      allowedExtensions: filter.extensions,
+      darwinOptions: const DarwinOptions(
+        assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+      ),
     ),
-  ),
-);
+  );
+}
 
 Future<PlatformFile?> _pickFileBrowser() => pickFromStartFolder(
   (start) => FilePicker.pickFile(

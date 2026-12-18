@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The short-lived chip in a call's header that says a moment was just marked,
-/// or why it was not. Fed by `call.transcript_mark`, which only reaches the
-/// people in the call who may read the transcript, and by this device's own
-/// mark action.
+/// or why it was not, or that the wake phrase was heard. Fed by
+/// `call.transcript_mark`, which only reaches the people in the call who may
+/// read the transcript, by `voice.command_heard` and by this device's own mark
+/// action.
 library;
 
 import 'dart:async';
@@ -15,16 +16,31 @@ import '../../../providers/live_events.dart';
 /// How long the chip stays.
 const callMarkChipFor = Duration(seconds: 5);
 
+/// How long "Listening" stays: the window the server waits for the command in.
+const callListeningChipFor = Duration(seconds: 10);
+
 /// A kept mark by [authorId], or a [notice] when nothing was marked.
 class CallMarkChip {
   const CallMarkChip.mark({required String this.authorId, required this.note})
-    : notice = null;
+    : notice = null,
+      listening = false;
 
-  const CallMarkChip.notice(String this.notice) : authorId = null, note = false;
+  const CallMarkChip.notice(String this.notice)
+    : authorId = null,
+      note = false,
+      listening = false;
+
+  /// The wake phrase was heard on its own: a command may follow.
+  const CallMarkChip.listening()
+    : authorId = null,
+      note = false,
+      notice = null,
+      listening = true;
 
   final String? authorId;
   final bool note;
   final String? notice;
+  final bool listening;
 }
 
 class CallMarkChipController
@@ -50,6 +66,11 @@ class CallMarkChipController
     ) when channelId == this.channelId) {
       shown(mark);
     }
+    if (event case api.VoiceCommandHeard(
+      :final channelId,
+    ) when channelId == this.channelId) {
+      _show(const CallMarkChip.listening(), callListeningChipFor);
+    }
   }
 
   /// Says [mark] was kept.
@@ -63,10 +84,10 @@ class CallMarkChipController
   /// Says why nothing was marked.
   void notice(String text) => _show(CallMarkChip.notice(text));
 
-  void _show(CallMarkChip chip) {
+  void _show(CallMarkChip chip, [Duration stays = callMarkChipFor]) {
     _clear?.cancel();
     state = chip;
-    _clear = Timer(callMarkChipFor, () => state = null);
+    _clear = Timer(stays, () => state = null);
   }
 }
 

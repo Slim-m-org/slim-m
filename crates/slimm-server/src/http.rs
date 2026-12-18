@@ -137,6 +137,9 @@ pub use scene_refresh::run_due as run_scene_refreshes;
 pub use server_logs::ServerLogsDir;
 pub use storage::BackupStatusDir;
 pub use voice::voice_access::{evict_who_lost_access, spawn_voice_access_watch};
+pub use web_app_messages::{
+    IDLE_MS as WEB_APP_MESSAGE_IDLE_MS, sweep_at as sweep_web_app_messages_at,
+};
 mod channel_read;
 mod link_preview_removal;
 pub mod load_limits;
@@ -204,13 +207,14 @@ mod users;
 mod version;
 mod viewable_message;
 mod voice;
-pub(crate) use voice::voice_transcription::resume_always;
+pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
     voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
 mod watch_session;
+pub(crate) mod web_app_messages;
 mod web_apps;
 pub mod web_relay;
 mod webhooks;

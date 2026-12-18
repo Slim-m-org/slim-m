@@ -5,13 +5,15 @@
 /// plain horizontal drag claims the arena at touch slop, ahead of a child's pan
 /// (slop 36), which is how the first version took a module board's strokes as
 /// replies. The recogniser here only accepts a rightward, clearly horizontal
-/// drag, and a child that takes horizontal drags says so with
-/// [SwipeToReplyOptOut].
+/// drag that starts outside the drawer's edge band, and a child that takes
+/// horizontal drags says so with [SwipeToReplyOptOut].
 library;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import '../../../widgets/drawer_edge_drag.dart';
 
 /// Travel past which releasing commits the reply.
 const double swipeToReplyThreshold = 56;
@@ -53,7 +55,8 @@ class _SwipeToReplyState extends State<SwipeToReply>
   bool _allows(PointerEvent event) {
     final blocked = _optedOutPointer == event.pointer;
     _optedOutPointer = null;
-    return widget.enabled && !blocked;
+    final inEdgeBand = event.position.dx < drawerEdgeDragWidth(context);
+    return widget.enabled && !blocked && !inEdgeBand;
   }
 
   void _onUpdate(DragUpdateDetails details) {

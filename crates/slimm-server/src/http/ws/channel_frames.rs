@@ -345,6 +345,7 @@ pub(super) fn to_frame(
         | Event::DmLeft { .. }
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
+        | Event::VoiceCommandHeard { .. }
         | Event::VoiceSessionClosed { .. }
         | Event::Stamped { .. } => return Ok(None),
     }))

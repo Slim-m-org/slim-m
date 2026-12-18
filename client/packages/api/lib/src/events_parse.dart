@@ -21,6 +21,8 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'tts.failed' when decoded['channel_id'] is String => TtsFailed(
         channelId: decoded['channel_id'] as String,
       ),
+    'voice.command_heard' when decoded['channel_id'] is String =>
+      VoiceCommandHeard(channelId: decoded['channel_id'] as String),
     _ => null,
   };
 }

@@ -29,6 +29,11 @@ abstract interface class DownloadTarget {
   Future<void> discard();
 }
 
+/// A target whose finished file sits at a known path, so it can be opened or shown in its folder.
+abstract interface class PathedDownloadTarget implements DownloadTarget {
+  String get savedPath;
+}
+
 /// A save the browser performs itself from a link, so no byte passes through the app.
 abstract interface class LinkDownloadTarget implements DownloadTarget {
   /// Starts the browser's own download of [link] under [filename].

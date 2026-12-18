@@ -122,3 +122,24 @@ String formatTransferLine({
   if (percent == null) return formatByteSize(sent);
   return '$percent% of ${formatByteSize(total!)}';
 }
+
+/// "1.1 GB of 2.4 GB · 38.0 MB/s · 35 s left", or "1.1 GB received" when the server sent no length.
+String formatDownloadLine({
+  required int received,
+  required int? total,
+  required TransferMeter? meter,
+}) {
+  final rate = meter?.bytesPerSecond;
+  final left = total == null || total <= 0
+      ? null
+      : meter?.remaining(received, total);
+  return [
+    total == null || total <= 0
+        ? '${formatByteSize(received)} received'
+        : '${formatByteSize(received)} of ${formatByteSize(total)}',
+    if (meter != null && meter.showsDetail && rate != null)
+      formatTransferRate(rate),
+    if (meter != null && meter.showsDetail)
+      ?left == null ? null : formatTimeLeft(left),
+  ].join(' · ');
+}

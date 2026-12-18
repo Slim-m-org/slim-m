@@ -221,6 +221,7 @@ export 'src/events.dart'
         VoiceRemovalReason,
         SoundboardPlayed,
         TtsFailed,
+        VoiceCommandHeard,
         VoiceParticipantJoined,
         VoiceParticipantLeft,
         VoiceScreenShareChanged,

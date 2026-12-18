@@ -32,6 +32,7 @@ class DownloadTask {
     this.total,
     this.phase = DownloadPhase.running,
     this.message,
+    this.savedPath,
   });
 
   final int id;
@@ -49,6 +50,9 @@ class DownloadTask {
   /// The failure sentence, for [DownloadPhase.failed].
   final String? message;
 
+  /// Where the finished file is, when the target keeps it at a path (desktop).
+  final String? savedPath;
+
   bool get running => phase == DownloadPhase.running;
 
   DownloadTask copyWith({
@@ -56,6 +60,7 @@ class DownloadTask {
     int? total,
     DownloadPhase? phase,
     String? message,
+    String? savedPath,
   }) => DownloadTask(
     id: id,
     attachment: attachment,
@@ -65,6 +70,7 @@ class DownloadTask {
     total: total ?? this.total,
     phase: phase ?? this.phase,
     message: message ?? this.message,
+    savedPath: savedPath ?? this.savedPath,
   );
 }
 
@@ -76,6 +82,11 @@ final downloadClockProvider = Provider<DateTime Function()>(
 /// How long a download may go without a byte before it fails; tests shrink it.
 final downloadStallProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 60),
+);
+
+/// How long a finished download stays listed before it clears itself.
+final downloadDoneLingerProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 30),
 );
 
 /// The Save dialog, overridable in tests.
@@ -312,7 +323,15 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
       final saved = await run.target.finish();
       _runs.remove(id);
       if (saved) {
-        _update(id, (t) => t.copyWith(phase: DownloadPhase.done));
+        final target = run.target;
+        _update(
+          id,
+          (t) => t.copyWith(
+            phase: DownloadPhase.done,
+            savedPath: target is PathedDownloadTarget ? target.savedPath : null,
+          ),
+        );
+
         ref
             .read(toastsProvider.notifier)
             .show(
