@@ -80,6 +80,8 @@ export 'src/mic_recovery.dart';
 export 'src/mic_release.dart';
 export 'src/remote_video_publication.dart';
 export 'src/screen_share.dart';
+export 'src/screen_share_high_fps.dart';
+export 'src/video_codec_selector.dart' show currentVideoPlatform;
 export 'src/camera_reach.dart';
 export 'src/screen_share_source_size.dart' show localShareCapturedSize;
 export 'src/screen_share_audio.dart';

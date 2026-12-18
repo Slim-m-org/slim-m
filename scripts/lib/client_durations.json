@@ -2094,6 +2094,7 @@
 "test/features/voice/screen_stamps_received_sheet_test.dart": 1.4,
 "test/features/voice/second_clock_test.dart": 0.9,
 "test/features/voice/share_display_hot_plug_test.dart": 0.6,
+"test/features/voice/share_frame_rate_support_test.dart": 0.6,
 "test/features/voice/share_menu_cursor_test.dart": 1.1,
 "test/features/voice/share_menu_layout_test.dart": 1.2,
 "test/features/voice/share_menu_plain_channel_test.dart": 1.3,

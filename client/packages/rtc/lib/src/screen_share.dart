@@ -27,7 +27,8 @@ enum ScreenShareResolution {
 enum ScreenShareFps {
   fps15(15, '15 fps'),
   fps30(30, '30 fps'),
-  fps60(60, '60 fps');
+  fps60(60, '60 fps'),
+  fps120(120, '120 fps');
 
   const ScreenShareFps(this.value, this.label);
 
@@ -64,10 +65,10 @@ class ScreenShareQuality {
   /// still sends less on a slower upload.
   @visibleForTesting
   static const bitrateTable = [
-    [2500000, 5000000, 7500000],
-    [4000000, 8000000, 12000000],
-    [8000000, 16000000, 24000000],
-    [15000000, 35000000, 50000000],
+    [2500000, 5000000, 7500000, 11000000],
+    [4000000, 8000000, 12000000, 18000000],
+    [8000000, 16000000, 24000000, 36000000],
+    [15000000, 35000000, 50000000, 50000000],
   ];
 
   /// The most any tier may publish.

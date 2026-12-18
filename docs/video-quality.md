@@ -4,7 +4,7 @@ Three independent choices, all stored on the device and edited in Voice settings
 
 ## Where each one lives
 
-- Screen share resolution (720p, 1080p, 1440p, 2160p) and frame rate (15, 30, 60 fps): Voice settings and the screen share button's options menu.
+- Screen share resolution (720p, 1080p, 1440p, 2160p) and frame rate (15, 30, 60 fps, and 120 fps with a hardware encoder): Voice settings and the screen share button's options menu.
   They are the only quality choices in that menu, because they are the only ones about the share.
 - Camera quality (360p, 720p, 1080p): Voice settings and the camera button's options menu, which also holds the camera switch and the mirror setting.
   Both write the same setting, and a live camera restarts to pick it up.
@@ -32,12 +32,16 @@ The ceiling is a pure function of the pair, in `ScreenShareQuality.bitrateTable`
 It reaches the encoder through `VideoPublishOptions.screenShareEncoding` (see `screen_share_publish.dart`); capture params alone never set the encoder's bitrate or frame rate, so before this the 30 and 60 fps picks published whatever LiveKit's width-based preset said (as low as 5 fps).
 Bits per second:
 
-| | 15 fps | 30 fps | 60 fps |
-|---|---|---|---|
-| 720p | 2.5M | 5M | 7.5M |
-| 1080p | 4M | 8M | 12M |
-| 1440p | 8M | 16M | 24M |
-| 2160p | 15M | 35M | 50M |
+| | 15 fps | 30 fps | 60 fps | 120 fps |
+|---|---|---|---|---|
+| 720p | 2.5M | 5M | 7.5M | 11M |
+| 1080p | 4M | 8M | 12M | 18M |
+| 1440p | 8M | 16M | 24M | 36M |
+| 2160p | 15M | 35M | 50M | 50M |
+
+- 120 fps is about 1.5x the 60 fps cell (2160p is held at the 50M top).
+  It is offered only on desktop with a probed hardware encoder and acceleration on, and only when the space bitrate cap is at least the same size's 60 fps cell; anywhere else a saved 120 fps share publishes at 60 (`clampShareFrameRate`).
+  What a capture source really delivers at 120 fps has not been measured yet.
 
 - Raised on 2026-11-06 at the owner's request: "up the bitrate to what most people use for the best quality ... then drop it to sensible quality where no one can tell the difference".
 - Each cell sits at the published recommended upload bitrates for game and video content (about where more bits stop being visible for H.264), nudged up because libwebrtc's real-time VP8 needs a little more for the same picture.
