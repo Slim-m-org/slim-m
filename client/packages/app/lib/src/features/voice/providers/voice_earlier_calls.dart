@@ -99,7 +99,13 @@ class EarlierCallsController
         done: fresh.isEmpty || page.calls.length < voiceCallHistoryPageSize,
         loading: false,
       );
-    } catch (_) {
+    } catch (e, st) {
+      api.AppLog.swallowed(
+        api.LogTag.voice,
+        'Earlier calls page failed',
+        e,
+        st,
+      );
       if (_disposed) return;
       state = state.copyWith(loading: false, failed: true);
     }
@@ -125,7 +131,13 @@ class EarlierCallsController
                       before: before,
                     ))
                 .calls;
-      } catch (_) {
+      } catch (e, st) {
+        api.AppLog.swallowed(
+          api.LogTag.voice,
+          'Earlier calls gap read failed',
+          e,
+          st,
+        );
         break;
       }
       if (_disposed) return;

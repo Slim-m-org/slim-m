@@ -138,7 +138,8 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       );
       final app = webAppOf(apps, widget.moduleId);
       return app != null && app.playing >= app.maxPlayers;
-    } on Object {
+    } on Object catch (e, st) {
+      api.AppLog.swallowed(api.LogTag.net, 'Web app room check failed', e, st);
       return false;
     }
   }
