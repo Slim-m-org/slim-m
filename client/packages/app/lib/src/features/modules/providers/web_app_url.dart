@@ -5,6 +5,9 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+/// What a framed page posts to its parent to be closed; a native view hears `window.close()`.
+const webAppLeaveMessage = 'slimm:leave';
+
 /// `<server><page_path>#t=<ticket>&s=<ws url>&theme=dark|light`, or null when
 /// the server is not http(s) or the session's paths are not paths on it.
 Uri? webAppUrl({

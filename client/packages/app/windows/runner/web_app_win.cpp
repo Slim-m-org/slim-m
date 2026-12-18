@@ -270,6 +270,15 @@ void WireNavigation(ICoreWebView2* webview, int generation) {
           })
           .Get(),
       &token);
+  // The page asked to be left, with window.close(); Dart decides, and closes the view with its route.
+  webview->add_WindowCloseRequested(
+      Callback<ICoreWebView2WindowCloseRequestedEventHandler>(
+          [generation](ICoreWebView2*, IUnknown*) {
+            Emit(generation, "left");
+            return S_OK;
+          })
+          .Get(),
+      &token);
   webview->add_ProcessFailed(
       Callback<ICoreWebView2ProcessFailedEventHandler>(
           [generation](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) {

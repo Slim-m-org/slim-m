@@ -10,6 +10,12 @@ import 'package:web/web.dart' as web;
 Future<bool> webAppIsFullscreen() async =>
     web.document.fullscreenElement != null;
 
+/// Every change, whoever made it: Escape leaves full screen without the app.
+Stream<bool> webAppFullscreenChanges() =>
+    const web.EventStreamProvider<web.Event>('fullscreenchange')
+        .forTarget(web.document)
+        .map((_) => web.document.fullscreenElement != null);
+
 /// Puts the tab into or out of full screen.
 Future<void> setWebAppFullscreen(bool on) async {
   try {

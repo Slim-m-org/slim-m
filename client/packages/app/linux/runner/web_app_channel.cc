@@ -166,6 +166,9 @@ gboolean OnLoadFailed(GtkWidget* view, int load_event, const char* failing_uri,
   return FALSE;
 }
 
+// The page asked to be left, with window.close(); Dart decides, and closes the view with its route.
+void OnClose(GtkWidget* view, gpointer user_data) { Send("left"); }
+
 void OnWebProcessTerminated(GtkWidget* view, int reason, gpointer user_data) {
   Send("crashed");
 }
@@ -236,6 +239,7 @@ bool Open(const char* url) {
   g_signal_connect(view, "context-menu", G_CALLBACK(OnContextMenu), nullptr);
   g_signal_connect(view, "load-changed", G_CALLBACK(OnLoadChanged), nullptr);
   g_signal_connect(view, "load-failed", G_CALLBACK(OnLoadFailed), nullptr);
+  g_signal_connect(view, "close", G_CALLBACK(OnClose), nullptr);
   g_signal_connect(view, "web-process-terminated",
                    G_CALLBACK(OnWebProcessTerminated), nullptr);
   gtk_widget_set_can_focus(view, TRUE);

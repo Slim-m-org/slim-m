@@ -56,6 +56,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   bool _loaded = false;
   int _attempt = 0;
   Timer? _seated;
+  StreamSubscription<bool>? _fullscreenChanges;
 
   @override
   void initState() {
@@ -63,6 +64,10 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     _account = ProviderScope.containerOf(context, listen: false);
     _api = ref.read(apiProvider);
     _launcher = ref.read(externalUrlLauncherProvider);
+    // Escape or the window itself can end full screen without the button.
+    _fullscreenChanges = webAppFullscreenChanges().listen((on) {
+      if (mounted && on != _fullscreen) setState(() => _fullscreen = on);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_start());
     });
@@ -71,6 +76,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   @override
   void dispose() {
     _seated?.cancel();
+    unawaited(_fullscreenChanges?.cancel());
     if (_fullscreen) unawaited(setWebAppFullscreen(false));
     super.dispose();
   }
@@ -167,6 +173,8 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
         _fail('The page could not load.');
       case WebAppEvent.crashed:
         _fail('The page stopped working.');
+      case WebAppEvent.left:
+        _leave();
     }
   }
 
@@ -223,6 +231,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       url: _url!,
       blocked: ref.watch(appChromeCoversPageProvider),
       onNavigated: () => _fail('The page tried to leave the app.'),
+      onLeave: _leave,
     ),
     _Phase.native => Stack(
       children: [

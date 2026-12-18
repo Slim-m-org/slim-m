@@ -16,6 +16,9 @@ class WebAppHeader extends StatelessWidget {
     this.onFullscreen,
   });
 
+  /// The narrowest window that fits the way out in full beside the title.
+  static const double _wordsFrom = 520;
+
   final String title;
 
   /// Words for how many are playing, or null while that is not known.
@@ -40,10 +43,14 @@ class WebAppHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          AppIconButton(
+          // Worded, as an arrow alone did not read as the way out of a game.
+          AppButton(
+            label: MediaQuery.sizeOf(context).width < _wordsFrom
+                ? 'Back'
+                : 'Back to chat',
             icon: AppIcons.back,
-            semanticLabel: 'Back',
-            tooltip: 'Back',
+            size: AppButtonSize.sm,
+            variant: AppButtonVariant.secondary,
             onPressed: onBack,
           ),
           const SizedBox(width: AppSpacing.s8),
