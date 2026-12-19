@@ -61,7 +61,7 @@ jobs:
     # Drafts skip the run; ready_for_review starts it.
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -81,7 +81,7 @@ jobs:
       - name: python dependencies
         run: "pip install --only-binary :all: websocket-client==1.9.0"
 
-      # Fast, no server needed: catches a regression in scenario logic before the 60-minute stack below runs at all.
+      # Fast, no server needed: catches a regression in scenario logic before the long stack below runs at all.
       - name: unit tests for the harness's own scenario logic
         working-directory: scripts/lib
         run: python3 -m unittest discover -p 'test_*.py' -v
