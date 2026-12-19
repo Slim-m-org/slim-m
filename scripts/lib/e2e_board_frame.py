@@ -4,14 +4,16 @@
 The shared area is 1920x1080, inside a board twice that size
 (docs/decisions/0073-shared-canvas-board.md). A canvas opens zoomed in on a quarter
 of it or on its content (docs/decisions/0150-canvas-opening-view-and-scale.md), and
-the Fit chip brings it back to the shared area at 100%. Most canvas
+the Shared view pill brings it back to the shared area at 100%. Most canvas
 scenarios think in world pixels at zoom 1, so [fit_to_board_zoom_one] sizes
 the window until the surface is exactly the shared area's width, and
 [board_frame] says where the shared area starts on the page.
 
 The shared area has no visible edge, so the dock's share of the surface is read
-from the letterbox under the board in a window tall enough to be set by the
-board's height, and the area is centred above it.
+from the letterbox under the board in a window taller than the whole board.
+A portrait pane (decision 0150) centres the board above the dock, so the
+letterbox there is the dock plus half the spare height, and the area is
+centred above the dock too.
 """
 import json
 import re
@@ -57,12 +59,17 @@ _ZOOM_PERCENT = re.compile(r"zoom (\d+) percent")
 
 
 def show_shared_area(client):
-    """Brings the view back to the shared area through the zoom chip.
+    """Brings the view back to the shared area, through the call's Shared view pill.
 
-    A canvas keeps the viewer's pan and zoom across a close and reopen, and the chip frames what is drawn, so this only lands on
-    the shared area (the chip reads 100) when the board has nothing drawn on it.
+    The zoom chip frames what is drawn, so it only lands on the shared area on an empty board; the pill's round trip through the
+    personal view always does (decision 0082), whatever the viewer panned or drew.
     """
-    client.click(L.FIT_VIEW, settle=1.5)
+    if client.find(L.SHARED_VIEW_PILL):
+        client.click(L.SHARED_VIEW_PILL, settle=1)
+    if client.find(L.PERSONAL_VIEW_PILL):
+        client.click(L.PERSONAL_VIEW_PILL, settle=1.5)
+    else:
+        client.click(L.FIT_VIEW, settle=1.5)
     percent = int(_ZOOM_PERCENT.search(client.wait_for(L.FIT_VIEW + ", zoom")["t"]).group(1))
     assert percent == 100, \
         f"{client.name}: the chip reads {percent}%, so the view is framing drawn content, not the shared area"
@@ -112,6 +119,15 @@ def _letterbox_at_foot(client, rect):
     return letterbox_rows([tuple(rows[y][:3]) for y in range(height)])
 
 
+def _dock_share(rect, letterbox):
+    """The dock's share of a surface taller than the board, from the letterbox under the board's foot.
+
+    The board is centred in the view above the dock, so the letterbox is the dock plus half of what is left over.
+    """
+    board_h = 2 * SHARED_H * rect["width"] / SHARED_W
+    return 2 * letterbox - (rect["height"] - board_h)
+
+
 def _window_size(client):
     width, height = json.loads(client.ev("JSON.stringify([innerWidth, innerHeight])"))
     return width, height
@@ -127,7 +143,7 @@ def _dock_inset(client):
         width, height = _window_size(client)
         _metrics(client, width, _FULL_BOARD_WINDOW_H)
         rect = client.canvas_rect()
-        inset = _letterbox_at_foot(client, rect)
+        inset = _dock_share(rect, _letterbox_at_foot(client, rect))
         assert inset > 1, f"{client.name}: no letterbox under the board in a {width}x{_FULL_BOARD_WINDOW_H} window"
         _metrics(client, width, height)
         _dock_insets[client.name] = float(inset)
