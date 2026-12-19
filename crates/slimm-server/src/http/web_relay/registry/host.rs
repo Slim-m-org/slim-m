@@ -114,6 +114,7 @@ impl Relay {
 mod tests {
     use std::time::Duration;
 
+    use super::super::tests::who;
     use super::super::*;
     use crate::http::web_relay::timing::Timing;
 
@@ -148,7 +149,7 @@ mod tests {
             module_id: "arena".into(),
         };
         let (conn, mut handle) = relay.new_conn();
-        let at = relay.join(&grant, "p".into(), 8, conn).unwrap();
+        let at = relay.join(&grant, who("p"), 8, conn).unwrap();
         let token = frame_of(&mut handle, "welcome").unwrap()["resume"]
             .as_str()
             .unwrap()
@@ -206,7 +207,7 @@ mod tests {
             module_id: "arena".into(),
         };
         let (conn, mut hb) = relay.new_conn();
-        let b = relay.join(&grant, "p".into(), 8, conn).unwrap();
+        let b = relay.join(&grant, who("p"), 8, conn).unwrap();
         let first: Value = serde_json::from_str(&hb.frames.try_recv().unwrap()).unwrap();
         assert_eq!(first["t"], "welcome", "nothing comes before the welcome");
         assert_eq!(first["host"], b.peer.as_str());

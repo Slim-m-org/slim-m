@@ -47,6 +47,37 @@ async fn a_first_peer_hosts_and_a_second_is_announced() {
 }
 
 #[tokio::test]
+async fn a_member_keeps_one_id_across_visits_and_never_shares_it_between_modules() {
+    let a = arena("slimm-wa-member", 12).await;
+    install_app(&a.w, "second", 12, None).await;
+    let (nia, bo) = (a.member("ann").await, a.member("bo").await);
+    let (mut first, welcome) = a.join(&nia).await;
+    let id = welcome["peers"][0]["member"].clone();
+    assert_eq!(id.as_str().unwrap().len(), 64);
+    assert_ne!(id, json!(nia.user.to_string()), "never the user id");
+
+    let (bo_socket, joined) = a.join(&bo).await;
+    let announce = next(&mut first).await;
+    assert_eq!(announce["peer"]["member"], joined["peers"][1]["member"]);
+    assert_eq!(joined["peers"][0]["member"], id);
+    assert_ne!(joined["peers"][1]["member"], id);
+    drop(bo_socket);
+
+    let (_again, back) = a.join(&nia).await;
+    let mine = back["peers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == back["you"])
+        .unwrap();
+    assert_ne!(back["you"], welcome["you"], "a new visit is a new peer");
+    assert_eq!(mine["member"], id);
+
+    let (_other, second) = a.join_module(&nia, "second").await;
+    assert_ne!(second["peers"][0]["member"], id);
+}
+
+#[tokio::test]
 async fn a_message_reaches_the_peers_it_names_and_nobody_else() {
     let a = arena("slimm-wa-send", 12).await;
     let people = [

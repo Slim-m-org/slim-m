@@ -10,9 +10,16 @@ fn grant(module: &str, channel: ChannelId) -> Grant {
     }
 }
 
+pub(super) fn who(name: &str) -> Who {
+    Who {
+        name: name.to_owned(),
+        member: String::new(),
+    }
+}
+
 fn seat(relay: &Relay, grant: &Grant) -> (Seated, Handle) {
     let (conn, handle) = relay.new_conn();
-    (relay.join(grant, "p".into(), 8, conn).unwrap(), handle)
+    (relay.join(grant, who("p"), 8, conn).unwrap(), handle)
 }
 
 #[test]
@@ -34,12 +41,12 @@ fn a_module_holds_at_most_64_rooms() {
         held.push(seat(&relay, &grant("arena", ChannelId::generate())));
     }
     let (conn, _handle) = relay.new_conn();
-    let refused = relay.join(&grant("arena", ChannelId::generate()), "p".into(), 8, conn);
+    let refused = relay.join(&grant("arena", ChannelId::generate()), who("p"), 8, conn);
     assert_eq!(refused.err(), Some("room_full"));
     let (conn, _handle) = relay.new_conn();
     assert!(
         relay
-            .join(&grant("other", ChannelId::generate()), "p".into(), 8, conn)
+            .join(&grant("other", ChannelId::generate()), who("p"), 8, conn)
             .is_ok(),
         "another module has its own rooms"
     );

@@ -14991,8 +14991,9 @@ paths:
       description: >
         Decision 0149. Upgrade, then send `{"t":"hello","v":1,"ticket":"..."}`
         or `{"t":"hello","v":1,"resume":"..."}` within 10 seconds. The server
-        answers `welcome` (`you`, `host`, `room`, `max_players`, `peers`,
-        `resume`) and then `join`, `leave`, `host`, `msg` and `pong` frames; a
+        answers `welcome` (`you`, `host`, `room`, `max_players`, `peers` each
+        with `id`, `name` and `member`, an id that stays the same for one person
+        in one module, and `resume`) and then `join`, `leave`, `host`, `msg` and `pong` frames; a
         page sends `send` (`to` is `all`, `host` or a peer id; `d` is any JSON),
         `ping`, and `yield` when it stops running (`"off": true` when it is
         back), which moves the host role to a peer that has not. `load` answers
