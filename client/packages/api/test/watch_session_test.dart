@@ -157,10 +157,79 @@ void main() {
     expect(tick.epoch, 3);
     expect(tick.botUserId, 'b1');
     expect(tick.ended, isTrue);
+    expect(tick.revision, isNull, reason: 'an older server sends none');
 
     final bad = ServerEvent.parse(
       jsonEncode({'type': 'watch.tick', 'channel_id': 'c1'}),
     );
     expect(bad, isNot(isA<WatchTick>()));
+  });
+
+  test('reads the player and the revision, and a tick carries its revision',
+      () {
+    final client = _client(
+      (request) => http.Response(
+        jsonEncode({
+          ..._session,
+          'revision': 4,
+          'player': {
+            'seek_control_id': 'jf-seek',
+            'hidden_control_ids': ['jf-back'],
+            'choices': [
+              {
+                'control_id': 'jf-captions',
+                'selected_id': 's2',
+                'options': [
+                  {'id': 'off', 'label': 'Off'},
+                  {'id': 's2', 'label': 'English'},
+                ],
+              },
+            ],
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    return client.getWatchSession('c1').then((session) {
+      expect(session!.revision, 4);
+      final player = session.player!;
+      expect(player.seekControlId, 'jf-seek');
+      expect(player.hiddenControlIds, ['jf-back']);
+      expect(player.choices.single.controlId, 'jf-captions');
+      expect(player.choices.single.selectedId, 's2');
+      expect(player.choices.single.options.last.label, 'English');
+    });
+  });
+
+  test('a session without a player or revision reads as none', () async {
+    final client = _client(
+      (request) => http.Response(
+        jsonEncode(_session),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    final session = (await client.getWatchSession('c1'))!;
+    expect(session.player, isNull);
+    expect(session.revision, isNull);
+  });
+
+  test('a watch.tick frame carries its revision', () {
+    final tick = ServerEvent.parse(
+      jsonEncode({
+        'type': 'watch.tick',
+        'channel_id': 'c1',
+        'bot_user_id': 'b1',
+        'ended': false,
+        'item_id': 'item-1',
+        'playing': true,
+        'position_ms': 1,
+        'sampled_at_ms': 1,
+        'epoch': 3,
+        'revision': 5,
+      }),
+    );
+    expect((tick as WatchTick).revision, 5);
   });
 }

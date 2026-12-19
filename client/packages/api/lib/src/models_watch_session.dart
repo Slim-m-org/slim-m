@@ -3,6 +3,64 @@
 /// See docs/decisions/0050-watch-party-sync-authority-and-direct-play.md.
 library;
 
+import 'models_bot_ui.dart';
+
+/// One per-title choice a bot states for a control it registered, such as the
+/// subtitle tracks of the film now playing.
+class WatchPlayerChoice {
+  const WatchPlayerChoice({
+    required this.controlId,
+    required this.options,
+    this.selectedId,
+  });
+
+  /// The call control this choice belongs to.
+  final String controlId;
+  final List<BotUiOption> options;
+
+  /// The option now in effect, when the bot says.
+  final String? selectedId;
+
+  factory WatchPlayerChoice.fromJson(Map<String, dynamic> json) =>
+      WatchPlayerChoice(
+        controlId: json['control_id'] as String,
+        selectedId: json['selected_id'] as String?,
+        options: [
+          for (final o in json['options'] as List? ?? const [])
+            BotUiOption.fromJson(o as Map<String, dynamic>),
+        ],
+      );
+}
+
+/// What a bot states about the player of its session: the control a seek bar
+/// drives, the controls such a bar replaces, and the per-title choices.
+class WatchPlayer {
+  const WatchPlayer({
+    this.seekControlId,
+    this.hiddenControlIds = const [],
+    this.choices = const [],
+  });
+
+  /// Using it with a target in whole milliseconds as the option seeks.
+  final String? seekControlId;
+
+  /// Registered controls a client with a seek bar leaves out.
+  final List<String> hiddenControlIds;
+  final List<WatchPlayerChoice> choices;
+
+  factory WatchPlayer.fromJson(Map<String, dynamic> json) => WatchPlayer(
+        seekControlId: json['seek_control_id'] as String?,
+        hiddenControlIds: [
+          for (final id in json['hidden_control_ids'] as List? ?? const [])
+            id as String,
+        ],
+        choices: [
+          for (final c in json['choices'] as List? ?? const [])
+            WatchPlayerChoice.fromJson(c as Map<String, dynamic>),
+        ],
+      );
+}
+
 /// How a viewer can reach the media server, and which members the bot has
 /// linked to an account there.
 class WatchDirectPlay {
@@ -69,6 +127,8 @@ class WatchSession {
     this.directPlay,
     this.directViewerIds = const [],
     this.provider = WatchProvider.jellyfin,
+    this.player,
+    this.revision,
   });
 
   final String channelId;
@@ -103,6 +163,14 @@ class WatchSession {
   /// Members who reported playing the title themselves in the last 20 seconds.
   final List<String> directViewerIds;
 
+  /// What the bot states about its player, or null when it states nothing.
+  final WatchPlayer? player;
+
+  /// Changes when the title, duration, direct play or player does, never for
+  /// a position alone; null from a server that predates it, where only
+  /// [epoch] counts.
+  final int? revision;
+
   factory WatchSession.fromJson(Map<String, dynamic> json) => WatchSession(
         channelId: json['channel_id'] as String,
         botUserId: json['bot_user_id'] as String,
@@ -126,5 +194,9 @@ class WatchSession {
           for (final id in json['direct_viewer_ids'] as List? ?? const [])
             id as String,
         ],
+        player: json['player'] is Map<String, dynamic>
+            ? WatchPlayer.fromJson(json['player'] as Map<String, dynamic>)
+            : null,
+        revision: json['revision'] as int?,
       );
 }

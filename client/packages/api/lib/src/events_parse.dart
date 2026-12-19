@@ -464,6 +464,7 @@ ServerEvent? callFrame(Map<String, dynamic> decoded) {
         positionMs: decoded['position_ms'] as int,
         sampledAtMs: decoded['sampled_at_ms'] as int,
         epoch: decoded['epoch'] as int,
+        revision: decoded['revision'] as int?,
       ),
     'call.ringing'
         when decoded['channel_id'] is String &&

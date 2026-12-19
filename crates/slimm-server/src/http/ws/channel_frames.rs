@@ -255,6 +255,7 @@ pub(super) fn to_frame(
             position_ms,
             sampled_at_ms,
             epoch,
+            revision,
         } => ServerFrame::WatchTick {
             channel_id: channel_id.to_string(),
             bot_user_id: bot_user_id.to_string(),
@@ -264,6 +265,7 @@ pub(super) fn to_frame(
             position_ms,
             sampled_at_ms,
             epoch,
+            revision,
         },
         Event::CallRinging {
             channel_id,
