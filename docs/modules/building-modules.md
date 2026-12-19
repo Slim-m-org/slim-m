@@ -855,6 +855,20 @@ Text frames of JSON, at most 4096 bytes.
 - Limits: 60 messages a second with a burst of 120 (`too_fast`), 256 queued frames (`too_slow`), a room of `max_players` (`room_full`), 64 rooms per module and 256 seated connections per deployment (a hello past that gets `going_away`).
 - `bye` reasons: `bad_ticket`, `room_full`, `too_fast`, `too_slow`, `removed`, `module_off`, `replaced`, `going_away`. Access is checked again every 30 seconds; losing the channel, the permission or the session, or the module being turned off, replaced or removed, closes the connection. A check that fails for a server reason keeps the connection until the next one.
 
+**Saving a picture.**
+A page cannot download a file: the sandbox refuses downloads and pop-ups, and that stays.
+To let a player keep a drawing it posts the picture to the app, which asks first.
+Send `{"type":"slimm:save-picture","name":"collage","png":"<base64 of a PNG>"}` to `window.parent` in a browser tab.
+In the desktop app the page is not in a frame, so send the same object as JSON text, with `window.chrome.webview.postMessage(text)` on Windows or `window.webkit.messageHandlers.slimm.postMessage(text)` on Linux.
+The app shows its own prompt naming your app and the file, with a preview, Save and Cancel, and writes nothing until Save is pressed.
+It answers on the page's `message` event with `{"type":"slimm:saved","result":...}`: first `"asking"` as soon as the prompt is open, then the final `"saved"`, `"cancelled"` or `"unavailable"`.
+If the game screen closes while the prompt is open, the prompt is closed with it and the page is gone, so no final answer comes.
+
+- The `png` must be a PNG of at most 8 MiB once decoded, whose first chunk is IHDR declaring at most 8192 pixels a side and 40 megapixels, and not zero. The name is cut to a short plain file name ending in `.png`: no path, no leading dot, no control characters, no Windows device names.
+- One prompt is open at a time and later requests are ignored until it closes. A page that asks more than 6 times a minute is answered `unavailable`. A request that is not a valid PNG is answered `unavailable` too.
+- Phones open the page in the system browser, where there is no parent window and no app: press and hold on the picture already saves it. When `window.parent === window` and no native bridge exists, show that instead of a button that does nothing.
+- An app too old to know the message never answers. Wait a few seconds for `asking`; if none comes, say the app may need an update and keep the button usable. After `asking`, wait without a limit for the final word, since the player may be looking at the preview.
+
 **Trust.**
 The server relays messages and never reads, stores or runs them, apart from what a page saves or puts in its store.
 It is not an authority: a modified page can cheat the other people in its room, which is accepted for games among friends.

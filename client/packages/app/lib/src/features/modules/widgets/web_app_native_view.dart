@@ -16,6 +16,7 @@ import '../../../providers/app_lifecycle.dart';
 import '../../../providers/chrome_cover.dart';
 import '../../../providers/overlay_cover.dart';
 import '../providers/web_app_host.dart';
+import '../providers/web_app_picture.dart';
 
 class WebAppNativeView extends ConsumerStatefulWidget {
   const WebAppNativeView({
@@ -24,6 +25,7 @@ class WebAppNativeView extends ConsumerStatefulWidget {
     required this.url,
     required this.onEvent,
     required this.onRefused,
+    this.onPageMessage,
   });
 
   final WebAppHost host;
@@ -35,6 +37,9 @@ class WebAppNativeView extends ConsumerStatefulWidget {
   /// The native side declined to open [url], and the page is not on screen.
   final VoidCallback onRefused;
 
+  /// What the page posted, already decoded; the reply goes back to the page.
+  final PageMessageHandler? onPageMessage;
+
   @override
   ConsumerState<WebAppNativeView> createState() => _WebAppNativeViewState();
 }
@@ -42,6 +47,7 @@ class WebAppNativeView extends ConsumerStatefulWidget {
 class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
     with WidgetsBindingObserver {
   StreamSubscription<WebAppEvent>? _events;
+  StreamSubscription<String>? _messages;
   bool _open = false;
   bool _shown = false;
   bool _sendQueued = false;
@@ -54,7 +60,18 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _events = widget.host.events.listen(widget.onEvent);
+    _messages = widget.host.messages.listen(
+      (text) => unawaited(_pageMessage(text)),
+    );
     unawaited(_openView());
+  }
+
+  Future<void> _pageMessage(String text) async {
+    final handler = widget.onPageMessage;
+    if (handler == null) return;
+    await handler(decodePageMessage(text), (answer) {
+      if (mounted) unawaited(widget.host.post(this, pageAnswerJson(answer)));
+    });
   }
 
   Future<void> _openView() async {
@@ -112,6 +129,7 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_events?.cancel());
+    unawaited(_messages?.cancel());
     unawaited(widget.host.close(this));
     super.dispose();
   }

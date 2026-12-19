@@ -78,4 +78,30 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(seen, [WebAppEvent.loaded, WebAppEvent.crashed]);
   });
+
+  test('page messages and replies pass only for the owner', () async {
+    final seen = <String>[];
+    host.messages.listen(seen.add);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Future<void> native(Object? data) => messenger.handlePlatformMessage(
+      NativeWebAppHost.channelName,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('event', {'event': 'message', 'data': data}),
+      ),
+      (_) {},
+    );
+    await native('before');
+    final owner = Object();
+    await host.open(owner, 'https://s.example/a');
+    await native('hello');
+    await native(7);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen, ['hello']);
+    calls.clear();
+    await host.post(Object(), '{}');
+    expect(calls, isEmpty);
+    await host.post(owner, '{}');
+    expect(calls, ['post']);
+  });
 }

@@ -6,6 +6,7 @@
 
 #include <WebView2.h>
 
+#include <cwchar>
 #include <memory>
 #include <utility>
 
@@ -20,6 +21,8 @@ using Microsoft::WRL::ComPtr;
 constexpr wchar_t kHostClass[] = L"SlimmWebAppHost";
 // Posted to the host once the main window is active again, after Flutter has taken the keyboard for itself.
 constexpr UINT kRestoreFocus = WM_APP + 0x57;
+// A little over what Dart reads (an 8 MB picture in base64 and its JSON).
+constexpr size_t kMaxPageMessage = 12 * 1024 * 1024;
 constexpr const wchar_t* kExitPointerLock =
     L"document.exitPointerLock&&document.exitPointerLock()";
 
@@ -41,6 +44,7 @@ struct State {
 };
 
 State g;
+MessageHandler g_on_message;
 
 std::wstring Wide(const std::string& text) {
   if (text.empty()) return std::wstring();
@@ -163,7 +167,8 @@ void Configure(ICoreWebView2* webview) {
   settings->put_AreDefaultScriptDialogsEnabled(FALSE);
   settings->put_IsStatusBarEnabled(FALSE);
   settings->put_IsZoomControlEnabled(FALSE);
-  settings->put_IsWebMessageEnabled(FALSE);
+  // Only the opened page's text messages are heard, in WireMessages; nothing else crosses.
+  settings->put_IsWebMessageEnabled(TRUE);
   settings->put_AreHostObjectsAllowed(FALSE);
   ComPtr<ICoreWebView2Settings3> settings3;
   if (SUCCEEDED(settings.As(&settings3))) {
@@ -180,6 +185,28 @@ void Configure(ICoreWebView2* webview) {
   if (SUCCEEDED(settings.As(&settings6))) {
     settings6->put_IsSwipeNavigationEnabled(FALSE);
   }
+}
+
+// A page may post text to the app; the app decides what it means and checks it.
+void WireMessages(ICoreWebView2* webview) {
+  EventRegistrationToken token;
+  webview->add_WebMessageReceived(
+      Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+          [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) {
+            LPWSTR source = nullptr;
+            LPWSTR text = nullptr;
+            const bool ours = SUCCEEDED(args->get_Source(&source)) &&
+                              slimm::IsOpenedWebAppUrl(g.url, Narrow(source));
+            if (ours && g_on_message && SUCCEEDED(args->TryGetWebMessageAsString(&text)) &&
+                text != nullptr && wcslen(text) <= kMaxPageMessage) {
+              g_on_message(Narrow(text));
+            }
+            CoTaskMemFree(source);
+            CoTaskMemFree(text);
+            return S_OK;
+          })
+          .Get(),
+      &token);
 }
 
 void DenyDownloadsAndSchemes(ICoreWebView2* webview) {
@@ -386,6 +413,7 @@ void OnController(int generation, ICoreWebView2Controller* controller,
   }
   Configure(g.webview.Get());
   WireNavigation(g.webview.Get(), generation);
+  WireMessages(g.webview.Get());
   WireKeyboard(g.controller.Get());
   Apply();
   OpenWithoutWebRtc(generation);
@@ -456,6 +484,18 @@ void Open(HWND window, HWND view, const std::string& url,
           })
           .Get());
   if (FAILED(result)) done(false);
+}
+
+void SetMessageHandler(MessageHandler on_message) {
+  g_on_message = std::move(on_message);
+}
+
+void Post(const std::string& json) {
+  if (!g.webview) return;
+  const std::wstring script =
+      L"window.dispatchEvent(new MessageEvent('message',{data:" + Wide(json) +
+      L"}))";
+  g.webview->ExecuteScript(script.c_str(), nullptr);
 }
 
 void SetBounds(double x, double y, double width, double height, double ratio) {

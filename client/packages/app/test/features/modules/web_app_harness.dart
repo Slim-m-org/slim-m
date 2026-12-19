@@ -34,11 +34,21 @@ class FakeWebAppHost implements WebAppHost {
   final rects = <Rect>[];
   final ratios = <double>[];
   final _events = StreamController<WebAppEvent>.broadcast();
+  final _messages = StreamController<String>.broadcast();
+  final posted = <String>[];
 
   void emit(WebAppEvent event) => _events.add(event);
 
+  void say(String message) => _messages.add(message);
+
   @override
   Stream<WebAppEvent> get events => _events.stream;
+
+  @override
+  Stream<String> get messages => _messages.stream;
+
+  @override
+  Future<void> post(Object owner, String message) async => posted.add(message);
 
   @override
   Future<bool> probe() async => canProbe;
