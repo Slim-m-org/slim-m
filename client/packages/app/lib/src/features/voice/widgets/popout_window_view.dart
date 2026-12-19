@@ -20,6 +20,7 @@ import '../providers/call_mini_player.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import 'stream_controls_reveal.dart';
+import 'stream_control_pill.dart';
 import 'stream_volume_pill.dart';
 
 const popOutWindowKey = Key('popout_window_view');
@@ -27,6 +28,13 @@ const popOutDragRegionKey = Key('popout_drag_region');
 const popOutTopScrimKey = Key('popout_top_scrim');
 const popOutBottomScrimKey = Key('popout_bottom_scrim');
 const kPopOutScrimHeight = 96.0;
+
+/// Wider than the main window's border: a small floating window has no other way to be resized.
+const _edgeGrip = 10.0;
+const _cornerGrip = 20.0;
+
+/// Narrower than this, the bar drops the percentage and keeps the slider usable.
+const _valueMinWidth = 340.0;
 
 class PopOutWindowView extends ConsumerWidget {
   const PopOutWindowView({super.key, required this.feed, this.frame});
@@ -82,14 +90,20 @@ class PopOutWindowView extends ConsumerWidget {
                   onMute: controller.toggleMicrophone,
                   onLeave: controller.leave,
                   volume: hasSound
-                      ? StreamVolumePill(
+                      ? (showValue) => StreamVolumePill.bare(
                           identity: feed.identity,
                           controller: controller,
+                          showValue: showValue,
                           onHold: hold,
                         )
                       : null,
                 ),
-                if (frame != null) ResizeHandles(onStart: frame!.onResizeStart),
+                if (frame != null)
+                  ResizeHandles(
+                    onStart: frame!.onResizeStart,
+                    edge: _edgeGrip,
+                    corner: _cornerGrip,
+                  ),
               ],
             ),
           ),
@@ -178,9 +192,9 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      top: kWindowResizeHandleThickness,
-      left: kWindowResizeHandleThickness,
-      right: kWindowResizeHandleThickness,
+      top: _edgeGrip,
+      left: _edgeGrip,
+      right: _edgeGrip,
       child: IgnorePointer(
         ignoring: !shown,
         child: AnimatedOpacity(
@@ -228,29 +242,35 @@ class _Controls extends StatelessWidget {
   final bool micOn;
   final VoidCallback onMute;
   final VoidCallback onLeave;
-  final Widget? volume;
+
+  /// Builds the share's volume, told whether the bar has room for its percentage.
+  final Widget Function(bool showValue)? volume;
 
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      left: 0,
-      right: 0,
-      bottom: AppSpacing.s8,
+      left: _cornerGrip,
+      right: _cornerGrip,
+      bottom: AppSpacing.s12,
       child: AnimatedOpacity(
         opacity: shown ? 1 : 0,
         duration: AppMotion.reduced(context, AppMotion.fast),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s8,
-          children: [?volume, _buttons()],
+        child: LayoutBuilder(
+          builder: (context, box) => Center(
+            heightFactor: 1,
+            child: StreamControlPill(
+              padding: const EdgeInsets.all(AppSpacing.s4),
+              child: _bar(box.maxWidth),
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buttons() => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    spacing: AppSpacing.s16,
+  Widget _bar(double width) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: AppSpacing.s8,
     children: [
       AppIconButton(
         icon: micOn ? AppIcons.mic : AppIcons.micOff,
@@ -258,6 +278,7 @@ class _Controls extends StatelessWidget {
         tooltip: micOn ? 'Mute' : 'Unmute',
         onPressed: onMute,
       ),
+      if (volume != null) Flexible(child: volume!(width >= _valueMinWidth)),
       AppIconButton(
         icon: AppIcons.leaveCall,
         semanticLabel: 'Leave call',

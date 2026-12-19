@@ -28,6 +28,7 @@ import 'package:slimm_platform/platform.dart'
 
 import '../desktop_window_port.dart' show ResizeEdge;
 import 'popout_gtk_drag.dart';
+import 'popout_shape.dart';
 import 'popout_windowing.dart' show PopOutWindowFactory, PopOutWindowHandle;
 import 'popout_windowing_win32.dart';
 
@@ -47,6 +48,9 @@ PopOutWindowFactory? nativePopOutWindowFactory({
 }
 
 const _minSize = Size(240, 160);
+
+/// How long a side drag must hold still before the window takes the video's shape again.
+const _settleAfter = Duration(milliseconds: 250);
 
 // The KWin rule is shared by title, so only the last window to close may take it out.
 var _openWindows = 0;
@@ -74,6 +78,7 @@ class _NativePopOutWindow
       delegate: this,
     );
     if (!decorated) _drag.claimFrame();
+    _controller.addListener(_onWindowChanged);
     _openWindows++;
   }
 
@@ -82,6 +87,9 @@ class _NativePopOutWindow
   final bool _decorated;
   late final RegularWindowControllerLinux _controller;
   late final _drag = GtkWindowDrag(_controller.windowHandle);
+  double? _aspect;
+  ResizeEdge? _draggedSide;
+  Timer? _settle;
 
   @override
   void onWindowCloseRequested(RegularWindowController controller) =>
@@ -93,6 +101,8 @@ class _NativePopOutWindow
 
   @override
   void destroy() {
+    _settle?.cancel();
+    _controller.removeListener(_onWindowChanged);
     _controller.destroy();
     if (--_openWindows == 0) unawaited(kwinRemoveAboveFullScreen());
   }
@@ -101,10 +111,39 @@ class _NativePopOutWindow
   void beginMove() => _drag.move();
 
   @override
-  void beginResize(ResizeEdge edge) => _drag.resize(edge);
+  void beginResize(ResizeEdge edge) {
+    final aspect = _aspect;
+    // An X11 window manager honours the shape itself while it resizes; only Wayland leaves it to GTK.
+    if (aspect != null && _drag.onWayland) {
+      _draggedSide = isSideEdge(edge) ? edge : null;
+      _drag.limitShape(
+        min: _minSize,
+        aspect: _draggedSide == null ? aspect : null,
+      );
+    }
+    _drag.resize(edge);
+  }
+
+  // Nothing says when a compositor's resize ends, so the window settles once its size holds still.
+  void _onWindowChanged() {
+    if (_draggedSide == null) return;
+    _settle?.cancel();
+    _settle = Timer(_settleAfter, () {
+      final side = _draggedSide;
+      final aspect = _aspect;
+      if (side == null || aspect == null) return;
+      final now = _drag.size;
+      final next = sizeAfterSideDrag(side, now, aspect: aspect, min: _minSize);
+      if (next != now) _drag.resizeTo(next);
+    });
+  }
 
   @override
-  void fitAspect(double aspect) => _drag.fitAspect(aspect, min: _minSize);
+  void fitAspect(double aspect) {
+    _aspect = aspect;
+    _draggedSide = null;
+    _drag.fitAspect(aspect, min: _minSize);
+  }
 
   @override
   bool get drawsOwnFrame => !_decorated;

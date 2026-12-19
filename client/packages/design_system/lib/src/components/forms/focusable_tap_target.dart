@@ -14,9 +14,8 @@
 /// layout gets a bigger tap area without a ring that floats away from what it is
 /// meant to outline.
 ///
-/// The ring only paints for [FocusHighlightMode.traditional] (keyboard or a
-/// platform that reports it), the same distinction FocusableActionDetector
-/// already draws for AppListRow's own focus ring. A plain tap already
+/// The ring only paints while the keyboard was used last ([focusRingInput]);
+/// a mouse click never shows one. A plain tap already
 /// requests real focus, for Enter/Space activation and screen-reader state,
 /// but painting a ring for that too would show one on every ordinary tap,
 /// floating outside a control that may have nothing but its own content's
@@ -29,6 +28,7 @@ import 'package:flutter/services.dart';
 import '../../app_metrics.dart';
 import '../../app_tokens.dart';
 import '../../touch_targets.dart';
+import 'focus_ring_input.dart';
 
 /// The gap between a control's edge and its focus ring, and the ring's own
 /// stroke width. There is no dedicated token for either: both are reserved
@@ -90,18 +90,18 @@ class _FocusableTapTargetState extends State<FocusableTapTarget> {
     super.initState();
     _ownsFocusNode = widget.focusNode == null;
     _focusNode = widget.focusNode ?? FocusNode();
-    FocusManager.instance.addHighlightModeListener(_onHighlightModeChange);
+    focusRingInput.addListener(_onRingInputChange);
   }
 
   @override
   void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_onHighlightModeChange);
+    focusRingInput.removeListener(_onRingInputChange);
     if (_ownsFocusNode) _focusNode.dispose();
     super.dispose();
   }
 
-  // A mode change alone (no focus change) still needs a rebuild, so the ring catches up once input switches to a keyboard.
-  void _onHighlightModeChange(FocusHighlightMode _) {
+  // An input change alone (no focus change) still needs a rebuild, so the ring catches up once a key is pressed.
+  void _onRingInputChange() {
     if (mounted) setState(() {});
   }
 
@@ -114,9 +114,8 @@ class _FocusableTapTargetState extends State<FocusableTapTarget> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final content = widget.builder(context, _focused, _hovered);
 
-    // Real focus (Enter/Space, screen readers) is unaffected; only the paint below reads the highlight mode.
-    final showRing = _focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    // Real focus (Enter/Space, screen readers) is unaffected; only the paint below reads what was used last.
+    final showRing = _focused && focusRingInput.showsRing;
 
     // The ring hugs the control tightly; the hit-target floor below grows the
     // invisible margin instead. See the library doc at the top of the file.

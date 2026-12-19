@@ -273,6 +273,35 @@ void main() {
       await teardownFixture(tester, rig.container, rig.db);
     });
 
+    testWidgets('every side and corner can be grabbed', (tester) async {
+      final rig = await content(tester, 640, frame: frame);
+      resizes.clear();
+      final box = tester.getRect(find.byKey(popOutWindowKey));
+      for (final at in [
+        box.topLeft + const Offset(14, 14),
+        box.topCenter + const Offset(0, 8),
+        box.topRight + const Offset(-14, 14),
+        box.centerLeft + const Offset(8, 0),
+        box.centerRight + const Offset(-8, 0),
+        box.bottomLeft + const Offset(14, -14),
+        box.bottomCenter + const Offset(0, -8),
+        box.bottomRight + const Offset(-14, -14),
+      ]) {
+        await tester.dragFrom(at, const Offset(30, 30));
+      }
+      expect(resizes, [
+        ResizeEdge.topLeft,
+        ResizeEdge.top,
+        ResizeEdge.topRight,
+        ResizeEdge.left,
+        ResizeEdge.right,
+        ResizeEdge.bottomLeft,
+        ResizeEdge.bottom,
+        ResizeEdge.bottomRight,
+      ]);
+      await teardownFixture(tester, rig.container, rig.db);
+    });
+
     testWidgets('the borderless window has no permanent header', (
       tester,
     ) async {

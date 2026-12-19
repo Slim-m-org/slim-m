@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show Attachment;
+import 'package:slimm_design_system/design_system.dart' show AppHaptics;
 
 import '../../../routing/breakpoints.dart' show paneGutterOf;
 import '../../../widgets/bottom_edge_safe_area.dart';
@@ -51,7 +52,12 @@ class ComposerFrame extends ConsumerWidget {
           Padding(
             // The same gutter the message rows and header use; a differently inset composer is visibly crooked.
             padding: EdgeInsets.symmetric(horizontal: paneGutterOf(context)),
-            child: fields,
+            child: _PanelSwipeZone(
+              onClose: panelOpen
+                  ? () => closeComposerPanel(ref, channelId)
+                  : null,
+              child: fields,
+            ),
           ),
           // Outside the gutter, so an open panel runs the full screen width.
           ComposerFooter(
@@ -69,5 +75,46 @@ class ComposerFrame extends ConsumerWidget {
     );
     // The padding self-cancels when the keyboard covers the home indicator.
     return BottomEdgeSafeArea(bottom: !panelOpen, child: body);
+  }
+}
+
+/// A swipe down on the message box closes the open panel, so a photo grid
+/// scrolled away from its top still has a wide place to swipe.
+class _PanelSwipeZone extends StatefulWidget {
+  const _PanelSwipeZone({required this.onClose, required this.child});
+
+  /// Null while no panel is open; the fields keep their place in the tree either way.
+  final VoidCallback? onClose;
+  final Widget child;
+
+  @override
+  State<_PanelSwipeZone> createState() => _PanelSwipeZoneState();
+}
+
+class _PanelSwipeZoneState extends State<_PanelSwipeZone> {
+  static const double _distance = 40;
+  static const double _velocity = 500;
+
+  double _pulled = 0;
+
+  void _end(DragEndDetails details) {
+    if (_pulled < _distance && (details.primaryVelocity ?? 0) < _velocity) {
+      return;
+    }
+    AppHaptics.selection();
+    widget.onClose?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onClose != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onVerticalDragStart: enabled ? (_) => _pulled = 0 : null,
+      onVerticalDragUpdate: enabled ? (d) => _pulled += d.delta.dy : null,
+      onVerticalDragEnd: enabled ? _end : null,
+      child: widget.child,
+    );
   }
 }
