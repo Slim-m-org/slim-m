@@ -50,6 +50,10 @@ class PictureOffer {
   /// A plain file name ending in `.png`.
   final String name;
   final Uint8List png;
+
+  /// The size the header declares, which parsing has already bounded.
+  int get width => ByteData.sublistView(png).getUint32(16);
+  int get height => ByteData.sublistView(png).getUint32(20);
 }
 
 /// The offer in [data], or null when it is not a well-formed one.

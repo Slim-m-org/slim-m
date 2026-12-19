@@ -14,7 +14,7 @@ import 'package:slimm_app/src/features/modules/providers/web_app_picture.dart';
 import 'package:slimm_app/src/features/modules/widgets/web_app_save_sheet.dart';
 
 import 'web_app_harness.dart';
-import 'web_app_picture_test.dart' show onePixel;
+import 'web_app_picture_test.dart' show onePixel, pngOf;
 
 class _Exporter implements ImageExporter {
   final saved = <String>[];
@@ -59,6 +59,14 @@ void main() {
     return (rig, exporter);
   }
 
+  /// Image decoding runs outside the fake clock, so the preview needs real time to finish.
+  Future<void> decoded(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await settle(tester);
+  }
+
   List<Map<String, Object?>> replies(WebAppRig rig) => [
     for (final text in rig.host.posted)
       (jsonDecode(text) as Map).cast<String, Object?>(),
@@ -70,6 +78,7 @@ void main() {
     final (rig, exporter) = await open(tester);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     expect(find.text('Save this picture?'), findsOneWidget);
     expect(
       find.text('Low Poly Arena wants to save Inkwell collage.png.'),
@@ -86,6 +95,7 @@ void main() {
     final (rig, exporter) = await open(tester);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     await tester.tap(find.byKey(saveSheetCancelKey));
     await settle(tester);
     expect(exporter.saved, isEmpty);
@@ -100,6 +110,7 @@ void main() {
     final (rig, exporter) = await open(tester);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     await tester.tap(find.byKey(saveSheetSaveKey));
     await settle(tester);
     expect(exporter.saved, ['Inkwell collage.png']);
@@ -111,6 +122,7 @@ void main() {
     exporter.dialogCancelled = true;
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     await tester.tap(find.byKey(saveSheetSaveKey));
     await settle(tester);
     expect(exporter.saved, isEmpty);
@@ -123,6 +135,7 @@ void main() {
     final (rig, exporter) = await open(tester);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     rig.host.say(_offer(name: 'second'));
     await settle(tester);
     expect(find.text('Save this picture?'), findsOneWidget);
@@ -132,12 +145,51 @@ void main() {
     expect(replies(rig), hasLength(2));
   });
 
+  webAppTest('a picture that cannot be decoded says so and offers no Save', (
+    tester,
+  ) async {
+    final (rig, exporter) = await open(tester);
+    rig.host.say(
+      jsonEncode({
+        'type': webAppSavePictureMessage,
+        'name': 'broken',
+        'png': pngOf(64, width: 40, height: 30),
+      }),
+    );
+    await settle(tester);
+    await decoded(tester);
+    expect(
+      find.text('This picture could not be shown, so it cannot be saved.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(saveSheetSaveKey), warnIfMissed: false);
+    await settle(tester);
+    expect(exporter.saved, isEmpty);
+    expect(replies(rig).map((r) => r['result']), ['asking']);
+    await tester.tap(find.byKey(saveSheetCancelKey));
+    await settle(tester);
+    expect(replies(rig).last['result'], 'cancelled');
+  });
+
+  webAppTest('the preview keeps the picture shape with no hole around it', (
+    tester,
+  ) async {
+    final (rig, _) = await open(tester);
+    rig.host.say(_offer());
+    await settle(tester);
+    await decoded(tester);
+    final preview = tester.getSize(find.byKey(saveSheetPreviewKey));
+    expect(preview.width / preview.height, 1);
+    expect(preview.height, lessThanOrEqualTo(2));
+  });
+
   webAppTest('closing the screen under an open prompt cancels it', (
     tester,
   ) async {
     final (rig, exporter) = await open(tester);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     expect(find.text('Save this picture?'), findsOneWidget);
     rig.router.go('/');
     await settle(tester);
@@ -169,12 +221,14 @@ void main() {
     final (rig, _) = await open(tester);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     expect(tester.getRect(find.byKey(saveSheetSaveKey)).right, lessThan(700));
     await tester.tap(find.byKey(saveSheetCancelKey));
     await settle(tester);
     tester.view.physicalSize = const Size(400, 800);
     rig.host.say(_offer());
     await settle(tester);
+    await decoded(tester);
     expect(
       tester.getRect(find.byKey(saveSheetSaveKey)).right,
       greaterThan(340),
