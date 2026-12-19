@@ -301,6 +301,8 @@ final class CallAudioHandOff {
   private var calls: Set<UUID> = []
   private var fallback: DispatchWorkItem?
   private var active = false
+  /// The call began on the previous call's still active session, whose deactivation may yet arrive.
+  private var inherited = false
 
   init(
     gate: CallAudioGating = WebRTCAudioGate(),
@@ -319,6 +321,7 @@ final class CallAudioHandOff {
     guard first else { return }
     gate.setManualAudio(true)
     guard !active else {
+      inherited = true
       gate.setAudioEnabled(true)
       return
     }
@@ -331,6 +334,7 @@ final class CallAudioHandOff {
     guard calls.remove(id) != nil, calls.isEmpty else { return }
     fallback?.cancel()
     fallback = nil
+    inherited = false
     gate.setAudioEnabled(true)
     gate.setManualAudio(false)
   }
@@ -341,6 +345,7 @@ final class CallAudioHandOff {
 
   func didActivate(_ session: AVAudioSession) {
     active = true
+    inherited = false
     fallback?.cancel()
     fallback = nil
     gate.sessionActivated(session)
@@ -351,8 +356,9 @@ final class CallAudioHandOff {
     active = false
     if !calls.isEmpty {
       gate.setAudioEnabled(false)
-      // The previous call's late deactivation can land after the next call began with audio on.
-      armFallback()
+      // Only the previous call's late deactivation: a call held by a phone call must stay off.
+      if inherited { armFallback() }
+      inherited = false
     }
     gate.sessionDeactivated(session)
   }

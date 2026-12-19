@@ -529,6 +529,18 @@ final class CallAudioHandOffTests: XCTestCase {
 
     XCTAssertEqual(gate.log, ["enabled true"])
   }
+
+  func testACallHeldByAPhoneCallStaysOff() {
+    let (handOff, gate, fire) = make()
+    handOff.begin(UUID())
+    handOff.didActivate(AVAudioSession.sharedInstance())
+    handOff.didDeactivate(AVAudioSession.sharedInstance())
+    gate.log = []
+
+    fire()
+
+    XCTAssertTrue(gate.log.isEmpty)
+  }
 }
 
 /// CallKit's own activation and deactivation of the session reach the call
