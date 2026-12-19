@@ -217,6 +217,15 @@ class LiveVideoTest(unittest.TestCase):
                 multishare.wait_for_videos(probe, [self.SID], 2, timeout=5)
 
 
+class SmallestShareTest(unittest.TestCase):
+    def test_the_share_out_of_the_big_slot_is_picked_whoever_it_belongs_to(self):
+        tiles = {"a": {"boxW": 640, "boxH": 360}, "b": {"boxW": 320, "boxH": 180}}
+        with patch.object(multishare, "share_tiles", lambda videos, sids: [videos[sids[0]]]):
+            self.assertEqual(multishare._smallest(tiles, ["a", "b"]), ("b", 320 * 180))
+            tiles["a"], tiles["b"] = tiles["b"], tiles["a"]
+            self.assertEqual(multishare._smallest(tiles, ["a", "b"]), ("a", 320 * 180))
+
+
 class BrowserCleanupTest(unittest.TestCase):
     def test_a_browser_that_ignores_sigterm_is_killed(self):
         import signal

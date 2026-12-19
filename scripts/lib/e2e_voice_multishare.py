@@ -25,7 +25,7 @@ from e2e_voice_thresholds import growing_streams
 NOT_BLACK_MEAN = 20.0  # live share 100-104, black 0
 MIN_SPREAD = 4.0  # live share 16-25, flat fill 0
 ALICE_SCREEN = "Alice's screen"
-FOCUS = f"Focus {ALICE_SCREEN}"
+BOB_SCREEN = "Bob's screen"
 # A video must decode new frames across this long to count as live.
 FRESH_SECONDS = 2.0
 # Longer than the cull's 3s dwell plus LiveKit's 1.5s settings debounce.
@@ -141,6 +141,13 @@ def two_shares_reach_a_third_viewer(a, b, server, secret, admin_api,
         _three_way(a, b, c, server, secret, sign_in, room_id, bob_id)
 
 
+def _smallest(videos, sids):
+    """The share drawn smallest, as (sid, area)."""
+    areas = {sid: max(_area(v) for v in share_tiles(videos, [sid])) for sid in sids}
+    sid = min(areas, key=areas.get)
+    return sid, areas[sid]
+
+
 def _three_way(a, b, c, server, secret, sign_in, room_id, bob_id):
     e2e_audio.install(c)
     sign_in(c, server, "carol", secret)
@@ -164,26 +171,27 @@ def _three_way(a, b, c, server, secret, sign_in, room_id, bob_id):
                           f"spread {v['spread']:.0f} frames {v['frames']}"
                           for v in seen))
         c.wait_for(ALICE_SCREEN)
-        c.wait_for("Bob's screen")
+        c.wait_for(BOB_SCREEN)
         # Decision 0114, amended 2026-11-18: your own share shows its live local preview.
         alice_id = next(who for who in sids if who != bob_id)
         _own_preview_and_the_other(pa, sids, alice_id)
         _own_preview_and_the_other(pb, sids, bob_id)
         print("  alice and bob each decode their own preview and the other's share")
 
-        # The newest share already takes the big slot (decision 0114), so measure the focused share itself.
-        alice_sid = next(sid for who, sid in sids.items() if who != bob_id)
-        before = max(_area(v) for v in share_tiles(pc.videos(), [alice_sid]))
-        ui.open_share_menu(c, ALICE_SCREEN, FOCUS)
-        c.click(FOCUS, settle=2)
-        c.wait_for(ALICE_SCREEN)
-        after = max(_area(v) for v in share_tiles(pc.videos(), [alice_sid]))
-        print(f"  focusing alice's share: its video {before} -> {after} px")
+        # The newest share already takes the big slot (decision 0114) and either may arrive last, so focus the small one.
+        labels = {sid: BOB_SCREEN if who == bob_id else ALICE_SCREEN for who, sid in sids.items()}
+        sid, before = _smallest(wait_for_videos(pc, every, 2), every)
+        focus = f"Focus {labels[sid]}"
+        ui.open_share_menu(c, labels[sid], focus)
+        c.click(focus, settle=2)
+        c.wait_for(labels[sid])
+        after = max(_area(v) for v in share_tiles(wait_for_videos(pc, every, 2), [sid]))
+        print(f"  focusing {labels[sid]}: its video {before} -> {after} px")
         assert after > before * 1.1, "focusing a share did not enlarge it"
         # Focusing pins a share rather than hiding the rest (decision 0114), so the other keeps playing.
-        c.wait_for("Bob's screen")
-        wait_for_videos(pc, every, 2)
-        print("  and bob's share keeps playing beside it")
+        for label in labels.values():
+            c.wait_for(label)
+        print("  and the other share keeps playing beside it")
 
         _hidden_shares_stop_decoding(c, pc, every)
 
