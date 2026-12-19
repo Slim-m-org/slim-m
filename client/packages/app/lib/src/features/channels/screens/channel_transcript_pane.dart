@@ -38,6 +38,7 @@ import '../../messages/providers/message_jump.dart';
 import '../../messages/providers/repost_blocks.dart';
 import '../providers/pins_controller.dart';
 import '../../../providers/providers.dart';
+import '../../composer/providers/composer_panel.dart';
 import '../../composer/widgets/composer_attachments.dart';
 import '../../../providers/sync_controller.dart';
 import '../../members/providers/user_profiles.dart';
@@ -316,10 +317,14 @@ class ChannelTranscriptPane extends ConsumerWidget {
     return Flexible(
       fit: fit,
       child: DismissKeyboardOnDrag(
+        onDrag: () => closeComposerPanel(ref, channelId),
         // Tapping the transcript dismisses the keyboard, which on a phone otherwise covers what the tap was aiming at.
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onTap: () => FocusScope.of(context).unfocus(),
+          onTap: () {
+            FocusScope.of(context).unfocus();
+            closeComposerPanel(ref, channelId);
+          },
           child: Stack(
             fit: fitContent ? StackFit.loose : StackFit.expand,
             children: [

@@ -28,9 +28,12 @@ library;
 import 'package:flutter/material.dart';
 
 class DismissKeyboardOnDrag extends StatelessWidget {
-  const DismissKeyboardOnDrag({required this.child, super.key});
+  const DismissKeyboardOnDrag({required this.child, this.onDrag, super.key});
 
   final Widget child;
+
+  /// Puts away whatever else sits in the keyboard's space, such as the composer's photo panel.
+  final VoidCallback? onDrag;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +41,7 @@ class DismissKeyboardOnDrag extends StatelessWidget {
       onNotification: (notification) {
         if (notification.dragDetails != null) {
           FocusScope.of(context).unfocus();
+          onDrag?.call();
         }
         // Never swallowed: the jump-to-latest pill watches these same notifications.
         return false;
