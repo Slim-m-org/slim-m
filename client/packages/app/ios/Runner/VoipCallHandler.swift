@@ -349,7 +349,11 @@ final class CallAudioHandOff {
 
   func didDeactivate(_ session: AVAudioSession) {
     active = false
-    if !calls.isEmpty { gate.setAudioEnabled(false) }
+    if !calls.isEmpty {
+      gate.setAudioEnabled(false)
+      // The previous call's late deactivation can land after the next call began with audio on.
+      armFallback()
+    }
     gate.sessionDeactivated(session)
   }
 

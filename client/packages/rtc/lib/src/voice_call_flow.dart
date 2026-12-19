@@ -76,6 +76,9 @@ class VoiceCallFlow {
   /// tell that a newer call has taken this session over; see [leave].
   int _generation = 0;
 
+  /// Counts the calls begun; a teardown left running past the next join must not touch what that call owns.
+  int _callEpoch = 0;
+
   /// Counts the hang-ups asked, so a join still queued can tell one came after it; see [join].
   int _leavesAsked = 0;
 
@@ -210,6 +213,7 @@ class VoiceCallFlow {
     if (room != null) await _end(replaced: true);
     // Claims the session past the leave above, whose own guard has run by now.
     _generation++;
+    _callEpoch++;
     // A leave this join superseded never reached idle, which is what ends the old call's health.
     _core.healthWatch.glitchWatch.finish();
 
@@ -447,6 +451,8 @@ class VoiceCallFlow {
     _core.listener.audio.cancelRetry();
     _core.listener.audio.trackReplaced(everyone);
     _core.roster.cancelHold();
+    final audioOwner = _core.audioSession.epoch;
+    final callEpoch = _callEpoch;
     // Synchronously, and before anything else; see this method's own doc.
     final leaving = room;
     room = null;
@@ -469,12 +475,15 @@ class VoiceCallFlow {
     _core.camera.switching.resetFacing();
     _core.share.watch.stop();
     // Awaited before the room disconnects below: the SFU has no bearing on iOS.
-    await teardownStep(_core.share.control.stopActiveBroadcast);
+    if (callEpoch == _callEpoch) {
+      await teardownStep(_core.share.control.stopActiveBroadcast);
+    }
     if (leaving != null) {
       await teardownStep(() => leaving.disconnect().timeout(kLeaveGoodbyeWait));
       await teardownStep(leaving.dispose);
     }
-    await teardownStep(_core.audioSession.end);
+    await teardownStep(() => _core.audioSession.end(owner: audioOwner));
+    if (callEpoch != _callEpoch) return _releaseCapture(videos);
     // After the disconnect, so winding share audio down never keeps the microphone live.
     await teardownStep(_core.share.control.dispose);
     // The disconnect stops only published tracks.
