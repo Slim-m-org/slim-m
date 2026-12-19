@@ -124,6 +124,7 @@ class VoiceAudioSession {
   final AudioSessionPort _port;
   final bool _mobile;
   bool _taken = false;
+  int _epoch = 0;
 
   /// Whether the last call left LiveKit's options to restore; process-wide, like LiveKit's manager.
   static bool _owesRestore = false;
@@ -134,8 +135,12 @@ class VoiceAudioSession {
   /// Whether this call replaced LiveKit's options and has not given them back.
   bool get taken => _taken;
 
+  /// Names the call now up: an [end] for an earlier call, run late, passes this one by.
+  int get epoch => _epoch;
+
   /// Before the room connects. A failure leaves LiveKit's own session in force.
   Future<void> begin(CallAudioPlan plan) async {
+    _epoch++;
     if (_taken) await end();
     if (!_mobile) return;
     if (!plan.sharesAudio) return _restoreIfOwed();
@@ -164,9 +169,9 @@ class VoiceAudioSession {
     }
   }
 
-  /// After the room disconnects, or when a join failed.
-  Future<void> end() async {
-    if (!_taken) return;
+  /// After the room disconnects, or when a join failed; [owner] is the [epoch] of the call ending, and a newer call keeps the session.
+  Future<void> end({int? owner}) async {
+    if (!_taken || (owner != null && owner != _epoch)) return;
     _taken = false;
     if (identical(_live, this)) _live = null;
     try {
