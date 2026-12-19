@@ -114,15 +114,24 @@ class _WindowResizeFrameState extends State<WindowResizeFrame> {
 /// The eight hit regions on their own, so a window without a
 /// [DesktopWindowPort] (the pop-out) mounts the same border.
 class ResizeHandles extends StatelessWidget {
-  const ResizeHandles({super.key, required this.onStart});
+  const ResizeHandles({
+    super.key,
+    required this.onStart,
+    this.edge = kWindowResizeHandleThickness,
+    this.corner = kWindowResizeHandleThickness,
+  });
 
   final void Function(ResizeEdge edge) onStart;
+
+  /// How deep each side's band is, and how long each corner square's side.
+  final double edge;
+  final double corner;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        for (final spec in _handleSpecs)
+        for (final spec in _handleSpecs(edge, corner))
           Positioned(
             top: spec.top,
             bottom: spec.bottom,
@@ -143,10 +152,10 @@ class ResizeHandles extends StatelessWidget {
 }
 
 /// One row per handle: `null` for an inset means "flush with that side",
-/// and `t`/`0` picks the band's own thickness versus the true edge - edges
-/// run only between the corners (inset by [kWindowResizeHandleThickness] at
-/// both ends) so a corner and its adjoining edges never overlap. Corners win
-/// by this construction, not by z-order.
+/// and `t` is the band's thickness and `c` the corner's side - edges run only
+/// between the corners (inset by `c` at both ends) so a corner and its
+/// adjoining edges never overlap. Corners win by this construction, not by
+/// z-order.
 class _HandleSpec {
   const _HandleSpec(
     this.edge,
@@ -169,72 +178,70 @@ class _HandleSpec {
   final double? height;
 }
 
-const double _t = kWindowResizeHandleThickness;
-
-final List<_HandleSpec> _handleSpecs = [
-  const _HandleSpec(
+List<_HandleSpec> _handleSpecs(double t, double c) => [
+  _HandleSpec(
     ResizeEdge.top,
     SystemMouseCursors.resizeUpDown,
     top: 0,
-    left: _t,
-    right: _t,
-    height: _t,
+    left: c,
+    right: c,
+    height: t,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.bottom,
     SystemMouseCursors.resizeUpDown,
     bottom: 0,
-    left: _t,
-    right: _t,
-    height: _t,
+    left: c,
+    right: c,
+    height: t,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.left,
     SystemMouseCursors.resizeLeftRight,
     left: 0,
-    top: _t,
-    bottom: _t,
-    width: _t,
+    top: c,
+    bottom: c,
+    width: t,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.right,
     SystemMouseCursors.resizeLeftRight,
     right: 0,
-    top: _t,
-    bottom: _t,
-    width: _t,
+    top: c,
+    bottom: c,
+    width: t,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.topLeft,
     SystemMouseCursors.resizeUpLeftDownRight,
     top: 0,
     left: 0,
-    width: _t,
-    height: _t,
+    width: c,
+    height: c,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.topRight,
     SystemMouseCursors.resizeUpRightDownLeft,
     top: 0,
     right: 0,
-    width: _t,
-    height: _t,
+    width: c,
+    height: c,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.bottomLeft,
     SystemMouseCursors.resizeUpRightDownLeft,
     bottom: 0,
     left: 0,
-    width: _t,
-    height: _t,
+    width: c,
+    height: c,
   ),
-  const _HandleSpec(
+  _HandleSpec(
     ResizeEdge.bottomRight,
     SystemMouseCursors.resizeUpLeftDownRight,
     bottom: 0,
     right: 0,
-    width: _t,
-    height: _t,
+    width: c,
+    height: c,
   ),
 ];
 

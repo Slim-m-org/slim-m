@@ -43,6 +43,13 @@ class GtkWindowDrag {
 
   /// Locks the window's shape to [aspect] and snaps it there now, keeping its width.
   void fitAspect(double aspect, {required Size min}) {
+    limitShape(min: min, aspect: aspect);
+    final now = size;
+    resizeTo(Size(now.width, now.width / aspect));
+  }
+
+  /// Holds later resizes to at least [min] and, when given, to the shape [aspect].
+  void limitShape({required Size min, double? aspect}) {
     final hints = _gMalloc(_geometryBytes);
     try {
       final ints = hints.cast<ffi.Int32>();
@@ -53,26 +60,31 @@ class GtkWindowDrag {
       ints[1] = min.height.round();
       final aspects = (hints.cast<ffi.Uint8>() + _aspectOffset)
           .cast<ffi.Double>();
-      aspects[0] = aspect;
-      aspects[1] = aspect;
+      aspects[0] = aspect ?? 0;
+      aspects[1] = aspect ?? 0;
       _setGeometryHints(
         _window,
         ffi.nullptr,
         hints,
-        _hintMinSize | _hintAspect,
+        aspect == null ? _hintMinSize : _hintMinSize | _hintAspect,
       );
     } finally {
       _gFree(hints);
     }
-    final size = _gMalloc(ffi.sizeOf<ffi.Int32>() * 2).cast<ffi.Int32>();
+  }
+
+  Size get size {
+    final out = _gMalloc(ffi.sizeOf<ffi.Int32>() * 2).cast<ffi.Int32>();
     try {
-      _getSize(_window, size, size + 1);
-      final width = size[0];
-      _resizeWindow(_window, width, (width / aspect).round());
+      _getSize(_window, out, out + 1);
+      return Size(out[0].toDouble(), out[1].toDouble());
     } finally {
-      _gFree(size.cast());
+      _gFree(out.cast());
     }
   }
+
+  void resizeTo(Size size) =>
+      _resizeWindow(_window, size.width.round(), size.height.round());
 
   void resize(ResizeEdge edge) {
     final at = _PointerState.read();

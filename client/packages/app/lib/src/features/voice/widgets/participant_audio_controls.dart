@@ -118,10 +118,18 @@ class ParticipantVolumeControl extends StatefulWidget {
     this.channel = LocalAudioChannel.voice,
     this.autofocus = false,
     this.label,
+    this.bare = false,
+    this.showValue = true,
   });
 
   final String identity;
   final VoiceController controller;
+
+  /// No reset slot, for a one-row bar over video; normal still snaps into place.
+  final bool bare;
+
+  /// Off where the row is too narrow for a percentage beside the slider.
+  final bool showValue;
 
   /// Replaces the default title, for a menu that names the thing differently.
   final String? label;
@@ -209,6 +217,19 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     final atDefault = _volume == kDefaultParticipantVolume;
 
     final touch = AppTouchTargets.of(context);
+    final slider = AppSlider(
+      value: _volume * 100,
+      min: 0,
+      max: kMaxParticipantVolume * 100,
+      keyStep: _keyStepPercent.toDouble(),
+      semanticLabel: _label,
+      valueLabel: (v) => '${v.round()}%',
+      valueBubble: false,
+      autofocus: widget.autofocus,
+      muted: muted,
+      onChanged: (next) => _setVolume(next / 100),
+      onChangeEnd: (next) => _setVolume(next / 100, commit: true),
+    );
     final row = Row(
       children: [
         if (widget.showLabel) ...[
@@ -222,50 +243,38 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
           ),
           const SizedBox(width: AppSpacing.s8),
         ],
-        Expanded(
-          child: AppSlider(
-            value: _volume * 100,
-            min: 0,
-            max: kMaxParticipantVolume * 100,
-            keyStep: _keyStepPercent.toDouble(),
-            semanticLabel: _label,
-            valueLabel: (v) => '${v.round()}%',
-            valueBubble: false,
-            autofocus: widget.autofocus,
-            muted: muted,
-            onChanged: (next) => _setVolume(next / 100),
-            onChangeEnd: (next) => _setVolume(next / 100, commit: true),
-          ),
-        ),
-        SizedBox(
-          width: _valueWidth,
-          child: Text(
-            '${(_volume * 100).round()}%',
-            maxLines: 1,
-            textAlign: TextAlign.end,
-            style: AppText.code.copyWith(
-              color: tokens.textPrimary,
-              fontSize: 12,
-              fontFeatures: const [FontFeature.tabularFigures()],
+        Expanded(child: slider),
+        if (widget.showValue)
+          SizedBox(
+            width: _valueWidth,
+            child: Text(
+              '${(_volume * 100).round()}%',
+              maxLines: 1,
+              textAlign: TextAlign.end,
+              style: AppText.code.copyWith(
+                color: tokens.textPrimary,
+                fontSize: 12,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
-        ),
         // The slot is always reserved so the slider does not resize as the reset button comes and goes.
-        SizedBox(
-          width: AppSizes.controlSm,
-          child: atDefault
-              ? null
-              : AppIconButton(
-                  icon: AppIcons.undo,
-                  semanticLabel: 'Reset volume to normal',
-                  tooltip: 'Reset to normal',
-                  size: AppIconButtonSize.sm,
-                  iconSize: AppSizes.icon16,
-                  touch: touch,
-                  onPressed: () =>
-                      _setVolume(kDefaultParticipantVolume, commit: true),
-                ),
-        ),
+        if (!widget.bare)
+          SizedBox(
+            width: AppSizes.controlSm,
+            child: atDefault
+                ? null
+                : AppIconButton(
+                    icon: AppIcons.undo,
+                    semanticLabel: 'Reset volume to normal',
+                    tooltip: 'Reset to normal',
+                    size: AppIconButtonSize.sm,
+                    iconSize: AppSizes.icon16,
+                    touch: touch,
+                    onPressed: () =>
+                        _setVolume(kDefaultParticipantVolume, commit: true),
+                  ),
+          ),
       ],
     );
     if (!_failed) return row;

@@ -3,6 +3,7 @@
 /// tile and in the pop-out player, apart from the sharer's voice.
 library;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,8 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/menu_gestures.dart';
+import '../../ui_snapshot_fonts.dart' show loadRealFonts;
+import '../../ui_snapshot_support.dart' show snapshotBoundary, writeSnapshot;
 import 'voice_controller_harness.dart';
 
 class _SoundSession extends FakeSession {
@@ -177,6 +180,66 @@ void main() {
       );
 
       expect(find.byType(AppSlider), sound ? findsOneWidget : findsNothing);
+    });
+  }
+
+  setUpAll(loadRealFonts);
+
+  for (final size in const [Size(640, 360), Size(284, 160), Size(240, 427)]) {
+    testWidgets('the pop-out bar is one row at ${size.width.round()}', (
+      tester,
+    ) async {
+      final harness = VoiceHarness();
+      addTearDown(harness.dispose);
+      harness.controllerWith(_SoundSession(sound: true), voiceApi());
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: harness.container,
+          child: RepaintBoundary(
+            key: snapshotBoundary,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: buildTheme(Brightness.dark, AppTokens.dark),
+              home: PopOutWindowView(
+                feed: const (
+                  identity: 'u-ada',
+                  name: 'Ada',
+                  kind: FeedKind.screenShare,
+                ),
+                frame: PopOutFrame(
+                  onMoveStart: () {},
+                  onResizeStart: (_) {},
+                  onClose: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: size.center(Offset.zero));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final mute = tester.getRect(
+        find.bySemanticsLabel(RegExp(r'^(Unm|M)ute')),
+      );
+      final slider = tester.getRect(
+        find.bySemanticsLabel('Screen audio').first,
+      );
+      final leave = tester.getRect(find.bySemanticsLabel('Leave call'));
+      expect(slider.center.dy, closeTo(mute.center.dy, 1));
+      expect(leave.center.dy, closeTo(mute.center.dy, 1));
+      expect(mute.right, lessThanOrEqualTo(slider.left));
+      expect(slider.right, lessThanOrEqualTo(leave.left));
+      expect(slider.width, greaterThan(55), reason: 'still easy to set');
+      expect(mute.left, greaterThan(0));
+      expect(leave.right, lessThan(size.width));
+      await writeSnapshot(tester, 'popout-bar-${size.width.round()}');
     });
   }
 }

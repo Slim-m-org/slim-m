@@ -23,6 +23,7 @@ import '../../app_metrics.dart';
 import '../../app_tokens.dart';
 import '../../app_typography.dart';
 import '../../touch_targets.dart';
+import 'focus_ring_input.dart';
 import 'focusable_tap_target.dart';
 import 'slider_shapes.dart';
 
@@ -117,7 +118,7 @@ class _AppSliderState extends State<AppSlider> {
     super.initState();
     _focusNode.addListener(_handleFocusChange);
     _focusNode.onKeyEvent = _stepByKey;
-    FocusManager.instance.addHighlightModeListener(_onHighlightModeChange);
+    focusRingInput.addListener(_onRingInputChange);
   }
 
   bool _commitOnKeyUp = false;
@@ -189,18 +190,16 @@ class _AppSliderState extends State<AppSlider> {
     setState(() => _focused = _focusNode.hasFocus);
   }
 
-  void _onHighlightModeChange(FocusHighlightMode _) {
+  void _onRingInputChange() {
     if (mounted) setState(() {});
   }
 
   // Like FocusableTapTarget: the ring answers the keyboard, never a click or a drag.
-  bool get _ringShown =>
-      _focused &&
-      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+  bool get _ringShown => _focused && focusRingInput.showsRing;
 
   @override
   void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_onHighlightModeChange);
+    focusRingInput.removeListener(_onRingInputChange);
     _focusNode.removeListener(_handleFocusChange);
     _focusNode.dispose();
     super.dispose();
