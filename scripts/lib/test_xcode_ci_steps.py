@@ -2,8 +2,8 @@
 """Runs the workflows' Xcode shell steps against fake tools.
 
 An xcodebuild step through xcpretty must fail with xcodebuild's own exit code
-and say why, though xcpretty drops every line it does not recognize; a
-simulator shutdown is cleanup and must never fail the job.
+and say why, though xcpretty drops every line it does not recognize; nothing
+may wait on a simulator shutdown, which has hung a green job for an hour.
 """
 import os
 import re
@@ -34,13 +34,6 @@ FAKES = {
     "xcpretty": """\
         #!/bin/sh
         cat >/dev/null
-        """,
-    "xcrun": """\
-        #!/bin/sh
-        if [ "$1 $2" = "simctl shutdown" ]; then
-          echo "Unable to shutdown device in current state: Shutdown" >&2
-          exit 149
-        fi
         """,
 }
 
@@ -129,15 +122,16 @@ class XcodebuildStepsSayWhyTheyFailedTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
-class SimulatorShutdownNeverFailsTheJobTest(unittest.TestCase):
-    def test_shutting_down_a_simulator_that_is_not_booted_passes(self):
-        scripts = step_scripts(r"\bsimctl\s+shutdown\b")
-        self.assertTrue(scripts, "found no simulator shutdown step to check")
-        for name, script in scripts.items():
-            with self.subTest(step=name), tempfile.TemporaryDirectory() as root:
-                result = FakeTools(root).run(script)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("current state: Shutdown", result.stderr)
+class NothingWaitsOnASimulatorShutdownTest(unittest.TestCase):
+    def test_no_step_shuts_a_simulator_down(self):
+        self.assertEqual(step_scripts(r"\bsimctl\s+shutdown\b"), {})
+
+    def test_the_device_build_runs_before_the_simulator_boots(self):
+        names = list(step_scripts(r"simctl\s+bootstatus|flutter build ios --release --no-codesign"))
+        ours = [n for n in names if n.startswith("client-ios-ci.yml")]
+        self.assertEqual(len(ours), 2, ours)
+        self.assertIn("real device", ours[0])
+        self.assertIn("boot the simulator", ours[1])
 
 
 class RunScriptTest(unittest.TestCase):
