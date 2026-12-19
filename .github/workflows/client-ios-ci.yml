@@ -284,6 +284,9 @@ jobs:
       # A booted simulator keeps its own daemons busy, and the release build is the slowest compile in the job.
       - name: shut the simulator down
         if: needs.changes.outputs.native == 'true'
+        # simctl once hung here for an hour with every test already green.
+        timeout-minutes: 3
+        continue-on-error: true
         run: |
           SECONDS=0
           xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || echo "not shut down (simctl exit $?); the release build runs anyway"
