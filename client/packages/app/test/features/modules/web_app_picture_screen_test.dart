@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/providers/chrome_cover.dart';
 import 'package:slimm_app/src/features/messages/widgets/image_export.dart';
 import 'package:slimm_app/src/features/modules/providers/web_app_picture.dart';
 import 'package:slimm_app/src/features/modules/widgets/web_app_save_sheet.dart';
@@ -76,7 +77,8 @@ void main() {
     );
     expect(find.byKey(saveSheetPreviewKey), findsOneWidget);
     expect(exporter.saved, isEmpty);
-    expect(rig.host.posted, isEmpty);
+    expect(replies(rig).map((r) => r['result']), ['asking']);
+    expect(rig.container.read(pageCoversProvider), 1);
     expect(rig.host.calls, contains('visible false'));
   });
 
@@ -87,9 +89,8 @@ void main() {
     await tester.tap(find.byKey(saveSheetCancelKey));
     await settle(tester);
     expect(exporter.saved, isEmpty);
-    expect(replies(rig), [
-      {'type': webAppSavedMessage, 'result': 'cancelled'},
-    ]);
+    expect(replies(rig).map((r) => r['result']), ['asking', 'cancelled']);
+    expect(rig.container.read(pageCoversProvider), 0);
     expect(find.text('Save this picture?'), findsNothing);
   });
 
@@ -102,7 +103,7 @@ void main() {
     await tester.tap(find.byKey(saveSheetSaveKey));
     await settle(tester);
     expect(exporter.saved, ['Inkwell collage.png']);
-    expect(replies(rig).single['result'], 'saved');
+    expect(replies(rig).map((r) => r['result']), ['asking', 'saved']);
   });
 
   webAppTest('a cancelled save dialog answers cancelled', (tester) async {
@@ -113,7 +114,7 @@ void main() {
     await tester.tap(find.byKey(saveSheetSaveKey));
     await settle(tester);
     expect(exporter.saved, isEmpty);
-    expect(replies(rig).single['result'], 'cancelled');
+    expect(replies(rig).last['result'], 'cancelled');
   });
 
   webAppTest('a second offer while the prompt is open is ignored', (
@@ -128,7 +129,20 @@ void main() {
     await tester.tap(find.byKey(saveSheetSaveKey));
     await settle(tester);
     expect(exporter.saved, ['Inkwell collage.png']);
-    expect(replies(rig), hasLength(1));
+    expect(replies(rig), hasLength(2));
+  });
+
+  webAppTest('closing the screen under an open prompt cancels it', (
+    tester,
+  ) async {
+    final (rig, exporter) = await open(tester);
+    rig.host.say(_offer());
+    await settle(tester);
+    expect(find.text('Save this picture?'), findsOneWidget);
+    rig.router.go('/');
+    await settle(tester);
+    expect(find.text('Save this picture?'), findsNothing);
+    expect(exporter.saved, isEmpty);
   });
 
   webAppTest('a bad picture is answered unavailable with no prompt', (

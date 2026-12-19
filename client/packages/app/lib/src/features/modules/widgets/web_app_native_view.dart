@@ -69,9 +69,9 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
   Future<void> _pageMessage(String text) async {
     final handler = widget.onPageMessage;
     if (handler == null) return;
-    final answer = await handler(decodePageMessage(text));
-    if (answer == null || !mounted) return;
-    await widget.host.post(this, pageAnswerJson(answer));
+    await handler(decodePageMessage(text), (answer) {
+      if (mounted) unawaited(widget.host.post(this, pageAnswerJson(answer)));
+    });
   }
 
   Future<void> _openView() async {

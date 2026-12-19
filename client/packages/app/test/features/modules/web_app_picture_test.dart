@@ -20,9 +20,17 @@ Map<String, Object?> offer({Object? name = 'art', Object? png = onePixel}) => {
   'png': png,
 };
 
-String pngOf(int length) {
+/// A PNG-looking buffer of [length] bytes with an IHDR declaring [width] by [height].
+String pngOf(int length, {int width = 1, int height = 1, bool ihdr = true}) {
   final bytes = Uint8List(length)
     ..setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  if (ihdr && length >= 24) {
+    ByteData.sublistView(bytes)
+      ..setUint32(8, 13)
+      ..setUint32(12, 0x49484452)
+      ..setUint32(16, width)
+      ..setUint32(20, height);
+  }
   return base64Encode(bytes);
 }
 
@@ -49,6 +57,26 @@ void main() {
       expect(parsePictureOffer(offer(png: 'not base64 at all!!')), isNull);
       expect(parsePictureOffer(offer(png: pngOf(8).substring(0, 8))), isNull);
       expect(parsePictureOffer(offer(png: '')), isNull);
+    });
+
+    test('refuses a huge, a zero and a truncated header', () {
+      expect(
+        parsePictureOffer(offer(png: pngOf(64, width: 30000, height: 30000))),
+        isNull,
+      );
+      expect(parsePictureOffer(offer(png: pngOf(64, width: 8193))), isNull);
+      expect(
+        parsePictureOffer(offer(png: pngOf(64, width: 8192, height: 8192))),
+        isNull,
+      );
+      expect(parsePictureOffer(offer(png: pngOf(64, width: 0))), isNull);
+      expect(parsePictureOffer(offer(png: pngOf(64, height: 0))), isNull);
+      expect(parsePictureOffer(offer(png: pngOf(64, ihdr: false))), isNull);
+      expect(parsePictureOffer(offer(png: pngOf(20))), isNull);
+      expect(
+        parsePictureOffer(offer(png: pngOf(64, width: 8192, height: 4000))),
+        isNotNull,
+      );
     });
 
     test('takes exactly the limit and refuses a byte more', () {
@@ -132,6 +160,14 @@ void main() {
     var writeThrows = false;
     Future<bool> Function(PictureOffer)? confirmHook;
 
+    late List<PictureAnswer> replies;
+
+    Future<PictureAnswer?> run(WebAppPictures p, Object? data) async {
+      replies = [];
+      await p.handle(data, replies.add);
+      return replies.isEmpty ? null : replies.last;
+    }
+
     WebAppPictures make({PictureOfferGate? gate}) => WebAppPictures(
       gate: gate,
       confirm: (offer) async {
@@ -158,25 +194,27 @@ void main() {
 
     test('saves only after the prompt says yes', () async {
       final pictures = make();
-      expect(await pictures.handle(offer()), PictureAnswer.saved);
+      expect(await run(pictures, offer()), PictureAnswer.saved);
+      expect(replies, [PictureAnswer.asking, PictureAnswer.saved]);
       expect(written.single.name, 'art.png');
     });
 
     test('a cancelled prompt writes nothing', () async {
       press = false;
-      expect(await make().handle(offer()), PictureAnswer.cancelled);
+      expect(await run(make(), offer()), PictureAnswer.cancelled);
+      expect(replies, [PictureAnswer.asking, PictureAnswer.cancelled]);
       expect(written, isEmpty);
     });
 
     test('a cancelled save dialog answers cancelled', () async {
       cancelWrite = true;
-      expect(await make().handle(offer()), PictureAnswer.cancelled);
+      expect(await run(make(), offer()), PictureAnswer.cancelled);
     });
 
     test('an invalid offer never reaches the prompt', () async {
       final pictures = make();
       expect(
-        await pictures.handle(offer(png: 'AAAA')),
+        await run(pictures, offer(png: 'AAAA')),
         PictureAnswer.unavailable,
       );
       expect(confirmed, isEmpty);
@@ -185,14 +223,14 @@ void main() {
 
     test('other messages get no answer', () async {
       final pictures = make();
-      expect(await pictures.handle('slimm:leave'), isNull);
-      expect(await pictures.handle({'type': 'other'}), isNull);
-      expect(await pictures.handle(null), isNull);
+      expect(await run(pictures, 'slimm:leave'), isNull);
+      expect(await run(pictures, {'type': 'other'}), isNull);
+      expect(await run(pictures, null), isNull);
     });
 
     test('a failed write is reported and answered unavailable', () async {
       writeThrows = true;
-      expect(await make().handle(offer()), PictureAnswer.unavailable);
+      expect(await run(make(), offer()), PictureAnswer.unavailable);
       expect(failed.single.name, 'art.png');
     });
 
@@ -200,19 +238,21 @@ void main() {
       final pictures = make();
       final pending = Completer<bool>();
       confirmHook = (_) => pending.future;
-      final first = pictures.handle(offer());
-      expect(await pictures.handle(offer(name: 'two')), isNull);
+      final firstReplies = <PictureAnswer>[];
+      final first = pictures.handle(offer(), firstReplies.add);
+      expect(await run(pictures, offer(name: 'two')), isNull);
       pending.complete(true);
-      expect(await first, PictureAnswer.saved);
+      await first;
+      expect(firstReplies, [PictureAnswer.asking, PictureAnswer.saved]);
       expect(confirmed, hasLength(1));
-      expect(await pictures.handle(offer(name: 'three')), PictureAnswer.saved);
+      expect(await run(pictures, offer(name: 'three')), PictureAnswer.saved);
     });
 
     test('a flood is answered unavailable once the limit is spent', () async {
       final pictures = make();
       final answers = [
         for (var i = 0; i < maxPictureOffers + 3; i++)
-          await pictures.handle(offer()),
+          await run(pictures, offer()),
       ];
       expect(
         answers.where((a) => a == PictureAnswer.saved),

@@ -61,6 +61,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   int _attempt = 0;
   Timer? _seated;
   StreamSubscription<bool>? _fullscreenChanges;
+  final _gone = ValueNotifier<bool>(false);
   late final WebAppPictures _pictures = WebAppPictures(
     confirm: _confirmPicture,
     write: _writePicture,
@@ -90,6 +91,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   @override
   void dispose() {
     _seated?.cancel();
+    _gone.value = true;
     unawaited(_fullscreenChanges?.cancel());
     if (_fullscreen) unawaited(setWebAppFullscreen(false));
     super.dispose();
@@ -104,14 +106,23 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     }
   }
 
-  Future<bool> _confirmPicture(PictureOffer offer) {
+  Future<bool> _confirmPicture(PictureOffer offer) async {
+    if (!mounted) return false;
     final apps = _account.read(webAppsProvider(widget.channelId)).valueOrNull;
     final app = apps == null ? null : webAppOf(apps, widget.moduleId);
-    return showWebAppSaveSheet(
-      context,
-      gameTitle: app?.title ?? 'This app',
-      offer: offer,
-    );
+    // A framed page is above Flutter's drawing and would take the taps meant for the sheet.
+    final covers = _account.read(pageCoversProvider.notifier);
+    covers.state++;
+    try {
+      return await showWebAppSaveSheet(
+        context,
+        gameTitle: app?.title ?? 'This app',
+        offer: offer,
+        dismissed: _gone,
+      );
+    } finally {
+      covers.state--;
+    }
   }
 
   Future<bool> _writePicture(PictureOffer offer) async {

@@ -182,7 +182,8 @@ Downloads and pop-ups stay refused, and the sandbox and CSP are unchanged; this 
 - The app trusts none of it: only the open frame's own window (a native view hears only the opened page), a PNG signature, at most 8 MB decoded, and the name cut to a short plain `.png` name.
   One prompt is open at a time, later requests are ignored meanwhile, and six a minute is the limit.
 - The app's own sheet (a dialog from 600 wide) names the game and the file with a preview. Nothing is written before Save, and saving is the app's existing image save for each platform.
-- The page is answered `{type: "slimm:saved", result: "saved" | "cancelled" | "unavailable"}`. An older app never answers, so the page must cope; a phone opens the browser, where there is no parent and press and hold already saves a picture.
+- The page is answered `{type: "slimm:saved", result}`: `asking` the moment the prompt opens, so the page can tell an open prompt from an app too old to answer, then `saved`, `cancelled` or `unavailable`.
+  A PNG must start with an IHDR chunk and declare at most 8192 pixels a side and 40 megapixels, so a small file cannot make the preview decode gigabytes. A prompt open when its game screen closes is closed with it. An older app never answers, so the page must cope; a phone opens the browser, where there is no parent and press and hold already saves a picture.
 
 ## Launching
 

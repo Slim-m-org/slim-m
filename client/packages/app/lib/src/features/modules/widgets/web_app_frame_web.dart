@@ -53,18 +53,18 @@ class _WebAppFrameState extends State<WebAppFrame> {
   /// The page's origin is opaque, so the sender is told by its window.
   void _message(web.MessageEvent event) {
     final source = _frame.contentWindow;
-    if (source == null || event.source != source) return;
+    // Identity, not ==: dart2js reads a property off the window for ==, which a cross-origin window refuses.
+    if (source == null || !identical(event.source, source)) return;
     final data = event.data.dartify();
     if (data == webAppLeaveMessage) {
       widget.onLeave?.call();
     } else if (data is Map) {
-      unawaited(_answer(source, data));
+      unawaited(widget.onPageMessage?.call(data, (a) => _reply(source, a)));
     }
   }
 
-  Future<void> _answer(web.Window page, Map<Object?, Object?> data) async {
-    final answer = await widget.onPageMessage?.call(data);
-    if (answer == null || !mounted) return;
+  void _reply(web.Window page, PictureAnswer answer) {
+    if (!mounted) return;
     // The page's origin is opaque, so only a wildcard target reaches it.
     page.postMessage(
       {'type': webAppSavedMessage, 'result': answer.name}.jsify(),

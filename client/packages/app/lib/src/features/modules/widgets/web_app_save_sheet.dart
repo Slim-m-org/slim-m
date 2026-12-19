@@ -4,6 +4,7 @@
 /// until Save is pressed.
 library;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -14,11 +15,13 @@ Future<bool> showWebAppSaveSheet(
   BuildContext context, {
   required String gameTitle,
   required PictureOffer offer,
+  required ValueListenable<bool> dismissed,
 }) async {
   final saved = await showAppSheet<bool>(
     context,
     semanticLabel: 'Save picture',
-    builder: (_) => _SaveSheet(gameTitle: gameTitle, offer: offer),
+    builder: (_) =>
+        _SaveSheet(gameTitle: gameTitle, offer: offer, dismissed: dismissed),
   );
   return saved ?? false;
 }
@@ -27,11 +30,49 @@ const saveSheetSaveKey = Key('web-app-save-picture-save');
 const saveSheetCancelKey = Key('web-app-save-picture-cancel');
 const saveSheetPreviewKey = Key('web-app-save-picture-preview');
 
-class _SaveSheet extends StatelessWidget {
-  const _SaveSheet({required this.gameTitle, required this.offer});
+class _SaveSheet extends StatefulWidget {
+  const _SaveSheet({
+    required this.gameTitle,
+    required this.offer,
+    required this.dismissed,
+  });
 
   final String gameTitle;
   final PictureOffer offer;
+  final ValueListenable<bool> dismissed;
+
+  @override
+  State<_SaveSheet> createState() => _SaveSheetState();
+}
+
+class _SaveSheetState extends State<_SaveSheet> {
+  String get gameTitle => widget.gameTitle;
+  PictureOffer get offer => widget.offer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.dismissed.addListener(_maybeClose);
+  }
+
+  @override
+  void dispose() {
+    widget.dismissed.removeListener(_maybeClose);
+    super.dispose();
+  }
+
+  /// The game is gone, so the sheet goes with it, removed by its own route and never by whatever is on top.
+  void _maybeClose() {
+    if (!widget.dismissed.value) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final route = mounted ? ModalRoute.of(context) : null;
+        if (route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      })
+      ..ensureVisualUpdate();
+  }
 
   @override
   Widget build(BuildContext context) {

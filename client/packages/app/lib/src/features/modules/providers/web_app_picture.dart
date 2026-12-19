@@ -17,6 +17,10 @@ const webAppSavedMessage = 'slimm:saved';
 /// The most a picture may weigh once decoded.
 const maxPictureBytes = 8 * 1024 * 1024;
 
+/// What a PNG may declare, so a small file cannot ask for gigabytes of pixels.
+const maxPictureSide = 8192;
+const maxPicturePixels = 40 * 1000 * 1000;
+
 /// A base64 string of [maxPictureBytes] is a third longer; anything past this is not read.
 const maxPictureChars = (maxPictureBytes ~/ 3 + 1) * 4;
 
@@ -24,14 +28,19 @@ const maxPictureChars = (maxPictureBytes ~/ 3 + 1) * 4;
 const maxPictureOffers = 6;
 const pictureWindow = Duration(minutes: 1);
 
-/// Answers a page's message with a reply word, or null to stay silent.
-typedef PageMessageHandler = Future<PictureAnswer?> Function(Object? data);
+/// Sends the page one reply; a message may get an early one and then a final one.
+typedef PageReply = void Function(PictureAnswer answer);
+
+/// Handles a message from the page, replying through [reply] or not at all.
+typedef PageMessageHandler =
+    Future<void> Function(Object? data, PageReply reply);
 
 /// The reply as the JSON a page receives: `{type, result}`.
 String pageAnswerJson(PictureAnswer answer) =>
     jsonEncode({'type': webAppSavedMessage, 'result': answer.name});
 
-enum PictureAnswer { saved, cancelled, unavailable }
+/// [asking] means the prompt is open and the reader has not answered; it is never final.
+enum PictureAnswer { asking, saved, cancelled, unavailable }
 
 const _pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -65,14 +74,29 @@ Object? decodePageMessage(String text) {
 }
 
 Uint8List? _decodePng(String encoded) {
-  // The first twelve characters are the signature's eight bytes and a little more, so most junk is refused undecoded.
-  if (encoded.length < 16 ||
-      !_hasSignature(_decode(encoded.substring(0, 12)))) {
+  // The first 32 characters hold the signature and the IHDR chunk, so junk and huge dimensions are refused undecoded.
+  if (encoded.length < 32 || !_hasHeader(_decode(encoded.substring(0, 32)))) {
     return null;
   }
   final bytes = _decode(encoded);
   if (bytes == null || bytes.length > maxPictureBytes) return null;
-  return _hasSignature(bytes) ? bytes : null;
+  return _hasHeader(bytes) ? bytes : null;
+}
+
+/// The signature, then IHDR as the first chunk with a sane size.
+bool _hasHeader(Uint8List? bytes) {
+  if (!_hasSignature(bytes) || bytes!.length < 24) return false;
+  final head = ByteData.sublistView(bytes);
+  if (head.getUint32(8) != 13 || head.getUint32(12) != 0x49484452) {
+    return false;
+  }
+  final width = head.getUint32(16);
+  final height = head.getUint32(20);
+  return width > 0 &&
+      height > 0 &&
+      width <= maxPictureSide &&
+      height <= maxPictureSide &&
+      width * height <= maxPicturePixels;
 }
 
 Uint8List? _decode(String text) {
@@ -166,20 +190,21 @@ class WebAppPictures {
   final void Function(PictureOffer offer)? onFailed;
   final PictureOfferGate _gate;
 
-  /// The page's reply to [data], or null when it gets none (not an offer, or one is already open).
-  Future<PictureAnswer?> handle(Object? data) async {
-    if (data is! Map || data['type'] != webAppSavePictureMessage) return null;
-    if (_gate.open) return null;
-    if (!_gate.tryBegin()) return PictureAnswer.unavailable;
+  /// Replies through [reply]: `asking` once the prompt opens, then the final word. Not an offer, or one already open, gets none.
+  Future<void> handle(Object? data, PageReply reply) async {
+    if (data is! Map || data['type'] != webAppSavePictureMessage) return;
+    if (_gate.open) return;
+    if (!_gate.tryBegin()) return reply(PictureAnswer.unavailable);
     final offer = parsePictureOffer(data);
     try {
-      if (offer == null) return PictureAnswer.unavailable;
-      if (!await confirm(offer)) return PictureAnswer.cancelled;
-      return await write(offer) ? PictureAnswer.saved : PictureAnswer.cancelled;
+      if (offer == null) return reply(PictureAnswer.unavailable);
+      reply(PictureAnswer.asking);
+      if (!await confirm(offer)) return reply(PictureAnswer.cancelled);
+      reply(await write(offer) ? PictureAnswer.saved : PictureAnswer.cancelled);
     } on Object catch (e, st) {
       api.AppLog.swallowed(api.LogTag.media, 'Picture save failed', e, st);
       if (offer != null) onFailed?.call(offer);
-      return PictureAnswer.unavailable;
+      reply(PictureAnswer.unavailable);
     } finally {
       _gate.end();
     }
