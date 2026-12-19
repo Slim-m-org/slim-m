@@ -54,7 +54,7 @@ void SendEvent(const std::string& event) {
                           std::make_unique<EncodableValue>(std::move(payload)));
 }
 
-void SendMessage(const std::string& text) {
+void ForwardPageMessage(const std::string& text) {
   if (!g_channel) return;
   EncodableMap payload;
   payload[EncodableValue("event")] = EncodableValue(std::string("message"));
@@ -113,7 +113,7 @@ void RegisterWebAppChannel(flutter::BinaryMessenger* messenger, HWND window,
       messenger, "top.npcserver.slimm/web_app",
       &flutter::StandardMethodCodec::GetInstance());
   g_channel->SetMethodCallHandler(Handle);
-  slimm_web_app::SetMessageHandler(SendMessage);
+  slimm_web_app::SetMessageHandler(ForwardPageMessage);
 }
 
 void HandleWebAppWindowMessage(UINT message, WPARAM wparam) {
