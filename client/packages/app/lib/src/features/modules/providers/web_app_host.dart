@@ -46,6 +46,12 @@ abstract interface class WebAppHost {
   Future<void> close(Object owner);
 
   Stream<WebAppEvent> get events;
+
+  /// What the page posted to the app, as the JSON text it sent; empty where the view cannot hear a page.
+  Stream<String> get messages;
+
+  /// Posts [message], a JSON text, to the page as a `message` event on its window.
+  Future<void> post(Object owner, String message);
 }
 
 /// The method channel of decision 0149.
@@ -59,16 +65,25 @@ class NativeWebAppHost implements WebAppHost {
 
   final MethodChannel _channel;
   final _events = StreamController<WebAppEvent>.broadcast();
+  final _messages = StreamController<String>.broadcast();
   Object? _owner;
 
   @override
   Stream<WebAppEvent> get events => _events.stream;
+
+  @override
+  Stream<String> get messages => _messages.stream;
 
   Future<Object?> _fromNative(MethodCall call) async {
     if (call.method != 'event') return null;
     final args = call.arguments;
     final name = args is Map ? args['event'] : args;
     if (_owner == null) return null;
+    if (name == 'message') {
+      final text = args is Map ? args['data'] : null;
+      if (text is String) _messages.add(text);
+      return null;
+    }
     for (final event in WebAppEvent.values) {
       if (event.name == name) _events.add(event);
     }
@@ -116,6 +131,11 @@ class NativeWebAppHost implements WebAppHost {
   @override
   Future<void> focus(Object owner) async {
     if (identical(_owner, owner)) await _call<void>('focus');
+  }
+
+  @override
+  Future<void> post(Object owner, String message) async {
+    if (identical(_owner, owner)) await _call<void>('post', {'data': message});
   }
 
   @override

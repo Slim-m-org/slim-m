@@ -170,6 +170,20 @@ A page can offer its own way out.
 In a frame it posts `slimm:leave` to its parent; elsewhere it calls `window.close()`, which the native view reports as `left`.
 The app then closes the page as its own "Back to chat" button does; an older client ignores both, so the page must say where that button is.
 
+### A page can offer a picture to save
+
+Added 2026-12-18.
+The request: "ability to save drawings as collage or individual" in the Inkwell game.
+Downloads and pop-ups stay refused, and the sandbox and CSP are unchanged; this is one narrow message instead.
+
+- The page posts `{type: "slimm:save-picture", name, png}`, `png` a base64 string.
+  A frame posts it to its parent; a desktop view posts the same object as JSON text (`chrome.webview.postMessage` on Windows, `webkit.messageHandlers.slimm.postMessage` on Linux).
+  The channel gains `post {data}` to the page and a `message` event carrying the text.
+- The app trusts none of it: only the open frame's own window (a native view hears only the opened page), a PNG signature, at most 8 MB decoded, and the name cut to a short plain `.png` name.
+  One prompt is open at a time, later requests are ignored meanwhile, and six a minute is the limit.
+- The app's own sheet (a dialog from 600 wide) names the game and the file with a preview. Nothing is written before Save, and saving is the app's existing image save for each platform.
+- The page is answered `{type: "slimm:saved", result: "saved" | "cancelled" | "unavailable"}`. An older app never answers, so the page must cope; a phone opens the browser, where there is no parent and press and hold already saves a picture.
+
 ## Launching
 
 - A module with a `web_app` is launched like any `app`: from the composer's apps menu or `/id`, which posts the message that everyone in the channel sees.

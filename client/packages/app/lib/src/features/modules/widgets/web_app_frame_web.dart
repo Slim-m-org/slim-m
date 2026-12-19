@@ -2,12 +2,14 @@
 /// The iframe of decision 0149: scripts and the pointer lock, and an opaque origin.
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import '../providers/web_app_picture.dart';
 import '../providers/web_app_url.dart' show webAppLeaveMessage;
 
 int _nextId = 0;
@@ -19,6 +21,7 @@ class WebAppFrame extends StatefulWidget {
     this.onLoaded,
     this.onNavigated,
     this.onLeave,
+    this.onPageMessage,
     this.blocked = false,
   });
 
@@ -30,6 +33,9 @@ class WebAppFrame extends StatefulWidget {
 
   /// The page asked to be closed, with its own leave button.
   final VoidCallback? onLeave;
+
+  /// What the page posted to its parent; the reply goes back to the page.
+  final PageMessageHandler? onPageMessage;
 
   /// Something in the app chrome is over the page: no pointer, no keyboard.
   final bool blocked;
@@ -46,8 +52,24 @@ class _WebAppFrameState extends State<WebAppFrame> {
 
   /// The page's origin is opaque, so the sender is told by its window.
   void _message(web.MessageEvent event) {
-    if (event.source != _frame.contentWindow) return;
-    if (event.data.dartify() == webAppLeaveMessage) widget.onLeave?.call();
+    final source = _frame.contentWindow;
+    if (source == null || event.source != source) return;
+    final data = event.data.dartify();
+    if (data == webAppLeaveMessage) {
+      widget.onLeave?.call();
+    } else if (data is Map) {
+      unawaited(_answer(source, data));
+    }
+  }
+
+  Future<void> _answer(web.Window page, Map<Object?, Object?> data) async {
+    final answer = await widget.onPageMessage?.call(data);
+    if (answer == null || !mounted) return;
+    // The page's origin is opaque, so only a wildcard target reaches it.
+    page.postMessage(
+      {'type': webAppSavedMessage, 'result': answer.name}.jsify(),
+      '*'.toJS,
+    );
   }
 
   @override

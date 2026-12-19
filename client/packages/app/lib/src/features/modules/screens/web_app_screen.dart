@@ -18,16 +18,20 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../external_link.dart';
 import '../../../providers/chrome_cover.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/toasts.dart';
+import '../../messages/widgets/image_export.dart';
 import '../../../routing/routes.dart';
 import '../../settings/providers/linked_accounts.dart'
     show externalUrlLauncherProvider;
 import '../providers/web_app_fullscreen.dart';
 import '../providers/web_app_host.dart';
+import '../providers/web_app_picture.dart';
 import '../providers/web_app_url.dart';
 import '../providers/web_apps.dart';
 import '../widgets/web_app_frame.dart';
 import '../widgets/web_app_header.dart';
 import '../widgets/web_app_native_view.dart';
+import '../widgets/web_app_save_sheet.dart';
 
 enum _Phase { starting, frame, native, browser, failed }
 
@@ -57,6 +61,16 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   int _attempt = 0;
   Timer? _seated;
   StreamSubscription<bool>? _fullscreenChanges;
+  late final WebAppPictures _pictures = WebAppPictures(
+    confirm: _confirmPicture,
+    write: _writePicture,
+    onFailed: (offer) => _account
+        .read(toastsProvider.notifier)
+        .show(
+          'Could not save ${offer.name}.',
+          severity: AppToastSeverity.error,
+        ),
+  );
 
   @override
   void initState() {
@@ -88,6 +102,29 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     } else {
       context.go(Routes.channels);
     }
+  }
+
+  Future<bool> _confirmPicture(PictureOffer offer) {
+    final apps = _account.read(webAppsProvider(widget.channelId)).valueOrNull;
+    final app = apps == null ? null : webAppOf(apps, widget.moduleId);
+    return showWebAppSaveSheet(
+      context,
+      gameTitle: app?.title ?? 'This app',
+      offer: offer,
+    );
+  }
+
+  Future<bool> _writePicture(PictureOffer offer) async {
+    final exporter = _account.read(imageExporterProvider);
+    final toasts = _account.read(toastsProvider.notifier);
+    final saved = await exporter.save(offer.png, filename: offer.name);
+    if (saved) {
+      toasts.show(
+        exporter.savesToLibrary ? 'Saved to photos.' : 'Saved.',
+        severity: AppToastSeverity.success,
+      );
+    }
+    return saved;
   }
 
   void _fail(String words) => setState(() {
@@ -232,6 +269,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       blocked: ref.watch(appChromeCoversPageProvider),
       onNavigated: () => _fail('The page tried to leave the app.'),
       onLeave: _leave,
+      onPageMessage: _pictures.handle,
     ),
     _Phase.native => Stack(
       children: [
@@ -242,6 +280,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
           url: _url!,
           onEvent: _onEvent,
           onRefused: () => unawaited(_toBrowser()),
+          onPageMessage: _pictures.handle,
         ),
       ],
     ),
