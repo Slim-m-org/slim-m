@@ -47,11 +47,18 @@ pub(super) struct Handle {
     pub(super) kicked: oneshot::Receiver<&'static str>,
 }
 
+/// Whom a seat belongs to, as the other pages see them.
+pub(super) struct Who {
+    pub(super) name: String,
+    /// The module's own stable id for this member, so a page knows someone who comes back.
+    pub(super) member: String,
+}
+
 struct Seat {
     id: String,
     user: UserId,
     session: SessionId,
-    name: String,
+    who: Who,
     conn: Option<Conn>,
     last_serial: u64,
     resume_hash: String,
@@ -131,7 +138,8 @@ fn peers(room: &Room) -> Vec<PeerName<'_>> {
         .iter()
         .map(|s| PeerName {
             id: &s.id,
-            name: &s.name,
+            name: &s.who.name,
+            member: &s.who.member,
         })
         .collect()
 }
@@ -249,7 +257,7 @@ impl Relay {
     pub(super) fn join(
         &self,
         grant: &Grant,
-        name: String,
+        who: Who,
         max_players: u32,
         conn: Conn,
     ) -> Result<Seated, &'static str> {
@@ -297,11 +305,16 @@ impl Relay {
         if room.host.is_none() {
             room.host = Some(peer.clone());
         }
+        let announce = frames::join(&PeerName {
+            id: &peer,
+            name: &who.name,
+            member: &who.member,
+        });
         room.seats.push(Seat {
             id: peer.clone(),
             user: grant.user,
             session: grant.session,
-            name: name.clone(),
+            who,
             last_serial: conn.serial,
             conn: Some(conn),
             resume_hash: resume_hash.clone(),
@@ -310,10 +323,6 @@ impl Relay {
         resumes.insert(resume_hash, (key.clone(), peer.clone()));
         let moved = relieve(room);
         welcome_to(room, &peer, &resume);
-        let announce = frames::join(&PeerName {
-            id: &peer,
-            name: &name,
-        });
         let mut slow = deliver(room, &announce, |s| s.id != peer);
         if let Some(moved) = moved {
             slow.extend(deliver(room, &moved, |s| s.id != peer));

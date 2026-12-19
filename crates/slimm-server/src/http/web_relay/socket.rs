@@ -17,11 +17,11 @@ use super::bucket::Bucket;
 use super::data;
 use super::frames::{self, ClientFrame, MAX_FRAME_BYTES, Opening};
 use super::pending::PendingGuard;
-use super::registry::{Handle, Permit, Relay, Seated};
+use super::registry::{Handle, Permit, Relay, Seated, Who};
 use super::saves;
 use super::tickets::Grant;
 use super::timing::Timing;
-use crate::http::AppState;
+use crate::http::{AppState, module_caller};
 use crate::ratelimit::Class;
 use crate::store::now_ms;
 
@@ -98,6 +98,17 @@ async fn refuse(sink: &mut Sink, reason: &str) -> Option<Seat> {
     None
 }
 
+/// The name members see for the grant's member, and the id this module knows them by.
+async fn who_is(state: &AppState, grant: &Grant) -> anyhow::Result<Who> {
+    let key = state.store.module_caller_key().await?;
+    Ok(Who {
+        name: module_caller::caller_name(&state.store, grant.user)
+            .await
+            .unwrap_or_else(|| "Player".to_owned()),
+        member: module_caller::module_caller_id(&key, &grant.module_id, grant.user),
+    })
+}
+
 /// Reads the hello and seats the connection, or says why not and returns `None`.
 async fn seat_for(
     sink: &mut Sink,
@@ -132,16 +143,16 @@ async fn seat_for(
         Err(Denied::Gone(reason)) => return refuse(sink, reason).await,
         Err(Denied::Unknown) => return refuse(sink, "going_away").await,
     };
-    let name = crate::http::module_caller::caller_name(&state.store, grant.user)
-        .await
-        .unwrap_or_else(|| "Player".to_owned());
+    let Ok(who) = who_is(state, &grant).await else {
+        return refuse(sink, "going_away").await;
+    };
     let Some(permit) = relay.try_connect() else {
         return refuse(sink, "going_away").await;
     };
     let (mut conn, handle) = relay.new_conn();
     conn.shared_data = open.shared_data;
     let seated = match opening {
-        Opening::Ticket(_) => relay.join(&grant, name, open.max_players, conn),
+        Opening::Ticket(_) => relay.join(&grant, who, open.max_players, conn),
         Opening::Resume(token) => relay.resume(&token, conn),
     };
     match seated {

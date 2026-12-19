@@ -72,10 +72,11 @@ pub(super) fn opening(text: &str) -> Option<Opening> {
 pub(super) struct PeerName<'a> {
     pub(super) id: &'a str,
     pub(super) name: &'a str,
+    pub(super) member: &'a str,
 }
 
 fn peer(p: &PeerName<'_>) -> Value {
-    json!({"id": p.id, "name": p.name})
+    json!({"id": p.id, "name": p.name, "member": p.member})
 }
 
 pub(super) struct Welcome<'a> {

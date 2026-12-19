@@ -96,7 +96,7 @@ Client to server:
 
 Server to client:
 
-- `{"t":"welcome","v":1,"you":"<peer>","host":"<peer>","room":"<opaque>","max_players":12,"peers":[{"id","name"}],"resume":"<token>"}`: `peers` includes you.
+- `{"t":"welcome","v":1,"you":"<peer>","host":"<peer>","room":"<opaque>","max_players":12,"peers":[{"id","name","member"}],"resume":"<token>"}`: `peers` includes you. `member` (added 2026-12-18) is the same for one person at every visit, differs in every module and is not their account id; it is the `by` of the shared store.
 - `{"t":"join","peer":{"id","name"}}`, `{"t":"leave","id":"<peer>"}`, `{"t":"host","id":"<peer>"}`.
 - `{"t":"msg","from":"<peer>","d":<any>}`.
 - `{"t":"pong","n":<number>}`.
