@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.157.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.156.0...client-v0.157.0) (2026-12-19)
+
+
+### Features
+
+* **client:** let a game offer a picture to save ([#2631](https://github.com/Slim-m-org/slim-m/issues/2631)) ([6019589](https://github.com/Slim-m-org/slim-m/commit/6019589205f44495006d3b81f86d45d9d3ababd8))
+
+
+### Bug Fixes
+
+* **client:** a late call teardown no longer silences the call you rejoined ([#2628](https://github.com/Slim-m-org/slim-m/issues/2628)) ([e2f7e5d](https://github.com/Slim-m-org/slim-m/commit/e2f7e5d4b8f5ed5bc33613e289f1e20e705f0c61))
+* **client:** convert shared screen frames by their own size ([#2633](https://github.com/Slim-m-org/slim-m/issues/2633)) ([b8b4b48](https://github.com/Slim-m-org/slim-m/commit/b8b4b48055aa5c53c7bfd27ee31dd8d49c4d6ddf))
+* **client:** photo tray closes on a swipe, pop-out resizes from every side, no ring on a dragged slider ([#2634](https://github.com/Slim-m-org/slim-m/issues/2634)) ([f82047f](https://github.com/Slim-m-org/slim-m/commit/f82047f0d95178f5fffbfafd038da769191f1921))
+
 ## [0.156.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.155.0...client-v0.156.0) (2026-12-18)
 
 
