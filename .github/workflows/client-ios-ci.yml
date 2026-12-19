@@ -246,6 +246,16 @@ jobs:
           done
           echo "the extensions embed no frameworks"
 
+      # PR #292's actual failure: a link error only `build ipa` (Release,
+      # device) hit, never the Debug simulator build above. This is that
+      # same linking path, unsigned, so it needs no store secrets to run.
+      # A step, not a parallel job: GitHub cancels a macOS arm64 job it cannot place, so a second one is a second way to fail a release.
+      # Before the simulator boots: a booted one slows this compile, and shutting it down first once hung the job for an hour.
+      - name: build for a real device in release configuration (no codesign)
+        if: needs.changes.outputs.native == 'true'
+        working-directory: client/packages/app
+        run: flutter build ios --release --no-codesign
+
       # Booted here, not in the background: on a 3-core runner the boot slowed whatever ran beside it by about as much as it saved.
       - name: boot the simulator
         timeout-minutes: 15
@@ -280,25 +290,5 @@ jobs:
         run: |
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/RunnerTests.xcresult" \
             | jq -r '.testFailures[]? | "::error::\(.targetName // "") \(.testName): \(.failureText)"' || true
-
-      # A booted simulator keeps its own daemons busy, and the release build is the slowest compile in the job.
-      - name: shut the simulator down
-        if: needs.changes.outputs.native == 'true'
-        # simctl once hung here for an hour with every test already green.
-        timeout-minutes: 3
-        continue-on-error: true
-        run: |
-          SECONDS=0
-          xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || echo "not shut down (simctl exit $?); the release build runs anyway"
-          echo "took ${SECONDS}s"
-
-      # PR #292's actual failure: a link error only `build ipa` (Release,
-      # device) hit, never the Debug simulator build above. This is that
-      # same linking path, unsigned, so it needs no store secrets to run.
-      # A step, not a parallel job: GitHub cancels a macOS arm64 job it cannot place, so a second one is a second way to fail a release.
-      - name: build for a real device in release configuration (no codesign)
-        if: needs.changes.outputs.native == 'true'
-        working-directory: client/packages/app
-        run: flutter build ios --release --no-codesign
 
       - {if: failure(), uses: ./.github/actions/native-hooks-diagnose}
