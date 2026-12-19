@@ -19,7 +19,7 @@ Adding it in an update asks the admin to approve the app again.
 
 ## With the helper
 
-[`store.js`](https://github.com/Slim-m-org/slim-addons/blob/main/modules/_template/web/src/store.js) in slim-addons wraps the frames below.
+[`store.js`](https://github.com/Slim-m-org/slim-addons/blob/main/web-shared/src/store.js) in slim-addons wraps the frames below.
 
 ```js
 const store = createStore((frame) => socket.send(JSON.stringify(frame)));
