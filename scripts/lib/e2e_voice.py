@@ -280,6 +280,8 @@ def share_screen(client, other, room_id):
     to click through ("Balanced"): quality is read from saved Voice settings
     now, so a click on Share a screen calls getDisplayMedia directly with no
     further interaction, on web where `screenShareNeedsSource` is false.
+    A viewer is shown a grey box until they press Watch stream (#2605), so the
+    other side presses it before looking for the share's own tile.
     """
     client.click(L.SHARE_SCREEN, settle=1)
 
@@ -298,9 +300,11 @@ def share_screen(client, other, room_id):
 
     client.wait_for(L.SHARING_NOTICE)
     client.shot("sharing-screen")
+    other.wait_for(L.SHOW_STREAM)
+    other.click(L.SHOW_STREAM, settle=3)
     other.wait_for(f"{client.name.capitalize()}'s screen")
     other.shot("peer-sharing-screen")
-    print("  the sharing client says so on screen, and the viewer is shown the share")
+    print("  the sharing client says so on screen, and the viewer is shown the share once they watch it")
 
     client.click(L.STOP_SHARING, settle=1)
     deadline = time.time() + 30

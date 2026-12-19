@@ -179,11 +179,17 @@ PROBE = r"""
     });
     return out;
   };
-  function msidOf(trackId){
+  // By the slot that carries it: a reused slot keeps the id of the track it was made for.
+  function msidOf(track){
     for (var i = 0; i < st.pcs.length; i++) {
       var d = st.pcs[i].remoteDescription;
       if (!d) continue;
-      var m = new RegExp('a=msid:(\\S+) ' + trackId).exec(d.sdp);
+      var slot = st.pcs[i].getTransceivers().find(function(t){
+        return t.receiver.track === track; });
+      if (!slot) continue;
+      var section = d.sdp.split(/^m=/m).find(function(part){
+        return part.split(/\r?\n/).indexOf('a=mid:' + slot.mid) >= 0; });
+      var m = /a=msid:(\S+)/.exec(section || '');
       if (m) return m[1];
     }
     return '';
@@ -216,7 +222,7 @@ PROBE = r"""
                  display: false};
       var vt = v.srcObject && v.srcObject.getVideoTracks
         ? v.srcObject.getVideoTracks()[0] : null;
-      if (vt) rec.sfu = msidOf(vt.id);
+      if (vt) rec.sfu = msidOf(vt);
       if (vt) rec.display = !!(vt.getSettings && vt.getSettings().displaySurface);
       var box = v.getBoundingClientRect();
       rec.boxW = Math.round(box.width); rec.boxH = Math.round(box.height);

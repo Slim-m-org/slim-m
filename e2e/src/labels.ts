@@ -169,6 +169,8 @@ export const L = {
   "BRING_EVERYONE_CONFIRM": "Bring everyone",
   "SUMMON_ACCEPT": "Accept",
   "FIT_VIEW": "Fit view",
+  "SHARED_VIEW_PILL": "Shared view",
+  "PERSONAL_VIEW_PILL": "Personal view",
   "FOLLOW_PREFIX": "Follow ",
   "MORE_CANVAS_ACTIONS": "More canvas actions",
   "SHOW_ACTIVITY_LOG": "Show activity log",
