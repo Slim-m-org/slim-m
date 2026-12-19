@@ -15,6 +15,9 @@ const char* kPointerLockRequest = "WebKitPointerLockPermissionRequest";
 // WebKitLoadEvent and WebKitHardwareAccelerationPolicy values from the 4.1 API.
 constexpr int kLoadFinished = 3;
 constexpr int kAccelerationAlways = 1;
+const char* kMessageHandler = "slimm";
+// A little over what Dart reads (an 8 MB picture in base64 and its JSON); anything longer is dropped here.
+constexpr size_t kMaxPageMessage = 12 * 1024 * 1024;
 
 struct WebApp {
   FlMethodChannel* channel = nullptr;
@@ -166,6 +169,37 @@ gboolean OnLoadFailed(GtkWidget* view, int load_event, const char* failing_uri,
   return FALSE;
 }
 
+// What the page posts with window.webkit.messageHandlers.slimm.postMessage(text); Dart checks and answers it.
+void OnScriptMessage(void* manager, void* result, gpointer user_data) {
+  const slimm_webkit::Api* api = slimm_webkit::Load();
+  if (g_app.channel == nullptr || api->javascript_result_get_js_value == nullptr ||
+      api->jsc_value_to_string == nullptr) {
+    return;
+  }
+  void* value = api->javascript_result_get_js_value(result);
+  if (value == nullptr) return;
+  g_autofree char* text = api->jsc_value_to_string(value);
+  if (text == nullptr || std::strlen(text) > kMaxPageMessage) return;
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(args, "event", fl_value_new_string("message"));
+  fl_value_set_string_take(args, "data", fl_value_new_string(text));
+  fl_method_channel_invoke_method(g_app.channel, "event", args, nullptr,
+                                  nullptr, nullptr);
+}
+
+// Hands the page Dart's JSON reply as a window message event.
+void Post(const char* json) {
+  const slimm_webkit::Api* api = slimm_webkit::Load();
+  if (g_app.view == nullptr || json == nullptr ||
+      api->web_view_evaluate_javascript == nullptr) {
+    return;
+  }
+  g_autofree char* script = g_strdup_printf(
+      "window.dispatchEvent(new MessageEvent('message',{data:%s}))", json);
+  api->web_view_evaluate_javascript(g_app.view, script, -1, nullptr, nullptr,
+                                    nullptr, nullptr, nullptr);
+}
+
 // The page asked to be left, with window.close(); Dart decides, and closes the view with its route.
 void OnClose(GtkWidget* view, gpointer user_data) { Send("left"); }
 
@@ -230,8 +264,19 @@ bool Open(const char* url) {
   g_app.failed = false;
   g_app.reported_load = false;
   g_app.placement = slimm_web_app::Placement();
+  // Optional: a WebKit without the manager still opens the page, which then cannot offer pictures.
+  g_autoptr(GObject) manager =
+      api->user_content_manager_new == nullptr
+          ? nullptr
+          : G_OBJECT(api->user_content_manager_new());
+  if (manager != nullptr && api->register_script_message_handler != nullptr &&
+      api->register_script_message_handler(manager, kMessageHandler)) {
+    g_signal_connect(manager, "script-message-received::slimm",
+                     G_CALLBACK(OnScriptMessage), nullptr);
+  }
   GtkWidget* view = GTK_WIDGET(
-      g_object_new(api->web_view_get_type(), "is-ephemeral", TRUE, nullptr));
+      g_object_new(api->web_view_get_type(), "is-ephemeral", TRUE,
+                   "user-content-manager", manager, nullptr));
   ConfigureSettings(api, view);
   g_signal_connect(view, "decide-policy", G_CALLBACK(OnDecidePolicy), nullptr);
   g_signal_connect(view, "permission-request", G_CALLBACK(OnPermissionRequest),
@@ -290,6 +335,8 @@ void HandleMethodCall(FlMethodChannel* channel, FlMethodCall* call,
     Bounds(args);
   } else if (g_strcmp0(method, "visible") == 0 && is_map) {
     Visible(Bool(args, "on"));
+  } else if (g_strcmp0(method, "post") == 0 && is_map) {
+    Post(String(args, "data"));
   } else if (g_strcmp0(method, "focus") == 0) {
     Focus();
   } else if (g_strcmp0(method, "close") == 0) {

@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../providers/web_app_picture.dart' show PageMessageHandler;
+
 /// Never built off the web; the screen picks the native view or the browser there.
 class WebAppFrame extends StatelessWidget {
   const WebAppFrame({
@@ -11,6 +13,7 @@ class WebAppFrame extends StatelessWidget {
     this.onLoaded,
     this.onNavigated,
     this.onLeave,
+    this.onPageMessage,
     this.blocked = false,
   });
 
@@ -22,6 +25,9 @@ class WebAppFrame extends StatelessWidget {
 
   /// The page asked to be closed, with its own leave button.
   final VoidCallback? onLeave;
+
+  /// What the page posted to its parent; the reply goes back to the page.
+  final PageMessageHandler? onPageMessage;
 
   /// Something in the app chrome is over the page: no pointer, no keyboard.
   final bool blocked;

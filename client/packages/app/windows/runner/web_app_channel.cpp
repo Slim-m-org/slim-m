@@ -54,6 +54,15 @@ void SendEvent(const std::string& event) {
                           std::make_unique<EncodableValue>(std::move(payload)));
 }
 
+void ForwardPageMessage(const std::string& text) {
+  if (!g_channel) return;
+  EncodableMap payload;
+  payload[EncodableValue("event")] = EncodableValue(std::string("message"));
+  payload[EncodableValue("data")] = EncodableValue(text);
+  g_channel->InvokeMethod("event",
+                          std::make_unique<EncodableValue>(std::move(payload)));
+}
+
 void Open(const EncodableMap& args,
           std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
   std::shared_ptr<flutter::MethodResult<EncodableValue>> pending(
@@ -80,6 +89,9 @@ void Handle(const flutter::MethodCall<EncodableValue>& call,
   } else if (method == "visible" && args != nullptr) {
     slimm_web_app::SetVisible(Flag(*args, "on"));
     result->Success();
+  } else if (method == "post" && args != nullptr) {
+    slimm_web_app::Post(Text(*args, "data"));
+    result->Success();
   } else if (method == "focus") {
     slimm_web_app::Focus();
     result->Success();
@@ -101,6 +113,7 @@ void RegisterWebAppChannel(flutter::BinaryMessenger* messenger, HWND window,
       messenger, "top.npcserver.slimm/web_app",
       &flutter::StandardMethodCodec::GetInstance());
   g_channel->SetMethodCallHandler(Handle);
+  slimm_web_app::SetMessageHandler(ForwardPageMessage);
 }
 
 void HandleWebAppWindowMessage(UINT message, WPARAM wparam) {
@@ -120,5 +133,6 @@ void HandleWebAppWindowMessage(UINT message, WPARAM wparam) {
 
 void ShutdownWebApp() {
   slimm_web_app::Close();
+  slimm_web_app::SetMessageHandler(nullptr);
   g_channel.reset();
 }

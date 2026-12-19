@@ -17,6 +17,15 @@ namespace slimm_web_app {
 // "loaded", "failed", "crashed" or "left".
 using EventHandler = std::function<void(const std::string& event)>;
 
+// What the page posted with chrome.webview.postMessage(text), from the opened page only.
+using MessageHandler = std::function<void(const std::string& text)>;
+
+// Where page messages go; set once, kept across views.
+void SetMessageHandler(MessageHandler on_message);
+
+// Hands the page [json] as the data of a window message event.
+void Post(const std::string& json);
+
 // Whether the Evergreen WebView2 runtime is installed.
 bool RuntimeAvailable();
 
