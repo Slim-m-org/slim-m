@@ -283,7 +283,12 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               bottom: _aboveDock,
               child: SafeArea(
                 top: false,
-                child: Center(child: FullscreenPlayerControls(onHold: hold)),
+                child: Center(
+                  child: FullscreenPlayerControls(
+                    identity: widget.identity,
+                    onHold: hold,
+                  ),
+                ),
               ),
             ),
           const Positioned(

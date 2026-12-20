@@ -53,10 +53,15 @@ class FullscreenVideoDock extends ConsumerWidget {
 
 /// The call dock's own bot player (play, skip, seek, captions, audio), laid over a full screen stream.
 ///
-/// Empty where no bot on the call offers controls. [onHold] keeps the stage's controls up while a finger is on it.
+/// Empty unless [identity], whose stream this is, is a bot that offers controls. [onHold] keeps the stage's controls up while a finger is on it.
 class FullscreenPlayerControls extends ConsumerWidget {
-  const FullscreenPlayerControls({super.key, required this.onHold});
+  const FullscreenPlayerControls({
+    super.key,
+    required this.identity,
+    required this.onHold,
+  });
 
+  final String identity;
   final ValueChanged<bool> onHold;
 
   static const Key playerKey = Key('fullscreen_video_player');
@@ -64,10 +69,12 @@ class FullscreenPlayerControls extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final channelId = ref.watch(voiceFlagsProvider.select((v) => v.channelId));
-    final controls = channelId == null
-        ? null
-        : botCallControlsFor(ref, channelId);
-    if (controls == null) return const SizedBox.shrink();
+    if (channelId == null) return const SizedBox.shrink();
+    final groups = [
+      for (final group in botCallGroupsFor(ref, channelId))
+        if (group.bot.botUserId == identity) group,
+    ];
+    if (groups.isEmpty) return const SizedBox.shrink();
     return Listener(
       onPointerDown: (_) => onHold(true),
       onPointerUp: (_) => onHold(false),
@@ -77,7 +84,7 @@ class FullscreenPlayerControls extends ConsumerWidget {
         child: FloatingDockCard(
           key: playerKey,
           hugsWidth: true,
-          rows: [controls],
+          rows: [BotCallControls(channelId: channelId, groups: groups)],
         ),
       ),
     );

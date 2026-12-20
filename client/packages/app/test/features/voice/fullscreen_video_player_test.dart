@@ -31,13 +31,25 @@ const _bot = api.ChannelBotUi(
 
 const _window = Size(1200, 800);
 
-Future<void> _open(WidgetTester tester, {required bool bots}) async {
+Future<void> _open(
+  WidgetTester tester, {
+  required bool bots,
+  String watching = 'jelly',
+}) async {
   tester.view.physicalSize = _window;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   const jelly = VoiceParticipant(
     identity: 'jelly',
     name: 'Jellyfin',
+    isSpeaking: false,
+    isMuted: false,
+    isLocal: false,
+    isScreenSharing: true,
+  );
+  const ada = VoiceParticipant(
+    identity: 'ada',
+    name: 'Ada',
     isSpeaking: false,
     isMuted: false,
     isLocal: false,
@@ -54,7 +66,7 @@ Future<void> _open(WidgetTester tester, {required bool bots}) async {
             initial: const VoiceState(
               channelId: 'c-main',
               state: VoiceSessionState.connected,
-              participants: [jelly],
+              participants: [jelly, ada],
             ),
           ),
         ),
@@ -68,7 +80,7 @@ Future<void> _open(WidgetTester tester, {required bool bots}) async {
           builder: (context) => TextButton(
             onPressed: () => showFullscreenVideo(
               context,
-              identity: 'jelly',
+              identity: watching,
               label: "Jellyfin's screen",
               kind: FullscreenVideoKind.screenShare,
             ),
@@ -115,6 +127,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byTooltip('Play or pause'), findsOneWidget);
+  });
+
+  testWidgets('another person\'s share gets no player from a bot on the call', (
+    tester,
+  ) async {
+    await _open(tester, bots: true, watching: 'ada');
+    expect(find.byTooltip('Show controls'), findsOneWidget);
+    expect(find.byTooltip('Play or pause'), findsNothing);
   });
 
   testWidgets('no bot on the call, no player', (tester) async {
