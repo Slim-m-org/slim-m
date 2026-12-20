@@ -31,8 +31,11 @@ use crate::store::{
     WATCH_SESSION_TTL_MS, WatchProvider, WatchSample, WatchSession, WatchSessionWrite,
     WatchWriteOutcome, now_ms,
 };
+use crate::watch_player::WatchPlayer;
 
 const BODY_LIMIT: usize = 4 * 1024;
+/// A player with 8 choices of 64 labelled options is about 30 KiB.
+const SET_BODY_LIMIT: usize = 64 * 1024;
 const MAX_ITEM_ID_CHARS: usize = 128;
 const MAX_TITLE_CHARS: usize = 200;
 /// A week of film, well past anything a call watches.
@@ -42,7 +45,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/channels/{channelId}/watch-session",
-            get(get_session).put(set_session).delete(end_session),
+            get(get_session)
+                .delete(end_session)
+                .merge(put(set_session).layer(DefaultBodyLimit::max(SET_BODY_LIMIT))),
         )
         .route("/channels/{channelId}/watch-session/tick", post(tick))
         .route(
@@ -76,6 +81,10 @@ struct WatchSessionDto {
     direct_play: Option<DirectPlay>,
     /// Members who say they are playing the title themselves right now.
     direct_viewer_ids: Vec<String>,
+    /// What the bot states about its player, if anything.
+    player: Option<WatchPlayer>,
+    /// Changes when the title, duration, direct play or player does, never for a position.
+    revision: i64,
 }
 
 /// How a viewer can reach the media server, and who the bot has linked to an account there.
@@ -138,6 +147,8 @@ impl WatchSessionDto {
                 .direct_play
                 .and_then(|json| serde_json::from_str(&json).ok()),
             direct_viewer_ids: direct_viewers.iter().map(ToString::to_string).collect(),
+            player: s.player.and_then(|json| serde_json::from_str(&json).ok()),
+            revision: s.revision,
         }
     }
 }
@@ -190,6 +201,8 @@ struct SetSessionRequest {
     controller_user_id: Option<String>,
     #[serde(default)]
     direct_play: Option<DirectPlay>,
+    #[serde(default)]
+    player: Option<WatchPlayer>,
 }
 
 fn plain_text(value: &str, max_chars: usize) -> bool {
@@ -211,7 +224,11 @@ fn in_range(ms: i64) -> bool {
 
 impl SetSessionRequest {
     /// `controller` is already parsed and checked against the channel.
-    fn validate(self, controller: Option<UserId>) -> Result<WatchSessionWrite, ApiError> {
+    fn validate(
+        self,
+        controller: Option<UserId>,
+        player: Option<&WatchPlayer>,
+    ) -> Result<WatchSessionWrite, ApiError> {
         let provider = match self.provider.as_deref() {
             None => WatchProvider::Jellyfin,
             Some(raw) => WatchProvider::parse(raw)
@@ -244,8 +261,13 @@ impl SetSessionRequest {
             .map(|d| serde_json::to_string(&d))
             .transpose()
             .map_err(|_| ApiError::BadRequest("direct_play cannot be stored"))?;
+        let player = player
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|_| ApiError::BadRequest("player cannot be stored"))?;
         Ok(WatchSessionWrite {
             provider,
+            player,
             direct_play,
             item_id: self.item_id,
             title: self.title,
@@ -327,6 +349,7 @@ fn publish_tick(state: &AppState, channel_id: ChannelId, sample: WatchSample, en
         position_ms: sample.position_ms,
         sampled_at_ms: sample.sampled_at,
         epoch: sample.epoch,
+        revision: sample.revision,
     });
 }
 
@@ -336,13 +359,17 @@ async fn set_session(
     AuthedLimited(ctx): AuthedLimited<WATCH_TICK>,
     State(state): State<AppState>,
     Path(channel_id): Path<String>,
-    Json(req): Json<SetSessionRequest>,
+    Json(mut req): Json<SetSessionRequest>,
 ) -> Result<StatusCode, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     require_bot_in_call(&state, ctx.user_id, channel_id).await?;
     let controller =
         checked_controller(&state, channel_id, req.controller_user_id.as_deref()).await?;
-    let write = req.validate(controller)?;
+    let player = match req.player.take() {
+        Some(p) => Some(super::watch_seek::checked_player(&state, ctx.user_id, p).await?),
+        None => None,
+    };
+    let write = req.validate(controller, player.as_ref())?;
     let outcome = state
         .store
         .put_watch_session(channel_id, ctx.user_id, &write, now_ms(), |owner| {

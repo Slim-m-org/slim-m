@@ -41,16 +41,18 @@ abstract class PendingInteractions<V> extends StateNotifier<Map<String, V>> {
   @protected
   V failed(V current, String failure);
 
-  /// Marks [key] pending and sends; a no-op while [key] is already pending.
+  /// Marks [key] pending and sends; a no-op while [key] is already pending,
+  /// unless [replacePending] says the newest use is the one that counts.
   @protected
   Future<void> start(
     String key, {
     required V Function(String id) pending,
     required Future<void> Function(String id) send,
     required String Function(api.ApiException error) describe,
+    bool replacePending = false,
   }) async {
     final existing = state[key];
-    if (existing != null && isPending(existing)) return;
+    if (!replacePending && existing != null && isPending(existing)) return;
     final id = newMessageId();
     state = {...state, key: pending(id)};
     _timers[key]?.cancel();

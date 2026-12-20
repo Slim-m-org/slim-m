@@ -182,11 +182,21 @@ fn validate_options(
 }
 
 fn checked_label(label: &str, hidden: fn(char) -> bool) -> Result<String, &'static str> {
+    checked_label_up_to(label, MAX_LABEL_CHARS, hidden)
+}
+
+/// The label rule with a caller's own length cap, so a watch player's choice
+/// options read by the same text rules as a control's.
+pub(crate) fn checked_label_up_to(
+    label: &str,
+    max_chars: usize,
+    hidden: fn(char) -> bool,
+) -> Result<String, &'static str> {
     let label = label.trim();
     if crate::hidden_chars::draws_nothing(label) {
         return Err("an entry needs a label");
     }
-    if label.chars().count() > MAX_LABEL_CHARS {
+    if label.chars().count() > max_chars {
         return Err("entry label is too long");
     }
     if label.chars().any(hidden) {
@@ -195,7 +205,7 @@ fn checked_label(label: &str, hidden: fn(char) -> bool) -> Result<String, &'stat
     Ok(label.to_owned())
 }
 
-fn check_id(id: &str) -> Result<(), &'static str> {
+pub(crate) fn check_id(id: &str) -> Result<(), &'static str> {
     if id.is_empty() || id.chars().count() > MAX_ENTRY_ID_CHARS {
         return Err("an entry id must be 1 to 64 characters");
     }

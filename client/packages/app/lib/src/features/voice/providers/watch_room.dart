@@ -5,9 +5,9 @@
 /// Every sample carries the server's clock, so a REST read and a tick are
 /// ordered against each other rather than by which arrived last, and a room
 /// is over once the server's own lifetime for a session has passed without a
-/// sample. A tick from another bot, another item or a higher epoch is the
-/// cue to re-read the session rather than trust a frame that carries no
-/// title. See docs/decisions/0050-watch-party-sync-authority-and-direct-play.md.
+/// sample. A tick from another bot, another item, a higher epoch or a new
+/// revision is the cue to re-read the session rather than trust a frame that
+/// carries no title. See docs/decisions/0050-watch-party-sync-authority-and-direct-play.md.
 library;
 
 import 'dart:async';
@@ -36,6 +36,8 @@ class WatchRoom {
     this.duration,
     this.directPlay,
     this.provider = api.WatchProvider.jellyfin,
+    this.player,
+    this.revision,
   });
 
   final String botUserId;
@@ -63,6 +65,12 @@ class WatchRoom {
   /// What the bot offers a viewer who plays the title themselves, if anything.
   final api.WatchDirectPlay? directPlay;
 
+  /// How the bot's controls become a player for this title, if it says so.
+  final api.WatchPlayer? player;
+
+  /// Changes when the title, length, direct play or player does; null from an older server.
+  final int? revision;
+
   factory WatchRoom.fromSession(api.WatchSession s, DateTime now) => WatchRoom(
     botUserId: s.botUserId,
     provider: s.provider,
@@ -80,13 +88,16 @@ class WatchRoom {
         ? null
         : Duration(milliseconds: s.durationMs!),
     directPlay: s.directPlay,
+    player: s.player,
+    revision: s.revision,
   );
 
   /// Whether [tick] continues this same session, so it can update it in place.
   bool isSameSession(api.WatchTick tick) =>
       tick.botUserId == botUserId &&
       tick.itemId == itemId &&
-      tick.epoch == epoch;
+      tick.epoch == epoch &&
+      (tick.revision == null || revision == null || tick.revision == revision);
 
   WatchRoom afterTick(api.WatchTick tick) => WatchRoom(
     botUserId: botUserId,
@@ -101,6 +112,8 @@ class WatchRoom {
     clockOffset: clockOffset,
     duration: duration,
     directPlay: directPlay,
+    player: player,
+    revision: revision,
   );
 
   /// This device's time at the sample.
@@ -120,6 +133,15 @@ class WatchRoom {
   bool isNotNewerThan(api.WatchSession other) =>
       other.epoch > epoch ||
       (other.epoch == epoch && other.sampledAtMs >= sampledAtMs);
+
+  /// Whether the dock draws this session as a player: its bot offers a seek
+  /// control and the title has a length to seek in.
+  bool get isPlayer {
+    final length = duration;
+    return player?.seekControlId != null &&
+        length != null &&
+        length > Duration.zero;
+  }
 }
 
 /// The room's session for [channelId], or null while nothing is playing.

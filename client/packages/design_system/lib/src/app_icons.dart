@@ -526,6 +526,10 @@ abstract final class AppIcons {
   static const IconData callList = LucideIcons.listMusic300;
   static const IconData callCaptions = LucideIcons.captions300;
 
+  /// The player's own 10 second jumps, drawn by the app and not named by a bot.
+  static const IconData callBack10 = LucideIcons.rotateCcw300;
+  static const IconData callForward10 = LucideIcons.rotateCw300;
+
   /// Opening a running call's whole transcript, beside the live [callCaptions].
   static const IconData callTranscript = LucideIcons.fileText300;
 

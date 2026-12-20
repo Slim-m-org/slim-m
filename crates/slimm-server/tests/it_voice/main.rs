@@ -69,6 +69,7 @@ mod voice_sessions;
 mod voice_sweep;
 mod voice_visibility_cache;
 mod watch_direct_play;
+mod watch_player;
 mod watch_session;
 mod watch_session_call;
 mod watch_youtube;

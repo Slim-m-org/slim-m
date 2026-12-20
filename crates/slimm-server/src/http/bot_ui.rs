@@ -16,7 +16,7 @@ use super::hidden_chars::is_hidden_char;
 use super::interactions::{InteractionDto, record_and_publish};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use crate::bot_ui::{self, Surface, UiEntry, UiRegistration};
+use crate::bot_ui::{self, Surface, UiEntry, UiOption, UiRegistration};
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -147,11 +147,22 @@ async fn use_entry(
     if !bot_can_hear {
         return Err(GONE);
     }
-    let entry = state
+    let player = match req.surface {
+        Surface::CallControl => super::watch_seek::live_player(&state, bot_id, channel_id).await?,
+        Surface::MessageMenu => None,
+    };
+    let seek = player
+        .as_ref()
+        .filter(|(p, _)| p.seek_control_id.as_deref() == Some(req.entry_id.as_str()));
+    let registered = state
         .store
         .bot_ui_entry(bot_id, req.surface, &req.entry_id)
-        .await?
-        .ok_or(GONE)?;
+        .await?;
+    let entry = match (seek, registered) {
+        (_, Some(entry)) => entry,
+        (Some(_), None) => seek_entry(&req.entry_id),
+        (None, None) => return Err(GONE),
+    };
     if let Some(bit) = entry.permission
         && !caller.contains(Permissions::from_bits(bit))
     {
@@ -180,7 +191,18 @@ async fn use_entry(
             (None, InteractionKind::CallControl)
         }
     };
-    let option_id = chosen_option(&entry, req.option_id)?;
+    let option_id = match (seek, &player) {
+        (Some((_, duration)), _) => Some(super::watch_seek::seek_target(
+            req.option_id.as_deref(),
+            *duration,
+        )?),
+        (None, Some((p, _))) => chosen_option(
+            &entry,
+            p.choice_for(&entry.id).map(|c| c.options.as_slice()),
+            req.option_id,
+        )?,
+        (None, None) => chosen_option(&entry, None, req.option_id)?,
+    };
     if !state.hub.presence().is_connected(bot_id) {
         return Err(ApiError::Conflict("that bot is offline right now"));
     }
@@ -208,13 +230,34 @@ async fn use_entry(
 /// A control that offers options needs one of them, and nothing else takes
 /// one. An option the bot no longer offers is the same 404 as a dropped entry,
 /// since a re-registration can remove it between listing and use.
-fn chosen_option(entry: &UiEntry, option_id: Option<String>) -> Result<Option<String>, ApiError> {
-    match (entry.options.is_empty(), option_id) {
+///
+/// `live` are the options the bot's watch session offers this control for the
+/// title now playing; they count beside the registered ones, so an older app
+/// that still sends a registered option keeps working.
+fn chosen_option(
+    entry: &UiEntry,
+    live: Option<&[UiOption]>,
+    option_id: Option<String>,
+) -> Result<Option<String>, ApiError> {
+    let live = live.unwrap_or_default();
+    let offered = |id: &str| entry.options.iter().chain(live).any(|o| o.id == id);
+    match (entry.options.is_empty() && live.is_empty(), option_id) {
         (true, None) => Ok(None),
         (true, Some(_)) => Err(ApiError::BadRequest("this entry offers no options")),
         (false, None) => Err(ApiError::BadRequest("this call control needs an option_id")),
-        (false, Some(id)) if entry.options.iter().any(|o| o.id == id) => Ok(Some(id)),
+        (false, Some(id)) if offered(&id) => Ok(Some(id)),
         (false, Some(_)) => Err(ApiError::NotFound("entry not found")),
+    }
+}
+
+/// A seek control need not be registered; one that is keeps its own entry, permission included.
+fn seek_entry(id: &str) -> UiEntry {
+    UiEntry {
+        id: id.to_owned(),
+        label: String::new(),
+        icon: None,
+        permission: None,
+        options: Vec::new(),
     }
 }
 

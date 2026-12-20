@@ -213,6 +213,7 @@ use voice::{
     voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
+mod watch_seek;
 mod watch_session;
 pub(crate) mod web_app_messages;
 mod web_apps;

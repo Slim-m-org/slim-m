@@ -113,6 +113,13 @@ A failure is an `AppErrorState` in the strip, with retry.
 
 `slimbots` gets `@bot.message_menu(...)` and `@bot.call_control(...)` decorators, registered with `PUT /bots/ui` on connect, and an interaction context that already carries `kind`, `message_id` and the member, so `ctx.reply_ephemeral` and `ctx.ack` are the same as for a button.
 
+## Addendum: a seek, and choices that belong to one title
+
+A bot registers its controls once, so it cannot list the tracks of one film there.
+The watch session (decision 0050) now carries a `player` that does.
+A call control use whose `entry_id` is that session's `seek_control_id` is a seek, with the target in milliseconds as its `option_id`.
+A control the session gives `choices` for also accepts an option from those, beside its registered ones, so an older app keeps working.
+
 ## What this record does not decide
 
 - Menu entries on a member or a channel.

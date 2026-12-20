@@ -214,6 +214,7 @@ fn tick_for(channel_id: ChannelId) -> Event {
         position_ms: 7_000,
         sampled_at_ms: 1,
         epoch: 1,
+        revision: 1,
     }
 }
 
