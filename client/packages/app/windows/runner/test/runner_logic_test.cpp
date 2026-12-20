@@ -7,6 +7,7 @@
 
 #include "../bounded_retry.h"
 #include "../clipboard_image_limits.h"
+#include "../fullscreen_step.h"
 #include "../hotkey_modifiers.h"
 #include "../link_handoff.h"
 #include "../startup_handoff.h"
@@ -316,6 +317,56 @@ void OnlyTheOpenedLinkMayNavigate() {
   CHECK(!slimm::IsOpenedWebAppUrl("http://h:8080/", "http://h/"));
 }
 
+constexpr uint32_t kFullScreenStyle = 0x17CA0000;
+constexpr uint32_t kMaximizedStyle = 0x17CF0000;
+
+// What window_manager's SetFullScreen asks for: a move that keeps the size, then a size that keeps the place.
+std::vector<long> WidthsEnteringFullScreen(long width,
+                                           const slimm::MonitorArea& monitor) {
+  slimm::WindowStep move;
+  move.x = monitor.left;
+  move.y = monitor.top;
+  move.moves = true;
+  slimm::WindowStep size;
+  size.width = monitor.right - monitor.left;
+  size.height = monitor.bottom - monitor.top;
+  size.sizes = true;
+  std::vector<long> widths;
+  for (slimm::WindowStep step : {move, size}) {
+    slimm::SizeFullScreenMove(kFullScreenStyle, monitor, &step);
+    if (step.sizes) width = step.width;
+    widths.push_back(width);
+  }
+  return widths;
+}
+
+void EnteringFullScreenNeverPassesThroughTheOldSize() {
+  // A maximised window hangs over its monitor's edges while its view already has the monitor's size.
+  CHECK((WidthsEnteringFullScreen(1936, {0, 0, 1920, 1080}) ==
+         std::vector<long>{1920, 1920}));
+  CHECK((WidthsEnteringFullScreen(1942, {1280, 0, 3200, 1080}) ==
+         std::vector<long>{1920, 1920}));
+}
+
+void OnlyTheFullScreenMoveIsSized() {
+  const slimm::MonitorArea monitor{0, 0, 1920, 1080};
+  slimm::WindowStep to_corner;
+  to_corner.moves = true;
+  slimm::WindowStep step = to_corner;
+  CHECK(!slimm::SizeFullScreenMove(kMaximizedStyle, monitor, &step));
+  CHECK(!slimm::SizeFullScreenMove(kFullScreenStyle | slimm::kMaximizeBox,
+                                   monitor, &step));
+  step.x = 40;
+  CHECK(!slimm::SizeFullScreenMove(kFullScreenStyle, monitor, &step));
+  step = to_corner;
+  step.sizes = true;
+  step.width = 400;
+  CHECK(!slimm::SizeFullScreenMove(kFullScreenStyle, monitor, &step));
+  CHECK(step.width == 400);
+  step = slimm::WindowStep{};
+  CHECK(!slimm::SizeFullScreenMove(kFullScreenStyle, monitor, &step));
+}
+
 }  // namespace
 
 void TestPendingLinks() {
@@ -379,6 +430,8 @@ int main() {
   ABadWebAppRectIsEmptyOrUnscaled();
   OnlyHttpAndHttpsLinksOpenInTheWebApp();
   OnlyTheOpenedLinkMayNavigate();
+  EnteringFullScreenNeverPassesThroughTheOldSize();
+  OnlyTheFullScreenMoveIsSized();
   if (g_failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", g_failures);
     return 1;

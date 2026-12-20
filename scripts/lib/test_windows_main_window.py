@@ -56,6 +56,16 @@ class PluginsWaitForTheWindow(unittest.TestCase):
         hold = hold[: hold.index("\n}")]
         self.assertIn("if (LaunchedAtLogin()) ReleaseFirstShowHeld();", hold)
 
+    def test_the_full_screen_move_is_sized_before_windows_applies_it(self):
+        window = strip_c_comments((RUNNER_DIR / "main_window.cpp").read_text())
+        handler = window[window.index("HandleTopLevelMessage(HWND window"):]
+        self.assertRegex(
+            handler[: handler.index("\n}")],
+            r"if \(message == WM_WINDOWPOSCHANGING\) SizeFullScreenStep\(window, lparam\);",
+        )
+        step = window[window.index("void SizeFullScreenStep("):]
+        self.assertIn("slimm::SizeFullScreenMove(", step[: step.index("\n}")])
+
     def test_login_detection_matches_a_whole_argument(self):
         window = strip_c_comments((RUNNER_DIR / "main_window.cpp").read_text())
         login = window[window.index("bool LaunchedAtLogin("):]
