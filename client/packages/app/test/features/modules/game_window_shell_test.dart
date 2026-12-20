@@ -22,7 +22,6 @@ import 'package:slimm_app/src/features/voice/screens/voice_in_call.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_strip_indicator.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
-import 'package:slimm_app/src/sync/providers/sync_status.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
 import 'package:slimm_rtc/rtc.dart';
