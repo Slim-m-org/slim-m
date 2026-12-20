@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The player's seek row: elapsed time, a slider over the film, total time.
 ///
-/// A drag shows its target in the slider's bubble and sends one seek on
-/// release, a click on the track seeks there, the arrow keys move by
+/// A drag shows its target as the elapsed time and sends one seek on release,
+/// a click on the track seeks there, the arrow keys move by
 /// [seekStep], Page Up and Down by [seekPage], and Home and End go to the ends.
 /// Until the session reports the seek, the bar rests on the target.
 library;
@@ -86,8 +86,8 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
       color: tokens.textSecondary,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    // No gap: the slider's own track inset already keeps the bar off the times.
     return Row(
-      spacing: AppSpacing.s8,
       children: [
         Text(
           formatPlaybackTime(shown),
@@ -102,6 +102,8 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
             keyStep: seekStep.inMilliseconds.toDouble(),
             pageStep: seekPage.inMilliseconds.toDouble(),
             semanticLabel: 'Seek',
+            // The elapsed time beside it already says the value.
+            valueBubble: false,
             valueLabel: (ms) =>
                 formatPlaybackTime(Duration(milliseconds: ms.round())),
             onChanged: widget.offline

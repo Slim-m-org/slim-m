@@ -73,7 +73,11 @@ void main() {
     await loadRealFonts();
   });
 
-  const sizes = {'wide': Size(1280, 800), 'phone': Size(390, 844)};
+  const sizes = {
+    'wide': Size(1280, 800),
+    'narrow': Size(700, 700),
+    'phone': Size(390, 844),
+  };
   for (final entry in sizes.entries) {
     for (final playing in const [true, false]) {
       final name = 'player-${entry.key}-${playing ? 'captions' : 'paused'}';

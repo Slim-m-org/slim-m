@@ -14,6 +14,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,10 +37,16 @@ import 'call_stage_layout.dart' show defaultDockClearance;
 import 'share_zoom_view.dart';
 import 'stream_volume_pill.dart';
 import 'stream_controls_reveal.dart';
+import 'watch_player_body.dart' show playerMaxWidth;
 import '../../../widgets/covers_page.dart';
 
 /// How far above the foot the share's own controls sit: the call dock and its margin, plus a gap.
 const double _aboveDock = defaultDockClearance + AppSpacing.s20;
+
+/// The narrowest window whose volume pill still fits beside the widest dock.
+const double _pillBesideDock =
+    playerMaxWidth +
+    2 * (kStreamVolumeMaxWidth + AppSpacing.s16 + AppSpacing.s24);
 
 /// Which live view a tile was showing when it was expanded.
 enum FullscreenVideoKind { camera, screenShare }
@@ -110,6 +117,12 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
   late final VoidCallback _releaseEnlarged;
 
   final _zoom = ShareZoomController();
+
+  double _dockHeight = 0;
+
+  void _onDockHeight(double height) {
+    if (mounted && height != _dockHeight) setState(() => _dockHeight = height);
+  }
 
   @override
   void initState() {
@@ -192,6 +205,13 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
     // Read above the real window: a phone turned to landscape is still a finger, not a pointer.
     final touch = AppTouchTargets.of(context);
     final inset = lockedPhone ? real.padding : MediaQuery.paddingOf(context);
+    final aboveDock = math.max(_aboveDock, _dockHeight + AppSpacing.s8);
+    final width = lockedPhone
+        ? real.size.width
+        : MediaQuery.sizeOf(context).width;
+    final pillBottom = width >= _pillBesideDock
+        ? AppSpacing.s16
+        : math.max(AppSpacing.s16, _dockHeight + AppSpacing.s8);
     final video = live
         ? (widget.kind == FullscreenVideoKind.camera
               ? CameraFitScope(
@@ -204,7 +224,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
                     AppSpacing.s8 + inset.left,
                     AppSpacing.s8,
                     AppSpacing.s8 + inset.right,
-                    _aboveDock + inset.bottom,
+                    aboveDock + inset.bottom,
                   ),
                   child: controller.screenShareViewFor(widget.identity),
                 ))
@@ -247,7 +267,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               sharerId: annotated.identity,
               sharerName: annotated.name,
               zoom: _zoom,
-              toolbarBottom: _aboveDock + inset.bottom,
+              toolbarBottom: aboveDock + inset.bottom,
             ),
           Positioned(
             top: 0,
@@ -263,7 +283,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
           if (shown && remoteSound)
             Positioned(
               left: AppSpacing.s16,
-              bottom: AppSpacing.s16,
+              bottom: pillBottom,
               child: SafeArea(
                 top: false,
                 child: ConstrainedBox(
@@ -276,26 +296,19 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
                 ),
               ),
             ),
-          if (shown)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: _aboveDock,
-              child: SafeArea(
-                top: false,
-                child: Center(
-                  child: FullscreenPlayerControls(
-                    identity: widget.identity,
-                    onHold: hold,
-                  ),
-                ),
-              ),
-            ),
-          const Positioned(
+          Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: SafeArea(top: false, child: FullscreenVideoDock()),
+            child: SafeArea(
+              top: false,
+              child: FullscreenVideoDock(
+                identity: widget.identity,
+                awake: shown,
+                onHold: hold,
+                onHeight: _onDockHeight,
+              ),
+            ),
           ),
         ],
       ),

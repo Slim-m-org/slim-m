@@ -16,6 +16,9 @@ const dockRevealZone = 56.0;
 /// How long the dock lingers after the pointer leaves, so crossing a popup does not snap it shut.
 const dockHideDelay = Duration(milliseconds: 500);
 
+/// A press on the handle this soon after the pointer brought the dock up meant "show", not "hide".
+const dockShowGrace = Duration(milliseconds: 400);
+
 const _handleSize = Size(64, 22);
 
 /// What a folded dock still occupies at the bottom edge.
@@ -26,9 +29,13 @@ class DockCollapse extends StatefulWidget {
     super.key,
     required this.collapsible,
     required this.builder,
+    this.awake = false,
   });
 
   final bool collapsible;
+
+  /// The view around the dock is showing its own controls, so the dock shows with them until its handle folds it.
+  final bool awake;
 
   /// Builds the dock, told whether it is showing so it can report its extent.
   final Widget Function(BuildContext context, bool revealed) builder;
@@ -42,14 +49,22 @@ class _DockCollapseState extends State<DockCollapse> {
   bool _hovering = false;
   int _popupPins = 0;
   bool _focusWithin = false;
+  bool _pressed = false;
+
+  /// Folded by hand: [DockCollapse.awake] no longer brings it up, the handle and the edge still do.
+  bool _folded = false;
+  bool _justHovered = false;
   Timer? _hideTimer;
+  Timer? _graceTimer;
 
   bool get _revealed =>
       !widget.collapsible ||
       _pinned ||
       _hovering ||
       _popupPins > 0 ||
-      _focusWithin;
+      _pressed ||
+      _focusWithin ||
+      (widget.awake && !_folded);
 
   @override
   void didUpdateWidget(covariant DockCollapse oldWidget) {
@@ -60,18 +75,27 @@ class _DockCollapseState extends State<DockCollapse> {
       _hovering = false;
       _popupPins = 0;
       _focusWithin = false;
+      _pressed = false;
+      _folded = false;
     }
   }
 
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _graceTimer?.cancel();
     super.dispose();
   }
 
   void _enter() {
     _hideTimer?.cancel();
-    if (!_hovering) setState(() => _hovering = true);
+    if (_hovering) return;
+    if (!_revealed) {
+      _justHovered = true;
+      _graceTimer?.cancel();
+      _graceTimer = Timer(dockShowGrace, () => _justHovered = false);
+    }
+    setState(() => _hovering = true);
   }
 
   void _leave() {
@@ -89,19 +113,29 @@ class _DockCollapseState extends State<DockCollapse> {
     setState(() => _popupPins = next);
   }
 
+  // A drag that wanders off the dock keeps it up until the button lets go.
+  void _press(bool down) {
+    if (_pressed != down) setState(() => _pressed = down);
+  }
+
+  // Focus a mouse press left behind does not count, or a clicked slider would hold the dock open for good.
   void _onFocusChange(bool focused) {
     final visible =
         focused &&
+        !_hovering &&
+        !_pressed &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     if (_focusWithin != visible) setState(() => _focusWithin = visible);
   }
 
-  // A press on a hover-revealed dock pins it open; only a pinned one folds.
   void _toggle() {
     _hideTimer?.cancel();
     setState(() {
+      _pinned = !_revealed || _justHovered;
+      _folded = !_pinned;
       _hovering = false;
-      _pinned = !_pinned;
+      _focusWithin = false;
+      _justHovered = false;
     });
   }
 
@@ -118,7 +152,12 @@ class _DockCollapseState extends State<DockCollapse> {
             canRequestFocus: false,
             skipTraversal: true,
             onFocusChange: _onFocusChange,
-            child: widget.builder(context, revealed),
+            child: Listener(
+              onPointerDown: (_) => _press(true),
+              onPointerUp: (_) => _press(false),
+              onPointerCancel: (_) => _press(false),
+              child: widget.builder(context, revealed),
+            ),
           ),
         ),
       ),

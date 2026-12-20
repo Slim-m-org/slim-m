@@ -118,6 +118,7 @@ Future<PlayerRig> pumpPlayerDock(
   Map<String, Object?>? session,
   double width = 800,
   double height = 600,
+  double? paneWidth,
   bool withBar = false,
   bool offline = false,
 }) async {
@@ -185,30 +186,34 @@ Future<PlayerRig> pumpPlayerDock(
         home: Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (withBar) const WatchSessionBar(channelId: 'call-1'),
-                BotCallControls(
-                  channelId: 'call-1',
-                  groups: botCallGroups(
-                    [
-                      if (offline)
-                        api.ChannelBotUi(
-                          botUserId: playerBot.botUserId,
-                          botUsername: playerBot.botUsername,
-                          botDisplayName: playerBot.botDisplayName,
-                          messageMenu: const [],
-                          callControls: playerBot.callControls,
-                          offline: true,
-                        )
-                      else
-                        playerBot,
-                    ],
-                    {'me', 'jelly'},
+            child: SizedBox(
+              width: paneWidth,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (withBar) const WatchSessionBar(channelId: 'call-1'),
+                  BotCallControls(
+                    key: dockKey,
+                    channelId: 'call-1',
+                    groups: botCallGroups(
+                      [
+                        if (offline)
+                          api.ChannelBotUi(
+                            botUserId: playerBot.botUserId,
+                            botUsername: playerBot.botUsername,
+                            botDisplayName: playerBot.botDisplayName,
+                            messageMenu: const [],
+                            callControls: playerBot.callControls,
+                            offline: true,
+                          )
+                        else
+                          playerBot,
+                      ],
+                      {'me', 'jelly'},
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -219,6 +224,8 @@ Future<PlayerRig> pumpPlayerDock(
   await tester.pump();
   return rig;
 }
+
+const dockKey = Key('player-dock');
 
 Finder get playerSlider => find.byKey(WatchSeekRow.sliderKey);
 

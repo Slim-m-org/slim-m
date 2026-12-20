@@ -76,20 +76,24 @@ void main() {
   });
 
   group('a hover-revealed dock', () {
-    Future<TestGesture> hoverDock(WidgetTester tester) async {
+    Future<TestGesture> hoverDock(
+      WidgetTester tester, {
+      bool settled = true,
+    }) async {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(5, 5));
       await mouse.moveTo(tester.getCenter(find.byType(DockCollapse)));
-      await tester.pumpAndSettle();
+      if (settled) await tester.pumpAndSettle();
       return mouse;
     }
 
-    testWidgets('a press on the handle pins it open past the hide delay', (
+    testWidgets('a press as it comes up pins it open past the hide delay', (
       tester,
     ) async {
       await tester.pumpWidget(_host(collapsible: true));
-      final mouse = await hoverDock(tester);
-      expect(find.byKey(const Key('dock-field')).hitTestable(), findsOneWidget);
+      final mouse = await hoverDock(tester, settled: false);
+      await tester.pump();
+      await tester.pump(dockShowGrace ~/ 4);
 
       await mouse.down(tester.getCenter(find.byTooltip('Hide controls')));
       await mouse.up();
@@ -98,6 +102,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('dock-field')).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a press once it has been up a moment folds it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(collapsible: true));
+      final mouse = await hoverDock(tester);
+      await tester.pump(dockShowGrace * 2);
+      await mouse.down(tester.getCenter(find.byTooltip('Hide controls')));
+      await mouse.up();
+      await tester.pump(AppMotion.base * 2);
+      await tester.pump(AppMotion.base * 2);
+      expect(find.byKey(const Key('dock-field')).hitTestable(), findsNothing);
     });
 
     testWidgets('an open popup keeps it up until the popup goes', (

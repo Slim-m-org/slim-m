@@ -128,14 +128,27 @@ class _AppSliderState extends State<AppSlider> {
 
   bool _commitOnKeyUp = false;
 
+  static final _ownKeys = {
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.pageUp,
+    LogicalKeyboardKey.pageDown,
+    LogicalKeyboardKey.home,
+    LogicalKeyboardKey.end,
+  };
+
   /// A held key repeats fast; each repeat moves the value and the release commits it once.
   KeyEventResult _stepByKey(FocusNode _, KeyEvent event) {
+    if (_focusFromPress && _ownKeys.contains(event.logicalKey)) {
+      setState(() => _focusFromPress = false);
+    }
     final step = widget.keyStep;
     final change = widget.onChanged;
     if (step == null || change == null) return KeyEventResult.ignored;
     final move = _moveFor(event.logicalKey, step);
     if (move == null) return KeyEventResult.ignored;
-    _focusFromPress = false;
     if (event is KeyUpEvent) {
       if (!_commitOnKeyUp) return KeyEventResult.ignored;
       _commitOnKeyUp = false;
@@ -219,8 +232,9 @@ class _AppSliderState extends State<AppSlider> {
     if (mounted) setState(() {});
   }
 
-  // Like FocusableTapTarget: the ring answers the keyboard, never a click or a drag.
-  bool get _ringShown => _focused && focusRingInput.showsRing;
+  // After a press only the slider's own keys bring the ring up, not whatever is typed next.
+  bool get _ringShown =>
+      _focused && !_focusFromPress && focusRingInput.showsRing;
 
   @override
   void dispose() {
@@ -351,6 +365,7 @@ class _AppSliderState extends State<AppSlider> {
       trackHeight: trackHeight,
       color: thumbColor,
       borderColor: tokens.surfaceBase,
+      ringColor: _ringShown && !widget.tall ? tokens.focusRing : null,
     );
 
     final slider = SliderTheme(
@@ -396,14 +411,17 @@ class _AppSliderState extends State<AppSlider> {
     );
 
     // Silent on keyboard focus in the source design, same as the other form
-    // controls; this package's own accessibility ring fills the gap.
+    // controls; this package's own accessibility ring fills the gap. It goes round
+    // the tall trough, and round the thumb alone on the thin track, which draws its own.
     final ring = Opacity(
       opacity: _opacity,
       child: Container(
         padding: const EdgeInsets.all(focusRingGap),
         decoration: BoxDecoration(
           border: Border.all(
-            color: _ringShown ? tokens.focusRing : Colors.transparent,
+            color: _ringShown && widget.tall
+                ? tokens.focusRing
+                : Colors.transparent,
             width: focusRingWidth,
           ),
           borderRadius: BorderRadius.circular(AppRadii.full),

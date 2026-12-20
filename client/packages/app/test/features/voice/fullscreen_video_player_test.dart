@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/bot_ui_uses.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_controls.dart';
 import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_overlay.dart';
 import 'package:slimm_app/src/features/voice/widgets/stream_controls_reveal.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -96,37 +97,82 @@ Future<void> _open(
   await tester.pump();
 }
 
+final _play = find.byTooltip('Play or pause');
+final _card = find.byKey(FullscreenVideoDock.dockKey);
+
+Future<TestGesture> _moveMouse(WidgetTester tester) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: const Offset(600, 300));
+  await mouse.moveTo(const Offset(610, 300));
+  await _settle(tester);
+  return mouse;
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
-  testWidgets('the player controls sit on screen, clear of the dock handle', (
+  testWidgets('the player is the top row of the dock, under its handle', (
     tester,
   ) async {
     await _open(tester, bots: true);
-    final play = find.byTooltip('Play or pause');
-    expect(play, findsOneWidget);
-    final rect = tester.getRect(play);
-    expect(rect.left, greaterThanOrEqualTo(0));
-    expect(rect.right, lessThanOrEqualTo(_window.width));
-    expect(rect.top, greaterThanOrEqualTo(0));
-    expect(rect.bottom, lessThanOrEqualTo(_window.height));
-    final handle = tester.getRect(find.byTooltip('Show controls'));
-    expect(rect.bottom, lessThanOrEqualTo(handle.top));
+    await _settle(tester);
+    expect(_play.hitTestable(), findsOneWidget);
+    final card = tester.getRect(_card);
+    final play = tester.getRect(_play);
+    final handle = tester.getRect(find.byTooltip('Hide controls'));
+    expect(card.contains(play.topLeft), isTrue);
+    expect(card.contains(play.bottomRight), isTrue);
+    expect(
+      handle.bottom,
+      closeTo(card.top, 1),
+      reason: 'handle joins the card',
+    );
+    expect(
+      tester.getRect(find.byIcon(AppIcons.leaveCall)).top,
+      greaterThan(play.bottom),
+      reason: 'the call row sits under the player in the same card',
+    );
+    expect(card.bottom, lessThanOrEqualTo(_window.height));
   });
 
-  testWidgets('they hide with the other controls and come back', (
+  testWidgets(
+    'the handle folds it away, and moving the mouse leaves it folded',
+    (tester) async {
+      await _open(tester, bots: true);
+      final mouse = await _moveMouse(tester);
+      expect(_play.hitTestable(), findsOneWidget);
+      await mouse.moveTo(tester.getCenter(find.byTooltip('Hide controls')));
+      await _settle(tester);
+      await mouse.down(tester.getCenter(find.byTooltip('Hide controls')));
+      await mouse.up();
+      await _settle(tester);
+      expect(_play.hitTestable(), findsNothing);
+      await mouse.moveTo(const Offset(500, 200));
+      await _settle(tester);
+      expect(find.text("Jellyfin's screen"), findsOneWidget);
+      expect(_play.hitTestable(), findsNothing, reason: 'still folded');
+
+      await tester.tap(find.byTooltip('Show controls'));
+      await _settle(tester);
+      expect(_play.hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets('it hides with the other controls and comes back', (
     tester,
   ) async {
     await _open(tester, bots: true);
     await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
-    await tester.pump();
-    expect(find.byTooltip('Play or pause'), findsNothing);
+    await _settle(tester);
+    expect(_play.hitTestable(), findsNothing);
     expect(find.text("Jellyfin's screen"), findsNothing);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: const Offset(600, 300));
-    await mouse.moveTo(const Offset(610, 300));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byTooltip('Play or pause'), findsOneWidget);
+    await _moveMouse(tester);
+    expect(_play.hitTestable(), findsOneWidget);
   });
 
   testWidgets('another person\'s share gets no player from a bot on the call', (

@@ -28,12 +28,25 @@ void main() {
     expect(find.text('2:00:00'), findsOneWidget);
     expect(seekValue(tester), '1:23:45');
     final bar = tester.getRect(playerSlider);
-    expect(
-      bar.top,
-      greaterThanOrEqualTo(play.bottom),
-      reason: 'seek row under chips',
-    );
-    expect(bar.width, greaterThan(300));
+    expect(bar.left, greaterThan(forward.right), reason: 'bar after the jumps');
+    expect(bar.right, lessThan(stop.left), reason: 'bar before the choices');
+    expect(bar.width, greaterThan(200));
+    final title = tester.getRect(find.text('A Film'));
+    expect(title.bottom, lessThanOrEqualTo(bar.top));
+    expect(tester.getSize(find.byKey(dockKey)).height, lessThanOrEqualTo(64));
+  });
+
+  testWidgets('a narrow pane puts the film over one line of chips', (
+    tester,
+  ) async {
+    await pumpPlayerDock(tester, width: 620, paneWidth: 420);
+    expect(tester.takeException(), isNull);
+    final bar = tester.getRect(playerSlider);
+    final play = tester.getRect(find.byTooltip('Play or pause'));
+    final stop = tester.getRect(find.byTooltip('Stop'));
+    expect(play.top, greaterThanOrEqualTo(bar.bottom));
+    expect(stop.center.dy, play.center.dy);
+    expect(bar.width, greaterThan(200));
   });
 
   testWidgets('the slider reads as a slider whose value is the time', (
@@ -79,8 +92,9 @@ void main() {
     }
     expect(tester.getRect(playerSlider).right, lessThanOrEqualTo(360));
     expect(
-      tester.getRect(find.text('A Film')).top,
-      greaterThan(tester.getRect(find.text('Jellyfin')).top),
+      tester.getCenter(find.text('A Film')).dy,
+      closeTo(tester.getCenter(find.text('Jellyfin')).dy, 2),
+      reason: 'the title shares its line with the bot',
     );
   });
 
