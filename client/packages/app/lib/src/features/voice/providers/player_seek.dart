@@ -20,6 +20,10 @@ const Duration seekSendDelay = Duration(milliseconds: 350);
 /// How long a sent seek holds the bar before the session's own position returns.
 const Duration seekHoldTimeout = Duration(seconds: 6);
 
+/// How close the room has to be to the target for a newer epoch to be this
+/// seek's answer rather than an earlier one's.
+const Duration seekAnswerSlack = Duration(seconds: 5);
+
 /// How far the back and forward buttons and the arrow keys move.
 const Duration seekStep = Duration(seconds: 10);
 
@@ -33,12 +37,19 @@ class PlayerSeekState {
   final int? sentAtEpoch;
   final DateTime? sentAt;
 
-  /// Whether a sent seek has been answered by a newer epoch or has held long enough.
-  bool settledAt(int epoch, DateTime now) {
+  /// Whether a sent seek has been answered, by a newer epoch that stands at the
+  /// [target], or has held long enough. The answer to an earlier seek can come in
+  /// after a later one went out, and must not pull the bar back.
+  bool settledAt({
+    required int epoch,
+    required DateTime now,
+    required Duration position,
+  }) {
     final at = sentAt;
     final sentEpoch = sentAtEpoch;
     if (at == null || sentEpoch == null) return false;
-    return epoch > sentEpoch || now.difference(at) > seekHoldTimeout;
+    if (now.difference(at) > seekHoldTimeout) return true;
+    return epoch > sentEpoch && (position - target!).abs() <= seekAnswerSlack;
   }
 }
 
@@ -100,8 +111,14 @@ class PlayerSeekController
   }
 
   /// Lets the session's position back once [PlayerSeekState.settledAt] says so.
-  void settle(int epoch, DateTime now) {
-    if (state.settledAt(epoch, now)) state = const PlayerSeekState();
+  void settle({
+    required int epoch,
+    required DateTime now,
+    required Duration position,
+  }) {
+    if (state.settledAt(epoch: epoch, now: now, position: position)) {
+      state = const PlayerSeekState();
+    }
   }
 }
 

@@ -121,13 +121,20 @@ class WatchPlayerBody extends ConsumerWidget {
               title,
             ],
           );
+    // A chip is drawn inside its larger tap area, so the rest is inset to its edge.
+    final inset = EdgeInsets.symmetric(
+      horizontal: wide ? AppSpacing.s4 : AppSpacing.s8,
+    );
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
+        Padding(padding: inset, child: header),
         const SizedBox(height: AppSpacing.s4),
         Wrap(children: _chips(ref)),
-        WatchSeekRow(channelId: channelId, view: view),
+        Padding(
+          padding: inset,
+          child: WatchSeekRow(channelId: channelId, view: view),
+        ),
       ],
     );
     return wide ? SizedBox(width: playerMaxWidth, child: body) : body;

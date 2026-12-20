@@ -42,12 +42,12 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
     with SecondTickMixin {
   double? _dragging;
 
-  void _settle(int epoch, DateTime now) {
+  void _settle(int epoch, DateTime now, Duration position) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref
             .read(playerSeekProvider(widget.channelId).notifier)
-            .settle(epoch, now);
+            .settle(epoch: epoch, now: now, position: position);
       }
     });
   }
@@ -59,12 +59,18 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
     final now = ref.watch(watchClockProvider)();
     final seek = ref.watch(playerSeekProvider(widget.channelId));
     tickWhile(true);
-    if (seek.settledAt(room.epoch, now)) _settle(room.epoch, now);
-    final held = seek.target != null && !seek.settledAt(room.epoch, now);
+    final position = room.positionAt(now);
+    final settled = seek.settledAt(
+      epoch: room.epoch,
+      now: now,
+      position: position,
+    );
+    if (settled) _settle(room.epoch, now, position);
+    final held = seek.target != null && !settled;
     final total = room.duration!;
     final shown = _dragging != null
         ? Duration(milliseconds: _dragging!.round())
-        : (held ? seek.target! : room.positionAt(now));
+        : (held ? seek.target! : position);
     final style = AppText.caption.copyWith(
       color: tokens.textSecondary,
       fontFeatures: const [FontFeature.tabularFigures()],

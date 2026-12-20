@@ -197,6 +197,39 @@ void main() {
     await drainUses(tester);
   });
 
+  testWidgets('the late answer to an earlier seek does not pull the bar back', (
+    tester,
+  ) async {
+    final rig = await pumpPlayerDock(tester);
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await pastMs(tester, const Duration(milliseconds: 400));
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Forward 10 seconds'));
+    }
+    await pastMs(tester, const Duration(milliseconds: 400));
+    expect(rig.seeks, [5035000, 5065000]);
+
+    rig.session = playerSession(epoch: 2, position: 5035000);
+    rig.events.add(
+      const api.WatchTick(
+        channelId: 'call-1',
+        botUserId: 'jelly',
+        ended: false,
+        itemId: 'item-1',
+        playing: false,
+        positionMs: 5035000,
+        sampledAtMs: 13000,
+        epoch: 2,
+        revision: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(seekValue(tester), '1:24:25');
+    await drainUses(tester);
+  });
+
   testWidgets('a refused seek says why with a retry, never a snack bar', (
     tester,
   ) async {
