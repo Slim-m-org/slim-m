@@ -142,27 +142,31 @@ class _GameWindowChromeState extends State<GameWindowChrome> {
       onPointerMove: _move,
       onPointerUp: _end,
       onPointerCancel: _end,
-      child: Row(
-        children: [
-          const SizedBox(width: AppSpacing.s4),
-          Icon(
-            AppIcons.playing,
-            size: AppSizes.icon16,
-            color: tokens.textSecondary,
-          ),
-          const SizedBox(width: AppSpacing.s8),
-          Expanded(
-            child: Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.ui.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
+      // The bar is a fixed height, so big text would be clipped by it.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: Row(
+          children: [
+            const SizedBox(width: AppSpacing.s4),
+            Icon(
+              AppIcons.playing,
+              size: AppSizes.icon16,
+              color: tokens.textSecondary,
+            ),
+            const SizedBox(width: AppSpacing.s8),
+            Expanded(
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.ui.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: AppWeights.semi,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

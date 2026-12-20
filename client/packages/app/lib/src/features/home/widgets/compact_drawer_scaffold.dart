@@ -23,6 +23,7 @@ import '../../channels/widgets/channel_rail_drawer.dart';
 import '../../channels/widgets/compact_channel_app_bar.dart';
 import '../../../widgets/drawer_edge_drag.dart';
 import '../../members/widgets/member_pane.dart';
+import '../../../widgets/covers_page.dart';
 
 class CompactDrawerScaffold extends ConsumerStatefulWidget {
   const CompactDrawerScaffold({
@@ -130,10 +131,12 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
           endDrawer: showMembers
               ? restore(
                   OpaquePanes(
-                    child: Drawer(
-                      width: AppMemberPane.width,
-                      child: SafeArea(
-                        child: AppMemberPane(channelId: channelId),
+                    child: CoversPage(
+                      child: Drawer(
+                        width: AppMemberPane.width,
+                        child: SafeArea(
+                          child: AppMemberPane(channelId: channelId),
+                        ),
                       ),
                     ),
                   ),

@@ -37,6 +37,9 @@ class RunningGame {
 class RunningGameController extends Notifier<RunningGame?> {
   bool _alive = true;
 
+  /// Whether the running page is showing the game, which only the page knows; a page that never started cannot be kept.
+  bool live = false;
+
   /// False once the account's container is gone, when nothing may be asked of it.
   bool get alive => _alive;
 
@@ -74,6 +77,7 @@ class RunningGameController extends Notifier<RunningGame?> {
       state = running.withSize(GameSize.full);
       return;
     }
+    live = false;
     state = RunningGame(
       channelId: channelId,
       moduleId: moduleId,
@@ -87,7 +91,9 @@ class RunningGameController extends Notifier<RunningGame?> {
   }
 
   void leave() {
-    if (_alive) state = null;
+    if (!_alive) return;
+    live = false;
+    state = null;
   }
 }
 

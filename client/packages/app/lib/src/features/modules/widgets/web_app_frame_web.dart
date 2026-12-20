@@ -61,6 +61,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
   final web.HTMLIFrameElement _frame = web.HTMLIFrameElement();
   int _loads = 0;
   bool _told = true;
+  bool _loaded = false;
   late final JSFunction _onMessage = _message.toJS;
 
   /// The page's origin is opaque, so the sender is told by its window.
@@ -106,6 +107,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
           widget.onNavigated?.call();
           return;
         }
+        _loaded = true;
         _tellVisible();
         widget.onLoaded?.call();
         if (!widget.blocked && widget.takesKeyboard) _frame.focus();
@@ -123,6 +125,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
     super.didUpdateWidget(old);
     _showAs();
     _tellVisible();
+    _takeKeyboardWhenMadeBig(old);
     if (old.blocked == widget.blocked) return;
     _frame.style.setProperty(
       'pointer-events',
@@ -137,11 +140,18 @@ class _WebAppFrameState extends State<WebAppFrame> {
     }
   }
 
+  void _takeKeyboardWhenMadeBig(WebAppFrame old) {
+    if (widget.takesKeyboard && !old.takesKeyboard && !widget.blocked) {
+      _frame.focus();
+    }
+  }
+
   /// The page hears each change, as its own document never says it was hidden.
   void _tellVisible() {
     final visible = !widget.hidden && !widget.covered;
     final page = _frame.contentWindow;
-    if (visible == _told || page == null) return;
+    // Nothing is heard before the page's own load, so a page that starts hidden is told once it is up.
+    if (!_loaded || visible == _told || page == null) return;
     _told = visible;
     page.postMessage(
       {'type': webAppVisibleMessage, 'visible': visible}.jsify(),

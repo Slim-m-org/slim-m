@@ -15,11 +15,11 @@ import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_store.dart';
 import 'package:slimm_app/src/features/auth/providers/client_floor.dart';
 import 'package:slimm_app/src/features/auth/providers/server_identity_recheck.dart';
-import 'package:slimm_app/src/features/composer/providers/composer_extent.dart';
 import 'package:slimm_app/src/features/modules/providers/running_game.dart';
 import 'package:slimm_app/src/features/modules/providers/web_apps.dart';
 import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/widgets/animated_menu_portal.dart';
+import 'package:slimm_app/src/widgets/bottom_surface.dart';
 import 'package:slimm_app/src/widgets/covers_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_platform/testing.dart';
@@ -203,10 +203,17 @@ void main() {
       expect(rig.host.calls.last, anyOf('visible true', 'focus'));
     });
 
-    webAppTest('the small window clears a real composer', (tester) async {
+    webAppTest('the small window rests above what stands at the bottom', (
+      tester,
+    ) async {
       final rig = WebAppRig();
-      await rig.pump(tester);
-      rig.container.read(composerExtentProvider.notifier).state = 150;
+      await rig.pump(
+        tester,
+        home: const Align(
+          alignment: Alignment.bottomCenter,
+          child: BottomSurface(child: SizedBox(width: 900, height: 150)),
+        ),
+      );
       await rig.openPage(tester);
       await tester.tap(find.text('Back to chat'));
       await settle(tester);

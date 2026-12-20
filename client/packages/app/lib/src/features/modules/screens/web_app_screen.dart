@@ -35,6 +35,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   late final RunningGameController _controller;
   late final ProviderContainer _account;
   bool _entered = false;
+  bool _closeWhenReached = false;
 
   @override
   void initState() {
@@ -58,7 +59,8 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       if (running != null &&
           running.isGame(channelId, moduleId) &&
           running.size == GameSize.full) {
-        controller.minimise();
+        // A page that never started has nothing to keep, as the header's Back already decides.
+        controller.live ? controller.minimise() : controller.leave();
       }
     });
     super.dispose();
@@ -96,8 +98,9 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   void _close() {
     if (!mounted) return;
     final route = ModalRoute.of(context);
-    if (route != null && route.isActive && !route.isCurrent) {
-      Navigator.of(context).removeRoute(route);
+    if (route != null && !route.isCurrent) {
+      // Not removed from under what was opened over it: the router would still list it, and a refresh would open it again.
+      setState(() => _closeWhenReached = true);
     } else if (context.canPop()) {
       context.pop();
     } else {
@@ -122,6 +125,10 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _close());
     }
     final route = ModalRoute.of(context);
+    if (_closeWhenReached && (route?.isCurrent ?? false)) {
+      _closeWhenReached = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _close());
+    }
     final below = ref.watch(gameOverlaysBelowProvider);
     final covered = ref.watch(
       overlayCoverProvider.select((stack) => stack.hasAbove(below)),

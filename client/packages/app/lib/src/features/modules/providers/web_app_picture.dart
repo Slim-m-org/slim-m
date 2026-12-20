@@ -20,9 +20,6 @@ const webAppSavedMessage = 'slimm:saved';
 /// hosts a match must hear it here to hand the match on.
 const webAppVisibleMessage = 'slimm:visible';
 
-String pageVisibleJson(bool visible) =>
-    jsonEncode({'type': webAppVisibleMessage, 'visible': visible});
-
 /// The most a picture may weigh once decoded.
 const maxPictureBytes = 8 * 1024 * 1024;
 

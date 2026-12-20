@@ -12,11 +12,15 @@ class GameSlimBar extends StatelessWidget {
     required this.title,
     required this.onOpen,
     required this.onLeave,
+    this.stopped = false,
   });
 
   final String title;
   final VoidCallback onOpen;
   final VoidCallback onLeave;
+
+  /// The page crashed or never started, so it is not running.
+  final bool stopped;
 
   @override
   Widget build(BuildContext context) {
@@ -35,12 +39,14 @@ class GameSlimBar extends StatelessWidget {
             Expanded(
               child: Semantics(
                 button: true,
-                label: '$title is running. Return to it',
+                label: stopped
+                    ? '$title stopped. Open it'
+                    : '$title is running. Return to it',
                 excludeSemantics: true,
                 onTap: onOpen,
-                child: GestureDetector(
+                child: InkWell(
                   key: const Key('game-slim-bar-open'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
                   onTap: onOpen,
                   child: Row(
                     children: [
@@ -53,7 +59,7 @@ class GameSlimBar extends StatelessWidget {
                       const SizedBox(width: AppSpacing.s8),
                       Expanded(
                         child: Text(
-                          '$title is running',
+                          stopped ? '$title stopped' : '$title is running',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.ui.copyWith(color: tokens.textPrimary),

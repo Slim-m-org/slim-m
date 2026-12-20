@@ -6,15 +6,17 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/bottom_surfaces.dart';
 import '../../../providers/dock_reservation.dart';
 import '../../../routing/router.dart' show routerProvider;
 import '../../../routing/routes.dart';
-import '../../composer/providers/composer_extent.dart';
 import '../providers/game_window_geometry.dart';
 import '../providers/running_game.dart';
 import '../providers/web_app_fullscreen.dart';
@@ -23,6 +25,9 @@ import 'game_slim_bar.dart';
 import 'game_window_frame.dart';
 import 'running_game_page.dart';
 import 'web_app_header.dart';
+
+/// How wide a column of toasts reaches in from the right edge.
+const double _toastColumn = 400;
 
 /// Where the page lies while it is hidden: mounted, painted, and never seen or hit.
 const Rect _offscreen = Rect.fromLTWH(-2, -2, 1, 1);
@@ -40,11 +45,19 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   bool _fullscreen = false;
   bool _interacting = false;
 
+  /// How high what stands at the bottom reaches, read after every frame that moved it.
+  double _reach = 0;
+
   @override
   void initState() {
     super.initState();
     // Escape or the window itself can end full screen without the button.
     _controller = ref.read(runningGameProvider.notifier);
+    SchedulerBinding.instance.addPersistentFrameCallback(_measure);
+    _live.addListener(() {
+      _controller.live = _live.value;
+      if (_live.value) _wasLive = true;
+    });
     _fullscreenChanges = webAppFullscreenChanges().listen((on) {
       // Only the game's own full screen counts: a stream's must not be ended by it.
       if (!_asked && on) return;
@@ -66,7 +79,22 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   late final RunningGameController _controller;
   final _scope = FocusScopeNode(debugLabel: 'game header');
   bool _asked = false;
+
+  /// The page showed the game once, so not showing it now means it stopped.
+  bool _wasLive = false;
   Timer? _recountTimer;
+
+  void _measure(Duration _) {
+    if (!mounted || ref.read(runningGameProvider)?.size != GameSize.small) {
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      final layer = mounted ? context.findRenderObject() : null;
+      if (layer is! RenderBox || !layer.hasSize) return;
+      final reach = ref.read(bottomSurfacesProvider).reachIn(layer);
+      if ((reach - _reach).abs() > 0.5) setState(() => _reach = reach);
+    });
+  }
 
   void _leave() {
     final game = ref.read(runningGameProvider);
@@ -105,6 +133,10 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
         _asked = false;
         setState(() => _fullscreen = false);
         unawaited(setWebAppFullscreen(false));
+      }
+      if (next == null ||
+          !next.isGame(prev?.channelId ?? '', prev?.moduleId ?? '')) {
+        _wasLive = false;
       }
       if (next?.size == GameSize.full && prev?.size != GameSize.full) {
         // So Tab reaches the header, which sits outside the route's own focus scope.
@@ -155,6 +187,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     final windowRegion = Size(region.width, region.height - keyboard);
     final windowRect = window ? _windowRect(windowRegion) : null;
     _reserveForBar(bar && !covered);
+    _liftToasts(window && !covered ? windowRect : null, region);
     final Rect pageRect = switch ((full, windowRect)) {
       (true, _) => Rect.fromLTRB(
         pad.left,
@@ -219,14 +252,22 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     });
   }
 
+  /// The toasts rise over a window that sits in their corner, since a native view is drawn above them.
+  void _liftToasts(Rect? rect, Size region) {
+    final overlaps = rect != null && rect.right > region.width - _toastColumn;
+    final lift = overlaps ? region.height - rect.top : 0.0;
+    if (ref.read(cornerWindowLiftProvider) == lift) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(cornerWindowLiftProvider.notifier).state = lift;
+    });
+  }
+
   Rect _windowRect(Size region) {
     final stored = ref.watch(gameWindowRectProvider);
-    final clear = ref.watch(composerExtentProvider);
-    final dock = ref.watch(bottomDockReservationProvider);
-    final rect =
-        stored ??
-        defaultGameWindow(region, clearBottom: clear > dock ? clear : dock);
-    return keepInside(rect, region);
+    return keepInside(
+      stored ?? defaultGameWindow(region, clearBottom: _reach),
+      region,
+    );
   }
 
   Widget _chrome(
@@ -293,12 +334,8 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   Widget _slimBar(BuildContext context, RunningGame game, String title) {
     final pad = MediaQuery.paddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final clear = ref.watch(composerExtentProvider);
-    final dock = ref.watch(bottomDockReservationProvider);
     final bottom =
-        (keyboard > pad.bottom ? keyboard : pad.bottom) +
-        (clear > dock ? clear : dock) +
-        AppSpacing.s8;
+        math.max(math.max(keyboard, pad.bottom), _reach) + AppSpacing.s8;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         pad.left + AppSpacing.s8,
@@ -308,10 +345,14 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
       ),
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: GameSlimBar(
-          title: title,
-          onOpen: () => _bringBack(game),
-          onLeave: _leave,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _live,
+          builder: (context, live, _) => GameSlimBar(
+            title: title,
+            stopped: !live && _wasLive,
+            onOpen: () => _bringBack(game),
+            onLeave: _leave,
+          ),
         ),
       ),
     );

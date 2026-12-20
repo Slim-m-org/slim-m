@@ -20,3 +20,6 @@ final bottomDockReservationProvider = StateProvider<double>((ref) => 0);
 /// The measured width of that dock, or 0 when none is showing, so a corner
 /// readout can tell whether the centred dock reaches it.
 final bottomDockWidthProvider = StateProvider<double>((ref) => 0);
+
+/// How far up from the bottom a floating window reaches over the toasts' corner, or 0 when none is there.
+final cornerWindowLiftProvider = StateProvider<double>((ref) => 0);

@@ -80,6 +80,8 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
   void _onPointer(PointerEvent event) {
     final rect = _rect;
     if (event is! PointerDownEvent || widget.takesKeyboard || !_open) return;
+    // A press in another window of the app, a call pop-out, is not for this one.
+    if (!mounted || event.viewId != View.of(context).viewId) return;
     if (rect != null && !rect.contains(event.position)) {
       unawaited(widget.host.release(this));
     }
@@ -139,6 +141,15 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
     await host.visible(this, shown);
     if (shown && wasHidden && mounted && widget.takesKeyboard) {
       await host.focus(this);
+    }
+  }
+
+  @override
+  void didUpdateWidget(WebAppNativeView old) {
+    super.didUpdateWidget(old);
+    // Made big while shown: it was left unfocused as a window, and now it is the page.
+    if (widget.takesKeyboard && !old.takesKeyboard && _sentVisible == true) {
+      unawaited(widget.host.focus(this));
     }
   }
 

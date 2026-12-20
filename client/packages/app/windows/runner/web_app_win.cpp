@@ -515,7 +515,10 @@ void Focus() {
   if (Showing()) MoveFocusIn();
 }
 
-void Release() { ReturnFocusToFlutter(); }
+// Only when the page holds the keyboard: a press elsewhere must not pull the window forward.
+void Release() {
+  if (g.focus_wanted) ReturnFocusToFlutter();
+}
 
 void Close() {
   g.generation++;
