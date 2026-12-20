@@ -37,6 +37,18 @@ class QuietMinute(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 vh._quiet_minute(Client(), MINUTE.format(c="2.7"))
 
+    def test_a_minute_with_no_incoming_audio_is_measured_again(self):
+        lonely = "[voice-health] last 60s | you: sent=69kbps level=-10dB rtt=2ms loss=0.0%"
+        clean = MINUTE.format(c="0.0")
+        with mock.patch.object(vh, "_wait_for_minute_line", return_value=clean):
+            self.assertEqual(vh._quiet_minute(Client(), lonely), clean)
+
+    def test_no_incoming_audio_every_minute_still_fails(self):
+        lonely = "[voice-health] last 60s | you: sent=69kbps level=-10dB rtt=2ms loss=0.0%"
+        with mock.patch.object(vh, "_wait_for_minute_line", return_value=lonely):
+            with self.assertRaisesRegex(AssertionError, "no incoming audio for 2 minutes"):
+                vh._quiet_minute(Client(), lonely)
+
 
 class MinuteLineHasRealNumbers(unittest.TestCase):
     def test_the_minute_is_waited_out_once_for_both_clients(self):

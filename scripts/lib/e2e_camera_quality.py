@@ -60,6 +60,13 @@ def live_layers(samples):
     return sorted(rows, key=lambda r: r[2])
 
 
+def limit_reasons(samples):
+    """Why the sender says it encodes below what was asked, per live layer ('none' omitted)."""
+    grown = _growth(samples, "out", "framesEncoded")
+    return sorted({last.get("qualityLimitationReason") for _, last, delta in grown.values()
+                   if delta > 0 and last.get("qualityLimitationReason") not in (None, "none")})
+
+
 def top_layer_fps(samples):
     grown = _growth(samples, "out", "framesEncoded")
     live = [(last.get("frameHeight") or 0, delta) for _, last, delta in grown.values() if delta > 0]
@@ -106,17 +113,29 @@ def applied_after(samples, heights):
     return None
 
 
+def cpu_limited(samples):
+    return "cpu" in limit_reasons(samples)
+
+
 def problems(quality, samples):
-    """Why one setting's measurement fails, empty when it holds."""
+    """Why one setting's measurement fails, empty when it holds.
+
+    A sender that reports itself CPU-limited has shrunk every layer and its rate on purpose, so only the layer count and freezes are held then.
+    """
     found = []
     heights = [h for _, _, h in live_layers(samples)]
-    if heights != EXPECTED_HEIGHTS[quality]:
-        found.append(f"{quality}: layers {heights}, expected {EXPECTED_HEIGHTS[quality]}")
+    wanted = EXPECTED_HEIGHTS[quality]
+    if cpu_limited(samples):
+        if len(heights) != len(wanted) or heights != sorted(set(heights)):
+            found.append(f"{quality}: {len(heights)} layers {heights} under CPU limit, expected {len(wanted)}")
+    elif heights != wanted:
+        found.append(f"{quality}: layers {heights}, expected {wanted}")
     floor = MIN_FPS[quality]
-    if top_layer_fps(samples) < floor:
-        found.append(f"{quality}: top layer encoded {top_layer_fps(samples)} fps, under {floor}")
-    if viewer_fps(samples) < floor:
-        found.append(f"{quality}: the viewer decoded {viewer_fps(samples)} fps, under {floor}")
+    if not cpu_limited(samples):
+        if top_layer_fps(samples) < floor:
+            found.append(f"{quality}: top layer encoded {top_layer_fps(samples)} fps, under {floor}")
+        if viewer_fps(samples) < floor:
+            found.append(f"{quality}: the viewer decoded {viewer_fps(samples)} fps, under {floor}")
     if viewer_freezes(samples):
         found.append(f"{quality}: the viewer froze {viewer_freezes(samples)} times")
     return found
@@ -183,7 +202,7 @@ def _measure(a, b, quality):
     samples = sample_for(a, b, MEASURE_SECONDS)
     layers = live_layers(samples)
     row = {"quality": quality, "layers": layers, "top_fps": top_layer_fps(samples),
-           "viewer_fps": viewer_fps(samples), "freezes": viewer_freezes(samples),
+           "viewer_fps": viewer_fps(samples), "limit": limit_reasons(samples), "freezes": viewer_freezes(samples),
            "capture": json.loads(b.ev("window.__camSettings()") or "[]"),
            "encodings": json.loads(b.ev("window.__camParams()") or "[]")}
     print("CAMERA-QUALITY " + json.dumps(row), flush=True)
@@ -229,7 +248,7 @@ def a_camera_publishes_its_layers_and_changes_quality(a, b, room_id, bob_id):
             settled, tail = _measure(a, b, quality)
             rows.append(settled)
             failures += problems(quality, tail) + encoding_problems(quality, settled["encodings"])
-            if row["applied_s"] is None:
+            if row["applied_s"] is None and "cpu" not in settled["limit"]:
                 failures.append(f"{quality}: the layers never became {EXPECTED_HEIGHTS[quality]} after the change")
             if row["gap_s"] > GAP_MAX_SECONDS:
                 failures.append(f"{quality}: the viewer went {row['gap_s']}s without a frame")

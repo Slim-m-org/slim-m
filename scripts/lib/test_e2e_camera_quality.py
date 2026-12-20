@@ -13,11 +13,14 @@ def inbound(ssrc, decoded, freezes=0):
     return {"ssrc": ssrc, "framesDecoded": decoded, "freezeCount": freezes}
 
 
-def window(heights, fps=30, seconds=10, viewer=None, freezes=0):
+def window(heights, fps=30, seconds=10, viewer=None, freezes=0, limit=None):
     """Samples one second apart from layers that each encode `fps` frames a second."""
     rows = []
     for t in range(seconds + 1):
         layers = [out(i + 1, "qhf"[i], h, t * fps) for i, h in enumerate(heights)]
+        if limit:
+            for layer in layers:
+                layer["qualityLimitationReason"] = limit
         rows.append({"t": float(t), "out": layers,
                      "in": [inbound(9, int(t * (viewer if viewer is not None else fps)), freezes * t)]})
     return rows
@@ -70,6 +73,25 @@ class ProblemsTest(unittest.TestCase):
 
     def test_a_freeze_fails(self):
         self.assertTrue(any("froze" in p for p in cq.problems("720p", window([180, 360, 720], freezes=1))))
+
+
+class CpuLimitTest(unittest.TestCase):
+    def test_a_cpu_limited_sender_may_shrink_every_layer_and_its_rate(self):
+        shrunk = window([120, 240, 720], fps=20, viewer=20, limit="cpu")
+        self.assertEqual(cq.problems("1080p", shrunk), [])
+
+    def test_the_same_shrink_without_a_cpu_limit_fails(self):
+        self.assertTrue(any("layers" in p for p in cq.problems("1080p", window([120, 240, 720]))))
+
+    def test_a_bandwidth_limit_is_not_excused(self):
+        self.assertTrue(cq.problems("1080p", window([120, 240, 720], limit="bandwidth")))
+
+    def test_a_cpu_limited_sender_still_has_to_publish_every_layer(self):
+        lost = window([180, 360], limit="cpu")
+        self.assertTrue(any("under CPU limit" in p for p in cq.problems("720p", lost)))
+
+    def test_a_cpu_limited_viewer_freeze_still_fails(self):
+        self.assertTrue(any("froze" in p for p in cq.problems("720p", window([180, 360, 720], freezes=1, limit="cpu"))))
 
 
 def enc(rid, bitrate, fps, scale):

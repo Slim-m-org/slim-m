@@ -62,21 +62,23 @@ def concealed_percent(line):
 
 
 def _quiet_minute(client, line, tries=2):
-    """A minute whose concealment is under the limit, re-measuring after a stall.
+    """A minute that names the other person and whose concealment is under the limit, re-measuring after a stall.
 
     Concealment at 0% loss only comes from the listener's own playout starving,
     which a loaded runner does for a stretch (2.7% with accel=1892ms was one such
-    minute); a call that is really broken conceals in every minute.
+    minute); a stall can also leave the other person out of one minute's line
+    (a 2-core run did, once in 8), while a call that is really broken does both in every minute.
     """
     for attempt in range(tries):
         share = concealed_percent(line)
-        assert share is not None, f"{client.name}: no conceal field: {line}"
-        if share < CONCEAL_LIMIT:
+        if share is not None and share < CONCEAL_LIMIT:
             return line
-        print(f"  {client.name}: minute {attempt + 1} concealed {share}%, measuring the next")
+        what = "had no incoming audio" if share is None else f"concealed {share}%"
+        print(f"  {client.name}: minute {attempt + 1} {what}, measuring the next")
         if attempt + 1 < tries:
             line = _wait_for_minute_line(client, 150, after=line)
-    raise AssertionError(f"{client.name}: concealment stayed over {CONCEAL_LIMIT}% for {tries} minutes: {line}")
+    reason = "had no incoming audio" if share is None else f"concealment stayed over {CONCEAL_LIMIT}%"
+    raise AssertionError(f"{client.name}: {reason} for {tries} minutes: {line}")
 
 
 def _netem(command):
