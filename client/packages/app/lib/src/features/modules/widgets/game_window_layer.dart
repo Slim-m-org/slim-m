@@ -44,29 +44,50 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   void initState() {
     super.initState();
     // Escape or the window itself can end full screen without the button.
+    _controller = ref.read(runningGameProvider.notifier);
     _fullscreenChanges = webAppFullscreenChanges().listen((on) {
+      // Only the game's own full screen counts: a stream's must not be ended by it.
+      if (!_asked && on) return;
+      if (!on) _asked = false;
       if (mounted && on != _fullscreen) setState(() => _fullscreen = on);
     });
   }
 
   @override
   void dispose() {
+    _recountTimer?.cancel();
     unawaited(_fullscreenChanges?.cancel());
     if (_fullscreen) unawaited(setWebAppFullscreen(false));
     _live.dispose();
+    _scope.dispose();
     super.dispose();
   }
 
-  RunningGameController get _controller =>
-      ref.read(runningGameProvider.notifier);
+  late final RunningGameController _controller;
+  final _scope = FocusScopeNode(debugLabel: 'game header');
+  bool _asked = false;
+  Timer? _recountTimer;
 
   void _leave() {
+    final game = ref.read(runningGameProvider);
     _controller.leave();
     _interacting = false;
+    if (game != null) _recount(game.channelId);
+  }
+
+  /// The seat is given up a moment after the page closes, so the card's count is read again then.
+  void _recount(String channelId) {
+    ref.invalidate(webAppsProvider(channelId));
+    final container = ProviderScope.containerOf(context, listen: false);
+    _recountTimer?.cancel();
+    _recountTimer = Timer(webAppSeatSettles, () {
+      if (_controller.alive) container.invalidate(webAppsProvider(channelId));
+    });
   }
 
   Future<void> _toggleFullscreen() async {
     final next = !_fullscreen;
+    _asked = next;
     setState(() => _fullscreen = next);
     await setWebAppFullscreen(next);
   }
@@ -79,14 +100,24 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(runningGameProvider, (_, next) {
+    ref.listen(runningGameProvider, (prev, next) {
       if (next?.size != GameSize.full && _fullscreen) {
+        _asked = false;
         setState(() => _fullscreen = false);
         unawaited(setWebAppFullscreen(false));
       }
+      if (next?.size == GameSize.full && prev?.size != GameSize.full) {
+        // So Tab reaches the header, which sits outside the route's own focus scope.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _scope.requestFocus();
+        });
+      }
     });
     final game = ref.watch(runningGameProvider);
-    if (game == null) return const SizedBox.shrink();
+    if (game == null) {
+      _reserveForBar(false);
+      return const SizedBox.shrink();
+    }
     final covered = ref.watch(gameCoveredProvider);
     final title = _titleOf(game);
     return Material(
@@ -119,7 +150,11 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     final window = !full && !compact;
     final bar = !full && compact;
     final pad = MediaQuery.paddingOf(context);
-    final windowRect = window ? _windowRect(region) : null;
+    // The on-screen keyboard takes the bottom of the window, and the game window rests above it.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final windowRegion = Size(region.width, region.height - keyboard);
+    final windowRect = window ? _windowRect(windowRegion) : null;
+    _reserveForBar(bar && !covered);
     final Rect pageRect = switch ((full, windowRect)) {
       (true, _) => Rect.fromLTRB(
         pad.left,
@@ -159,6 +194,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
             moduleId: game.moduleId,
             onLeave: _leave,
             hidden: bar,
+            full: full,
             interacting: _interacting,
             live: _live,
           ),
@@ -172,6 +208,15 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
         ),
       ],
     );
+  }
+
+  /// The chat and the call's mini-player leave room for the slim bar, as they do for the composer.
+  void _reserveForBar(bool shown) {
+    final reserve = shown ? gameBarReserve : 0.0;
+    if (ref.read(gameBarReserveProvider) == reserve) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(gameBarReserveProvider.notifier).state = reserve;
+    });
   }
 
   Rect _windowRect(Size region) {
@@ -193,27 +238,30 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   ) {
     if (game.size == GameSize.full) {
       final pad = MediaQuery.paddingOf(context);
-      return Padding(
-        padding: EdgeInsets.only(
-          top: pad.top,
-          left: pad.left,
-          right: pad.right,
-        ),
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            height: AppSizes.rowTouch,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: _live,
-              builder: (context, live, _) => WebAppHeader(
-                title: title,
-                playing: _playing(game),
-                fullscreen: _fullscreen,
-                onBack: _controller.minimise,
-                onLeave: _leave,
-                onFullscreen: live
-                    ? () => unawaited(_toggleFullscreen())
-                    : null,
+      return FocusScope(
+        node: _scope,
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: pad.top,
+            left: pad.left,
+            right: pad.right,
+          ),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: AppSizes.rowTouch,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _live,
+                builder: (context, live, _) => WebAppHeader(
+                  title: title,
+                  playing: _playing(game),
+                  fullscreen: _fullscreen,
+                  onBack: () => live ? _controller.minimise() : _leave(),
+                  onLeave: _leave,
+                  onFullscreen: live
+                      ? () => unawaited(_toggleFullscreen())
+                      : null,
+                ),
               ),
             ),
           ),
@@ -223,7 +271,10 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     if (windowRect == null) return _slimBar(context, game, title);
     return GameWindowChrome(
       rect: windowRect,
-      region: region,
+      region: Size(
+        region.width,
+        region.height - MediaQuery.viewInsetsOf(context).bottom,
+      ),
       title: title,
       onChanged: (rect) =>
           ref.read(gameWindowRectProvider.notifier).state = rect,

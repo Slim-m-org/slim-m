@@ -38,6 +38,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../widgets/swipe_down_to_dismiss.dart';
 import '../../voice/widgets/video_playback_controls.dart';
 import '../../../widgets/short_file_name.dart';
+import '../../../widgets/covers_page.dart';
 
 /// Opens [filename]'s clip full screen, sharing [player]/[controller] with
 /// whatever inline frame is already showing it.
@@ -88,40 +89,42 @@ class _AttachmentVideoFullscreenState extends State<AttachmentVideoFullscreen> {
   @override
   Widget build(BuildContext context) {
     final touchGestures = AppTouchTargets.of(context);
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
-      child: Focus(
-        autofocus: true,
-        child: Theme(
-          data: forcedDarkTheme,
-          child: Material(
-            type: MaterialType.transparency,
-            child: ColoredBox(
-              color: Colors.black,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    _FullscreenVideoHeader(
-                      filename: widget.filename,
-                      onClose: _close,
-                    ),
-                    Expanded(
-                      child: SwipeDownToDismiss(
-                        enabled: touchGestures,
-                        onDismiss: _close,
-                        child: VideoPlaybackControls(
-                          player: widget.player,
-                          isFullscreen: true,
-                          onToggleFullscreen: _close,
-                          // No default media_kit chrome; see video_playback_controls.dart's doc.
-                          child: Video(
-                            controller: widget.controller,
-                            controls: null,
+    return CoversPage(
+      child: CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+        child: Focus(
+          autofocus: true,
+          child: Theme(
+            data: forcedDarkTheme,
+            child: Material(
+              type: MaterialType.transparency,
+              child: ColoredBox(
+                color: Colors.black,
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      _FullscreenVideoHeader(
+                        filename: widget.filename,
+                        onClose: _close,
+                      ),
+                      Expanded(
+                        child: SwipeDownToDismiss(
+                          enabled: touchGestures,
+                          onDismiss: _close,
+                          child: VideoPlaybackControls(
+                            player: widget.player,
+                            isFullscreen: true,
+                            onToggleFullscreen: _close,
+                            // No default media_kit chrome; see video_playback_controls.dart's doc.
+                            child: Video(
+                              controller: widget.controller,
+                              controls: null,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

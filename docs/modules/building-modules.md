@@ -863,6 +863,9 @@ Send `{"type":"slimm:save-picture","name":"collage","png":"<base64 of a PNG>"}` 
 In the desktop app the page is not in a frame, so send the same object as JSON text, with `window.chrome.webview.postMessage(text)` on Windows or `window.webkit.messageHandlers.slimm.postMessage(text)` on Linux.
 The app shows its own prompt naming your app and the file, with a preview, Save and Cancel, and writes nothing until Save is pressed.
 It answers on the page's `message` event with `{"type":"slimm:saved","result":...}`: first `"asking"` as soon as the prompt is open, then the final `"saved"`, `"cancelled"` or `"unavailable"`.
+
+The app also tells the page when it is hidden or shown, as the page's own document cannot tell: `{"type":"slimm:visible","visible":false}` when the game is out of sight, `{"type":"slimm:visible","visible":true}` when it is back.
+A page that hosts a match should treat `false` as `document.hidden` becoming true and hand the match on.
 If the game screen closes while the prompt is open, the prompt is closed with it and the page is gone, so no final answer comes.
 
 - The `png` must be a PNG of at most 8 MiB once decoded, whose first chunk is IHDR declaring at most 8192 pixels a side and 40 megapixels, and not zero. The name is cut to a short plain file name ending in `.png`: no path, no leading dot, no control characters, no Windows device names.

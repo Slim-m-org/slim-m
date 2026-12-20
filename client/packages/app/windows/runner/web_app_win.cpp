@@ -515,6 +515,8 @@ void Focus() {
   if (Showing()) MoveFocusIn();
 }
 
+void Release() { ReturnFocusToFlutter(); }
+
 void Close() {
   g.generation++;
   const bool was_open = g.host != nullptr;

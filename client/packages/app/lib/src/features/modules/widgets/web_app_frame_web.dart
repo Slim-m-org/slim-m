@@ -25,6 +25,7 @@ class WebAppFrame extends StatefulWidget {
     this.blocked = false,
     this.covered = false,
     this.hidden = false,
+    this.takesKeyboard = true,
   });
 
   final String url;
@@ -48,6 +49,9 @@ class WebAppFrame extends StatefulWidget {
   /// Not shown at all, as in the slim bar; the page is told it is hidden.
   final bool hidden;
 
+  /// Whether the frame takes the keyboard when it loads or its cover lifts; a small window must not.
+  final bool takesKeyboard;
+
   @override
   State<WebAppFrame> createState() => _WebAppFrameState();
 }
@@ -56,6 +60,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
   late final String _viewType = 'slimm-web-app-${++_nextId}';
   final web.HTMLIFrameElement _frame = web.HTMLIFrameElement();
   int _loads = 0;
+  bool _told = true;
   late final JSFunction _onMessage = _message.toJS;
 
   /// The page's origin is opaque, so the sender is told by its window.
@@ -101,8 +106,9 @@ class _WebAppFrameState extends State<WebAppFrame> {
           widget.onNavigated?.call();
           return;
         }
+        _tellVisible();
         widget.onLoaded?.call();
-        if (!widget.blocked) _frame.focus();
+        if (!widget.blocked && widget.takesKeyboard) _frame.focus();
       }.toJS,
     );
     web.window.addEventListener('message', _onMessage);
@@ -116,6 +122,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
   void didUpdateWidget(WebAppFrame old) {
     super.didUpdateWidget(old);
     _showAs();
+    _tellVisible();
     if (old.blocked == widget.blocked) return;
     _frame.style.setProperty(
       'pointer-events',
@@ -126,8 +133,20 @@ class _WebAppFrameState extends State<WebAppFrame> {
       _frame.blur();
     } else {
       _frame.removeAttribute('inert');
-      _frame.focus();
+      if (widget.takesKeyboard) _frame.focus();
     }
+  }
+
+  /// The page hears each change, as its own document never says it was hidden.
+  void _tellVisible() {
+    final visible = !widget.hidden && !widget.covered;
+    final page = _frame.contentWindow;
+    if (visible == _told || page == null) return;
+    _told = visible;
+    page.postMessage(
+      {'type': webAppVisibleMessage, 'visible': visible}.jsify(),
+      '*'.toJS,
+    );
   }
 
   /// Hidden by style and never by leaving the tree: a frame put back in the page loads again.

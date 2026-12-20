@@ -19,6 +19,12 @@ class OverlayStack {
 
   final List<Route<dynamic>> _routes;
 
+  /// Whether any overlay is up that was not already up in [below], the ones under a page.
+  bool hasAbove(Set<Route<dynamic>> below) =>
+      _routes.any((route) => !below.contains(route));
+
+  Set<Route<dynamic>> get routes => _routes.toSet();
+
   /// Whether a sheet or dialog sits above [route], which an overlay never does to itself.
   ///
   /// A route the root navigator never reported, such as a page in the shell's

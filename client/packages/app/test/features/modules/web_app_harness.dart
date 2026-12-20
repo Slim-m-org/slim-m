@@ -74,11 +74,17 @@ class FakeWebAppHost implements WebAppHost {
   Future<void> focus(Object owner) async => calls.add('focus');
 
   @override
+  Future<void> release(Object owner) async => calls.add('release');
+
+  @override
   Future<void> close(Object owner) async => calls.add('close');
 }
 
 class WebAppServer {
   WebAppServer({this.sessionStatus = 200, this.playing = 3});
+
+  /// What the list of apps answers with; anything but 200 loses the channel.
+  int listStatus = 200;
 
   final int sessionStatus;
   int playing;
@@ -100,6 +106,9 @@ class WebAppServer {
     }
     if (request.url.path.endsWith('/web-apps')) {
       lists++;
+      if (listStatus != 200) {
+        return jsonHttpResponse({'error': 'no'}, listStatus);
+      }
       return jsonHttpResponse({
         'apps': [
           {
@@ -135,6 +144,14 @@ class WebAppRig {
   final FakeWebAppHost host;
   final bool useHost;
 
+  final session = api.SessionStore(
+    tokens: const api.TokenPair(
+      userId: 'self',
+      accessToken: 'a',
+      refreshToken: 'r',
+      accessExpiresAt: 0,
+    ),
+  );
   final events = StreamController<api.ServerEvent>.broadcast();
   final WebAppServer server;
   final launched = <Uri>[];
@@ -144,16 +161,7 @@ class WebAppRig {
   ProviderContainer _container(List<Override> extra) => ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-      sessionProvider.overrideWithValue(
-        api.SessionStore(
-          tokens: const api.TokenPair(
-            userId: 'self',
-            accessToken: 'a',
-            refreshToken: 'r',
-            accessExpiresAt: 0,
-          ),
-        ),
-      ),
+      sessionProvider.overrideWithValue(session),
       liveEventsProvider.overrideWithValue(events.stream),
       serverUrlProvider.overrideWithValue(Uri.parse('http://localhost:8080')),
       mockApiOverride(server.handle),

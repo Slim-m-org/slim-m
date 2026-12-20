@@ -13,6 +13,8 @@ import 'package:slimm_app/src/features/modules/providers/running_game.dart';
 import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import 'package:slimm_app/src/features/modules/widgets/running_game_page.dart';
+
 import 'web_app_harness.dart';
 
 void main() {
@@ -90,7 +92,9 @@ void main() {
     await settle(tester);
     expect(rig.container.read(runningGameProvider)?.size, GameSize.small);
     expect(rig.host.calls, isNot(contains('close')));
-    expect(rig.host.calls.last, isNot('visible false'));
+    expect(rig.host.calls, isNot(contains('visible false')));
+    expect(find.byKey(runningGamePageKey('c1', 'arena')), findsOneWidget);
+    expect(rig.host.rects.last.width, lessThan(450));
   });
 
   webAppTest('Back to chat keeps the view open as a small window', (
@@ -280,5 +284,7 @@ void main() {
     );
     await settle(tester);
     expect(rig.host.calls.last, 'close');
+    expect(other.read(runningGameProvider), isNull);
+    expect(find.byKey(runningGamePageKey('c1', 'arena')), findsNothing);
   });
 }

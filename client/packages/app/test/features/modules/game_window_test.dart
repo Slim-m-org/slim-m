@@ -200,7 +200,7 @@ void main() {
       expect(rect.top, greaterThanOrEqualTo(0));
     });
 
-    webAppTest('it opens bottom right, clear of the composer', (tester) async {
+    webAppTest('it opens bottom right', (tester) async {
       final rig = WebAppRig();
       await _small(tester, rig);
       final rect = _pageRect(tester);
@@ -279,11 +279,10 @@ void main() {
       expect(rig.host.calls.last, 'visible false');
       Navigator.of(tester.element(find.text('Sure?'))).pop();
       await settle(tester);
-      expect(rig.host.calls, contains('visible true'));
-      expect(rig.host.calls.last, anyOf('visible true', 'focus'));
+      expect(rig.host.calls.last, 'visible true');
     });
 
-    webAppTest('steps aside for a menu that is not a route', (tester) async {
+    webAppTest('steps aside for a page marked as covering', (tester) async {
       final rig = WebAppRig();
       await _small(tester, rig);
       final overlay =
@@ -299,7 +298,7 @@ void main() {
         ..remove()
         ..dispose();
       await settle(tester);
-      expect(rig.host.calls.last, anyOf('visible true', 'focus'));
+      expect(rig.host.calls.last, 'visible true');
     });
   });
 

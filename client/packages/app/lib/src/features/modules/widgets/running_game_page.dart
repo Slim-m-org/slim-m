@@ -45,6 +45,7 @@ class RunningGamePage extends ConsumerStatefulWidget {
     required this.moduleId,
     required this.onLeave,
     this.hidden = false,
+    this.full = true,
     this.interacting = false,
     this.live,
   });
@@ -57,6 +58,9 @@ class RunningGamePage extends ConsumerStatefulWidget {
 
   /// Not on screen at all, as in the slim bar; the page is told it is hidden.
   final bool hidden;
+
+  /// At full size, where showing the page gives it the keyboard; a small window leaves it with whoever has it.
+  final bool full;
 
   /// The window is being dragged or resized, so the page must not take the pointer.
   final bool interacting;
@@ -76,6 +80,7 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
   String? _url;
   String _failure = '';
   bool _loaded = false;
+  bool _wasLive = false;
   int _attempt = 0;
   Timer? _seated;
   final _gone = ValueNotifier<bool>(false);
@@ -256,11 +261,26 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
       if (!identical(next, _openSession)) _leave();
     });
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final apps = ref.watch(webAppsProvider(widget.channelId)).valueOrNull;
-    if (apps != null && webAppOf(apps, widget.moduleId) == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
-    }
+    final listing = ref.watch(webAppsProvider(widget.channelId));
+    final apps = listing.valueOrNull;
+    // A refresh that fails keeps the old list, so the failure itself says the channel is gone.
+    final lost =
+        listing.hasError &&
+        (listing.error is api.ForbiddenException ||
+            listing.error is api.NotFoundException);
+    final removed = apps != null && webAppOf(apps, widget.moduleId) == null;
     final live = _phase == _Phase.native || _phase == _Phase.frame;
+    if (live) _wasLive = true;
+    if ((lost || removed) && _phase != _Phase.starting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_wasLive) {
+          _leave();
+        } else if (_phase != _Phase.failed) {
+          _fail('This app is not available in this channel.');
+        }
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.live?.value = live;
     });
@@ -282,6 +302,7 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
       blocked: ref.watch(appChromeCoversPageProvider) || widget.interacting,
       covered: covered,
       hidden: widget.hidden,
+      takesKeyboard: widget.full,
       onNavigated: () => _fail('The page tried to leave the app.'),
       onLeave: _leave,
       onPageMessage: _pictures.handle,
@@ -293,6 +314,7 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
         WebAppNativeView(
           host: ref.read(webAppHostProvider)!,
           hidden: widget.hidden,
+          takesKeyboard: widget.full,
           url: _url!,
           onEvent: _onEvent,
           onRefused: () => unawaited(_toBrowser()),

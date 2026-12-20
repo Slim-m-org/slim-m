@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/desktop_video.dart';
 import '../providers/desktop_video_player.dart';
 import 'desktop_video_view.dart';
+import '../../../widgets/covers_page.dart';
 
 Future<void> showDesktopVideoFullscreen(
   BuildContext context,
@@ -70,7 +71,12 @@ class _DesktopVideoFullscreenState
         autofocus: true,
         child: ColoredBox(
           color: Colors.black,
-          child: DesktopVideoView(player: widget.player, fullscreenRoute: true),
+          child: CoversPage(
+            child: DesktopVideoView(
+              player: widget.player,
+              fullscreenRoute: true,
+            ),
+          ),
         ),
       ),
     );

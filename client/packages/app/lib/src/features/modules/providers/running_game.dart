@@ -4,11 +4,15 @@
 /// window over the app.
 library;
 
+import 'package:flutter/widgets.dart' show Route;
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/chrome_cover.dart';
 import '../../../providers/overlay_cover.dart';
+import '../../../providers/providers.dart';
+import '../../accounts/providers/account_providers.dart';
+import '../../auth/providers/server_identity_recheck.dart';
 
 enum GameSize { full, small }
 
@@ -39,6 +43,27 @@ class RunningGameController extends Notifier<RunningGame?> {
   @override
   RunningGame? build() {
     ref.onDispose(() => _alive = false);
+    // A game belongs to one signed-in session on one server.
+    final session = ref.read(sessionProvider);
+    final ended = session.changes.listen((tokens) {
+      if (tokens == null) leave();
+    });
+    ref.onDispose(ended.cancel);
+    // An account that is not on screen keeps no game running, and none restarts when it comes back.
+    final host = ref.read(accountHostProvider);
+    if (host != null) {
+      final container = ref.container;
+      void checkActive() {
+        if (!identical(host.active?.container, container)) leave();
+      }
+
+      host.addListener(checkActive);
+      ref.onDispose(() => host.removeListener(checkActive));
+    }
+    ref.listen(serverUrlProvider, (_, _) => leave());
+    ref.listen(serverIdentityChangeProvider, (_, next) {
+      if (next.valueOrNull != null) leave();
+    });
     return null;
   }
 
@@ -61,7 +86,9 @@ class RunningGameController extends Notifier<RunningGame?> {
     if (running != null) state = running.withSize(GameSize.small);
   }
 
-  void leave() => state = null;
+  void leave() {
+    if (_alive) state = null;
+  }
 }
 
 final runningGameProvider =
@@ -72,9 +99,26 @@ final runningGameProvider =
 /// Where the player left the small window, for the rest of the session; null until it is moved.
 final gameWindowRectProvider = StateProvider<Rect?>((ref) => null);
 
-/// A sheet, dialog or menu is up over the game, which sits above the navigator and must step aside for it.
-final gameCoveredProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(overlayCoverProvider.select((stack) => stack.covers(null))) ||
-      ref.watch(pageCoversProvider) > 0,
+/// How much room the slim bar takes above the composer; 0 while it is not shown.
+const double gameBarReserve = 60;
+
+final gameBarReserveProvider = StateProvider<double>((ref) => 0);
+
+/// The overlays that were already up when the /play route opened; they lie under it, not over it.
+final gameOverlaysBelowProvider = StateProvider<Set<Route<dynamic>>>(
+  (ref) => const {},
 );
+
+/// A sheet, dialog or menu is up over the game, which sits above the navigator and must step aside for it.
+final gameCoveredProvider = Provider<bool>((ref) {
+  final full = ref.watch(
+    runningGameProvider.select((game) => game?.size == GameSize.full),
+  );
+  final stack = ref.watch(overlayCoverProvider);
+  final overlay = full
+      ? stack.hasAbove(ref.watch(gameOverlaysBelowProvider))
+      : stack.covers(null);
+  return overlay ||
+      ref.watch(pageCoversProvider) > 0 ||
+      ref.watch(gateCoversPageProvider);
+});

@@ -61,9 +61,13 @@ class _GameWindowChromeState extends State<GameWindowChrome> {
   Offset _downAt = Offset.zero;
   ResizeEdge? _edge;
 
+  /// In this layer's own coordinates, which differ from the window's when the interface is scaled.
+  Offset _inLayer(Offset global) =>
+      (context.findRenderObject()! as RenderBox).globalToLocal(global);
+
   void _begin(PointerDownEvent event, ResizeEdge? edge) {
     _origin = widget.rect;
-    _downAt = event.position;
+    _downAt = _inLayer(event.position);
     _edge = edge;
     widget.onInteracting(true);
   }
@@ -71,7 +75,7 @@ class _GameWindowChromeState extends State<GameWindowChrome> {
   void _move(PointerMoveEvent event) {
     final origin = _origin;
     if (origin == null) return;
-    final delta = event.position - _downAt;
+    final delta = _inLayer(event.position) - _downAt;
     final edge = _edge;
     widget.onChanged(
       edge == null

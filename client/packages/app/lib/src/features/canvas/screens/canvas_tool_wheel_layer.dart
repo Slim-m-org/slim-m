@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import 'canvas_tool_wheel.dart';
+import '../../../widgets/covers_page.dart';
 
 /// Shares one right-button hold between the wheel and the quick-actions menu
 /// that opens on the same button's release, and lets the keyboard ask for the wheel.
@@ -203,16 +204,23 @@ class _CanvasToolWheelLayerState extends State<CanvasToolWheelLayer> {
   Widget build(BuildContext context) => OverlayPortal(
     overlayLocation: OverlayChildLocation.rootOverlay,
     controller: _portal,
-    overlayChildBuilder: (context) => CanvasToolWheel(
-      center: _center,
-      highlight: _highlight,
-      tool: widget.tool,
-      shapeKind: widget.shapeKind,
-      canDraw: widget.canDraw,
-      stamps: widget.stamps,
-      onPick: _pick,
-      onDismiss: _close,
-      openedByPointer: _byPointer,
+    overlayChildBuilder: (context) => Positioned.fill(
+      child: Stack(
+        children: [
+          const CoversPage(child: SizedBox.shrink()),
+          CanvasToolWheel(
+            center: _center,
+            highlight: _highlight,
+            tool: widget.tool,
+            shapeKind: widget.shapeKind,
+            canDraw: widget.canDraw,
+            stamps: widget.stamps,
+            onPick: _pick,
+            onDismiss: _close,
+            openedByPointer: _byPointer,
+          ),
+        ],
+      ),
     ),
     child: Listener(
       behavior: HitTestBehavior.translucent,

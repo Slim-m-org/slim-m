@@ -71,6 +71,10 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
   }
 
   Future<void> _enter() async {
+    // The overlays already up lie under this page, and must not hide the game over it.
+    _account.read(gameOverlaysBelowProvider.notifier).state = _account
+        .read(overlayCoverProvider)
+        .routes;
     final running = _account.read(runningGameProvider);
     if (running != null && !running.isGame(widget.channelId, widget.moduleId)) {
       final leave = await confirmDangerousAction(
@@ -88,8 +92,13 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
     setState(() => _entered = true);
   }
 
+  /// Ends this page's own route, even when something was opened over it since.
   void _close() {
-    if (context.canPop()) {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive && !route.isCurrent) {
+      Navigator.of(context).removeRoute(route);
+    } else if (context.canPop()) {
       context.pop();
     } else {
       context.go(Routes.channels);
@@ -113,8 +122,9 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _close());
     }
     final route = ModalRoute.of(context);
+    final below = ref.watch(gameOverlaysBelowProvider);
     final covered = ref.watch(
-      overlayCoverProvider.select((stack) => stack.covers(route)),
+      overlayCoverProvider.select((stack) => stack.hasAbove(below)),
     );
     // A page opened over this one, and not a sheet, leaves the game small.
     if (_entered && route != null && !route.isCurrent && !covered) {

@@ -23,6 +23,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../composer/providers/composer_extent.dart';
+import '../../modules/providers/running_game.dart' show gameBarReserveProvider;
 import '../providers/call_mini_player.dart';
 import '../providers/mini_player_shown.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
@@ -89,7 +90,10 @@ class _CallMiniPlayerHostState extends ConsumerState<CallMiniPlayerHost> {
           fit: StackFit.expand,
           children: [
             FloatingClearance(
-              bottom: fit == null ? 0 : _bottomClearance(fit),
+              bottom: math.max(
+                ref.watch(gameBarReserveProvider),
+                fit == null ? 0 : _bottomClearance(fit),
+              ),
               child: widget.child,
             ),
             if (fit != null) _positioned(region, fit, feed!, callChannel),
@@ -116,10 +120,12 @@ class _CallMiniPlayerHostState extends ConsumerState<CallMiniPlayerHost> {
     const player = Size(_playerWidth, _playerWidth * 9 / 16);
     final insets = MiniPlayerInsets(
       top: 12,
-      bottom: math.max(
-        miniPlayerComposerReserve,
-        ref.watch(composerExtentProvider) + AppSpacing.s12,
-      ),
+      bottom:
+          math.max(
+            miniPlayerComposerReserve,
+            ref.watch(composerExtentProvider) + AppSpacing.s12,
+          ) +
+          ref.watch(gameBarReserveProvider),
     );
     if (region.width < player.width + 2 * insets.side ||
         region.height < player.height + insets.top + insets.bottom) {

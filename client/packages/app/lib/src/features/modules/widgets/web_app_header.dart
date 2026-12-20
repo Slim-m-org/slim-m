@@ -40,6 +40,7 @@ class WebAppHeader extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final narrow = MediaQuery.sizeOf(context).width < _wordsFrom;
     return Container(
+      key: const Key('web-app-header'),
       height: AppSizes.rowTouch,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s8,
@@ -91,13 +92,21 @@ class WebAppHeader extends StatelessWidget {
               tooltip: fullscreen ? 'Leave full screen' : 'Full screen',
               onPressed: onFullscreen,
             ),
-          AppButton(
-            label: 'Leave game',
-            icon: AppIcons.signOut,
-            size: AppButtonSize.sm,
-            variant: AppButtonVariant.secondary,
-            onPressed: onLeave,
-          ),
+          if (narrow)
+            AppIconButton(
+              icon: AppIcons.signOut,
+              semanticLabel: 'Leave game',
+              tooltip: 'Leave game',
+              onPressed: onLeave,
+            )
+          else
+            AppButton(
+              label: 'Leave game',
+              icon: AppIcons.signOut,
+              size: AppButtonSize.sm,
+              variant: AppButtonVariant.secondary,
+              onPressed: onLeave,
+            ),
         ],
       ),
     );
