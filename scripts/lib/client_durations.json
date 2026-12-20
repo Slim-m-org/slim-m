@@ -1526,6 +1526,7 @@
 "test/features/modules/module_scene_unseen_play_test.dart": 1.8,
 "test/features/modules/module_scene_zero_size_test.dart": 1.9,
 "test/features/modules/module_slot_view_test.dart": 2.4,
+"test/features/modules/game_window_test.dart": 6.0,
 "test/features/modules/web_app_chrome_test.dart": 6.0,
 "test/features/modules/web_app_count_test.dart": 3.0,
 "test/features/modules/web_app_host_test.dart": 0.6,

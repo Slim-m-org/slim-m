@@ -26,6 +26,7 @@ class WebAppNativeView extends ConsumerStatefulWidget {
     required this.onEvent,
     required this.onRefused,
     this.onPageMessage,
+    this.hidden = false,
   });
 
   final WebAppHost host;
@@ -39,6 +40,9 @@ class WebAppNativeView extends ConsumerStatefulWidget {
 
   /// What the page posted, already decoded; the reply goes back to the page.
   final PageMessageHandler? onPageMessage;
+
+  /// Kept open but not shown, as in the slim bar.
+  final bool hidden;
 
   @override
   ConsumerState<WebAppNativeView> createState() => _WebAppNativeViewState();
@@ -143,7 +147,8 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
     final chrome = ref.watch(appChromeCoversPageProvider);
     // Told at once, as a hidden window draws no frame: the page then stops drawing and hands on a match it runs.
     ref.listen(appVisibleProvider, (_, _) => unawaited(_send()));
-    final shown = (route?.isCurrent ?? true) && !covered && !chrome;
+    final shown =
+        (route?.isCurrent ?? true) && !covered && !chrome && !widget.hidden;
     if (shown != _shown) {
       _shown = shown;
       _queueSend();

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// The one web app (decision 0149) that is running right now, which outlives
+/// the page it was started from: full size on the /play route, or a small
+/// window over the app.
+library;
+
+import 'package:flutter/painting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+enum GameSize { full, small }
+
+class RunningGame {
+  const RunningGame({
+    required this.channelId,
+    required this.moduleId,
+    required this.size,
+  });
+
+  final String channelId;
+  final String moduleId;
+  final GameSize size;
+
+  bool isGame(String channelId, String moduleId) =>
+      this.channelId == channelId && this.moduleId == moduleId;
+
+  RunningGame withSize(GameSize next) =>
+      RunningGame(channelId: channelId, moduleId: moduleId, size: next);
+}
+
+class RunningGameController extends Notifier<RunningGame?> {
+  bool _alive = true;
+
+  /// False once the account's container is gone, when nothing may be asked of it.
+  bool get alive => _alive;
+
+  @override
+  RunningGame? build() {
+    ref.onDispose(() => _alive = false);
+    return null;
+  }
+
+  /// Starts this game full size, or brings it back if it is the one running.
+  void enter(String channelId, String moduleId) {
+    final running = state;
+    if (running != null && running.isGame(channelId, moduleId)) {
+      state = running.withSize(GameSize.full);
+      return;
+    }
+    state = RunningGame(
+      channelId: channelId,
+      moduleId: moduleId,
+      size: GameSize.full,
+    );
+  }
+
+  void minimise() {
+    final running = state;
+    if (running != null) state = running.withSize(GameSize.small);
+  }
+
+  void leave() => state = null;
+}
+
+final runningGameProvider =
+    NotifierProvider<RunningGameController, RunningGame?>(
+      RunningGameController.new,
+    );
+
+/// Where the player left the small window, for the rest of the session; null until it is moved.
+final gameWindowRectProvider = StateProvider<Rect?>((ref) => null);

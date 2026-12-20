@@ -23,6 +23,8 @@ class WebAppFrame extends StatefulWidget {
     this.onLeave,
     this.onPageMessage,
     this.blocked = false,
+    this.covered = false,
+    this.hidden = false,
   });
 
   final String url;
@@ -39,6 +41,12 @@ class WebAppFrame extends StatefulWidget {
 
   /// Something in the app chrome is over the page: no pointer, no keyboard.
   final bool blocked;
+
+  /// A sheet or dialog is above the page: it is not drawn, and still loaded.
+  final bool covered;
+
+  /// Not shown at all, as in the slim bar; the page is told it is hidden.
+  final bool hidden;
 
   @override
   State<WebAppFrame> createState() => _WebAppFrameState();
@@ -84,6 +92,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
       ..setProperty('border', 'none')
       ..setProperty('width', '100%')
       ..setProperty('height', '100%');
+    _showAs();
     _frame.addEventListener(
       'load',
       (web.Event _) {
@@ -106,6 +115,7 @@ class _WebAppFrameState extends State<WebAppFrame> {
   @override
   void didUpdateWidget(WebAppFrame old) {
     super.didUpdateWidget(old);
+    _showAs();
     if (old.blocked == widget.blocked) return;
     _frame.style.setProperty(
       'pointer-events',
@@ -118,6 +128,13 @@ class _WebAppFrameState extends State<WebAppFrame> {
       _frame.removeAttribute('inert');
       _frame.focus();
     }
+  }
+
+  /// Hidden by style and never by leaving the tree: a frame put back in the page loads again.
+  void _showAs() {
+    _frame.style
+      ..setProperty('display', widget.hidden ? 'none' : 'block')
+      ..setProperty('visibility', widget.covered ? 'hidden' : 'visible');
   }
 
   @override

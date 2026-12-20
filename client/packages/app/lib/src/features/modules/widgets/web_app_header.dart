@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Flutter bar above a web app's page: back, its title, who is playing and
-/// full screen. It lies outside the page's rectangle, so it is never covered.
+/// The Flutter bar above a web app's page: back to chat, its title, who is
+/// playing, full screen and leaving the game. It lies outside the page's rectangle, so it is never covered.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,6 +13,7 @@ class WebAppHeader extends StatelessWidget {
     required this.playing,
     required this.fullscreen,
     required this.onBack,
+    required this.onLeave,
     this.onFullscreen,
   });
 
@@ -24,7 +25,12 @@ class WebAppHeader extends StatelessWidget {
   /// Words for how many are playing, or null while that is not known.
   final String? playing;
   final bool fullscreen;
+
+  /// Makes the game a small window and goes back to where the player came from.
   final VoidCallback onBack;
+
+  /// Closes the game.
+  final VoidCallback onLeave;
 
   /// Null when this page has no view to enlarge, such as the browser hand-off.
   final VoidCallback? onFullscreen;
@@ -32,7 +38,9 @@ class WebAppHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final narrow = MediaQuery.sizeOf(context).width < _wordsFrom;
     return Container(
+      height: AppSizes.rowTouch,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s8,
         vertical: AppSpacing.s4,
@@ -45,9 +53,7 @@ class WebAppHeader extends StatelessWidget {
         children: [
           // Worded, as an arrow alone did not read as the way out of a game.
           AppButton(
-            label: MediaQuery.sizeOf(context).width < _wordsFrom
-                ? 'Back'
-                : 'Back to chat',
+            label: narrow ? 'Back' : 'Back to chat',
             icon: AppIcons.back,
             size: AppButtonSize.sm,
             variant: AppButtonVariant.secondary,
@@ -65,7 +71,7 @@ class WebAppHeader extends StatelessWidget {
               ),
             ),
           ),
-          if (playing case final words?) ...[
+          if (playing case final words? when !narrow) ...[
             Icon(
               AppIcons.playing,
               size: AppSizes.icon16,
@@ -85,6 +91,13 @@ class WebAppHeader extends StatelessWidget {
               tooltip: fullscreen ? 'Leave full screen' : 'Full screen',
               onPressed: onFullscreen,
             ),
+          AppButton(
+            label: 'Leave game',
+            icon: AppIcons.signOut,
+            size: AppButtonSize.sm,
+            variant: AppButtonVariant.secondary,
+            onPressed: onLeave,
+          ),
         ],
       ),
     );
