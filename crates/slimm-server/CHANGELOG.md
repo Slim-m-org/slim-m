@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.128.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.127.0...server-v0.128.0) (2026-12-20)
+
+
+### Features
+
+* a seek bar and real caption and audio tracks for movies in a call ([#2638](https://github.com/Slim-m-org/slim-m/issues/2638)) ([86875b3](https://github.com/Slim-m-org/slim-m/commit/86875b3d1eec43b621eff21be82f95d07b76c1f2))
+* **server:** give each game player an id that stays the same between visits ([#2632](https://github.com/Slim-m-org/slim-m/issues/2632)) ([861eb7b](https://github.com/Slim-m-org/slim-m/commit/861eb7b5fb0f9196df46331debb8dcf16fe97e08))
+
 ## [0.127.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.126.0...server-v0.127.0) (2026-12-18)
 
 
