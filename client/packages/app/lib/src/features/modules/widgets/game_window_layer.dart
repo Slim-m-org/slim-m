@@ -29,6 +29,9 @@ import 'web_app_header.dart';
 /// How wide a column of toasts reaches in from the right edge.
 const double _toastColumn = 400;
 
+/// How tall the toasts' stack is at most.
+const double _toastBand = 300;
+
 /// Where the page lies while it is hidden: mounted, painted, and never seen or hit.
 const Rect _offscreen = Rect.fromLTWH(-2, -2, 1, 1);
 
@@ -45,6 +48,10 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   bool _fullscreen = false;
   bool _interacting = false;
 
+  /// The one layer a frame is measured for: a callback cannot be removed, so one serves every remount.
+  static _GameWindowLayerState? _active;
+  static bool _hooked = false;
+
   /// How high what stands at the bottom reaches, read after every frame that moved it.
   double _reach = 0;
 
@@ -53,7 +60,13 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     super.initState();
     // Escape or the window itself can end full screen without the button.
     _controller = ref.read(runningGameProvider.notifier);
-    SchedulerBinding.instance.addPersistentFrameCallback(_measure);
+    _active = this;
+    if (!_hooked) {
+      _hooked = true;
+      SchedulerBinding.instance.addPersistentFrameCallback(
+        (_) => _active?._measure(),
+      );
+    }
     _live.addListener(() {
       _controller.live = _live.value;
       if (_live.value) _wasLive = true;
@@ -68,6 +81,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
 
   @override
   void dispose() {
+    if (identical(_active, this)) _active = null;
     _recountTimer?.cancel();
     unawaited(_fullscreenChanges?.cancel());
     if (_fullscreen) unawaited(setWebAppFullscreen(false));
@@ -84,14 +98,18 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   bool _wasLive = false;
   Timer? _recountTimer;
 
-  void _measure(Duration _) {
+  void _measure() {
     if (!mounted || ref.read(runningGameProvider)?.size != GameSize.small) {
       return;
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
       final layer = mounted ? context.findRenderObject() : null;
       if (layer is! RenderBox || !layer.hasSize) return;
-      final reach = ref.read(bottomSurfacesProvider).reachIn(layer);
+      // A folded dock leaves only its handle, which the dock reservation still counts.
+      final reach = math.max(
+        ref.read(bottomSurfacesProvider).reachIn(layer),
+        ref.read(bottomDockReservationProvider),
+      );
       if ((reach - _reach).abs() > 0.5) setState(() => _reach = reach);
     });
   }
@@ -148,6 +166,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     final game = ref.watch(runningGameProvider);
     if (game == null) {
       _reserveForBar(false);
+      _liftToasts(null, Size.zero);
       return const SizedBox.shrink();
     }
     final covered = ref.watch(gameCoveredProvider);
@@ -185,7 +204,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     // The on-screen keyboard takes the bottom of the window, and the game window rests above it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final windowRegion = Size(region.width, region.height - keyboard);
-    final windowRect = window ? _windowRect(windowRegion) : null;
+    final windowRect = window ? _windowRect(windowRegion, keyboard) : null;
     _reserveForBar(bar && !covered);
     _liftToasts(window && !covered ? windowRect : null, region);
     final Rect pageRect = switch ((full, windowRect)) {
@@ -254,18 +273,30 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
 
   /// The toasts rise over a window that sits in their corner, since a native view is drawn above them.
   void _liftToasts(Rect? rect, Size region) {
-    final overlaps = rect != null && rect.right > region.width - _toastColumn;
-    final lift = overlaps ? region.height - rect.top : 0.0;
+    final lift = rect == null ? 0.0 : _liftFor(rect, region);
     if (ref.read(cornerWindowLiftProvider) == lift) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(cornerWindowLiftProvider.notifier).state = lift;
     });
   }
 
-  Rect _windowRect(Size region) {
+  /// Only a window in the toasts' corner lifts them, and only if a toast still fits above it.
+  double _liftFor(Rect rect, Size region) {
+    final inColumn = rect.right > region.width - _toastColumn;
+    final inBand = rect.bottom > region.height - _toastBand;
+    final lift = region.height - rect.top;
+    final room = lift <= region.height - _toastBand;
+    return inColumn && inBand && room ? lift : 0;
+  }
+
+  Rect _windowRect(Size region, double keyboard) {
     final stored = ref.watch(gameWindowRectProvider);
     return keepInside(
-      stored ?? defaultGameWindow(region, clearBottom: _reach),
+      stored ??
+          defaultGameWindow(
+            region,
+            clearBottom: math.max(0, _reach - keyboard),
+          ),
       region,
     );
   }

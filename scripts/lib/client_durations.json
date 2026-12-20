@@ -1528,6 +1528,7 @@
 "test/features/modules/module_slot_view_test.dart": 2.4,
 "test/features/modules/game_window_test.dart": 6.0,
 "test/features/modules/game_window_review_test.dart": 8.0,
+"test/features/modules/game_window_corner_test.dart": 4.0,
 "test/features/modules/game_window_shell_test.dart": 12.0,
 "test/features/modules/game_window_leave_test.dart": 6.0,
 "test/features/modules/game_window_video_routes_test.dart": 4.0,
