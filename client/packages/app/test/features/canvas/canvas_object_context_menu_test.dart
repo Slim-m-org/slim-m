@@ -8,6 +8,7 @@ library;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_object_context_menu.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -51,24 +52,26 @@ class _Harness {
   final List<CanvasTool> toolChanges = [];
   CanvasTool tool = CanvasTool.pan;
 
-  Widget build() => MaterialApp(
-    theme: buildTheme(Brightness.dark, AppTokens.dark),
-    home: Scaffold(
-      body: SizedBox(
-        width: 400,
-        height: 400,
-        child: CanvasObjectContextMenu(
-          document: document,
-          canManage: canManage,
-          selfId: selfId,
-          requests: requests,
-          tool: tool,
-          onBringToFront: bringToFront.add,
-          onSendToBack: sendToBack.add,
-          onDeleteSelected: deleted.add,
-          onAddNoteAt: notedAt.add,
-          onRecenter: () => recentered++,
-          onToolChanged: toolChanges.add,
+  Widget build() => ProviderScope(
+    child: MaterialApp(
+      theme: buildTheme(Brightness.dark, AppTokens.dark),
+      home: Scaffold(
+        body: SizedBox(
+          width: 400,
+          height: 400,
+          child: CanvasObjectContextMenu(
+            document: document,
+            canManage: canManage,
+            selfId: selfId,
+            requests: requests,
+            tool: tool,
+            onBringToFront: bringToFront.add,
+            onSendToBack: sendToBack.add,
+            onDeleteSelected: deleted.add,
+            onAddNoteAt: notedAt.add,
+            onRecenter: () => recentered++,
+            onToolChanged: toolChanges.add,
+          ),
         ),
       ),
     ),

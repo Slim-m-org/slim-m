@@ -210,6 +210,21 @@ The owner: "i think it should be a transient message, if i launch the app keep m
 - Rooms live in memory, so a seat in its 30 second resume window still counts as someone being there, and after a restart a message counts as empty from the moment the server started: nothing is removed at once.
   Ten minutes from the start, from the last seat to leave, or from when the message was posted, whichever is latest.
 
+## The game outlives its page
+
+Added 2026-12-19.
+The owner: "no way to really see chat without quitting game, cant really minimize the game you are playing, you have to leave to return to chat".
+
+- One game runs at a time. A provider holds which one and whether it is full size or small, and `GameWindowLayer`, mounted in `appChromeBuilder` above the router, draws it.
+- The layer keeps one mounted page whose element never moves in the tree. Only its rectangle changes between full size, the small window and the slim bar, because an iframe put back into the DOM loads again and the match is lost.
+- `/play/:channelId/:moduleId` is the full-size state: entering it starts that game, or brings the running one back. Starting a different game while one runs asks "Leave <game>?" first.
+- "Back to chat" makes the game small and returns to where the player came from. "Leave game" closes it, and so does the page's own leave button.
+- The small window has a title bar with the game's name, "Make it big" and "Leave game". It drags by the bar, resizes from every side and corner, stays inside the app window, keeps its place for the session, and rests bottom right above the composer and the call dock.
+- Below `kCompactWidth` no window fits. A slim bar says "<game> is running", returns to it on a tap and has a leave button; the page stays mounted and hidden.
+- The layer sits above the navigator, so a sheet or dialog on the root navigator would be under it. While any overlay is up the layer draws nothing and the page is covered: the native view is hidden, and the frame turns `visibility: hidden` without leaving the DOM. A menu that is not a route steps the page aside the same way through `CoversPage`.
+- A small window is on screen, so the page is not told it is hidden. Only the slim bar hides it, and then the native view is hidden or the frame is `display: none`.
+- Switching account or server, signing out, or the module going away closes the game. Calls, notifications and sending messages are not touched.
+
 ## What it never does
 
 - The page gets no session token, no cookie, no user id, no message and no file.

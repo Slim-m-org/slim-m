@@ -17,13 +17,13 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
 import '../../../providers/chrome_cover.dart';
-import '../../../providers/overlay_cover.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../../routing/router.dart' show routerProvider;
 import '../../messages/widgets/image_export.dart';
 import '../../settings/providers/linked_accounts.dart'
     show externalUrlLauncherProvider;
+import '../providers/running_game.dart';
 import '../providers/web_app_host.dart';
 import '../providers/web_app_picture.dart';
 import '../providers/web_app_url.dart';
@@ -265,9 +265,7 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
       if (mounted) widget.live?.value = live;
     });
     // Under a sheet or dialog the page draws nothing and takes nothing, so they show through.
-    final covered = ref.watch(
-      overlayCoverProvider.select((stack) => stack.covers(null)),
-    );
+    final covered = ref.watch(gameCoveredProvider);
     return IgnorePointer(
       ignoring: covered,
       child: ColoredBox(

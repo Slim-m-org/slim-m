@@ -12,7 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/dock_reservation.dart';
-import '../../../providers/overlay_cover.dart';
 import '../../../routing/router.dart' show routerProvider;
 import '../../../routing/routes.dart';
 import '../../composer/providers/composer_extent.dart';
@@ -88,9 +87,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     });
     final game = ref.watch(runningGameProvider);
     if (game == null) return const SizedBox.shrink();
-    final covered = ref.watch(
-      overlayCoverProvider.select((stack) => stack.covers(null)),
-    );
+    final covered = ref.watch(gameCoveredProvider);
     final title = _titleOf(game);
     return Material(
       type: MaterialType.transparency,

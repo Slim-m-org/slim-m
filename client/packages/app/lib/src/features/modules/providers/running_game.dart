@@ -7,6 +7,9 @@ library;
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/chrome_cover.dart';
+import '../../../providers/overlay_cover.dart';
+
 enum GameSize { full, small }
 
 class RunningGame {
@@ -68,3 +71,10 @@ final runningGameProvider =
 
 /// Where the player left the small window, for the rest of the session; null until it is moved.
 final gameWindowRectProvider = StateProvider<Rect?>((ref) => null);
+
+/// A sheet, dialog or menu is up over the game, which sits above the navigator and must step aside for it.
+final gameCoveredProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(overlayCoverProvider.select((stack) => stack.covers(null))) ||
+      ref.watch(pageCoversProvider) > 0,
+);
