@@ -160,6 +160,7 @@ E2E_ONLY="noise suppression|deafening" scripts/e2e.sh    # several, split by |
 `E2E_ONLY` matches a fragment of the scenario's name, so `noise suppression`, `volume slider`, `picking a microphone`, `deafening`, `share's own volume`, `two shares at once` and `a camera publishes` each pick one.
 The camera scenario makes alice watch at Max (a stored setting and a reload), because the SFU stops encoding a layer nobody asked for, and puts it back afterwards.
 It reads `CAMERA-QUALITY` and `CAMERA-RESTART` lines, and `E2E_CAMERA_OUT` appends the rows to a file.
+When the sender reports `qualityLimitationReason` `cpu` (the row's `limit`), libwebrtc has shrunk every layer and the rate on purpose, as it does on a 4-core runner at 1080p, so only the layer count and freezes are held for that measurement; the encodings are always checked.
 Leave `E2E_REBUILD` off to reuse the last web build, and set it after any client change.
 Each scenario joins its own call and leaves it, so any of them runs alone.
 Added to a full run they cost about eight minutes: the noise scenario about two (it signs two more accounts into two more browsers), the share volume and two-share scenarios a minute and a half each, the volume slider and microphone scenarios a minute each, and deafening about forty seconds.
