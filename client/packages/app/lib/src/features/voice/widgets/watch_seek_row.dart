@@ -2,8 +2,9 @@
 /// The player's seek row: elapsed time, a slider over the film, total time.
 ///
 /// A drag shows its target in the slider's bubble and sends one seek on
-/// release, a click on the track seeks there, and the arrow keys move by
-/// [seekStep]. Until the session reports the seek, the bar rests on the target.
+/// release, a click on the track seeks there, the arrow keys move by
+/// [seekStep], Page Up and Down by [seekPage], and Home and End go to the ends.
+/// Until the session reports the seek, the bar rests on the target.
 library;
 
 import 'package:flutter/material.dart';
@@ -99,6 +100,7 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
             value: shown.inMilliseconds.toDouble(),
             max: total.inMilliseconds.toDouble(),
             keyStep: seekStep.inMilliseconds.toDouble(),
+            pageStep: seekPage.inMilliseconds.toDouble(),
             semanticLabel: 'Seek',
             valueLabel: (ms) =>
                 formatPlaybackTime(Duration(milliseconds: ms.round())),

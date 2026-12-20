@@ -120,6 +120,7 @@ class ParticipantVolumeControl extends StatefulWidget {
     this.label,
     this.bare = false,
     this.showValue = true,
+    this.stacked = false,
   });
 
   final String identity;
@@ -130,6 +131,9 @@ class ParticipantVolumeControl extends StatefulWidget {
 
   /// Off where the row is too narrow for a percentage beside the slider.
   final bool showValue;
+
+  /// The title and the percentage on a line of their own over a slider that takes the full width, as a menu row wants.
+  final bool stacked;
 
   /// Replaces the default title, for a menu that names the thing differently.
   final String? label;
@@ -230,53 +234,70 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
       onChanged: (next) => _setVolume(next / 100),
       onChangeEnd: (next) => _setVolume(next / 100, commit: true),
     );
-    final row = Row(
-      children: [
-        if (widget.showLabel) ...[
-          Flexible(
-            child: Text(
-              _label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.s8),
-        ],
-        Expanded(child: slider),
-        if (widget.showValue)
-          SizedBox(
-            width: _valueWidth,
-            child: Text(
-              '${(_volume * 100).round()}%',
-              maxLines: 1,
-              textAlign: TextAlign.end,
-              style: AppText.code.copyWith(
-                color: tokens.textPrimary,
-                fontSize: 12,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        // The slot is always reserved so the slider does not resize as the reset button comes and goes.
-        if (!widget.bare)
-          SizedBox(
-            width: AppSizes.controlSm,
-            child: atDefault
-                ? null
-                : AppIconButton(
-                    icon: AppIcons.undo,
-                    semanticLabel: 'Reset volume to normal',
-                    tooltip: 'Reset to normal',
-                    size: AppIconButtonSize.sm,
-                    iconSize: AppSizes.icon16,
-                    touch: touch,
-                    onPressed: () =>
-                        _setVolume(kDefaultParticipantVolume, commit: true),
-                  ),
-          ),
-      ],
+    final value = Text(
+      '${(_volume * 100).round()}%',
+      maxLines: 1,
+      textAlign: TextAlign.end,
+      style: AppText.code.copyWith(
+        color: tokens.textPrimary,
+        fontSize: 12,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
     );
+    final title = Text(
+      _label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+    );
+    // The slot is always reserved so the slider does not resize as the reset button comes and goes.
+    final reset = SizedBox(
+      width: AppSizes.controlSm,
+      child: atDefault
+          ? null
+          : AppIconButton(
+              icon: AppIcons.undo,
+              semanticLabel: 'Reset volume to normal',
+              tooltip: 'Reset to normal',
+              size: AppIconButtonSize.sm,
+              iconSize: AppSizes.icon16,
+              touch: touch,
+              onPressed: () =>
+                  _setVolume(kDefaultParticipantVolume, commit: true),
+            ),
+    );
+    final row = widget.stacked
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: title),
+                  const SizedBox(width: AppSpacing.s8),
+                  value,
+                  const SizedBox(width: AppSizes.controlSm),
+                ],
+              ),
+              Row(
+                children: [
+                  Expanded(child: slider),
+                  reset,
+                ],
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              if (widget.showLabel) ...[
+                Flexible(child: title),
+                const SizedBox(width: AppSpacing.s8),
+              ],
+              Expanded(child: slider),
+              if (widget.showValue) SizedBox(width: _valueWidth, child: value),
+              if (!widget.bare) reset,
+            ],
+          );
     if (!_failed) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,

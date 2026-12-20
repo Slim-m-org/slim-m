@@ -27,6 +27,9 @@ const Duration seekAnswerSlack = Duration(seconds: 5);
 /// How far the back and forward buttons and the arrow keys move.
 const Duration seekStep = Duration(seconds: 10);
 
+/// How far Page Up and Page Down move the seek bar.
+const Duration seekPage = Duration(seconds: 60);
+
 class PlayerSeekState {
   const PlayerSeekState({
     this.itemId,

@@ -41,6 +41,7 @@ class AppSlider extends StatefulWidget {
     this.max = 100,
     this.divisions,
     this.keyStep,
+    this.pageStep,
     this.tall = false,
     this.meter,
     this.meterActive = true,
@@ -65,6 +66,9 @@ class AppSlider extends StatefulWidget {
 
   /// How far one arrow-key press, or one screen-reader increase, moves the value; null keeps Material's step.
   final double? keyStep;
+
+  /// How far Page Up and Page Down move the value; null leaves those keys alone.
+  final double? pageStep;
 
   /// The microphone-meter shape: a 22px trough instead of a 4px round track.
   final bool tall;
@@ -112,6 +116,7 @@ class _AppSliderState extends State<AppSlider> {
   final FocusNode _focusNode = FocusNode();
   bool _focused = false;
   bool _dragging = false;
+  bool _focusFromPress = false;
 
   @override
   void initState() {
@@ -128,19 +133,16 @@ class _AppSliderState extends State<AppSlider> {
     final step = widget.keyStep;
     final change = widget.onChanged;
     if (step == null || change == null) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    final up = key == LogicalKeyboardKey.arrowRight ||
-        key == LogicalKeyboardKey.arrowUp;
-    final down = key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowDown;
-    if (!up && !down) return KeyEventResult.ignored;
+    final move = _moveFor(event.logicalKey, step);
+    if (move == null) return KeyEventResult.ignored;
+    _focusFromPress = false;
     if (event is KeyUpEvent) {
       if (!_commitOnKeyUp) return KeyEventResult.ignored;
       _commitOnKeyUp = false;
       widget.onChangeEnd?.call(widget.value);
       return KeyEventResult.handled;
     }
-    final next = _stepped(up ? step : -step);
+    final next = move.clamp(widget.min, widget.max).toDouble();
     change(next);
     if (event is KeyRepeatEvent) {
       _commitOnKeyUp = true;
@@ -148,6 +150,24 @@ class _AppSliderState extends State<AppSlider> {
       widget.onChangeEnd?.call(next);
     }
     return KeyEventResult.handled;
+  }
+
+  /// The value [key] asks for, or null where it is not one of the slider's keys.
+  double? _moveFor(LogicalKeyboardKey key, double step) {
+    final page = widget.pageStep;
+    return switch (key) {
+      LogicalKeyboardKey.arrowRight ||
+      LogicalKeyboardKey.arrowUp =>
+        widget.value + step,
+      LogicalKeyboardKey.arrowLeft ||
+      LogicalKeyboardKey.arrowDown =>
+        widget.value - step,
+      LogicalKeyboardKey.pageUp when page != null => widget.value + page,
+      LogicalKeyboardKey.pageDown when page != null => widget.value - page,
+      LogicalKeyboardKey.home => widget.min,
+      LogicalKeyboardKey.end => widget.max,
+      _ => null,
+    };
   }
 
   double _stepped(double delta) =>
@@ -173,6 +193,8 @@ class _AppSliderState extends State<AppSlider> {
       enabled: true,
       focusable: true,
       focused: _focused,
+      // A screen reader or the browser's own focus lands on the slider's node, and the keys must follow it.
+      onFocus: _focusNode.requestFocus,
       value: text(value),
       increasedValue: text(_stepped(step)),
       decreasedValue: text(_stepped(-step)),
@@ -187,7 +209,10 @@ class _AppSliderState extends State<AppSlider> {
       _commitOnKeyUp = false;
       widget.onChangeEnd?.call(widget.value);
     }
-    setState(() => _focused = _focusNode.hasFocus);
+    setState(() {
+      _focused = _focusNode.hasFocus;
+      if (!_focused) _focusFromPress = false;
+    });
   }
 
   void _onRingInputChange() {
@@ -354,7 +379,14 @@ class _AppSliderState extends State<AppSlider> {
         focusNode: _focusNode,
         autofocus: widget.autofocus,
         onChanged: widget.onChanged,
-        onChangeStart: (_) => setState(() => _dragging = true),
+        onChangeStart: (_) {
+          // A press leaves the keyboard on the slider it set, as it does in every other slider.
+          _focusNode.requestFocus();
+          setState(() {
+            _dragging = true;
+            _focusFromPress = true;
+          });
+        },
         onChangeEnd: (v) {
           setState(() => _dragging = false);
           widget.onChangeEnd?.call(v);
@@ -390,7 +422,7 @@ class _AppSliderState extends State<AppSlider> {
     final showBubble = label != null &&
         widget.valueBubble &&
         widget.onChanged != null &&
-        (_dragging || _focused);
+        (_dragging || (_focused && !_focusFromPress));
     final withBubble = label == null
         ? ring
         : Stack(

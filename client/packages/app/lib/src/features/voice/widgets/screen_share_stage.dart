@@ -16,6 +16,7 @@ import '../providers/call_share_memory.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../messages/widgets/media_label.dart';
 import '../providers/popout_window.dart';
+import 'call_participant_tiles.dart' show kParticipantMenuWidth;
 import 'share_stage_controls.dart';
 import 'stream_control_strip.dart';
 import 'stream_controls_reveal.dart';
@@ -278,6 +279,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
     return StreamControlsReveal(
       builder: (context, shown, hold) => ContextMenuRegion(
         key: _menu,
+        menuWidth: kParticipantMenuWidth,
         tapRegionGroupId: _menuGroup,
         onOpenChanged: hold,
         itemsBuilder: (_, close) => [

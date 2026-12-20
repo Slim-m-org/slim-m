@@ -81,6 +81,8 @@ Future<void> _pumpTile(
 }
 
 /// The slider in the open menu; a hovering pointer also brings up the strip's own.
+final _stage = find.byType(ScreenShareStage);
+
 final _menuSlider = find.descendant(
   of: find.bySubtype<AppMenu>(),
   matching: find.bySubtype<AppSlider>(),
@@ -92,11 +94,19 @@ void main() {
   ) async {
     await _pumpTile(tester, sound: true, sharer: _sharer());
 
-    await rightClickMenu(tester, find.byType(ScreenShareStage));
+    await rightClickMenu(tester, _stage);
 
     expect(find.text('Stream volume'), findsOneWidget);
     expect(_menuSlider, findsOneWidget);
     expect(find.text("Ada's screen audio"), findsNothing);
+  });
+
+  testWidgets('the menu slider has a track of a usable length', (tester) async {
+    await _pumpTile(tester, sound: true, sharer: _sharer());
+
+    await rightClickMenu(tester, _stage);
+
+    expect(tester.getSize(_menuSlider).width, greaterThanOrEqualTo(150));
   });
 
   testWidgets('dragging the menu slider sets that share\'s volume', (
@@ -110,7 +120,7 @@ void main() {
       onScreenVolume: volumes.add,
     );
 
-    await rightClickMenu(tester, find.byType(ScreenShareStage));
+    await rightClickMenu(tester, _stage);
     await tester.drag(_menuSlider, const Offset(-60, 0));
     await tester.pumpAndSettle();
 
@@ -129,7 +139,7 @@ void main() {
       onScreenVolume: volumes.add,
     );
 
-    await rightClickMenu(tester, find.byType(ScreenShareStage));
+    await rightClickMenu(tester, _stage);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
 
@@ -140,7 +150,7 @@ void main() {
   testWidgets('a silent share offers no stream volume', (tester) async {
     await _pumpTile(tester, sound: false, sharer: _sharer());
 
-    await rightClickMenu(tester, find.byType(ScreenShareStage));
+    await rightClickMenu(tester, _stage);
     expect(find.text('Stream volume'), findsNothing);
     expect(find.text('Full screen'), findsOneWidget);
   });
@@ -148,7 +158,7 @@ void main() {
   testWidgets('your own share offers no stream volume', (tester) async {
     await _pumpTile(tester, sound: true, sharer: _sharer(isLocal: true));
 
-    await rightClickMenu(tester, find.byType(ScreenShareStage));
+    await rightClickMenu(tester, _stage);
     expect(find.text('Stream volume'), findsNothing);
     expect(find.text('Full screen'), findsOneWidget);
   });
