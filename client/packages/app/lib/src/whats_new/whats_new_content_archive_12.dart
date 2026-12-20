@@ -49,4 +49,18 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.157.1',
+    headline: 'A tidier movie player',
+    points: [
+      WhatsNewPoint(
+        'The movie player in a call fits on one row, and in full screen it '
+        'sits with the call controls instead of floating on its own.',
+      ),
+      WhatsNewPoint(
+        'On Windows, going full screen from a maximised window no longer '
+        'freezes the picture.',
+      ),
+    ],
+  ),
 ];
