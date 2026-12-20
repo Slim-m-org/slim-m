@@ -21,11 +21,14 @@ import 'package:slimm_app/src/features/voice/providers/voice_join_muted.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_in_call.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_strip_indicator.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
+import 'package:slimm_app/src/sync/providers/sync_status.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../ui_snapshot_support.dart';
+import '../../support/fake_sync.dart';
 import '../voice/voice_controller_harness.dart';
 import '../composer/voice_recording_test.dart' show FakeCapture;
 import 'web_app_harness.dart' show FakeWebAppHost;
@@ -61,9 +64,11 @@ Future<_Shell> _open(
   bool call = false,
   List<Override> extra = const [],
   bool small = true,
+  List<api.Message>? messages,
 }) async {
   final host = FakeWebAppHost();
   final fixture = await fixtureContainer(
+    messages: messages,
     extraOverrides: [
       channelJoinMutedProvider.overrideWithValue((_) async => false),
       if (call)
@@ -200,6 +205,28 @@ void main() {
         await _close(shell);
       },
     );
+
+    testWidgets('leaves room in a channel that has no messages yet', (
+      tester,
+    ) async {
+      final shell = await _open(
+        tester,
+        const Size(390, 844),
+        '/channels/c-general',
+        messages: const [],
+      );
+      (shell.container.read(syncControllerProvider.notifier)
+              as NoopSyncController)
+          .report(SyncStatus.live);
+      await _frames(tester, 6);
+      expect(
+        shell
+            .rect(find.textContaining('General chat for the whole Space').first)
+            .bottom,
+        lessThanOrEqualTo(shell.bar.top),
+      );
+      await _close(shell);
+    });
 
     testWidgets('leaves the last rows of the channel list clear', (
       tester,

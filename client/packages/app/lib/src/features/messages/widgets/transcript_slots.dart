@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../sync/providers/sync_status.dart';
+import '../../../widgets/floating_clearance.dart';
 import '../../channels/providers/channel_history.dart';
 import 'message_transcript_widgets.dart';
 
@@ -90,7 +91,9 @@ class EmptyTranscript extends StatelessWidget {
         controller: scrollController,
         reverse: true,
         shrinkWrap: shrinkWrap,
-        padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+        padding: EdgeInsets.only(
+          bottom: AppSpacing.s8 + FloatingClearance.bottomOf(context),
+        ),
         children: [
           if (channelIsThread)
             const ChannelStartHeader(name: null, isThread: true),
