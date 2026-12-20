@@ -74,7 +74,7 @@ When the wait runs out and the next size is the one the surface already has, it 
 Only a resize to some other size ends it.
 
 `window_manager` did this on every full screen from a maximised window: it moves the window to the monitor's corner with the old size, which makes the view 16 pixels larger, and then gives it the monitor's size.
-Where the maximised view already filled the monitor (an auto-hidden taskbar, or a monitor without one) that is the same size as before, and the picture froze on the frame before full screen while the sound and the app went on.
+Where the maximised view already filled the monitor (an auto-hidden taskbar, or a monitor without one) that is the same size as before, and the picture froze on the frame before full screen while the app itself kept running: Escape still left full screen, and the picture stayed frozen.
 The runner therefore gives the move the monitor's size as well (`windows/runner/fullscreen_step.h`), so the view changes size once or not at all.
 A new native resize path on Windows must not pass through a size it does not keep.
 
