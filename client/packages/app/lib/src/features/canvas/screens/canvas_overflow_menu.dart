@@ -360,7 +360,6 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
             ? Alignment.topRight
             : Alignment.bottomRight,
         offset: Offset(0, widget.opensBelow ? 4 : -4),
-        // A native game view floats over this menu unless it is told to step aside.
         child: CoversPage(
           child: DockPopupPin(
             child: TapRegion(

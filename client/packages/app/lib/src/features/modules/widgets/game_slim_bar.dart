@@ -37,6 +37,7 @@ class GameSlimBar extends StatelessWidget {
                 button: true,
                 label: '$title is running. Return to it',
                 excludeSemantics: true,
+                onTap: onOpen,
                 child: GestureDetector(
                   key: const Key('game-slim-bar-open'),
                   behavior: HitTestBehavior.opaque,

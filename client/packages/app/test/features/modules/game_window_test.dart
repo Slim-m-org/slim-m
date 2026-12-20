@@ -232,6 +232,24 @@ void main() {
       expect(rig.host.calls.last, 'focus');
     });
 
+    webAppTest('a screen reader can return to the game from the bar', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final rig = WebAppRig();
+      await rig.pump(tester);
+      tester.view.physicalSize = const Size(400, 800);
+      await rig.openPage(tester);
+      await tester.tap(find.text('Back'));
+      await settle(tester);
+      tester.semantics.tap(
+        find.semantics.byLabel('Low Poly Arena is running. Return to it'),
+      );
+      await settle(tester);
+      expect(rig.container.read(runningGameProvider)?.size, GameSize.full);
+      semantics.dispose();
+    });
+
     webAppTest('the bar can leave the game', (tester) async {
       final rig = WebAppRig();
       await rig.pump(tester);
