@@ -8,7 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/voice_controller.dart';
-import 'participant_audio_controls.dart';
+import 'menu_volume_row.dart';
 import 'stream_quality_row.dart';
 
 /// The rows one stream's context menu can offer; a null callback drops its row.
@@ -88,10 +88,10 @@ Widget streamVolumeSlider(
   String identity,
   VoiceController controller, {
   bool autofocus = true,
-}) => ParticipantVolumeControl(
+}) => MenuVolumeRow(
+  label: 'Stream volume',
   identity: identity,
   controller: controller,
   channel: LocalAudioChannel.screen,
-  label: 'Stream volume',
   autofocus: autofocus,
 );

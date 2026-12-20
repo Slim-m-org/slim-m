@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// The voice and the stream volume of one participant, side by side in a menu,
+/// share one layout: whole labels, the same padding, tracks of a usable width.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/voice/widgets/menu_volume_row.dart';
+import 'package:slimm_app/src/features/voice/widgets/share_stage_controls.dart';
+import 'package:slimm_design_system/design_system.dart';
+
+import '../../ui_snapshot_fonts.dart' show loadRealFonts;
+import 'voice_controller_harness.dart';
+
+void main() {
+  setUpAll(loadRealFonts);
+
+  testWidgets('both volume rows of a stream menu line up with whole labels', (
+    tester,
+  ) async {
+    final harness = VoiceHarness();
+    addTearDown(harness.dispose);
+    final controller = harness.controllerWith(FakeSession(), voiceApi());
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: harness.container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: Material(
+            child: Center(
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MenuVolumeRow(
+                      label: 'Volume for you',
+                      identity: 'u-ada',
+                      controller: controller,
+                      autofocus: false,
+                    ),
+                    streamVolumeSlider('u-ada', controller, autofocus: false),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final sliders = find.bySubtype<AppSlider>();
+    expect(sliders, findsNWidgets(2));
+    final voice = tester.getRect(sliders.at(0));
+    final stream = tester.getRect(sliders.at(1));
+    expect(stream.left, voice.left);
+    expect(stream.width, voice.width);
+    expect(voice.width, greaterThanOrEqualTo(150));
+    for (final label in ['Volume for you', 'Stream volume']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+      expect(tester.getRect(find.text(label)).left, voice.left, reason: label);
+    }
+  });
+}

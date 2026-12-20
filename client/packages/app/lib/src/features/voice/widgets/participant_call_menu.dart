@@ -31,8 +31,8 @@ import '../../members/widgets/member_moderation_gates.dart';
 import '../../members/widgets/member_profile.dart';
 import 'participant_actions.dart';
 import 'participant_stream_menu.dart';
-import 'participant_audio_controls.dart'
-    show ParticipantMuteForMeMenuItem, ParticipantVolumeControl;
+import 'menu_volume_row.dart';
+import 'participant_audio_controls.dart' show ParticipantMuteForMeMenuItem;
 import '../providers/voice_flags.dart';
 import 'move_participant_popover.dart';
 import '../../channels/providers/channel_permissions.dart'
@@ -101,29 +101,10 @@ List<Widget> participantCallMenuItems(
   return [
     for (final action in actions)
       switch (action) {
-        ParticipantAction.volume => Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s8,
-            vertical: AppSpacing.s4,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                AppIcons.speaker,
-                size: AppSizes.icon16,
-                color: Theme.of(context).extension<AppTokens>()!.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: ParticipantVolumeControl(
-                  identity: participant.identity,
-                  controller: controller,
-                  showLabel: false,
-                  autofocus: true,
-                ),
-              ),
-            ],
-          ),
+        ParticipantAction.volume => MenuVolumeRow(
+          label: 'Volume for you',
+          identity: participant.identity,
+          controller: controller,
         ),
         ParticipantAction.muteForMe => ParticipantMuteForMeMenuItem(
           identity: participant.identity,

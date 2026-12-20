@@ -204,7 +204,8 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     // The on-screen keyboard takes the bottom of the window, and the game window rests above it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final windowRegion = Size(region.width, region.height - keyboard);
-    final windowRect = window ? _windowRect(windowRegion, keyboard) : null;
+    final reachable = _reachable(windowRegion, keyboard);
+    final windowRect = window ? _windowRect(windowRegion, reachable) : null;
     _reserveForBar(bar && !covered);
     _liftToasts(window && !covered ? windowRect : null, region);
     final Rect pageRect = switch ((full, windowRect)) {
@@ -255,7 +256,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
           key: const Key('game-window-chrome'),
           child: Offstage(
             offstage: covered,
-            child: _chrome(context, region, game, title, windowRect),
+            child: _chrome(context, reachable, game, title, windowRect),
           ),
         ),
       ],
@@ -289,21 +290,30 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     return inColumn && inBand && room ? lift : 0;
   }
 
-  Rect _windowRect(Size region, double keyboard) {
+  /// The part of [region] a window may use: what stands at the bottom is never covered.
+  Size _reachable(Size region, double keyboard) {
+    final clear = math.max(0, _reach - keyboard);
+    final taken = clear > 0 ? clear + gameWindowMargin : 0.0;
+    return Size(region.width, math.max(0, region.height - taken));
+  }
+
+  /// The place the person chose, fitted to what room there is now; the choice itself is kept.
+  Rect _windowRect(Size region, Size reachable) {
     final stored = ref.watch(gameWindowRectProvider);
+    final clear = region.height - reachable.height;
     return keepInside(
       stored ??
           defaultGameWindow(
             region,
-            clearBottom: math.max(0, _reach - keyboard),
+            clearBottom: math.max(0, clear - gameWindowMargin),
           ),
-      region,
+      reachable,
     );
   }
 
   Widget _chrome(
     BuildContext context,
-    Size region,
+    Size reachable,
     RunningGame game,
     String title,
     Rect? windowRect,
@@ -343,10 +353,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     if (windowRect == null) return _slimBar(context, game, title);
     return GameWindowChrome(
       rect: windowRect,
-      region: Size(
-        region.width,
-        region.height - MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      region: reachable,
       title: title,
       onChanged: (rect) =>
           ref.read(gameWindowRectProvider.notifier).state = rect,

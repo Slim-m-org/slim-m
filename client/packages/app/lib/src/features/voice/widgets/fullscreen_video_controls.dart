@@ -12,6 +12,7 @@ import '../../../widgets/dock_collapse.dart';
 import '../../../widgets/floating_dock_card.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
+import 'bot_call_controls.dart';
 import 'call_leave_button.dart';
 import 'voice_call_controls.dart';
 
@@ -44,6 +45,39 @@ class FullscreenVideoDock extends ConsumerWidget {
               ownsShortcuts: false,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The call dock's own bot player (play, skip, seek, captions, audio), laid over a full screen stream.
+///
+/// Empty where no bot on the call offers controls. [onHold] keeps the stage's controls up while a finger is on it.
+class FullscreenPlayerControls extends ConsumerWidget {
+  const FullscreenPlayerControls({super.key, required this.onHold});
+
+  final ValueChanged<bool> onHold;
+
+  static const Key playerKey = Key('fullscreen_video_player');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final channelId = ref.watch(voiceFlagsProvider.select((v) => v.channelId));
+    final controls = channelId == null
+        ? null
+        : botCallControlsFor(ref, channelId);
+    if (controls == null) return const SizedBox.shrink();
+    return Listener(
+      onPointerDown: (_) => onHold(true),
+      onPointerUp: (_) => onHold(false),
+      onPointerCancel: (_) => onHold(false),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+        child: FloatingDockCard(
+          key: playerKey,
+          hugsWidth: true,
+          rows: [controls],
         ),
       ),
     );

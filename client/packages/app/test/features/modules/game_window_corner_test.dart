@@ -84,4 +84,69 @@ void main() {
     final bar = tester.getRect(find.byKey(const Key('game-slim-bar-open')));
     expect(bar.bottom, lessThanOrEqualTo(800 - 22));
   });
+
+  group('a bottom surface is never covered', () {
+    final shown = ValueNotifier<bool>(true);
+    Widget home() => Scaffold(
+      body: Align(
+        alignment: Alignment.bottomCenter,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, on, _) => on
+              ? const BottomSurface(child: SizedBox(width: 600, height: 120))
+              : const SizedBox.shrink(),
+        ),
+      ),
+    );
+    const wish = Rect.fromLTWH(300, 520, 380, 260);
+
+    Future<WebAppRig> rig(WidgetTester tester, {required bool surface}) async {
+      shown.value = surface;
+      final r = await _small(tester, home: home(), size: const Size(1180, 820));
+      r.container.read(gameWindowRectProvider.notifier).state = wish;
+      await settle(tester);
+      return r;
+    }
+
+    Rect page(WidgetTester tester) =>
+        tester.getRect(find.byKey(const Key('game-window-page')));
+
+    webAppTest('a window wished low rises above a surface that appears', (
+      tester,
+    ) async {
+      await rig(tester, surface: false);
+      final before = page(tester);
+      shown.value = true;
+      await settle(tester);
+      await settle(tester);
+      expect(page(tester).bottom, lessThanOrEqualTo(820 - 120));
+      expect(page(tester).width, before.width);
+      shown.value = false;
+      await settle(tester);
+      await settle(tester);
+      expect(page(tester), before);
+    });
+
+    webAppTest('a window shrinks to its minimum when there is no room', (
+      tester,
+    ) async {
+      await rig(tester, surface: true);
+      tester.view.physicalSize = const Size(1180, 420);
+      await settle(tester);
+      await settle(tester);
+      final window = page(tester);
+      expect(window.bottom, lessThanOrEqualTo(420 - 120));
+      expect(window.height, greaterThanOrEqualTo(220 - 38));
+    });
+
+    webAppTest('a drag cannot go under the surface', (tester) async {
+      await rig(tester, surface: true);
+      final grab = tester.getCenter(find.byKey(const Key('game-window-title')));
+      final gesture = await tester.startGesture(grab);
+      await gesture.moveBy(const Offset(0, 4000));
+      await gesture.up();
+      await settle(tester);
+      expect(page(tester).bottom, lessThanOrEqualTo(820 - 120));
+    });
+  });
 }

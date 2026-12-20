@@ -11,6 +11,7 @@ import '../../canvas/widgets/canvas_open_button.dart'
     show callDockOmitsCanvasToggle;
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/widgets/member_profile.dart';
+import '../../modules/providers/running_game.dart' show gameBarReserveProvider;
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../widgets/bot_call_controls.dart';
@@ -104,7 +105,9 @@ class _InCallState extends ConsumerState<VoiceInCall> {
           controller: controller,
           onOpenProfile: (anchor, p) => _openProfile(anchor, ref, p),
           isDm: isDm,
-          dockClearance: _clearance(context) ?? defaultDockClearance,
+          dockClearance:
+              (_clearance(context) ?? defaultDockClearance) +
+              ref.watch(gameBarReserveProvider),
           menuItemsBuilder:
               (context, participant, close, {withStreams = true}) =>
                   participantCallMenuItems(
