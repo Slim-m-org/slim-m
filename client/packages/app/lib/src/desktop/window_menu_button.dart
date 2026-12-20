@@ -29,7 +29,6 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../widgets/anchored_menu.dart';
 import '../widgets/animated_menu_portal.dart';
-import '../widgets/covers_page.dart';
 import 'desktop_window_port.dart';
 import 'desktop_window_shell.dart' show desktopWindowShellProvider;
 import 'self_update/self_update_controller.dart';
@@ -58,33 +57,29 @@ class _WindowMenuButtonState extends ConsumerState<WindowMenuButton> {
     final installing = ref.watch(selfUpdateInstallingProvider);
     return AnchoredMenu(
       controller: _controller,
-      menu: CoversPage(
-        child: AppMenu(
-          width: 220,
-          children: [
-            if (update != null && action != null)
-              _updateItem(update, action: action, installing: installing),
-            if (widget.port.canRelaunch)
-              AppMenuItem(
-                label: 'Restart slim-m',
-                leading: AppIcons.retry,
-                onTap: () {
-                  _controller.hide();
-                  unawaited(restartKeepingCall(ref, widget.port));
-                },
-              ),
+      menu: AppMenu(
+        width: 220,
+        children: [
+          if (update != null && action != null)
+            _updateItem(update, action: action, installing: installing),
+          if (widget.port.canRelaunch)
             AppMenuItem(
-              label: 'Quit slim-m',
-              leading: AppIcons.windowQuit,
+              label: 'Restart slim-m',
+              leading: AppIcons.retry,
               onTap: () {
                 _controller.hide();
-                unawaited(
-                  ref.read(desktopWindowShellProvider).quit(widget.port),
-                );
+                unawaited(restartKeepingCall(ref, widget.port));
               },
             ),
-          ],
-        ),
+          AppMenuItem(
+            label: 'Quit slim-m',
+            leading: AppIcons.windowQuit,
+            onTap: () {
+              _controller.hide();
+              unawaited(ref.read(desktopWindowShellProvider).quit(widget.port));
+            },
+          ),
+        ],
       ),
       child: AppIconButton(
         icon: AppIcons.moreVertical,

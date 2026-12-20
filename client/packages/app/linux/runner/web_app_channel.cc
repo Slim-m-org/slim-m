@@ -318,6 +318,12 @@ void Focus() {
   }
 }
 
+void Release() {
+  if (g_app.view != nullptr) {
+    flutter_view_focus_take_back(FlutterView(), g_app.view);
+  }
+}
+
 void HandleMethodCall(FlMethodChannel* channel, FlMethodCall* call,
                       gpointer user_data) {
   const gchar* method = fl_method_call_get_name(call);
@@ -339,6 +345,8 @@ void HandleMethodCall(FlMethodChannel* channel, FlMethodCall* call,
     Post(String(args, "data"));
   } else if (g_strcmp0(method, "focus") == 0) {
     Focus();
+  } else if (g_strcmp0(method, "release") == 0) {
+    Release();
   } else if (g_strcmp0(method, "close") == 0) {
     Close();
   } else {

@@ -95,6 +95,9 @@ void Handle(const flutter::MethodCall<EncodableValue>& call,
   } else if (method == "focus") {
     slimm_web_app::Focus();
     result->Success();
+  } else if (method == "release") {
+    slimm_web_app::Release();
+    result->Success();
   } else if (method == "close") {
     slimm_web_app::Close();
     result->Success();

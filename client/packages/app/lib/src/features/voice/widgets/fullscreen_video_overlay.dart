@@ -36,6 +36,7 @@ import 'call_stage_layout.dart' show defaultDockClearance;
 import 'share_zoom_view.dart';
 import 'stream_volume_pill.dart';
 import 'stream_controls_reveal.dart';
+import '../../../widgets/covers_page.dart';
 
 /// How far above the foot the share's own controls sit: the call dock and its margin, plus a gap.
 const double _aboveDock = defaultDockClearance + AppSpacing.s20;
@@ -227,6 +228,8 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
       tapToggles: true,
       builder: (context, shown, hold) => Stack(
         children: [
+          // A game window floats over everything but a page that covers it.
+          const CoversPage(child: SizedBox.shrink()),
           Positioned.fill(
             child: widget.kind == FullscreenVideoKind.screenShare
                 ? LayoutBuilder(

@@ -37,6 +37,9 @@ void Open(HWND window, HWND view, const std::string& url,
 void SetBounds(double x, double y, double width, double height, double ratio);
 void SetVisible(bool on);
 void Focus();
+
+// Gives the keyboard back to Flutter, as a click into its text field must.
+void Release();
 // Closes the view and gives the keyboard back to the Flutter view.
 void Close();
 

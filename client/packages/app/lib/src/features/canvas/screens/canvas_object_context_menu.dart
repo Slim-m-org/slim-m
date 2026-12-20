@@ -24,6 +24,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../../widgets/context_menu_focus.dart';
+import '../../../widgets/covers_page.dart';
 import '../providers/canvas_edge_style.dart';
 import '../widgets/canvas_align_menu.dart';
 import 'canvas_edge_menu.dart';
@@ -342,6 +343,8 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
       overlayChildBuilder: (context) => Positioned.fill(
         child: Stack(
           children: [
+            // A native game view floats over this menu unless it is told to step aside.
+            const CoversPage(child: SizedBox.shrink()),
             // Swallows the press that dismisses the menu, or the armed tool would act on it too.
             Positioned.fill(
               child: GestureDetector(

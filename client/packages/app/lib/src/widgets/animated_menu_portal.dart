@@ -19,6 +19,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'covers_page.dart';
 
 /// An [OverlayPortalController] whose `hide()` exits before it unmounts.
 ///
@@ -144,14 +145,17 @@ class AnimatedMenuSurfaceState extends State<AnimatedMenuSurface>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _curved,
-      child: IgnorePointer(
-        ignoring: _exiting,
-        child: ScaleTransition(
-          scale: _curved.drive(Tween(begin: 0.96, end: 1)),
-          alignment: widget.alignment,
-          child: widget.child,
+    // A native game view floats over a menu unless it is told to step aside.
+    return CoversPage(
+      child: FadeTransition(
+        opacity: _curved,
+        child: IgnorePointer(
+          ignoring: _exiting,
+          child: ScaleTransition(
+            scale: _curved.drive(Tween(begin: 0.96, end: 1)),
+            alignment: widget.alignment,
+            child: widget.child,
+          ),
         ),
       ),
     );

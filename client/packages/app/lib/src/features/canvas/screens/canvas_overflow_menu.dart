@@ -33,6 +33,7 @@ import '../widgets/canvas_clear_sheet.dart';
 import 'canvas_export_entry.dart' show openCanvasExport;
 import 'canvas_overflow_sections.dart';
 import 'canvas_people_sheet.dart';
+import '../../../widgets/covers_page.dart';
 import '../../../widgets/context_menu_focus.dart';
 import '../../../widgets/dock_collapse.dart' show DockPopupPin;
 import 'canvas_tools_row.dart' show CanvasHiddenTile;
@@ -359,19 +360,21 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
             ? Alignment.topRight
             : Alignment.bottomRight,
         offset: Offset(0, widget.opensBelow ? 4 : -4),
-        child: DockPopupPin(
-          child: TapRegion(
-            groupId: _tapGroup,
-            onTapOutside: (_) => _hide(),
-            // The same keyboard route the message context menu already earned: Tab reaches every item once open, and Escape closes it.
-            child: ContextMenuKeyboardScope(
-              onDismiss: _hide,
-              child: ValueListenableBuilder<String?>(
-                valueListenable: widget.selection,
-                builder: (context, selected, _) => AppMenu(
-                  width: 280,
-                  maxHeight: _roomForMenu(),
-                  children: _menuItems(context, selected),
+        child: CoversPage(
+          child: DockPopupPin(
+            child: TapRegion(
+              groupId: _tapGroup,
+              onTapOutside: (_) => _hide(),
+              // The same keyboard route the message context menu already earned: Tab reaches every item once open, and Escape closes it.
+              child: ContextMenuKeyboardScope(
+                onDismiss: _hide,
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: widget.selection,
+                  builder: (context, selected, _) => AppMenu(
+                    width: 280,
+                    maxHeight: _roomForMenu(),
+                    children: _menuItems(context, selected),
+                  ),
                 ),
               ),
             ),

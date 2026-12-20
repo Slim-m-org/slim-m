@@ -15,6 +15,9 @@ class WebAppFrame extends StatelessWidget {
     this.onLeave,
     this.onPageMessage,
     this.blocked = false,
+    this.covered = false,
+    this.hidden = false,
+    this.takesKeyboard = true,
   });
 
   final String url;
@@ -31,6 +34,15 @@ class WebAppFrame extends StatelessWidget {
 
   /// Something in the app chrome is over the page: no pointer, no keyboard.
   final bool blocked;
+
+  /// A sheet or dialog is above the page: it is not drawn, and still loaded.
+  final bool covered;
+
+  /// Not shown at all, as in the slim bar; the page is told it is hidden.
+  final bool hidden;
+
+  /// Whether the frame takes the keyboard when it loads or its cover lifts; a small window must not.
+  final bool takesKeyboard;
 
   @override
   Widget build(BuildContext context) =>

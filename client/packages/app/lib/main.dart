@@ -79,6 +79,7 @@ import 'src/features/voice/widgets/incoming_call_overlay.dart';
 import 'src/features/voice/widgets/picture_in_picture_gate.dart';
 import 'src/features/voice/widgets/popout_host.dart';
 import 'src/features/members/widgets/moderation_error_host.dart';
+import 'src/features/modules/widgets/game_window_layer.dart';
 import 'src/widgets/toast_overlay.dart';
 
 /// Entry point.
@@ -503,6 +504,8 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
                           ),
                         ),
                       ),
+                      // Above the router, so a running game outlives its route.
+                      const Positioned.fill(child: GameWindowLayer()),
                       const Positioned.fill(child: ToastOverlay()),
                       const Positioned.fill(child: WebUpdatePill()),
                       const Positioned.fill(child: AccountCallPill()),

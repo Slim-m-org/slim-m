@@ -42,6 +42,9 @@ abstract interface class WebAppHost {
   /// Gives the view the keyboard.
   Future<void> focus(Object owner);
 
+  /// Hands the keyboard back to Flutter without hiding the view.
+  Future<void> release(Object owner);
+
   /// Destroys the view and hands the keyboard back to Flutter.
   Future<void> close(Object owner);
 
@@ -131,6 +134,11 @@ class NativeWebAppHost implements WebAppHost {
   @override
   Future<void> focus(Object owner) async {
     if (identical(_owner, owner)) await _call<void>('focus');
+  }
+
+  @override
+  Future<void> release(Object owner) async {
+    if (identical(_owner, owner)) await _call<void>('release');
   }
 
   @override

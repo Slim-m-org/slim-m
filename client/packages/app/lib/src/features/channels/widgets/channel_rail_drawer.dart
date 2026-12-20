@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../routing/routes.dart';
 import 'channel_rail.dart';
 import 'channel_rail_selection_marker.dart';
+import '../../../widgets/covers_page.dart';
 
 /// [ChannelRail] behind [Scaffold.drawer], for phone width.
 ///
@@ -181,13 +182,15 @@ class _CompactChannelRailDrawerState extends State<CompactChannelRailDrawer> {
   /// "dragging the rail closed dismisses it" caught exactly that. A listener
   /// observes the same pointers without claiming anything.
   @override
-  Widget build(BuildContext context) => Drawer(
-    child: Listener(
-      onPointerDown: (_) => _carried = 0,
-      onPointerMove: _onPointerMove,
-      child: ChannelRail(
-        scrollController: _scrollController,
-        markerLayerKey: _markerLayerKey,
+  Widget build(BuildContext context) => CoversPage(
+    child: Drawer(
+      child: Listener(
+        onPointerDown: (_) => _carried = 0,
+        onPointerMove: _onPointerMove,
+        child: ChannelRail(
+          scrollController: _scrollController,
+          markerLayerKey: _markerLayerKey,
+        ),
       ),
     ),
   );

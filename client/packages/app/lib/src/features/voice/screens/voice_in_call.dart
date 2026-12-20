@@ -19,6 +19,7 @@ import '../widgets/hold_music_badge.dart';
 import '../widgets/lounge_backdrop.dart';
 import '../widgets/participant_call_menu.dart';
 import 'voice_call_dock.dart';
+import '../../../widgets/bottom_surface.dart';
 
 const voiceCallDockKey = Key('voice-call-dock');
 
@@ -127,13 +128,15 @@ class _InCallState extends ConsumerState<VoiceInCall> {
                 key: voiceCallDockKey,
                 onHeight: _onDockHeight,
                 onWidth: _onDockWidth,
-                child: VoiceCallDock(
-                  controller: controller,
-                  voice: voice,
-                  canvasChannelId: isDm || callDockOmitsCanvasToggle(context)
-                      ? null
-                      : channelId,
-                  botControls: botControls,
+                child: BottomSurface(
+                  child: VoiceCallDock(
+                    controller: controller,
+                    voice: voice,
+                    canvasChannelId: isDm || callDockOmitsCanvasToggle(context)
+                        ? null
+                        : channelId,
+                    botControls: botControls,
+                  ),
                 ),
               ),
             ),

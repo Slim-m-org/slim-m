@@ -28,6 +28,14 @@ final webAppsProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).channelWebApps(channelId);
     });
 
+/// Asks for a seat in a web app's room; it is a new function when the account or server changes.
+typedef WebAppSessionOpener =
+    Future<api.WebAppSession> Function(String channelId, String moduleId);
+
+final webAppSessionOpenerProvider = Provider<WebAppSessionOpener>(
+  (ref) => ref.watch(apiProvider).openWebAppSession,
+);
+
 /// [moduleId]'s entry among [apps], or null when the channel offers none.
 api.WebApp? webAppOf(List<api.WebApp> apps, String moduleId) {
   for (final app in apps) {

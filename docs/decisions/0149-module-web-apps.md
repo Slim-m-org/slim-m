@@ -163,7 +163,7 @@ Proof would need the match to run on the server, which a page of any kind cannot
 - The view is private: nothing it stores outlives it.
 
 Native channel `top.npcserver.slimm/web_app`:
-`probe -> bool`, `open {url} -> bool`, `bounds {x, y, width, height, pixelRatio}` in logical window pixels, `visible {on}`, `focus`, `close`;
+`probe -> bool`, `open {url} -> bool`, `bounds {x, y, width, height, pixelRatio}` in logical window pixels, `visible {on}`, `focus`, `release` (the keyboard goes back to Flutter, the view stays), `close`;
 and back to Dart `event {"event":"loaded"|"failed"|"crashed"|"left"}`.
 
 A page can offer its own way out.
@@ -209,6 +209,23 @@ The owner: "i think it should be a transient message, if i launch the app keep m
   A pinned message, one with a reply and one that starts a thread are kept.
 - Rooms live in memory, so a seat in its 30 second resume window still counts as someone being there, and after a restart a message counts as empty from the moment the server started: nothing is removed at once.
   Ten minutes from the start, from the last seat to leave, or from when the message was posted, whichever is latest.
+
+## The game outlives its page
+
+Added 2026-12-19.
+The owner: "no way to really see chat without quitting game, cant really minimize the game you are playing, you have to leave to return to chat".
+
+- One game runs at a time. A provider holds which one and whether it is full size or small, and `GameWindowLayer`, mounted in `appChromeBuilder` above the router, draws it.
+- The layer keeps one mounted page whose element never moves in the tree. Only its rectangle changes between full size, the small window and the slim bar, because an iframe put back into the DOM loads again and the match is lost.
+- `/play/:channelId/:moduleId` is the full-size state: entering it starts that game, or brings the running one back. Starting a different game while one runs asks "Leave <game>?" first.
+- "Back to chat" makes the game small and returns to where the player came from. "Leave game" closes it, and so does the page's own leave button.
+- The small window has a title bar with the game's name, "Make it big" and "Leave game". It drags by the bar, resizes from every side and corner, stays inside the app window, keeps its place for the session, and rests bottom right above whatever stands at the bottom: the composer, the call strip, the recording strip and the call dock. Each of those marks itself as a `BottomSurface`, and the layer reads one measure from them instead of adding up their numbers. A toast in the same corner rises over the window.
+- Below `kCompactWidth` no window fits. A slim bar says "<game> is running", returns to it on a tap and has a leave button; the page stays mounted and hidden.
+- The layer sits above the navigator, so a sheet or dialog on the root navigator would be under it. While any overlay is up the layer draws nothing and the page is covered: the native view is hidden, and the frame turns `visibility: hidden` without leaving the DOM. A menu that is not a route steps the page aside the same way through `CoversPage`.
+- Leaving the page any way at all (the header, the system Back button, a link, a notification) keeps the game as a small window only if the page is showing it. A page that never started, a full room or a hand-off to the system browser, ends with the route. The chat and the channel list leave room for the slim bar, and the open phone drawers hide the game, as a sheet does.
+- A small window is on screen, so the page is not told it is hidden. Hiding the slim bar or covering the page sets the frame to `display: none` or `visibility: hidden`, which stops it drawing while its `document.hidden` stays false, so a hosting page would freeze the match for everyone. The web frame therefore posts `{"type":"slimm:visible","visible":false}` to the page when it hides it and `{"type":"slimm:visible","visible":true}` when it shows it again, on every change and once after a load that happened while hidden. A native view needs nothing: hiding the real web view makes it report `document.hidden` itself (not yet checked on a real Linux or Windows desktop).
+- A small game never takes the keyboard from a text field: it is given focus only when it is full size, and "Make it big" gives it then. On Linux and Windows a press outside the small view calls `release`, which hands the keyboard back to Flutter.
+- Switching account or server, signing out, a server whose key changed, losing the channel, or the module going away closes the game. A sheet already open under the page, or a gate (client too old, key changed, picture in picture), is counted: only overlays above the page hide a full game, and every gate hides a small one. Calls, notifications and sending messages are not touched.
 
 ## What it never does
 

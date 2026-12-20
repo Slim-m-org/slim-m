@@ -24,6 +24,7 @@ import 'canvas_follow_targets.dart';
 import 'canvas_presence_roster.dart';
 import 'canvas_summon_request.dart';
 import 'canvas_view_relay.dart';
+import '../../../widgets/bottom_surface.dart';
 
 /// The follow outline when a [relay] is wired, else the plain roster; the chip and summon card are [CanvasPeerStrip].
 class CanvasPeerControls extends StatelessWidget {
@@ -164,21 +165,23 @@ class _CanvasDockOverlayState extends State<CanvasDockOverlay> {
             foldedHeight: revealed ? null : dockHandleHeight,
             extraHeight: canvas().fullscreen ? dockHandleHeight : 0,
             // Nothing else here rebuilds for a tile hide or show.
-            child: ListenableBuilder(
-              listenable: _hidden,
-              builder: (context, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Inside the reported height, so the fitted board and its tiles stay above the captions.
-                  if (widget.call case final call?)
-                    _CanvasCaptions(channelId: call.channelId),
-                  CanvasCallDock(
-                    key: canvasCallDockKey,
-                    call: widget.call,
-                    canvas: canvas(),
-                    compact: widget.compact,
-                  ),
-                ],
+            child: BottomSurface(
+              child: ListenableBuilder(
+                listenable: _hidden,
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Inside the reported height, so the fitted board and its tiles stay above the captions.
+                    if (widget.call case final call?)
+                      _CanvasCaptions(channelId: call.channelId),
+                    CanvasCallDock(
+                      key: canvasCallDockKey,
+                      call: widget.call,
+                      canvas: canvas(),
+                      compact: widget.compact,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

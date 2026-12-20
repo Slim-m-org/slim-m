@@ -6,6 +6,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_object_context_menu.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -29,24 +30,26 @@ CanvasStrokeInput _shape(String id, {required String authorId}) =>
     );
 
 Widget _build({required CanvasDocument document, required CanvasTool tool}) =>
-    MaterialApp(
-      theme: buildTheme(Brightness.dark, AppTokens.dark),
-      home: Scaffold(
-        body: SizedBox(
-          width: 400,
-          height: 400,
-          child: CanvasObjectContextMenu(
-            document: document,
-            canManage: false,
-            selfId: 'me',
-            requests: CanvasObjectMenuRequests(),
-            tool: tool,
-            onBringToFront: (_) {},
-            onSendToBack: (_) {},
-            onDeleteSelected: (_) {},
-            onAddNoteAt: (_) {},
-            onRecenter: () {},
-            onToolChanged: (_) {},
+    ProviderScope(
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 400,
+            child: CanvasObjectContextMenu(
+              document: document,
+              canManage: false,
+              selfId: 'me',
+              requests: CanvasObjectMenuRequests(),
+              tool: tool,
+              onBringToFront: (_) {},
+              onSendToBack: (_) {},
+              onDeleteSelected: (_) {},
+              onAddNoteAt: (_) {},
+              onRecenter: () {},
+              onToolChanged: (_) {},
+            ),
           ),
         ),
       ),

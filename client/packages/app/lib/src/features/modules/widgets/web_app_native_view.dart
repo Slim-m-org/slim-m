@@ -7,6 +7,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -14,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/chrome_cover.dart';
-import '../../../providers/overlay_cover.dart';
+import '../providers/running_game.dart';
 import '../providers/web_app_host.dart';
 import '../providers/web_app_picture.dart';
 
@@ -26,6 +27,8 @@ class WebAppNativeView extends ConsumerStatefulWidget {
     required this.onEvent,
     required this.onRefused,
     this.onPageMessage,
+    this.hidden = false,
+    this.takesKeyboard = true,
   });
 
   final WebAppHost host;
@@ -39,6 +42,12 @@ class WebAppNativeView extends ConsumerStatefulWidget {
 
   /// What the page posted, already decoded; the reply goes back to the page.
   final PageMessageHandler? onPageMessage;
+
+  /// Kept open but not shown, as in the slim bar.
+  final bool hidden;
+
+  /// Whether showing the view gives it the keyboard; a small window must not take it from a text field.
+  final bool takesKeyboard;
 
   @override
   ConsumerState<WebAppNativeView> createState() => _WebAppNativeViewState();
@@ -63,7 +72,19 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
     _messages = widget.host.messages.listen(
       (text) => unawaited(_pageMessage(text)),
     );
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     unawaited(_openView());
+  }
+
+  /// A press anywhere else in the app is for Flutter, so the keyboard goes back to it.
+  void _onPointer(PointerEvent event) {
+    final rect = _rect;
+    if (event is! PointerDownEvent || widget.takesKeyboard || !_open) return;
+    // A press in another window of the app, a call pop-out, is not for this one.
+    if (!mounted || event.viewId != View.of(context).viewId) return;
+    if (rect != null && !rect.contains(event.position)) {
+      unawaited(widget.host.release(this));
+    }
   }
 
   Future<void> _pageMessage(String text) async {
@@ -118,7 +139,18 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
     final wasHidden = _sentVisible != true;
     _sentVisible = shown;
     await host.visible(this, shown);
-    if (shown && wasHidden && mounted) await host.focus(this);
+    if (shown && wasHidden && mounted && widget.takesKeyboard) {
+      await host.focus(this);
+    }
+  }
+
+  @override
+  void didUpdateWidget(WebAppNativeView old) {
+    super.didUpdateWidget(old);
+    // Made big while shown: it was left unfocused as a window, and now it is the page.
+    if (widget.takesKeyboard && !old.takesKeyboard && _sentVisible == true) {
+      unawaited(widget.host.focus(this));
+    }
   }
 
   /// The display scale can change with the page open, and `View.of` tells nobody.
@@ -127,6 +159,7 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
 
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_events?.cancel());
     unawaited(_messages?.cancel());
@@ -137,13 +170,12 @@ class _WebAppNativeViewState extends ConsumerState<WebAppNativeView>
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
-    final covered = ref.watch(
-      overlayCoverProvider.select((stack) => stack.covers(route)),
-    );
+    final covered = ref.watch(gameCoveredProvider);
     final chrome = ref.watch(appChromeCoversPageProvider);
     // Told at once, as a hidden window draws no frame: the page then stops drawing and hands on a match it runs.
     ref.listen(appVisibleProvider, (_, _) => unawaited(_send()));
-    final shown = (route?.isCurrent ?? true) && !covered && !chrome;
+    final shown =
+        (route?.isCurrent ?? true) && !covered && !chrome && !widget.hidden;
     if (shown != _shown) {
       _shown = shown;
       _queueSend();

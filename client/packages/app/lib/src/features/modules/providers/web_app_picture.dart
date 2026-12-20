@@ -14,6 +14,12 @@ const webAppSavePictureMessage = 'slimm:save-picture';
 /// What the app posts back: `{type, result}` with a [PictureAnswer] name.
 const webAppSavedMessage = 'slimm:saved';
 
+/// What the app posts when the page is shown or hidden: `{type, visible}`.
+///
+/// A hidden iframe stops drawing but its document stays "visible", so a page that
+/// hosts a match must hear it here to hand the match on.
+const webAppVisibleMessage = 'slimm:visible';
+
 /// The most a picture may weigh once decoded.
 const maxPictureBytes = 8 * 1024 * 1024;
 

@@ -9,8 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/modules/providers/running_game.dart';
 import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import 'package:slimm_app/src/features/modules/widgets/running_game_page.dart';
 
 import 'web_app_harness.dart';
 
@@ -63,10 +66,9 @@ void main() {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
-    final context = tester.element(find.text('Low Poly Arena'));
     unawaited(
       showDialog<void>(
-        context: context,
+        context: rig.router.routerDelegate.navigatorKey.currentContext!,
         builder: (_) => const AlertDialog(content: Text('Sure?')),
       ),
     );
@@ -80,23 +82,43 @@ void main() {
     ]);
   });
 
-  webAppTest('another page over it hides the view too', (tester) async {
+  webAppTest('another page over it leaves the game small, still open', (
+    tester,
+  ) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
     unawaited(rig.router.push<void>('/'));
     await settle(tester);
-    expect(rig.host.calls.last, 'visible false');
+    expect(rig.container.read(runningGameProvider)?.size, GameSize.small);
+    expect(rig.host.calls, isNot(contains('close')));
+    expect(rig.host.calls, isNot(contains('visible false')));
+    expect(find.byKey(runningGamePageKey('c1', 'arena')), findsOneWidget);
+    expect(rig.host.rects.last.width, lessThan(450));
   });
 
-  webAppTest('leaving the page closes the view', (tester) async {
+  webAppTest('Back to chat keeps the view open as a small window', (
+    tester,
+  ) async {
     final rig = WebAppRig();
     await rig.pump(tester);
     await rig.openPage(tester);
-    expect(rig.host.calls, isNot(contains('close')));
     await tester.tap(find.text('Back to chat'));
     await settle(tester);
+    expect(rig.host.calls, isNot(contains('close')));
+    expect(find.text('home'), findsOneWidget);
+    expect(rig.container.read(runningGameProvider)?.size, GameSize.small);
+    expect(rig.host.rects.last.width, lessThan(450));
+  });
+
+  webAppTest('Leave game closes the view and goes back', (tester) async {
+    final rig = WebAppRig();
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    await tester.tap(find.text('Leave game'));
+    await settle(tester);
     expect(rig.host.calls.last, 'close');
+    expect(rig.container.read(runningGameProvider), isNull);
     expect(find.text('home'), findsOneWidget);
   });
 
@@ -120,6 +142,7 @@ void main() {
     await tester.tap(find.text('Back'));
     await settle(tester);
     expect(find.text('home'), findsOneWidget);
+    expect(find.text('Low Poly Arena is running'), findsOneWidget);
   });
 
   webAppTest('tearing the tree down closes the view', (tester) async {
@@ -261,6 +284,7 @@ void main() {
     );
     await settle(tester);
     expect(rig.host.calls.last, 'close');
-    expect(find.text('home'), findsOneWidget);
+    expect(other.read(runningGameProvider), isNull);
+    expect(find.byKey(runningGamePageKey('c1', 'arena')), findsNothing);
   });
 }

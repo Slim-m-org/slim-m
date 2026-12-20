@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/context_menu_focus.dart';
+import '../../../widgets/covers_page.dart';
 import '../../members/widgets/avatar_facepile.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../widgets/canvas_pill_surface.dart';
@@ -170,6 +171,8 @@ class _CanvasPeopleClusterState extends ConsumerState<CanvasPeopleCluster> {
     return Positioned.fill(
       child: Stack(
         children: [
+          // A native game view floats over this menu unless it is told to step aside.
+          const CoversPage(child: SizedBox.shrink()),
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,

@@ -65,7 +65,7 @@ Future<WebAppRig> _open(
   double ratio = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  final rig = WebAppRig(chrome: true, extra: [_lock, ...extra]);
+  final rig = WebAppRig(extra: [_lock, ...extra]);
   await rig.pump(tester, ratio: ratio);
   await rig.openPage(tester);
   return rig;

@@ -71,6 +71,10 @@ import '../features/role_preview/screens/role_preview_shell.dart';
 import 'home_shell_facts.dart';
 import 'home_shell_pane_slots.dart';
 import 'home_shell_shortcuts.dart';
+import '../widgets/bottom_surface.dart';
+import '../widgets/covers_page.dart';
+import '../features/modules/providers/running_game.dart'
+    show gameBarReserveProvider;
 
 /// The shell. One widget handles every width: at compact widths it shows one
 /// pane at a time, and above that both at once. The panes themselves are the
@@ -200,7 +204,16 @@ class HomeShell extends ConsumerWidget {
           child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
-      const Scaffold(backgroundColor: Colors.transparent, body: ChannelRail()),
+      Scaffold(
+        backgroundColor: Colors.transparent,
+        // The slim bar of a running game rests over the bottom of the list.
+        body: Consumer(
+          builder: (context, ref, _) => Padding(
+            padding: EdgeInsets.only(bottom: ref.watch(gameBarReserveProvider)),
+            child: const ChannelRail(),
+          ),
+        ),
+      ),
     ],
   );
 
@@ -227,9 +240,11 @@ class HomeShell extends ConsumerWidget {
       endDrawer: isDm || facts.membersFit || selected == null
           ? null
           : OpaquePanes(
-              child: Drawer(
-                width: AppMemberPane.width,
-                child: SafeArea(child: AppMemberPane(channelId: selected)),
+              child: CoversPage(
+                child: Drawer(
+                  width: AppMemberPane.width,
+                  child: SafeArea(child: AppMemberPane(channelId: selected)),
+                ),
               ),
             ),
       body: Row(
@@ -352,10 +367,12 @@ class HomeShell extends ConsumerWidget {
                 ),
               ),
               if (!keyboardUp && !panelOpen)
-                VoiceRecordingStrip(activeChannelId: channelId),
+                BottomSurface(
+                  child: VoiceRecordingStrip(activeChannelId: channelId),
+                ),
               // The strip decides if a call is live, here or in another community.
               if (!callOnScreen && !keyboardUp && !panelOpen)
-                const VoiceStripIndicator(),
+                const BottomSurface(child: VoiceStripIndicator()),
             ],
           ),
         ),

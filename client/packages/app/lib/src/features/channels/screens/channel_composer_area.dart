@@ -46,6 +46,7 @@ import '../../messages/widgets/reply_banner.dart';
 import '../../members/widgets/timeout_banner.dart';
 import '../../share/providers/incoming_share.dart';
 import '../../messages/widgets/message_action_handlers.dart';
+import '../../../widgets/bottom_surface.dart';
 
 /// Shown when the message being replied to is deleted while the reply is typed.
 const replyGoneNotice = 'The message you were replying to was deleted.';
@@ -159,7 +160,7 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
 
   @override
   Widget build(BuildContext context) {
-    final content = _content(context);
+    final content = BottomSurface(child: _content(context));
     if (!widget.reportsExtent) return content;
     return DockHeightReporter(
       reservation: composerExtentProvider,

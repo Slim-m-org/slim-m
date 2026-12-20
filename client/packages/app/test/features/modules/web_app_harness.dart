@@ -17,6 +17,7 @@ import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/overlay_cover.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/routing/router.dart' show routerProvider;
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -73,11 +74,17 @@ class FakeWebAppHost implements WebAppHost {
   Future<void> focus(Object owner) async => calls.add('focus');
 
   @override
+  Future<void> release(Object owner) async => calls.add('release');
+
+  @override
   Future<void> close(Object owner) async => calls.add('close');
 }
 
 class WebAppServer {
   WebAppServer({this.sessionStatus = 200, this.playing = 3});
+
+  /// What the list of apps answers with; anything but 200 loses the channel.
+  int listStatus = 200;
 
   final int sessionStatus;
   int playing;
@@ -99,6 +106,9 @@ class WebAppServer {
     }
     if (request.url.path.endsWith('/web-apps')) {
       lists++;
+      if (listStatus != 200) {
+        return jsonHttpResponse({'error': 'no'}, listStatus);
+      }
       return jsonHttpResponse({
         'apps': [
           {
@@ -106,6 +116,12 @@ class WebAppServer {
             'title': 'Low Poly Arena',
             'max_players': 12,
             'playing': playing,
+          },
+          {
+            'module_id': 'chess',
+            'title': 'Pocket Chess',
+            'max_players': 2,
+            'playing': 0,
           },
         ],
       });
@@ -118,7 +134,6 @@ class WebAppRig {
   WebAppRig({
     FakeWebAppHost? host,
     this.useHost = true,
-    this.chrome = false,
     WebAppServer? server,
     List<Override> extra = const [],
   }) : host = host ?? FakeWebAppHost(),
@@ -129,8 +144,14 @@ class WebAppRig {
   final FakeWebAppHost host;
   final bool useHost;
 
-  /// Mount the real appChromeBuilder around the routed tree.
-  final bool chrome;
+  final session = api.SessionStore(
+    tokens: const api.TokenPair(
+      userId: 'self',
+      accessToken: 'a',
+      refreshToken: 'r',
+      accessExpiresAt: 0,
+    ),
+  );
   final events = StreamController<api.ServerEvent>.broadcast();
   final WebAppServer server;
   final launched = <Uri>[];
@@ -140,20 +161,12 @@ class WebAppRig {
   ProviderContainer _container(List<Override> extra) => ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-      sessionProvider.overrideWithValue(
-        api.SessionStore(
-          tokens: const api.TokenPair(
-            userId: 'self',
-            accessToken: 'a',
-            refreshToken: 'r',
-            accessExpiresAt: 0,
-          ),
-        ),
-      ),
+      sessionProvider.overrideWithValue(session),
       liveEventsProvider.overrideWithValue(events.stream),
       serverUrlProvider.overrideWithValue(Uri.parse('http://localhost:8080')),
       mockApiOverride(server.handle),
       webAppHostProvider.overrideWithValue(useHost ? host : null),
+      routerProvider.overrideWith((ref) => router),
       externalUrlLauncherProvider.overrideWithValue((
         url, {
         mode = LaunchMode.platformDefault,
@@ -207,15 +220,15 @@ class WebAppRig {
         child: MaterialApp.router(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           routerConfig: router,
-          builder: chrome ? appChromeBuilder : (context, child) => child!,
+          builder: appChromeBuilder,
         ),
       ),
     );
   }
 
   /// Opens the page the way the Play button does and lets its requests land.
-  Future<void> openPage(WidgetTester tester) async {
-    unawaited(router.push(Routes.webApp('c1', 'arena')));
+  Future<void> openPage(WidgetTester tester, [String module = 'arena']) async {
+    unawaited(router.push(Routes.webApp('c1', module)));
     await settle(tester);
   }
 }
