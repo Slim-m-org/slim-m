@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.157.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.157.0...client-v0.157.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **client:** full screen on windows no longer freezes a maximised window ([#2644](https://github.com/Slim-m-org/slim-m/issues/2644)) ([fe83529](https://github.com/Slim-m-org/slim-m/commit/fe83529a1b47c9d0e33f1b1465e55421dae83f9b))
+* **client:** put the movie player on one row and join it to the call controls in full screen ([#2643](https://github.com/Slim-m-org/slim-m/issues/2643)) ([b51d63a](https://github.com/Slim-m-org/slim-m/commit/b51d63a992f2719eaaf8f27541ca2c8353d769bb))
+
 ## [0.157.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.156.0...client-v0.157.0) (2026-12-20)
 
 
