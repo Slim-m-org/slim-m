@@ -181,6 +181,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             position_ms: 1500,
             sampled_at_ms: 1_700_000_000_004,
             epoch: 2,
+            revision: 3,
         },
         Event::VoiceScreenShareChanged {
             channel_id: channel,

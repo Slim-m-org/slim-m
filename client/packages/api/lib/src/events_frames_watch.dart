@@ -17,6 +17,7 @@ class WatchTick extends ServerEvent {
     required this.positionMs,
     required this.sampledAtMs,
     required this.epoch,
+    this.revision,
   });
 
   final String channelId;
@@ -37,6 +38,10 @@ class WatchTick extends ServerEvent {
   /// Changes on every seek or title change and never repeats across an end
   /// and a new session, so a lower one is older.
   final int epoch;
+
+  /// With [epoch], tells a client its copy of the session is stale; null from
+  /// a server that predates it. See [WatchSession.revision].
+  final int? revision;
 }
 
 /// A member played a soundboard clip in a call this account is in. Delivered

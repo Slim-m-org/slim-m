@@ -33,6 +33,7 @@ mod security;
 mod selects_and_forms;
 mod sending;
 mod timeouts;
+mod watch_player;
 
 type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;

@@ -106,12 +106,14 @@ class BotUiUsesController extends PendingInteractions<BotUiUse> {
   );
 
   /// [optionId] is the choice made on a control that offers options; a retry
-  /// sends the same one.
+  /// sends the same one. [latestWins] lets a new use replace one still waiting,
+  /// for a control like seek where only the newest target matters.
   Future<void> useCallControl({
     required String channelId,
     required String botId,
     required String entryId,
     String? optionId,
+    bool latestWins = false,
   }) => _use(
     controlUseKey(channelId, botId, entryId),
     (id) => _ref
@@ -128,15 +130,19 @@ class BotUiUsesController extends PendingInteractions<BotUiUse> {
       botId: botId,
       entryId: entryId,
       optionId: optionId,
+      latestWins: latestWins,
     ),
+    replacePending: latestWins,
   );
 
   Future<void> _use(
     String key,
     Future<void> Function(String id) send,
-    Future<void> Function() again,
-  ) => start(
+    Future<void> Function() again, {
+    bool replacePending = false,
+  }) => start(
     key,
+    replacePending: replacePending,
     pending: (id) => BotUiUse(id: id, pending: true, retry: again),
     send: send,
     describe: _describe,

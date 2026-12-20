@@ -274,3 +274,11 @@ Explicitly not planned: a slim-m proxy for Jellyfin bytes, Jellyfin behind the C
 ## Open, for the owner
 
 - Whether off-LAN guests get on a VPN or tailnet to the LAN, which is the only route that makes direct play work for them.
+
+## Addendum: the player and the revision
+
+The session may carry a `player`: the control a seek bar drives, the registered controls such a bar replaces, and per-title choices such as the subtitle and audio tracks of the film now playing.
+It lives on the session because the bot registers its controls once for every call, while the tracks change with the title.
+A `revision` counts the changes to title, duration, direct play or player, and a restated position or a pause never moves it.
+Ticks carry the `revision` and never the `player`, so a viewer that sees a new one, or a new `epoch`, re-reads the session.
+The write route takes up to 64 KiB for this.

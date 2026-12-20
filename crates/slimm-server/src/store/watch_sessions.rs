@@ -27,6 +27,10 @@ pub struct WatchSession {
     /// The JSON object the bot states about direct play, or `None` when it offers none.
     pub direct_play: Option<String>,
     pub provider: WatchProvider,
+    /// The JSON the bot states about its player, or `None` when it states none.
+    pub player: Option<String>,
+    /// Counts the changes to title, duration, direct play or player.
+    pub revision: i64,
 }
 
 /// Whose player an item id belongs to.
@@ -67,6 +71,7 @@ pub struct WatchSessionWrite {
     pub controller_user_id: Option<UserId>,
     pub direct_play: Option<String>,
     pub provider: WatchProvider,
+    pub player: Option<String>,
 }
 
 /// Whether a write landed.
@@ -85,6 +90,7 @@ pub struct WatchSample {
     pub position_ms: i64,
     pub sampled_at: i64,
     pub epoch: i64,
+    pub revision: i64,
 }
 
 fn from_row(row: &SqliteRow) -> WatchSession {
@@ -101,7 +107,18 @@ fn from_row(row: &SqliteRow) -> WatchSession {
         controller_user_id: row.get("controller_user_id"),
         direct_play: row.get("direct_play"),
         provider: WatchProvider::parse(row.get::<&str, _>("provider")).unwrap_or_default(),
+        player: row.get("player"),
+        revision: row.get("revision"),
     }
+}
+
+/// Whether a write restates something a viewer shows, as opposed to only
+/// where the film is.
+fn changes_what_viewers_read(old: &WatchSession, write: &WatchSessionWrite) -> bool {
+    old.title != write.title
+        || old.duration_ms != write.duration_ms
+        || old.direct_play != write.direct_play
+        || old.player != write.player
 }
 
 impl Store {
@@ -161,12 +178,17 @@ impl Store {
             Some(s) => (s.epoch + 1).max(now),
             None => now,
         };
+        let revision = match &existing {
+            Some(s) if !changes_what_viewers_read(s, write) => s.revision,
+            Some(s) => s.revision + 1,
+            None => 1,
+        };
         sqlx::query(
             "INSERT INTO watch_sessions
                 (channel_id, bot_user_id, item_id, title, duration_ms, playing,
                  position_ms, sampled_at, epoch, controller_user_id, direct_play,
-                 provider)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 provider, player, revision)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(channel_id) DO UPDATE SET
                 bot_user_id = excluded.bot_user_id, item_id = excluded.item_id,
                 title = excluded.title, duration_ms = excluded.duration_ms,
@@ -174,7 +196,8 @@ impl Store {
                 sampled_at = excluded.sampled_at, epoch = excluded.epoch,
                 controller_user_id = excluded.controller_user_id,
                 direct_play = excluded.direct_play,
-                provider = excluded.provider",
+                provider = excluded.provider, player = excluded.player,
+                revision = excluded.revision",
         )
         .bind(channel)
         .bind(bot)
@@ -188,6 +211,8 @@ impl Store {
         .bind(write.controller_user_id)
         .bind(&write.direct_play)
         .bind(write.provider.as_str())
+        .bind(&write.player)
+        .bind(revision)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -198,6 +223,7 @@ impl Store {
             position_ms: write.position_ms,
             sampled_at: now,
             epoch,
+            revision,
         }))
     }
 
@@ -214,7 +240,7 @@ impl Store {
             "UPDATE watch_sessions
              SET playing = ?, position_ms = ?, sampled_at = ?
              WHERE channel_id = ? AND bot_user_id = ? AND ? - sampled_at <= ?
-             RETURNING item_id, epoch",
+             RETURNING item_id, epoch, revision",
         )
         .bind(i64::from(playing))
         .bind(position_ms)
@@ -232,6 +258,7 @@ impl Store {
             position_ms,
             sampled_at: now,
             epoch: r.get("epoch"),
+            revision: r.get("revision"),
         }))
     }
 
@@ -243,7 +270,7 @@ impl Store {
     ) -> anyhow::Result<Option<WatchSample>> {
         let row = sqlx::query(
             "DELETE FROM watch_sessions WHERE channel_id = ? AND bot_user_id = ?
-             RETURNING item_id, playing, position_ms, sampled_at, epoch",
+             RETURNING item_id, playing, position_ms, sampled_at, epoch, revision",
         )
         .bind(channel)
         .bind(bot)
@@ -256,6 +283,7 @@ impl Store {
             position_ms: r.get("position_ms"),
             sampled_at: r.get("sampled_at"),
             epoch: r.get("epoch"),
+            revision: r.get("revision"),
         }))
     }
 }

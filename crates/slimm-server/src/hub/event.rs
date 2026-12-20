@@ -254,6 +254,7 @@ pub enum Event {
         position_ms: i64,
         sampled_at_ms: i64,
         epoch: i64,
+        revision: i64,
     },
     /// A participant started or stopped sharing their screen, per LiveKit's
     /// `track_published`/`track_unpublished` webhooks. See

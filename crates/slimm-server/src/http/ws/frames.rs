@@ -261,6 +261,7 @@ pub(super) enum ServerFrame {
         position_ms: i64,
         sampled_at_ms: i64,
         epoch: i64,
+        revision: i64,
     },
     #[serde(rename = "voice.screen_share_changed")]
     VoiceScreenShareChanged {
