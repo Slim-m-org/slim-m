@@ -66,6 +66,18 @@ A compositor or a GTK build that never sends the state changes nothing: the wind
 An earlier version of this file described a check for frames that were asked for and never drawn.
 It was removed: the Flutter 3.47 Linux embedder has no vsync callback, so its frames run off a timer whether or not the compositor shows them, and the check could never trip.
 
+## Full screen on Windows
+
+A view that is resized and at once resized back can stop drawing for good.
+The Windows embedder starts a resize, waits at most 100 ms for a frame of the new size, and drops every frame of any other size until it gets one (`FlutterWindowsView::OnWindowSizeChanged` and `OnFrameGenerated`, Flutter 3.47).
+When the wait runs out and the next size is the one the surface already has, it returns early without ending the resize, so the size it waits for never comes.
+Only a resize to some other size ends it.
+
+`window_manager` did this on every full screen from a maximised window: it moves the window to the monitor's corner with the old size, which makes the view 16 pixels larger, and then gives it the monitor's size.
+Where the maximised view already filled the monitor (an auto-hidden taskbar, or a monitor without one) that is the same size as before, and the picture froze on the frame before full screen while the sound and the app went on.
+The runner therefore gives the move the monitor's size as well (`windows/runner/fullscreen_step.h`), so the view changes size once or not at all.
+A new native resize path on Windows must not pass through a size it does not keep.
+
 ## The rule
 
 **Never pauses, in any state.**

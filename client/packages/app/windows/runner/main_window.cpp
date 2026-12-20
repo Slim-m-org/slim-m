@@ -19,6 +19,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "clipboard_image_channel.h"
+#include "fullscreen_step.h"
 #include "global_hotkeys_channel.h"
 #include "main_window_identity.h"
 #include "now_playing_channel.h"
@@ -145,6 +146,30 @@ void HoldFirstShow(LPARAM lparam) {
   if (LaunchedAtLogin()) ReleaseFirstShowHeld();
 }
 
+void SizeFullScreenStep(HWND window, LPARAM lparam) {
+  auto* change = reinterpret_cast<WINDOWPOS*>(lparam);
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!::GetMonitorInfoW(::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                         &info)) {
+    return;
+  }
+  slimm::WindowStep step{change->x,
+                         change->y,
+                         change->cx,
+                         change->cy,
+                         (change->flags & SWP_NOMOVE) == 0,
+                         (change->flags & SWP_NOSIZE) == 0};
+  const slimm::MonitorArea monitor{info.rcMonitor.left, info.rcMonitor.top,
+                                   info.rcMonitor.right, info.rcMonitor.bottom};
+  const auto style =
+      static_cast<uint32_t>(::GetWindowLongPtrW(window, GWL_STYLE));
+  if (!slimm::SizeFullScreenMove(style, monitor, &step)) return;
+  change->cx = static_cast<int>(step.width);
+  change->cy = static_cast<int>(step.height);
+  change->flags &= ~static_cast<UINT>(SWP_NOSIZE);
+}
+
 std::optional<LRESULT> HandleTopLevelMessage(HWND window, UINT message,
                                              WPARAM wparam, LPARAM lparam) {
   // Until Dart reports the main window, the only window there is is that one.
@@ -154,6 +179,7 @@ std::optional<LRESULT> HandleTopLevelMessage(HWND window, UINT message,
   }
   if (g_window == nullptr) return std::nullopt;
   if (!is_main) return HandlePopOutMessage(window, message, wparam, lparam);
+  if (message == WM_WINDOWPOSCHANGING) SizeFullScreenStep(window, lparam);
   if (message == WM_TIMER && wparam == kRevealTimer) {
     g_revealed = true;
     if (LaunchedAtLogin()) {
