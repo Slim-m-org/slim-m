@@ -8,6 +8,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/voice/widgets/watch_session_bar.dart';
 import 'package:slimm_design_system/design_system.dart';
 import '../../support/call_screen_phone_harness.dart';
+import 'package:slimm_app/src/features/voice/providers/player_seek.dart'
+    show seekHoldTimeout;
 import '../../support/watch_player_rig.dart';
 import '../settings/home_shell_harness.dart' show teardown;
 
@@ -92,6 +94,22 @@ void main() {
       );
       expect(find.text('Track 59'), findsOneWidget);
     });
+  });
+
+  testWidgets('a pick on a bot without a player keeps its tick', (
+    tester,
+  ) async {
+    await pumpPlayerDock(tester, session: playerSession(player: false));
+    await tester.tap(find.byTooltip('Captions'));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Next track'));
+    await tester.pump(seekHoldTimeout + const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Captions'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byIcon(AppIcons.check), findsOneWidget);
+    await drainUses(tester);
   });
 
   testWidgets('a new revision re-reads the session', (tester) async {

@@ -28,7 +28,15 @@ const Duration seekAnswerSlack = Duration(seconds: 5);
 const Duration seekStep = Duration(seconds: 10);
 
 class PlayerSeekState {
-  const PlayerSeekState({this.target, this.sentAtEpoch, this.sentAt});
+  const PlayerSeekState({
+    this.itemId,
+    this.target,
+    this.sentAtEpoch,
+    this.sentAt,
+  });
+
+  /// The item [target] was aimed at; a different item being watched drops it.
+  final String? itemId;
 
   /// Where the viewer wants the film, or null when the session's own position shows.
   final Duration? target;
@@ -41,10 +49,12 @@ class PlayerSeekState {
   /// [target], or has held long enough. The answer to an earlier seek can come in
   /// after a later one went out, and must not pull the bar back.
   bool settledAt({
+    required String watchedItemId,
     required int epoch,
     required DateTime now,
     required Duration position,
   }) {
+    if (itemId != watchedItemId) return true;
     final at = sentAt;
     final sentEpoch = sentAtEpoch;
     if (at == null || sentEpoch == null) return false;
@@ -56,6 +66,7 @@ class PlayerSeekState {
 /// What a seek needs to know about the session it aims at.
 typedef SeekAim = ({
   String botId,
+  String itemId,
   String seekControlId,
   Duration duration,
   Duration position,
@@ -66,6 +77,7 @@ class PlayerSeekController
     extends AutoDisposeFamilyNotifier<PlayerSeekState, String> {
   Timer? _timer;
   SeekAim? _aim;
+  KeepAliveLink? _pendingLink;
 
   @override
   PlayerSeekState build(String channelId) {
@@ -75,7 +87,10 @@ class PlayerSeekController
 
   /// Moves the target by [delta] from where it already is, or from the room's position.
   void nudge(SeekAim aim, Duration delta) =>
-      aimAt(aim, (state.target ?? aim.position) + delta);
+      aimAt(aim, (_targetFor(aim) ?? aim.position) + delta);
+
+  Duration? _targetFor(SeekAim aim) =>
+      state.itemId == aim.itemId ? state.target : null;
 
   /// Aims at [at], clamped to the film, and schedules the one seek.
   void aimAt(SeekAim aim, Duration at) {
@@ -83,16 +98,27 @@ class PlayerSeekController
     final clamped = at < Duration.zero
         ? Duration.zero
         : (at > aim.duration ? aim.duration : at);
-    state = PlayerSeekState(target: clamped);
+    state = PlayerSeekState(itemId: aim.itemId, target: clamped);
+    // A press must still go out when the dock leaves before the delay is up.
+    _pendingLink ??= ref.keepAlive();
     _timer?.cancel();
     _timer = Timer(seekSendDelay, _send);
+  }
+
+  void _cancelPending() {
+    _timer?.cancel();
+    _timer = null;
+    _pendingLink?.close();
+    _pendingLink = null;
   }
 
   void _send() {
     final aim = _aim;
     final target = state.target;
+    _cancelPending();
     if (aim == null || target == null) return;
     state = PlayerSeekState(
+      itemId: aim.itemId,
       target: target,
       sentAtEpoch: aim.epoch,
       sentAt: ref.read(watchClockProvider)(),
@@ -112,11 +138,19 @@ class PlayerSeekController
 
   /// Lets the session's position back once [PlayerSeekState.settledAt] says so.
   void settle({
+    required String itemId,
     required int epoch,
     required DateTime now,
     required Duration position,
   }) {
-    if (state.settledAt(epoch: epoch, now: now, position: position)) {
+    final settled = state.settledAt(
+      watchedItemId: itemId,
+      epoch: epoch,
+      now: now,
+      position: position,
+    );
+    if (settled) {
+      _cancelPending();
       state = const PlayerSeekState();
     }
   }

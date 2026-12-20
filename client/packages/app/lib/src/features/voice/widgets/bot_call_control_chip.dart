@@ -47,7 +47,7 @@ class _BotCallControlChipState extends State<BotCallControlChip> {
   final _menu = GlobalKey<ContextMenuRegionState>();
   Timer? _forget;
 
-  /// The last pick made here: the check for a control the session says nothing about, a spinner until the session confirms otherwise.
+  /// The last pick made here: a check that stays for a control the session says nothing about, a spinner for one it speaks for until the session confirms or [seekHoldTimeout] passes.
   String? _picked;
 
   List<api.BotUiOption> get _options =>
@@ -74,10 +74,12 @@ class _BotCallControlChipState extends State<BotCallControlChip> {
   void _pick(String id) {
     setState(() => _picked = id);
     _forget?.cancel();
-    // A pick the session never confirms must not spin forever.
-    _forget = Timer(seekHoldTimeout, () {
-      if (mounted) setState(_clearPick);
-    });
+    // A pick the session never confirms must not spin forever; without a session the tick stays.
+    if (widget.choice != null) {
+      _forget = Timer(seekHoldTimeout, () {
+        if (mounted) setState(_clearPick);
+      });
+    }
     widget.onUse(widget.control, id);
   }
 

@@ -133,16 +133,14 @@ class WatchPlayerBody extends ConsumerWidget {
         Wrap(children: _chips(ref)),
         Padding(
           padding: inset,
-          child: WatchSeekRow(channelId: channelId, view: view),
+          child: WatchSeekRow(
+            channelId: channelId,
+            view: view,
+            offline: group.bot.offline,
+          ),
         ),
       ],
     );
     return wide ? SizedBox(width: playerMaxWidth, child: body) : body;
   }
 }
-
-/// The uses a player group watches for failures: its controls and the seek.
-Iterable<String> playerUseIds(BotCallGroup group, WatchPlayerView view) => [
-  for (final control in group.controls) control.id,
-  view.seekControlId,
-];

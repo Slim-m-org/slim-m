@@ -137,6 +137,23 @@ async fn a_seek_still_needs_the_member_on_the_call() {
 }
 
 #[tokio::test]
+async fn a_registered_seek_control_keeps_its_permission() {
+    let w = world().await;
+    let channel = voice_channel(&w).await;
+    for user in [w.alice.0, w.bot.0] {
+        w.state.voice.record_heartbeat_reporting_new(user, channel);
+    }
+    let gated = json!({ "call_controls": [
+        { "id": "jf-seek", "label": "Seek", "permission": Permissions::MANAGE_MESSAGES.bits() }
+    ]});
+    register(&w, &w.bot.1, gated).await;
+    let only_seek = json!({ "seek_control_id": "jf-seek" });
+    put_session(&w, channel, &w.bot.1, session(only_seek)).await;
+    let (status, _) = use_entry(&w, channel, &w.alice.1, pick("jf-seek", Some("1000"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the gate holds for a seek");
+}
+
+#[tokio::test]
 async fn a_live_choice_is_accepted_beside_the_registered_options() {
     let w = world().await;
     let channel = on_a_call(&w).await;

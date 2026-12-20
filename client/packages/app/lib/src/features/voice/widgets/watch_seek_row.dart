@@ -19,6 +19,7 @@ import 'second_clock.dart';
 /// What the seek controller needs to aim at [view]'s film from [position].
 SeekAim seekAimFor(WatchPlayerView view, Duration position) => (
   botId: view.room.botUserId,
+  itemId: view.room.itemId,
   seekControlId: view.seekControlId,
   duration: view.room.duration!,
   position: position,
@@ -26,13 +27,21 @@ SeekAim seekAimFor(WatchPlayerView view, Duration position) => (
 );
 
 class WatchSeekRow extends ConsumerStatefulWidget {
-  const WatchSeekRow({super.key, required this.channelId, required this.view});
+  const WatchSeekRow({
+    super.key,
+    required this.channelId,
+    required this.view,
+    this.offline = false,
+  });
 
   static const sliderKey = Key('watch-seek-slider');
   static const elapsedKey = Key('watch-seek-elapsed');
 
   final String channelId;
   final WatchPlayerView view;
+
+  /// An offline bot would answer 409, so the slider is disabled.
+  final bool offline;
 
   @override
   ConsumerState<WatchSeekRow> createState() => _WatchSeekRowState();
@@ -42,12 +51,12 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
     with SecondTickMixin {
   double? _dragging;
 
-  void _settle(int epoch, DateTime now, Duration position) {
+  void _settle(String itemId, int epoch, DateTime now, Duration position) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref
             .read(playerSeekProvider(widget.channelId).notifier)
-            .settle(epoch: epoch, now: now, position: position);
+            .settle(itemId: itemId, epoch: epoch, now: now, position: position);
       }
     });
   }
@@ -61,11 +70,12 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
     tickWhile(true);
     final position = room.positionAt(now);
     final settled = seek.settledAt(
+      watchedItemId: room.itemId,
       epoch: room.epoch,
       now: now,
       position: position,
     );
-    if (settled) _settle(room.epoch, now, position);
+    if (settled) _settle(room.itemId, room.epoch, now, position);
     final held = seek.target != null && !settled;
     final total = room.duration!;
     final shown = _dragging != null
@@ -92,16 +102,20 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
             semanticLabel: 'Seek',
             valueLabel: (ms) =>
                 formatPlaybackTime(Duration(milliseconds: ms.round())),
-            onChanged: (ms) => setState(() => _dragging = ms),
-            onChangeEnd: (ms) {
-              setState(() => _dragging = null);
-              ref
-                  .read(playerSeekProvider(widget.channelId).notifier)
-                  .aimAt(
-                    seekAimFor(widget.view, room.positionAt(now)),
-                    Duration(milliseconds: ms.round()),
-                  );
-            },
+            onChanged: widget.offline
+                ? null
+                : (ms) => setState(() => _dragging = ms),
+            onChangeEnd: widget.offline
+                ? null
+                : (ms) {
+                    setState(() => _dragging = null);
+                    ref
+                        .read(playerSeekProvider(widget.channelId).notifier)
+                        .aimAt(
+                          seekAimFor(widget.view, room.positionAt(now)),
+                          Duration(milliseconds: ms.round()),
+                        );
+                  },
           ),
         ),
         Text(formatPlaybackTime(total), style: style),

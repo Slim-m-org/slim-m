@@ -65,13 +65,14 @@ Map<String, Object?> playerSession({
   int revision = 1,
   int position = 5025000,
   String title = 'A Film',
+  String itemId = 'item-1',
   String? selected = 's1',
   List<Map<String, String>> tracks = playerTracks,
   bool player = true,
 }) => {
   'channel_id': 'call-1',
   'bot_user_id': 'jelly',
-  'item_id': 'item-1',
+  'item_id': itemId,
   'title': title,
   'duration_ms': 7200000,
   'playing': false,
@@ -118,6 +119,7 @@ Future<PlayerRig> pumpPlayerDock(
   double width = 800,
   double height = 600,
   bool withBar = false,
+  bool offline = false,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
@@ -189,7 +191,22 @@ Future<PlayerRig> pumpPlayerDock(
                 if (withBar) const WatchSessionBar(channelId: 'call-1'),
                 BotCallControls(
                   channelId: 'call-1',
-                  groups: botCallGroups([playerBot], {'me', 'jelly'}),
+                  groups: botCallGroups(
+                    [
+                      if (offline)
+                        api.ChannelBotUi(
+                          botUserId: playerBot.botUserId,
+                          botUsername: playerBot.botUsername,
+                          botDisplayName: playerBot.botDisplayName,
+                          messageMenu: const [],
+                          callControls: playerBot.callControls,
+                          offline: true,
+                        )
+                      else
+                        playerBot,
+                    ],
+                    {'me', 'jelly'},
+                  ),
                 ),
               ],
             ),

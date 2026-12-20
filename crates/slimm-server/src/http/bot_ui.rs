@@ -154,13 +154,14 @@ async fn use_entry(
     let seek = player
         .as_ref()
         .filter(|(p, _)| p.seek_control_id.as_deref() == Some(req.entry_id.as_str()));
-    let entry = match seek {
-        Some(_) => seek_entry(&req.entry_id),
-        None => state
-            .store
-            .bot_ui_entry(bot_id, req.surface, &req.entry_id)
-            .await?
-            .ok_or(GONE)?,
+    let registered = state
+        .store
+        .bot_ui_entry(bot_id, req.surface, &req.entry_id)
+        .await?;
+    let entry = match (seek, registered) {
+        (_, Some(entry)) => entry,
+        (Some(_), None) => seek_entry(&req.entry_id),
+        (None, None) => return Err(GONE),
     };
     if let Some(bit) = entry.permission
         && !caller.contains(Permissions::from_bits(bit))
@@ -249,7 +250,7 @@ fn chosen_option(
     }
 }
 
-/// A seek control need not be registered, so it stands in as a plain entry.
+/// A seek control need not be registered; one that is keeps its own entry, permission included.
 fn seek_entry(id: &str) -> UiEntry {
     UiEntry {
         id: id.to_owned(),

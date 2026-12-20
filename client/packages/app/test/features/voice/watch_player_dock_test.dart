@@ -3,6 +3,8 @@
 library;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -245,6 +247,65 @@ void main() {
     await tester.pump();
     expect(rig.seeks, [5035000, 5035000]);
     await drainUses(tester);
+  });
+
+  testWidgets('the next episode starts from its own position', (tester) async {
+    final rig = await pumpPlayerDock(tester);
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await pastMs(tester, const Duration(milliseconds: 400));
+    expect(rig.seeks, [5035000]);
+
+    rig.session = playerSession(itemId: 'item-2', epoch: 2, position: 0);
+    rig.events.add(
+      const api.WatchTick(
+        channelId: 'call-1',
+        botUserId: 'jelly',
+        ended: false,
+        itemId: 'item-2',
+        playing: false,
+        positionMs: 0,
+        sampledAtMs: 12000,
+        epoch: 2,
+        revision: 2,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(seekValue(tester), '0:00', reason: 'the old target is dropped');
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await pastMs(tester, const Duration(milliseconds: 400));
+    expect(rig.seeks, [5035000, 10000]);
+    await drainUses(tester);
+  });
+
+  testWidgets('a press still goes out when the dock leaves at once', (
+    tester,
+  ) async {
+    final rig = await pumpPlayerDock(tester);
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: rig.container,
+        child: const SizedBox(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(rig.seeks, [5035000]);
+    await drainUses(tester);
+  });
+
+  testWidgets('an offline bot gets no seek from the slider or the jumps', (
+    tester,
+  ) async {
+    final rig = await pumpPlayerDock(tester, offline: true);
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await tester.tapAt(tester.getCenter(playerSlider));
+    await pastMs(tester, const Duration(milliseconds: 400));
+    expect(rig.seeks, isEmpty);
+    expect(tester.widget<AppSlider>(playerSlider).onChanged, isNull);
   });
 }
 
