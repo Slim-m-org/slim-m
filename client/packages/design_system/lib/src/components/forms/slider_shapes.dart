@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../app_metrics.dart';
+import 'focusable_tap_target.dart' show focusRingGap, focusRingWidth;
 
 /// Draws the trough (background, hairline border), an optional live
 /// [meterFraction] behind everything, and either a filled active portion
@@ -133,12 +134,16 @@ class TroughThumbShape extends SliderComponentShape {
     required this.trackHeight,
     required this.color,
     required this.borderColor,
+    this.ringColor,
   });
 
   final bool tall;
   final double trackHeight;
   final Color color;
   final Color borderColor;
+
+  /// The keyboard focus ring round the thumb; null draws none.
+  final Color? ringColor;
 
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) {
@@ -166,6 +171,16 @@ class TroughThumbShape extends SliderComponentShape {
     final radius = Radius.circular(tall ? AppRadii.control : size.width / 2);
     final rrect = RRect.fromRectAndRadius(rect, radius);
     final canvas = context.canvas;
+    final ring = ringColor;
+    if (ring != null) {
+      canvas.drawRRect(
+        rrect.inflate(focusRingGap + focusRingWidth / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = focusRingWidth
+          ..color = ring,
+      );
+    }
 
     canvas.drawRRect(rrect, Paint()..color = color);
     canvas.drawRRect(

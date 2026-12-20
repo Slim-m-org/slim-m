@@ -25,13 +25,10 @@ void main() {
   group('AppSlider', () {
     testWidgets('a click shows no focus ring; the keyboard does',
         (tester) async {
-      Color? ring() => tester
-          .widgetList<Container>(find.descendant(
-              of: find.byType(AppSlider), matching: find.byType(Container)))
-          .map((c) => c.decoration)
-          .whereType<BoxDecoration>()
-          .map((d) => (d.border as Border?)?.top.color)
-          .firstWhere((c) => c != null, orElse: () => null);
+      Color? ring() {
+        final theme = SliderTheme.of(tester.element(find.byType(Slider)));
+        return (theme.thumbShape! as TroughThumbShape).ringColor;
+      }
 
       await tester.pumpWidget(_wrap(SizedBox(
           width: 200, child: AppSlider(value: 20, onChanged: (_) {}))));
@@ -45,13 +42,13 @@ void main() {
           .requestFocus();
       await tester.pump();
       expect(FocusManager.instance.highlightMode, FocusHighlightMode.touch);
-      expect(ring(), Colors.transparent);
+      expect(ring(), isNull);
 
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      expect(ring(), isNot(Colors.transparent));
+      expect(ring(), AppTokens.light.focusRing);
     });
 
     testWidgets('reports value changes through onChanged', (tester) async {

@@ -7,8 +7,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_design_system/src/components/forms/slider_shapes.dart';
 
-bool _ring(WidgetTester tester) => tester
+Color? _ringColor(WidgetTester tester) {
+  final theme = SliderTheme.of(tester.element(find.bySubtype<Slider>()));
+  return (theme.thumbShape! as TroughThumbShape).ringColor;
+}
+
+bool _ring(WidgetTester tester) =>
+    _ringColor(tester) == AppTokens.dark.focusRing;
+
+bool _boxRing(WidgetTester tester) => tester
     .widgetList<Container>(find.byWidgetPredicate((w) => w is Container))
     .map((c) => c.decoration)
     .whereType<BoxDecoration>()
@@ -46,8 +55,34 @@ void main() {
     expect(value, isNot(40));
     expect(_ring(tester), isFalse);
 
+    await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(_ring(tester), isFalse, reason: 'not a key the slider answers');
+
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pump();
-    expect(_ring(tester), isTrue, reason: 'a key brings it back');
+    expect(_ring(tester), isTrue, reason: 'its own key brings it back');
+    expect(_boxRing(tester), isFalse, reason: 'round the thumb, not the bar');
+  });
+
+  testWidgets('the tall slider keeps its ring round the trough', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: Scaffold(
+          body: AppSlider(
+            value: 40,
+            tall: true,
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_ringColor(tester), isNull);
+    expect(_boxRing(tester), isTrue);
   });
 }
