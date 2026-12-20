@@ -19,44 +19,13 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/bot_ui_uses.dart';
-import '../../modules/widgets/module_slot_icons.dart';
-import '../providers/voice_controller.dart';
-import 'call_dock_button.dart';
-import '../../../widgets/context_menu_region.dart';
-import '../../../widgets/hover_reveal.dart';
+import '../providers/bot_call_groups.dart';
+import '../providers/watch_room.dart';
+import 'bot_call_control_chip.dart';
+import 'watch_player_body.dart';
 
-/// One bot's controls for the call.
-class BotCallGroup {
-  const BotCallGroup({required this.bot, required this.controls});
-
-  final api.ChannelBotUi bot;
-  final List<api.BotUiEntry> controls;
-}
-
-/// The bots that both registered controls and are on the call, so a bot that
-/// has left leaves nothing behind. [participantIds] are the call's user ids.
-List<BotCallGroup> botCallGroups(
-  List<api.ChannelBotUi> bots,
-  Set<String> participantIds,
-) => [
-  for (final bot in bots)
-    if (bot.callControls.isNotEmpty && participantIds.contains(bot.botUserId))
-      BotCallGroup(bot: bot, controls: bot.callControls),
-];
-
-/// The bots on [channelId]'s call that offer controls, live.
-List<BotCallGroup> botCallGroupsFor(WidgetRef ref, String channelId) {
-  // Joined into one string so a mic level or speaking flip, which changes no identity, never rebuilds the dock.
-  final present = ref.watch(
-    voiceControllerProvider.select(
-      (voice) => voice.participants.map((p) => p.identity).join('|'),
-    ),
-  );
-  return botCallGroups(
-    ref.watch(channelBotUiProvider(channelId)).valueOrNull ?? const [],
-    present.isEmpty ? <String>{} : present.split('|').toSet(),
-  );
-}
+export '../providers/bot_call_groups.dart'
+    show BotCallGroup, botCallGroups, botCallGroupsFor;
 
 /// [channelId]'s bot controls for every dock a call shows in, or null when no
 /// bot on the call offers any.
@@ -66,16 +35,11 @@ Widget? botCallControlsFor(WidgetRef ref, String channelId) {
   return BotCallControls(channelId: channelId, groups: groups);
 }
 
-/// A control used, with the option chosen when it offers a choice.
-typedef _OnUse = void Function(api.BotUiEntry control, String? optionId);
-
-/// Widest a bot's name grows beside its chips before it ellipsizes.
-const double _compactNameMaxWidth = 88;
-
 /// Widest the strip grows, so a wide window keeps it a control and not a bar.
 const double _maxWidth = 480;
 
-IconData _iconFor(String? name) => moduleSlotIcon(name) ?? AppIcons.callControl;
+/// Widest a bot's name grows beside its chips before it ellipsizes.
+const double _compactNameMaxWidth = 88;
 
 class BotCallControls extends ConsumerWidget {
   const BotCallControls({
@@ -92,34 +56,47 @@ class BotCallControls extends ConsumerWidget {
     if (groups.isEmpty) return const SizedBox.shrink();
     final uses = ref.watch(botUiUsesProvider);
     final controller = ref.read(botUiUsesProvider.notifier);
+    final room = ref.watch(watchRoomProvider(channelId)).valueOrNull;
+    final now = ref.watch(watchClockProvider)();
+    final views = [for (final g in groups) watchPlayerViewFor(room, now, g)];
+    final wide = MediaQuery.sizeOf(context).width >= kCompactWidth;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: _maxWidth),
+      constraints: BoxConstraints(
+        maxWidth: wide && views.any((v) => v != null)
+            ? playerMaxWidth
+            : _maxWidth,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final group in groups)
+          for (var i = 0; i < groups.length; i++)
             _Group(
-              group: group,
+              channelId: channelId,
+              group: groups[i],
+              view: views[i],
               uses: {
-                for (final control in group.controls)
-                  control.id:
+                for (final id in [
+                  for (final control in groups[i].controls) control.id,
+                  ?views[i]?.seekControlId,
+                ])
+                  id:
                       uses[controlUseKey(
                         channelId,
-                        group.bot.botUserId,
-                        control.id,
+                        groups[i].bot.botUserId,
+                        id,
                       )],
               },
               onUse: (control, optionId) => unawaited(
                 controller.useCallControl(
                   channelId: channelId,
-                  botId: group.bot.botUserId,
+                  botId: groups[i].bot.botUserId,
                   entryId: control.id,
                   optionId: optionId,
                 ),
               ),
-              onDismiss: (control) => controller.dismiss(
-                controlUseKey(channelId, group.bot.botUserId, control.id),
+              onDismiss: (id) => controller.dismiss(
+                controlUseKey(channelId, groups[i].bot.botUserId, id),
               ),
             ),
         ],
@@ -130,23 +107,30 @@ class BotCallControls extends ConsumerWidget {
 
 class _Group extends StatelessWidget {
   const _Group({
+    required this.channelId,
     required this.group,
+    required this.view,
     required this.uses,
     required this.onUse,
     required this.onDismiss,
   });
 
+  final String channelId;
   final BotCallGroup group;
+
+  /// Set while the bot runs a seekable film, and the group is drawn as a player.
+  final WatchPlayerView? view;
   final Map<String, BotUiUse?> uses;
-  final _OnUse onUse;
-  final ValueChanged<api.BotUiEntry> onDismiss;
+  final BotControlUse onUse;
+  final ValueChanged<String> onDismiss;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final failed = group.controls
-        .where((c) => uses[c.id]?.failure != null)
+    final failed = uses.entries
+        .where((e) => e.value?.failure != null)
         .firstOrNull;
+    final view = this.view;
     final name = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -167,23 +151,33 @@ class _Group extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _CompactRow(
-            name: name,
-            controls: group.controls,
-            uses: uses,
-            offline: group.bot.offline,
-            onUse: onUse,
-          ),
+          if (view != null)
+            WatchPlayerBody(
+              channelId: channelId,
+              group: group,
+              view: view,
+              name: name,
+              uses: uses,
+              onUse: onUse,
+            )
+          else
+            _CompactRow(
+              name: name,
+              controls: group.controls,
+              uses: uses,
+              offline: group.bot.offline,
+              onUse: onUse,
+            ),
           if (failed != null)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s8),
               child: AppErrorState(
-                message: uses[failed.id]!.failure!,
+                message: failed.value!.failure!,
                 onRetry: () {
-                  onDismiss(failed);
-                  unawaited(uses[failed.id]!.retry());
+                  onDismiss(failed.key);
+                  unawaited(failed.value!.retry());
                 },
-                onDismiss: () => onDismiss(failed),
+                onDismiss: () => onDismiss(failed.key),
               ),
             ),
         ],
@@ -205,7 +199,7 @@ class _CompactRow extends StatelessWidget {
   final List<api.BotUiEntry> controls;
   final Map<String, BotUiUse?> uses;
   final bool offline;
-  final _OnUse onUse;
+  final BotControlUse onUse;
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +209,7 @@ class _CompactRow extends StatelessWidget {
       runAlignment: WrapAlignment.end,
       children: [
         for (final control in controls)
-          _ControlChip(
+          BotCallControlChip(
             control: control,
             pending: uses[control.id]?.pending ?? false,
             offline: offline,
@@ -242,75 +236,6 @@ class _CompactRow extends StatelessWidget {
         const SizedBox(width: AppSpacing.s8),
         Expanded(child: chips),
       ],
-    );
-  }
-}
-
-/// One control's chip. A plain control is used on press; one that offers
-/// options opens them, and the pick is the use.
-class _ControlChip extends StatefulWidget {
-  const _ControlChip({
-    required this.control,
-    required this.pending,
-    required this.offline,
-    required this.onUse,
-  });
-
-  final api.BotUiEntry control;
-  final bool pending;
-  final bool offline;
-  final _OnUse onUse;
-
-  @override
-  State<_ControlChip> createState() => _ControlChipState();
-}
-
-class _ControlChipState extends State<_ControlChip> {
-  final _menu = GlobalKey<ContextMenuRegionState>();
-
-  /// The wire carries no current value, so the menu marks the last pick made here.
-  String? _lastPicked;
-
-  @override
-  Widget build(BuildContext context) {
-    final control = widget.control;
-    final reveal = HoverRevealScope.maybeOf(context);
-    final chip = CallDockButton(
-      icon: _iconFor(control.icon),
-      tooltip: widget.offline
-          ? '${control.label} - bot offline'
-          : control.label,
-      active: false,
-      pending: widget.pending,
-      unavailable: widget.offline,
-      onPressed: control.options.isEmpty
-          ? () => widget.onUse(control, null)
-          : () => _menu.currentState?.open(),
-    );
-    // An offline bot would answer 409, so it gets no menu to pick from.
-    if (control.options.isEmpty || widget.offline) return chip;
-    return ContextMenuRegion(
-      key: _menu,
-      // The chip is already a tab stop and owns its press.
-      ownsFocusNode: false,
-      enableLongPress: false,
-      opensAbove: true,
-      // A fullscreen dock folds away under an open menu unless told to stay.
-      onOpenChanged: (open) => reveal?.pin(open),
-      itemsBuilder: (context, close) => [
-        AppMenuLabel(control.label),
-        for (final option in control.options)
-          AppMenuItem(
-            label: option.label,
-            selected: option.id == _lastPicked,
-            onTap: () {
-              close();
-              setState(() => _lastPicked = option.id);
-              widget.onUse(control, option.id);
-            },
-          ),
-      ],
-      child: chip,
     );
   }
 }

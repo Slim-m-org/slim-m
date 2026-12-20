@@ -13,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart' show formatPlaybackTime;
 import '../../members/providers/member_presence.dart' show membersProvider;
+import '../providers/bot_call_groups.dart' show dockShowsWatchPlayer;
 import '../providers/watch_room.dart';
 import 'direct_play_panel.dart';
 import 'second_clock.dart';
@@ -73,7 +74,10 @@ class _WatchSessionBarState extends ConsumerState<WatchSessionBar>
     final now = ref.watch(watchClockProvider)();
     final live = room != null && !room.isStale(now);
     tickWhile(live);
-    if (!live) return const SizedBox.shrink();
+    // The dock's player already carries the title and the position.
+    if (!live || dockShowsWatchPlayer(ref, widget.channelId)) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s12),
       child: _Bar(room: room, position: room.positionAt(now)),

@@ -83,11 +83,18 @@ typedef CallScreen = ({
   FakeSession session,
 });
 
-MockClient _client() {
+MockClient _client(Map<String, Object?>? watchSession) {
   final quiet = quietClient();
   return MockClient((request) async {
     final path = request.url.path;
     if (path.endsWith('/voice/heartbeat')) return http.Response('', 204);
+    if (path.endsWith('/watch-session') && watchSession != null) {
+      return http.Response(
+        jsonEncode(watchSession),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     if (path.endsWith('/voice/token')) {
       return http.Response(
         jsonEncode({
@@ -108,7 +115,8 @@ MockClient _client() {
 }
 
 /// Pumps the call screen at [size]; [canvas] opens the canvas over the call
-/// [bots] offers the playback controls and [share] puts a screen on the stage.
+/// [bots] offers the playback controls ([bot] replaces the default ones),
+/// [share] puts a screen on the stage and [watchSession] is the room's film.
 Future<CallScreen> pumpCallScreen(
   WidgetTester tester,
   Size size, {
@@ -116,6 +124,9 @@ Future<CallScreen> pumpCallScreen(
   bool bots = true,
   bool share = true,
   Brightness brightness = Brightness.dark,
+  Map<String, Object?>? watchSession,
+  api.ChannelBotUi? bot,
+  List<Override> overrides = const [],
 }) async {
   // The first-call tips are a one-off overlay; this harness measures the call screen after them.
   SharedPreferences.setMockInitialValues({
@@ -126,8 +137,9 @@ Future<CallScreen> pumpCallScreen(
   final session = FakeSession(supportsAudioOutputSelection: false);
   final fixture = setup(
     signedIn: true,
-    httpClient: _client(),
+    httpClient: _client(watchSession),
     extraOverrides: [
+      ...overrides,
       voiceRosterProvider(
         callChannelId,
       ).overrideWith((ref) => const Stream.empty()),
@@ -137,7 +149,7 @@ Future<CallScreen> pumpCallScreen(
       ),
       channelBotUiProvider(
         callChannelId,
-      ).overrideWith((ref) async => bots ? [_bot] : const []),
+      ).overrideWith((ref) async => bots ? [bot ?? _bot] : const []),
     ],
   );
   final store = await fixture.container.read(storeProvider.future);
