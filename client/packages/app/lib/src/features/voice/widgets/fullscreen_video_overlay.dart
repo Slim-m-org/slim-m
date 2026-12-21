@@ -277,7 +277,10 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
             child: SafeArea(
               bottom: false,
               child: shown
-                  ? _VideoHeader(label: widget.label, onClose: _exit)
+                  ? HoverHold(
+                      onHold: hold,
+                      child: _VideoHeader(label: widget.label, onClose: _exit),
+                    )
                   : const SizedBox.shrink(),
             ),
           ),
@@ -289,10 +292,13 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
                 top: false,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 260),
-                  child: StreamVolumePill(
-                    identity: widget.identity,
-                    controller: controller,
+                  child: HoverHold(
                     onHold: hold,
+                    child: StreamVolumePill(
+                      identity: widget.identity,
+                      controller: controller,
+                      onHold: hold,
+                    ),
                   ),
                 ),
               ),

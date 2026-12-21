@@ -197,6 +197,41 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a tap where the faded tab sits brings the controls back, not the dock',
+    (tester) async {
+      await _open(tester, sound: false);
+      await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
+      await _settle(tester);
+      expect(find.text("Ada's screen"), findsNothing);
+      expect(_handleOpacity(tester), 0);
+
+      await tester.tapAt(tester.getCenter(find.byTooltip('Show controls')));
+      await _settle(tester);
+      expect(find.text("Ada's screen"), findsOneWidget);
+      expect(
+        find.byKey(FullscreenVideoDock.dockKey).hitTestable(),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('a mouse resting on the header keeps it up', (tester) async {
+    await _open(tester, sound: false);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(600, 300));
+    await mouse.moveTo(tester.getCenter(find.text("Ada's screen")));
+    await tester.pump();
+    await tester.pump(kStreamControlsTouchHold * 2);
+    await _settle(tester);
+    expect(find.text("Ada's screen"), findsOneWidget);
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      isNot(SystemMouseCursors.none),
+    );
+  });
+
   testWidgets('on a phone the dock buttons are 44 point targets', (
     tester,
   ) async {

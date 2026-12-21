@@ -17,6 +17,21 @@ import 'package:flutter/material.dart';
 /// How long a touch keeps the controls up once nothing holds them.
 const Duration kStreamControlsTouchHold = Duration(seconds: 4);
 
+/// Holds the controls up while a mouse rests on [child], so an idle view never hides the control under the pointer.
+class HoverHold extends StatelessWidget {
+  const HoverHold({super.key, required this.onHold, required this.child});
+
+  final ValueChanged<bool> onHold;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => onHold(true),
+    onExit: (_) => onHold(false),
+    child: child,
+  );
+}
+
 class StreamControlsReveal extends StatefulWidget {
   const StreamControlsReveal({
     super.key,

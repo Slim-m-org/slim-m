@@ -278,6 +278,15 @@ class _DockHandleState extends State<_DockHandle> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final label = widget.revealed ? 'Hide controls' : 'Show controls';
+    final handle = _build(tokens, label);
+    // Wrapped only while hidden, so a tap there reaches the view behind and the visible handle keeps its reach above.
+    if (widget.shown) return handle;
+    return IgnorePointer(
+      child: ExcludeFocus(child: ExcludeSemantics(child: handle)),
+    );
+  }
+
+  Widget _build(AppTokens tokens, String label) {
     // Outermost, so the reach into the room above is not cut off by the semantics and tooltip boxes.
     return AppTouchHitArea(
       alignment: Alignment.bottomCenter,
