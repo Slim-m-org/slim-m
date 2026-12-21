@@ -6,11 +6,13 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../desktop/desktop_window_port.dart' show DesktopWindowEventKind;
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../desktop/window_fullscreen_hold.dart';
 import '../../../providers/phone_landscape.dart';
@@ -18,6 +20,7 @@ import '../../../widgets/covers_page.dart';
 import '../providers/fullscreen_video.dart';
 import 'fullscreen_video_controls.dart';
 import 'stream_controls_reveal.dart';
+import 'youtube_local_band.dart';
 
 class YoutubeWatchFullscreen extends ConsumerStatefulWidget {
   const YoutubeWatchFullscreen({
@@ -25,7 +28,17 @@ class YoutubeWatchFullscreen extends ConsumerStatefulWidget {
     required this.view,
     required this.botUserId,
     required this.title,
+    required this.localAt,
+    required this.onRejoin,
+    this.pinned = true,
   });
+
+  /// Where the room is while this viewer watches on their own, else null.
+  final ValueListenable<Duration?> localAt;
+  final VoidCallback onRejoin;
+
+  /// Keeps the header and dock up: over an iframe or webview no pointer reaches Flutter to bring them back.
+  final bool pinned;
 
   /// The picture, already built for this route.
   final Widget view;
@@ -45,6 +58,8 @@ class _YoutubeWatchFullscreenState
     extends ConsumerState<YoutubeWatchFullscreen> {
   late final WindowFullscreenHold _windowHold;
   late final PhoneLandscapeHold _landscape;
+  StreamSubscription<DesktopWindowEventKind>? _windowLeaves;
+  double _dockHeight = 0;
 
   @override
   void initState() {
@@ -57,6 +72,12 @@ class _YoutubeWatchFullscreenState
       ref.read(fullscreenVideoActiveProvider.notifier),
       ref.read(desktopWindowShellProvider),
     );
+    final shell = ref.read(desktopWindowShellProvider);
+    if (shell.active) {
+      _windowLeaves = shell.port.events
+          .where((kind) => kind == DesktopWindowEventKind.leaveFullScreen)
+          .listen((_) => _exit());
+    }
     unawaited(_landscape.enter());
     scheduleMicrotask(() {
       if (mounted) unawaited(_windowHold.enter());
@@ -65,9 +86,14 @@ class _YoutubeWatchFullscreenState
 
   @override
   void dispose() {
+    unawaited(_windowLeaves?.cancel());
     _windowHold.release();
     _landscape.release();
     super.dispose();
+  }
+
+  void _onDockHeight(double height) {
+    if (mounted && height != _dockHeight) setState(() => _dockHeight = height);
   }
 
   void _exit() => Navigator.of(context).maybePop();
@@ -80,36 +106,50 @@ class _YoutubeWatchFullscreenState
     final stage = StreamControlsReveal(
       initiallyShown: true,
       tapToggles: true,
-      builder: (context, shown, hold) => Stack(
-        children: [
-          Positioned.fill(child: CoversPage(child: widget.view)),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: shown
-                  ? _Header(title: widget.title, onClose: _exit)
-                  : const SizedBox.shrink(),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: FullscreenVideoDock(
-                identity: widget.botUserId,
-                awake: shown,
-                onHold: hold,
-                onHeight: (_) {},
+      builder: (context, revealed, hold) {
+        final shown = revealed || widget.pinned;
+        return Stack(
+          children: [
+            Positioned.fill(child: CoversPage(child: widget.view)),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: shown
+                    ? _Header(title: widget.title, onClose: _exit)
+                    : const SizedBox.shrink(),
               ),
             ),
-          ),
-        ],
-      ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: _dockHeight,
+              child: ValueListenableBuilder<Duration?>(
+                valueListenable: widget.localAt,
+                builder: (context, at, _) => at == null
+                    ? const SizedBox.shrink()
+                    : YoutubeLocalBand(roomAt: at, onRejoin: widget.onRejoin),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: FullscreenVideoDock(
+                  identity: widget.botUserId,
+                  awake: shown,
+                  onHold: hold,
+                  onHeight: _onDockHeight,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
     final page = CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _exit},

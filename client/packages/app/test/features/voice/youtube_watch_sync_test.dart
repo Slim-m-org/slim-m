@@ -93,7 +93,11 @@ void main() {
       await rig.sync.onRoom(_room(playing: false));
       rig.player.emit(const VideoPlaying());
       await rig.sync.step();
-      expect(rig.player.pauses, 1);
+      expect(
+        rig.player.pauses,
+        2,
+        reason: 'once on the room, once on the embed autoplaying',
+      );
       expect(rig.sync.state.localAt, isNull);
     },
   );

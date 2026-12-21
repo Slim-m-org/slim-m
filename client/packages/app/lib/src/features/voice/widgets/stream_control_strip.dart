@@ -29,7 +29,10 @@ class StreamControlStrip extends StatelessWidget {
     this.volume,
     this.quality,
     this.onFullscreen,
-  });
+  }) : assert(
+         (onMore == null) == (menuGroup == null),
+         'onMore and menuGroup come together',
+       );
 
   final bool shown;
 

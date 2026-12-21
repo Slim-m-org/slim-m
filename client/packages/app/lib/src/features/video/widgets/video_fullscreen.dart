@@ -14,17 +14,20 @@ import '../../../providers/phone_landscape.dart';
 import '../../../widgets/system_bars.dart';
 import '../../../widgets/covers_page.dart';
 
+const Duration _routeFade = Duration(milliseconds: 300);
+
 /// Shows and takes down one player's fullscreen route.
 class VideoFullscreenRoute {
   NavigatorState? _navigator;
   bool _on = false;
 
-  /// [page] wraps [view] in a page of its own where the player's default will not do.
+  /// [page] wraps [view] in a page of its own where the player's default will not do; [instant] skips the route's animation.
   void show(
     BuildContext context,
     Widget view,
     void Function() onExit, {
     Widget Function(Widget view)? page,
+    bool instant = false,
   }) {
     if (_on) return;
     _on = true;
@@ -34,6 +37,8 @@ class VideoFullscreenRoute {
           .push(
             PageRouteBuilder<void>(
               opaque: true,
+              transitionDuration: instant ? Duration.zero : _routeFade,
+              reverseTransitionDuration: instant ? Duration.zero : _routeFade,
               pageBuilder: (_, _, _) =>
                   page?.call(view) ?? _VideoFullscreen(view: view),
             ),
@@ -59,7 +64,9 @@ class VideoFullscreenRoute {
     _on = false;
     final navigator = _navigator;
     // The tree is locked while the owner disposes, so the route leaves after the frame.
-    SchedulerBinding.instance.addPostFrameCallback((_) => navigator?.pop());
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (navigator != null && navigator.mounted) navigator.pop();
+    });
   }
 }
 

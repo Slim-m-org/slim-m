@@ -47,11 +47,14 @@ class YoutubeWatchSync {
     required WatchVideoLoad load,
     required DateTime Function() clock,
     required String loadedId,
+    bool watchingOnOwn = false,
   }) : _player = player,
        _load = load,
        _clock = clock,
        _loadedId = loadedId,
-       _loadedAt = clock() {
+       _loadedAt = clock(),
+       _local = watchingOnOwn,
+       _holdPaused = watchingOnOwn {
     _events = player.events.listen(_onEvent);
   }
 
@@ -65,10 +68,11 @@ class YoutubeWatchSync {
   String _loadedId;
   DateTime _loadedAt;
   int? _epoch;
-  bool _playing = false;
+  bool? _playing;
   bool _buffering = false;
   bool _ended = false;
-  bool _local = false;
+  bool _local;
+  final bool _holdPaused;
   bool? _asked;
   DateTime? _askedAt;
   DateTime? _seekedAt;
@@ -201,6 +205,15 @@ class YoutubeWatchSync {
     if (askedFor) _asked = null;
     // The embed autoplays every load, which is the sync's own doing too.
     final loading = now.difference(_loadedAt) <= _kOwnChange && playing;
+    if (loading && _holdPaused) {
+      unawaited(_player.pause());
+      return;
+    }
+    if (loading && room != null && !_local && !room.playing) {
+      _ask(false, now);
+      unawaited(_player.pause());
+      return;
+    }
     if (room == null || _local || askedFor || loading) return;
     if (room.playing != playing) {
       _local = true;
