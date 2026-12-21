@@ -40,6 +40,8 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
   var player = null;
   var ready = false;
   var pending = null;
+  var current = null;
+  var waiting = false;
   var ticker = null;
 
   function send(message) {
@@ -59,6 +61,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
   }
 
   function onState(e) {
+    if (e.data === 1) waiting = false;
     send({ event: 'state', s: e.data });
     sendTime();
     if (e.data === 1) {
@@ -70,6 +73,8 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
   }
 
   function create(id, start, autoplay) {
+    current = id;
+    waiting = !autoplay;
     player = new YT.Player('player', {
       host: 'https://www.youtube-nocookie.com',
       videoId: id,
@@ -93,6 +98,8 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
   }
 
   function openVideo(id, start, autoplay) {
+    current = id;
+    waiting = !autoplay;
     var spec = { videoId: id, startSeconds: start };
     if (autoplay) player.loadVideoById(spec); else player.cueVideoById(spec);
   }
@@ -108,9 +115,16 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
         pending = [id, start, autoplay];
       }
     },
-    play: function () { if (player && ready) player.playVideo(); },
+    play: function () { if (player && ready) { waiting = false; player.playVideo(); } },
     pause: function () { if (player && ready) player.pauseVideo(); },
-    seek: function (s) { if (player && ready) { player.seekTo(s, true); sendTime(); } },
+    seek: function (s) {
+      if (!player || !ready) return;
+      var st = player.getPlayerState();
+      // A seek from cued or unstarted would start the video, so a waiting one is cued again there.
+      if (waiting && (st === 5 || st === -1)) player.cueVideoById({ videoId: current, startSeconds: s });
+      else player.seekTo(s, true);
+      sendTime();
+    },
     exitFullscreen: function () {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (document.webkitFullscreenElement) document.webkitExitFullscreen();

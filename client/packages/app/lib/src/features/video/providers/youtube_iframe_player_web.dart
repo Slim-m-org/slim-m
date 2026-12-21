@@ -55,6 +55,8 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   Duration _position = Duration.zero;
   DateTime? _playingSince;
   int? _state;
+  String? _videoId;
+  bool _waiting = false;
 
   @override
   Stream<VideoPlayerEvent> get events => _events.stream;
@@ -67,6 +69,8 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   }) async {
     _position = start;
     _playingSince = null;
+    _videoId = videoId;
+    _waiting = !autoplay;
     if (_frame.src.isEmpty) {
       _frame.src = _embedUrl(videoId, start, autoplay).toString();
       _startHandshake();
@@ -78,7 +82,10 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   }
 
   @override
-  Future<void> play() async => _command('playVideo');
+  Future<void> play() async {
+    _waiting = false;
+    _command('playVideo');
+  }
 
   @override
   Future<void> pause() async => _command('pauseVideo');
@@ -87,7 +94,15 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   Future<void> seekTo(Duration position) async {
     _position = position;
     if (_playingSince != null) _playingSince = clock.now();
-    _command('seekTo', [position.inMilliseconds / 1000, true]);
+    final seconds = position.inMilliseconds / 1000;
+    // A seek from cued or unstarted would start the video, so a waiting one is cued again there.
+    if (_waiting && (_state == null || _state == 5 || _state == -1)) {
+      _command('cueVideoById', [
+        {'videoId': _videoId, 'startSeconds': seconds},
+      ]);
+      return;
+    }
+    _command('seekTo', [seconds, true]);
   }
 
   @override
@@ -202,6 +217,7 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   void _onState(Object? raw) {
     if (raw is! num || raw.toInt() == _state) return;
     final state = _state = raw.toInt();
+    if (state == 1) _waiting = false;
     _playingSince = state == 1 ? clock.now() : null;
     final event = switch (state) {
       0 => const VideoEnded(),

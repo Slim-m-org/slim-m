@@ -211,6 +211,7 @@ void main() {
 
   test('a paused room that never reports state is asked once', () async {
     final rig = _Rig();
+    rig.player.reported = const Duration(seconds: 30);
     await rig.sync.onRoom(_room(playing: false));
     for (var i = 0; i < 4; i++) {
       rig.advance(const Duration(seconds: 4));
@@ -253,4 +254,73 @@ void main() {
       expect(rig.sync.state.localAt, isNotNull);
     },
   );
+
+  group('a seek of a video that is still waiting', () {
+    YoutubeWatchSync waiting(_Rig rig) {
+      rig.player.cued = true;
+      return YoutubeWatchSync(
+        player: rig.player,
+        load: (id, start, title, {autoplay = true}) async {},
+        clock: () => rig.now,
+        loadedId: 'dQw4w9WgXcQ',
+        autoplay: false,
+      );
+    }
+
+    test(
+      'a host scrub in a paused room does not start it or go local',
+      () async {
+        final rig = _Rig();
+        final sync = waiting(rig);
+        await sync.onRoom(_room(playing: false));
+        await sync.onRoom(
+          _room(
+            playing: false,
+            epoch: 2,
+            position: const Duration(seconds: 90),
+            sampled: rig.now,
+          ),
+        );
+        expect(rig.player.reported, const Duration(seconds: 90));
+        expect(rig.player.pauses, greaterThan(0));
+        expect(sync.state.localAt, isNull);
+        sync.dispose();
+      },
+    );
+
+    test(
+      'rejoining while it waits leaves it paused and with the room',
+      () async {
+        final rig = _Rig();
+        final sync = waiting(rig);
+        await sync.onRoom(_room(playing: false));
+        await sync.rejoin();
+        expect(rig.player.pauses, greaterThan(0));
+        expect(sync.state.localAt, isNull);
+        sync.dispose();
+      },
+    );
+
+    test('a drift seek on a paused join does not start it', () async {
+      final rig = _Rig();
+      final sync = waiting(rig);
+      await sync.onRoom(_room(playing: false));
+      await sync.step();
+      expect(rig.player.reported, const Duration(seconds: 30));
+      expect(rig.player.pauses, greaterThan(0));
+      expect(sync.state.localAt, isNull);
+      sync.dispose();
+    });
+
+    test('a play the viewer makes after the seek is still their own', () async {
+      final rig = _Rig();
+      final sync = waiting(rig);
+      await sync.onRoom(_room(playing: false));
+      await sync.step();
+      rig.advance(const Duration(seconds: 10));
+      rig.player.emit(const VideoPlaying());
+      expect(sync.state.localAt, isNotNull);
+      sync.dispose();
+    });
+  });
 }

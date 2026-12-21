@@ -82,6 +82,9 @@ class YoutubeWatchSync {
 
   /// What was asked while the player had not yet said whether it plays, once per load.
   bool? _askedUnknown;
+
+  /// Until when a playing report is YouTube starting from a seek of a waiting video, not the viewer.
+  DateTime? _seekStartUntil;
   bool? _asked;
   DateTime? _askedAt;
   DateTime? _seekedAt;
@@ -179,7 +182,11 @@ class YoutubeWatchSync {
 
   Future<void> _seek(Duration target, DateTime now) async {
     _seekedAt = now;
+    final room = _room;
+    final paused = room != null && !room.playing && _playing != true;
+    if (paused) _seekStartUntil = now.add(_kOwnChange);
     await _player.seekTo(target);
+    if (paused) await _player.pause();
   }
 
   /// Watches the room again from where it is now.
@@ -234,6 +241,12 @@ class YoutubeWatchSync {
     // The embed autoplays every load, which is the sync's own doing too.
     final first = playing && _awaitAutoplay;
     if (playing) _awaitAutoplay = false;
+    final until = _seekStartUntil;
+    if (playing && until != null && !now.isAfter(until)) {
+      _seekStartUntil = null;
+      unawaited(_player.pause());
+      return;
+    }
     if (first && room != null && !_local && !room.playing) {
       _ask(false, now);
       unawaited(_player.pause());

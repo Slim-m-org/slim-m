@@ -15,6 +15,7 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   final _texture = ValueNotifier<int?>(null);
   final loads = <({String id, Duration start})>[];
   final autoplays = <bool>[];
+  bool cued = false;
   final sizes = <(Size, double)>[];
   final pointers = <(VideoPointerKind, Offset)>[];
   int plays = 0;
@@ -47,17 +48,28 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   }) async {
     loads.add((id: videoId, start: start));
     autoplays.add(autoplay);
+    cued = !autoplay;
     _texture.value = textureId;
   }
 
   @override
-  Future<void> play() async => plays++;
+  Future<void> play() async {
+    plays++;
+    cued = false;
+  }
 
   @override
   Future<void> pause() async => pauses++;
 
   @override
-  Future<void> seekTo(Duration position) async => reported = position;
+  Future<void> seekTo(Duration position) async {
+    reported = position;
+    // YouTube starts a video that is seeked while it waits, cued or unstarted.
+    if (cued) {
+      cued = false;
+      emit(const VideoPlaying());
+    }
+  }
 
   @override
   Future<Duration> position() async => reported;
