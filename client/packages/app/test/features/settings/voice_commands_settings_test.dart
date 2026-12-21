@@ -104,7 +104,9 @@ void main() {
   ) async {
     final patches = await _pump(tester, mode: 'always');
     expect(
-      find.text('Say "hey space, mark that" or "hey space, note ...".'),
+      find.text(
+        'After "hey space": mark this, clip that (also marks), note ..., pause stream, play stream.',
+      ),
       findsOneWidget,
     );
     tester.widget<SettingsToggleRow>(_switch).onChanged!(true);

@@ -328,7 +328,7 @@ void main() {
     tester,
   ) async {
     final rig = await _pump(tester, _dock());
-    const listening = 'Listening - say mark that, or note ...';
+    const listening = 'Listening - say mark, clip, note ..., pause or play';
 
     rig.events.add(const api.VoiceCommandHeard(channelId: 'voice-2'));
     await tester.pump();
