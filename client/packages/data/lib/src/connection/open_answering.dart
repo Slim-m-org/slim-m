@@ -16,6 +16,9 @@ const browserOpenRetries = [
   Duration(seconds: 3),
 ];
 
+/// Past this no further try starts, so a slow failure is not sat through four times.
+const _retryWithin = Duration(seconds: 10);
+
 /// Opens the database, and with [retryAfter] returns it only once a query answers.
 ///
 /// Each failed copy is closed before the next try: the worker keeps answering
@@ -23,11 +26,14 @@ const browserOpenRetries = [
 Future<SlimmDatabase> openAnsweringDatabase(
   Future<QueryExecutor> Function() open, {
   List<Duration> retryAfter = const [],
+  Duration retryWithin = _retryWithin,
 }) async {
+  final spent = Stopwatch()..start();
   for (final wait in retryAfter) {
     try {
       return await _openAndAsk(open);
     } catch (error, stack) {
+      if (spent.elapsed >= retryWithin) rethrow;
       AppLog.warning(
         LogTag.data,
         'the local database did not answer, trying again',

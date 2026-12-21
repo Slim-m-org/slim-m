@@ -63,6 +63,20 @@ void main() {
     expect(opens.closed, opens.opened);
   });
 
+  test('a failure that took too long is reported, not tried again', () async {
+    final opens = _DeadOpens(99);
+
+    await expectLater(
+      openAnsweringDatabase(
+        opens.call,
+        retryAfter: _noWait,
+        retryWithin: Duration.zero,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(opens.opened, 1);
+  });
+
   test('without retries the database is opened once and not queried', () async {
     final opens = _DeadOpens(1);
     final db = await openAnsweringDatabase(opens.call);

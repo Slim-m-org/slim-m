@@ -26,6 +26,11 @@ test.describe('signing in', () => {
   const loseSqlite = (app: FlutterApp, web: string, times: number) =>
     app.page.request.get(`${web}/__e2e/lose/sqlite3.wasm/${times}`);
 
+  // Every spec shares one stack, so a test that failed half way must not leave the file refused.
+  test.afterEach(async ({ request, stack }) => {
+    await request.get(`${stack.web}/__e2e/lose/sqlite3.wasm/0`);
+  });
+
   test('a lost download of the local database recovers without a click', async ({ users, stack }) => {
     const { alice } = users;
     await signIn(alice, stack, 'alice');
