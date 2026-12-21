@@ -207,6 +207,7 @@ mod users;
 mod version;
 mod viewable_message;
 mod voice;
+pub(crate) use bot_ui::use_call_control;
 pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,

@@ -38,6 +38,7 @@ mod soundboard;
 mod soundboard_emoji;
 mod soundboard_migration;
 mod soundboard_starter;
+mod spoken_stream_control;
 mod strong_noise_suppression;
 mod tts;
 mod uplink_test;

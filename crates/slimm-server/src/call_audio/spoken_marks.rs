@@ -7,6 +7,7 @@
 use super::AcceptedSegment;
 use super::commands::{Listening, Parsed, WakePhrase};
 use super::marks;
+use super::spoken_stream;
 use crate::http::AppState;
 use crate::hub::Event;
 use crate::ids::{CallTranscriptId, CallTranscriptMarkId};
@@ -48,6 +49,10 @@ impl Ears {
         {
             Parsed::Mark => (MarkKind::Mark, None),
             Parsed::Note(text) => (MarkKind::Note, Some(text)),
+            Parsed::Stream(action) => {
+                spoken_stream::act(state, segment, action).await;
+                return;
+            }
             Parsed::Wake => {
                 state.hub.publish(Event::VoiceCommandHeard {
                     user_id: segment.user_id,

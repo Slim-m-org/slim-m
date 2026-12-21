@@ -18,6 +18,7 @@ pub mod runtime;
 mod segments;
 pub mod session;
 pub mod spoken_marks;
+mod spoken_stream;
 pub mod transcript;
 mod types;
 mod view;

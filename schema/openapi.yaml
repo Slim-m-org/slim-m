@@ -17689,8 +17689,11 @@ components:
           type: boolean
           description: >
             Whether a transcribed call acts on its wake phrase ("hey space,
-            mark that" and "hey space, note ..."), reading only the transcript's
-            own text. Off by default; absent on older servers, read as false.
+            mark that", "clip that" which also marks, "note ...", and "pause
+            stream" or "play stream", which press the play/pause control of
+            the bot holding the call's watch session, for a speaker who may),
+            reading only the transcript's own text. Off by default; absent on
+            older servers, read as false.
         voice_command_phrase:
           type: string
           description: The wake phrase, "hey space" by default.

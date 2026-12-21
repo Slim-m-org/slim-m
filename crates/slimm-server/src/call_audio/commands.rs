@@ -24,6 +24,26 @@ const SOFT_HEY: [&str; 4] = ["a", "ay", "eh", "8"];
 /// "clip" counts as a mark: it is what people say, and a mark is all this records.
 const MARK_VERBS: [&str; 3] = ["mark", "bookmark", "clip"];
 const RESERVED: [&str; 3] = ["mark", "note", "bookmark"];
+/// "mark this" written as a name; it counts only when it is the whole command.
+const MARK_ALONE_WORD: &str = "marcus";
+const PAUSE_VERBS: [&str; 1] = ["pause"];
+/// What the base model was heard to write for "play" alone, "pause stream" and "play stream"; see `stream`.
+const PLAY_VERBS: [&str; 3] = ["play", "resume", "unpause"];
+const PLAY_ONLY_WORD: &str = "player";
+/// What a stream command may name after its verb; anything else is ordinary talk ("play despacito").
+const STREAM_NOUNS: [&str; 8] = [
+    "stream", "movie", "film", "video", "show", "playback", "it", "party",
+];
+const STREAM_DETERMINERS: [&str; 5] = ["the", "this", "that", "my", "our"];
+/// What a note may start with that is not part of the note.
+const NOTE_LEAD: [&str; 3] = ["this", "that", "down"];
+
+/// What a spoken command asks of the stream playing in the speaker's call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamAction {
+    Pause,
+    Play,
+}
 
 /// What one line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +53,7 @@ pub enum Parsed {
     Wake,
     Mark,
     Note(String),
+    Stream(StreamAction),
 }
 
 /// A Space's wake phrase, normalised into words.
@@ -84,7 +105,7 @@ fn words(text: &str) -> Vec<String> {
 /// What whisper was measured to write for a short phrase word it misheard.
 fn aliases(want: &str) -> &'static [&'static str] {
     match want {
-        "hey" => &["pay", "hay"],
+        "hey" => &["pay", "hay", "hi", "k", "case"],
         _ => &[],
     }
 }
@@ -126,13 +147,54 @@ fn command(rest: &[String]) -> Parsed {
     let Some(verb) = rest.first() else {
         return Parsed::None;
     };
-    if MARK_VERBS.contains(&verb.as_str()) {
+    if MARK_VERBS.contains(&verb.as_str()) || (verb == MARK_ALONE_WORD && rest.len() == 1) {
         return Parsed::Mark;
     }
-    if verb == "note" && rest.len() > 1 {
-        return Parsed::Note(rest[1..].join(" ").chars().take(MAX_NOTE_CHARS).collect());
+    if verb == "note" {
+        return note(&rest[1..]);
     }
-    Parsed::None
+    stream(rest).map_or(Parsed::None, Parsed::Stream)
+}
+
+/// A note's text, without a leading "this" or "that"; nothing left is no note.
+fn note(text: &[String]) -> Parsed {
+    let text = match text.first() {
+        Some(first) if NOTE_LEAD.contains(&first.as_str()) => &text[1..],
+        _ => text,
+    };
+    if text.is_empty() {
+        return Parsed::None;
+    }
+    Parsed::Note(text.join(" ").chars().take(MAX_NOTE_CHARS).collect())
+}
+
+/// A pause or play verb alone, or with one stream noun after it ("pause the movie", "play stream").
+fn stream(rest: &[String]) -> Option<StreamAction> {
+    let (verb, object) = rest.split_first()?;
+    let action = match verb.as_str() {
+        v if PAUSE_VERBS.contains(&v) => StreamAction::Pause,
+        v if PLAY_VERBS.contains(&v) => StreamAction::Play,
+        PLAY_ONLY_WORD if object.is_empty() => return Some(StreamAction::Play),
+        "playstream" if object.is_empty() => return Some(StreamAction::Play),
+        "pausestream" if object.is_empty() => return Some(StreamAction::Pause),
+        "post" if object.first().is_some_and(|w| w != "it") => StreamAction::Pause,
+        _ => return None,
+    };
+    let object = match object.split_last() {
+        Some((last, head)) if last == "please" => head,
+        _ => object,
+    };
+    let noun = match object.split_first() {
+        Some((first, tail)) if STREAM_DETERMINERS.contains(&first.as_str()) => tail,
+        _ => object,
+    };
+    let named = match noun {
+        [] => object.is_empty(),
+        [one] => STREAM_NOUNS.contains(&one.as_str()),
+        [watch, party] => watch == "watch" && party == "party",
+        _ => false,
+    };
+    named.then_some(action)
 }
 
 /// What `text` asks for under `phrase`: the phrase's words in order anywhere in
