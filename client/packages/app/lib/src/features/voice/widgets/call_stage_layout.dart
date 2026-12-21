@@ -18,6 +18,8 @@ import '../../modules/providers/module_rooms.dart';
 import '../../modules/widgets/call_scene_launcher.dart';
 import '../../modules/widgets/call_scene_stage.dart';
 import '../providers/direct_play_provider.dart';
+import '../providers/call_mini_player.dart';
+import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_health.dart';
 import '../providers/voice_controller.dart';
@@ -92,14 +94,23 @@ class CallStageLayout extends ConsumerWidget {
     final gap = ref.watch(callRosterGapProvider);
     final watch = ref.watch(shareWatchProvider);
     final watching = ref.read(shareWatchProvider.notifier);
-    final shares = activeShares(
-      participants,
-      stopped: watch.stopped,
-      focusedIdentity: watch.focused,
-    );
+    final poppedOut = {
+      for (final f in ref.watch(popOutLiveFeedsProvider))
+        if (f.kind == FeedKind.screenShare) f.identity,
+    };
+    final shares = [
+      for (final s in activeShares(
+        participants,
+        stopped: watch.stopped,
+        focusedIdentity: watch.focused,
+      ))
+        if (!poppedOut.contains(s.identity)) s,
+    ];
     final unwatchedShares = [
       for (final p in participants)
-        if (p.isScreenSharing && watch.unwatched(p.identity)) p,
+        if (p.isScreenSharing &&
+            (watch.unwatched(p.identity) || poppedOut.contains(p.identity)))
+          p,
     ];
     final channelId = voice.channelId;
     final partyOnCall =
@@ -163,6 +174,7 @@ class CallStageLayout extends ConsumerWidget {
               participants: withPendingPeers(participants, gap.connecting),
               shares: shares,
               unwatchedShares: unwatchedShares,
+              poppedOutShares: poppedOut,
               focused: watch.focused,
               directStage: directStage,
               callScene: callScene,

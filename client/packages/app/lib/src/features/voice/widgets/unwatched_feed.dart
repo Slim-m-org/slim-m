@@ -9,6 +9,33 @@ import 'package:slimm_design_system/design_system.dart';
 import '../providers/share_watch.dart';
 import 'video_state_card.dart';
 
+/// Stands in for a stream that plays in its own window, so the call does not show it twice.
+class PoppedOutFeedCard extends StatelessWidget {
+  const PoppedOutFeedCard({
+    super.key,
+    required this.identity,
+    required this.name,
+    required this.onBringBack,
+  });
+
+  static const Key bringBackKey = Key('popped-out-bring-back');
+
+  final String identity;
+  final String name;
+  final VoidCallback onBringBack;
+
+  @override
+  Widget build(BuildContext context) => VideoStateCard(
+    icon: AppIcons.popOut,
+    title: "$name's stream",
+    subtitle: 'Playing in its own window',
+    identity: identity,
+    name: name,
+    actionLabel: 'Bring back here',
+    onAction: onBringBack,
+  );
+}
+
 /// Whose stream it is and one button to start watching it; nothing is subscribed until it is pressed.
 ///
 /// [named] puts the person's name in the title, for a box that stands alone; inside their own tile the name is already there.
