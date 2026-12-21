@@ -91,8 +91,8 @@ Future<FakeVoiceController> _open(
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
+          data: MediaQueryData.fromView(
+            View.of(context),
           ).copyWith(accessibleNavigation: accessible),
           child: child!,
         ),
