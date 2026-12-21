@@ -17,15 +17,21 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
-import '../../../format.dart' show formatPlaybackTime;
 import '../../video/providers/video_host_capability.dart';
 import '../../video/providers/video_playback_coordinator.dart';
+import '../../video/providers/desktop_video.dart';
 import '../../video/providers/desktop_video_player.dart';
 import '../../video/providers/watch_video_host.dart';
 import '../../video/widgets/desktop_video_view.dart';
 import '../../video/widgets/video_fullscreen.dart';
 import '../providers/watch_room.dart';
 import '../providers/youtube_watch_sync.dart';
+import 'stream_control_strip.dart';
+import 'stream_controls_reveal.dart';
+import 'youtube_local_band.dart';
+import 'youtube_watch_fullscreen.dart';
+
+export 'youtube_local_band.dart' show youtubeLocalLine;
 
 /// Whether the room on [channelId] is a YouTube party; only asked once a bot is on the call.
 bool watchingYoutube(WidgetRef ref, String channelId) => ref.watch(
@@ -71,6 +77,10 @@ class _BodyState extends ConsumerState<_Body> {
   WatchVideoHandle? _handle;
   YoutubeWatchSync? _sync;
   YoutubeWatchState _state = const YoutubeWatchState();
+  final _slimFullscreen = VideoFullscreenRoute();
+  bool _inFullscreen = false;
+  bool _switching = false;
+  final _localAt = ValueNotifier<Duration?>(null);
 
   @override
   void initState() {
@@ -94,18 +104,25 @@ class _BodyState extends ConsumerState<_Body> {
     }
   }
 
-  void _attach(WatchRoom room) {
+  void _attach(
+    WatchRoom room, {
+    bool watchingOnOwn = false,
+    bool playingOnOwn = false,
+    Duration? at,
+  }) {
     final factory = ref.read(watchVideoFactoryProvider(widget.kind));
     if (factory == null) return;
     final clock = ref.read(watchClockProvider);
+    final autoplay = watchingOnOwn ? playingOnOwn : room.playing;
     final handle = _handle = factory(
       _container,
       videoId: room.itemId,
-      start: room.positionAt(clock()),
+      start: at ?? room.positionAt(clock()),
       title: room.title,
       onShowFullscreen: (view, onExit) =>
           _fullscreen.show(context, view, onExit),
       onHideFullscreen: _fullscreen.hide,
+      autoplay: autoplay,
     );
     _coordinator.attach(handle.player);
     final sync = _sync = YoutubeWatchSync(
@@ -113,11 +130,15 @@ class _BodyState extends ConsumerState<_Body> {
       load: handle.load,
       clock: clock,
       loadedId: room.itemId,
+      watchingOnOwn: watchingOnOwn,
+      autoplay: autoplay,
     );
     sync.onChange((next) {
+      _localAt.value = next.localAt;
       if (mounted) setState(() => _state = next);
     });
     unawaited(sync.onRoom(room));
+    if (watchingOnOwn) unawaited(sync.step());
     sync.start();
   }
 
@@ -132,9 +153,90 @@ class _BodyState extends ConsumerState<_Body> {
     await handle.release();
   }
 
+  /// Moves the picture between the slot and slim's own full screen route.
+  ///
+  /// A webview or iframe reloads when it changes parent, so those hosts start a
+  /// fresh player that the sync lands on the room's moment; the desktop texture
+  /// moves as it is.
+  Future<void> _enterFullscreen() async {
+    final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+    if (_inFullscreen || _switching || room == null) return;
+    if (_handle?.view != null && !await _rebuildPlayer(room)) return;
+    if (!mounted) return;
+    final handle = _handle;
+    if (handle == null) return;
+    final player = handle.player;
+    setState(() => _inFullscreen = true);
+    _slimFullscreen.show(
+      context,
+      handle.view ??
+          (player is DesktopVideoPlayer
+              ? DesktopVideoView(player: player, fullscreenRoute: true)
+              : const SizedBox.shrink()),
+      () => unawaited(_leaveFullscreen()),
+      instant: true,
+      page: (view) => YoutubeWatchFullscreen(
+        view: view,
+        botUserId: room.botUserId,
+        title: room.title,
+        localAt: _localAt,
+        pinned: handle.view != null,
+        onRejoin: () => unawaited(_sync?.rejoin()),
+      ),
+    );
+  }
+
+  /// A viewer on their own picks up where they were, playing or paused; everyone else lands on the room.
+  Future<bool> _rebuildPlayer(WatchRoom room) async {
+    _switching = true;
+    try {
+      final own = _state.localAt != null;
+      final playing = _sync?.playing ?? false;
+      final at = own ? await _handle?.player.position() : null;
+      if (!mounted) return false;
+      final fresh = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+      if (fresh == null) return false;
+      final sameItem = fresh.itemId == room.itemId;
+      unawaited(_detach());
+      _attach(
+        fresh,
+        watchingOnOwn: own && sameItem,
+        playingOnOwn: playing,
+        at: sameItem ? at : null,
+      );
+      return true;
+    } finally {
+      _switching = false;
+    }
+  }
+
+  Future<void> _leaveFullscreen() async {
+    if (!mounted || !_inFullscreen) return;
+    final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+    if (_handle?.view != null && room != null) {
+      await _rebuildPlayer(room);
+      if (!mounted) return;
+    } else {
+      _exitPageFullscreen();
+    }
+    setState(() => _inFullscreen = false);
+  }
+
+  /// The page's own fullscreen must not outlive the route that showed it.
+  void _exitPageFullscreen() {
+    final player = _handle?.player;
+    if (player is! DesktopVideoPlayer) return;
+    if (_container.read(desktopVideoProvider.notifier).fullscreen.value) {
+      unawaited(player.exitFullscreen());
+    }
+  }
+
   /// The desktop panel was closed: the party plays there again on request.
   @override
   void dispose() {
+    _exitPageFullscreen();
+    _localAt.dispose();
+    _slimFullscreen.dispose();
     _fullscreen.dispose();
     unawaited(_detach());
     super.dispose();
@@ -173,15 +275,49 @@ class _BodyState extends ConsumerState<_Body> {
             ? DesktopVideoView(player: player)
             : const SizedBox.shrink());
     final localAt = _state.localAt;
-    return Stack(
+    // A webview or iframe takes every pointer over it, so there the strip has a row of its own.
+    final reserved = handle.view != null;
+    Widget picture(Widget? strip) => Stack(
       fit: StackFit.expand,
       children: [
-        view,
-        if (localAt != null)
-          _LocalBand(
-            roomAt: localAt,
-            onRejoin: () => unawaited(_sync?.rejoin()),
+        if (!_inFullscreen) view,
+        if (strip != null)
+          Positioned(
+            top: AppSpacing.s8,
+            left: AppSpacing.s8,
+            right: AppSpacing.s8,
+            child: strip,
           ),
+        if (localAt != null)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: YoutubeLocalBand(
+              roomAt: localAt,
+              onRejoin: () => unawaited(_sync?.rejoin()),
+            ),
+          ),
+      ],
+    );
+    if (!reserved) {
+      return StreamControlsReveal(
+        builder: (context, shown, hold) => picture(
+          StreamControlStrip(
+            shown: shown,
+            onFullscreen: () => unawaited(_enterFullscreen()),
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.s4),
+          child: StreamControlStrip(
+            shown: true,
+            onFullscreen: () => unawaited(_enterFullscreen()),
+          ),
+        ),
+        Expanded(child: picture(null)),
       ],
     );
   }
@@ -222,44 +358,3 @@ class _Note extends StatelessWidget {
     );
   }
 }
-
-/// This viewer paused, played or seeked on their own; the room carries on.
-class _LocalBand extends StatelessWidget {
-  const _LocalBand({required this.roomAt, required this.onRejoin});
-
-  final Duration roomAt;
-  final VoidCallback onRejoin;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.bottomCenter,
-    child: Container(
-      constraints: const BoxConstraints(minHeight: AppSizes.rowTouch),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s12,
-        vertical: AppSpacing.s8,
-      ),
-      color: Colors.black87,
-      child: Row(
-        spacing: AppSpacing.s12,
-        children: [
-          Expanded(
-            child: Text(
-              youtubeLocalLine(roomAt),
-              style: AppText.caption.copyWith(color: Colors.white),
-            ),
-          ),
-          AppButton(
-            label: 'Rejoin the room',
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.sm,
-            onPressed: onRejoin,
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-String youtubeLocalLine(Duration roomAt) =>
-    'Watching on your own, the room is at ${formatPlaybackTime(roomAt)}';

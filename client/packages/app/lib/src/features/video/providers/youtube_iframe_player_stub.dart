@@ -17,8 +17,11 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   Stream<VideoPlayerEvent> get events => throw UnsupportedError('web only');
 
   @override
-  Future<void> load(String videoId, {Duration start = Duration.zero}) =>
-      throw UnsupportedError('web only');
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  }) => throw UnsupportedError('web only');
 
   @override
   Future<void> play() => throw UnsupportedError('web only');

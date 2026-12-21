@@ -24,20 +24,23 @@ class StreamControlStrip extends StatelessWidget {
   const StreamControlStrip({
     super.key,
     required this.shown,
-    required this.onMore,
-    required this.menuGroup,
+    this.onMore,
+    this.menuGroup,
     this.volume,
     this.quality,
     this.onFullscreen,
-  });
+  }) : assert(
+         (onMore == null) == (menuGroup == null),
+         'onMore and menuGroup come together',
+       );
 
   final bool shown;
 
-  /// Opens the tile's menu beside the button; gets the button's own context.
-  final void Function(BuildContext button) onMore;
+  /// Opens the tile's menu beside the button; gets the button's own context. Null leaves the button out, for a tile with no menu.
+  final void Function(BuildContext button)? onMore;
 
   /// The tap-region group of the menu [onMore] opens, so a second press on the button closes it.
-  final Object menuGroup;
+  final Object? menuGroup;
   final Widget? volume;
   final Widget? quality;
   final VoidCallback? onFullscreen;
@@ -75,17 +78,18 @@ class StreamControlStrip extends StatelessWidget {
                     tooltip: 'Full screen',
                     onPressed: onFullscreen,
                   ),
-                TapRegion(
-                  groupId: menuGroup,
-                  child: Builder(
-                    builder: (button) => AppIconButton(
-                      icon: AppIcons.moreHorizontal,
-                      semanticLabel: 'Stream options',
-                      tooltip: 'Stream options',
-                      onPressed: () => onMore(button),
+                if (onMore case final onMore?)
+                  TapRegion(
+                    groupId: menuGroup,
+                    child: Builder(
+                      builder: (button) => AppIconButton(
+                        icon: AppIcons.moreHorizontal,
+                        semanticLabel: 'Stream options',
+                        tooltip: 'Stream options',
+                        onPressed: () => onMore(button),
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

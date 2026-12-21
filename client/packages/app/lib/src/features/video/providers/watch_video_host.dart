@@ -38,7 +38,12 @@ class WatchVideoHandle {
   final Widget? view;
 
   /// Replaces the video.
-  final Future<void> Function(String videoId, Duration start, String title)
+  final Future<void> Function(
+    String videoId,
+    Duration start,
+    String title, {
+    bool autoplay,
+  })
   load;
   final Future<void> Function() release;
 }
@@ -51,6 +56,7 @@ typedef WatchVideoFactory =
       required String title,
       required ShowFullscreen onShowFullscreen,
       required void Function() onHideFullscreen,
+      bool autoplay,
     });
 
 /// The factory for [kind], or null where nothing in the app can play YouTube.
@@ -71,9 +77,10 @@ WatchVideoHandle _iframe(
   required String title,
   required ShowFullscreen onShowFullscreen,
   required void Function() onHideFullscreen,
+  bool autoplay = true,
 }) {
   final player = IframeYoutubePlayer();
-  return _owned(player, player.view, videoId, start);
+  return _owned(player, player.view, videoId, start, autoplay);
 }
 
 WatchVideoHandle _phone(
@@ -83,12 +90,13 @@ WatchVideoHandle _phone(
   required String title,
   required ShowFullscreen onShowFullscreen,
   required void Function() onHideFullscreen,
+  bool autoplay = true,
 }) {
   final handle = container.read(inlineVideoFactoryProvider)(
     onShowFullscreen: onShowFullscreen,
     onHideFullscreen: onHideFullscreen,
   );
-  return _owned(handle.player, handle.view, videoId, start);
+  return _owned(handle.player, handle.view, videoId, start, autoplay);
 }
 
 WatchVideoHandle _owned(
@@ -96,12 +104,14 @@ WatchVideoHandle _owned(
   Widget view,
   String videoId,
   Duration start,
+  bool autoplay,
 ) {
-  unawaited(player.load(videoId, start: start));
+  unawaited(player.load(videoId, start: start, autoplay: autoplay));
   return WatchVideoHandle(
     player: player,
     view: view,
-    load: (id, at, _) => player.load(id, start: at),
+    load: (id, at, _, {autoplay = true}) =>
+        player.load(id, start: at, autoplay: autoplay),
     release: player.dispose,
   );
 }
@@ -124,17 +134,28 @@ WatchVideoHandle _desktop(
   required String title,
   required ShowFullscreen onShowFullscreen,
   required void Function() onHideFullscreen,
+  bool autoplay = true,
 }) {
   final desktop = container.read(desktopVideoProvider.notifier);
   final stage = Object();
   var current = youtubeWatchUrl(videoId);
-  desktop.playIn(stage, current, _preview(videoId, start, title));
+  desktop.playIn(
+    stage,
+    current,
+    _preview(videoId, start, title),
+    autoplay: autoplay,
+  );
   final player = desktop.player!;
   return WatchVideoHandle(
     player: player,
-    load: (id, at, name) async {
+    load: (id, at, name, {autoplay = true}) async {
       current = youtubeWatchUrl(id);
-      desktop.playIn(stage, current, _preview(id, at, name));
+      desktop.playIn(
+        stage,
+        current,
+        _preview(id, at, name),
+        autoplay: autoplay,
+      );
     },
     release: () async {
       if (identical(container.read(desktopVideoProvider)?.owner, stage)) {

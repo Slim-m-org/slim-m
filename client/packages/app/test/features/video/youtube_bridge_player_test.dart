@@ -14,6 +14,7 @@ import 'package:slimm_app/src/features/video/providers/desktop_video_player.dart
 import 'package:slimm_app/src/features/video/providers/native_video_host.dart';
 import 'package:slimm_app/src/features/video/providers/embedded_video_player.dart';
 import 'package:slimm_app/src/features/video/providers/youtube_bridge_player.dart';
+import 'package:slimm_app/src/features/video/providers/youtube_host_page.dart';
 
 class _ScriptPlayer extends YoutubeBridgePlayer {
   final scripts = <String>[];
@@ -111,9 +112,19 @@ void main() {
     await Future.wait([load, play]);
 
     expect(player.scripts, [
-      'window.slimm.load("dQw4w9WgXcQ", 90.0)',
+      'window.slimm.load("dQw4w9WgXcQ", 90.0, true)',
       'window.slimm.play()',
     ]);
+  });
+
+  test('the host page cues a waiting video again instead of seeking it', () {
+    final seek = youtubeHostHtml.substring(
+      youtubeHostHtml.indexOf('seek: function'),
+      youtubeHostHtml.indexOf('exitFullscreen'),
+    );
+    expect(seek, contains('waiting'));
+    expect(seek, contains('cueVideoById'));
+    expect(seek, contains('seekTo'));
   });
 
   test('a page that never says it is up reports a failed player', () {

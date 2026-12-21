@@ -39,7 +39,7 @@ Widget? botCallControlsFor(WidgetRef ref, String channelId) {
 const double _maxWidth = 480;
 
 /// Widest a bot's name grows beside its chips before it ellipsizes.
-const double _compactNameMaxWidth = 88;
+const double _compactNameMaxWidth = 168;
 
 class BotCallControls extends ConsumerWidget {
   const BotCallControls({

@@ -51,12 +51,14 @@ Future<_Rig> _pump(WidgetTester tester, {bool canPlay = true}) async {
     required String title,
     required void Function(Widget, void Function()) onShowFullscreen,
     required void Function() onHideFullscreen,
+    bool autoplay = true,
   }) {
     rig.opened.add((id: videoId, start: start));
     return WatchVideoHandle(
       player: rig.player,
       view: const ColoredBox(key: Key('fake-player'), color: Colors.red),
-      load: (id, at, _) => rig.player.load(id, start: at),
+      load: (id, at, _, {autoplay = true}) =>
+          rig.player.load(id, start: at, autoplay: autoplay),
       release: () async => rig.released++,
     );
   }

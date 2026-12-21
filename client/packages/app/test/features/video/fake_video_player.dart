@@ -14,6 +14,11 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   final _events = StreamController<VideoPlayerEvent>.broadcast(sync: true);
   final _texture = ValueNotifier<int?>(null);
   final loads = <({String id, Duration start})>[];
+  final autoplays = <bool>[];
+  bool cued = false;
+
+  /// A cued video that stays cued when moved and reads back position 0, as a real embed can.
+  bool cuedReadsZero = false;
   final sizes = <(Size, double)>[];
   final pointers = <(VideoPointerKind, Offset)>[];
   int plays = 0;
@@ -39,22 +44,39 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   ValueListenable<int?> get texture => _texture;
 
   @override
-  Future<void> load(String videoId, {Duration start = Duration.zero}) async {
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  }) async {
     loads.add((id: videoId, start: start));
+    autoplays.add(autoplay);
+    cued = !autoplay;
     _texture.value = textureId;
   }
 
   @override
-  Future<void> play() async => plays++;
+  Future<void> play() async {
+    plays++;
+    cued = false;
+  }
 
   @override
   Future<void> pause() async => pauses++;
 
   @override
-  Future<void> seekTo(Duration position) async => reported = position;
+  Future<void> seekTo(Duration position) async {
+    reported = position;
+    // YouTube starts a video that is seeked while it waits, cued or unstarted.
+    if (cued && !cuedReadsZero) {
+      cued = false;
+      emit(const VideoPlaying());
+    }
+  }
 
   @override
-  Future<Duration> position() async => reported;
+  Future<Duration> position() async =>
+      cued && cuedReadsZero ? Duration.zero : reported;
 
   @override
   Future<void> resize(Size size, double pixelRatio) async =>

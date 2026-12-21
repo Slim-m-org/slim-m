@@ -39,7 +39,12 @@ class YoutubeWatchState {
 
 /// Loads [videoId] at [start] in whatever hosts the player.
 typedef WatchVideoLoad =
-    Future<void> Function(String videoId, Duration start, String title);
+    Future<void> Function(
+      String videoId,
+      Duration start,
+      String title, {
+      bool autoplay,
+    });
 
 class YoutubeWatchSync {
   YoutubeWatchSync({
@@ -47,11 +52,14 @@ class YoutubeWatchSync {
     required WatchVideoLoad load,
     required DateTime Function() clock,
     required String loadedId,
+    bool watchingOnOwn = false,
+    bool autoplay = true,
   }) : _player = player,
        _load = load,
        _clock = clock,
        _loadedId = loadedId,
-       _loadedAt = clock() {
+       _local = watchingOnOwn,
+       _awaitAutoplay = autoplay {
     _events = player.events.listen(_onEvent);
   }
 
@@ -63,12 +71,23 @@ class YoutubeWatchSync {
 
   WatchRoom? _room;
   String _loadedId;
-  DateTime _loadedAt;
   int? _epoch;
-  bool _playing = false;
+  bool? _playing;
   bool _buffering = false;
   bool _ended = false;
-  bool _local = false;
+  bool _local;
+
+  /// Until the first playing report after a load, which is the embed's own autoplay.
+  bool _awaitAutoplay;
+
+  /// What was asked while the player had not yet said whether it plays, once per load.
+  bool? _askedUnknown;
+
+  /// Until when a playing report is YouTube starting from a seek of a waiting video, not the viewer.
+  DateTime? _seekStartUntil;
+
+  /// A waiting video was already moved to the room's place, whatever it reads back.
+  bool _seekedWaiting = false;
   bool? _asked;
   DateTime? _askedAt;
   DateTime? _seekedAt;
@@ -76,6 +95,9 @@ class YoutubeWatchSync {
   Timer? _poll;
 
   YoutubeWatchState get state => _state;
+
+  /// Whether the player last said it plays.
+  bool get playing => _playing ?? false;
 
   /// One listener, the widget that shows the state.
   void onChange(void Function(YoutubeWatchState) listener) =>
@@ -96,12 +118,20 @@ class YoutubeWatchSync {
     final now = _clock();
     if (room.itemId != _loadedId) {
       _loadedId = room.itemId;
-      _loadedAt = now;
       _epoch = room.epoch;
+      _awaitAutoplay = room.playing;
+      _seekedWaiting = false;
+      _askedUnknown = null;
+      _playing = null;
       _ended = false;
       _local = false;
       _emit(const YoutubeWatchState());
-      await _load(room.itemId, room.positionAt(now), room.title);
+      await _load(
+        room.itemId,
+        room.positionAt(now),
+        room.title,
+        autoplay: room.playing,
+      );
       return;
     }
     final moved = _epoch != null && _epoch != room.epoch;
@@ -129,13 +159,20 @@ class YoutubeWatchSync {
     final actual = await _player.position();
     final settled =
         _seekedAt == null || now.difference(_seekedAt!) >= _kSeekSettle;
-    if ((target - actual).abs() > kYoutubeDriftSeeks && settled) {
+    final cuedAlready = !room.playing && _playing == null && _seekedWaiting;
+    if ((target - actual).abs() > kYoutubeDriftSeeks &&
+        settled &&
+        !cuedAlready) {
       await _seek(target, now);
     }
   }
 
   Future<void> _follow(WatchRoom room, DateTime now) async {
     if (room.playing == _playing) return;
+    if (_playing == null) {
+      if (_askedUnknown == room.playing) return;
+      _askedUnknown = room.playing;
+    }
     final waiting =
         _asked == room.playing &&
         _askedAt != null &&
@@ -148,11 +185,19 @@ class YoutubeWatchSync {
   void _ask(bool playing, DateTime now) {
     _asked = playing;
     _askedAt = now;
+    if (playing) _seekStartUntil = null;
   }
 
   Future<void> _seek(Duration target, DateTime now) async {
     _seekedAt = now;
+    final room = _room;
+    final waiting = room != null && !room.playing && _playing == null;
+    if (waiting) {
+      _seekStartUntil = now.add(_kOwnChange);
+      _seekedWaiting = true;
+    }
     await _player.seekTo(target);
+    if (waiting) await _player.pause();
   }
 
   /// Watches the room again from where it is now.
@@ -186,7 +231,12 @@ class YoutubeWatchSync {
         _playing = false;
       case VideoFailed():
         _emit(YoutubeWatchState(failure: event));
-      case VideoReady() || VideoFullscreenChanged():
+      case VideoReady():
+        _askedUnknown = null;
+        _asked = null;
+        final room = _room;
+        if (room != null && !_local) unawaited(_follow(room, now));
+      case VideoFullscreenChanged():
         break;
     }
   }
@@ -200,8 +250,27 @@ class YoutubeWatchSync {
         now.difference(_askedAt!) <= _kOwnChange;
     if (askedFor) _asked = null;
     // The embed autoplays every load, which is the sync's own doing too.
-    final loading = now.difference(_loadedAt) <= _kOwnChange && playing;
-    if (room == null || _local || askedFor || loading) return;
+    final first = playing && _awaitAutoplay;
+    if (playing) {
+      _awaitAutoplay = false;
+      _seekedWaiting = false;
+    }
+    final until = _seekStartUntil;
+    if (playing &&
+        until != null &&
+        !now.isAfter(until) &&
+        !askedFor &&
+        room?.playing != true) {
+      _seekStartUntil = null;
+      unawaited(_player.pause());
+      return;
+    }
+    if (first && room != null && !_local && !room.playing) {
+      _ask(false, now);
+      unawaited(_player.pause());
+      return;
+    }
+    if (room == null || _local || askedFor || first) return;
     if (room.playing != playing) {
       _local = true;
       _emit(YoutubeWatchState(localAt: room.positionAt(now)));
