@@ -5,7 +5,9 @@ library;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RendererBinding;
+import 'package:flutter/rendering.dart'
+    show RenderAnimatedOpacity, RendererBinding;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -14,6 +16,7 @@ import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_overlay.da
 import 'package:slimm_app/src/features/voice/widgets/voice_call_controls.dart'
     show CallDockButton;
 import 'package:slimm_app/src/features/voice/widgets/stream_controls_reveal.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_volume_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -30,6 +33,13 @@ Future<void> _settle(WidgetTester tester) async {
 class _SoundSession extends FakeSession {
   @override
   bool hasScreenAudio(String identity) => true;
+}
+
+class _ToggleSession extends FakeSession {
+  bool sound = true;
+
+  @override
+  bool hasScreenAudio(String identity) => sound;
 }
 
 class _SilentSession extends FakeSession {
@@ -54,6 +64,8 @@ Future<FakeVoiceController> _open(
   bool isLocal = false,
   bool camera = false,
   Size window = const Size(1200, 800),
+  VoiceSession? session,
+  bool accessible = false,
 }) async {
   tester.view.physicalSize = window;
   tester.view.devicePixelRatio = 1;
@@ -67,7 +79,7 @@ Future<FakeVoiceController> _open(
           (ref) => controller = FakeVoiceController(
             ref,
             recording: true,
-            session: sound ? _SoundSession() : _SilentSession(),
+            session: session ?? (sound ? _SoundSession() : _SilentSession()),
             initial: VoiceState(
               channelId: 'c-main',
               state: VoiceSessionState.connected,
@@ -78,6 +90,12 @@ Future<FakeVoiceController> _open(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(accessibleNavigation: accessible),
+          child: child!,
+        ),
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => showFullscreenVideo(
@@ -230,6 +248,89 @@ void main() {
       RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
       isNot(SystemMouseCursors.none),
     );
+  });
+
+  testWidgets('the dock tab fades out over its animation instead of popping', (
+    tester,
+  ) async {
+    await _open(tester, sound: false);
+    await tester.pump(kStreamControlsTouchHold - const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 90));
+    final fade = tester
+        .renderObject<RenderAnimatedOpacity>(
+          find.descendant(
+            of: find.byTooltip('Show controls'),
+            matching: find.bySubtype<AnimatedOpacity>(),
+          ),
+        )
+        .opacity
+        .value;
+    expect(fade, greaterThan(0));
+    expect(fade, lessThan(1));
+  });
+
+  testWidgets(
+    'a mouse on the volume pill that goes away does not pin the view',
+    (tester) async {
+      final session = _ToggleSession();
+      final controller = await _open(tester, session: session);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(600, 300));
+      await mouse.moveTo(tester.getCenter(find.bySubtype<StreamVolumePill>()));
+      await tester.pump();
+      session.sound = false;
+      controller.update(
+        (s) => VoiceState(
+          channelId: s.channelId,
+          state: s.state,
+          participants: [_ada()],
+        ),
+      );
+      await tester.pump();
+      expect(find.bySubtype<StreamVolumePill>(), findsNothing);
+
+      await mouse.moveTo(const Offset(600, 300));
+      await tester.pump();
+      await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
+      await _settle(tester);
+      expect(find.text("Ada's screen"), findsNothing);
+    },
+  );
+
+  testWidgets('a screen reader keeps the controls up however long it idles', (
+    tester,
+  ) async {
+    await _open(tester, sound: false, accessible: true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(600, 300));
+    await mouse.moveTo(const Offset(610, 300));
+    await tester.pump(kStreamControlsTouchHold * 2);
+    await _settle(tester);
+    expect(find.text("Ada's screen"), findsOneWidget);
+  });
+
+  testWidgets('Escape still leaves after the tab was clicked and went idle', (
+    tester,
+  ) async {
+    await _open(tester, sound: false);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(600, 300));
+    await mouse.moveTo(tester.getCenter(find.byTooltip('Show controls')));
+    await mouse.down(tester.getCenter(find.byTooltip('Show controls')));
+    await mouse.up();
+    await _settle(tester);
+    await mouse.moveTo(const Offset(600, 300));
+    await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
+    await _settle(tester);
+    expect(find.text("Ada's screen"), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+    expect(find.byTooltip('Show controls'), findsNothing);
   });
 
   testWidgets('on a phone the dock buttons are 44 point targets', (

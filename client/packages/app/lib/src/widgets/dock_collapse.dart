@@ -278,68 +278,77 @@ class _DockHandleState extends State<_DockHandle> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final label = widget.revealed ? 'Hide controls' : 'Show controls';
-    final handle = _build(tokens, label);
-    // Wrapped only while hidden, so a tap there reaches the view behind and the visible handle keeps its reach above.
-    if (widget.shown) return handle;
-    return IgnorePointer(
-      child: ExcludeFocus(child: ExcludeSemantics(child: handle)),
-    );
+    return _build(tokens, label);
   }
 
   Widget _build(AppTokens tokens, String label) {
     // Outermost, so the reach into the room above is not cut off by the semantics and tooltip boxes.
     return AppTouchHitArea(
       alignment: Alignment.bottomCenter,
-      child: Semantics(
-        // Its own node, or it merges into the pane's focus node and the whole canvas reads as this button.
-        container: true,
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        onTap: widget.onPressed,
-        child: Tooltip(
-          message: label,
-          child: FocusableActionDetector(
-            mouseCursor: widget.shown
-                ? SystemMouseCursors.click
-                : MouseCursor.defer,
-            onShowFocusHighlight: (v) => setState(() => _focused = v),
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  widget.onPressed();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onPressed,
-              child: AnimatedOpacity(
-                opacity: widget.shown ? 1 : 0,
-                duration: AppMotion.reduced(context, AppMotion.base),
-                child: Container(
-                  width: _handleSize.width,
-                  height: _handleSize.height,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: tokens.surfaceRaised,
-                    // No bottom edge: the tab joins the dock's top border.
-                    border: Border(
-                      top: _edge(tokens),
-                      left: _edge(tokens),
-                      right: _edge(tokens),
-                    ),
-                    boxShadow: AppShadows.canvasTile,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(_handleSize.height),
-                    ),
+      // Inside the hit area and always mounted, so the reach above is kept and the opacity fades instead of popping.
+      child: IgnorePointer(
+        ignoring: !widget.shown,
+        child: ExcludeFocus(
+          excluding: !widget.shown,
+          child: ExcludeSemantics(
+            excluding: !widget.shown,
+            child: _semantics(tokens, label),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _semantics(AppTokens tokens, String label) {
+    return Semantics(
+      // Its own node, or it merges into the pane's focus node and the whole canvas reads as this button.
+      container: true,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: widget.onPressed,
+      child: Tooltip(
+        message: label,
+        child: FocusableActionDetector(
+          mouseCursor: widget.shown
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onPressed();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            child: AnimatedOpacity(
+              opacity: widget.shown ? 1 : 0,
+              duration: AppMotion.reduced(context, AppMotion.base),
+              child: Container(
+                width: _handleSize.width,
+                height: _handleSize.height,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: tokens.surfaceRaised,
+                  // No bottom edge: the tab joins the dock's top border.
+                  border: Border(
+                    top: _edge(tokens),
+                    left: _edge(tokens),
+                    right: _edge(tokens),
                   ),
-                  child: Icon(
-                    widget.revealed ? AppIcons.chevronDown : AppIcons.chevronUp,
-                    size: AppSizes.icon16,
-                    color: tokens.textSecondary,
+                  boxShadow: AppShadows.canvasTile,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(_handleSize.height),
                   ),
+                ),
+                child: Icon(
+                  widget.revealed ? AppIcons.chevronDown : AppIcons.chevronUp,
+                  size: AppSizes.icon16,
+                  color: tokens.textSecondary,
                 ),
               ),
             ),

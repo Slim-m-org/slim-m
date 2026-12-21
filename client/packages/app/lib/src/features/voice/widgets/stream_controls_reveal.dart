@@ -18,17 +18,47 @@ import 'package:flutter/material.dart';
 const Duration kStreamControlsTouchHold = Duration(seconds: 4);
 
 /// Holds the controls up while a mouse rests on [child], so an idle view never hides the control under the pointer.
-class HoverHold extends StatelessWidget {
+class HoverHold extends StatefulWidget {
   const HoverHold({super.key, required this.onHold, required this.child});
 
   final ValueChanged<bool> onHold;
   final Widget child;
 
   @override
+  State<HoverHold> createState() => _HoverHoldState();
+}
+
+class _HoverHoldState extends State<HoverHold> {
+  bool _entered = false;
+  late ValueChanged<bool> _onHold = widget.onHold;
+
+  @override
+  void didUpdateWidget(HoverHold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _onHold = widget.onHold;
+  }
+
+  @override
+  void dispose() {
+    // An unmounted region never gets onExit, and the tree is locked here, so release its hold after the frame.
+    final release = _onHold;
+    if (_entered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => release(false));
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => onHold(true),
-    onExit: (_) => onHold(false),
-    child: child,
+    onEnter: (_) {
+      _entered = true;
+      widget.onHold(true);
+    },
+    onExit: (_) {
+      _entered = false;
+      widget.onHold(false);
+    },
+    child: widget.child,
   );
 }
 
@@ -143,7 +173,10 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
 
   @override
   Widget build(BuildContext context) {
-    final shown = _hovered || _focused || _touched || _holds > 0;
+    // A screen reader needs the controls to stay, so idling never hides them there.
+    final keepShown =
+        widget.idleHides && MediaQuery.accessibleNavigationOf(context);
+    final shown = keepShown || _hovered || _focused || _touched || _holds > 0;
     return MouseRegion(
       cursor: widget.idleHides && !shown
           ? SystemMouseCursors.none
