@@ -53,11 +53,15 @@ abstract class YoutubeBridgePlayer implements EmbeddedVideoPlayer {
   Stream<VideoPlayerEvent> get events => _events.stream;
 
   @override
-  Future<void> load(String videoId, {Duration start = Duration.zero}) {
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  }) {
     _position = start;
     _playingSince = null;
     return _command(
-      'window.slimm.load(${jsonEncode(videoId)}, ${_seconds(start)})',
+      'window.slimm.load(${jsonEncode(videoId)}, ${_seconds(start)}, $autoplay)',
     );
   }
 

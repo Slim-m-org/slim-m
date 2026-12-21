@@ -69,22 +69,22 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
     }
   }
 
-  function create(id, start) {
+  function create(id, start, autoplay) {
     player = new YT.Player('player', {
       host: 'https://www.youtube-nocookie.com',
       videoId: id,
       width: '100%',
       height: '100%',
       playerVars: {
-        autoplay: 1, playsinline: 1, enablejsapi: 1, rel: 0, fs: 1,
+        autoplay: autoplay ? 1 : 0, playsinline: 1, enablejsapi: 1, rel: 0, fs: 1,
         start: Math.floor(start), origin: origin, widget_referrer: origin
       },
       events: {
         onReady: function () {
           ready = true;
           send({ event: 'ready' });
-          if (pending) { var p = pending; pending = null; player.loadVideoById({ videoId: p[0], startSeconds: p[1] }); }
-          else player.playVideo();
+          if (pending) { var p = pending; pending = null; openVideo(p[0], p[1], p[2]); }
+          else if (autoplay) player.playVideo();
         },
         onStateChange: onState,
         onError: function (e) { send({ event: 'error', code: e.data }); }
@@ -92,15 +92,20 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
     });
   }
 
+  function openVideo(id, start, autoplay) {
+    var spec = { videoId: id, startSeconds: start };
+    if (autoplay) player.loadVideoById(spec); else player.cueVideoById(spec);
+  }
+
   window.slimm = {
-    load: function (id, start) {
-      if (!window.YT || !window.YT.Player) { pending = [id, start]; return; }
+    load: function (id, start, autoplay) {
+      if (!window.YT || !window.YT.Player) { pending = [id, start, autoplay]; return; }
       if (!player) {
-        create(id, start);
+        create(id, start, autoplay);
       } else if (ready) {
-        player.loadVideoById({ videoId: id, startSeconds: start });
+        openVideo(id, start, autoplay);
       } else {
-        pending = [id, start];
+        pending = [id, start, autoplay];
       }
     },
     play: function () { if (player && ready) player.playVideo(); },
@@ -114,7 +119,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
 
   window.onYouTubeIframeAPIReady = function () {
     send({ event: 'api' });
-    if (pending) { var p = pending; pending = null; window.slimm.load(p[0], p[1]); }
+    if (pending) { var p = pending; pending = null; window.slimm.load(p[0], p[1], p[2]); }
   };
 
   var tag = document.createElement('script');

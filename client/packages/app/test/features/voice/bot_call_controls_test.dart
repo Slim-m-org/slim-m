@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -132,6 +133,26 @@ void main() {
       expect(botCallGroups([_jellyfin], <String>{}), isEmpty);
     });
   });
+
+  for (final (name, ellipsized) in [
+    ('YouTube', false),
+    ('A Very Long Bot Display Name That Keeps Going', true),
+  ]) {
+    testWidgets('a wide row ${ellipsized ? 'cuts' : 'keeps'} "$name"', (
+      tester,
+    ) async {
+      final bot = api.ChannelBotUi(
+        botUserId: 'jelly',
+        botUsername: 'named',
+        botDisplayName: name,
+        messageMenu: const [],
+        callControls: _jellyfin.callControls,
+      );
+      await _pump(tester, [], width: 700, bots: [bot]);
+      final text = tester.renderObject<RenderParagraph>(find.text(name));
+      expect(text.didExceedMaxLines, ellipsized);
+    });
+  }
 
   testWidgets('controls sit under the bot name and badge', (tester) async {
     await _pump(tester, []);

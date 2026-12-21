@@ -111,7 +111,7 @@ void main() {
     await Future.wait([load, play]);
 
     expect(player.scripts, [
-      'window.slimm.load("dQw4w9WgXcQ", 90.0)',
+      'window.slimm.load("dQw4w9WgXcQ", 90.0, true)',
       'window.slimm.play()',
     ]);
   });

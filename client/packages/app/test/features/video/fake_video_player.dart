@@ -14,6 +14,7 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   final _events = StreamController<VideoPlayerEvent>.broadcast(sync: true);
   final _texture = ValueNotifier<int?>(null);
   final loads = <({String id, Duration start})>[];
+  final autoplays = <bool>[];
   final sizes = <(Size, double)>[];
   final pointers = <(VideoPointerKind, Offset)>[];
   int plays = 0;
@@ -39,8 +40,13 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   ValueListenable<int?> get texture => _texture;
 
   @override
-  Future<void> load(String videoId, {Duration start = Duration.zero}) async {
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  }) async {
     loads.add((id: videoId, start: start));
+    autoplays.add(autoplay);
     _texture.value = textureId;
   }
 

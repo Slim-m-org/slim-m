@@ -60,15 +60,19 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
   Stream<VideoPlayerEvent> get events => _events.stream;
 
   @override
-  Future<void> load(String videoId, {Duration start = Duration.zero}) async {
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  }) async {
     _position = start;
     _playingSince = null;
     if (_frame.src.isEmpty) {
-      _frame.src = _embedUrl(videoId, start).toString();
+      _frame.src = _embedUrl(videoId, start, autoplay).toString();
       _startHandshake();
       return;
     }
-    _command('loadVideoById', [
+    _command(autoplay ? 'loadVideoById' : 'cueVideoById', [
       {'videoId': videoId, 'startSeconds': start.inMilliseconds / 1000},
     ]);
   }
@@ -94,14 +98,14 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
         : _position + clock.now().difference(since);
   }
 
-  Uri _embedUrl(String videoId, Duration start) {
+  Uri _embedUrl(String videoId, Duration start, bool autoplay) {
     final origin = web.window.location.origin;
     return Uri.parse(
       '$_embedOrigin/embed/${Uri.encodeComponent(videoId)}',
     ).replace(
       queryParameters: {
         'enablejsapi': '1',
-        'autoplay': '1',
+        'autoplay': autoplay ? '1' : '0',
         'playsinline': '1',
         'rel': '0',
         'start': '${start.inSeconds}',

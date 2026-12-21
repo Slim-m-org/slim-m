@@ -52,8 +52,12 @@ final class VideoFullscreenChanged extends VideoPlayerEvent {
 abstract interface class EmbeddedVideoPlayer {
   Stream<VideoPlayerEvent> get events;
 
-  /// Starts [videoId] at [start], replacing whatever was loaded.
-  Future<void> load(String videoId, {Duration start = Duration.zero});
+  /// Starts [videoId] at [start], replacing whatever was loaded; without [autoplay] it waits, showing its first frame.
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  });
 
   Future<void> play();
 

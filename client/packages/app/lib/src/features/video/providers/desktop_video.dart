@@ -97,7 +97,12 @@ class DesktopVideoController extends Notifier<DesktopVideo?> {
 
   /// Plays [preview]'s video in place in [owner]'s message. The video
   /// already loaded moves there as it is, without starting over.
-  void playIn(Object owner, String url, LinkPreview preview) {
+  void playIn(
+    Object owner,
+    String url,
+    LinkPreview preview, {
+    bool autoplay = true,
+  }) {
     final id = preview.videoId;
     if (!preview.isPlayableVideo || id == null) return;
     final current = state;
@@ -109,8 +114,8 @@ class DesktopVideoController extends Notifier<DesktopVideo?> {
       ref.read(desktopVideoPlayerFactoryProvider)(),
     );
     // Asked to autoplay, so a message that leaves before the first frame still hands it on.
-    _playing = true;
-    unawaited(player.load(id, start: preview.videoStart));
+    _playing = autoplay;
+    unawaited(player.load(id, start: preview.videoStart, autoplay: autoplay));
     state = DesktopVideo(
       url: url,
       videoId: id,

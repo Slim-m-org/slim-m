@@ -167,9 +167,13 @@ class TextureVideoPlayer extends YoutubeBridgePlayer
 
   /// Builds the view now, so the page can come up with no view on screen yet.
   @override
-  Future<void> load(String videoId, {Duration start = Duration.zero}) {
+  Future<void> load(
+    String videoId, {
+    Duration start = Duration.zero,
+    bool autoplay = true,
+  }) {
     unawaited(_ensureCreated());
-    return super.load(videoId, start: start);
+    return super.load(videoId, start: start, autoplay: autoplay);
   }
 
   @override

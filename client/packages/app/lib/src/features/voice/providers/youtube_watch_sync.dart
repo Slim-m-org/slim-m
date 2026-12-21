@@ -39,7 +39,12 @@ class YoutubeWatchState {
 
 /// Loads [videoId] at [start] in whatever hosts the player.
 typedef WatchVideoLoad =
-    Future<void> Function(String videoId, Duration start, String title);
+    Future<void> Function(
+      String videoId,
+      Duration start,
+      String title, {
+      bool autoplay,
+    });
 
 class YoutubeWatchSync {
   YoutubeWatchSync({
@@ -48,13 +53,13 @@ class YoutubeWatchSync {
     required DateTime Function() clock,
     required String loadedId,
     bool watchingOnOwn = false,
-    bool playingOnOwn = false,
+    bool autoplay = true,
   }) : _player = player,
        _load = load,
        _clock = clock,
        _loadedId = loadedId,
        _local = watchingOnOwn,
-       _holdPaused = watchingOnOwn && !playingOnOwn {
+       _awaitAutoplay = autoplay {
     _events = player.events.listen(_onEvent);
   }
 
@@ -71,10 +76,9 @@ class YoutubeWatchSync {
   bool _buffering = false;
   bool _ended = false;
   bool _local;
-  bool _holdPaused;
 
   /// Until the first playing report after a load, which is the embed's own autoplay.
-  bool _awaitAutoplay = true;
+  bool _awaitAutoplay;
 
   /// What was asked while the player had not yet said whether it plays, once per load.
   bool? _askedUnknown;
@@ -109,14 +113,18 @@ class YoutubeWatchSync {
     if (room.itemId != _loadedId) {
       _loadedId = room.itemId;
       _epoch = room.epoch;
-      _awaitAutoplay = true;
-      _holdPaused = false;
+      _awaitAutoplay = room.playing;
       _askedUnknown = null;
       _playing = null;
       _ended = false;
       _local = false;
       _emit(const YoutubeWatchState());
-      await _load(room.itemId, room.positionAt(now), room.title);
+      await _load(
+        room.itemId,
+        room.positionAt(now),
+        room.title,
+        autoplay: room.playing,
+      );
       return;
     }
     final moved = _epoch != null && _epoch != room.epoch;
@@ -180,7 +188,6 @@ class YoutubeWatchSync {
     if (room == null) return;
     final now = _clock();
     _local = false;
-    _holdPaused = false;
     _ended = false;
     _emit(const YoutubeWatchState());
     await _seek(room.positionAt(now), now);
@@ -227,11 +234,6 @@ class YoutubeWatchSync {
     // The embed autoplays every load, which is the sync's own doing too.
     final first = playing && _awaitAutoplay;
     if (playing) _awaitAutoplay = false;
-    if (first && _holdPaused) {
-      _holdPaused = false;
-      unawaited(_player.pause());
-      return;
-    }
     if (first && room != null && !_local && !room.playing) {
       _ask(false, now);
       unawaited(_player.pause());

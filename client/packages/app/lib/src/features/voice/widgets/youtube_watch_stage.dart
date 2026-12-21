@@ -113,6 +113,7 @@ class _BodyState extends ConsumerState<_Body> {
     final factory = ref.read(watchVideoFactoryProvider(widget.kind));
     if (factory == null) return;
     final clock = ref.read(watchClockProvider);
+    final autoplay = watchingOnOwn ? playingOnOwn : room.playing;
     final handle = _handle = factory(
       _container,
       videoId: room.itemId,
@@ -121,6 +122,7 @@ class _BodyState extends ConsumerState<_Body> {
       onShowFullscreen: (view, onExit) =>
           _fullscreen.show(context, view, onExit),
       onHideFullscreen: _fullscreen.hide,
+      autoplay: autoplay,
     );
     _coordinator.attach(handle.player);
     final sync = _sync = YoutubeWatchSync(
@@ -129,7 +131,7 @@ class _BodyState extends ConsumerState<_Body> {
       clock: clock,
       loadedId: room.itemId,
       watchingOnOwn: watchingOnOwn,
-      playingOnOwn: playingOnOwn,
+      autoplay: autoplay,
     );
     sync.onChange((next) {
       _localAt.value = next.localAt;

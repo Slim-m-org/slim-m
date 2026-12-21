@@ -39,7 +39,10 @@ class _Rig {
   _Rig() {
     sync = YoutubeWatchSync(
       player: player,
-      load: (id, start, title) async => loads.add((id: id, start: start)),
+      load: (id, start, title, {autoplay = true}) async {
+        loads.add((id: id, start: start));
+        autoplays.add(autoplay);
+      },
       clock: () => now,
       loadedId: 'dQw4w9WgXcQ',
     );
@@ -47,6 +50,7 @@ class _Rig {
 
   final player = FakeVideoPlayer();
   final loads = <({String id, Duration start})>[];
+  final autoplays = <bool>[];
   DateTime now = _t0;
   late final YoutubeWatchSync sync;
 
@@ -159,10 +163,12 @@ void main() {
   group('after a rebuild on your own', () {
     YoutubeWatchSync own(_Rig rig) => YoutubeWatchSync(
       player: rig.player,
-      load: (id, start, title) async => rig.loads.add((id: id, start: start)),
+      load: (id, start, title, {autoplay = true}) async =>
+          rig.loads.add((id: id, start: start)),
       clock: () => rig.now,
       loadedId: 'dQw4w9WgXcQ',
       watchingOnOwn: true,
+      autoplay: false,
     );
 
     test('a new item from the bot plays and stays on the room', () async {
@@ -189,22 +195,6 @@ void main() {
         expect(rig.player.pauses, 0);
         expect(rig.player.plays, plays);
         expect(sync.state.localAt, isNull);
-        sync.dispose();
-      },
-    );
-
-    test(
-      'the first autoplay is held off once, however late it comes',
-      () async {
-        final rig = _Rig();
-        final sync = own(rig);
-        await sync.onRoom(_room());
-        rig.advance(const Duration(seconds: 30));
-        rig.player.emit(const VideoPlaying());
-        expect(rig.player.pauses, 1);
-        rig.player.emit(const VideoPaused());
-        rig.player.emit(const VideoPlaying());
-        expect(rig.player.pauses, 1, reason: 'a later play is the viewer');
         sync.dispose();
       },
     );
@@ -243,19 +233,24 @@ void main() {
     },
   );
 
-  test('playing on your own is not held off by the first autoplay', () async {
-    final rig = _Rig();
-    final sync = YoutubeWatchSync(
-      player: rig.player,
-      load: (id, start, title) async {},
-      clock: () => rig.now,
-      loadedId: 'dQw4w9WgXcQ',
-      watchingOnOwn: true,
-      playingOnOwn: true,
-    );
-    await sync.onRoom(_room(playing: false));
-    rig.player.emit(const VideoPlaying());
-    expect(rig.player.pauses, 0);
-    sync.dispose();
-  });
+  test(
+    'a new item loads waiting into a paused room, playing into a live one',
+    () async {
+      final rig = _Rig();
+      await rig.sync.onRoom(_room(id: 'aaaaaaaaaaa', playing: false));
+      await rig.sync.onRoom(_room(id: 'bbbbbbbbbbb', epoch: 2));
+      expect(rig.autoplays, [false, true]);
+    },
+  );
+
+  test(
+    'a viewer pressing play in a waiting embed goes their own way',
+    () async {
+      final rig = _Rig();
+      await rig.sync.onRoom(_room(id: 'aaaaaaaaaaa', playing: false));
+      rig.player.emit(const VideoPlaying());
+      expect(rig.player.pauses, 0);
+      expect(rig.sync.state.localAt, isNotNull);
+    },
+  );
 }
