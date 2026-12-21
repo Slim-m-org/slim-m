@@ -325,4 +325,38 @@ void main() {
     expect(call.session.videoBlocked.last, isEmpty);
     await call.leave();
   });
+
+  testWidgets('a popped-out stream leaves the stage for a bring-back card', (
+    tester,
+  ) async {
+    autoWatchPrefs(shares: true);
+    final call = await _call(tester, [
+      _p('a', sharing: true),
+      _p('me', local: true),
+    ]);
+    expect(find.byKey(_shareView), findsOneWidget);
+
+    call.container.read(popOutFeedsProvider.notifier).open((
+      identity: 'a',
+      name: 'a',
+      kind: FeedKind.screenShare,
+    ));
+    await _settle(tester);
+
+    expect(find.byKey(_shareView), findsNothing);
+    expect(call.session.videoBlocked.last, isEmpty);
+    final box = _rect(tester, 'unwatched:a');
+    expect(
+      box.contains(tester.getCenter(find.text('Playing in its own window'))),
+      isTrue,
+    );
+    expect(find.text('Watch stream'), findsNothing);
+
+    await tester.tap(find.text('Bring back here'));
+    await _settle(tester);
+    expect(call.container.read(popOutFeedsProvider), isEmpty);
+    expect(find.byKey(_shareView), findsOneWidget);
+    expect(_item('unwatched:a'), findsNothing);
+    await call.leave();
+  });
 }

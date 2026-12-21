@@ -15,6 +15,8 @@ import 'package:slimm_rtc/rtc.dart';
 import '../layout/stage_aspects.dart';
 import '../layout/stage_content.dart';
 import '../layout/stage_fit.dart';
+import '../providers/call_mini_player.dart';
+import '../providers/popout_window.dart';
 import '../providers/share_watch.dart' show watchStream;
 import '../providers/voice_controller.dart';
 import 'participant_tile_builder.dart';
@@ -30,6 +32,7 @@ class CallStageFitView extends StatefulWidget {
     required this.participants,
     required this.shares,
     this.unwatchedShares = const [],
+    this.poppedOutShares = const {},
     required this.focused,
     required this.directStage,
     this.callScene,
@@ -43,8 +46,11 @@ class CallStageFitView extends StatefulWidget {
   final List<VoiceParticipant> participants;
   final List<VoiceParticipant> shares;
 
-  /// People sharing a screen the viewer is not watching.
+  /// People sharing a screen the viewer is not watching here, popped-out ones included.
   final List<VoiceParticipant> unwatchedShares;
+
+  /// Whose share plays in its own window, so the stage only says where it went.
+  final Set<String> poppedOutShares;
 
   /// The share the viewer pinned, if any.
   final String? focused;
@@ -240,12 +246,23 @@ class _CallStageFitViewState extends State<CallStageFitView> {
 
   Widget _unwatchedTile(VoiceParticipant person) => UnwatchedFeedTile(
     card: Consumer(
-      builder: (_, ref, _) => UnwatchedFeedCard(
-        identity: person.identity,
-        name: person.name,
-        screenShare: true,
-        onWatch: () => watchStream(ref, person.identity, screenShare: true),
-      ),
+      builder: (_, ref, _) => widget.poppedOutShares.contains(person.identity)
+          ? PoppedOutFeedCard(
+              identity: person.identity,
+              name: person.name,
+              onBringBack: () => ref.read(popOutFeedsProvider.notifier).close((
+                identity: person.identity,
+                name: person.name,
+                kind: FeedKind.screenShare,
+              )),
+            )
+          : UnwatchedFeedCard(
+              identity: person.identity,
+              name: person.name,
+              screenShare: true,
+              onWatch: () =>
+                  watchStream(ref, person.identity, screenShare: true),
+            ),
     ),
   );
 
