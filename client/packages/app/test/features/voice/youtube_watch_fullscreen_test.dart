@@ -160,6 +160,7 @@ Future<_Rig> _pump(
             home: Scaffold(
               body: Center(
                 child: SizedBox(
+                  key: const Key('stage-slot'),
                   width: 480,
                   height: 270,
                   child: ValueListenableBuilder<bool>(
@@ -199,7 +200,7 @@ void main() {
     await _pump(tester);
     final picture = tester.getRect(find.byKey(const Key('fake-player-2')));
     final button = tester.getRect(_enter);
-    final stage = tester.getRect(find.byType(YoutubeWatchStage));
+    final stage = tester.getRect(find.byKey(const Key('stage-slot')));
     expect(button.bottom, lessThanOrEqualTo(picture.top));
     expect(button.right, closeTo(stage.right - AppSpacing.s4, 8));
     expect(picture.width, stage.width);
