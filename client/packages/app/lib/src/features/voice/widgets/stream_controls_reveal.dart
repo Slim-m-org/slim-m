@@ -10,7 +10,8 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerEvent;
+
 import 'package:flutter/material.dart';
 
 /// How long a touch keeps the controls up once nothing holds them.
@@ -22,6 +23,7 @@ class StreamControlsReveal extends StatefulWidget {
     required this.builder,
     this.initiallyShown = false,
     this.tapToggles = false,
+    this.idleHides = false,
   });
 
   /// [hold] is told true while a control needs the strip to stay (a menu is
@@ -39,6 +41,9 @@ class StreamControlsReveal extends StatefulWidget {
   /// A tap on the video hides what a touch showed, and shows it again, instead of only showing.
   final bool tapToggles;
 
+  /// A mouse resting on the video stops counting after [kStreamControlsTouchHold], and the cursor hides with the controls.
+  final bool idleHides;
+
   @override
   State<StreamControlsReveal> createState() => _StreamControlsRevealState();
 }
@@ -50,6 +55,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   bool _usedTouch = false;
   int _holds = 0;
   Timer? _timer;
+  Timer? _idleTimer;
 
   @override
   void initState() {
@@ -60,6 +66,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   @override
   void dispose() {
     _timer?.cancel();
+    _idleTimer?.cancel();
     super.dispose();
   }
 
@@ -78,10 +85,22 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   // A pointer leaving ends whatever a finger started, as moving away is a clear sign it is done with.
   void _leave() {
     _timer?.cancel();
+    _idleTimer?.cancel();
     setState(() {
       _hovered = false;
       _touched = false;
     });
+  }
+
+  void _moved(PointerEvent event) {
+    if (event.kind == PointerDeviceKind.touch) return;
+    if (widget.idleHides) {
+      _idleTimer?.cancel();
+      _idleTimer = Timer(kStreamControlsTouchHold, () {
+        if (mounted) setState(() => _hovered = false);
+      });
+    }
+    if (!_hovered) setState(() => _hovered = true);
   }
 
   void _toggleTouch() {
@@ -111,11 +130,18 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   Widget build(BuildContext context) {
     final shown = _hovered || _focused || _touched || _holds > 0;
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
+      cursor: widget.idleHides && !shown
+          ? SystemMouseCursors.none
+          : MouseCursor.defer,
+      onEnter: _moved,
+      onHover: _moved,
       onExit: (_) => _leave(),
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: widget.tapToggles ? null : (e) => _touch(e.kind),
+        onPointerDown: (e) {
+          if (e.kind != PointerDeviceKind.touch) _moved(e);
+          if (!widget.tapToggles) _touch(e.kind);
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: widget.tapToggles ? _toggleTouch : null,

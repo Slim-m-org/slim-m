@@ -246,6 +246,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
     final Widget stage = StreamControlsReveal(
       initiallyShown: true,
       tapToggles: true,
+      idleHides: true,
       builder: (context, shown, hold) => Stack(
         children: [
           // A game window floats over everything but a page that covers it.

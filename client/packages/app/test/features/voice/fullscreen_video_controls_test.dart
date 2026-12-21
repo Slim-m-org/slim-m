@@ -3,7 +3,9 @@
 /// handle so nothing covers the picture, and a share's volume beside it.
 library;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -167,6 +169,34 @@ void main() {
     expect(_slider, findsNothing);
   });
 
+  testWidgets(
+    'a resting mouse lets the header, the dock tab and the cursor go',
+    (tester) async {
+      await _open(tester, sound: false);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(600, 300));
+      await mouse.moveTo(const Offset(610, 300));
+      await tester.pump();
+      expect(find.text("Ada's screen"), findsOneWidget);
+      expect(_handleOpacity(tester), 1);
+
+      await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
+      await _settle(tester);
+      expect(find.text("Ada's screen"), findsNothing);
+      expect(_handleOpacity(tester), 0);
+      expect(
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.none,
+      );
+
+      await mouse.moveTo(const Offset(640, 320));
+      await _settle(tester);
+      expect(find.text("Ada's screen"), findsOneWidget);
+      expect(_handleOpacity(tester), 1);
+    },
+  );
+
   testWidgets('on a phone the dock buttons are 44 point targets', (
     tester,
   ) async {
@@ -184,3 +214,12 @@ Future<void> _reveal(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Show controls'));
   await _settle(tester);
 }
+
+double _handleOpacity(WidgetTester tester) => tester
+    .widget<AnimatedOpacity>(
+      find.descendant(
+        of: find.byTooltip('Show controls'),
+        matching: find.bySubtype<AnimatedOpacity>(),
+      ),
+    )
+    .opacity;

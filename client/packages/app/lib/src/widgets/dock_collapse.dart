@@ -30,12 +30,16 @@ class DockCollapse extends StatefulWidget {
     required this.collapsible,
     required this.builder,
     this.awake = false,
+    this.handleShown = true,
   });
 
   final bool collapsible;
 
   /// The view around the dock is showing its own controls, so the dock shows with them until its handle folds it.
   final bool awake;
+
+  /// False while the view around a folded dock is idle, so its handle fades with the view's other controls.
+  final bool handleShown;
 
   /// Builds the dock, told whether it is showing so it can report its extent.
   final Widget Function(BuildContext context, bool revealed) builder;
@@ -188,7 +192,11 @@ class _DockCollapseState extends State<DockCollapse> {
                           ? AppSizes.rowTouch - dockHandleHeight
                           : 0,
                     ),
-                    child: _DockHandle(revealed: revealed, onPressed: _toggle),
+                    child: _DockHandle(
+                      revealed: revealed,
+                      shown: revealed || widget.handleShown,
+                      onPressed: _toggle,
+                    ),
                   ),
                 TweenAnimationBuilder<double>(
                   tween: Tween(end: revealed ? 1 : 0),
@@ -247,9 +255,16 @@ class _DockPopupPinState extends State<DockPopupPin> {
 }
 
 class _DockHandle extends StatefulWidget {
-  const _DockHandle({required this.revealed, required this.onPressed});
+  const _DockHandle({
+    required this.revealed,
+    required this.shown,
+    required this.onPressed,
+  });
 
   final bool revealed;
+
+  /// Faded out while the view is idle; inside the hit area, so the touch reach above is kept.
+  final bool shown;
   final VoidCallback onPressed;
 
   @override
@@ -276,7 +291,9 @@ class _DockHandleState extends State<_DockHandle> {
         child: Tooltip(
           message: label,
           child: FocusableActionDetector(
-            mouseCursor: SystemMouseCursors.click,
+            mouseCursor: widget.shown
+                ? SystemMouseCursors.click
+                : MouseCursor.defer,
             onShowFocusHighlight: (v) => setState(() => _focused = v),
             actions: <Type, Action<Intent>>{
               ActivateIntent: CallbackAction<ActivateIntent>(
@@ -289,27 +306,31 @@ class _DockHandleState extends State<_DockHandle> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.onPressed,
-              child: Container(
-                width: _handleSize.width,
-                height: _handleSize.height,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.surfaceRaised,
-                  // No bottom edge: the tab joins the dock's top border.
-                  border: Border(
-                    top: _edge(tokens),
-                    left: _edge(tokens),
-                    right: _edge(tokens),
+              child: AnimatedOpacity(
+                opacity: widget.shown ? 1 : 0,
+                duration: AppMotion.reduced(context, AppMotion.base),
+                child: Container(
+                  width: _handleSize.width,
+                  height: _handleSize.height,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceRaised,
+                    // No bottom edge: the tab joins the dock's top border.
+                    border: Border(
+                      top: _edge(tokens),
+                      left: _edge(tokens),
+                      right: _edge(tokens),
+                    ),
+                    boxShadow: AppShadows.canvasTile,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(_handleSize.height),
+                    ),
                   ),
-                  boxShadow: AppShadows.canvasTile,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(_handleSize.height),
+                  child: Icon(
+                    widget.revealed ? AppIcons.chevronDown : AppIcons.chevronUp,
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
                   ),
-                ),
-                child: Icon(
-                  widget.revealed ? AppIcons.chevronDown : AppIcons.chevronUp,
-                  size: AppSizes.icon16,
-                  color: tokens.textSecondary,
                 ),
               ),
             ),

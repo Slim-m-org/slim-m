@@ -55,6 +55,7 @@ class FullscreenVideoDock extends ConsumerWidget {
     return DockCollapse(
       collapsible: true,
       awake: awake && groups.isNotEmpty,
+      handleShown: awake,
       builder: (context, revealed) => DockHeightReporter(
         foldedHeight: revealed ? null : dockHandleHeight,
         extraHeight: dockHandleHeight,
