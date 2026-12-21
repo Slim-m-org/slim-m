@@ -156,12 +156,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/select-xcode
 
+      # The action's own post-step save has no timeout; a stalled upload held this job 75 minutes.
+      - name: name the flutter caches
+        id: flutter-cache
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.0
+          dry-run: true
+
+      # Same paths, keys and cache version as the action's own cache, so older entries still restore.
+      - name: restore the flutter sdk
+        id: sdk-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.flutter-cache.outputs.CACHE-PATH }}
+          key: ${{ steps.flutter-cache.outputs.CACHE-KEY }}
+
+      - name: restore the pub cache
+        id: pub-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.flutter-cache.outputs.PUB-CACHE-PATH }}
+          key: ${{ steps.flutter-cache.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
+
       - name: set up flutter (stable channel)
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.47.0
-          cache: true
 
       - uses: ./.github/actions/native-hooks-cache
 
@@ -171,6 +194,25 @@ jobs:
       - name: resolve workspace dependencies
         working-directory: client
         run: flutter pub get --enforce-lockfile
+
+      # A save that stalls costs ten minutes and never fails the tests.
+      - name: save the flutter sdk
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.flutter-cache.outputs.CACHE-PATH }}
+          key: ${{ steps.flutter-cache.outputs.CACHE-KEY }}
+
+      - name: save the pub cache
+        if: steps.pub-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.flutter-cache.outputs.PUB-CACHE-PATH }}
+          key: ${{ steps.flutter-cache.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
 
       # Chosen from what the runner actually has, not by name: a hardcoded
       # 'iPhone 16' broke on day one and would break on every image roll.
