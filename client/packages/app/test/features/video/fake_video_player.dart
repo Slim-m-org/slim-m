@@ -16,6 +16,9 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   final loads = <({String id, Duration start})>[];
   final autoplays = <bool>[];
   bool cued = false;
+
+  /// A cued video that stays cued when moved and reads back position 0, as a real embed can.
+  bool cuedReadsZero = false;
   final sizes = <(Size, double)>[];
   final pointers = <(VideoPointerKind, Offset)>[];
   int plays = 0;
@@ -65,14 +68,15 @@ class FakeVideoPlayer implements DesktopVideoPlayer {
   Future<void> seekTo(Duration position) async {
     reported = position;
     // YouTube starts a video that is seeked while it waits, cued or unstarted.
-    if (cued) {
+    if (cued && !cuedReadsZero) {
       cued = false;
       emit(const VideoPlaying());
     }
   }
 
   @override
-  Future<Duration> position() async => reported;
+  Future<Duration> position() async =>
+      cued && cuedReadsZero ? Duration.zero : reported;
 
   @override
   Future<void> resize(Size size, double pixelRatio) async =>

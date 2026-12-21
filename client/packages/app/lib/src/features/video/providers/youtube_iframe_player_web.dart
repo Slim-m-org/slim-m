@@ -206,7 +206,7 @@ class IframeYoutubePlayer implements EmbeddedVideoPlayer {
 
   void _onInfo(Map<dynamic, dynamic> info) {
     final time = info['currentTime'];
-    if (time is num) {
+    if (time is num && !_waiting) {
       _position = Duration(milliseconds: (time * 1000).round());
       if (_playingSince != null) _playingSince = clock.now();
     }

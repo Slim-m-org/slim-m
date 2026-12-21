@@ -85,6 +85,9 @@ class YoutubeWatchSync {
 
   /// Until when a playing report is YouTube starting from a seek of a waiting video, not the viewer.
   DateTime? _seekStartUntil;
+
+  /// A waiting video was already moved to the room's place, whatever it reads back.
+  bool _seekedWaiting = false;
   bool? _asked;
   DateTime? _askedAt;
   DateTime? _seekedAt;
@@ -117,6 +120,7 @@ class YoutubeWatchSync {
       _loadedId = room.itemId;
       _epoch = room.epoch;
       _awaitAutoplay = room.playing;
+      _seekedWaiting = false;
       _askedUnknown = null;
       _playing = null;
       _ended = false;
@@ -155,7 +159,10 @@ class YoutubeWatchSync {
     final actual = await _player.position();
     final settled =
         _seekedAt == null || now.difference(_seekedAt!) >= _kSeekSettle;
-    if ((target - actual).abs() > kYoutubeDriftSeeks && settled) {
+    final cuedAlready = !room.playing && _playing == null && _seekedWaiting;
+    if ((target - actual).abs() > kYoutubeDriftSeeks &&
+        settled &&
+        !cuedAlready) {
       await _seek(target, now);
     }
   }
@@ -178,15 +185,19 @@ class YoutubeWatchSync {
   void _ask(bool playing, DateTime now) {
     _asked = playing;
     _askedAt = now;
+    if (playing) _seekStartUntil = null;
   }
 
   Future<void> _seek(Duration target, DateTime now) async {
     _seekedAt = now;
     final room = _room;
-    final paused = room != null && !room.playing && _playing != true;
-    if (paused) _seekStartUntil = now.add(_kOwnChange);
+    final waiting = room != null && !room.playing && _playing == null;
+    if (waiting) {
+      _seekStartUntil = now.add(_kOwnChange);
+      _seekedWaiting = true;
+    }
     await _player.seekTo(target);
-    if (paused) await _player.pause();
+    if (waiting) await _player.pause();
   }
 
   /// Watches the room again from where it is now.
@@ -240,9 +251,16 @@ class YoutubeWatchSync {
     if (askedFor) _asked = null;
     // The embed autoplays every load, which is the sync's own doing too.
     final first = playing && _awaitAutoplay;
-    if (playing) _awaitAutoplay = false;
+    if (playing) {
+      _awaitAutoplay = false;
+      _seekedWaiting = false;
+    }
     final until = _seekStartUntil;
-    if (playing && until != null && !now.isAfter(until)) {
+    if (playing &&
+        until != null &&
+        !now.isAfter(until) &&
+        !askedFor &&
+        room?.playing != true) {
       _seekStartUntil = null;
       unawaited(_player.pause());
       return;

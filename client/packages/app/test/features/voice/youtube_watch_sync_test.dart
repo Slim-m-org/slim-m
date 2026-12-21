@@ -322,5 +322,83 @@ void main() {
       expect(sync.state.localAt, isNotNull);
       sync.dispose();
     });
+
+    test(
+      'a room resuming right after a scrub plays and stays with the room',
+      () async {
+        final rig = _Rig();
+        final sync = waiting(rig);
+        rig.player.emit(const VideoPlaying());
+        rig.player.emit(const VideoPaused());
+        rig.player.cued = false;
+        await sync.onRoom(_room(playing: false));
+        await sync.onRoom(
+          _room(
+            playing: false,
+            epoch: 2,
+            position: const Duration(seconds: 90),
+            sampled: rig.now,
+          ),
+        );
+        rig.advance(const Duration(seconds: 1));
+        await sync.onRoom(
+          _room(
+            position: const Duration(seconds: 90),
+            epoch: 2,
+            sampled: rig.now,
+          ),
+        );
+        expect(rig.player.plays, greaterThan(0));
+        rig.player.emit(const VideoPlaying());
+        expect(rig.player.pauses, 0);
+        expect(sync.state.localAt, isNull, reason: 'the resume was the room');
+        sync.dispose();
+      },
+    );
+
+    test(
+      'a viewer playing soon after a scrub of a started video is their own',
+      () async {
+        final rig = _Rig();
+        final sync = waiting(rig);
+        rig.player.emit(const VideoPlaying());
+        rig.player.emit(const VideoPaused());
+        rig.player.cued = false;
+        await sync.onRoom(_room(playing: false));
+        await sync.onRoom(
+          _room(
+            playing: false,
+            epoch: 2,
+            position: const Duration(seconds: 90),
+            sampled: rig.now,
+          ),
+        );
+        rig.advance(const Duration(seconds: 1));
+        rig.player.emit(const VideoPlaying());
+        expect(sync.state.localAt, isNotNull);
+        sync.dispose();
+      },
+    );
+
+    test(
+      'a cued video reading back zero is moved once, not every poll',
+      () async {
+        final rig = _Rig();
+        final sync = waiting(rig);
+        rig.player.cuedReadsZero = true;
+        await sync.onRoom(_room(playing: false));
+        var seeks = 0;
+        for (var i = 0; i < 4; i++) {
+          rig.advance(const Duration(seconds: 4));
+          final before = rig.player.reported;
+          rig.player.reported = Duration.zero;
+          await sync.step();
+          if (rig.player.reported != Duration.zero) seeks++;
+          rig.player.reported = before;
+        }
+        expect(seeks, 1);
+        sync.dispose();
+      },
+    );
   });
 }

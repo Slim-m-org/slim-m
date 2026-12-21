@@ -121,8 +121,12 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
       if (!player || !ready) return;
       var st = player.getPlayerState();
       // A seek from cued or unstarted would start the video, so a waiting one is cued again there.
-      if (waiting && (st === 5 || st === -1)) player.cueVideoById({ videoId: current, startSeconds: s });
-      else player.seekTo(s, true);
+      if (waiting && (st === 5 || st === -1)) {
+        player.cueVideoById({ videoId: current, startSeconds: s });
+        send({ event: 'time', t: s, d: player.getDuration() || 0 });
+        return;
+      }
+      player.seekTo(s, true);
       sendTime();
     },
     exitFullscreen: function () {
