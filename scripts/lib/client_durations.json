@@ -1363,6 +1363,7 @@
 "test/features/messages/message_row_test.dart": 2.3,
 "test/features/messages/message_row_thread_chip_test.dart": 1.8,
 "test/features/messages/message_row_thread_test.dart": 2.1,
+"test/features/messages/message_row_copy_skips_time_test.dart": 1.5,
 "test/features/messages/message_row_time_format_test.dart": 2.3,
 "test/features/messages/message_row_touch_drag_highlight_test.dart": 1.1,
 "test/features/messages/message_row_unrelated_profile_rebuild_test.dart": 1.9,
