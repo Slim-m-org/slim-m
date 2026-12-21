@@ -10,11 +10,57 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerEvent;
+
 import 'package:flutter/material.dart';
 
 /// How long a touch keeps the controls up once nothing holds them.
 const Duration kStreamControlsTouchHold = Duration(seconds: 4);
+
+/// Holds the controls up while a mouse rests on [child], so an idle view never hides the control under the pointer.
+class HoverHold extends StatefulWidget {
+  const HoverHold({super.key, required this.onHold, required this.child});
+
+  final ValueChanged<bool> onHold;
+  final Widget child;
+
+  @override
+  State<HoverHold> createState() => _HoverHoldState();
+}
+
+class _HoverHoldState extends State<HoverHold> {
+  bool _entered = false;
+  late ValueChanged<bool> _onHold = widget.onHold;
+
+  @override
+  void didUpdateWidget(HoverHold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _onHold = widget.onHold;
+  }
+
+  @override
+  void dispose() {
+    // An unmounted region never gets onExit, and the tree is locked here, so release its hold after the frame.
+    final release = _onHold;
+    if (_entered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => release(false));
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) {
+      _entered = true;
+      widget.onHold(true);
+    },
+    onExit: (_) {
+      _entered = false;
+      widget.onHold(false);
+    },
+    child: widget.child,
+  );
+}
 
 class StreamControlsReveal extends StatefulWidget {
   const StreamControlsReveal({
@@ -22,6 +68,7 @@ class StreamControlsReveal extends StatefulWidget {
     required this.builder,
     this.initiallyShown = false,
     this.tapToggles = false,
+    this.idleHides = false,
   });
 
   /// [hold] is told true while a control needs the strip to stay (a menu is
@@ -39,6 +86,9 @@ class StreamControlsReveal extends StatefulWidget {
   /// A tap on the video hides what a touch showed, and shows it again, instead of only showing.
   final bool tapToggles;
 
+  /// A mouse resting on the video stops counting after [kStreamControlsTouchHold], and the cursor hides with the controls.
+  final bool idleHides;
+
   @override
   State<StreamControlsReveal> createState() => _StreamControlsRevealState();
 }
@@ -50,6 +100,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   bool _usedTouch = false;
   int _holds = 0;
   Timer? _timer;
+  Timer? _idleTimer;
 
   @override
   void initState() {
@@ -60,6 +111,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   @override
   void dispose() {
     _timer?.cancel();
+    _idleTimer?.cancel();
     super.dispose();
   }
 
@@ -78,10 +130,22 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   // A pointer leaving ends whatever a finger started, as moving away is a clear sign it is done with.
   void _leave() {
     _timer?.cancel();
+    _idleTimer?.cancel();
     setState(() {
       _hovered = false;
       _touched = false;
     });
+  }
+
+  void _moved(PointerEvent event) {
+    if (event.kind == PointerDeviceKind.touch) return;
+    if (widget.idleHides) {
+      _idleTimer?.cancel();
+      _idleTimer = Timer(kStreamControlsTouchHold, () {
+        if (mounted) setState(() => _hovered = false);
+      });
+    }
+    if (!_hovered) setState(() => _hovered = true);
   }
 
   void _toggleTouch() {
@@ -109,13 +173,23 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
 
   @override
   Widget build(BuildContext context) {
-    final shown = _hovered || _focused || _touched || _holds > 0;
+    // A screen reader needs the controls to stay, so idling never hides them there.
+    final keepShown =
+        widget.idleHides && MediaQuery.accessibleNavigationOf(context);
+    final shown = keepShown || _hovered || _focused || _touched || _holds > 0;
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
+      cursor: widget.idleHides && !shown
+          ? SystemMouseCursors.none
+          : MouseCursor.defer,
+      onEnter: _moved,
+      onHover: _moved,
       onExit: (_) => _leave(),
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: widget.tapToggles ? null : (e) => _touch(e.kind),
+        onPointerDown: (e) {
+          if (e.kind != PointerDeviceKind.touch) _moved(e);
+          if (!widget.tapToggles) _touch(e.kind);
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: widget.tapToggles ? _toggleTouch : null,

@@ -30,12 +30,16 @@ class DockCollapse extends StatefulWidget {
     required this.collapsible,
     required this.builder,
     this.awake = false,
+    this.handleShown = true,
   });
 
   final bool collapsible;
 
   /// The view around the dock is showing its own controls, so the dock shows with them until its handle folds it.
   final bool awake;
+
+  /// False while the view around a folded dock is idle, so its handle fades with the view's other controls.
+  final bool handleShown;
 
   /// Builds the dock, told whether it is showing so it can report its extent.
   final Widget Function(BuildContext context, bool revealed) builder;
@@ -188,7 +192,11 @@ class _DockCollapseState extends State<DockCollapse> {
                           ? AppSizes.rowTouch - dockHandleHeight
                           : 0,
                     ),
-                    child: _DockHandle(revealed: revealed, onPressed: _toggle),
+                    child: _DockHandle(
+                      revealed: revealed,
+                      shown: revealed || widget.handleShown,
+                      onPressed: _toggle,
+                    ),
                   ),
                 TweenAnimationBuilder<double>(
                   tween: Tween(end: revealed ? 1 : 0),
@@ -247,9 +255,16 @@ class _DockPopupPinState extends State<DockPopupPin> {
 }
 
 class _DockHandle extends StatefulWidget {
-  const _DockHandle({required this.revealed, required this.onPressed});
+  const _DockHandle({
+    required this.revealed,
+    required this.shown,
+    required this.onPressed,
+  });
 
   final bool revealed;
+
+  /// Faded out while the view is idle; inside the hit area, so the touch reach above is kept.
+  final bool shown;
   final VoidCallback onPressed;
 
   @override
@@ -263,32 +278,56 @@ class _DockHandleState extends State<_DockHandle> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final label = widget.revealed ? 'Hide controls' : 'Show controls';
+    return _build(tokens, label);
+  }
+
+  Widget _build(AppTokens tokens, String label) {
     // Outermost, so the reach into the room above is not cut off by the semantics and tooltip boxes.
     return AppTouchHitArea(
       alignment: Alignment.bottomCenter,
-      child: Semantics(
-        // Its own node, or it merges into the pane's focus node and the whole canvas reads as this button.
-        container: true,
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        onTap: widget.onPressed,
-        child: Tooltip(
-          message: label,
-          child: FocusableActionDetector(
-            mouseCursor: SystemMouseCursors.click,
-            onShowFocusHighlight: (v) => setState(() => _focused = v),
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  widget.onPressed();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onPressed,
+      // Inside the hit area and always mounted, so the reach above is kept and the opacity fades instead of popping.
+      child: IgnorePointer(
+        ignoring: !widget.shown,
+        child: ExcludeFocus(
+          excluding: !widget.shown,
+          child: ExcludeSemantics(
+            excluding: !widget.shown,
+            child: _semantics(tokens, label),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _semantics(AppTokens tokens, String label) {
+    return Semantics(
+      // Its own node, or it merges into the pane's focus node and the whole canvas reads as this button.
+      container: true,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: widget.onPressed,
+      child: Tooltip(
+        message: label,
+        child: FocusableActionDetector(
+          mouseCursor: widget.shown
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onPressed();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            child: AnimatedOpacity(
+              opacity: widget.shown ? 1 : 0,
+              duration: AppMotion.reduced(context, AppMotion.base),
               child: Container(
                 width: _handleSize.width,
                 height: _handleSize.height,
