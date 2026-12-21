@@ -15,6 +15,8 @@ export 'src/channel_kinds.dart' show ChannelKinds;
 export 'src/channel_reposition.dart' show ChannelReposition;
 export 'src/channel_standing.dart' show StandingChannel;
 export 'src/connection/connection.dart' show openSlimmDatabase;
+export 'src/connection/open_answering.dart'
+    show browserOpenRetries, databaseFailureName, openAnsweringDatabase;
 export 'src/connection/sole_tab.dart' show claimSoleTab;
 export 'src/connection/sole_tab_claim.dart'
     show TabLockManager, claimSoleTabWith;

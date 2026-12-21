@@ -57,7 +57,7 @@ RailFailure localStoreRailFailure(Object error) => RailFailure(
     // Named, so a screenshot of this is enough to know what failed.
     _ =>
       'The channel list saved on this device could not be opened '
-          '(${error.runtimeType}).',
+          '(${databaseFailureName(error)}).',
   },
   retryable: true,
 );

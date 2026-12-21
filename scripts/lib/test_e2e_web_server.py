@@ -62,5 +62,36 @@ class ServesTheTapWorklets(unittest.TestCase):
             self.assertNotIn("createObjectURL", js)
 
 
+class LosesADownload(unittest.TestCase):
+    def test_only_the_named_file_is_refused_and_only_that_many_times(self):
+        import tempfile
+        import threading
+        import urllib.error
+        import urllib.request
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("a.wasm", "b.wasm"):
+                Path(directory, name).write_text(name)
+            server = e2e_web_server.make_server(0, directory)
+            self.addCleanup(server.server_close)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.shutdown)
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+
+            def status(path):
+                try:
+                    with urllib.request.urlopen(base + path) as response:
+                        return response.status
+                except urllib.error.HTTPError as error:
+                    error.close()
+                    return error.code
+
+            self.assertEqual(status("/a.wasm"), 200)
+            self.assertEqual(status("/__e2e/lose/a.wasm/2"), 204)
+            self.assertEqual(status("/b.wasm"), 200)
+            self.assertEqual([status("/a.wasm") for _ in range(3)], [503, 503, 200])
+
+
 if __name__ == "__main__":
     unittest.main()

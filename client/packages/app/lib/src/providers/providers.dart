@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -324,12 +325,23 @@ final probeApiProvider = Provider<SlimmApi Function(Uri)>(
 
 /// The local database. Opened once and closed with the container.
 final databaseProvider = FutureProvider<SlimmDatabase>((ref) async {
-  final executor =
-      await openSlimmDatabase(
-        keys: KeyStoreDatabaseKey(ref.read(keyStoreProvider)),
-        fileName: ref.read(accountSlotProvider)?.databaseFile,
-        onReset: (reason) =>
-            ref.read(databaseResetProvider.notifier).state = reason,
+  final keys = KeyStoreDatabaseKey(ref.read(keyStoreProvider));
+  final fileName = ref.read(accountSlotProvider)?.databaseFile;
+  SlimmDatabase? db;
+  var disposed = false;
+  ref.onDispose(() {
+    disposed = true;
+    unawaited(db?.close());
+  });
+  db =
+      await openAnsweringDatabase(
+        () => openSlimmDatabase(
+          keys: keys,
+          fileName: fileName,
+          onReset: (reason) =>
+              ref.read(databaseResetProvider.notifier).state = reason,
+        ),
+        retryAfter: kIsWeb ? browserOpenRetries : const [],
       ).onError<Object>((error, stack) {
         // The rail can only name the error's type, which a release build minifies.
         AppLog.error(
@@ -340,8 +352,7 @@ final databaseProvider = FutureProvider<SlimmDatabase>((ref) async {
         );
         Error.throwWithStackTrace(error, stack);
       });
-  final db = SlimmDatabase(executor);
-  ref.onDispose(db.close);
+  if (disposed) unawaited(db.close());
   return db;
 });
 
