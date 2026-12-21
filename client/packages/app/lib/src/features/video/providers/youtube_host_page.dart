@@ -106,6 +106,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
 
   window.slimm = {
     load: function (id, start, autoplay) {
+      autoplay = autoplay !== false;
       if (!window.YT || !window.YT.Player) { pending = [id, start, autoplay]; return; }
       if (!player) {
         create(id, start, autoplay);

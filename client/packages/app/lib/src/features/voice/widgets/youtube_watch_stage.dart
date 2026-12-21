@@ -193,8 +193,9 @@ class _BodyState extends ConsumerState<_Body> {
       final own = _state.localAt != null;
       final playing = _sync?.playing ?? false;
       final at = own ? await _handle?.player.position() : null;
+      if (!mounted) return false;
       final fresh = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
-      if (!mounted || fresh == null) return false;
+      if (fresh == null) return false;
       final sameItem = fresh.itemId == room.itemId;
       unawaited(_detach());
       _attach(
