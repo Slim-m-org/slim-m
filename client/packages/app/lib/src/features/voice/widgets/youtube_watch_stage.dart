@@ -79,6 +79,7 @@ class _BodyState extends ConsumerState<_Body> {
   YoutubeWatchState _state = const YoutubeWatchState();
   final _slimFullscreen = VideoFullscreenRoute();
   bool _inFullscreen = false;
+  bool _switching = false;
   final _localAt = ValueNotifier<Duration?>(null);
 
   @override
@@ -103,14 +104,14 @@ class _BodyState extends ConsumerState<_Body> {
     }
   }
 
-  void _attach(WatchRoom room, {bool watchingOnOwn = false}) {
+  void _attach(WatchRoom room, {bool watchingOnOwn = false, Duration? at}) {
     final factory = ref.read(watchVideoFactoryProvider(widget.kind));
     if (factory == null) return;
     final clock = ref.read(watchClockProvider);
     final handle = _handle = factory(
       _container,
       videoId: room.itemId,
-      start: room.positionAt(clock()),
+      start: at ?? room.positionAt(clock()),
       title: room.title,
       onShowFullscreen: (view, onExit) =>
           _fullscreen.show(context, view, onExit),
@@ -149,10 +150,11 @@ class _BodyState extends ConsumerState<_Body> {
   /// A webview or iframe reloads when it changes parent, so those hosts start a
   /// fresh player that the sync lands on the room's moment; the desktop texture
   /// moves as it is.
-  void _enterFullscreen() {
+  Future<void> _enterFullscreen() async {
     final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
-    if (_inFullscreen || room == null) return;
-    if (_handle?.view != null) _rebuildPlayer(room);
+    if (_inFullscreen || _switching || room == null) return;
+    if (_handle?.view != null) await _rebuildPlayer(room);
+    if (!mounted) return;
     final handle = _handle;
     if (handle == null) return;
     final player = handle.player;
@@ -163,7 +165,7 @@ class _BodyState extends ConsumerState<_Body> {
           (player is DesktopVideoPlayer
               ? DesktopVideoView(player: player, fullscreenRoute: true)
               : const SizedBox.shrink()),
-      _leaveFullscreen,
+      () => unawaited(_leaveFullscreen()),
       instant: true,
       page: (view) => YoutubeWatchFullscreen(
         view: view,
@@ -176,17 +178,26 @@ class _BodyState extends ConsumerState<_Body> {
     );
   }
 
-  void _rebuildPlayer(WatchRoom room) {
-    final own = _state.localAt != null;
-    unawaited(_detach());
-    _attach(room, watchingOnOwn: own);
+  /// A viewer on their own picks up where they were; everyone else lands on the room.
+  Future<void> _rebuildPlayer(WatchRoom room) async {
+    _switching = true;
+    try {
+      final own = _state.localAt != null;
+      final at = own ? await _handle?.player.position() : null;
+      if (!mounted) return;
+      unawaited(_detach());
+      _attach(room, watchingOnOwn: own, at: at);
+    } finally {
+      _switching = false;
+    }
   }
 
-  void _leaveFullscreen() {
+  Future<void> _leaveFullscreen() async {
     if (!mounted || !_inFullscreen) return;
     final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
     if (_handle?.view != null && room != null) {
-      _rebuildPlayer(room);
+      await _rebuildPlayer(room);
+      if (!mounted) return;
     } else {
       _exitPageFullscreen();
     }
@@ -272,7 +283,10 @@ class _BodyState extends ConsumerState<_Body> {
     if (!reserved) {
       return StreamControlsReveal(
         builder: (context, shown, hold) => picture(
-          StreamControlStrip(shown: shown, onFullscreen: _enterFullscreen),
+          StreamControlStrip(
+            shown: shown,
+            onFullscreen: () => unawaited(_enterFullscreen()),
+          ),
         ),
       );
     }
@@ -282,7 +296,7 @@ class _BodyState extends ConsumerState<_Body> {
           padding: const EdgeInsets.all(AppSpacing.s4),
           child: StreamControlStrip(
             shown: true,
-            onFullscreen: _enterFullscreen,
+            onFullscreen: () => unawaited(_enterFullscreen()),
           ),
         ),
         Expanded(child: picture(null)),

@@ -294,8 +294,10 @@ void main() {
     await tester.pump();
     expect(find.text('Rejoin the room'), findsOneWidget);
 
+    rig.players[1].reported = const Duration(seconds: 55);
     await tester.tap(_enter);
     await _settle(tester);
+    expect(rig.opened.last, const Duration(seconds: 55));
     expect(find.text('Rejoin the room'), findsOneWidget);
     final fresh = rig.players.last..emit(const VideoPlaying());
     await tester.pump();
@@ -321,6 +323,61 @@ void main() {
     expect(_exit, findsNothing);
     expect(rig.container.read(fullscreenVideoActiveProvider), isFalse);
     expect(rig.port.fullScreen, isFalse);
+  });
+
+  testWidgets('pinned, the header, picture and dock each have a row', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_enter);
+    await _settle(tester);
+    final header = tester.getRect(_exit);
+    final picture = tester.getRect(find.byKey(const Key('fake-player-3')));
+    final dock = tester.getRect(find.byKey(FullscreenVideoDock.dockKey));
+    expect(header.bottom, lessThanOrEqualTo(picture.top));
+    expect(dock.top, greaterThanOrEqualTo(picture.bottom));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+  });
+
+  testWidgets('the route is up at once, with no animation to wait on', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_enter);
+    await tester.pump();
+    await tester.pump();
+    final route = ModalRoute.of(tester.element(_exit))!;
+    expect(route.animation!.value, 1);
+    expect(route.transitionDuration, Duration.zero);
+    expect(route.reverseTransitionDuration, Duration.zero);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+  });
+
+  testWidgets('the window leaving fullscreen removes the route, not a menu', (
+    tester,
+  ) async {
+    final rig = await _pump(tester, desktop: true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(600, 400));
+    await mouse.moveTo(const Offset(610, 400));
+    await _settle(tester);
+    await tester.tap(_enter);
+    await _settle(tester);
+    unawaited(
+      showDialog<void>(
+        context: tester.element(_exit),
+        builder: (_) => const AlertDialog(content: Text('a menu')),
+      ),
+    );
+    await _settle(tester);
+    rig.port.emit(DesktopWindowEventKind.leaveFullScreen);
+    await _settle(tester);
+    expect(_exit, findsNothing);
+    expect(find.text('a menu'), findsOneWidget);
+    expect(rig.container.read(fullscreenVideoActiveProvider), isFalse);
   });
 
   group('on desktop', () {

@@ -96,61 +96,78 @@ class _YoutubeWatchFullscreenState
     if (mounted && height != _dockHeight) setState(() => _dockHeight = height);
   }
 
-  void _exit() => Navigator.of(context).maybePop();
+  void _exit() {
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+  }
+
+  Widget _dock(bool awake, ValueChanged<bool> hold) => FullscreenVideoDock(
+    identity: widget.botUserId,
+    awake: awake,
+    onHold: hold,
+    onHeight: _onDockHeight,
+  );
+
+  /// Header, picture and dock each in a row of their own, so none covers the embed's own controls.
+  Widget _pinned(Widget band) => Column(
+    children: [
+      SafeArea(
+        bottom: false,
+        child: _Header(title: widget.title, onClose: _exit),
+      ),
+      Expanded(child: CoversPage(child: widget.view)),
+      band,
+      SafeArea(top: false, child: _dock(true, (_) {})),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final lockedPhone = ref.watch(portraitLockedPhoneProvider);
     final real = MediaQueryData.fromView(View.of(context));
     final touch = AppTouchTargets.of(context);
-    final stage = StreamControlsReveal(
-      initiallyShown: true,
-      tapToggles: true,
-      builder: (context, revealed, hold) {
-        final shown = revealed || widget.pinned;
-        return Stack(
-          children: [
-            Positioned.fill(child: CoversPage(child: widget.view)),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                bottom: false,
-                child: shown
-                    ? _Header(title: widget.title, onClose: _exit)
-                    : const SizedBox.shrink(),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: _dockHeight,
-              child: ValueListenableBuilder<Duration?>(
-                valueListenable: widget.localAt,
-                builder: (context, at, _) => at == null
-                    ? const SizedBox.shrink()
-                    : YoutubeLocalBand(roomAt: at, onRejoin: widget.onRejoin),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: SafeArea(
-                top: false,
-                child: FullscreenVideoDock(
-                  identity: widget.botUserId,
-                  awake: shown,
-                  onHold: hold,
-                  onHeight: _onDockHeight,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    final band = ValueListenableBuilder<Duration?>(
+      valueListenable: widget.localAt,
+      builder: (context, at, _) => at == null
+          ? const SizedBox.shrink()
+          : YoutubeLocalBand(roomAt: at, onRejoin: widget.onRejoin),
     );
+    final Widget stage = widget.pinned
+        ? _pinned(band)
+        : StreamControlsReveal(
+            initiallyShown: true,
+            tapToggles: true,
+            builder: (context, shown, hold) => Stack(
+              children: [
+                Positioned.fill(child: CoversPage(child: widget.view)),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: shown
+                        ? _Header(title: widget.title, onClose: _exit)
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: _dockHeight + MediaQuery.paddingOf(context).bottom,
+                  child: band,
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: SafeArea(top: false, child: _dock(shown, hold)),
+                ),
+              ],
+            ),
+          );
     final page = CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _exit},
       child: Focus(

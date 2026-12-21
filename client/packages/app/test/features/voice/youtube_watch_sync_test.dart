@@ -155,4 +155,77 @@ void main() {
     rig.player.emit(const VideoFailed(150));
     expect(rig.sync.state.failure?.embeddingRefused, isTrue);
   });
+
+  group('after a rebuild on your own', () {
+    YoutubeWatchSync own(_Rig rig) => YoutubeWatchSync(
+      player: rig.player,
+      load: (id, start, title) async => rig.loads.add((id: id, start: start)),
+      clock: () => rig.now,
+      loadedId: 'dQw4w9WgXcQ',
+      watchingOnOwn: true,
+    );
+
+    test('a new item from the bot plays and stays on the room', () async {
+      final rig = _Rig();
+      final sync = own(rig);
+      await sync.onRoom(_room());
+      expect(sync.state.localAt, isNull, reason: 'until the first step');
+      await sync.onRoom(_room(id: 'aqz-KE-bpKQ', sampled: rig.now));
+      rig.player.emit(const VideoPlaying());
+      expect(rig.player.pauses, 0);
+      expect(sync.state.localAt, isNull);
+      sync.dispose();
+    });
+
+    test(
+      'rejoining right after the rebuild plays and stays on the room',
+      () async {
+        final rig = _Rig();
+        final sync = own(rig);
+        await sync.onRoom(_room());
+        await sync.rejoin();
+        final plays = rig.player.plays;
+        rig.player.emit(const VideoPlaying());
+        expect(rig.player.pauses, 0);
+        expect(rig.player.plays, plays);
+        expect(sync.state.localAt, isNull);
+        sync.dispose();
+      },
+    );
+
+    test(
+      'the first autoplay is held off once, however late it comes',
+      () async {
+        final rig = _Rig();
+        final sync = own(rig);
+        await sync.onRoom(_room());
+        rig.advance(const Duration(seconds: 30));
+        rig.player.emit(const VideoPlaying());
+        expect(rig.player.pauses, 1);
+        rig.player.emit(const VideoPaused());
+        rig.player.emit(const VideoPlaying());
+        expect(rig.player.pauses, 1, reason: 'a later play is the viewer');
+        sync.dispose();
+      },
+    );
+  });
+
+  test('a late autoplay into a paused room is still undone', () async {
+    final rig = _Rig();
+    await rig.sync.onRoom(_room(playing: false));
+    rig.advance(const Duration(seconds: 20));
+    rig.player.emit(const VideoPlaying());
+    expect(rig.player.pauses, 2);
+    expect(rig.sync.state.localAt, isNull);
+  });
+
+  test('a paused room that never reports state is asked once', () async {
+    final rig = _Rig();
+    await rig.sync.onRoom(_room(playing: false));
+    for (var i = 0; i < 4; i++) {
+      rig.advance(const Duration(seconds: 4));
+      await rig.sync.step();
+    }
+    expect(rig.player.pauses, 1);
+  });
 }
