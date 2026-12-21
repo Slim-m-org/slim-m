@@ -27,6 +27,7 @@ import 'package:slimm_app/src/features/voice/providers/watch_room.dart';
 import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_controls.dart';
 import 'package:slimm_app/src/features/voice/widgets/youtube_watch_fullscreen.dart';
 import 'package:slimm_app/src/features/voice/widgets/youtube_watch_stage.dart';
+import 'package:slimm_app/src/providers/phone_landscape.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -38,6 +39,19 @@ import '../video/fake_video_player.dart';
 import 'voice_controller_harness.dart';
 
 final _t0 = DateTime.utc(2026, 11, 20, 20);
+
+/// A player whose position answers only once the test lets it, like a webview round trip.
+class _GatedPlayer extends FakeVideoPlayer {
+  _GatedPlayer(this._gate);
+
+  final Completer<void> _gate;
+
+  @override
+  Future<Duration> position() async {
+    await _gate.future;
+    return super.position();
+  }
+}
 
 WatchRoom _room({bool playing = true}) => WatchRoom(
   botUserId: 'yt',
@@ -77,9 +91,15 @@ Future<_Rig> _pump(
   WidgetTester tester, {
   bool playing = true,
   bool desktop = false,
+  bool locked = false,
+  Completer<void>? positionGate,
 }) async {
   tester.view.physicalSize = const Size(1200, 800);
   tester.view.devicePixelRatio = 1;
+  if (locked) {
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+  }
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
   final rig = _Rig();
@@ -92,7 +112,9 @@ Future<_Rig> _pump(
     required void Function(Widget, void Function()) onShowFullscreen,
     required void Function() onHideFullscreen,
   }) {
-    final player = FakeVideoPlayer();
+    final player = positionGate == null
+        ? FakeVideoPlayer()
+        : _GatedPlayer(positionGate);
     rig.players.add(player);
     rig.opened.add(start);
     return WatchVideoHandle(
@@ -127,6 +149,7 @@ Future<_Rig> _pump(
           ),
         ],
         desktopWindowShellProvider.overrideWith((ref) => shell),
+        if (locked) portraitLockedPhoneProvider.overrideWith((ref) => true),
         watchRoomProvider.overrideWith((ref, id) => rig.rooms.stream),
         channelBotUiProvider('call-1').overrideWith((ref) async => [_bot]),
         voiceControllerProvider.overrideWith(
@@ -378,6 +401,70 @@ void main() {
     expect(_exit, findsNothing);
     expect(find.text('a menu'), findsOneWidget);
     expect(rig.container.read(fullscreenVideoActiveProvider), isFalse);
+  });
+
+  testWidgets(
+    'a second tap while the position is read starts no second player',
+    (tester) async {
+      final gate = Completer<void>();
+      final rig = await _pump(tester, positionGate: gate);
+      rig.players[1].emit(const VideoPlaying());
+      rig.now = _t0.add(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 4));
+      rig.players[1].emit(const VideoPaused());
+      await tester.pump();
+      await tester.tap(_enter);
+      await tester.tap(_enter);
+      gate.complete();
+      await _settle(tester);
+      expect(rig.opened, hasLength(2));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+    },
+  );
+
+  testWidgets('playing on your own carries over playing, still on your own', (
+    tester,
+  ) async {
+    final rig = await _pump(tester, playing: false);
+    rig.players[1].emit(const VideoPlaying());
+    await tester.pump();
+    rig.now = _t0.add(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 4));
+    rig.players[1].emit(const VideoPlaying());
+    await tester.pump();
+    expect(find.text('Rejoin the room'), findsOneWidget);
+    await tester.tap(_enter);
+    await _settle(tester);
+    final fresh = rig.players.last..emit(const VideoPlaying());
+    await tester.pump();
+    expect(fresh.pauses, 0);
+    expect(find.text('Rejoin the room'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+  });
+
+  testWidgets('a locked phone keeps the band above the dock and its inset', (
+    tester,
+  ) async {
+    final rig = await _pump(tester, desktop: true, locked: true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(600, 400));
+    await mouse.moveTo(const Offset(610, 400));
+    await _settle(tester);
+    rig.players.first.emit(const VideoPlaying());
+    rig.now = _t0.add(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 4));
+    rig.players.first.emit(const VideoPaused());
+    await tester.pump();
+    await tester.tap(_enter);
+    await _settle(tester);
+    final band = tester.getRect(find.text('Rejoin the room'));
+    final handle = tester.getRect(find.byTooltip('Hide controls'));
+    expect(band.bottom, lessThanOrEqualTo(handle.top));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
   });
 
   group('on desktop', () {

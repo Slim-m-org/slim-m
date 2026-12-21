@@ -104,7 +104,12 @@ class _BodyState extends ConsumerState<_Body> {
     }
   }
 
-  void _attach(WatchRoom room, {bool watchingOnOwn = false, Duration? at}) {
+  void _attach(
+    WatchRoom room, {
+    bool watchingOnOwn = false,
+    bool playingOnOwn = false,
+    Duration? at,
+  }) {
     final factory = ref.read(watchVideoFactoryProvider(widget.kind));
     if (factory == null) return;
     final clock = ref.read(watchClockProvider);
@@ -124,6 +129,7 @@ class _BodyState extends ConsumerState<_Body> {
       clock: clock,
       loadedId: room.itemId,
       watchingOnOwn: watchingOnOwn,
+      playingOnOwn: playingOnOwn,
     );
     sync.onChange((next) {
       _localAt.value = next.localAt;
@@ -153,7 +159,7 @@ class _BodyState extends ConsumerState<_Body> {
   Future<void> _enterFullscreen() async {
     final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
     if (_inFullscreen || _switching || room == null) return;
-    if (_handle?.view != null) await _rebuildPlayer(room);
+    if (_handle?.view != null && !await _rebuildPlayer(room)) return;
     if (!mounted) return;
     final handle = _handle;
     if (handle == null) return;
@@ -178,15 +184,24 @@ class _BodyState extends ConsumerState<_Body> {
     );
   }
 
-  /// A viewer on their own picks up where they were; everyone else lands on the room.
-  Future<void> _rebuildPlayer(WatchRoom room) async {
+  /// A viewer on their own picks up where they were, playing or paused; everyone else lands on the room.
+  Future<bool> _rebuildPlayer(WatchRoom room) async {
     _switching = true;
     try {
       final own = _state.localAt != null;
+      final playing = _sync?.playing ?? false;
       final at = own ? await _handle?.player.position() : null;
-      if (!mounted) return;
+      final fresh = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+      if (!mounted || fresh == null) return false;
+      final sameItem = fresh.itemId == room.itemId;
       unawaited(_detach());
-      _attach(room, watchingOnOwn: own, at: at);
+      _attach(
+        fresh,
+        watchingOnOwn: own && sameItem,
+        playingOnOwn: playing,
+        at: sameItem ? at : null,
+      );
+      return true;
     } finally {
       _switching = false;
     }

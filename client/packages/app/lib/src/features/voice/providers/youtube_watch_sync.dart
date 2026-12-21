@@ -48,12 +48,13 @@ class YoutubeWatchSync {
     required DateTime Function() clock,
     required String loadedId,
     bool watchingOnOwn = false,
+    bool playingOnOwn = false,
   }) : _player = player,
        _load = load,
        _clock = clock,
        _loadedId = loadedId,
        _local = watchingOnOwn,
-       _holdPaused = watchingOnOwn {
+       _holdPaused = watchingOnOwn && !playingOnOwn {
     _events = player.events.listen(_onEvent);
   }
 
@@ -85,6 +86,9 @@ class YoutubeWatchSync {
 
   YoutubeWatchState get state => _state;
 
+  /// Whether the player last said it plays.
+  bool get playing => _playing ?? false;
+
   /// One listener, the widget that shows the state.
   void onChange(void Function(YoutubeWatchState) listener) =>
       _onChange = listener;
@@ -108,6 +112,7 @@ class YoutubeWatchSync {
       _awaitAutoplay = true;
       _holdPaused = false;
       _askedUnknown = null;
+      _playing = null;
       _ended = false;
       _local = false;
       _emit(const YoutubeWatchState());
@@ -201,7 +206,12 @@ class YoutubeWatchSync {
         _playing = false;
       case VideoFailed():
         _emit(YoutubeWatchState(failure: event));
-      case VideoReady() || VideoFullscreenChanged():
+      case VideoReady():
+        _askedUnknown = null;
+        _asked = null;
+        final room = _room;
+        if (room != null && !_local) unawaited(_follow(room, now));
+      case VideoFullscreenChanged():
         break;
     }
   }
@@ -219,7 +229,6 @@ class YoutubeWatchSync {
     if (playing) _awaitAutoplay = false;
     if (first && _holdPaused) {
       _holdPaused = false;
-      _ask(false, now);
       unawaited(_player.pause());
       return;
     }

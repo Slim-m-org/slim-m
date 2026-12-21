@@ -228,4 +228,34 @@ void main() {
     }
     expect(rig.player.pauses, 1);
   });
+
+  test(
+    'a play asked before the player was ready is asked again on ready',
+    () async {
+      final rig = _Rig();
+      await rig.sync.onRoom(_room());
+      expect(rig.player.plays, 1);
+      rig.player.emit(const VideoReady());
+      expect(rig.player.plays, 2);
+      rig.player.emit(const VideoPlaying());
+      rig.player.emit(const VideoReady());
+      expect(rig.player.plays, 2, reason: 'nothing to ask once it plays');
+    },
+  );
+
+  test('playing on your own is not held off by the first autoplay', () async {
+    final rig = _Rig();
+    final sync = YoutubeWatchSync(
+      player: rig.player,
+      load: (id, start, title) async {},
+      clock: () => rig.now,
+      loadedId: 'dQw4w9WgXcQ',
+      watchingOnOwn: true,
+      playingOnOwn: true,
+    );
+    await sync.onRoom(_room(playing: false));
+    rig.player.emit(const VideoPlaying());
+    expect(rig.player.pauses, 0);
+    sync.dispose();
+  });
 }
