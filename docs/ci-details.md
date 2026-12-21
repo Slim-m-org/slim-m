@@ -278,6 +278,12 @@ The wiring XCTest cannot see (no early exit before the report, the PushKit callb
 The XCTest run is simulator only, so it needs no signing identity and no secrets: it compiles the Swift and runs XCTest, it does not produce a shippable build.
 The signed device build stays in the release workflow.
 
+Its Flutter SDK and pub caches are restored and saved as ordinary steps, not by `subosito/flutter-action`'s own `cache: true`.
+That option saves in a post step, and a post step has no timeout.
+On 2026-12-21 the repository's caches were over GitHub's 10 GB limit, the macOS SDK entry had been evicted, and the post step's upload of a fresh one stalled until the job's 75 minute limit, four runs in a row, each after the tests had passed.
+Client 0.157.1's release waited on it.
+The action now only names the caches (`dry-run: true`), and each save has a ten minute timeout and cannot fail the job.
+
 ### The registration and release-configuration checks, and why PR #292 needed both
 
 Client 0.21.2 shipped a category on a private engine class from `ClipboardPasteBridge.m`, an undefined-symbol link error.
