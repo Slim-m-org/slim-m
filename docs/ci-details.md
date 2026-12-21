@@ -283,6 +283,8 @@ That option saves in a post step, and a post step has no timeout.
 On 2026-12-21 the repository's caches were over GitHub's 10 GB limit, the macOS SDK entry had been evicted, and the post step's upload of a fresh one stalled until the job's 75 minute limit, four runs in a row, each after the tests had passed.
 Client 0.157.1's release waited on it.
 The action now only names the caches (`dry-run: true`), and each save has a ten minute timeout and cannot fail the job.
+The SDK itself is no longer cached at all.
+Its macOS entry is 2.1 GB, more than a fifth of the repository's cache limit, and setting up Flutter without it took 67 seconds against about 75 with it, so it only pushed other caches out.
 
 ### The registration and release-configuration checks, and why PR #292 needed both
 
