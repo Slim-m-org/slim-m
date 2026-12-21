@@ -169,6 +169,31 @@ void main() {
     await b.up();
   });
 
+  testWidgets('a mouse click focuses the view without a ring; a key shows it', (
+    tester,
+  ) async {
+    final previous = FocusManager.instance.highlightStrategy;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => FocusManager.instance.highlightStrategy = previous);
+    await _pump(tester);
+    const ring = ValueKey('share-zoom-focus');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.down(tester.getCenter(find.byKey(_viewKey)));
+    await mouse.up();
+    await tester.pump();
+    expect(find.byKey(ring), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(find.byKey(ring), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(ring)),
+      tester.getRect(find.byKey(_viewKey)),
+    );
+  });
+
   testWidgets('plus, minus and zero work once the view has focus', (
     tester,
   ) async {

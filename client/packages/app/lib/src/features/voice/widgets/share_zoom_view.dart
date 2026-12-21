@@ -73,7 +73,7 @@ class _ShareZoomInputState extends State<ShareZoomInput> {
   double? _pinchGap;
   Offset? _pinchMid;
   Size _size = Size.zero;
-  bool _keyboardFocused = false;
+  bool _focused = false;
 
   ShareZoomController get _zoom => widget.zoom;
 
@@ -81,6 +81,11 @@ class _ShareZoomInputState extends State<ShareZoomInput> {
   void initState() {
     super.initState();
     _zoom.addListener(_changed);
+    focusRingInput.addListener(_ringInputChanged);
+  }
+
+  void _ringInputChanged() {
+    if (_focused && mounted) setState(() {});
   }
 
   @override
@@ -94,6 +99,7 @@ class _ShareZoomInputState extends State<ShareZoomInput> {
   @override
   void dispose() {
     _zoom.removeListener(_changed);
+    focusRingInput.removeListener(_ringInputChanged);
     _focus.dispose();
     super.dispose();
   }
@@ -174,12 +180,7 @@ class _ShareZoomInputState extends State<ShareZoomInput> {
         return Focus(
           focusNode: _focus,
           onKeyEvent: (_, event) => _zoom.handleKey(event),
-          onFocusChange: (focused) => setState(
-            () => _keyboardFocused =
-                focused &&
-                FocusManager.instance.highlightMode ==
-                    FocusHighlightMode.traditional,
-          ),
+          onFocusChange: (focused) => setState(() => _focused = focused),
           child: Listener(
             onPointerSignal: _signal,
             onPointerDown: _down,
@@ -198,7 +199,7 @@ class _ShareZoomInputState extends State<ShareZoomInput> {
                     child: widget.child,
                   ),
                 ),
-                if (_keyboardFocused)
+                if (_focused && focusRingInput.showsRing)
                   Positioned.fill(
                     child: IgnorePointer(
                       child: DecoratedBox(

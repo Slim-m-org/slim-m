@@ -42,17 +42,17 @@ class GifTileState extends ConsumerState<GifTile> {
   @override
   void initState() {
     super.initState();
-    FocusManager.instance.addHighlightModeListener(_onHighlightMode);
+    focusRingInput.addListener(_onRingInput);
   }
 
   @override
   void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_onHighlightMode);
+    focusRingInput.removeListener(_onRingInput);
     super.dispose();
   }
 
   // Without this a switch between mouse and keyboard leaves the ring as it was until the next focus change.
-  void _onHighlightMode(FocusHighlightMode _) {
+  void _onRingInput() {
     if (mounted) setState(() {});
   }
 
@@ -63,10 +63,8 @@ class GifTileState extends ConsumerState<GifTile> {
     final preview = ref.watch(
       gifPreviewBytesProvider((gifId: result.id, channelId: widget.channelId)),
     );
-    // Keyboard focus only: a tap focuses too, and a ring on every tap would flash.
-    final ringed =
-        _focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    // Keyboard focus only: a tap or click focuses too, and a ring on every one would flash.
+    final ringed = _focused && focusRingInput.showsRing;
     return Semantics(
       button: true,
       label: result.title.isEmpty ? 'Pick a GIF' : 'Pick: ${result.title}',
