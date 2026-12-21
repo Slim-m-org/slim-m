@@ -19,7 +19,13 @@ class VideoFullscreenRoute {
   NavigatorState? _navigator;
   bool _on = false;
 
-  void show(BuildContext context, Widget view, void Function() onExit) {
+  /// [page] wraps [view] in a page of its own where the player's default will not do.
+  void show(
+    BuildContext context,
+    Widget view,
+    void Function() onExit, {
+    Widget Function(Widget view)? page,
+  }) {
     if (_on) return;
     _on = true;
     final navigator = _navigator = Navigator.of(context, rootNavigator: true);
@@ -28,7 +34,8 @@ class VideoFullscreenRoute {
           .push(
             PageRouteBuilder<void>(
               opaque: true,
-              pageBuilder: (_, _, _) => _VideoFullscreen(view: view),
+              pageBuilder: (_, _, _) =>
+                  page?.call(view) ?? _VideoFullscreen(view: view),
             ),
           )
           .then((_) {

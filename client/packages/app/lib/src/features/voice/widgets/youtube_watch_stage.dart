@@ -26,6 +26,8 @@ import '../../video/widgets/desktop_video_view.dart';
 import '../../video/widgets/video_fullscreen.dart';
 import '../providers/watch_room.dart';
 import '../providers/youtube_watch_sync.dart';
+import 'stream_control_strip.dart';
+import 'youtube_watch_fullscreen.dart';
 
 /// Whether the room on [channelId] is a YouTube party; only asked once a bot is on the call.
 bool watchingYoutube(WidgetRef ref, String channelId) => ref.watch(
@@ -71,6 +73,8 @@ class _BodyState extends ConsumerState<_Body> {
   WatchVideoHandle? _handle;
   YoutubeWatchSync? _sync;
   YoutubeWatchState _state = const YoutubeWatchState();
+  final _slimFullscreen = VideoFullscreenRoute();
+  bool _inFullscreen = false;
 
   @override
   void initState() {
@@ -132,9 +136,52 @@ class _BodyState extends ConsumerState<_Body> {
     await handle.release();
   }
 
+  /// Moves the picture between the slot and slim's own full screen route.
+  ///
+  /// A webview or iframe reloads when it changes parent, so those hosts start a
+  /// fresh player that the sync lands on the room's moment; the desktop texture
+  /// moves as it is.
+  void _enterFullscreen() {
+    final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+    if (_inFullscreen || room == null) return;
+    if (_handle?.view != null) {
+      unawaited(_detach());
+      _attach(room);
+    }
+    final handle = _handle;
+    if (handle == null) return;
+    final player = handle.player;
+    setState(() => _inFullscreen = true);
+    _slimFullscreen.show(
+      context,
+      handle.view ??
+          (player is DesktopVideoPlayer
+              ? DesktopVideoView(player: player, fullscreenRoute: true)
+              : const SizedBox.shrink()),
+      _leaveFullscreen,
+      page: (view) => YoutubeWatchFullscreen(
+        view: view,
+        botUserId: room.botUserId,
+        title: room.title,
+      ),
+    );
+  }
+
+  void _leaveFullscreen() {
+    if (!mounted || !_inFullscreen) return;
+    final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+    final fresh = _handle?.view != null && room != null;
+    if (fresh) {
+      unawaited(_detach());
+      _attach(room);
+    }
+    setState(() => _inFullscreen = false);
+  }
+
   /// The desktop panel was closed: the party plays there again on request.
   @override
   void dispose() {
+    _slimFullscreen.dispose();
     _fullscreen.dispose();
     unawaited(_detach());
     super.dispose();
@@ -176,7 +223,16 @@ class _BodyState extends ConsumerState<_Body> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        view,
+        if (!_inFullscreen) view,
+        Positioned(
+          top: AppSpacing.s8,
+          left: AppSpacing.s8,
+          right: AppSpacing.s8,
+          child: StreamControlStrip(
+            shown: true,
+            onFullscreen: _enterFullscreen,
+          ),
+        ),
         if (localAt != null)
           _LocalBand(
             roomAt: localAt,

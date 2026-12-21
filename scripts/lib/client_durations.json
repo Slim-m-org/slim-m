@@ -2025,6 +2025,7 @@
 "test/features/voice/fullscreen_video_annotate_test.dart": 1.4,
 "test/features/voice/fullscreen_video_chrome_test.dart": 1.2,
 "test/features/voice/fullscreen_video_controls_test.dart": 1.4,
+"test/features/voice/youtube_watch_fullscreen_test.dart": 1.5,
 "test/features/voice/fullscreen_video_landscape_test.dart": 1.8,
 "test/features/voice/fullscreen_video_zoom_test.dart": 1.3,
 "test/features/voice/global_hotkeys_accounts_test.dart": 0.6,
