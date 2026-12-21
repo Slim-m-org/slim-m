@@ -119,17 +119,22 @@ class MessageRowColumn extends ConsumerWidget {
         ? EditedMarker(onTap: callbacks.onViewEditHistory)
         : null;
     final time = hoverTime;
-    if (time == null) return editedMarker;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (editedMarker != null) ...[
-          editedMarker,
-          const SizedBox(width: AppSpacing.s8),
-        ],
-        time,
-      ],
-    );
+    final trailing = time == null
+        ? editedMarker
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (editedMarker != null) ...[
+                editedMarker,
+                const SizedBox(width: AppSpacing.s8),
+              ],
+              time,
+            ],
+          );
+    // Labels at the end of the line, not words of the message, so a copy leaves them out.
+    return trailing == null
+        ? null
+        : SelectionContainer.disabled(child: trailing);
   }
 
   List<Widget> _header() => [
