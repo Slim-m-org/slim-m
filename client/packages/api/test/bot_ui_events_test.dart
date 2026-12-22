@@ -19,4 +19,12 @@ void main() {
       () {
     expect(ServerEvent.parse(jsonEncode({'type': 'bot_ui.changed'})), isNull);
   });
+
+  test('webhooks.changed names the channel, and is dropped without one', () {
+    final event = ServerEvent.parse(
+      jsonEncode({'type': 'webhooks.changed', 'channel_id': 'c1'}),
+    );
+    expect((event! as WebhooksChanged).channelId, 'c1');
+    expect(ServerEvent.parse(jsonEncode({'type': 'webhooks.changed'})), isNull);
+  });
 }

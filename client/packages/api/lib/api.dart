@@ -162,6 +162,7 @@ export 'src/events.dart'
         SpaceSettingsChanged,
         SpaceThemesChanged,
         DmChanged,
+        WebhooksChanged,
         ChannelCreated,
         ChannelDeleted,
         ChannelUpdated,

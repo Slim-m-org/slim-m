@@ -20,13 +20,15 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'message_row_harness.dart';
 
-api.UserProfile _profile({bool isWebhook = false}) => api.UserProfile(
-  id: 'w1',
-  username: 'webhook-w1',
-  displayName: 'CI Bot',
-  createdAt: 0,
-  isWebhook: isWebhook,
-);
+api.UserProfile _profile({bool isWebhook = false, bool isBot = false}) =>
+    api.UserProfile(
+      id: 'w1',
+      username: 'webhook-w1',
+      displayName: 'CI Bot',
+      createdAt: 0,
+      isWebhook: isWebhook,
+      isBot: isBot,
+    );
 
 void main() {
   group('the wire field', () {
@@ -141,6 +143,16 @@ void main() {
         findsOneWidget,
         reason: 'the badge stays so the label cannot pass as a real member',
       );
+    });
+
+    testWidgets('a post through a bot\'s webhook shows its label and BOT', (
+      tester,
+    ) async {
+      await pumpRow(tester, _profile(isBot: true), webhookUsername: 'Grafana');
+
+      expect(find.text('Grafana'), findsOneWidget);
+      expect(find.text('BOT'), findsOneWidget);
+      expect(find.text('WEBHOOK'), findsNothing);
     });
 
     testWidgets('a username label on a real member is ignored', (tester) async {

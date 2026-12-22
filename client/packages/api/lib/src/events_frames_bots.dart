@@ -41,6 +41,14 @@ class MessageEmbedsChanged extends ServerEvent {
   final List<Embed> embeds;
 }
 
+/// A webhook of [channelId] was made, renamed, given a new address or revoked.
+/// Reaches only who manages the server and sees the channel.
+class WebhooksChanged extends ServerEvent {
+  const WebhooksChanged({required this.channelId});
+
+  final String channelId;
+}
+
 /// A voice message's transcript started, finished or failed. Lossy: reading
 /// the message is the catch-up.
 class MessageVoiceTranscript extends ServerEvent {
