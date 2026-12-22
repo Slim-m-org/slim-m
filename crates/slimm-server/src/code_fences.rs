@@ -53,9 +53,11 @@ fn fence_spans<'a>(lines: &[&'a str]) -> Vec<(usize, usize, &'a str)> {
     let mut spans = Vec::new();
     let mut i = 0;
     while i < lines.len() {
-        if let Some(token) = fence_open(lines[i])
-            && let Some(close) = (i + 1..lines.len()).find(|&j| is_fence_close(lines[j]))
-        {
+        if let Some(token) = fence_open(lines[i]) {
+            // With no close after this opener, no later one has a close either.
+            let Some(close) = (i + 1..lines.len()).find(|&j| is_fence_close(lines[j])) else {
+                break;
+            };
             spans.push((i, close, token));
             i = close + 1;
             continue;
@@ -170,6 +172,16 @@ mod tests {
                 .collect();
             assert_eq!(got, expected, "vector: {}", v["name"]);
         }
+    }
+
+    /// One search to the end per opener takes minutes on the megabyte a module may answer with.
+    #[test]
+    fn many_unclosed_fences_are_read_in_one_pass() {
+        let text = "```a\n".repeat(40_000);
+        let began = std::time::Instant::now();
+        assert!(!cuts_a_block(&text, text.len() / 2));
+        assert!(fenced_blocks(&text).is_empty());
+        assert!(began.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]
