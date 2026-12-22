@@ -117,6 +117,9 @@ class ScreenShareControl {
   /// pending - cancels it rather than stacking a second listener underneath.
   StreamSubscription<bool>? _handoff;
 
+  /// Whether a share waits for the system's broadcast picker.
+  bool get awaitingBroadcast => _handoff != null;
+
   /// Starts or stops the share. See the class doc for the iOS sequence;
   /// every other platform publishes (or unpublishes) directly and returns.
   ///

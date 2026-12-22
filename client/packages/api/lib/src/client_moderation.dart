@@ -50,7 +50,11 @@ extension SlimmApiModeration on SlimmApi {
   /// report's `resolvedAt`, an audit entry's `createdAt`), [afterKind] is
   /// that item's own [ModerationHistoryItem.cursorKind], and [afterId] is its
   /// [ModerationHistoryItem.id]. All three go together or not at all.
-  Future<List<ModerationHistoryItem>> moderationHistory({
+  ///
+  /// `rawCount` is how many items the server sent: one of an unknown kind is
+  /// left out of `items` but still counts toward a full page.
+  Future<({List<ModerationHistoryItem> items, int rawCount})>
+      moderationHistoryPage({
     int? after,
     String? afterKind,
     String? afterId,
@@ -67,12 +71,14 @@ extension SlimmApiModeration on SlimmApi {
       '/reports/history',
       query: query.isEmpty ? null : query,
     );
-    return [
-      for (final e in json as List<dynamic>)
+    final raw = json as List<dynamic>;
+    final items = [
+      for (final e in raw)
         if (ModerationHistoryItem.tryFromJson(e as Map<String, dynamic>)
             case final item?)
           item,
     ];
+    return (items: items, rawCount: raw.length);
   }
 
   /// A reporter's own, narrow view of a report they filed: whether it is

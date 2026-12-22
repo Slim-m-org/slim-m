@@ -148,6 +148,71 @@ void main() {
     expect(world.installs, isEmpty);
   });
 
+  testWidgets(
+    'a withdrawn offer is left out of Update all and not drawn on the row running an older version',
+    (tester) async {
+      final world = _world(
+        registry: [
+          {
+            ..._entry('a', '2.0.0'),
+            'withdrawn': ['2.0.0'],
+            'withdrawn_reason': 'it leaks tokens',
+          },
+          _entry('b', '2.0.0'),
+        ],
+        installed: [
+          {..._installed('a', '1.0.0'), 'enabled': false},
+          _installed('b', '1.0.0'),
+        ],
+      );
+      await _open(tester, world.client);
+
+      expect(find.text('1 module has an update'), findsOneWidget);
+      expect(find.text('WITHDRAWN'), findsNothing);
+      expect(find.text('OFF'), findsOneWidget);
+      expect(find.text('it leaks tokens'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a withdrawn version nobody installed is flagged with its reason',
+    (tester) async {
+      final world = _world(
+        registry: [
+          {
+            ..._entry('c', '2.0.0'),
+            'withdrawn': ['2.0.0'],
+            'withdrawn_reason': 'it leaks tokens',
+          },
+        ],
+        installed: [],
+      );
+      await _open(tester, world.client);
+
+      expect(find.text('WITHDRAWN'), findsOneWidget);
+      expect(find.text('it leaks tokens'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a withdrawn version that is installed is flagged on its row', (
+    tester,
+  ) async {
+    final world = _world(
+      registry: [
+        {
+          ..._entry('a', '1.0.0'),
+          'withdrawn': ['1.0.0'],
+          'withdrawn_reason': 'it leaks tokens',
+        },
+      ],
+      installed: [_installed('a', '1.0.0')],
+    );
+    await _open(tester, world.client);
+
+    expect(find.text('WITHDRAWN'), findsOneWidget);
+    expect(find.text('it leaks tokens'), findsOneWidget);
+  });
+
   testWidgets('an uninstalled module is not an update', (tester) async {
     final world = _world(
       registry: [_entry('a', '1.0.0'), _entry('b', '9.9.9')],

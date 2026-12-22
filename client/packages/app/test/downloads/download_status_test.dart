@@ -78,7 +78,26 @@ void main() {
 
   group('safeToOpenSaved', () {
     test('a program is never opened from one tap', () {
-      for (final name in ['a.exe', 'B.MSI', 'x.sh', 'y.AppImage', 'noext']) {
+      for (final name in [
+        'a.exe',
+        'B.MSI',
+        'x.sh',
+        'y.AppImage',
+        'noext',
+        'photo.pif',
+        'setup.msix',
+        'x.msc',
+        'x.chm',
+        'x.url',
+        'x.application',
+        'x.flatpakref',
+        'x.unheardof',
+        'macro.docm',
+        'old.doc',
+        'old.xls',
+        'old.ppt',
+        'page.html',
+      ]) {
         expect(
           safeToOpenSaved('/home/u/Downloads/$name'),
           isFalse,
@@ -87,6 +106,7 @@ void main() {
       }
       expect(safeToOpenSaved(r'C:\Users\u\Downloads\movie.mp4'), isTrue);
       expect(safeToOpenSaved('/home/u/Downloads/report.pdf'), isTrue);
+      expect(safeToOpenSaved('/home/u/Downloads/a.docx'), isTrue);
     });
 
     test('the folder is the path without its file name', () {

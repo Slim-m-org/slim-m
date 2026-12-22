@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_rtc/rtc.dart';
 
+import '../features/accounts/providers/account_providers.dart';
 import '../features/voice/providers/voice_controller.dart';
 
 /// A player's stream appears a moment after `play`, so the move is retried.
@@ -33,6 +34,9 @@ class SoundOutputRouter {
   final String? Function() _chosenOutput;
   final PulseAudio _pulse;
   final List<Duration> _delays;
+
+  /// The speaker the sounds follow, or null for the system default.
+  String? get chosenOutput => _chosenOutput();
 
   /// Whether a chosen speaker reaches the interface sounds on this platform.
   final bool supported;
@@ -62,7 +66,15 @@ class SoundOutputRouter {
   }
 }
 
+/// The speaker comes from the account in a call, because the sound server's streams are one per process.
 final soundOutputRouterProvider = Provider<SoundOutputRouter>((ref) {
   final voice = ref.read(voiceControllerProvider.notifier);
-  return SoundOutputRouter(() => voice.devices.audioOutputInUse);
+  final host = ref.read(accountHostProvider);
+  return SoundOutputRouter(() {
+    final call = host?.callRuntime?.container;
+    final owner = call == null
+        ? voice
+        : call.read(voiceControllerProvider.notifier);
+    return owner.devices.audioOutputInUse;
+  });
 });

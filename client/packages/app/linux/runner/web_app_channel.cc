@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 
+#include "draw_destroy_guard.h"
 #include "flutter_view_focus.h"
 #include "web_app_policy.h"
 #include "webkit_loader.h"
@@ -244,10 +245,15 @@ void ConfigureSettings(const slimm_webkit::Api* api, GtkWidget* view) {
   }
 }
 
+// GTK destroys the view with the main window; one whose destroy was put off goes after the next has opened.
+void OnViewDestroyed(GtkWidget* view, gpointer user_data) {
+  if (view == g_app.view) g_app.view = nullptr;
+}
+
 void Close() {
   if (g_app.view == nullptr) return;
   flutter_view_focus_take_back(FlutterView(), g_app.view);
-  gtk_widget_destroy(g_app.view);
+  draw_destroy_guard_destroy(g_app.view);
   g_app.view = nullptr;
   g_app.opened.clear();
 }
@@ -287,6 +293,7 @@ bool Open(const char* url) {
   g_signal_connect(view, "close", G_CALLBACK(OnClose), nullptr);
   g_signal_connect(view, "web-process-terminated",
                    G_CALLBACK(OnWebProcessTerminated), nullptr);
+  g_signal_connect(view, "destroy", G_CALLBACK(OnViewDestroyed), nullptr);
   gtk_widget_set_can_focus(view, TRUE);
   g_app.view = view;
   // Not shown until Dart has sized it, so the page never starts in a 1x1 corner.

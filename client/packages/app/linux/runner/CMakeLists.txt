@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
   "clipboard_image_channel.cc"
+  "draw_destroy_guard.cc"
   "drop_data_guard.cc"
   "linux_tray_probe_channel.cc"
   "linux_second_instance_channel.cc"
@@ -21,6 +22,8 @@ add_executable(${BINARY_NAME}
   "linux_screen_overlay_channel.cc"
   "display_watch.cc"
   "flutter_view_focus.cc"
+  "gl_context_guard.cc"
+  "view_present_guard.cc"
   "screen_overlay.cc"
   "screen_overlay_panel.cc"
   "screen_overlay_png.cc"
@@ -44,7 +47,7 @@ add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
-target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK PkgConfig::PANGOCAIRO PkgConfig::WAYLAND_CLIENT)
+target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK PkgConfig::PANGOCAIRO PkgConfig::WAYLAND_CLIENT PkgConfig::EPOXY)
 # dlopen of the optional gtk-layer-shell (screen_overlay.cc) and WebKitGTK (webkit_loader.cc).
 target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})
 

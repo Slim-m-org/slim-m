@@ -42,6 +42,26 @@ void main() {
     expect(await a.load('alice', 'http://other:8096'), isNull);
   });
 
+  test('a login saved by an older version is deleted, not adopted', () async {
+    final keys = InMemoryKeyStore();
+    final old = 'jellyfin_direct:${Uri.encodeComponent(_url)}';
+    await keys.put(old, 'old|someone');
+    final store = JellyfinCredentialStore(keys);
+
+    expect(await store.load('alice', _url), isNull);
+    expect(await keys.read(old), isNull);
+  });
+
+  test('signing out deletes an older login for a known server', () async {
+    final keys = InMemoryKeyStore();
+    final store = JellyfinCredentialStore(keys);
+    await store.save('alice', _url, _login);
+    final old = 'jellyfin_direct:${Uri.encodeComponent(_url)}';
+    await keys.put(old, 'old|someone');
+    await store.forgetAll('alice');
+    expect(await keys.read(old), isNull);
+  });
+
   test('forgetting an account removes every server it signed in to', () async {
     final keys = InMemoryKeyStore();
     final store = JellyfinCredentialStore(keys);

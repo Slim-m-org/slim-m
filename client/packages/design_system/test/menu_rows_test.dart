@@ -91,4 +91,27 @@ void main() {
         .pumpWidget(_host(const AppMenuValue('System default', maxWidth: 300)));
     expect(find.text('System default'), findsOneWidget);
   });
+
+  testWidgets('a name cut in the middle never splits an emoji', (tester) async {
+    const mic = '\u{1F3A4}';
+    const name = 'Studio $mic$mic$mic$mic$mic$mic$mic$mic$mic$mic headset';
+    await tester.pumpWidget(_host(const AppMenuValue(name, maxWidth: 90)));
+
+    final shown = tester.widget<Text>(find.byType(Text)).data!;
+
+    expect(shown, contains('\u2026'));
+    expect(shown.length, lessThan(name.length));
+    for (var i = 0; i < shown.length; i++) {
+      final unit = shown.codeUnitAt(i);
+      final isHigh = unit >= 0xD800 && unit <= 0xDBFF;
+      final isLow = unit >= 0xDC00 && unit <= 0xDFFF;
+      if (isHigh) {
+        expect(i + 1 < shown.length, isTrue, reason: 'lone high surrogate');
+        expect(shown.codeUnitAt(i + 1) & 0xFC00, 0xDC00);
+        i++;
+      } else {
+        expect(isLow, isFalse, reason: 'lone low surrogate');
+      }
+    }
+  });
 }

@@ -8,6 +8,7 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -104,8 +105,8 @@ BITMAPV5HEADER DibHeader(UINT width, UINT height) {
   return header;
 }
 
-/// Decodes the PNG with WIC, which ships with Windows, straight into a
-/// bottom-up V5 DIB with an alpha mask; Windows derives CF_DIB from it.
+/// Decodes the PNG with WIC, which ships with Windows, into a bottom-up V5
+/// DIB with an alpha mask; Windows derives CF_DIB from it.
 bool DecodeToDib(IWICImagingFactory* factory, const std::vector<uint8_t>& png,
                  PreparedImage* out) {
   ComPtr<IWICStream> stream;
@@ -129,26 +130,34 @@ bool DecodeToDib(IWICImagingFactory* factory, const std::vector<uint8_t>& png,
     return false;
   }
   ComPtr<IWICFormatConverter> converter;
-  ComPtr<IWICBitmapFlipRotator> flip;
   if (FAILED(factory->CreateFormatConverter(&converter)) ||
       FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA,
                                    WICBitmapDitherTypeNone, nullptr, 0.0,
-                                   WICBitmapPaletteTypeCustom)) ||
-      FAILED(factory->CreateBitmapFlipRotator(&flip)) ||
-      FAILED(flip->Initialize(converter.Get(),
-                              WICBitmapTransformFlipVertical))) {
+                                   WICBitmapPaletteTypeCustom))) {
     return false;
   }
   const UINT row = width * 4;
   const size_t pixels = static_cast<size_t>(row) * height;
+  std::vector<BYTE> swap_row(row);
   out->dib = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPV5HEADER) + pixels);
   if (out->dib == nullptr) return false;
   BYTE* base = static_cast<BYTE*>(GlobalLock(out->dib));
   if (base == nullptr) return false;
   const BITMAPV5HEADER header = DibHeader(width, height);
   std::memcpy(base, &header, sizeof(header));
-  const bool copied = SUCCEEDED(flip->CopyPixels(
-      nullptr, row, static_cast<UINT>(pixels), base + sizeof(header)));
+  BYTE* top_down = base + sizeof(header);
+  // Rows are reversed in memory, as WIC documents its flip over an unbuffered decoder as slow.
+  const bool copied = SUCCEEDED(converter->CopyPixels(
+      nullptr, row, static_cast<UINT>(pixels), top_down));
+  if (copied) {
+    for (UINT top = 0, bottom = height - 1; top < bottom; ++top, --bottom) {
+      BYTE* a = top_down + static_cast<size_t>(top) * row;
+      BYTE* b = top_down + static_cast<size_t>(bottom) * row;
+      std::copy(a, a + row, swap_row.begin());
+      std::copy(b, b + row, a);
+      std::copy(swap_row.begin(), swap_row.end(), b);
+    }
+  }
   GlobalUnlock(out->dib);
   return copied;
 }

@@ -22,6 +22,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../composer/widgets/composer_attachments.dart';
+import '../../composer/widgets/picker_temp_files.dart';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
 import '../../../picker_defaults.dart';
 import '../../../picker_extensions.dart';
@@ -183,6 +184,8 @@ Future<void> runAttachmentPick({
   required bool Function() isMounted,
   required VoidCallback onPickerFailed,
   required Future<void> Function(FileSource file) stage,
+  PickerTempFiles? tempFiles,
+  void Function(String name)? onStageFailed,
 }) async {
   final List<PlatformFile> files;
   try {
@@ -194,16 +197,28 @@ Future<void> runAttachmentPick({
     onPickerFailed();
     return;
   }
-  if (!isMounted()) return;
-  focus.requestFocus();
-  for (final picked in files) {
-    await stage(
-      FileSource(
-        name: picked.name,
-        length: () async => await picked.length() ?? 0,
-        readAll: picked.readAsBytes,
-        openRead: picked.readAsByteStream,
-      ),
-    );
+  // Staging outlives the composer, so a pick made before leaving still lands.
+  if (isMounted()) focus.requestFocus();
+  // One hold for the whole batch: a refused file must not clear its siblings' copies.
+  final batch = Object();
+  tempFiles?.update(batch, reading: true);
+  try {
+    for (final picked in files) {
+      try {
+        await stage(
+          FileSource(
+            name: picked.name,
+            length: () async => await picked.length() ?? 0,
+            readAll: picked.readAsBytes,
+            openRead: picked.readAsByteStream,
+          ),
+        );
+      } catch (e, stack) {
+        reportFailure(LogTag.media, 'stage a picked file', e, stack);
+        onStageFailed?.call(picked.name);
+      }
+    }
+  } finally {
+    tempFiles?.update(batch, reading: false);
   }
 }

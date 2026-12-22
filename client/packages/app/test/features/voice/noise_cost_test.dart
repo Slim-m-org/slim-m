@@ -134,6 +134,38 @@ void main() {
     expect(rig.session.lastStrongestNoiseSuppression, isFalse);
   });
 
+  testWidgets('a choice made during a measurement is kept, not undone', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Measure')),
+    );
+    container.read(noiseSuppressionProvider);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    expect(
+      container.read(noiseSuppressionProvider),
+      NoiseSuppressionChoice.strong,
+      reason: 'the saved choice differs from the one made below',
+    );
+    await tester.tap(find.text('Measure'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await container
+        .read(noiseSuppressionProvider.notifier)
+        .set(NoiseSuppressionChoice.standard);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    expect(rig.cpu.readsAtLevel, ['standard']);
+    expect(rig.session.lastStrongNoiseSuppression, isFalse);
+    expect(container.read(noiseCostProvider).measuring, isNull);
+  });
+
   testWidgets('a host that cannot read CPU shows no row', (tester) async {
     final session = FakeSettingsSession(supportsInputGate: true);
     addTearDown(session.dispose);

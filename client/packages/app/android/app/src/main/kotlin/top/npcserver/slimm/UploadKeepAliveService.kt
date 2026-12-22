@@ -30,6 +30,11 @@ class UploadKeepAliveService : Service() {
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification(text, percent), foregroundType(),
         )
+        if (pendingStarts > 0) pendingStarts--
+        if (stopRequested && pendingStarts == 0) {
+            stopRequested = false
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -78,15 +83,31 @@ class UploadKeepAliveService : Service() {
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PERCENT = "percent"
 
+        // Main thread only: the channel handler and onStartCommand both run there.
+        private var pendingStarts = 0
+        private var stopRequested = false
+
         /** Starts the service, or refreshes its notification when it already runs. */
         fun show(context: Context, text: String, percent: Int) {
             val intent = Intent(context, UploadKeepAliveService::class.java)
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_PERCENT, percent)
-            ContextCompat.startForegroundService(context, intent)
+            stopRequested = false
+            pendingStarts++
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                pendingStarts--
+                throw e
+            }
         }
 
+        /** A stop while a start has not reached startForeground waits for it, or Android kills the app. */
         fun hide(context: Context) {
+            if (pendingStarts > 0) {
+                stopRequested = true
+                return
+            }
             context.stopService(Intent(context, UploadKeepAliveService::class.java))
         }
     }

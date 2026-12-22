@@ -15,6 +15,8 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
+import 'package:slimm_app/src/features/messages/providers/repost_checker.dart';
 import 'package:slimm_app/src/features/messages/widgets/threads_sheet.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -251,5 +253,242 @@ void main() {
     expect(find.text('message from friend'), findsOneWidget);
     expect(find.text('message from pest'), findsNothing);
     expect(find.text('pest'), findsNothing);
+
+    // A bot's re-post of the blocked member, once the client holds that message.
+    container
+        .read(messageExtrasProvider.notifier)
+        .applyMessage(
+          const Message(
+            id: 'm-t2',
+            channelId: 'c1',
+            authorId: 'friend',
+            authorDisplayName: 'friend',
+            seq: 1,
+            content: 'message from friend',
+            createdAt: 0,
+            editedAt: null,
+            repostOfAuthorId: 'pest',
+          ),
+        );
+    await pumpFrames(tester);
+    expect(find.text('message from friend'), findsNothing);
+  });
+
+  group('with more threads than the server lets one read in a go', () {
+    const count = 60;
+    const burst = 5;
+    late List<String> asked;
+    late int refused;
+    late int left;
+
+    /// Sixty threads on messages of [authorOf]; a bot's is a re-post when [reposts].
+    ProviderContainer container({
+      required String Function(int i) authorOf,
+      bool reposts = true,
+    }) {
+      asked = [];
+      refused = 0;
+      left = burst;
+      http.Response json(Object body, [int status = 200]) => http.Response(
+        jsonEncode(body),
+        status,
+        headers: {'content-type': 'application/json'},
+      );
+      final container = _containerAnswering((request) async {
+        if (request.url.path == '/users') {
+          return json([
+            for (final id in request.url.queryParameters['ids']!.split(','))
+              {
+                'id': id,
+                'username': id,
+                'display_name': id,
+                'created_at': 0,
+                'is_bot': id == 'bot',
+              },
+          ]);
+        }
+        final i = int.tryParse(request.url.path.split('/m').last);
+        if (i == null) {
+          return json([
+            for (var i = 0; i < count; i++)
+              {
+                'id': 't$i',
+                'parent_message_id': 'm$i',
+                'parent_content': 'words in $i',
+                'parent_author_id': authorOf(i),
+                'parent_author_display_name': authorOf(i),
+                'created_at': 0,
+                'reply_count': 1,
+                'last_reply_at': 1,
+                'unread_count': 0,
+              },
+          ]);
+        }
+        if (left == 0) {
+          refused++;
+          return json({
+            'error': {'code': 'rate_limited', 'message': 'slow down'},
+            'retry_after_seconds': 2,
+          }, 429);
+        }
+        left--;
+        asked.add('m$i');
+        return json({
+          'id': 'm$i',
+          'channel_id': 'c1',
+          'author_id': 'bot',
+          'seq': i + 1,
+          'content': 'words in $i',
+          'created_at': 0,
+          if (reposts) 'repost_of_author_id': 'pest',
+        });
+      }, blocked: {'pest'});
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    testWidgets('a refused check is asked again after the wait it was told', (
+      tester,
+    ) async {
+      await _pump(tester, container(authorOf: (_) => 'bot'), 'c1');
+      await tester.tap(find.text('open'));
+      await pumpFrames(tester);
+      expect(asked, hasLength(burst));
+      expect(refused, inInclusiveRange(1, 3));
+      expect(find.textContaining('words in'), findsWidgets);
+
+      left = burst;
+      final before = refused;
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(asked, hasLength(burst), reason: 'the server said two seconds');
+      expect(refused, before);
+
+      for (var i = 0; i < count && asked.length < count; i++) {
+        left = burst;
+        await tester.pump(const Duration(seconds: 2));
+        await pumpFrames(tester);
+      }
+      expect(asked.toSet(), hasLength(count));
+      expect(asked, hasLength(count), reason: 'each answered once');
+      expect(find.textContaining('words in'), findsNothing);
+    });
+
+    testWidgets('only rows in view are asked about', (tester) async {
+      final app = container(authorOf: (_) => 'bot', reposts: false);
+      await _pump(tester, app, 'c1');
+      await tester.tap(find.text('open'));
+      left = count;
+      await pumpFrames(tester);
+
+      expect(asked, isNotEmpty);
+      expect(asked.length, lessThan(count ~/ 2));
+      expect(asked, isNot(contains('m${count - 1}')));
+    });
+
+    testWidgets('rows on screen are asked about before rows scrolled past', (
+      tester,
+    ) async {
+      final app = container(authorOf: (_) => 'bot', reposts: false);
+      await _pump(tester, app, 'c1');
+      await tester.tap(find.text('open'));
+      left = 0;
+      await pumpFrames(tester);
+      final last = find.text('words in ${count - 1}');
+      for (var i = 0; i < count && last.evaluate().isEmpty; i++) {
+        final row = tester.element(find.textContaining('words in').first);
+        final position = Scrollable.of(row).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
+      }
+      expect(last, findsOneWidget);
+      expect(asked, isEmpty);
+
+      left = repostCheckConcurrency;
+      await tester.pump(const Duration(seconds: 2));
+      await pumpFrames(tester);
+      expect(asked, contains('m${count - 1}'));
+      expect(asked, isNot(contains('m0')));
+
+      left = count;
+      await tester.pump(const Duration(seconds: 2));
+      await pumpFrames(tester);
+      expect(asked, contains('m0'), reason: 'passed rows still get their turn');
+    });
+
+    testWidgets('a message a person wrote is never asked about', (
+      tester,
+    ) async {
+      final app = container(authorOf: (i) => i == 1 ? 'bot' : 'friend');
+      await _pump(tester, app, 'c1');
+      await tester.tap(find.text('open'));
+      await pumpFrames(tester);
+
+      expect(asked, ['m1']);
+      expect(find.text('words in 0'), findsOneWidget);
+      expect(find.text('words in 1'), findsNothing);
+    });
+  });
+
+  testWidgets('a re-post of a blocked author this run never loaded is dropped '
+      'too, also with only a reaction to it known', (tester) async {
+    final asked = <String>[];
+    final container = _containerAnswering((request) async {
+      final path = request.url.path;
+      final id = RegExp(
+        r'^/channels/c1/messages/(\S+)$',
+      ).firstMatch(path)?.group(1);
+      if (id != null) asked.add(id);
+      return http.Response(
+        jsonEncode(switch (path) {
+          '/users' => const <Object>[],
+          _ when id != null => {
+            'id': id,
+            'channel_id': 'c1',
+            'author_id': 'bot',
+            'seq': 1,
+            'content': 'words in $id',
+            'created_at': 0,
+            if (id != 'm3') 'repost_of_author_id': 'pest',
+          },
+          _ => [
+            for (final id in ['m1', 'm2', 'm3'])
+              {
+                'id': 't-$id',
+                'parent_message_id': id,
+                'parent_content': 'words in $id',
+                'parent_author_id': 'bot',
+                'parent_author_display_name': 'bot',
+                'created_at': 0,
+                'reply_count': 2,
+                'last_reply_at': 1,
+                'unread_count': 0,
+              },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(container.dispose);
+    container
+        .read(messageExtrasProvider.notifier)
+        .applyLocalReactionToggle('m2', 'x', true);
+
+    await _pump(tester, container, 'c1');
+    await tester.tap(find.text('open'));
+    await pumpFrames(tester);
+    expect(asked, isEmpty, reason: 'nobody is blocked yet');
+    expect(find.text('words in m1'), findsOneWidget);
+
+    // The block list lands after the sheet opened.
+    (container.read(blocksProvider.notifier) as FixedBlocksController).show(
+      const BlocksState(ids: {'pest'}),
+    );
+    await pumpFrames(tester);
+
+    expect(asked, unorderedEquals(['m1', 'm2', 'm3']));
+    expect(find.text('words in m1'), findsNothing);
+    expect(find.text('words in m2'), findsNothing);
+    expect(find.text('words in m3'), findsOneWidget);
   });
 }

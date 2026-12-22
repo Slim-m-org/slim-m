@@ -76,6 +76,9 @@ class _MemoryDrafts implements ChannelDraftsController {
 
   @override
   void dispose() {}
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 GoRouter _router() => GoRouter(

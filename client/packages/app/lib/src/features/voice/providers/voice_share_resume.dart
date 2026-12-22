@@ -48,8 +48,10 @@ class VoiceShareResume {
     if (!_owed) return;
     _owed = false;
     final generation = _callGeneration();
+    final ask = _share.asks;
     bool sameCall() =>
         generation == _callGeneration() &&
+        ask == _share.asks &&
         _access.state.state == VoiceSessionState.connected;
     final sourceId = _share.screenShareRestartable
         ? _share.lastShareSourceId

@@ -147,6 +147,8 @@ class EmojiPickerAnchorState extends State<EmojiPickerAnchor> {
       );
       return;
     }
+    // Not a route, so no observer lets go of the field its search takes focus from.
+    dropFocusFromHiddenKeyboard(context);
     final child = at == null ? _childEdges() : null;
     _anchor = at ?? child?.below ?? Offset.zero;
     _flipAbove = child?.above;

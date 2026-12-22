@@ -79,7 +79,7 @@ const REFRESH_COOKIE_PREFIX = '__Host-slimm_rt_';
  * Every load of the web client spends its refresh cookie and is given a new one, so a copy taken
  * after sign-in is dead once any test has used it. A user who ended signed out keeps the earlier copy.
  */
-async function carryOverSession(app: FlutterApp, sessions: Record<UserName, StorageState>): Promise<void> {
+export async function carryOverSession(app: FlutterApp, sessions: Record<UserName, StorageState>): Promise<void> {
   const state = await app.page.context().storageState({ indexedDB: true });
   if (state.cookies.some((cookie) => cookie.name.startsWith(REFRESH_COOKIE_PREFIX))) {
     sessions[app.name as UserName] = state;

@@ -3,13 +3,13 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/space_icon.dart';
 import '../../../providers/server_info.dart';
 import '../providers/account_providers.dart';
+import 'from_container.dart';
 
 typedef ServerIdentityBuilder =
     Widget Function(BuildContext context, String name, int? iconUpdatedAt);
@@ -26,7 +26,7 @@ class ServerIdentity extends StatelessWidget {
   final ServerIdentityBuilder builder;
 
   @override
-  Widget build(BuildContext context) => _FromContainer(
+  Widget build(BuildContext context) => FromContainer(
     container: entry.container,
     provider: serverInfoProvider,
     builder: (context, info) => builder(
@@ -35,68 +35,6 @@ class ServerIdentity extends StatelessWidget {
       info.valueOrNull?.iconUpdatedAt,
     ),
   );
-}
-
-/// Rebuilds with what [provider] holds in [container], which is not the
-/// container this widget sits under.
-class _FromContainer<T> extends StatefulWidget {
-  const _FromContainer({
-    super.key,
-    required this.container,
-    required this.provider,
-    required this.builder,
-  });
-
-  final ProviderContainer container;
-  final ProviderListenable<T> provider;
-  final Widget Function(BuildContext context, T value) builder;
-
-  @override
-  State<_FromContainer<T>> createState() => _FromContainerState<T>();
-}
-
-class _FromContainerState<T> extends State<_FromContainer<T>> {
-  late ProviderSubscription<T> _held;
-
-  @override
-  void initState() {
-    super.initState();
-    _listen();
-  }
-
-  @override
-  void didUpdateWidget(_FromContainer<T> old) {
-    super.didUpdateWidget(old);
-    if (old.container == widget.container && old.provider == widget.provider) {
-      return;
-    }
-    _held.close();
-    _listen();
-  }
-
-  void _listen() =>
-      _held = widget.container.listen<T>(widget.provider, (_, _) => _changed());
-
-  /// That container's own scope refreshes it while building, when no widget
-  /// outside that scope may be marked; such a change is taken after the frame.
-  void _changed() {
-    final building =
-        SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks;
-    if (!building) return setState(() {});
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _held.close();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _held.read());
 }
 
 /// The server's icon, or its first letter on the placeholder square.
@@ -119,7 +57,7 @@ class ServerIconTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final at = iconUpdatedAt;
     if (at != null) {
-      return _FromContainer(
+      return FromContainer(
         container: entry.container,
         provider: spaceIconBytesProvider(at),
         builder: (context, bytes) =>

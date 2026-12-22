@@ -98,8 +98,10 @@ class LiveQualityRestart {
         return;
       }
       final source = controller.share.lastShareSource;
-      await controller.share.setScreenShare(false);
-      if (!sameCall()) return;
+      final stopped = controller.share.setScreenShare(false);
+      final ask = controller.share.asks;
+      await stopped;
+      if (!sameCall() || ask != controller.share.asks) return;
       await controller.share.setScreenShare(
         true,
         source: source,

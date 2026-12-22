@@ -325,13 +325,18 @@ class MessageStore {
     cursorStartedAbove.clear();
   }
 
-  /// Every channel's unsent composer text, as a map. See
-  /// `message_store_drafts.dart`.
-  Future<Map<String, String>> drafts() => drafts_impl.drafts(this);
+  /// Every channel's unsent composer text, as a map, or none when the store is not [owner]'s.
+  Future<Map<String, String>> drafts({String? owner}) =>
+      drafts_impl.drafts(this, owner: owner);
 
-  /// Saves [text] as [channelId]'s draft, or deletes the row when it is empty.
-  Future<void> saveDraft(String channelId, String text, {required int now}) =>
-      drafts_impl.saveDraft(this, channelId, text, now);
+  /// Saves [text] as [channelId]'s draft, or deletes the row when it is empty; nothing when the store is not [owner]'s.
+  Future<void> saveDraft(
+    String channelId,
+    String text, {
+    required int now,
+    String? owner,
+  }) =>
+      drafts_impl.saveDraft(this, channelId, text, now, owner: owner);
 
   /// Records a message the user just sent, before the server has seen it, so it
   /// appears immediately. Replaced in place by [applyMessage] on acknowledgement

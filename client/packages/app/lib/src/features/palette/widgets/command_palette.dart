@@ -71,11 +71,10 @@ Future<void> openCommandPalette(
   BuildContext context, {
   SearchFilter? scope,
 }) async {
-  // Read before the drop, which only takes effect later.
+  // Read before the dialog's route is pushed, which drops a hidden keyboard's focus.
   final previousFocus = onScreenKeyboardWasHidden(context)
       ? null
       : FocusManager.instance.primaryFocus;
-  dropFocusFromHiddenKeyboard(context);
   final channelId = scope?.channelId ?? selectedChannelId(context);
 
   await showGeneralDialog<void>(

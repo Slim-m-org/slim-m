@@ -141,7 +141,7 @@ class LoopbackMicSource implements MicPreviewSource {
 
   Future<({double levelDb, bool voice})?> _readGate() async {
     final raw = await invokeInputGate('getInputGate');
-    if (raw is! Map) return null;
+    if (raw is! Map || raw['unavailable'] == true) return null;
     return (
       levelDb: (raw['levelDb'] as num?)?.toDouble() ?? kInputFloorDb,
       voice: raw['voice'] == true,

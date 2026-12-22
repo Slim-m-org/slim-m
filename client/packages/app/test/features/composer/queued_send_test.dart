@@ -108,6 +108,114 @@ void main() {
     expect(sent.single, ['a-a.png']);
   });
 
+  test(
+    'a failed upload lets go of the hold and a retry takes it again',
+    () async {
+      final results = [
+        Completer<api.Attachment>(),
+        Completer<api.Attachment>(),
+      ];
+      var call = 0;
+      final events = <String>[];
+      final staging = AttachmentStagingController(
+        upload: (body, filename, report) => results[call++].future,
+        holdKeepAlive: () {
+          events.add('hold');
+          return () => events.add('release');
+        },
+      );
+      addTearDown(staging.dispose);
+      await staging.stage(Uint8List(4), 'a.png');
+      staging.queueSend((s) async {});
+
+      results[0].completeError(const api.ServerException('boom', 500));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['hold', 'release']);
+
+      staging.retry(staging.items.single.localId);
+      expect(events, ['hold', 'release', 'hold']);
+      results[1].complete(_done('a.png'));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['hold', 'release', 'hold', 'release']);
+    },
+  );
+
+  test(
+    'removing every file it waited for hands the text back unsent',
+    () async {
+      final upload = Completer<api.Attachment>();
+      final staging = AttachmentStagingController(
+        upload: (body, filename, report) => upload.future,
+      );
+      addTearDown(staging.dispose);
+      final seen = <StagedSend>[];
+      await staging.stage(Uint8List(4), 'a.png');
+      staging.queueSend((s) async => seen.add(s));
+
+      staging.remove(staging.items.single.localId);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(seen.single.dropped, isTrue);
+      expect(seen.single.ids, isEmpty);
+      expect(staging.hasQueuedSend, isFalse);
+    },
+  );
+
+  test('a file added while waiting is left for the next message', () async {
+    final uploads = <Completer<api.Attachment>>[];
+    final staging = AttachmentStagingController(
+      upload: (body, filename, report) {
+        final c = Completer<api.Attachment>();
+        uploads.add(c);
+        return c.future;
+      },
+    );
+    addTearDown(staging.dispose);
+    final sent = <List<String>>[];
+    await staging.stage(Uint8List(4), 'a.png');
+    staging.queueSend((s) async => sent.add(s.ids));
+    await staging.stage(Uint8List(4), 'b.png');
+
+    uploads[0].complete(_done('a.png'));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(sent, [
+      ['a-a.png'],
+    ]);
+    expect(staging.items.single.filename, 'b.png');
+  });
+
+  test('a later file that finishes first stays for the next message', () async {
+    final uploads = <Completer<api.Attachment>>[];
+    final staging = AttachmentStagingController(
+      upload: (body, filename, report) {
+        final c = Completer<api.Attachment>();
+        uploads.add(c);
+        return c.future;
+      },
+    );
+    addTearDown(staging.dispose);
+    final sent = <List<String>>[];
+    await staging.stage(Uint8List(4), 'a.png');
+    staging.queueSend((s) async => sent.add(s.ids));
+    await staging.stage(Uint8List(4), 'b.png');
+
+    uploads[1].complete(_done('b.png'));
+    await pumpEventQueue();
+    expect(sent, isEmpty);
+    uploads[0].complete(_done('a.png'));
+    await pumpEventQueue();
+
+    expect(sent, [
+      ['a-a.png'],
+    ]);
+    expect(staging.readyIds, ['a-b.png']);
+  });
+
   testWidgets('Send mid-upload takes the text now and sends after the upload', (
     tester,
   ) async {

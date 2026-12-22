@@ -8,6 +8,7 @@
 library;
 
 import 'package:slimm_api/api.dart';
+import 'package:slimm_platform/platform.dart' show isLinuxHost;
 
 import '../../../api_failure.dart';
 
@@ -28,9 +29,14 @@ enum SignInErrorField {
 }
 
 /// What to say when something other than the server failed, such as the key store.
-const unexpectedSignInError = (
+///
+/// [keysInFile] is Linux, where the sign-in is kept in a file.
+(SignInErrorField, String) unexpectedSignInError({bool? keysInFile}) => (
   SignInErrorField.form,
-  "Could not sign in. Check this device's secure storage and try again.",
+  keysInFile ?? isLinuxHost
+      ? "Could not sign in. Check that you can write to slim-m's data folder "
+            'and try again.'
+      : "Could not sign in. Check this device's secure storage and try again.",
 );
 
 /// Where [e] belongs and what to say about it.

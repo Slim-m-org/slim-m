@@ -2,9 +2,12 @@
 /// Re-files saved accounts whose server changed address but is the same server.
 library;
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_platform/platform.dart';
 
-import '../../auth/providers/server_identity_proof.dart' show identityHandleFor;
+import '../../../providers/space_scoped_preferences.dart';
+import '../../auth/providers/server_identity_proof.dart'
+    show identityHandleFor, identityProofHandleFor;
 import 'account.dart';
 
 /// Old origin to new address for servers this project moved: the same data and
@@ -72,6 +75,54 @@ AccountIndex _replace(AccountIndex index, Account old, Account moved) =>
 
 Future<void> _copyIdentity(KeyStore keys, Uri from, Uri to) async {
   final pinned = await keys.read(identityHandleFor(from));
-  if (pinned == null || await keys.read(identityHandleFor(to)) != null) return;
-  await keys.put(identityHandleFor(to), pinned);
+  if (pinned != null && await keys.read(identityHandleFor(to)) == null) {
+    await keys.put(identityHandleFor(to), pinned);
+  }
+  final proof = await keys.read(identityProofHandleFor(from));
+  if (proof != null && await keys.read(identityProofHandleFor(to)) == null) {
+    await keys.put(identityProofHandleFor(to), proof);
+  }
+}
+
+String _carriedMarker(String origin) => 'slimm.space_moves_carried.$origin';
+
+/// Gives each moved server's new address the per-Space settings kept under its old one, once, before they are read.
+///
+/// Done at every launch rather than with the index move, because installs that moved earlier still hold the old keys. A value the new address already has, or removed, wins.
+Future<void> carryMovedSpacePreferences(
+  SharedPreferences prefs, {
+  Map<String, Uri>? moves,
+}) async {
+  for (final entry in (moves ?? movedServers).entries) {
+    final to = originOf(entry.value);
+    if (prefs.containsKey(_carriedMarker(to))) continue;
+    for (final key in spaceScopedKeys) {
+      await _carry(
+        prefs,
+        spaceScopedKey(entry.key, key),
+        spaceScopedKey(to, key),
+      );
+    }
+    await prefs.setBool(_carriedMarker(to), true);
+  }
+}
+
+Future<void> _carry(SharedPreferences prefs, String from, String to) async {
+  if (prefs.containsKey(to) || prefs.containsKey('$to.removed')) return;
+  switch (prefs.get(from)) {
+    case final bool value:
+      await prefs.setBool(to, value);
+    case final int value:
+      await prefs.setInt(to, value);
+    case final double value:
+      await prefs.setDouble(to, value);
+    case final String value:
+      await prefs.setString(to, value);
+    case final List<Object?> value:
+      await prefs.setStringList(to, value.cast<String>());
+    case null:
+      if (prefs.containsKey('$from.removed')) {
+        await prefs.setBool('$to.removed', true);
+      }
+  }
 }

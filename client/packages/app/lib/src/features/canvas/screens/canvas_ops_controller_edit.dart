@@ -35,22 +35,50 @@ class _RedoStyle extends _RedoEntry {
 
 /// Editing a placed note, sharing the undo ledger the other gestures use.
 extension CanvasOpsControllerEdit on CanvasOpsController {
+  /// One `edit` op; [stopped] ends its retries, which otherwise end with the pane.
+  Future<void> _sendEdit(
+    String objectId,
+    Map<String, Object?> props, {
+    bool Function()? stopped,
+  }) => _sendObjectOp(objectId, (id) {
+    if (stopped?.call() ?? false) {
+      throw const api.TransportException('the account signed out');
+    }
+    return client.submitCanvasOp(
+      channelId,
+      id: id,
+      kind: 'edit',
+      objectId: objectId,
+      props: props,
+    );
+  }, giveUp: stopped);
+
   /// Replaces [objectId]'s text, shown at once and pushed onto the undo
   /// stack once the server accepts it. Returns whether the text changed.
   Future<bool> editNote(String objectId, String text) async {
     final before = document.noteTextOf(objectId);
     if (before == null || before == text) return false;
+    return saveNote(objectId, text);
+  }
+
+  /// [editNote] for text typed in an editor: sent whatever the board shows, and retried until [stopped] even once the pane is closed.
+  Future<bool> saveNote(
+    String objectId,
+    String text, {
+    bool Function()? stopped,
+  }) async {
     if (isLocked(objectId)) {
       onError('That note is locked.');
       return false;
     }
-    final submitted = await _editTo(
+    final replaced = await _editTo(
       objectId,
       text,
       'That note could not be edited.',
+      stopped: stopped,
     );
-    if (submitted == null) return false;
-    _pushUndo(_EditEntry(objectId, submitted));
+    if (replaced == null) return false;
+    if (replaced != text) _pushUndo(_EditEntry(objectId, replaced));
     return true;
   }
 
@@ -119,16 +147,7 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
     final props = _styleDiff(before, style);
     if (props.isEmpty) return before;
     try {
-      await _sendObjectOp(
-        objectId,
-        (id) => client.submitCanvasOp(
-          channelId,
-          id: id,
-          kind: 'edit',
-          objectId: objectId,
-          props: props,
-        ),
-      );
+      await _sendEdit(objectId, props);
     } on api.ApiException catch (error) {
       if (document.isDisposed) return null;
       if (document.noteStyleOf(objectId) == style) {
@@ -173,24 +192,16 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
   Future<String?> _editTo(
     String objectId,
     String text,
-    String errorMessage,
-  ) async {
+    String errorMessage, {
+    bool Function()? stopped,
+  }) async {
     final before = document.noteTextOf(objectId);
     if (before == null) return _gone();
     document.setNoteText(objectId, text);
-    document.refresh();
+    if (!document.isDisposed) document.refresh();
     final props = _noteProps(objectId);
     try {
-      await _sendObjectOp(
-        objectId,
-        (id) => client.submitCanvasOp(
-          channelId,
-          id: id,
-          kind: 'edit',
-          objectId: objectId,
-          props: props,
-        ),
-      );
+      await _sendEdit(objectId, props, stopped: stopped);
     } on api.ApiException catch (error) {
       if (document.isDisposed) return null;
       if (document.noteTextOf(objectId) == text) {
@@ -273,14 +284,28 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
   /// Replaces [objectId]'s props, shown at once and pushed onto the undo stack once the server accepts it. Returns whether anything changed.
   Future<bool> editText(String objectId, CanvasTextProps next) async {
     final before = _textPropsOf(objectId);
-    if (before == null || before == next || isLocked(objectId)) return false;
-    final submitted = await _textEditTo(
+    if (before == null || before == next) return false;
+    return saveText(objectId, next);
+  }
+
+  /// [editText] for props typed in an editor, sent the way [CanvasOpsControllerEdit.saveNote] sends a note's.
+  Future<bool> saveText(
+    String objectId,
+    CanvasTextProps next, {
+    bool Function()? stopped,
+  }) async {
+    if (isLocked(objectId)) {
+      onError('That text is locked.');
+      return false;
+    }
+    final replaced = await _textEditTo(
       objectId,
       next,
       'That text could not be edited.',
+      stopped: stopped,
     );
-    if (submitted == null) return false;
-    _pushUndo(_TextEditEntry(objectId, submitted));
+    if (replaced == null) return false;
+    if (replaced != next) _pushUndo(_TextEditEntry(objectId, replaced));
     return true;
   }
 
@@ -312,23 +337,16 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
   Future<CanvasTextProps?> _textEditTo(
     String objectId,
     CanvasTextProps next,
-    String errorMessage,
-  ) async {
+    String errorMessage, {
+    bool Function()? stopped,
+  }) async {
     final before = _textPropsOf(objectId);
     if (before == null) return _gone();
     _applyTextProps(objectId, next);
     try {
-      await _sendObjectOp(
-        objectId,
-        (id) => client.submitCanvasOp(
-          channelId,
-          id: id,
-          kind: 'edit',
-          objectId: objectId,
-          props: next.toWire(),
-        ),
-      );
+      await _sendEdit(objectId, next.toWire(), stopped: stopped);
     } on api.ApiException catch (error) {
+      if (document.isDisposed) return null;
       if (_textPropsOf(objectId) == next) _applyTextProps(objectId, before);
       _settleUnknownOutcome(error);
       _reportHistoryFailure(error, errorMessage);
@@ -339,18 +357,18 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
   }
 
   void _applyTextProps(String objectId, CanvasTextProps props) {
-    document
-      ..setTextBox(
-        objectId,
-        text: props.text,
-        size: props.size,
-        colorKey: props.colorKey,
-      )
-      ..refresh();
+    document.setTextBox(
+      objectId,
+      text: props.text,
+      size: props.size,
+      colorKey: props.colorKey,
+    );
+    if (!document.isDisposed) document.refresh();
   }
 
   /// A text box is exactly as tall as its lines, so a longer or larger text grows it and a shorter one shrinks it.
   Future<void> _refitText(String objectId, CanvasTextProps props) async {
+    if (document.isDisposed) return;
     final bounds = document.objectBounds(objectId);
     if (bounds == null) return;
     final fitted = textBoxFor(props, width: bounds.w, spans: textSpans).height;
@@ -443,16 +461,7 @@ extension CanvasOpsControllerEdges on CanvasOpsController {
     final inverse = {for (final key in change.keys) key: held[key]};
     if (!edges.applyEdited(objectId, change)) return const {};
     try {
-      await _sendObjectOp(
-        objectId,
-        (id) => client.submitCanvasOp(
-          channelId,
-          id: id,
-          kind: 'edit',
-          objectId: objectId,
-          props: change,
-        ),
-      );
+      await _sendEdit(objectId, change);
     } on api.ApiException catch (error) {
       edges.applyEdited(objectId, inverse);
       _settleUnknownOutcome(error);

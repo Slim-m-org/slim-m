@@ -4,18 +4,24 @@
 /// live channel where the sent message can be seen.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/features/messages/providers/message_context_window.dart';
 import 'package:slimm_app/src/features/messages/widgets/context_window_bar.dart';
 import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
+import 'package:slimm_platform/testing.dart';
 
 import '../../channel_history_harness.dart';
+import '../../support/fake_api.dart';
 
 List<int> _range(int from, int to) => [
   for (var seq = from; seq <= to; seq++) seq,
@@ -82,7 +88,64 @@ Future<void> _unmount(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+api.TokenPair _tokens(String userId) => api.TokenPair(
+  userId: userId,
+  accessToken: 'access',
+  refreshToken: 'refresh',
+  accessExpiresAt: 0,
+);
+
+Map<String, Object> _row(int seq) => {
+  'id': 'm$seq',
+  'channel_id': 'c1',
+  'author_id': 'carol',
+  'seq': seq,
+  'content': 'said to alice',
+  'created_at': 0,
+};
+
 void main() {
+  for (final landed in [true, false]) {
+    test('a window ${landed ? 'open' : 'still loading'} for one person is not '
+        'shown to the next', () async {
+      final page = Completer<void>();
+      final container = ProviderContainer(
+        overrides: [
+          keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+          mockApiOverride((request) async {
+            final single = request.url.path.endsWith('/m7');
+            if (!single) await page.future;
+            return http.Response(
+              jsonEncode(single ? _row(7) : [_row(7), _row(6)]),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(sessionProvider).set(_tokens('alice'));
+      final window = messageContextWindowProvider('c1');
+      container.listen(window, (_, _) {});
+      await pumpEventQueue();
+      final opened = container.read(window.notifier).open('m7');
+      await pumpEventQueue();
+      if (landed) {
+        page.complete();
+        await opened;
+        expect(container.read(window)?.messages, hasLength(2));
+      }
+
+      container.read(sessionProvider).adopt(_tokens('bob'));
+      await pumpEventQueue();
+      if (!landed) {
+        page.complete();
+        await opened;
+      }
+      expect(container.read(window), isNull);
+    });
+  }
+
   testWidgets('the window\'s newest message clears the bar at the bottom', (
     tester,
   ) async {

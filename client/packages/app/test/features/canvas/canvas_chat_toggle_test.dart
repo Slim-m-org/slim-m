@@ -141,6 +141,35 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a chat sheet left open by an unmounted app can be opened again',
+    (tester) async {
+      final container = await _pump(tester, _channel(), width: 700);
+      await tester.tap(find.bySemanticsLabel('Toggle text chat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.bySemanticsLabel('Text chat'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          key: UniqueKey(),
+          container: container,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.dark, AppTokens.dark),
+            home: const Scaffold(body: CanvasBar(channelId: 'c1')),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Toggle text chat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.bySemanticsLabel('Text chat'), findsOneWidget);
+    },
+  );
+
   group('at phone width the chat lives in the header overflow', () {
     Future<void> pumpOverflow(
       WidgetTester tester,

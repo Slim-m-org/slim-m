@@ -312,13 +312,17 @@ import UserNotifications
 
   /// Keeps the process running while Dart sends its "background" report, which
   /// iOS would otherwise suspend before the request completes.
-  private func beginBackgroundTask() -> Int {
+  /// Nil when iOS gives no time; Dart is told of a task iOS ends by itself, so it does not count on it.
+  private func beginBackgroundTask() -> Int? {
     nextBackgroundTaskId += 1
     let id = nextBackgroundTaskId
-    backgroundTasks[id] = UIApplication.shared.beginBackgroundTask(withName: "slimm.push.lifecycle") {
+    let task = UIApplication.shared.beginBackgroundTask(withName: "slimm.push.lifecycle") {
       [weak self] in
+      self?.pushChannel?.invokeMethod("onBackgroundTaskExpired", arguments: id)
       self?.endBackgroundTask(id)
     }
+    guard task != .invalid else { return nil }
+    backgroundTasks[id] = task
     return id
   }
 

@@ -15,6 +15,9 @@ import 'host_platform.dart';
 
 const _channelName = 'top.npcserver.slimm/upload_keep_alive';
 
+/// Starts an iOS background task; null when refused, and [onExpired] runs if the system ends it first.
+typedef BeginIosTask = Future<int?> Function({void Function()? onExpired});
+
 /// Starts and ends the system's hold on the process; never throws.
 class UploadKeepAlive {
   /// [beginIosTask] and [endIosTask] are the iOS background task, passed in so
@@ -23,7 +26,7 @@ class UploadKeepAlive {
     MethodChannel? channel,
     bool? isAndroid,
     bool? isIOS,
-    Future<int?> Function()? beginIosTask,
+    BeginIosTask? beginIosTask,
     Future<void> Function(int id)? endIosTask,
   })  : _channel = channel ?? const MethodChannel(_channelName),
         _isAndroid = isAndroid ?? isAndroidHost,
@@ -34,16 +37,45 @@ class UploadKeepAlive {
   final MethodChannel _channel;
   final bool _isAndroid;
   final bool _isIOS;
-  final Future<int?> Function()? _beginIosTask;
+  final BeginIosTask? _beginIosTask;
   final Future<void> Function(int id)? _endIosTask;
-  int? _iosTask;
+  Future<int?>? _iosTask;
 
   /// Holds the process and shows [text]; [percent] is null while unknown.
   Future<void> show({required String text, int? percent}) async {
     if (_isAndroid) {
       await _invoke('show', {'text': text, 'percent': percent ?? -1});
-    } else if (_isIOS && _iosTask == null) {
-      _iosTask = await _beginIosTask?.call();
+    } else if (_isIOS) {
+      // The pending start is kept, so overlapping shows join one task and a hide waits for it.
+      await (_iosTask ?? _holdIosTask());
+    }
+  }
+
+  /// A task that was refused or has expired holds nothing, so it is forgotten and the next show asks again.
+  Future<int?> _holdIosTask() {
+    late final Future<int?> start;
+    void forget() {
+      if (identical(_iosTask, start)) _iosTask = null;
+    }
+
+    start = _startIosTask(forget).then((task) {
+      if (task == null) forget();
+      return task;
+    });
+    return _iosTask = start;
+  }
+
+  Future<int?> _startIosTask(void Function() onExpired) async {
+    try {
+      return await _beginIosTask?.call(onExpired: onExpired);
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.platform,
+        'Could not start the iOS upload task',
+        error,
+        stack,
+      );
+      return null;
     }
   }
 
@@ -53,9 +85,11 @@ class UploadKeepAlive {
       await _invoke('hide', null);
       return;
     }
-    final task = _iosTask;
+    final pending = _iosTask;
     _iosTask = null;
-    if (_isIOS && task != null) await _endIosTask?.call(task);
+    if (!_isIOS || pending == null) return;
+    final task = await pending;
+    if (task != null) await _endIosTask?.call(task);
   }
 
   Future<void> _invoke(String method, Object? arguments) async {

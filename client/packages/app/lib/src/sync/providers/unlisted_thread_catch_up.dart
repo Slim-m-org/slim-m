@@ -40,14 +40,27 @@ class UnlistedThreadCatchUp {
   }
 
   /// What the tracked threads received past their cursors that no live frame announced.
-  Future<List<Message>> missed(SlimmApi api) async {
+  ///
+  /// The cursors move only when the caller runs the commit, after it has kept the messages, so a catch-up that is dropped asks again from the same place.
+  /// A page that fails after others landed hands back what those held.
+  Future<({List<Message> messages, void Function() commit})> missed(
+    SlimmApi api,
+  ) async {
     final found = <Message>[];
+    final reached = {for (final e in _threads.entries) e.key: e.value.cursor};
+    final read = <String, Set<String>>{};
     var pending = _threads.keys.toSet();
     for (var page = 0; page < _maxPages && pending.isNotEmpty; page++) {
-      final deltas = await api.sync([
-        for (final id in pending)
-          ScopeCursor(channelId: id, afterSeq: _threads[id]!.cursor),
-      ]);
+      final List<ScopeDelta> deltas;
+      try {
+        deltas = await api.sync([
+          for (final id in pending)
+            ScopeCursor(channelId: id, afterSeq: reached[id]!),
+        ]);
+      } on ApiException {
+        if (found.isEmpty) rethrow;
+        break;
+      }
       pending = {};
       for (final delta in deltas) {
         final thread = _threads[delta.channelId];
@@ -57,19 +70,25 @@ class UnlistedThreadCatchUp {
             delta.messages.where((m) => !thread.announced.contains(m.id)),
           );
         }
-        _advance(thread, delta);
+        reached[delta.channelId] = _topSeq(reached[delta.channelId]!, delta);
+        (read[delta.channelId] ??= {}).addAll(delta.messages.map((m) => m.id));
         if (delta.hasMore && !delta.reset) pending.add(delta.channelId);
       }
     }
-    return found;
+    void commit() {
+      for (final entry in reached.entries) {
+        final thread = _threads[entry.key];
+        if (thread == null) continue;
+        if (entry.value > thread.cursor) thread.cursor = entry.value;
+        thread.announced.removeAll(read[entry.key] ?? const {});
+      }
+    }
+
+    return (messages: found, commit: commit);
   }
 
-  void _advance(_Thread thread, ScopeDelta delta) {
-    final top = delta.messages.fold(
-      delta.reset ? (delta.latestSeq ?? thread.cursor) : thread.cursor,
-      (seq, m) => m.seq > seq ? m.seq : seq,
-    );
-    thread.cursor = top;
-    thread.announced.removeWhere((id) => delta.messages.any((m) => m.id == id));
-  }
+  int _topSeq(int cursor, ScopeDelta delta) => delta.messages.fold(
+    delta.reset ? (delta.latestSeq ?? cursor) : cursor,
+    (seq, m) => m.seq > seq ? m.seq : seq,
+  );
 }

@@ -253,12 +253,18 @@ VisibleTranscript visibleTranscript(
   }
   return VisibleTranscript(
     messages: rows
-        .where(
-          (message) =>
-              !blocked.contains(message.authorId) &&
-              !hiddenReposts.contains(message.id),
-        )
+        .where((message) => !hiddenByBlock(message, blocked, hiddenReposts))
         .toList(growable: false),
     newestSeq: newestSeq,
   );
 }
+
+/// Whether [message] is by a blocked member or is a re-post of one.
+///
+/// The one rule every surface that lists held messages applies, so a new
+/// surface calls this rather than copying the two checks.
+bool hiddenByBlock(
+  Message message,
+  Set<String> blocked,
+  Set<String> hiddenReposts,
+) => blocked.contains(message.authorId) || hiddenReposts.contains(message.id);

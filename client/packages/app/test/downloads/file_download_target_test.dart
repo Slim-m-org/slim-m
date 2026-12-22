@@ -36,6 +36,32 @@ void main() {
     expect(_partFiles(parts), isEmpty);
   });
 
+  test('an automatic name that was taken meanwhile is not replaced', () async {
+    final target = await FileDownloadTarget.open(
+      chosen,
+      partDirectory: parts,
+      autoNamed: true,
+    );
+    await target.write([1, 2]);
+    await chosen.writeAsBytes(const [9]);
+
+    await target.finish();
+
+    expect(await chosen.readAsBytes(), [9]);
+    expect(await File(target.savedPath).readAsBytes(), [1, 2]);
+    expect(target.savedPath, '${dir.path}/out (2).bin');
+  });
+
+  test('a name the person picked is replaced as before', () async {
+    await chosen.writeAsBytes(const [9]);
+    final target = await FileDownloadTarget.open(chosen, partDirectory: parts);
+    await target.write([1, 2]);
+
+    await target.finish();
+
+    expect(await chosen.readAsBytes(), [1, 2]);
+  });
+
   test('discard removes the partial and the empty placeholder', () async {
     await chosen.writeAsBytes(const []);
     final target = await FileDownloadTarget.open(chosen, partDirectory: parts);

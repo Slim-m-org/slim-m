@@ -252,15 +252,18 @@ class _Controls extends StatelessWidget {
       left: _cornerGrip,
       right: _cornerGrip,
       bottom: AppSpacing.s12,
-      child: AnimatedOpacity(
-        opacity: shown ? 1 : 0,
-        duration: AppMotion.reduced(context, AppMotion.fast),
-        child: LayoutBuilder(
-          builder: (context, box) => Center(
-            heightFactor: 1,
-            child: StreamControlPill(
-              padding: const EdgeInsets.all(AppSpacing.s4),
-              child: _bar(box.maxWidth),
+      child: IgnorePointer(
+        ignoring: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: AppMotion.reduced(context, AppMotion.fast),
+          child: LayoutBuilder(
+            builder: (context, box) => Center(
+              heightFactor: 1,
+              child: StreamControlPill(
+                padding: const EdgeInsets.all(AppSpacing.s4),
+                child: _bar(box.maxWidth),
+              ),
             ),
           ),
         ),

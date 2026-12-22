@@ -160,7 +160,8 @@ class _ContextMenuFocusState extends State<ContextMenuFocus> {
 /// answer it.
 ///
 /// Focus returns to the row on close with nothing here doing it: dismantling a
-/// scope hands focus back to the parent scope's last focused child.
+/// scope hands focus back to the parent scope's last focused child. A field
+/// whose keyboard the person hid is let go of first, so it is not that child.
 class ContextMenuKeyboardScope extends StatefulWidget {
   const ContextMenuKeyboardScope({
     super.key,
@@ -183,7 +184,9 @@ class _ContextMenuKeyboardScopeState extends State<ContextMenuKeyboardScope> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _node.requestFocus();
+      if (!mounted) return;
+      dropFocusFromHiddenKeyboard(context);
+      _node.requestFocus();
     });
   }
 

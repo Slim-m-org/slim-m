@@ -159,7 +159,7 @@ A session that never received a byte and has been idle for 10 minutes stops coun
 ### Sessions a run leaves behind
 
 A client that quits or crashes mid-upload cannot resume: a staged file does not outlive its run.
-The client notes each session's id in its preferences before the create goes out, forgets it when the session completes or the server confirms it gone, and the next run discards whatever an earlier run left, from the only tab on the web.
+The client notes each session's id in its preferences before the create goes out, forgets it when the session completes or the server confirms it gone, and the next run discards whatever an earlier run left; on the web, only a tab that opens with no other tab open does.
 A session that holds bytes but has gone an hour without one stops counting toward the eight, and the hourly sweep removes it, for a client that never comes back; the client gives up retrying after 10 minutes, so only a manual retry would have returned to it, and that one sends the file again.
 
 ### Two requests on one session
@@ -389,11 +389,10 @@ Persistent [KeyStore] backends.
 
 iOS, Android, macOS and Windows all get the platform keychain (Keychain, Keystore, Keychain Services, and DPAPI-backed Credential Locker in turn) through flutter_secure_storage: none of those four backends depends on a background service that might not be running, so the OS itself guarantees one is always present, on a laptop exactly as on a phone.
 
-Linux asks the Secret Service (gnome-keyring, kwallet through ksecretsservice) when the client first needs a secret, by storing, reading and deleting a probe entry.
-When it answers, the session pair, the account index and the database key live in the keyring, and anything an earlier build left in `slimm_secrets.json` is moved over and the file removed.
-Plenty of real sessions - a fresh install, a window manager with no keyring agent, a container - run no Secret Service, so when the probe fails or takes more than ten seconds the client keeps the owner-only file instead (a 0600 file in a 0700 directory), once for that run.
+Linux keeps the session pair, the account index and the database key in `slimm_secrets.json` (`FileKeyStore`), a 0600 file in a 0700 directory, whether or not a keyring is running.
+The client never asks the Secret Service, and the bundle links no libsecret: a fresh install, a window manager with no keyring agent and a container all run none.
 The file is weaker than a keyring: no OS-enforced encryption at rest, and it does not resist another process running as the same OS account, but it is not readable by a different account on a shared machine.
-If the move out of the file cannot finish, the file stays the store for that run and the next launch tries again.
+Whether to add a keyring backend is an open question for the owner (`docs/OPEN-QUESTIONS.md`).
 
 On iOS the session pair, the account index and the database key are `first_unlock_this_device`, not `WhenUnlocked`.
 A call keeps the app running with the screen locked, a token rotation in it must be saved, and a locked-phone write to a `WhenUnlocked` item is refused and drops the saved sign-in.
@@ -662,8 +661,9 @@ Riverpod hands a queued run to every scope of a container and the first one to b
 A switch unmounts the app tree in the frame it happens, so the second scope never built and kept the run; the next thing the container queued, which the unmount itself causes, found it still held and a debug build stopped with "Only one task can be scheduled at a time".
 Re-pointing a scope at another container fails the same way, since Riverpod registers a scope on mount and unregisters it on unmount only.
 
-A widget that listens to a container it is not under has two things to mind, both in `account_server_label.dart`.
+A widget that listens to a container it is not under has two things to mind, both in `from_container.dart`.
 That container's scope refreshes it while building, and nothing outside the scope may be marked then, so a change heard during a build is taken after the frame.
+The check reads the scheduler's phase: `BuildOwner.debugBuilding` is set inside asserts only, so in a release build it is always false.
 And the root lists the active scope first, so a tree torn down in order lets go of the other containers while their scopes still stand; a container with no scope falls back to a timer, which a widget test reports as pending.
 
 A container's queue runs on a frame, and a window hidden to the tray draws none.
@@ -674,3 +674,32 @@ Inside such a listener the derived provider has not caught up yet, so read the s
 `account_root_call_test.dart` holds the call state reaching the host with no frame drawn, and `server_identity_test.dart` the row.
 The multi-account widget tests mount the real root through `HostRoot`.
 The soak harness's smoke run (`docs/soak-harness.md`) fails on the same fault, as live-event listeners that keep climbing.
+
+## The browser database across tabs and builds
+
+Every tab of one browser shares the local database through one worker, and a browser runs one shared worker per URL.
+Two rules keep it that way.
+
+- The worker's URL is keyed on the file's own sha256 (`web_assets.dart` in `packages/data`), never on the app's build id.
+  From 2026-11-24 it carried the build id, so two tabs either side of a deploy ran two workers on one database: Firefox refused the second one's files, and Chrome let both write over each other's pages.
+- Before it opens the database a tab claims it with a Web Lock that names the worker file and the schema version (`database_claim.dart`).
+  A tab that meets a claim of another version stops with "Another slim-m tab is using the saved channels" and touches nothing, because a second worker damages the file and drift does not migrate a database that is already open.
+  A tab from before the claims holds only `slimm-tab-open`, without `slimm-tab-claims-database`, and counts as another version.
+  A browser without shared workers gives every tab a worker of its own, so there only one tab may have the database.
+  Drift also gives a tab a worker of its own when the shared one's download fails, without an error.
+  That open is thrown away and tried again; only when every retry ends the same way does the tab go on alone, and it then takes the claim of a tab that shares with nobody.
+
+The page downloads `drift_worker.js` and `sqlite3.wasm` itself before it opens the database (`cacheDatabaseFiles`), so the worker finds both in the browser's cache.
+Drift hands the page a connection only once the worker has loaded SQLite, so a tab reloaded during that download has nothing to close.
+The shared worker then counted the old page as still connected and answered every other tab with the failed download until all of them were closed.
+
+A send that waits for an upload keeps its text on disk under the id of the tab that holds it (`channel_drafts.dart`).
+A tab takes back its own rows after a reload, and another tab's only when no other tab is open, because that tab may still send the text.
+
+A browser stores a new database piece by piece and its schema version last, so a tab closed during its first open leaves tables without a version.
+Creation therefore only adds what is missing, whichever build began it.
+
+Once it is open the file is checked with `PRAGMA quick_check(1)`, which took 0.04 s on a 64 MB file natively.
+Damage is SQLite's own word for it (`SQLITE_CORRUPT`, `SQLITE_NOTADB`, or a finding of that check); a lost download, a lock and a storage fault are retried and never clear anything.
+A damaged database is deleted only while no tab holds a claim on it.
+Drafts, unsent messages with their files and personal canvas layouts are read out first and written to the fresh database, and the notice at the top of the app says whether they were kept or lost.

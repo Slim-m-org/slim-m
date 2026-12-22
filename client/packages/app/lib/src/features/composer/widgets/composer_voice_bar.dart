@@ -14,8 +14,15 @@ import '../providers/voice_recording.dart';
 import 'composer_attachments.dart';
 
 /// Called with the staging of the channel the voice message was recorded in,
-/// which now holds it, uploaded.
-typedef VoiceSent = void Function(AttachmentStagingController staging);
+/// which now holds it, uploaded, and the send taken when Send was pressed, if any.
+typedef VoiceSent =
+    void Function(
+      AttachmentStagingController staging,
+      Future<void> Function(StagedSend)? taken,
+    );
+
+/// Takes the composed text and reply when Send is pressed; null when the composer sends on its own.
+typedef VoiceTake = Future<void> Function(StagedSend)? Function();
 
 /// Why Send keeps a clip back once files dropped during the recording fill the tray.
 const kVoiceTrayFullRefusal =
@@ -80,17 +87,18 @@ class ComposerVoiceBar extends ConsumerWidget {
     super.key,
     required this.channelId,
     required this.onSent,
+    required this.onTake,
   });
 
   final String channelId;
   final VoiceSent onSent;
+  final VoiceTake onTake;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final state = ref.watch(voiceRecorderProvider(channelId));
     final recorder = ref.read(voiceRecorderProvider(channelId).notifier);
-    final uploading = state.phase == VoicePhase.uploading;
     final canSend =
         state.phase == VoicePhase.recording ||
         state.phase == VoicePhase.stopped ||
@@ -106,7 +114,7 @@ class ComposerVoiceBar extends ConsumerWidget {
           semanticLabel: 'Discard voice message',
           tooltip: 'Discard voice message',
           variant: AppIconButtonVariant.dangerGhost,
-          onPressed: uploading ? null : recorder.cancel,
+          onPressed: recorder.cancel,
         ),
         const SizedBox(width: AppSpacing.s8),
         Expanded(
@@ -129,12 +137,16 @@ class ComposerVoiceBar extends ConsumerWidget {
   Future<void> _send(WidgetRef ref, VoiceRecorder recorder) async {
     // Read before the upload, which a channel switch can outlast.
     final staging = ref.read(attachmentStagingProvider(channelId));
+    final taken = onTake();
     final sent = await recorder.send(
       refusal: () => staging.isFull ? kVoiceTrayFullRefusal : null,
     );
-    if (sent == null) return;
-    if (staging.addResolved(sent.$1, sent.$2) != null) return;
-    onSent(staging);
+    if (sent == null || staging.addResolved(sent.$1, sent.$2) != null) {
+      // Nothing went out, so the text taken with Send goes back.
+      unawaited(taken?.call(const StagedSend.dropped()));
+      return;
+    }
+    onSent(staging, taken);
   }
 }
 

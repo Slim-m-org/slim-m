@@ -14,6 +14,7 @@ import 'package:slimm_platform/platform.dart';
 import '../providers/channel_by_id_provider.dart';
 import '../providers/dms.dart';
 import 'channel_rail.dart' show channelIdInPath;
+import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../../widgets/shortcut_label.dart';
@@ -30,6 +31,7 @@ final notesReturnLocationProvider = StateProvider<String?>((ref) => null);
 /// Shared by the button and its shortcut.
 Future<void> openNotes(ProviderContainer container, GoRouter router) async {
   final here = router.routerDelegate.currentConfiguration.uri.toString();
+  final position = routerPosition(router);
   String? channelId;
   final failure = await runGuarded(
     whatFailed: 'open Notes',
@@ -38,6 +40,8 @@ Future<void> openNotes(ProviderContainer container, GoRouter router) async {
   container.read(notesOpenFailureProvider.notifier).state = failure;
   final id = channelId;
   if (failure != null || id == null) return;
+  // The person moved on while Notes was being created, so it must not take them over.
+  if (routerPosition(router) != position) return;
   final back = container.read(notesReturnLocationProvider.notifier);
   if (channelIdInPath(Uri.parse(here).path) == id) {
     router.go(back.state ?? Routes.channels);

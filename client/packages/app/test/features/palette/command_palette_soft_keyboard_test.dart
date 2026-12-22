@@ -62,6 +62,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> _besideField(
           AppTokens.dark,
         ).copyWith(platform: TargetPlatform.android),
         builder: (context, child) => OnScreenKeyboardWatch(child: child!),
+        navigatorObservers: [HiddenKeyboardObserver()],
         home: Scaffold(
           body: Builder(
             builder: (context) => Column(

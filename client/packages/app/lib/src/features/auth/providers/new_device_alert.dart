@@ -17,30 +17,32 @@ import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart' show sessionProvider;
 
 class NewDeviceAlertController extends StateNotifier<NewDeviceSignIn?> {
-  NewDeviceAlertController(Stream<ServerEvent> events, Stream<bool> signedIn)
+  NewDeviceAlertController(Stream<ServerEvent> events, SessionStore session)
     : super(null) {
     _subscription = events.listen((event) {
       if (event is NewDeviceSignIn) state = event;
     });
-    _signedInSubscription = signedIn.listen((isSignedIn) {
-      if (!isSignedIn) state = null;
+    var userId = session.tokens?.userId;
+    _sessionSubscription = session.changes.listen((tokens) {
+      if (tokens?.userId != userId) state = null;
+      userId = tokens?.userId;
     });
   }
 
   late final StreamSubscription<ServerEvent> _subscription;
-  late final StreamSubscription<bool> _signedInSubscription;
+  late final StreamSubscription<TokenPair?> _sessionSubscription;
 
   void dismiss() => state = null;
 
   @override
   void dispose() {
     unawaited(_subscription.cancel());
-    unawaited(_signedInSubscription.cancel());
+    unawaited(_sessionSubscription.cancel());
     super.dispose();
   }
 }
 
-/// Cleared on sign-out, so the alert is never shown to the next account on this device.
+/// Cleared when somebody else, or nobody, is signed in, so the alert is never shown to the next account on this device.
 final newDeviceAlertProvider =
     StateNotifierProvider.autoDispose<
       NewDeviceAlertController,
@@ -48,6 +50,6 @@ final newDeviceAlertProvider =
     >(
       (ref) => NewDeviceAlertController(
         ref.watch(liveEventsProvider),
-        ref.read(sessionProvider).changes.map((tokens) => tokens != null),
+        ref.read(sessionProvider),
       ),
     );

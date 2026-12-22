@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../../providers/admin_providers.dart' show DockCatalog;
 import 'dock_consent_sheet.dart';
 import 'dock_host_access_card.dart';
 import 'dock_schedule_card.dart' show dockEveryWords;
@@ -160,7 +161,8 @@ bool dockNeedsConsent({
   required List<String> newCapabilities,
   required bool verified,
   required bool firstInstall,
-}) => newCapabilities.isNotEmpty || (firstInstall && !verified);
+  bool withdrawn = false,
+}) => newCapabilities.isNotEmpty || (firstInstall && !verified) || withdrawn;
 
 /// The one consent sheet, as a yes or no: resolves true once the admin agrees.
 ///
@@ -176,6 +178,7 @@ Future<bool> showDockInstallConsent(
   api.InstalledDockModule? installed,
   bool localNetwork = false,
   List<String> changes = const [],
+  String? withdrawnReason,
   String? title,
   String? intro,
   String? confirmLabel,
@@ -195,6 +198,7 @@ Future<bool> showDockInstallConsent(
       title: title,
       intro: intro,
       changes: changes,
+      withdrawnReason: withdrawnReason,
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
     ),
@@ -209,6 +213,7 @@ Future<DockAccessChoice?> showDockInstallChoice(
   required bool verified,
   required Set<String> approved,
   required bool localNetwork,
+  String? withdrawnReason,
 }) => showAppSheet<DockAccessChoice>(
   context,
   scrolls: true,
@@ -220,5 +225,24 @@ Future<DockAccessChoice?> showDockInstallChoice(
     approved: approved,
     localNetwork: localNetwork,
     choose: true,
+    withdrawnReason: withdrawnReason,
   ),
 );
+
+/// Why the registry withdrew [manifest]'s version in the list [source] shows, or null when it did not.
+String? dockWithdrawnReason(
+  DockCatalog? catalog,
+  String? source,
+  api.DockManifest manifest,
+) {
+  if (catalog == null) return null;
+  final listed = source == null
+      ? catalog.entries
+      : [
+          for (final s in catalog.sections)
+            if (s.source.id == source) ...s.entries,
+        ];
+  final entry = listed.where((e) => e.id == manifest.id).firstOrNull;
+  if (entry == null || !entry.withdrawn.contains(manifest.version)) return null;
+  return entry.withdrawnReason ?? 'No reason was given.';
+}

@@ -61,7 +61,7 @@ class PushController extends StateNotifier<PushStatus>
     _voipRefreshSubscription = _ref
         .read(apnsTokenChannelProvider)
         .onVoipToken
-        .listen((_) => _reregisterAfterVoipToken());
+        .listen((_) => registerAgain());
 
     _apnsTokenSubscription = _ref
         .read(apnsTokenChannelProvider)
@@ -116,10 +116,14 @@ class PushController extends StateNotifier<PushStatus>
     }
   }
 
-  /// A VoIP token that lands after registration started is not in that PUT, so
-  /// registration runs again once any attempt in flight finishes.
-  void _reregisterAfterVoipToken() {
+  /// Set until the server has what [registerAgain] was called for.
+  bool _serverBehind = false;
+
+  /// Something the server should hold changed after registration may have started,
+  /// a VoIP token or the push key, so it runs again once any attempt in flight finishes.
+  void registerAgain() {
     if (!_ref.read(sessionProvider).isSignedIn) return;
+    _serverBehind = true;
     final inFlight = _registering;
     if (inFlight == null) {
       unawaited(register());
@@ -337,6 +341,7 @@ class PushController extends StateNotifier<PushStatus>
           );
       if (includeContent != null) unawaited(preview.markSent());
       if (!_ref.read(sessionProvider).isSignedIn) return;
+      _serverBehind = false;
       state = PushStatus.registered;
       unawaited(_reportLifecycle(_currentLabel()));
     } catch (error, stack) {
@@ -384,7 +389,11 @@ class PushController extends StateNotifier<PushStatus>
   /// Note `this.state` is the push status while the bare `state` parameter is
   /// the lifecycle transition being reported.
   void _onResumed() {
-    if (state == PushStatus.serverError || state == PushStatus.noTokenYet) {
+    // A token that could not be fetched is retried only while the server is behind.
+    final tokenOwed = _serverBehind && state == PushStatus.registrationFailed;
+    if (state == PushStatus.serverError ||
+        state == PushStatus.noTokenYet ||
+        tokenOwed) {
       unawaited(register());
     } else if (_isRegisteredWithServer) {
       unawaited(_applyNotificationPermission());
@@ -401,6 +410,9 @@ class PushController extends StateNotifier<PushStatus>
     }
   }
 
+  /// Kept short so a sign-out goes on to the logout, which clears the registration too.
+  static const _removalWait = Duration(seconds: 2);
+
   /// Drops this device's push registration and the key it was sealed to, on
   /// sign-out while the session is still valid.
   ///
@@ -411,7 +423,7 @@ class PushController extends StateNotifier<PushStatus>
   /// since upgrading still holds the old copy (see [legacyPushKeyStoreProvider]).
   Future<void> unregister({bool keepDeviceKey = false}) async {
     try {
-      await _ref.read(apiProvider).unregisterPush();
+      await _ref.read(apiProvider).unregisterPush().timeout(_removalWait);
     } catch (error, stack) {
       reportFailure(
         LogTag.push,
@@ -421,10 +433,18 @@ class PushController extends StateNotifier<PushStatus>
       );
       // Must not strand the user mid-sign-out; see the doc above.
     }
+    await forgetLocally(keepDeviceKey: keepDeviceKey);
+  }
+
+  /// The half of [unregister] that needs no server: the device key, the heartbeat and the state.
+  Future<void> forgetLocally({bool keepDeviceKey = false}) async {
     if (!keepDeviceKey) await deleteDevicePushKeys(_ref);
     _stopForegroundHeartbeat();
     state = PushStatus.notSignedIn;
   }
+
+  /// Deletes the device key, so that nothing sealed to it opens here any more.
+  Future<void> dropDeviceKey() => deleteDevicePushKeys(_ref);
 
   /// How often a foregrounded app re-reports "foreground" without a lifecycle
   /// transition; kept under the server's one-minute staleness window.

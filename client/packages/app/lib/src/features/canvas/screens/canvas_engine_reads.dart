@@ -6,6 +6,9 @@ const _readFailureTag = 'load canvas contents';
 /// The region reads of [CanvasEngine]: one pass over the padded view, and the
 /// background walk over the rest of the board once it lands.
 extension CanvasEngineReads on CanvasEngine {
+  /// Whether every object of the board has been read, so one that is missing here is gone.
+  bool get boardRead => _boardPaged && !_paging;
+
   CanvasCommitQueue _newCommitQueue() => CanvasCommitQueue(
     onWrite: _opening.viewerActed,
     client: _client,

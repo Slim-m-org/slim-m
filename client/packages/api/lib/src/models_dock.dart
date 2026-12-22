@@ -28,6 +28,8 @@ class DockIndexEntry {
     required this.version,
     required this.summary,
     this.shadowed = false,
+    this.withdrawn = const [],
+    this.withdrawnReason,
   });
 
   /// The module's slug id, stable across versions and safe for a URL path
@@ -41,12 +43,26 @@ class DockIndexEntry {
   /// from the source this entry was listed under.
   final bool shadowed;
 
+  /// Versions the registry withdrew; empty when none.
+  final List<String> withdrawn;
+
+  /// Why the registry withdrew them, when it said.
+  final String? withdrawnReason;
+
+  /// Whether the version this entry offers is itself withdrawn.
+  bool get isWithdrawn => withdrawn.contains(version);
+
   factory DockIndexEntry.fromJson(Map<String, dynamic> json) => DockIndexEntry(
         id: json['id'] as String,
         name: json['name'] as String,
         version: json['version'] as String,
         summary: json['summary'] as String,
         shadowed: json['shadowed'] as bool? ?? false,
+        withdrawn: [
+          for (final v in json['withdrawn'] as List<dynamic>? ?? const [])
+            if (v is String) v,
+        ],
+        withdrawnReason: json['withdrawn_reason'] as String?,
       );
 }
 

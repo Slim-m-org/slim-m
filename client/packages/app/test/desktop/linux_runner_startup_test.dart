@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The Linux runner shows its window even when Flutter never paints, and a failed
-/// registration never activates an application whose startup did not run.
+/// registration never activates an application whose startup did not run. The
+/// process ends without the C exit handlers, which free the GL driver under a
+/// raster thread that is still drawing. A widget is never destroyed in the middle
+/// of a draw, where a channel handler can run.
 library;
 
 import 'dart:io';
@@ -39,5 +42,42 @@ void main() {
     );
     expect(branch, isNot(contains('my_application_activate')));
     expect(branch, contains('*exit_status = 1'));
+  });
+
+  test('the runner ends the process without the C exit handlers', () {
+    final runner = codeOnly(
+      File('linux/runner/main.cc').readAsStringSync(),
+    ).replaceAll(RegExp(r'\s+'), ' ');
+    final afterLoop = runner.substring(runner.indexOf('g_application_run('));
+    expect(afterLoop, contains('_exit(status); }'));
+    expect(afterLoop, isNot(matches(RegExp(r'\breturn\b'))));
+  });
+
+  test('the runner destroys widgets only through the draw guard', () {
+    final direct = Directory('linux/runner')
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.cc'))
+        .where((file) => !file.path.endsWith('/draw_destroy_guard.cc'))
+        .where((file) {
+          return codeOnly(
+            file.readAsStringSync(),
+          ).contains('gtk_widget_destroy(');
+        })
+        .map((file) => file.path);
+    expect(direct, isEmpty, reason: 'use draw_destroy_guard_destroy');
+  });
+
+  test('the window guards are installed once GTK has started', () {
+    final start = source.indexOf('static void my_application_startup');
+    final body = source.substring(start, source.indexOf('\n}', start));
+    final started = body.indexOf('->startup(application)');
+    for (final guard in const [
+      'gl_context_guard_install(fl_view_get_type())',
+      'draw_destroy_guard_install()',
+      'view_present_guard_install(fl_view_get_type())',
+    ]) {
+      expect(body.indexOf(guard), greaterThan(started), reason: guard);
+    }
   });
 }

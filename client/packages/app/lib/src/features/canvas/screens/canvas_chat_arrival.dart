@@ -34,16 +34,10 @@ class _CanvasChatArrivalState extends ConsumerState<CanvasChatArrival> {
     _arrive();
   }
 
-  @override
-  void didUpdateWidget(covariant CanvasChatArrival oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.openChat && widget.openChat) _arrive();
-  }
-
   void _arrive() {
-    if (!widget.openChat) return;
+    // Read after the frame: the arrival fires before the route rebuilds this widget with its flag.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !widget.openChat) return;
       if (canvasChatDocks(context)) {
         ref
                 .read(canvasChannelChatOpenProvider(widget.channelId).notifier)
@@ -56,5 +50,11 @@ class _CanvasChatArrivalState extends ConsumerState<CanvasChatArrival> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.listen(
+      canvasChatArrivalProvider(widget.channelId),
+      (_, _) => _arrive(),
+    );
+    return widget.child;
+  }
 }

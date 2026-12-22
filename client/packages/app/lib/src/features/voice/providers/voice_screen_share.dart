@@ -51,6 +51,14 @@ class VoiceScreenShare {
   bool get screenShareRestartable =>
       _session.screenShareNeedsSource && _session.screenShareSourcePickerUseful;
 
+  /// Counts what was asked of the share, a revoke included, so a restart between
+  /// its two steps, or a start still waiting for consent, sees a later ask.
+  int get asks => _asks;
+  int _asks = 0;
+
+  /// Speak was taken away; nothing under way starts a share, even if it is given back.
+  void noteSpeakLost() => _asks++;
+
   Future<void> setScreenShare(
     bool enabled, {
     ScreenShareQuality quality = ScreenShareQuality.standard,
@@ -59,6 +67,7 @@ class VoiceScreenShare {
     int? maxHeight,
     ScreenShareSource? source,
   }) async {
+    final ask = ++_asks;
     cancelBroadcastDeadline();
     if (enabled && sourceId != null) lastShareSourceId = sourceId;
     lastShareSource = enabled ? source : null;
@@ -71,6 +80,7 @@ class VoiceScreenShare {
       );
       return;
     }
+    if (ask != _asks) return _foreground.shareSettled(started: false);
     final outcome = await _session.setScreenShareEnabled(
       enabled,
       quality: quality,
@@ -134,12 +144,20 @@ class VoiceScreenShare {
   /// The shared window or screen went away; the session already ended the share.
   void reportShareSourceLost() {
     _log('The shared window or screen is gone; sharing stopped');
-    _access.state = _current.copyWith(
-      screenSharing: false,
-      shareAudio: ShareAudio.none,
-      error: 'The window you were sharing closed, so sharing stopped.',
-    );
+    _shareEnded('The window you were sharing closed, so sharing stopped.');
   }
+
+  /// The encoder sent no picture and the session ended the share; the next one uses another codec.
+  void reportShareSentNothing() {
+    _log('The screen share sent no picture; sharing stopped');
+    _shareEnded('Your screen share sent no picture. Start it again.');
+  }
+
+  void _shareEnded(String why) => _access.state = _current.copyWith(
+    screenSharing: false,
+    shareAudio: ShareAudio.none,
+    error: why,
+  );
 
   /// Tells the share watch whether the app's window is hidden or minimized.
   void noteWindowHidden(bool hidden) => _session.windowHidden = hidden;
@@ -151,11 +169,8 @@ class VoiceScreenShare {
     _log(
       'Sharing the slim-m window stopped because the window is being hidden',
     );
-    _access.state = _current.copyWith(
-      screenSharing: false,
-      shareAudio: ShareAudio.none,
-      error:
-          'Sharing stopped because slim-m was hidden. Share a screen to keep sharing while it is in the tray.',
+    _shareEnded(
+      'Sharing stopped because slim-m was hidden. Share a screen to keep sharing while it is in the tray.',
     );
     return true;
   }

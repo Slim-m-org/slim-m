@@ -3,6 +3,7 @@
 /// typing its title in place, and a frame dragged by its title strip taking what it holds along.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
@@ -13,6 +14,7 @@ import 'package:slimm_app/src/features/canvas/screens/canvas_frame_layer.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../support/async_wait.dart';
+import 'canvas_note_in_place_support.dart';
 import 'canvas_pane_harness.dart';
 
 Map<String, dynamic> _frame(String id, Rect box, int seq) => {
@@ -109,6 +111,34 @@ Future<void> _drag(WidgetTester tester, Offset from, Offset to) async {
 }
 
 void main() {
+  testWidgets(
+    'the reply to a placed frame leaves the keyboard on a note typed since',
+    (tester) async {
+      final gate = Completer<void>();
+      final fixture = await _open(tester, []);
+      fixture.placeGate = gate;
+      await waitUntil(
+        tester,
+        () => find.bySemanticsLabel('Frame').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.bySemanticsLabel('Frame'));
+      await tester.pump();
+      await _drag(tester, const Offset(100, 100), const Offset(500, 400));
+      await tester.tap(find.bySemanticsLabel('Note'));
+      await tester.pump();
+      await clickWorld(tester, const Offset(700, 500));
+      await pumpFrames(tester, frames: 15);
+      await typeNote(tester, 'typing');
+
+      gate.complete();
+      await pumpFrames(tester, frames: 30);
+
+      expect(surfaceDocument(tester).frameTitleEdit.value, isNull);
+      expect(find.byKey(canvasFrameTitleFieldKey), findsNothing);
+      expect(noteEditorRect, findsOneWidget);
+    },
+  );
+
   testWidgets('the Frame tool is offered only by a server that has frames', (
     tester,
   ) async {

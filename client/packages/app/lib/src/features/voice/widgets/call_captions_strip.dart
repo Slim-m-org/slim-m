@@ -14,9 +14,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../providers/call_transcript.dart';
 import '../providers/live_call_transcript.dart';
+import '../providers/voice_controller.dart';
 import '../providers/call_captions.dart';
 
 /// Lines the strip has room for on a tall window.
@@ -112,8 +114,17 @@ class _CaptionsState extends ConsumerState<_Captions> {
     ];
     if (fresh.isEmpty) return;
     _seen = fresh.last.seq;
+    final blocks = ref.read(blocksProvider);
+    final voice = ref.read(voiceControllerProvider.notifier);
+    final heard = [
+      for (final line in fresh)
+        if (!blocks.contains(line.speakerId) &&
+            !voice.isLocallyMuted(line.speakerId))
+          line,
+    ];
+    if (heard.isEmpty) return;
     setState(() {
-      _shown.addAll(fresh);
+      _shown.addAll(heard);
       if (_shown.length > captionLines) {
         _shown.removeRange(0, _shown.length - captionLines);
       }
@@ -122,7 +133,21 @@ class _CaptionsState extends ConsumerState<_Captions> {
     _clear = Timer(captionHold, () {
       if (mounted) setState(_shown.clear);
     });
-    fresh.forEach(_announce);
+    heard.forEach(_announce);
+  }
+
+  void _dropBlocked(BlocksState blocks) =>
+      _dropWhere((line) => blocks.contains(line.speakerId));
+
+  // Muting rewrites the call state without changing the roster, so the whole state is the signal.
+  void _dropMuted() {
+    final voice = ref.read(voiceControllerProvider.notifier);
+    _dropWhere((line) => voice.isLocallyMuted(line.speakerId));
+  }
+
+  void _dropWhere(bool Function(api.TranscriptLine line) hidden) {
+    if (!_shown.any(hidden)) return;
+    setState(() => _shown.removeWhere(hidden));
   }
 
   String _name(String userId) =>
@@ -190,6 +215,8 @@ class _CaptionsState extends ConsumerState<_Captions> {
       callTranscriptProvider(widget.transcriptId),
       (_, next) => _onModel(next),
     );
+    ref.listen(blocksProvider, (_, next) => _dropBlocked(next));
+    ref.listen(voiceControllerProvider, (_, _) => _dropMuted());
     final tokens = Theme.of(context).extension<AppTokens>()!;
     for (final line in _shown) {
       ref.watch(userProfileProvider(line.speakerId));

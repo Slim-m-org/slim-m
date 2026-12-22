@@ -8,6 +8,8 @@ import 'package:slimm_data/data.dart';
 
 import '../../../providers/providers.dart';
 import '../../channels/providers/channel_notification_overrides_controller.dart';
+import '../../members/providers/blocks_controller.dart';
+import 'repost_blocks.dart';
 import 'unread_indicator_rules.dart';
 
 /// One channel with something waiting. [message] is the mention when
@@ -55,12 +57,23 @@ List<String> unreadChannelIds(
   ChannelNotificationOverridesState overrides,
 ) => [for (final w in _waiting(channels, overrides)) w.channel.id];
 
+/// A blocked member's message is no preview; the row keeps its unread count.
+Message? _unlessBlocked(
+  Message? message,
+  Set<String> blocked,
+  Set<String> hiddenReposts,
+) => message == null || hiddenByBlock(message, blocked, hiddenReposts)
+    ? null
+    : message;
+
 /// Channels the rail would light, in the order the inbox lists them.
 Future<List<InboxEntry>> buildInbox(
   MessageStore store,
   Iterable<Channel> channels,
-  ChannelNotificationOverridesState overrides,
-) async {
+  ChannelNotificationOverridesState overrides, {
+  Set<String> blocked = const {},
+  Set<String> hiddenReposts = const {},
+}) async {
   final waiting = _waiting(channels, overrides);
   final messages = await store.inboxMessages({
     for (final w in waiting)
@@ -72,7 +85,7 @@ Future<List<InboxEntry>> buildInbox(
         channel: w.channel,
         mentioned: w.mentioned,
         unread: w.channel.standingSeq - w.channel.lastReadSeq,
-        message: messages[w.channel.id],
+        message: _unlessBlocked(messages[w.channel.id], blocked, hiddenReposts),
       ),
   ];
   entries.sort((a, b) {
@@ -87,9 +100,18 @@ final inboxProvider = StreamProvider.autoDispose<List<InboxEntry>>((
 ) async* {
   final store = await ref.watch(storeProvider.future);
   final overrides = ref.watch(channelNotificationOverridesProvider);
-  yield* store.watchChannels().asyncMap(
-    (channels) => buildInbox(store, channels, overrides),
-  );
+  final blocked = ref.watch(blocksProvider.select((s) => s.ids));
+  final reposts = ref.watch(blockedRepostIdsProvider).ids;
+  yield* store.watchChannels().asyncMap((channels) async {
+    final entries = await buildInbox(
+      store,
+      channels,
+      overrides,
+      blocked: blocked,
+      hiddenReposts: reposts,
+    );
+    return entries;
+  });
 });
 
 /// Ids of every unread channel, read at the moment "Mark all read" is pressed.

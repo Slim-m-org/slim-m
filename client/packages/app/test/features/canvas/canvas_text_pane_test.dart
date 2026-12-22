@@ -2,14 +2,18 @@
 /// The text tool through the whole pane: placing a box, a long press on touch, editing in place, and undo and redo.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/canvas/widgets/canvas_text_editor.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../../support/async_wait.dart';
 import 'canvas_pane_harness.dart';
 
 import 'canvas_text_pane_support.dart';
@@ -290,6 +294,32 @@ void main() {
     await commit(tester);
 
     expect(surfaceDocument(tester).textOf('box'), 'before');
+  });
+
+  testWidgets('the reply to a placed box leaves the keyboard on the next box', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final fixture = await openPane(tester);
+    fixture.placeGate = gate;
+
+    await placeWithTool(tester, const Offset(150, 150));
+    await tester.enterText(field, 'first');
+    final next = await tester.startGesture(
+      screenFor(tester, const Offset(600, 400)),
+    );
+    await next.up();
+    await pumpFrames(tester);
+    await tester.enterText(field, 'second');
+    gate.complete();
+    await pumpFrames(tester);
+
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      focused.findAncestorWidgetOfExactType<CanvasTextEditor>(),
+      isNotNull,
+    );
+    expect(surfaceDocument(tester).selectedObjectId.value, isNull);
   });
 
   group('editing a placed box', () {

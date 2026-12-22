@@ -147,6 +147,7 @@ SHARING_NOTICE = "You are sharing your screen"
 STOP_SHARING = "Stop sharing"
 MUTE = "Mute"
 UNMUTE = "Unmute"
+CANNOT_SPEAK = "You can't speak in this channel"
 # A call tile's own words for an open microphone (call_participant_tiles.dart).
 MIC_ON = "microphone on"
 # The banner while the SDK repairs the call's transport (voice_reconnect_banner.dart).

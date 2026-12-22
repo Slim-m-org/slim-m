@@ -19,6 +19,7 @@ CLIENT_TEST_INPUTS = (
     "docs/design/desktop-vs-mobile.md",
     "packaging/rpm/slim-m-client.repo",
     "packaging/linux/icons/top.npcserver.slimm.svg",
+    "scripts/lib/linux_runner_gtk.py",
 )
 
 

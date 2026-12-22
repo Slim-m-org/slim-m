@@ -60,6 +60,17 @@ bool sameEncoderName(String? a, String? b) {
 bool _appleBuiltIn(VideoPlatform p) =>
     p == VideoPlatform.ios || p == VideoPlatform.macos;
 
+/// The name a verdict on this device's encoder is kept under: the probed one,
+/// or one fixed name for Apple's built-in encoder, which no probe names.
+String? hardwareEncoderName(
+  VideoPlatform platform,
+  HardwareEncoderProbeResult probe,
+) {
+  final probed = probe.name?.trim();
+  if (probed != null && probed.isNotEmpty) return probed;
+  return _appleBuiltIn(platform) ? 'VideoToolbox' : null;
+}
+
 VideoCodecDecision decideVideoCodec({
   required VideoPlatform platform,
   required HardwareEncoderProbeResult probe,
@@ -88,8 +99,9 @@ VideoCodecDecision decideVideoCodec({
       (probe.status == HardwareEncoderStatus.unknown &&
           _appleBuiltIn(platform));
   if (!available) return vp8('vp8: no hardware encoder available');
-  if (sameEncoderName(probe.name, distrustedEncoder)) {
-    return vp8('vp8: ${probe.name} produced no video on this device');
+  final encoder = hardwareEncoderName(platform, probe);
+  if (sameEncoderName(encoder, distrustedEncoder)) {
+    return vp8('vp8: $encoder produced no video on this device');
   }
   var bitrate = (requestedBitrate * h264BitrateFactor).round();
   if (source == VideoSource.screenShare &&

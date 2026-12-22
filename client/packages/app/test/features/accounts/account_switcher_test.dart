@@ -154,9 +154,10 @@ void main() {
     await _open(tester);
 
     await tester.tap(find.bySemanticsLabel('Sign out of Second'));
-    await tester.pumpAndSettle();
-    await tester.runAsync(pumpEventQueueTimes);
-    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(pumpEventQueueTimes);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
 
     expect(h.host.accounts.map((r) => r.account!.origin), [_first]);
   });

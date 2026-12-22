@@ -66,6 +66,8 @@ extension SlimmApiTransport on SlimmApi {
     bool once = false,
     // For a JSON call whose body or work is large; defaults to the request or transfer deadline.
     Duration? deadline,
+    // Completing this cancels the request, so a late reply cannot touch the browser's cookie.
+    Future<void>? abort,
   }) async {
     // Inline, not awaitTrust: a trusted server must not cost every request a turn.
     if (authenticated) {
@@ -77,6 +79,7 @@ extension SlimmApiTransport on SlimmApi {
       if (refreshing != null) await refreshing;
     }
     final sentWith = session.tokens?.accessToken;
+    final signIn = session.signIns;
     final sentBy = session.tokens?.userId;
     Future<http.Response> attempt() => _perform(
           _buildRequest(
@@ -85,6 +88,7 @@ extension SlimmApiTransport on SlimmApi {
             body: body,
             bytes: bytes,
             authenticated: authenticated,
+            abort: abort,
           ),
           '$method $path',
           deadline:
@@ -105,6 +109,10 @@ extension SlimmApiTransport on SlimmApi {
         !once &&
         session.tokens != null) {
       await refreshUnlessRotated(sentWith, sentBy: sentBy);
+      // The same person signing in again keeps the id but is not who sent this.
+      if (session.signIns != signIn) {
+        throw const UnauthorizedException('signed in again since');
+      }
       return send(
         method,
         path,
@@ -117,6 +125,7 @@ extension SlimmApiTransport on SlimmApi {
         over: over,
         onHeaders: onHeaders,
         deadline: deadline,
+        abort: abort,
         isRetry: true,
       );
     }
@@ -151,8 +160,12 @@ extension SlimmApiTransport on SlimmApi {
     Map<String, dynamic>? body,
     List<int>? bytes,
     required bool authenticated,
+    Future<void>? abort,
   }) {
-    final request = http.Request(method, uri)..followRedirects = !unvouched;
+    final request = (abort == null
+        ? http.Request(method, uri)
+        : http.AbortableRequest(method, uri, abortTrigger: abort))
+      ..followRedirects = !unvouched;
     if (webSession) nameCookieFlow(request);
     if (bytes != null) {
       // An upload (an attachment or an avatar): the request body is the raw

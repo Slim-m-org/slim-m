@@ -306,6 +306,25 @@ void main() {
       expect(calls, ['beginBackgroundTask', 'endBackgroundTask']);
     });
 
+    test('a task iOS expired tells its holder once, an ended one never',
+        () async {
+      var id = 0;
+      _mock((call) async => call.method == 'beginBackgroundTask' ? ++id : null);
+      addTearDown(() => _mock(null));
+      final channel = ApnsTokenChannel(isIOS: true);
+      final expired = <String>[];
+      await channel.beginBackgroundTask(onExpired: () => expired.add('first'));
+      final second = await channel.beginBackgroundTask(
+          onExpired: () => expired.add('second'));
+      await channel.endBackgroundTask(second!);
+
+      await channel.debugExpireBackgroundTask(1);
+      await channel.debugExpireBackgroundTask(1);
+      await channel.debugExpireBackgroundTask(second);
+
+      expect(expired, ['first']);
+    });
+
     test('onToken announces a token arriving with no fetch pending', () async {
       final channel = ApnsTokenChannel(isIOS: true);
       final next = channel.onToken.first;

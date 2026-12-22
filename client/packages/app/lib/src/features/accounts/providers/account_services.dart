@@ -18,10 +18,14 @@ import '../../../providers/providers.dart';
 import '../../../push/providers/push_controller.dart';
 import '../../messages/providers/retention_sweep.dart';
 import 'account_providers.dart';
+import 'account_runtime.dart';
 import 'account_slot.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../providers/viewing_reporter.dart';
+import '../../../providers/web_session.dart';
 import '../../auth/providers/new_device_alert.dart';
+import '../../auth/providers/pending_sign_outs.dart';
+import '../../auth/providers/server_identity_hold.dart';
 import '../../channels/providers/channel_notification_overrides_controller.dart';
 import '../../members/providers/activity_publisher.dart';
 import '../../members/providers/presence_activity_reporter.dart';
@@ -74,6 +78,10 @@ void startAccountServices(ProviderContainer container) {
   container.listen(callRestoreWatchProvider, (_, _) {});
   container.listen(debugLogDetailProvider, (_, _) {});
   container.listen(newDeviceAlertProvider, (_, _) {});
+  // Only a browser signs out in a way it cannot finish alone.
+  if (container.read(webPageProvider) != null) {
+    container.read(pendingSignOutsProvider).start();
+  }
   unawaited(container.read(offScreenCallRestoreProvider)());
 }
 
@@ -92,6 +100,21 @@ Future<void> unregisterPushVia(ProviderReader read) => read(
   pushControllerProvider.notifier,
 ).unregister(keepDeviceKey: otherAccountNeedsPushKey(read));
 
+/// Nothing in a push envelope names its account, so the key is all that stops this phone
+/// showing a signed-out person's messages while their server still sends them.
+/// The accounts still signed in get a new one.
+Future<void> replaceDevicePushKey(ProviderReader read) async {
+  final own = read(accountSlotProvider);
+  final others = [
+    for (final r in read(accountHostProvider)?.runtimes ?? <AccountRuntime>[])
+      if (r.slot != own && r.signedIn) r.container,
+  ];
+  await read(pushControllerProvider.notifier).dropDeviceKey();
+  for (final other in others) {
+    other.read(pushControllerProvider.notifier).registerAgain();
+  }
+}
+
 /// Push is unregistered before the session goes, or this device keeps waking
 /// for an account that is no longer signed in on it.
 ///
@@ -99,19 +122,146 @@ Future<void> unregisterPushVia(ProviderReader read) => read(
 /// POSTing a heartbeat, on a cleared session, for the rest of the process's life.
 ///
 /// [deleteTrial] ends a trial account instead, which has no password to ask for.
+///
+/// The server is waited on for [signOutDeadline] at most, then the person is signed out here regardless.
+///
+/// A server whose key changed is not talked to: its identity gate would hold
+/// every call until somebody chose, so the session is cleared here instead.
+/// That includes a mismatch found while the calls are already waiting.
 Future<void> signOutVia(ProviderReader read, {bool deleteTrial = false}) async {
   final userId = read(sessionProvider).tokens?.userId;
-  await read(voiceControllerProvider.notifier).leave();
-  await JellyfinCredentialStore(read(keyStoreProvider)).forgetAll(userId);
-  await read(syncControllerProvider.notifier).stop();
-  await unregisterPushVia(read);
+  final outOfTime = Completer<void>();
+  final deadline = Timer(signOutDeadline, outOfTime.complete);
+  final ended = _EndOnServer(read, deleteTrial: deleteTrial);
   try {
-    final client = read(apiProvider);
-    await (deleteTrial ? client.deleteAccount() : client.logout());
-  } on api.ApiException catch (error, stack) {
-    api.reportFailure(api.LogTag.auth, 'sign out on the server', error, stack);
-    // The session may already be gone; clear locally either way.
-    read(sessionProvider).clear();
+    // Both at once, so a stop abandoned here can never land after the next sign-in has started.
+    final left = read(voiceControllerProvider.notifier).leave();
+    final stopped = read(syncControllerProvider.notifier).stop();
+    await JellyfinCredentialStore(read(keyStoreProvider)).forgetAll(userId);
+    await Future.wait([left, stopped]).timeout(
+      _teardownWait,
+      onTimeout: () {
+        api.AppLog.warning(
+          api.LogTag.auth,
+          'Sign-out stopped waiting for the call and the connection to close',
+        );
+        return const [];
+      },
+    );
+    final end = read(serverIdentityMismatchedProvider)
+        ? _End.mismatched
+        : await ended.run(outOfTime.future);
+    if (end != _End.answered) {
+      ended.abandon();
+      if (end == _End.outOfTime) await ended.rememberUnfinished();
+      await read(
+        pushControllerProvider.notifier,
+      ).forgetLocally(keepDeviceKey: otherAccountNeedsPushKey(read));
+      read(sessionProvider).clear();
+    }
+  } finally {
+    deadline.cancel();
+  }
+  if (!ended.confirmed && otherAccountNeedsPushKey(read)) {
+    await replaceDevicePushKey(read);
   }
   await read(debugLogProvider.notifier).erase();
 }
+
+/// The whole of a sign-out's wait on the server, three requests one after another.
+///
+/// Ten seconds lets a slow phone link finish them; past it a person takes the button to have done nothing.
+const signOutDeadline = Duration(seconds: 10);
+
+/// Teardown and each request before the logout get this much, so the logout is always sent with time left.
+const _teardownWait = Duration(seconds: 2);
+
+enum _End { answered, mismatched, outOfTime }
+
+/// Ending the session on the server, which can be given up on between its calls.
+class _EndOnServer {
+  _EndOnServer(this._read, {required this.deleteTrial});
+
+  final ProviderReader _read;
+  final bool deleteTrial;
+  bool _abandoned = false;
+  Future<void>? _giveUp;
+
+  /// Whether the server is known to have ended the session, and with it the push registration.
+  bool confirmed = false;
+
+  /// Stops the calls that have not started; one already held by the identity gate carries on alone.
+  void abandon() => _abandoned = true;
+
+  /// Talks to the server until it has answered, its key is found changed, or [outOfTime] completes.
+  Future<_End> run(Future<void> outOfTime) async {
+    _giveUp = outOfTime;
+    final mismatch = Completer<void>();
+    final watch = Timer.periodic(_mismatchPoll, (_) {
+      if (_read(serverIdentityMismatchedProvider) && !mismatch.isCompleted) {
+        mismatch.complete();
+      }
+    });
+    try {
+      return await Future.any([
+        _run().then((_) => _End.answered, onError: _afterAbandon),
+        mismatch.future.then((_) => _End.mismatched),
+        outOfTime.then((_) => _End.outOfTime),
+      ]);
+    } finally {
+      watch.cancel();
+    }
+  }
+
+  _End _afterAbandon(Object error, StackTrace stack) {
+    if (!_abandoned) Error.throwWithStackTrace(error, stack);
+    api.AppLog.swallowed(
+      api.LogTag.auth,
+      'A held sign-out call failed after it was given up on',
+      error,
+      stack,
+    );
+    return _End.outOfTime;
+  }
+
+  Future<void> _run() async {
+    await unregisterPushVia(_read);
+    if (_abandoned) return;
+    final client = _read(apiProvider);
+    // The upload sessions go while the token still can; afterwards it cannot.
+    await client.discardOpenUploads(timeout: _teardownWait);
+    if (_abandoned) return;
+    try {
+      // Only a browser's late reply can harm, by removing the cookie of the next sign-in.
+      await (deleteTrial
+          ? client.deleteAccount()
+          : client.logout(abort: client.webSession ? _giveUp : null));
+      confirmed = true;
+    } on api.ApiException catch (error, stack) {
+      api.reportFailure(
+        api.LogTag.auth,
+        'sign out on the server',
+        error,
+        stack,
+      );
+      // Given up on already: the session here may by now be somebody else's.
+      if (_abandoned) return;
+      confirmed = error is api.UnauthorizedException;
+      if (!confirmed) await rememberUnfinished();
+      // The session may already be gone; clear locally either way.
+      _read(sessionProvider).clear();
+    }
+  }
+
+  /// A browser's refresh token is in a cookie only the server can take back, so clearing here ends nothing there.
+  Future<void> rememberUnfinished() async {
+    final tokens = _read(sessionProvider).tokens;
+    if (tokens == null || tokens.carriesRefreshToken) return;
+    if (_read(webSessionModeProvider) != WebSessionMode.cookie) return;
+    await _read(
+      pendingSignOutsProvider,
+    ).record(_read(serverUrlProvider), tokens.userId);
+  }
+}
+
+const _mismatchPoll = Duration(milliseconds: 100);

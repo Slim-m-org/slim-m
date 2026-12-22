@@ -26,7 +26,8 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 const _channelName = 'top.npcserver.slimm/callkit_incoming';
 
-enum CallKitIncomingKind { ringing, answered, ended, declined }
+/// [CallKitIncomingKind.unanswered] is a system ring that ended with nobody pressing anything.
+enum CallKitIncomingKind { ringing, answered, ended, unanswered, declined }
 
 class CallKitIncomingEvent {
   const CallKitIncomingEvent(this.kind, this.callId,

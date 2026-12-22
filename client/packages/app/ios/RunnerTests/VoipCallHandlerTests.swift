@@ -207,6 +207,7 @@ final class VoipCallHandlerTests: XCTestCase {
     XCTAssertEqual(CallKitCallEvent.answered(id).wire, ["event": "answered", "id": id.uuidString])
     XCTAssertEqual(CallKitCallEvent.ringing(id).wire["event"], "ringing")
     XCTAssertEqual(CallKitCallEvent.ended(id).wire["event"], "ended")
+    XCTAssertEqual(CallKitCallEvent.unanswered(id).wire["event"], "unanswered")
   }
 
   func testEndingAnAnsweredCallReportsItOverWithoutAnEvent() {
@@ -245,7 +246,7 @@ final class VoipCallHandlerTests: XCTestCase {
 
     XCTAssertEqual(clock.delays, [VoipCallHandler.ringTimeout])
     XCTAssertEqual(provider.ended.map { $0.reason }, [.unanswered])
-    XCTAssertEqual(seen, [.ringing(id), .ended(id)])
+    XCTAssertEqual(seen, [.ringing(id), .unanswered(id)], "a timeout is not a decline")
   }
 
   func testADeclinedRingNeverTimesOutLater() {
@@ -308,8 +309,8 @@ final class VoipCallHandlerTests: XCTestCase {
     handler.reset()
     clock.letTheRingWindowPass()
 
-    XCTAssertEqual(Set(seen.map { $0.wire["id"] }), [ringing.uuidString, answered.uuidString])
-    XCTAssertTrue(seen.allSatisfy { $0.wire["event"] == "ended" })
+    XCTAssertTrue(seen.contains(.unanswered(ringing)), "nobody declined it")
+    XCTAssertTrue(seen.contains(.ended(answered)))
     XCTAssertEqual(seen.count, 2, "the cancelled ring timers must not end them a second time")
     XCTAssertNil(handler.answeredCallId)
   }

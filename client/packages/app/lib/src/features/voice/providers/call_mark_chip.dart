@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
+import '../../members/providers/blocks_controller.dart';
 
 /// How long the chip stays.
 const callMarkChipFor = Duration(seconds: 5);
@@ -64,7 +65,7 @@ class CallMarkChipController
       :final channelId,
       :final mark?,
     ) when channelId == this.channelId) {
-      shown(mark);
+      if (!ref.read(blocksProvider).contains(mark.authorId)) shown(mark);
     }
     if (event case api.VoiceCommandHeard(
       :final channelId,

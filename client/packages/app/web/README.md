@@ -43,6 +43,7 @@ The published artifact is used because it is what the drift documentation points
 ## Refreshing them
 
 Bumping `drift` or `sqlite3` means updating the version *and* the sha256 in `tool/fetch_web_assets.sh` in the same change; the script refuses to fetch against a lockfile it was not written for.
+The first 12 characters of each sha256 are also in `packages/data/lib/src/connection/web_assets.dart`, where they key the URL the app asks for; `web_assets_test.dart` fails until they match.
 
 Both are read at runtime by `packages/data/lib/src/connection/web.dart`, by fixed name, from the app's own origin.
 Bumping `drift` or `sqlite3` in `pubspec.yaml` means re-downloading the matching file here in the same change: a worker from one drift version talking to a client from another is not a supported combination, and the failure shows up as a runtime protocol error in the browser rather than a build failure.

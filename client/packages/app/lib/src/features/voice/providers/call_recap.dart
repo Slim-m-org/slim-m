@@ -136,6 +136,7 @@ class CallActivityTracker {
     final now = _now();
     final present = <String>{};
     for (final p in participants) {
+      if (p.isSpeechSynth) continue;
       present.add(p.identity);
       _spans[p.identity] = _spanFor(p, now);
       if (p.isLocal && p.isScreenSharing) _sharedScreen = true;

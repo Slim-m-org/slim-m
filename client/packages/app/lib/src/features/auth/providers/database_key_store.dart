@@ -37,8 +37,16 @@ final databaseResetProvider = StateProvider<DatabaseResetReason?>(
 );
 
 /// What the shell shows when the store cannot open, in place of a raw
-/// exception.
-String localStoreErrorMessage(Object error) => switch (error) {
+/// exception. [keysInFile] is Linux, where the key is in a file and not a keychain.
+String localStoreErrorMessage(
+  Object error, {
+  bool? keysInFile,
+}) => switch (error) {
+  LocalDatabaseKeyUnavailable() when keysInFile ?? isLinuxHost =>
+    'The key to the saved copy of your messages is not available, so it '
+        'stays locked. Nothing was deleted. Try again, and if it keeps '
+        "failing, check that you can write to slim-m's data folder and that "
+        'the disk is not full.',
   LocalDatabaseKeyUnavailable() =>
     "This device's secure storage could not be reached, so the saved copy "
         'of your messages stays locked. Nothing was deleted. Try again, and '
@@ -49,6 +57,9 @@ String localStoreErrorMessage(Object error) => switch (error) {
   DatabaseInUseElsewhere() =>
     'Another copy of slim-m is using the saved copy of your messages. Quit '
         'it, including from the system tray, then try again.',
+  DatabaseInUseByOtherTab() =>
+    'Another slim-m tab is using the saved copy of your messages. Close the '
+        'other tabs, then reload this one.',
   DatabaseUnopenable() =>
     'The saved copy of your messages could not be opened. Try again, and if '
         'it keeps failing, it is cleared and downloaded again.',
@@ -101,9 +112,17 @@ class DatabaseResetNotice extends ConsumerWidget {
   }
 }
 
-String _resetMessage(DatabaseResetReason reason) =>
-    reason == DatabaseResetReason.keyMissing
-    ? 'This device lost the key to its saved messages, so they were cleared '
-          'and are downloading again from the server.'
-    : "This device's saved messages could not be opened, so they were "
-          'cleared and are downloading again from the server.';
+String _resetMessage(DatabaseResetReason reason) => switch (reason) {
+  DatabaseResetReason.keyMissing =>
+    'This device lost the key to its saved messages, so they were cleared '
+        'and are downloading again from the server. Drafts and unsent '
+        'messages on this device were lost.',
+  DatabaseResetReason.unreadable =>
+    "This device's saved messages could not be opened, so they were "
+        'cleared and are downloading again from the server. Drafts and '
+        'unsent messages on this device were lost.',
+  DatabaseResetReason.damagedKeptUnsent =>
+    "This device's saved messages were damaged, so they were cleared and "
+        'are downloading again from the server. Your drafts and unsent '
+        'messages were kept.',
+};

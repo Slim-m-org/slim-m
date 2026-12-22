@@ -167,6 +167,22 @@ void main() {
     expect(mic.open, isFalse);
   });
 
+  test('a mute asked before the room exists is kept too', () async {
+    late final Future<bool> muted;
+    final listening = session.states
+        .where((s) => s == VoiceSessionState.connecting)
+        .listen((_) => muted = session.setMicrophoneEnabled(false));
+    addTearDown(listening.cancel);
+
+    final joined = join();
+    await pumpEventQueue();
+    gate.complete();
+    await joined;
+
+    expect(await muted, isTrue);
+    expect(mic.published, isEmpty);
+  });
+
   test('a mute asked while the join reads the devices to open the mic wins',
       () async {
     final joined = join();

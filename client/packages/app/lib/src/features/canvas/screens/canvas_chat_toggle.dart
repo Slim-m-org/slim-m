@@ -54,25 +54,35 @@ StateProvider<bool> canvasChatOpenProviderFor(
     ? canvasChannelChatOpenProvider(channelId)
     : voiceChatPaneVisibleProvider;
 
-/// The chat over the canvas, for a width with no room to dock it.
-Future<void> showCanvasChatSheet(
-  BuildContext context,
-  String channelId,
-) => showAppSheet<void>(
-  context,
-  semanticLabel: 'Text chat',
-  // As tall as the chat up to the cap, so a short one opens on its messages, not on empty space.
-  builder: (context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-    ),
-    child: ChannelScreen(
-      channelId: channelId,
-      showHeader: false,
-      fitContent: true,
-    ),
-  ),
-);
+/// The chat over the canvas, for a width with no room to dock it; a chat already shown stays the only one.
+Future<void> showCanvasChatSheet(BuildContext context, String channelId) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final open = canvasChatSheetOpenProvider(channelId);
+  if (container.read(open)?.mounted ?? false) return;
+  container.read(open.notifier).state = Navigator.of(
+    context,
+    rootNavigator: true,
+  );
+  try {
+    await showAppSheet<void>(
+      context,
+      semanticLabel: 'Text chat',
+      // As tall as the chat up to the cap, so a short one opens on its messages, not on empty space.
+      builder: (context) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
+        child: ChannelScreen(
+          channelId: channelId,
+          showHeader: false,
+          fitContent: true,
+        ),
+      ),
+    );
+  } finally {
+    container.read(open.notifier).state = null;
+  }
+}
 
 /// Whether this width docks the chat beside the canvas instead of sheeting it.
 bool canvasChatDocks(BuildContext context) =>

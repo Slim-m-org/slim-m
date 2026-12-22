@@ -28,13 +28,20 @@ const _bodyChunkBytes = 64 * 1024;
 /// [body] in pieces of at most [_bodyChunkBytes], stopping at once when
 /// [guard] gave up and counting each piece as movement.
 Stream<List<int>> _watched(Stream<List<int>> body, UploadGuard guard) async* {
-  await for (final chunk in body) {
-    for (var at = 0; at < chunk.length; at += _bodyChunkBytes) {
-      if (guard.stopped) return;
-      guard.touch();
-      final end = math.min(at + _bodyChunkBytes, chunk.length);
-      yield at == 0 && end == chunk.length ? chunk : _slice(chunk, at, end);
+  try {
+    await for (final chunk in body) {
+      for (var at = 0; at < chunk.length; at += _bodyChunkBytes) {
+        if (guard.stopped) return;
+        guard.touch();
+        final end = math.min(at + _bodyChunkBytes, chunk.length);
+        yield at == 0 && end == chunk.length ? chunk : _slice(chunk, at, end);
+      }
     }
+  } on UploadCancelled {
+    rethrow;
+  } catch (e) {
+    // Only the file feeds this stream, so a failure here is not the network's.
+    throw UnreadableFileException('the file could not be read: $e');
   }
 }
 
@@ -196,6 +203,8 @@ extension SlimmApiAttachments on SlimmApi {
         streamed,
       ).timeout(transferDeadline);
     } on UploadCancelled {
+      rethrow;
+    } on UnreadableFileException {
       rethrow;
     } on TimeoutException {
       throw TransportException('$method $path got no answer');

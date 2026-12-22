@@ -114,7 +114,18 @@ class VoiceController extends StateNotifier<VoiceState> {
       callGeneration: () => _callGeneration,
     );
     _rejoin = VoiceRejoin(access, _autoRejoin, _callClock, _ref, join);
-    _sfu = VoiceSfuConnect(_session, _ref, access, _joinMuted, input, _rejoin);
+    _sfu = VoiceSfuConnect(
+      _session,
+      _ref,
+      access,
+      _joinMuted,
+      input,
+      _rejoin,
+      onSpeakLost: () {
+        video.noteSpeakLost();
+        share.noteSpeakLost();
+      },
+    );
     _sync = VoiceSessionSync(
       session: _session,
       access: access,
@@ -165,6 +176,9 @@ class VoiceController extends StateNotifier<VoiceState> {
     _publishPermission = _sfu.watchPublishPermission();
     _shareSourceLost = _session.screenShareSourceLost.listen(
       (_) => share.reportShareSourceLost(),
+    );
+    _shareSentNothing = _session.screenShareSentNothing.listen(
+      (_) => share.reportShareSentNothing(),
     );
     _cameraJoinOpens = _session.cameraJoinOpens.listen(_onCameraJoinOpen);
     _participants = _session.participantChanges.listen((p) {
@@ -233,6 +247,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   late final StreamSubscription<bool> _publishPermission;
   late final StreamSubscription<List<VoiceParticipant>> _participants;
   late final StreamSubscription<String> _shareSourceLost;
+  late final StreamSubscription<void> _shareSentNothing;
   late final StreamSubscription<CameraJoinOpen> _cameraJoinOpens;
   late final StreamSubscription<void> _endCallRequests;
   late final void Function() _disposeBridges;
@@ -364,6 +379,10 @@ class VoiceController extends StateNotifier<VoiceState> {
   /// The [leave] still tearing down, if any.
   Future<void>? _leaving;
 
+  /// Ends a call still connecting or up, or waits for the hang-up under way; at once when there is none.
+  Future<void> settleCall() =>
+      state.channelId != null ? leave() : (_leaving ?? Future<void>.value());
+
   Future<void> _leave() async {
     final generation = ++_callGeneration;
     share.cancelBroadcastDeadline();
@@ -409,7 +428,10 @@ class VoiceController extends StateNotifier<VoiceState> {
   }
 
   /// Mutes or unmutes the microphone; see [VoiceSelfToggles].
-  Future<void> toggleMicrophone() => _selfToggles.toggleMicrophone();
+  Future<void> toggleMicrophone() {
+    if (state.canPublish) _joinMuted.forgetRevoked();
+    return _selfToggles.toggleMicrophone();
+  }
 
   /// Enables or disables the local camera mid-call, [toggleMicrophone]'s
   /// exact counterpart. The participant listener above corrects this from
@@ -519,6 +541,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     unawaited(_publishPermission.cancel());
     unawaited(_participants.cancel());
     unawaited(_shareSourceLost.cancel());
+    unawaited(_shareSentNothing.cancel());
     unawaited(_cameraJoinOpens.cancel());
     unawaited(_endCallRequests.cancel());
     _disposeBridges();

@@ -23,6 +23,7 @@ import '../../settings/widgets/settings_empty.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../providers/saved_messages_controller.dart';
 import '../../settings/providers/display_density.dart';
+import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import 'author_label.dart';
 import '../../channels/widgets/channel_label.dart';
@@ -149,10 +150,27 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
     );
   }
 
+  /// Kept in the list, wordless, so the save can still be removed and still counts toward the limit.
+  Widget _blockedRow(AppDensity density) => ListTile(
+    dense: density == AppDensity.compact,
+    visualDensity: density.tileVisualDensity,
+    title: const Text('Message from someone you blocked'),
+    trailing: AppIconButton(
+      icon: AppIcons.removeFromList,
+      semanticLabel: 'Remove from saved',
+      size: AppIconButtonSize.sm,
+      onPressed: () => _remove(),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final message = widget.saved.message;
     final density = ref.watch(messageDensityControllerProvider);
+    final blocked = ref.watch(
+      blocksProvider.select((blocks) => blocks.hides(message)),
+    );
+    if (blocked) return _blockedRow(density);
     final resolution = ref.watch(
       batchProfilesControllerProvider.select(
         (m) => authorResolution(m, message.authorId ?? ''),

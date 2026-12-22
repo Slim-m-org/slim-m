@@ -86,27 +86,32 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
     ref: ref,
     channelId: () => widget.channelId,
     boardFocus: _boardFocusNode,
-    editing: () => _editingNoteId != null || _notes.active,
+    editing: () => _typing.active,
     touch: () => AppTouchTargets.of(context) || _fingerReach,
     spectating: () => _spectating,
-    editNote: _onEditNote,
+    editNote: _typing.edit,
     changed: _refresh,
     tool: () => _tool,
     noteSpans: () => _ops.noteSpans,
     mayRestyle: (id) => _mayRestyleHere(id),
-    placeText: (world) => _text.place(world),
+    placeText: _typing.text.place,
   );
 
-  CanvasNoteEditing get _notes => _notesHelper ??= CanvasNoteEditing(
-    engine: _engine,
-    placement: () => _quickPlacement,
-    ref: ref,
-    changed: _refresh,
-    onPlaced: (id, tool) => _selectPlaced(id, startedWith: tool),
-    focusBoard: _boardFocusNode.requestFocus,
-    spectating: () => _spectating,
-    currentTool: () => _tool,
-    onEscaped: _putToolDown,
+  CanvasTyping _newTyping() => CanvasTyping(
+    CanvasTypingHost(
+      engine: _engine,
+      ref: ref,
+      placement: () => _quickPlacement,
+      currentTool: () => _tool,
+      putToolDown: _putToolDown,
+      changed: _refresh,
+      onPlaced: (id, tool) => _selectPlaced(id, startedWith: tool),
+      spectating: () => _spectating,
+      loading: () => ref.read(canvasEngineProvider(widget.channelId)).loading,
+      inFront: () => _mounted && (ModalRoute.of(context)?.isCurrent ?? true),
+      paneFocus: _focusNode,
+      boardFocus: _boardFocusNode,
+    ),
   );
 
   /// Tells the places that size a note how the board lays its text out.
@@ -121,7 +126,7 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
   NoteSpanBuilder _useTextSpans(NoteSpanStyle style) {
     InlineSpan builder(String text, TextStyle base) =>
         buildTextBoxSpans(text, base, style);
-    _ops.textSpans = _quickPlacement.textSpans = _text.spans = builder;
+    _ops.textSpans = _quickPlacement.textSpans = _typing.text.spans = builder;
     return builder;
   }
 

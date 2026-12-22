@@ -70,6 +70,8 @@ String describeApiFailure(String whatFailed, api.ApiException e) => switch (e) {
   api.RateLimitedException() =>
     'Could not $whatFailed: too many requests just now. '
         'Wait a moment and try again.',
+  api.UnreadableFileException() =>
+    'Could not $whatFailed: the file could not be read any more.',
   api.TransportException() =>
     'Could not $whatFailed: the server could not be reached. '
         'Nothing was changed.',

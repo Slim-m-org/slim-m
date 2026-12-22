@@ -19,6 +19,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/composer/widgets/picker_temp_files.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_picker.dart';
 import 'package:slimm_app/src/features/messages/widgets/system_photo_picker.dart';
 
@@ -191,6 +192,37 @@ void main() {
       stage: (file) async => staged.add(file.name),
     );
     expect(staged, ['a.png', 'b.png']);
+  });
+
+  test('a batch holds its copies until every file has been staged', () async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    var clears = 0;
+    final temp = PickerTempFiles(() async => clears++);
+    final owner = Object();
+    final clearsSeen = <int>[];
+    final failed = <String>[];
+    await runAttachmentPick(
+      pick: () async => [
+        FakePlatformFile('a.png', Uint8List(1)),
+        FakePlatformFile('b.png', Uint8List(1)),
+        FakePlatformFile('c.png', Uint8List(1)),
+      ],
+      focus: focus,
+      isMounted: () => true,
+      onPickerFailed: () => fail('the pick succeeded'),
+      tempFiles: temp,
+      onStageFailed: failed.add,
+      stage: (file) async {
+        clearsSeen.add(clears);
+        temp.update(owner, reading: true);
+        temp.update(owner, reading: false);
+        if (file.name == 'b.png') throw StateError('gone');
+      },
+    );
+    expect(clearsSeen, [0, 0, 0]);
+    expect(failed, ['b.png']);
+    expect(clears, 1, reason: 'cleared once, after the last file');
   });
 
   test('on the web a photo or video pick names its extensions', () {

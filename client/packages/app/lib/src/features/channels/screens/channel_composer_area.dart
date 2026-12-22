@@ -65,6 +65,7 @@ class ChannelComposerArea extends ConsumerStatefulWidget {
     required this.channelName,
     required this.onSend,
     this.onQueueSend,
+    required this.onTakeLine,
     required this.replyingTo,
     required this.onCancelReply,
     this.autofocus = false,
@@ -78,6 +79,9 @@ class ChannelComposerArea extends ConsumerStatefulWidget {
   final String channelName;
   final Future<void> Function(StagedSend) onSend;
   final Future<void> Function(StagedSend) Function()? onQueueSend;
+
+  /// Takes a spoken `/tts` line as a message to post once the server accepts it.
+  final Future<void> Function(StagedSend) Function(String line) onTakeLine;
   final Message? replyingTo;
   final VoidCallback onCancelReply;
 
@@ -210,6 +214,7 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
       channelName: widget.channelName,
       onSend: widget.onSend,
       onQueueSend: widget.onQueueSend,
+      onTakeLine: widget.onTakeLine,
       replyToId: widget.replyingTo?.id,
       onCommandPosted: widget.onCancelReply,
     );

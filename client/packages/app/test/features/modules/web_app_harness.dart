@@ -81,13 +81,20 @@ class FakeWebAppHost implements WebAppHost {
 }
 
 class WebAppServer {
-  WebAppServer({this.sessionStatus = 200, this.playing = 3});
+  WebAppServer({
+    this.sessionStatus = 200,
+    this.playing = 3,
+    this.players = const [],
+  });
 
   /// What the list of apps answers with; anything but 200 loses the channel.
   int listStatus = 200;
 
   final int sessionStatus;
   int playing;
+
+  /// The ids the list names as connected, the caller's own among them or not.
+  final List<String> players;
   int sessions = 0;
   int lists = 0;
 
@@ -116,6 +123,7 @@ class WebAppServer {
             'title': 'Low Poly Arena',
             'max_players': 12,
             'playing': playing,
+            'players': players,
           },
           {
             'module_id': 'chess',

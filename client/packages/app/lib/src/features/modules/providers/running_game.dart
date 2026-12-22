@@ -48,8 +48,11 @@ class RunningGameController extends Notifier<RunningGame?> {
     ref.onDispose(() => _alive = false);
     // A game belongs to one signed-in session on one server.
     final session = ref.read(sessionProvider);
+    var player = session.tokens?.userId;
     final ended = session.changes.listen((tokens) {
-      if (tokens == null) leave();
+      if (tokens?.userId == player) return;
+      player = tokens?.userId;
+      leave();
     });
     ref.onDispose(ended.cancel);
     // An account that is not on screen keeps no game running, and none restarts when it comes back.

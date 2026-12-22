@@ -112,6 +112,48 @@ void main() {
     expect(find.byType(ComposerPickerPanel), findsNothing);
   });
 
+  for (final tab in ['Search emoji', 'Search GIFs']) {
+    testWidgets('closing the panel on "$tab" leaves a hidden keyboard hidden', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        composerHarness(
+          controller: controller,
+          sends: sends,
+          platform: TargetPlatform.android,
+          apiBuilder: pickerApi(gifSearchEnabled: true),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.textContaining('Message '), warnIfMissed: false);
+      await tester.pump();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
+      tester.testTextInput.hide();
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump();
+
+      await tester.tap(emojiButton);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      if (tab == 'Search GIFs') {
+        await tester.tap(find.byKey(ComposerPickerSwitch.gifKey));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text(tab), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tester.tap(emojiButton);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(tab), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+  }
+
   testWidgets('without a GIF provider the panel has no tab row at all', (
     tester,
   ) async {
