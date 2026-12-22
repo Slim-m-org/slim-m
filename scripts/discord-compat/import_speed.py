@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""Copies a made-up Discord server into a real server process and measures it.
+
+    import_speed.py --server target/release/slimm-server \
+        --fake target/release/slimm-fake-discord --dir /some/empty/folder \
+        messages=100000 speed=1
+
+`name=value` pairs go to slimm-fake-discord. A second connection sends an
+ordinary message all the while, and its answer times are the point of the run.
+`--kill-every` ends the server with SIGKILL again and again, to show that it goes on.
+"""
+
+import argparse
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+def uuid7() -> str:
+    raw = bytearray(int(time.time() * 1000).to_bytes(6, "big") + os.urandom(10))
+    raw[6] = raw[6] & 0x0F | 0x70
+    raw[8] = raw[8] & 0x3F | 0x80
+    text = raw.hex()
+    return "-".join((text[:8], text[8:12], text[12:16], text[16:20], text[20:]))
+
+
+def percentile(times: list[float], part: float) -> float:
+    ordered = sorted(times)
+    return round(ordered[min(len(ordered) - 1, int(len(ordered) * part))] * 1000, 1)
+
+
+def summary(times: list[float]) -> dict:
+    if not times:
+        return {}
+    shown = {f"p{int(p * 100)}_ms": percentile(times, p) for p in (0.5, 0.95, 0.99)}
+    return {"sent": len(times), **shown, "worst_ms": round(max(times) * 1000, 1)}
+
+
+class Server:
+    def __init__(self, args, fake: dict):
+        self.args, self.fake, self.token, self.process = args, fake, None, None
+        self.base = f"http://127.0.0.1:{args.port}"
+
+    def start(self) -> float:
+        began = time.monotonic()
+        folder = Path(self.args.dir)
+        env = {
+            "PATH": os.environ["PATH"],
+            "SLIMM_PORT": str(self.args.port),
+            "SLIMM_BIND_ADDRESS": "127.0.0.1",
+            "SLIMM_DATABASE_PATH": str(folder / "slimm.db"),
+            "SLIMM_ATTACHMENTS_DIR": str(folder / "media"),
+            "SLIMM_DISCORD_API_URL": f"{self.fake['base']}/api/v10",
+            "SLIMM_DISCORD_CDN_URL": f"{self.fake['base']}/cdn",
+            "RUST_LOG": "warn",
+        }
+        log = open(folder / "server.log", "ab")
+        self.process = subprocess.Popen([self.args.server], env=env, stdout=log, stderr=log)
+        while True:
+            try:
+                urllib.request.urlopen(f"{self.base}/healthz", timeout=1).read()
+                return time.monotonic() - began
+            except OSError:
+                if self.process.poll() is not None:
+                    sys.exit(f"the server ended; see {folder / 'server.log'}")
+                time.sleep(0.05)
+
+    def kill(self):
+        self.process.send_signal(signal.SIGKILL)
+        self.process.wait()
+
+    def ask(self, method: str, path: str, body=None):
+        request = urllib.request.Request(self.base + path, method=method)
+        if self.token:
+            request.add_header("Authorization", f"Bearer {self.token}")
+        if body is not None:
+            request.add_header("Content-Type", "application/json")
+            request.data = json.dumps(body).encode()
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            raw = answer.read()
+        return json.loads(raw) if raw else None
+
+    def peak_memory_mb(self) -> int:
+        for line in Path(f"/proc/{self.process.pid}/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1]) // 1024
+        return 0
+
+
+class Talker(threading.Thread):
+    """Somebody who writes an ordinary message twice a second."""
+
+    def __init__(self, server: Server, channel: str):
+        super().__init__(daemon=True)
+        self.server, self.channel = server, channel
+        self.times, self.failed, self.running = [], 0, True
+
+    def run(self):
+        while self.running:
+            began = time.monotonic()
+            body = {"id": uuid7(), "content": "just talking while it copies"}
+            try:
+                self.server.ask("POST", f"/channels/{self.channel}/messages", body)
+                self.times.append(time.monotonic() - began)
+            except (OSError, urllib.error.HTTPError):
+                self.failed += 1
+            time.sleep(max(0.0, 0.5 - (time.monotonic() - began)))
+
+
+def prepare(server: Server) -> str:
+    account = {"username": "admin", "password": "only-for-a-speed-run", "device_name": "bench"}
+    server.token = server.ask("POST", "/auth/register", account)["access_token"]
+    body = {"id": uuid7(), "name": "talk", "kind": "text"}
+    return server.ask("POST", "/channels", body)["id"]
+
+
+def agree(server: Server, fake: dict):
+    begun = server.ask("POST", "/discord-import", {"token": fake["token"]})
+    for _ in range(200):
+        try:
+            press = urllib.request.Request(f"{fake['base']}/_agree?code={begun['code']}", method="POST")
+            urllib.request.urlopen(press, timeout=5).read()
+        except urllib.error.HTTPError:
+            pass
+        if server.ask("GET", "/discord-import")["import"]["state"] == "ready":
+            return
+        time.sleep(0.1)
+    sys.exit("the owner never agreed")
+
+
+def watch(server: Server, args, notes: dict) -> dict:
+    """Until it is over; writes down how far it was once a minute."""
+    began = last_line = last_kill = time.monotonic()
+    while True:
+        shown = server.ask("GET", "/discord-import")["import"]
+        now = time.monotonic()
+        if shown["state"] in ("done", "failed", "cancelled"):
+            return shown
+        if shown["state"] == "paused":
+            sys.exit(f"it paused: {shown['problem']}")
+        if now - last_line >= 60:
+            last_line = now
+            progress = shown["progress"]
+            print(round(now - began), shown["phase"], json.dumps(progress), file=sys.stderr, flush=True)
+        if args.kill_every and now - last_kill >= args.kill_every:
+            notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
+            server.kill()
+            notes["kills"] = notes.get("kills", 0) + 1
+            notes.setdefault("restart_seconds", []).append(round(server.start(), 2))
+            last_kill = time.monotonic()
+        time.sleep(0.5)
+
+
+def look_at(database: Path) -> dict:
+    """What the database itself says, not the server."""
+    db = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    one = lambda sql: db.execute(sql).fetchone()[0]
+    return {
+        "messages": one("SELECT COUNT(*) FROM messages"),
+        "in_search": one("SELECT COUNT(*) FROM messages_fts"),
+        "copied": one("SELECT SUM(copied) FROM discord_channels"),
+        "out_of_order": one(
+            "SELECT COUNT(*) FROM (SELECT created_at, LAG(created_at) OVER "
+            "(PARTITION BY channel_id ORDER BY seq) AS before FROM messages) WHERE before > created_at"
+        ),
+        "integrity": one("PRAGMA quick_check"),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--server", required=True)
+    parser.add_argument("--fake", required=True)
+    parser.add_argument("--dir", required=True)
+    parser.add_argument("--port", type=int, default=18080)
+    parser.add_argument("--kill-every", type=float, default=0)
+    parser.add_argument("--quiet-seconds", type=float, default=30)
+    parser.add_argument("--options", default="{}", help="JSON for POST /discord-import/start")
+    args, fake_args = parser.parse_known_args()
+    folder = Path(args.dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    if (folder / "slimm.db").exists():
+        sys.exit("the folder already holds a database")
+    fake_process = subprocess.Popen([args.fake, *fake_args], stdout=subprocess.PIPE, text=True)
+    server = None
+    try:
+        fake = json.loads(fake_process.stdout.readline())
+        server = Server(args, fake)
+        server.start()
+        channel = prepare(server)
+        quiet = Talker(server, channel)
+        quiet.start()
+        time.sleep(args.quiet_seconds)
+        quiet.running = False
+        quiet.join()
+        agree(server, fake)
+        busy = Talker(server, channel)
+        notes, began = {}, time.monotonic()
+        server.ask("POST", "/discord-import/start", {"options": json.loads(args.options)})
+        busy.start()
+        over = watch(server, args, notes)
+        seconds = time.monotonic() - began
+        busy.running = False
+        busy.join()
+        notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
+        server.kill()
+        report = over["report"] or {"messages": 0, "differences": []}
+        result = {
+            "given": fake_args,
+            "on_discord": {k: fake[k] for k in ("messages", "threads")},
+            "state": over["state"],
+            "problem": over["problem"],
+            "seconds": round(seconds, 1),
+            "messages_per_second": round(report["messages"] / seconds),
+            "database_mb": (folder / "slimm.db").stat().st_size // 2**20,
+            "send_before": summary(quiet.times),
+            "send_during": {**summary(busy.times), "failed": busy.failed},
+            "database": look_at(folder / "slimm.db"),
+            "difference_kinds": sorted({d["kind"] for d in report["differences"]}),
+            **notes,
+        }
+        print(json.dumps(result, indent=1))
+    finally:
+        fake_process.kill()
+        if server and server.process.poll() is None:
+            server.kill()
+
+
+if __name__ == "__main__":
+    main()
