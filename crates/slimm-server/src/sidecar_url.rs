@@ -42,7 +42,19 @@ pub(crate) fn validate(raw: &str, var_name: &str) -> anyhow::Result<()> {
 ///
 /// Warning only for now: a deployment that works today must not stop starting on upgrade.
 pub(crate) fn livekit_warnings(config: &crate::config::Config) -> Vec<String> {
-    [
+    let short_secret = config
+        .livekit_api_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|secret| !secret.is_empty())
+        .filter(|secret| secret.chars().count() < crate::config::MIN_LIVEKIT_SECRET_CHARS)
+        .map(|_| {
+            format!(
+                "SLIMM_LIVEKIT_API_SECRET is under {} characters; generate one with `docker run --rm livekit/livekit-server generate-keys` and set it in LiveKit and here",
+                crate::config::MIN_LIVEKIT_SECRET_CHARS
+            )
+        });
+    let addresses = [
         (&config.livekit_url, "SLIMM_LIVEKIT_URL"),
         (&config.listener_livekit_url, "SLIMM_LISTENER_LIVEKIT_URL"),
     ]
@@ -51,8 +63,8 @@ pub(crate) fn livekit_warnings(config: &crate::config::Config) -> Vec<String> {
         let raw = value.as_deref()?.trim();
         (!raw.is_empty()).then_some((raw, name))
     })
-    .filter_map(|(raw, name)| validate(raw, name).err().map(|err| format!("{err:#}")))
-    .collect()
+    .filter_map(|(raw, name)| validate(raw, name).err().map(|err| format!("{err:#}")));
+    addresses.chain(short_secret).collect()
 }
 
 /// Whether a sidecar host is loopback or private-range: the cases where an

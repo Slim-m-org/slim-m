@@ -44,6 +44,54 @@ void main() {
     expect(sent, [('c1', false)]);
     report.onState(_call());
     expect(sent, hasLength(1));
+    report.dispose();
+  });
+
+  test('a quiet report repeats on a heartbeat once a minute, not more', () {
+    fakeAsync((async) {
+      final sent = <bool>[];
+      final report = VoiceSpeakingReport(
+        _noRef,
+        send: (id, {required speaking}) async => sent.add(speaking),
+        now: () => async.getClock(DateTime(2026)).now(),
+      );
+      report.onState(_call());
+      expect(sent, [false]);
+      async.elapse(const Duration(seconds: 15));
+      report.repeatQuiet('c1');
+      expect(sent, [false], reason: 'a beat inside the minute sends nothing');
+      async.elapse(const Duration(seconds: 45));
+      report.repeatQuiet('c1');
+      expect(sent, [false, false]);
+      report.repeatQuiet('c1');
+      expect(sent, hasLength(2));
+      report.onState(_call(channelId: null, state: VoiceSessionState.idle));
+      async.elapse(const Duration(minutes: 5));
+      report.repeatQuiet('c1');
+      expect(
+        sent,
+        hasLength(2),
+        reason: 'a beat for a left call sends nothing',
+      );
+    });
+  });
+
+  test('a quiet repeat does not hold back a speaking report', () {
+    fakeAsync((async) {
+      final sent = <bool>[];
+      final report = VoiceSpeakingReport(
+        _noRef,
+        send: (id, {required speaking}) async => sent.add(speaking),
+        now: () => async.getClock(DateTime(2026)).now(),
+      );
+      report.onState(_call());
+      async.elapse(const Duration(minutes: 1));
+      report.repeatQuiet('c1');
+      sent.clear();
+      report.onState(_call(speaking: true));
+      expect(sent, [true], reason: 'the repeat did not start an interval');
+      report.dispose();
+    });
   });
 
   test('speaking reports at once, then at most once per interval', () {

@@ -229,3 +229,11 @@ voice_canvas/test/canvas_drag_cost_test.dart
 voice_canvas/test/canvas_resize_test.dart
 voice_canvas/test/canvas_stroke_drafts_test.dart
 voice_canvas/test/spatial_grid_test.dart
+api/test/upload_send_web_test.dart
+app/test/downloads/download_target_web_test.dart
+app/test/features/composer/blob_url_read_web_test.dart
+app/test/shared/web_window_wiring_test.dart
+app/test/spotify/spotify_config_web_test.dart
+app/test/widgets/web_file_drop_test.dart
+platform/test/browser_attention_web_test.dart
+rtc/test/web_capture_chain_browser_test.dart

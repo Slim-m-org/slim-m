@@ -9,6 +9,7 @@ use crate::hub::{Event, Hub, PresenceChange};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::{self, DeviceKind, Status, Visibility};
+use crate::push::PushSender;
 use crate::ratelimit::{Class, RateLimiter};
 use crate::store::{SessionContext, Store};
 
@@ -19,6 +20,7 @@ use crate::store::{SessionContext, Store};
 pub(super) struct PresenceGuard {
     hub: Hub,
     store: Store,
+    push: PushSender,
     user_id: UserId,
     device_id: DeviceId,
     kind: DeviceKind,
@@ -33,6 +35,7 @@ impl PresenceGuard {
     pub(super) async fn connect(
         hub: Hub,
         store: Store,
+        push: PushSender,
         user_id: UserId,
         device_id: DeviceId,
         active: bool,
@@ -57,6 +60,7 @@ impl PresenceGuard {
         Self {
             hub,
             store,
+            push,
             user_id,
             device_id,
             kind,
@@ -97,6 +101,8 @@ impl PresenceGuard {
             return;
         }
         viewing.clear_device(self.user_id, self.device_id);
+        // The report that a phone left the screen can be lost with its connection.
+        self.push.phone_left_or_reported(self.user_id);
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };

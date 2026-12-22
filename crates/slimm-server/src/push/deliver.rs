@@ -15,6 +15,7 @@ use crate::store::{Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
 use super::debounce::Debounce;
+use super::read_clear::ReadClearGate;
 use super::recipients::{MentionReach, message_audience};
 use super::{Enabled, SentMessage, dispatch, envelope};
 
@@ -52,13 +53,20 @@ const FOREGROUND_FRESHNESS_MS: i64 = crate::viewing::FOREGROUND_FRESHNESS.as_mil
 /// against a relay built from the documented contract.
 pub(super) async fn deliver(
     enabled: Arc<Enabled>,
-    debounce: Arc<Debounce>,
+    (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
     store: Store,
     sent: SentMessage,
 ) {
     let channel_id = sent.channel_id;
     let mut skips = SkipSummary::default();
-    deliver_inner(enabled, debounce, store.clone(), sent, &mut skips).await;
+    deliver_inner(
+        enabled,
+        (debounce, read_clear),
+        store.clone(),
+        sent,
+        &mut skips,
+    )
+    .await;
     log_skips(&store, channel_id, &skips).await;
 }
 
@@ -96,7 +104,7 @@ fn log_skip_detail(channel_id: ChannelId, user_id: UserId, reasons: &[SkipReason
 
 async fn deliver_inner(
     enabled: Arc<Enabled>,
-    debounce: Arc<Debounce>,
+    (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
     store: Store,
     sent: SentMessage,
     skips: &mut SkipSummary,
@@ -219,6 +227,8 @@ async fn deliver_inner(
         return;
     }
 
+    let targets = hide_blocked_forward(&store, message_id, &content, targets).await;
+
     // Only when a device actually asked, so nobody opting in costs nothing.
     let preview = if targets.iter().any(|target| target.include_content) {
         let text =
@@ -250,15 +260,62 @@ async fn deliver_inner(
         return;
     }
 
+    for user_id in messages.iter().map(|m| m.user_id).collect::<HashSet<_>>() {
+        read_clear.notified(user_id, channel_id);
+    }
+
     // Only a Delivered device counts as a wake, and a transport failure releases every window; see this function's doc.
     let delivered = dispatch::send_and_prune(&enabled, &store, &messages, "message")
         .await
         .unwrap_or_default();
+    // A resent push can land after a read push went out; re-arm so the next read takes it down.
+    for &user_id in &delivered {
+        read_clear.notified(user_id, channel_id);
+    }
     for (&user_id, &fired_at) in &opened {
         if !delivered.contains(&user_id) {
             debounce.release_if_undelivered(channel_id, user_id, fired_at);
         }
     }
+}
+
+/// A note-less forward previews the original's words, so anyone who blocked its author gets the
+/// content-free envelope instead; a failed lookup withholds the words from everybody.
+async fn hide_blocked_forward(
+    store: &Store,
+    message_id: crate::ids::MessageId,
+    content: &str,
+    mut targets: Vec<crate::store::PushTarget>,
+) -> Vec<crate::store::PushTarget> {
+    if !content.trim().is_empty() || !targets.iter().any(|t| t.include_content) {
+        return targets;
+    }
+    let origin = match store.forwards_for_messages(&[message_id]).await {
+        Ok(found) => found
+            .into_iter()
+            .next()
+            .and_then(|(_, f)| f.origin.author_id),
+        Err(err) => {
+            tracing::warn!(error = %err, "push: failed to read a forward's origin");
+            targets.iter_mut().for_each(|t| t.include_content = false);
+            return targets;
+        }
+    };
+    let Some(origin) = origin else {
+        return targets;
+    };
+    match store.blockers_of(origin).await {
+        Ok(blockers) => {
+            for target in targets.iter_mut().filter(|t| blockers.contains(&t.user_id)) {
+                target.include_content = false;
+            }
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "push: failed to read blocks for a forward");
+            targets.iter_mut().for_each(|t| t.include_content = false);
+        }
+    }
+    targets
 }
 
 /// The sender and channel names a content-carrying envelope needs, resolved

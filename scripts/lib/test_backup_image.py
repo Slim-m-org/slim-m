@@ -83,6 +83,12 @@ class WorkflowTest(unittest.TestCase):
         job = text[text.index("  backup-image:"):]
         self.assertIn("version: ${{ needs.release-please.outputs.server_version }}", job.split("\n\n")[0])
 
+    def test_a_failed_web_check_does_not_hold_back_the_backup_image(self):
+        text = (WORKFLOWS / "release.yml").read_text()
+        job = text[text.index("  backup-image:"):].split("\n\n")[0]
+        self.assertIn("verify-server-ci", job)
+        self.assertNotIn("verify-web-ci", job)
+
 
 if __name__ == "__main__":
     unittest.main()

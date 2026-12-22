@@ -118,6 +118,7 @@ pub(in crate::http) async fn evict_join_without_access(
     channel_id: ChannelId,
     holder: Option<&str>,
 ) -> bool {
+    let epoch = state.hub.permissions_epoch();
     let (access, held) = match state
         .store
         .permissions_in_channel(user_id, channel_id)
@@ -135,15 +136,33 @@ pub(in crate::http) async fn evict_join_without_access(
     let stays = stays && !voice_join_gates::refuses_renewed_join(state, user_id, channel_id).await;
     if !stays {
         evict_refused_heartbeat(state, user_id, channel_id).await;
-    } else if let Some(held) = held
-        && !state
-            .voice
-            .asked_calls()
-            .minted_recently(user_id, channel_id)
-    {
-        voice_grants::push_for_renewed_token(state, user_id, channel_id, held).await;
+    } else if held.is_some() {
+        push_current_grants(state, user_id, channel_id, epoch).await;
     }
     stays
+}
+
+/// Pushes the grants held now, since the checks of a join took long enough for a change to land;
+/// one that lands during the push is caught by the epoch and pushed again.
+async fn push_current_grants(state: &AppState, user_id: UserId, channel_id: ChannelId, epoch: u64) {
+    let Ok(held) = state
+        .store
+        .permissions_in_channel(user_id, channel_id)
+        .await
+    else {
+        return;
+    };
+    voice_grants::push_for_renewed_token(state, user_id, channel_id, held).await;
+    if state.hub.permissions_epoch() == epoch {
+        return;
+    }
+    if let Ok(fresh) = state
+        .store
+        .permissions_in_channel(user_id, channel_id)
+        .await
+    {
+        voice_grants::push_if_changed(state, user_id, channel_id, fresh).await;
+    }
 }
 
 async fn keeps_a_live_device(

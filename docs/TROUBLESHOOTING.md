@@ -50,6 +50,8 @@ Check `docker compose logs server` for the line starting `Error:`.
 - `SLIMM_PUSH_RELAY_URL is not a valid URL: ""`, or another setting named with an empty value: the image is older than the compose file.
   Check out the tag of the release you pinned (`git checkout server-v<version>`), so the two match.
 - `SLIMM_LIVEKIT_...` named: the voice overlay is on and one of its three values is missing from `.env`.
+- A startup warning that `SLIMM_LIVEKIT_API_SECRET` is under 32 characters: voice still works, but a later release will refuse such a secret.
+  Generate a new pair with `docker run --rm livekit/livekit-server generate-keys` and set it in LiveKit and in `.env`.
 
 ## "Open in browser" on an invite page is missing or leads nowhere
 

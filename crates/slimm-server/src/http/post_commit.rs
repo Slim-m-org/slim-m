@@ -21,7 +21,7 @@ pub(super) async fn run_to_completion(request: Request, next: Next) -> Response 
     to_completion(next.run(request)).await
 }
 
-async fn to_completion<T, F>(work: F) -> T
+pub(super) async fn to_completion<T, F>(work: F) -> T
 where
     F: Future<Output = T> + Send + 'static,
     T: Send + 'static,

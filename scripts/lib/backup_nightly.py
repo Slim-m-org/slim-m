@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -32,7 +33,7 @@ STATUS_FILE = "status.json"
 MAX_ERROR_CHARS = 300
 CATCH_UP_AFTER_MS = 24 * 60 * 60 * 1000
 # The lines restore_drill_lib and backup_age.drill print for each thing that failed.
-_DRILL_PROBLEM = re.compile(r"^(MISSING|MISMATCH|MALFORMED|BROKEN)\b")
+_DRILL_PROBLEM = re.compile(r"^(MISSING|MISMATCH|MALFORMED|BROKEN)\b|^integrity_check: (?!ok$)")
 
 
 def _env_flag(name):
@@ -93,8 +94,10 @@ def _backup(args):
                                  _backup_argv(args))
     code, warnings = result or (backup_lib.EXIT_FAILED, [])
     if code in (0, backup_lib.EXIT_WARNINGS):
-        return True, "", warnings
-    return False, _last_line(err) or _last_line(out), warnings
+        return True, "", warnings, None
+    if code == backup_lib.EXIT_UNVERIFIED:
+        return True, "", warnings, _drill_problem(out + err)
+    return False, _last_line(err) or _last_line(out), warnings, None
 
 
 def _drill(args):
@@ -155,11 +158,13 @@ def run_once(args, now_ms=None):
     """One backup then one drill, unless the backup failed; returns the status that was written."""
     started = time.time()
     previous = _previous(args.status_dir)
-    ok, error, warnings = _backup(args)
+    ok, error, warnings, unverified = _backup(args)
     stage = "backup"
     if ok:
         stage = "drill"
         ok, error = _drill(args)
+        if ok and unverified:
+            ok, error = False, unverified
     finished_ms = now_ms if now_ms is not None else int(time.time() * 1000)
     size = _newest_snapshot_bytes(args.backup_root)
     status = {
@@ -195,8 +200,14 @@ def needs_catch_up(status_dir, now_ms):
     return now_ms - finished > CATCH_UP_AFTER_MS
 
 
+def exit_on_terminate():
+    """Turns docker's stop signal into an exit, which a bare python PID 1 would ignore until the kill."""
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: sys.exit(128 + signal.SIGTERM))
+
+
 def main(argv):
     args = parse_args(argv)
+    exit_on_terminate()
     if args.once:
         return 0 if run_once(args)["ok"] else 1
     if needs_catch_up(args.status_dir, int(time.time() * 1000)):

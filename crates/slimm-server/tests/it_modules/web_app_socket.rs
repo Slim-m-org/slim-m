@@ -382,6 +382,29 @@ async fn losing_the_session_or_the_module_mid_game_closes_the_connection() {
 }
 
 #[tokio::test]
+async fn a_member_timed_out_mid_game_loses_the_seat() {
+    let a = arena("slimm-wa-timeout", 12).await;
+    a.w.state.dock.web_relay().set_timing(Timing {
+        recheck_every: Duration::from_millis(150),
+        ..Timing::default()
+    });
+    let (nia, bo) = (a.member("ann").await, a.member("bo").await);
+    let (mut keeps, _) = a.join(&nia).await;
+    let (mut timed_out, _) = a.join(&bo).await;
+    next(&mut keeps).await;
+    let until = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+        + 3_600_000;
+    a.w.store
+        .set_member_timeout(bo.user, until, None, nia.user)
+        .await
+        .unwrap();
+    assert_eq!(ended(&mut timed_out).await.as_deref(), Some("removed"));
+}
+
+#[tokio::test]
 async fn a_silent_connection_is_dropped_and_its_seat_expires() {
     let a = arena("slimm-wa-silent", 12).await;
     a.w.state.dock.web_relay().set_timing(Timing {

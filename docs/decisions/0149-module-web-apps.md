@@ -115,7 +115,7 @@ Rules:
 - Each connection has a queue of 256 frames; a peer that cannot keep up is closed with `too_slow` rather than slowing anyone else.
 - Access is checked again every 30 seconds and whenever the module changes: losing the channel, the permission, the session or the module closes the connection.
 - The server pings at the WebSocket level every 20 seconds and drops a peer silent for 45.
-- At most 64 rooms per module and 256 connections per deployment.
+- At most 64 rooms per module, 256 connections per deployment and 4 seats per member across all rooms and modules (a dropped seat counts until its 30 second resume window ends); a fifth seat is refused with `room_full`.
 
 ## What a page remembers
 

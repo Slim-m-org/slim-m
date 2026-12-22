@@ -16,6 +16,7 @@ mod canvas_edges_lifecycle;
 mod canvas_erased_reclaim;
 mod canvas_export;
 mod canvas_export_access;
+mod canvas_export_comments;
 mod canvas_export_edges;
 mod canvas_export_flow;
 mod canvas_export_left;

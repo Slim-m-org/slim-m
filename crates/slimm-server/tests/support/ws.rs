@@ -48,10 +48,15 @@ pub async fn ticket_only(store: &Store, name: &str) -> String {
 }
 
 pub async fn serve(state: AppState) -> SocketAddr {
+    serve_router(http::router(state)).await
+}
+
+/// [`serve`] for a router the test also calls directly.
+pub async fn serve_router(router: axum::Router) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let app = http::router(state).into_make_service_with_connect_info::<SocketAddr>();
+        let app = router.into_make_service_with_connect_info::<SocketAddr>();
         axum::serve(listener, app).await.unwrap();
     });
     addr

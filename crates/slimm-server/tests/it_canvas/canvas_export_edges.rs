@@ -205,3 +205,25 @@ async fn stacking_order_survives_for_every_kind_an_edge_between_two_notes_stays_
     assert_eq!(after, before);
     assert_eq!(after, ["note", "edge", "stroke", "note"]);
 }
+
+#[tokio::test]
+async fn an_object_placed_on_the_copy_after_a_raise_lands_on_top() {
+    let rig = Rig::new().await;
+    let first = rig.place("note", json!({ "text": "a" })).await;
+    rig.place("note", json!({ "text": "b" })).await;
+    sqlx::query("UPDATE canvas_objects SET z_index = 5000 WHERE id = ?")
+        .bind(first)
+        .execute(&rig.pool)
+        .await
+        .unwrap();
+    let id = ChannelId::generate();
+    let (status, body) = rig.export(Rig::body(id, "copy")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let placed = rig
+        .place_in(id, "note", (0.0, 0.0, 10.0, 10.0), json!({ "text": "new" }))
+        .await;
+
+    let order: Vec<CanvasObjectId> = rig.rows(id).await.into_iter().map(|r| r.id).collect();
+    assert_eq!(order.last(), Some(&placed), "the new note paints last");
+}

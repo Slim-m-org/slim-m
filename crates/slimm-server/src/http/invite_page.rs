@@ -18,7 +18,8 @@ use super::invites::invite_code_key;
 use super::page_shell::{WEB_PROBE, escape, percent_encode, respond, shell};
 use crate::store::InviteCheck;
 
-const RELEASES_URL: &str = "https://github.com/Slim-m-org/slim-m/releases/latest";
+// The newest release is often a server or schema one with no installers, so list the client ones.
+const RELEASES_URL: &str = "https://github.com/Slim-m-org/slim-m/releases?q=client-v";
 
 pub(super) struct Landing {
     pub space: String,
@@ -173,5 +174,11 @@ mod tests {
         assert!(!html.contains("slimm://"));
         assert!(!html.contains("fetch("));
         assert!(html.contains(RELEASES_URL));
+    }
+
+    #[test]
+    fn download_link_lists_client_releases_not_the_latest_release() {
+        assert!(RELEASES_URL.contains("q=client-v"));
+        assert!(!RELEASES_URL.ends_with("/latest"));
     }
 }

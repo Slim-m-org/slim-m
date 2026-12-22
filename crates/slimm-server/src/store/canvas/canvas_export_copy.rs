@@ -40,7 +40,6 @@ pub(super) struct CopiedEdge {
 struct SourceRow {
     id: CanvasObjectId,
     kind: String,
-    z_index: i64,
     x: f64,
     y: f64,
     w: f64,
@@ -168,7 +167,7 @@ async fn fetch_rows(
     ids: &[CanvasObjectId],
 ) -> Result<HashMap<CanvasObjectId, SourceRow>, sqlx::Error> {
     let mut query = QueryBuilder::new(
-        "SELECT o.id, o.kind, o.z_index, o.x, o.y, o.w, o.h, o.author_id, o.created_at, p.props \
+        "SELECT o.id, o.kind, o.x, o.y, o.w, o.h, o.author_id, o.created_at, p.props \
          FROM canvas_objects o JOIN canvas_object_props p ON p.object_id = o.id WHERE o.id IN (",
     );
     let mut separated = query.separated(", ");
@@ -205,7 +204,7 @@ async fn insert_chunk(
             .push_bind(target)
             .push_bind(key)
             .push_bind(row.kind.as_str())
-            .push_bind(row.z_index)
+            .push_bind(*seq)
             .push_bind(row.x)
             .push_bind(row.y)
             .push_bind(row.w)

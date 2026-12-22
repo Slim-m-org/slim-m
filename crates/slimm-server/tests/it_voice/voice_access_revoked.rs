@@ -92,9 +92,27 @@ impl Call {
 
     /// The SFU reporting that `user` joined the call's room.
     pub(crate) async fn sfu_reports_join(&self, user: UserId) {
+        self.sfu_reports_join_as(user, "PA_join").await;
+    }
+
+    /// [`Self::sfu_reports_join`] for a connection the SFU numbers `sid`, so a rejoin is a new one.
+    pub(crate) async fn sfu_reports_join_as(&self, user: UserId, sid: &str) {
         use tower::ServiceExt;
         let body = json!({
             "event": "participant_joined",
+            "room": { "name": format!("channel-{}", self.channel) },
+            "participant": { "identity": user.to_string(), "sid": sid },
+        });
+        let request = webhook_request(body, SFU_KEY, SFU_SECRET);
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+
+    /// The SFU reporting that `user` left the call's room.
+    pub(crate) async fn sfu_reports_leave(&self, user: UserId) {
+        use tower::ServiceExt;
+        let body = json!({
+            "event": "participant_left",
             "room": { "name": format!("channel-{}", self.channel) },
             "participant": { "identity": user.to_string(), "sid": "PA_join" },
         });

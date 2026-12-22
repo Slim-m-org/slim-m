@@ -236,7 +236,7 @@ impl PushSender {
         };
         tokio::spawn(deliver::deliver(
             enabled,
-            self.debounce.clone(),
+            (self.debounce.clone(), self.read_clear.clone()),
             store,
             sent,
         ));
@@ -290,6 +290,11 @@ impl PushSender {
         ));
     }
 
+    /// One of `user_id`'s devices said whether it is open, or closed its last socket, so a phone's badge may count channels no push named.
+    pub fn phone_left_or_reported(&self, user_id: UserId) {
+        self.read_clear.forget_user(user_id);
+    }
+
     /// Tells the callee's devices a ring ended, whatever ended it, so none keeps ringing.
     pub fn notify_call_end(
         &self,
@@ -317,7 +322,7 @@ impl PushSender {
         let Some(enabled) = self.inner.clone() else {
             return HashSet::new();
         };
-        voice_notice::deliver(enabled, store, notice).await
+        voice_notice::deliver(enabled, &self.read_clear, store, notice).await
     }
 
     /// Pushes an operator alert to `recipients`, who the caller has already checked and unmuted.

@@ -163,6 +163,7 @@ async fn report_lifecycle(
         .store
         .report_lifecycle(ctx.user_id, ctx.device_id, state_value)
         .await?;
+    state.push.phone_left_or_reported(ctx.user_id);
     if !crate::viewing::is_foreground_label(state_value) {
         // A device that stepped back cannot keep silencing push for what it last reported open.
         state

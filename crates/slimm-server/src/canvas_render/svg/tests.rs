@@ -144,7 +144,8 @@ fn pictures_past_the_byte_cap_become_boxes() {
     use super::super::scene::Picture;
     let picture = Picture {
         mime: "image/png",
-        bytes: vec![7; 3_000_000],
+        bytes: vec![7; 3_000_000].into(),
+        pixels: 1,
     };
     let item = |i: usize| Item {
         id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
@@ -193,4 +194,169 @@ fn text_is_escaped_and_controls_are_dropped() {
         escape("a<b>&\"'\u{7}c\nd"),
         "a&lt;b&gt;&amp;&quot;&apos;c d"
     );
+}
+
+#[test]
+fn board_sized_notes_stop_when_the_pixel_pool_is_spent() {
+    let note = |_| Item {
+        id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
+        bx: Bx {
+            x: BOARD_MIN_X,
+            y: BOARD_MIN_Y,
+            w: 3840.0,
+            h: 2160.0,
+        },
+        kind: Kind::Note {
+            fill: palette::NOTE,
+            opacity: 0.5,
+            words: None,
+        },
+    };
+    let scene = Scene {
+        items: (0..500).map(note).collect(),
+        ..Scene::default()
+    };
+    let written = write(&scene, &whole_board(), &in_a_minute()).unwrap();
+    assert!(written.truncated);
+    let drawn = written.svg.matches(r#"data-kind="note""#).count();
+    assert!((10..70).contains(&drawn), "{drawn}");
+}
+
+fn stroke_item(bx: Bx, points: Vec<f32>, width: f32) -> Item {
+    Item {
+        id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
+        bx,
+        kind: Kind::Stroke {
+            points,
+            width,
+            colour: palette::ANNOTATION,
+        },
+    }
+}
+
+#[test]
+fn strokes_are_charged_by_ink_not_by_their_stored_box() {
+    let tiny = Bx {
+        x: 0.0,
+        y: 0.0,
+        w: 1.0,
+        h: 1.0,
+    };
+    let board_wide = vec![0.0, 0.0, 3800.0, 2000.0, 0.0, 0.0, 3800.0, 2000.0];
+    let items = (0..5_000)
+        .map(|_| stroke_item(tiny, board_wide.clone(), 256.0))
+        .collect();
+    let scene = Scene {
+        items,
+        ..Scene::default()
+    };
+    let written = write(&scene, &whole_board(), &in_a_minute()).unwrap();
+    assert!(written.truncated);
+    assert!(written.svg.matches(r#"data-kind="stroke""#).count() < 5_000);
+}
+
+#[test]
+fn a_thin_outline_is_charged_for_its_outline_not_its_box() {
+    let shape = |_| Item {
+        id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
+        bx: Bx {
+            x: BOARD_MIN_X,
+            y: BOARD_MIN_Y,
+            w: 3840.0,
+            h: 2160.0,
+        },
+        kind: Kind::Shape {
+            shape: ShapeKind::Rectangle,
+            flip_x: false,
+            flip_y: false,
+        },
+    };
+    let scene = Scene {
+        items: (0..150).map(shape).collect(),
+        ..Scene::default()
+    };
+    let written = write(&scene, &whole_board(), &in_a_minute()).unwrap();
+    assert!(!written.truncated);
+}
+
+#[test]
+fn board_wide_edges_spend_the_pixel_pool() {
+    use super::super::scene::{Arrow, Edge, End};
+    let edge = |_| Edge {
+        id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
+        from: End::Free(BOARD_MIN_X + 10.0, BOARD_MIN_Y + 10.0),
+        to: End::Free(BOARD_MIN_X + 3830.0, BOARD_MIN_Y + 2150.0),
+        colour: palette::ANNOTATION,
+        arrow: Arrow::None,
+        label: None,
+    };
+    let scene = Scene {
+        edges: (0..5_000).map(edge).collect(),
+        ..Scene::default()
+    };
+    let written = write(&scene, &whole_board(), &in_a_minute()).unwrap();
+    assert!(written.truncated);
+    let drawn = written.svg.matches(r#"data-kind="edge""#).count();
+    assert!((1..1_500).contains(&drawn), "{drawn}");
+}
+
+#[test]
+fn board_sized_pictures_cost_more_than_boxes() {
+    use super::super::scene::Picture;
+    let bytes: std::sync::Arc<[u8]> = std::sync::Arc::from(vec![0_u8; 16]);
+    let picture = |_| Item {
+        id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
+        bx: Bx {
+            x: BOARD_MIN_X,
+            y: BOARD_MIN_Y,
+            w: 3840.0,
+            h: 2160.0,
+        },
+        kind: Kind::Image {
+            picture: Some(Picture {
+                mime: "image/png",
+                bytes: bytes.clone(),
+                pixels: 64 * 64,
+            }),
+            attachment: String::new(),
+        },
+    };
+    let scene = Scene {
+        items: (0..100).map(picture).collect(),
+        ..Scene::default()
+    };
+    let written = write(&scene, &whole_board(), &in_a_minute()).unwrap();
+    assert!(written.truncated);
+    let drawn = written.svg.matches(r#"data-kind="image""#).count();
+    assert!((1..5).contains(&drawn), "{drawn}");
+}
+
+#[test]
+fn one_picture_over_the_whole_board_is_drawn_at_the_default_scale() {
+    use super::super::{plan, scene::Picture};
+    let picture = Item {
+        id: crate::ids::CanvasObjectId(uuid::Uuid::nil()),
+        bx: Bx {
+            x: BOARD_MIN_X,
+            y: BOARD_MIN_Y,
+            w: 3840.0,
+            h: 2160.0,
+        },
+        kind: Kind::Image {
+            picture: Some(Picture {
+                mime: "image/jpeg",
+                bytes: vec![0; 16].into(),
+                pixels: 1280 * 720,
+            }),
+            attachment: String::new(),
+        },
+    };
+    let scene = Scene {
+        items: vec![picture],
+        ..Scene::default()
+    };
+    let view = plan::plan([None; 4], None).unwrap();
+    let written = write(&scene, &view, &in_a_minute()).unwrap();
+    assert_eq!(written.svg.matches("<image ").count(), 1);
+    assert!(!written.truncated);
 }

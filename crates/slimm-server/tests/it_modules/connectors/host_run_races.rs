@@ -108,3 +108,77 @@ async fn a_connector_turned_off_without_a_health_row_keeps_its_reason() {
     let health = w.store.module_health().await.unwrap();
     assert_eq!(health[ID].disabled_reason.as_deref(), Some(reason));
 }
+
+#[tokio::test]
+async fn uninstalling_a_module_without_a_container_does_not_wait_for_a_pass() {
+    let w = host_world("slimm-hostrun-gate-uninstall", true, true).await;
+    let runner = w.state.dock.host_run().unwrap();
+    let _pass = runner.pause_monitor().await;
+
+    let done = tokio::time::timeout(
+        Duration::from_secs(2),
+        w.as_owner("DELETE", "/space/dock/modules/not-installed/install", None),
+    )
+    .await;
+
+    assert_eq!(
+        done.expect("it waited on the pass gate").0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn an_enable_cut_short_while_a_pass_runs_still_clears_the_crash_breaker() {
+    let w = host_world("slimm-hostrun-enable-breaker", true, true).await;
+    w.running().await;
+    let off = w
+        .store
+        .turn_off_host_run(
+            ID,
+            "it stopped five times",
+            slimm_server::store::TurnedOff::Crashes { at: 1 },
+        )
+        .await
+        .unwrap();
+    assert!(off);
+    let runner = w.state.dock.host_run().unwrap();
+    let _pass = runner.pause_monitor().await;
+    let uri = format!("/space/dock/modules/{ID}/enable");
+
+    let cut =
+        tokio::time::timeout(Duration::from_millis(300), w.as_owner("POST", &uri, None)).await;
+
+    assert!(cut.is_err(), "the enable should still be waiting");
+    let record = w.store.host_run(ID).await.unwrap().unwrap();
+    assert!(record.enabled && record.crash_disabled_at.is_none());
+}
+
+#[tokio::test]
+async fn a_disable_does_not_wait_behind_an_enable_stuck_on_a_pass() {
+    let w = host_world("slimm-hostrun-enable-then-disable", true, true).await;
+    assert_eq!(w.install(approval()).await.0, StatusCode::OK);
+    let runner = w.state.dock.host_run().unwrap();
+    let pass = runner.pause_monitor().await;
+    let enable = format!("/space/dock/modules/{ID}/enable");
+    let disable = format!("/space/dock/modules/{ID}/disable");
+
+    let cut = tokio::time::timeout(
+        Duration::from_millis(300),
+        w.as_owner("POST", &enable, None),
+    )
+    .await;
+    assert!(cut.is_err(), "the enable should still be waiting");
+    let off =
+        tokio::time::timeout(Duration::from_secs(4), w.as_owner("POST", &disable, None)).await;
+    drop(pass);
+
+    assert_eq!(
+        off.expect("the disable waited on the enable").0,
+        StatusCode::OK
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        w.fake.calls("start").is_empty(),
+        "a late enable must not start a connector disabled since"
+    );
+}

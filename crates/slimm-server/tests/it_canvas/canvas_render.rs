@@ -237,6 +237,26 @@ async fn the_whole_board_fits_the_pixel_cap_by_default() {
 }
 
 #[tokio::test]
+async fn a_picture_stretched_over_the_whole_board_is_drawn_by_default() {
+    use crate::canvas_render_rules::{solid_png, upload};
+    let _turn = SERIAL.lock().await;
+    // What is drawn is under test, not how fast.
+    slimm_server::http::set_picture_budget(std::time::Duration::from_secs(60));
+    let rig = rig().await;
+    let attachment = upload(&rig, &rig.root, solid_png(1500, [200, 30, 30])).await;
+    rig.quick(
+        "image",
+        (-960.0, -540.0, 3840.0, 2160.0),
+        json!({ "attachment": attachment }),
+    )
+    .await;
+    let answer = rig.render("format=svg").await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+    assert_eq!(answer.text().matches("<image ").count(), 1);
+    assert_eq!(answer.header("x-canvas-truncated"), "");
+}
+
+#[tokio::test]
 async fn an_edge_to_an_object_outside_the_region_is_still_drawn() {
     let _turn = SERIAL.lock().await;
     let rig = rig().await;
@@ -274,7 +294,7 @@ async fn a_kind_the_renderer_does_not_draw_is_a_labelled_box() {
     let _turn = SERIAL.lock().await;
     let rig = rig().await;
     let frame = rig
-        .quick("frame", (10.0, 10.0, 200.0, 100.0), json!({}))
+        .quick("emoji", (10.0, 10.0, 200.0, 100.0), json!({}))
         .await;
     let answer = rig.render(&format!("{REGION}&format=svg")).await;
     let text = answer.text();
@@ -284,5 +304,60 @@ async fn a_kind_the_renderer_does_not_draw_is_a_labelled_box() {
         .find(|n| n.attribute("data-id") == Some(frame.as_str()))
         .unwrap();
     assert_eq!(group.attribute("data-kind"), Some("placeholder"));
-    assert!(group.descendants().any(|n| n.text() == Some("frame")));
+    assert!(group.descendants().any(|n| n.text() == Some("emoji")));
+}
+
+#[tokio::test]
+async fn a_frame_is_drawn_under_the_notes_it_holds_whatever_its_z_index() {
+    let _turn = SERIAL.lock().await;
+    let rig = rig().await;
+    let note = rig
+        .quick(
+            "note",
+            (30.0, 40.0, 100.0, 60.0),
+            json!({ "text": "inside" }),
+        )
+        .await;
+    let frame = rig
+        .quick(
+            "frame",
+            (10.0, 10.0, 300.0, 200.0),
+            json!({ "title": "Column" }),
+        )
+        .await;
+    let answer = rig.render(&format!("{REGION}&format=svg")).await;
+    let text = answer.text();
+    let doc = Document::parse(&text).unwrap();
+    let order: Vec<&str> = doc
+        .descendants()
+        .filter_map(|n| n.attribute("data-id"))
+        .collect();
+    let at = |id: &str| order.iter().position(|o| *o == id).unwrap();
+    assert!(at(frame.as_str()) < at(note.as_str()), "{order:?}");
+    let group = doc
+        .descendants()
+        .find(|n| n.attribute("data-id") == Some(frame.as_str()))
+        .unwrap();
+    assert_eq!(group.attribute("data-kind"), Some("frame"));
+    assert!(group.descendants().any(|n| n.text() == Some("Column")));
+}
+
+#[tokio::test]
+async fn a_character_xml_forbids_in_a_note_does_not_break_either_format() {
+    let _turn = SERIAL.lock().await;
+    let rig = rig().await;
+    rig.quick(
+        "note",
+        (100.0, 100.0, 200.0, 100.0),
+        json!({ "text": "a\u{FFFF}b\u{FFFE}c" }),
+    )
+    .await;
+
+    let png = rig.render(REGION).await;
+    assert_eq!(png.status, StatusCode::OK);
+    let svg = rig.render(&format!("{REGION}&format=svg")).await;
+    assert_eq!(svg.status, StatusCode::OK);
+    let text = svg.text();
+    let doc = Document::parse(&text).expect("the SVG is well-formed XML");
+    assert!(doc.descendants().any(|n| n.text() == Some("abc")));
 }

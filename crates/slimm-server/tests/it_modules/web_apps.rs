@@ -336,3 +336,26 @@ async fn the_list_names_the_players_and_when_the_session_ran() {
     }
     panic!("the room never reported its end");
 }
+
+#[tokio::test]
+async fn the_list_leaves_out_a_player_who_appears_offline() {
+    let a = arena("slimm-wa-hidden", 12).await;
+    let nia = a.member("ann").await;
+    let bo = a.member("bo").await;
+    let path = format!("/channels/{}/web-apps", a.channel);
+    a.w.state
+        .store
+        .set_presence_visibility(nia.user, slimm_server::presence::Visibility::Hidden)
+        .await
+        .unwrap();
+    let (_socket, _) = a.join(&nia).await;
+
+    let (_, other) = call(&a.w, "GET", &path, &bo.token, None).await;
+    assert_eq!(other["apps"][0]["players"], json!([]));
+    assert_eq!(other["apps"][0]["playing"], 0);
+    assert!(other["apps"][0].get("started_at").is_none());
+
+    let (_, own) = call(&a.w, "GET", &path, &nia.token, None).await;
+    assert_eq!(own["apps"][0]["players"], json!([nia.user.to_string()]));
+    assert!(own["apps"][0]["started_at"].as_i64().unwrap() > 0);
+}

@@ -2,11 +2,12 @@
 //! When each tracked call member last spoke, for the AFK sweep.
 //!
 //! The SFU never tells the server who is speaking (active speakers go to clients only), so a
-//! client reports it: once when it joins, which starts the tracking, then while it is speaking.
+//! client reports it: a quiet report when it joins, repeated about every minute, which starts the
+//! tracking, and a speaking one while it is speaking.
 //! A session that never reported, such as an older client or a bot, is never tracked and so
 //! never moved: silence is only judged for clients that said they would report speech.
 //!
-//! Ephemeral like its siblings: a restart forgets it and the next report starts the clock again.
+//! Ephemeral like its siblings: a restart forgets it and the next quiet report starts the clock again.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};

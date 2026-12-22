@@ -13,10 +13,10 @@ Ask them for both before you start.
 | --- | --- |
 | Anything with a browser | Open the space's web address, if it has one. No install at all. |
 | Fedora | `sudo dnf copr enable nc1107/slim-m` then `sudo dnf install slim-m-client` |
-| Other Linux | The `.flatpak` or the `.tar.gz` from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
-| Windows | `slim-m-setup-<version>.exe`, or the `-windows-x64.zip`, from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest). If Windows warns, choose "More info" then "Run anyway". |
-| macOS | The `-macos.zip` from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
-| Android | Google Play internal testing, or an `-android-*.apk` from [Releases](https://github.com/Slim-m-org/slim-m/releases/latest) |
+| Other Linux | The `.flatpak` or the `.tar.gz` from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v) |
+| Windows | `slim-m-setup-<version>.exe`, or the `-windows-x64.zip`, from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v). If Windows warns, choose "More info" then "Run anyway". |
+| macOS | The `-macos.zip` from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v) |
+| Android | Google Play internal testing, or an `-android-*.apk` from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v) |
 | iPhone | Ask the space's owner for a TestFlight invite |
 
 ## The browser, which needs no install
@@ -48,7 +48,7 @@ One oddity worth knowing: `dnf upgrade` can answer "Nothing to do" for up to 48 
 
 ## Other Linux
 
-Two options from the [latest release](https://github.com/Slim-m-org/slim-m/releases/latest).
+Two options from the newest [client release](https://github.com/Slim-m-org/slim-m/releases?q=client-v).
 
 **Flatpak**, if you have it:
 

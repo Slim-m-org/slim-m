@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::palette::{self, Rgb};
 use crate::canvas_edge::{EdgeEnd, edge_ends};
+use crate::canvas_frame::MAX_FRAME_DEPTH;
 use crate::canvas_text::{MAX_NOTE_FONT_SIZE, MIN_NOTE_FONT_SIZE};
 use crate::ids::CanvasObjectId;
 use crate::store::CanvasObject;
@@ -26,11 +27,13 @@ impl Bx {
     }
 }
 
-/// Picture bytes the SVG embeds, already a bounded preview.
+/// Picture bytes the SVG embeds, already a bounded preview; shared, so every object naming one holds a pointer.
 #[derive(Debug, Clone)]
 pub struct Picture {
     pub mime: &'static str,
-    pub bytes: Vec<u8>,
+    pub bytes: std::sync::Arc<[u8]>,
+    /// Width times height from the header, what the rasteriser decodes for each object that draws it.
+    pub pixels: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +76,12 @@ pub enum Kind {
     Image {
         picture: Option<Picture>,
         attachment: String,
+    },
+    /// A titled box under what it holds (decision 0145).
+    Frame {
+        fill: Rgb,
+        opacity: f32,
+        title: Option<String>,
     },
     /// A kind the renderer does not draw, as a labelled box.
     Placeholder {
@@ -122,6 +131,8 @@ pub enum Arrow {
 /// Everything one render draws, in paint order.
 #[derive(Debug, Default)]
 pub struct Scene {
+    /// Frames, outermost first, drawn before every edge and item whatever their `z_index`.
+    pub frames: Vec<Item>,
     pub items: Vec<Item>,
     pub edges: Vec<Edge>,
     /// Boxes of everything an edge may attach to, in the region or not.
@@ -169,6 +180,11 @@ impl Scene {
             let props = props_of(object);
             match object.kind.as_str() {
                 "edge" => scene.edges.extend(edge_of(object, &props)),
+                "frame" => scene.frames.push(Item {
+                    id: object.id,
+                    bx: bx_of(object),
+                    kind: frame_of_props(&props),
+                }),
                 _ => scene.items.push(Item {
                     id: object.id,
                     bx: bx_of(object),
@@ -176,7 +192,47 @@ impl Scene {
                 }),
             }
         }
+        scene.order_frames(objects);
         scene
+    }
+
+    /// Outer frames before the ones inside them; the sort is stable, so equal depth keeps paint order.
+    fn order_frames(&mut self, objects: &[CanvasObject]) {
+        let parents: HashMap<CanvasObjectId, CanvasObjectId> = objects
+            .iter()
+            .filter(|o| o.kind == "frame")
+            .filter_map(|o| Some((o.id, frame_id_of(&props_of(o))?)))
+            .collect();
+        let depth = |id: CanvasObjectId| {
+            let mut at = id;
+            let mut depth = 0;
+            while let Some(parent) = parents.get(&at).filter(|_| depth < MAX_FRAME_DEPTH) {
+                at = *parent;
+                depth += 1;
+            }
+            depth
+        };
+        self.frames.sort_by_cached_key(|f| depth(f.id));
+    }
+}
+
+fn frame_id_of(props: &Value) -> Option<CanvasObjectId> {
+    crate::canvas_frame::frame_of(props).ok().flatten()
+}
+
+fn frame_of_props(props: &Value) -> Kind {
+    let fill = palette::resolve(str_of(props, "fill"), palette::TEXT_INK);
+    let opacity = props
+        .get("fill_opacity")
+        .and_then(Value::as_f64)
+        .filter(|o| o.is_finite())
+        .map_or(palette::FRAME_TINT, |o| o.clamp(0.0, 1.0) as f32);
+    Kind::Frame {
+        fill,
+        opacity,
+        title: str_of(props, "title")
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned),
     }
 }
 
@@ -365,4 +421,59 @@ fn edge_of(object: &CanvasObject, props: &Value) -> Option<Edge> {
             .filter(|l| !l.is_empty())
             .map(str::to_owned),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::ids::Seq;
+
+    fn object(kind: &str, props: &str) -> CanvasObject {
+        CanvasObject {
+            id: CanvasObjectId::generate(),
+            kind: kind.to_owned(),
+            z_index: 1,
+            x: 0.0,
+            y: 0.0,
+            w: 10.0,
+            h: 10.0,
+            props: props.to_owned(),
+            author_id: None,
+            seq: Seq(1),
+            created_at: 0,
+        }
+    }
+
+    #[test]
+    fn objects_naming_one_picture_share_its_bytes() {
+        let hash = "ab".repeat(32);
+        let props = format!(r#"{{"attachment":"{hash}"}}"#);
+        let objects: Vec<_> = (0..5_000).map(|_| object("image", &props)).collect();
+        let bytes: Arc<[u8]> = vec![1; 1_000_000].into();
+        let picture = Picture {
+            mime: "image/png",
+            bytes: Arc::clone(&bytes),
+            pixels: 1,
+        };
+        let pictures = HashMap::from([(hash, picture)]);
+
+        let scene = Scene::build(&objects, &[], &pictures);
+
+        assert_eq!(scene.items.len(), 5_000);
+        assert_eq!(Arc::strong_count(&bytes), 5_002);
+    }
+
+    #[test]
+    fn an_outer_frame_comes_before_the_frame_inside_it() {
+        let outer = object("frame", "{}");
+        let inner = object("frame", &format!(r#"{{"frame_id":"{}"}}"#, outer.id));
+        let objects = [inner.clone(), outer.clone()];
+
+        let scene = Scene::build(&objects, &[], &HashMap::new());
+
+        let order: Vec<_> = scene.frames.iter().map(|f| f.id).collect();
+        assert_eq!(order, [outer.id, inner.id]);
+    }
 }

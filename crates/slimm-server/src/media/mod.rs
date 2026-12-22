@@ -74,7 +74,7 @@ pub use image_header::{
     check_image, gif_file,
 };
 pub use names::{from_hex, rfc5987_encode, sanitize_display_filename, sanitize_filename, to_hex};
-pub use profile_image::{AVATAR_SIDE, BANNER_SIDE, fit_profile_image};
+pub use profile_image::{AVATAR_SIDE, BANNER_SIDE, FitError, fit_profile_image};
 pub use stream::{PendingAttachment, StreamError};
 pub use upload_session::{
     AppendError, Completing, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, Opened,

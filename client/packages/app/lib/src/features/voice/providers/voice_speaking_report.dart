@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Tells the server when this client speaks in a call, so the Space's AFK timeout can tell silence from speech.
 ///
-/// Only clients know who is speaking, so the server counts on this. It reports once on connecting, which
-/// starts the server's silence clock, then while speaking, at most once per [interval].
+/// Only clients know who is speaking, so the server counts on this. It reports quietly on connecting, which
+/// starts the server's silence clock, and again from [repeatQuiet] so a restart or a lost first report heals,
+/// then while speaking, at most once per [interval].
 library;
 
 import 'dart:async';
@@ -19,6 +20,7 @@ class VoiceSpeakingReport {
     Ref ref, {
     DateTime Function()? now,
     this.interval = const Duration(seconds: 10),
+    this.quietEvery = const Duration(minutes: 1),
     Future<void> Function(String channelId, {required bool speaking})? send,
   }) : _now = now ?? DateTime.now,
        send =
@@ -29,12 +31,14 @@ class VoiceSpeakingReport {
 
   final Future<void> Function(String channelId, {required bool speaking}) send;
   final Duration interval;
+  final Duration quietEvery;
   final DateTime Function() _now;
 
   String? _channel;
   DateTime? _lastSent;
   bool _spokeSinceSent = false;
   Timer? _trailing;
+  DateTime? _lastQuiet;
 
   void onState(VoiceState s) {
     final channel = s.state == VoiceSessionState.connected ? s.channelId : null;
@@ -49,10 +53,23 @@ class VoiceSpeakingReport {
   void _enter(String? channel) {
     _trailing?.cancel();
     _trailing = null;
+    _lastQuiet = null;
     _channel = channel;
     _spokeSinceSent = false;
     _lastSent = null;
-    if (channel != null) _post(channel, speaking: false);
+    if (channel == null) return;
+    _lastQuiet = _now();
+    _post(channel, speaking: false);
+  }
+
+  /// Called after each recorded heartbeat; repeats the quiet report at most once per [quietEvery].
+  void repeatQuiet(String channelId) {
+    if (channelId != _channel) return;
+    final last = _lastQuiet;
+    if (last != null && _now().difference(last) < quietEvery) return;
+    _lastQuiet = _now();
+    // Never touches _lastSent, so it cannot delay a real speaking report.
+    unawaited(_send(channelId, speaking: false));
   }
 
   void _flush() {
@@ -74,21 +91,25 @@ class VoiceSpeakingReport {
 
   void _post(String channel, {required bool speaking}) {
     _lastSent = _now();
-    // Best-effort: a missed report only delays the silence clock's reset by one interval.
-    unawaited(
-      send(channel, speaking: speaking).catchError((
-        Object error,
-        StackTrace stack,
-      ) {
-        AppLog.swallowed(
-          LogTag.voice,
-          'A speaking report was not sent',
-          error,
-          stack,
-        );
-      }),
-    );
+    unawaited(_send(channel, speaking: speaking));
   }
 
-  void dispose() => _trailing?.cancel();
+  // Best-effort: a missed report only delays the silence clock's reset by one interval.
+  Future<void> _send(String channel, {required bool speaking}) {
+    return send(channel, speaking: speaking).catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'A speaking report was not sent',
+        error,
+        stack,
+      );
+    });
+  }
+
+  void dispose() {
+    _trailing?.cancel();
+  }
 }

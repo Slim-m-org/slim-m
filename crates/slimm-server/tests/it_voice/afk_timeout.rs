@@ -245,6 +245,34 @@ async fn nobody_is_acted_on_with_the_timeout_off_or_without_a_report() {
 }
 
 #[tokio::test]
+async fn a_timeout_turned_on_mid_call_counts_from_then_for_a_member_already_silent() {
+    let w = world("slimm-afk-late-enable").await;
+    let lounge = w.store.create_channel("lounge", "voice").await.unwrap();
+    let start = Instant::now();
+    let user = seat(&w, lounge.id, start).await;
+    slimm_server::afk_pass_at(&w.store, &w.voice, &w.hub, start + MINUTE * 30).await;
+    assert!(removed_identities(&w).is_empty());
+
+    settle(
+        &w,
+        AfkSettings {
+            timeout_minutes: 1,
+            action: AfkAction::Disconnect,
+            channel_id: None,
+        },
+    )
+    .await;
+    let enabled = start + MINUTE * 30;
+    slimm_server::afk_pass_at(&w.store, &w.voice, &w.hub, enabled + MINUTE).await;
+    assert!(
+        removed_identities(&w).is_empty(),
+        "a full timeout has not passed since it was switched on"
+    );
+    slimm_server::afk_pass_at(&w.store, &w.voice, &w.hub, enabled + MINUTE * 2).await;
+    assert_eq!(removed_identities(&w), vec![user.to_string()]);
+}
+
+#[tokio::test]
 async fn sharing_a_screen_is_not_being_idle() {
     let w = world("slimm-afk-sharing").await;
     let lounge = w.store.create_channel("lounge", "voice").await.unwrap();

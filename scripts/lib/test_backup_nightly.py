@@ -171,7 +171,7 @@ class RunOnceTest(NightlyTestCase):
         newest = sorted((self.backup_root / "db").glob("slimm-*.db"))[-1]
         newest.write_bytes(b"not a database" * 100)
         original = backup_nightly._backup
-        backup_nightly._backup = lambda _args: (True, "", [])
+        backup_nightly._backup = lambda _args: (True, "", [], None)
         self.addCleanup(setattr, backup_nightly, "_backup", original)
 
         status = backup_nightly.run_once(args, now_ms=2)

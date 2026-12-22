@@ -27,6 +27,8 @@ PACKAGES = (
 )
 MAX_AGE_SECONDS = 72 * 3600
 VERIFY_FAILED = {"failure", "cancelled", "timed_out"}
+# The web image waits on verify-web-ci too, so a server release is not whole until both passed.
+VERIFY_JOBS = {"server": ("server", "web"), "client": ("client",)}
 
 
 def required_checks(release_yml: str, component: str) -> list[str]:
@@ -35,6 +37,11 @@ def required_checks(release_yml: str, component: str) -> list[str]:
     )
     found = re.search(r'required_checks:\s*"([^"]*)"', block.group(1)) if block else None
     return found.group(1).split("|") if found else []
+
+
+def required_for(release_yml: str, component: str) -> list[str]:
+    names = [n for job in VERIFY_JOBS[component] for n in required_checks(release_yml, job)]
+    return list(dict.fromkeys(names))
 
 
 def checks_green(check_runs: list[dict], required: list[str]) -> bool:
@@ -52,10 +59,18 @@ def checks_green(check_runs: list[dict], required: list[str]) -> bool:
 
 
 def verify_conclusion(jobs: list[dict], component: str) -> str | None:
-    for job in jobs:
-        if job.get("name", "").startswith(f"verify-{component}-ci"):
-            return job.get("conclusion") or "pending"
-    return None
+    """A failed verify job wins; success needs every verify job of the component to have succeeded."""
+    found = [
+        job.get("conclusion") or "pending"
+        for job in jobs
+        if any(job.get("name", "").startswith(f"verify-{name}-ci") for name in VERIFY_JOBS[component])
+    ]
+    failed = [c for c in found if c in VERIFY_FAILED]
+    if failed:
+        return failed[0]
+    if found and all(c == "success" for c in found):
+        return "success"
+    return next((c for c in found if c != "success"), None)
 
 
 def decide(component, tag, sha, tag_age, runs, jobs_by_run, check_runs, required):
@@ -126,7 +141,7 @@ def handle(repo: str, component: str, tag: str, release_yml: str, dry_run: bool)
     runs, jobs = release_runs(repo, tag, sha)
     checks = gh_paginated(f"repos/{repo}/commits/{sha}/check-runs", "check_runs")
     go, reason = decide(component, tag, sha, tag_age, runs, jobs, checks,
-                        required_checks(release_yml, component))
+                        required_for(release_yml, component))
     print(f"{tag}: {'dispatch' if go else 'skip'} - {reason}")
     if go and not dry_run:
         subprocess.run(["gh", "workflow", "run", "release.yml", "--ref", tag], check=True)

@@ -272,15 +272,18 @@ fn listener_settings_debug_hides_the_secret() {
 }
 
 #[test]
-fn a_short_livekit_secret_is_refused() {
+fn a_short_livekit_secret_still_starts_but_warns() {
     let mut config = listener_config(None, None);
     config.livekit_url = Some("wss://lk.example.com".into());
     config.livekit_api_key = Some("k".into());
     config.livekit_api_secret = Some("sixteen-chars-xx".into());
-    let error = config.livekit_settings().unwrap_err().to_string();
-    assert!(error.contains("generate-keys"), "{error}");
+    assert!(config.livekit_settings().unwrap().is_some());
+    let warnings = crate::sidecar_url::livekit_warnings(&config);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("generate-keys"), "{warnings:?}");
     config.livekit_api_secret = Some(GOOD_SECRET.into());
     assert!(config.livekit_settings().unwrap().is_some());
+    assert!(crate::sidecar_url::livekit_warnings(&config).is_empty());
     config.livekit_api_key = None;
     config.livekit_api_secret = Some("short".into());
     assert!(config.livekit_settings().unwrap().is_none());

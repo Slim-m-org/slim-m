@@ -4,6 +4,8 @@
 //! The EXIF and XMP items are overwritten where they sit, so the file keeps its
 //! length and every offset in `iloc` stays true; no pixel is decoded.
 
+use std::collections::HashMap;
+
 use super::Metadata;
 use super::container_strip::{cleaned_exif, exif_needs_work};
 use super::exif;
@@ -11,6 +13,8 @@ use super::exif;
 const HEADER: usize = 8;
 
 /// The file with its EXIF rebuilt without a position and its XMP blanked, or `None` when it holds neither to change.
+///
+/// EXIF items are rebuilt while their lengths add up to no more than the file; the rest are zeroed, as is every XMP item, once per merged range.
 pub fn strip(bytes: &[u8], policy: Metadata) -> Option<Vec<u8>> {
     if policy == Metadata::Keep {
         return None;
@@ -18,22 +22,51 @@ pub fn strip(bytes: &[u8], policy: Metadata) -> Option<Vec<u8>> {
     let items = metadata_items(bytes)?;
     let mut out = bytes.to_vec();
     let mut changed = false;
+    let mut spent = 0usize;
+    let (mut blank, mut zero) = (Vec::new(), Vec::new());
     for item in items {
         let Some(payload) = bytes.get(item.start..item.end) else {
             continue;
         };
-        let replacement = match item.kind {
-            ItemKind::Exif => exif_needs_work(payload, policy)
-                .then(|| rebuilt_exif(payload, policy))
-                .flatten(),
-            ItemKind::Xmp => Some(vec![b' '; payload.len()]),
-        };
+        if item.kind == ItemKind::Xmp {
+            blank.push((item.start, item.end));
+            continue;
+        }
+        spent = spent.saturating_add(payload.len());
+        if spent > bytes.len() {
+            zero.push((item.start, item.end));
+            continue;
+        }
+        let replacement = exif_needs_work(payload, policy)
+            .then(|| rebuilt_exif(payload, policy))
+            .flatten();
         if let Some(replacement) = replacement.filter(|r| r != payload) {
             out[item.start..item.end].copy_from_slice(&replacement);
             changed = true;
         }
     }
+    for (ranges, fill) in [(blank, b' '), (zero, 0)] {
+        for (start, end) in merged(ranges) {
+            if bytes[start..end].iter().any(|b| *b != fill) {
+                out[start..end].fill(fill);
+                changed = true;
+            }
+        }
+    }
     changed.then_some(out)
+}
+
+/// The ranges sorted, with overlapping and touching ones joined.
+fn merged(mut ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    ranges.sort_unstable();
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        match out.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => out.push((start, end)),
+        }
+    }
+    out
 }
 
 /// The item payload with its TIFF block replaced and zero-padded to the old length.
@@ -86,17 +119,16 @@ impl<'a> Cursor<'a> {
 /// The payload ranges of every EXIF and XMP item that sits in the file body.
 fn metadata_items(bytes: &[u8]) -> Option<Vec<Item>> {
     let meta = child(bytes, b"meta")?.get(4..)?;
-    let kinds = item_kinds(child(meta, b"iinf")?)?;
+    let mut kinds = item_kinds(child(meta, b"iinf")?)?;
     let located = item_locations(child(meta, b"iloc")?)?;
-    Some(
-        located
-            .into_iter()
-            .filter_map(|(id, start, end)| {
-                let kind = kinds.iter().find(|(known, _)| *known == id)?.1;
-                Some(Item { kind, start, end })
-            })
-            .collect(),
-    )
+    let mut items = Vec::new();
+    for (id, start, end) in located {
+        let Some(kind) = kinds.remove(&id) else {
+            continue;
+        };
+        items.push(Item { kind, start, end });
+    }
+    Some(items)
 }
 
 /// The body of the first box called `name` in a run of boxes.
@@ -114,16 +146,18 @@ fn child<'a>(mut data: &'a [u8], name: &[u8; 4]) -> Option<&'a [u8]> {
 }
 
 /// Item ids and what they hold, for the items that can carry a location.
-fn item_kinds(iinf: &[u8]) -> Option<Vec<(u32, ItemKind)>> {
+fn item_kinds(iinf: &[u8]) -> Option<HashMap<u32, ItemKind>> {
     let version = *iinf.first()?;
     let skip = if version == 0 { 6 } else { 8 };
     let mut rest = iinf.get(skip..)?;
-    let mut kinds = Vec::new();
+    let mut kinds = HashMap::new();
     while rest.len() >= HEADER {
         let size = u32::from_be_bytes(rest[..4].try_into().ok()?) as usize;
         let body = rest.get(HEADER..size)?;
-        if &rest[4..8] == b"infe" {
-            kinds.extend(infe_kind(body));
+        if &rest[4..8] == b"infe"
+            && let Some((id, kind)) = infe_kind(body)
+        {
+            kinds.entry(id).or_insert(kind);
         }
         rest = rest.get(size..)?;
     }
@@ -163,22 +197,21 @@ fn item_locations(iloc: &[u8]) -> Option<Vec<(u32, usize, usize)>> {
     let (base_size, index_size) = (((sizes >> 4) & 0xF) as usize, (sizes & 0xF) as usize);
     let count = cursor.uint(if version < 2 { 2 } else { 4 })?;
     let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for _ in 0..count {
         let id = cursor.uint(if version < 2 { 2 } else { 4 })? as u32;
         let in_file = version == 0 || cursor.uint(2)? & 0xF == 0;
         cursor.take(2)?;
         let base = cursor.uint(base_size)?;
         let extents = cursor.uint(2)?;
-        let mut first = None;
-        for _ in 0..extents {
-            if version >= 1 {
-                cursor.take(index_size)?;
-            }
-            let offset = cursor.uint(offset_size)?;
-            let length = cursor.uint(length_size)?;
-            first.get_or_insert((offset, length));
+        let index = if version >= 1 { index_size } else { 0 };
+        if extents != 1 {
+            cursor.take((index + offset_size + length_size).checked_mul(extents as usize)?)?;
+            continue;
         }
-        if let (true, 1, Some((offset, length))) = (in_file, extents, first) {
+        cursor.take(index)?;
+        let (offset, length) = (cursor.uint(offset_size)?, cursor.uint(length_size)?);
+        if in_file && seen.insert(id) {
             let start = usize::try_from(base.checked_add(offset)?).ok()?;
             out.push((id, start, start.checked_add(usize::try_from(length).ok()?)?));
         }
@@ -238,6 +271,101 @@ mod tests {
         let out = strip(avif, Metadata::RemoveLocation).unwrap();
         assert_eq!(out.len(), avif.len());
         assert!(!has(&out, &GPS));
+    }
+
+    fn boxed(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut out = ((body.len() + HEADER) as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(name);
+        out.extend_from_slice(body);
+        out
+    }
+
+    /// A HEIC whose one XMP item is listed in `iloc` by `entries`, each already encoded, with a tail of `tail` bytes.
+    fn crafted(sizes: u16, entries: &[Vec<u8>], tail: usize) -> Vec<u8> {
+        let mut infe = vec![2, 0, 0, 0, 0, 1, 0, 0];
+        infe.extend_from_slice(b"mime\0application/rdf+xml\0");
+        let mut iinf = vec![0, 0, 0, 0, 0, 1];
+        iinf.extend(boxed(b"infe", &infe));
+        let mut iloc = vec![2, 0, 0, 0];
+        iloc.extend_from_slice(&sizes.to_be_bytes());
+        iloc.extend_from_slice(&(entries.len() as u32).to_be_bytes());
+        iloc.extend(entries.concat());
+        let mut meta = vec![0, 0, 0, 0];
+        meta.extend(boxed(b"iinf", &iinf));
+        meta.extend(boxed(b"iloc", &iloc));
+        let mut file = boxed(b"meta", &meta);
+        file.extend(vec![b'x'; tail]);
+        file
+    }
+
+    #[test]
+    fn an_item_listed_many_times_is_blanked_once() {
+        let tail = 4_000_000;
+        let probe = crafted(0x4400, &[], tail);
+        let at = (probe.len() - tail + 50_000 * 18) as u32;
+        let entry = |at: u32, len: u32| {
+            let mut e = 1u32.to_be_bytes().to_vec();
+            e.extend_from_slice(&[0, 0, 0, 0, 0, 1]);
+            e.extend_from_slice(&at.to_be_bytes());
+            e.extend_from_slice(&len.to_be_bytes());
+            e
+        };
+        let entries = vec![entry(at, tail as u32); 50_000];
+        let file = crafted(0x4400, &entries, tail);
+        let at = file.len() - tail;
+        assert_eq!(metadata_items(&file).unwrap().len(), 1);
+        let out = strip(&file, Metadata::RemoveLocation).unwrap();
+        assert!(out[at..].iter().all(|b| *b == b' '));
+    }
+
+    #[test]
+    fn every_xmp_item_is_blanked_however_many_there_are() {
+        let count = 40u32;
+        let mut iinf = vec![0, 0, 0, 0];
+        iinf.extend_from_slice(&(count as u16).to_be_bytes());
+        let mut iloc = vec![2, 0, 0, 0];
+        iloc.extend_from_slice(&0x4400u16.to_be_bytes());
+        iloc.extend_from_slice(&count.to_be_bytes());
+        for id in 1..=count {
+            let mut infe = vec![2, 0, 0, 0];
+            infe.extend_from_slice(&(id as u16).to_be_bytes());
+            infe.extend_from_slice(&[0, 0]);
+            infe.extend_from_slice(b"mime\0application/rdf+xml\0");
+            iinf.extend(boxed(b"infe", &infe));
+        }
+        let probe = {
+            let mut meta = vec![0, 0, 0, 0];
+            meta.extend(boxed(b"iinf", &iinf));
+            meta.extend(boxed(b"iloc", &vec![0; 10 + 18 * count as usize]));
+            boxed(b"meta", &meta).len() as u32
+        };
+        for id in 1..=count {
+            iloc.extend_from_slice(&id.to_be_bytes());
+            iloc.extend_from_slice(&[0, 0, 0, 0, 0, 1]);
+            iloc.extend_from_slice(&(probe + (id - 1) * 8).to_be_bytes());
+            iloc.extend_from_slice(&8u32.to_be_bytes());
+        }
+        let mut meta = vec![0, 0, 0, 0];
+        meta.extend(boxed(b"iinf", &iinf));
+        meta.extend(boxed(b"iloc", &iloc));
+        let mut file = boxed(b"meta", &meta);
+        assert_eq!(file.len() as u32, probe);
+        file.extend(b"MARKER!!".repeat(count as usize));
+        let out = strip(&file, Metadata::RemoveLocation).unwrap();
+        assert!(!has(&out, b"MARKER"));
+    }
+
+    #[test]
+    fn extents_that_take_no_bytes_do_not_cost_a_loop_each() {
+        let entry = {
+            let mut e = 1u32.to_be_bytes().to_vec();
+            e.extend_from_slice(&[0, 0, 0, 0, 0xFF, 0xFF]);
+            e
+        };
+        let file = crafted(0x0000, &vec![entry; 100_000], 16);
+        let started = std::time::Instant::now();
+        assert!(strip(&file, Metadata::RemoveLocation).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]

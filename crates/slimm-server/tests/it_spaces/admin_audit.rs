@@ -339,3 +339,47 @@ async fn an_audited_response_past_the_inspection_cap_reaches_the_client_whole() 
     let log = audit_log(&router, &token).await;
     assert_eq!(log[0]["action"], "channel.reorder", "{log:?}");
 }
+
+#[tokio::test]
+async fn a_change_whose_request_is_dropped_after_it_committed_is_still_recorded() {
+    let (s, _guard) = support::new_store("slimm-admin-audit-dropped").await;
+    let (admin, _member) = deployment(&s).await;
+    let token = s
+        .open_session(admin.id, "laptop")
+        .await
+        .unwrap()
+        .access_token;
+    let role = s
+        .create_role("mods", Permissions::NONE, false)
+        .await
+        .unwrap();
+    let router = app(s.clone());
+
+    let patch = call(
+        "PATCH",
+        &format!("/roles/{role}"),
+        &token,
+        Some(json!({ "name": "moderators" })),
+    );
+    let sent = tokio::spawn({
+        let router = router.clone();
+        async move { router.oneshot(patch).await }
+    });
+    loop {
+        let name = s.role(role).await.unwrap().unwrap().name;
+        if name == "moderators" {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    sent.abort();
+
+    for _ in 0..100 {
+        let log = audit_log(&router, &token).await;
+        if log.iter().any(|row| row["action"] == "role.update") {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the role was renamed and the audit log never heard of it");
+}

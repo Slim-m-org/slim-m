@@ -42,9 +42,10 @@ pub(in crate::http) async fn uninstall(
     require_manage_server(&state, ctx.user_id).await?;
     let module = state.store.installed_module(&id).await?;
     let runner = state.dock.host_run();
+    let hosted = state.store.host_run(&id).await?.is_some();
     let _no_pass = match &runner {
-        Some(runner) => Some(runner.pause_monitor().await),
-        None => None,
+        Some(runner) if hosted => Some(runner.pause_monitor().await),
+        _ => None,
     };
     super::dock_host_run::before_uninstall(&state, &id, !query.delete_data).await?;
     let grants = connector_grants(&state, module.as_ref()).await?;
@@ -187,7 +188,7 @@ async fn apply_enabled(
     id: &str,
     enabled: bool,
 ) -> Result<Json<InstalledModuleDto>, ApiError> {
-    let _changing = state.dock.lock_changes().await;
+    let changing = state.dock.lock_changes().await;
     if enabled {
         let module = state
             .store
@@ -208,6 +209,8 @@ async fn apply_enabled(
         crate::http::module_rooms::end_module(state, id);
         close_principal_sockets(state, id).await;
     }
+    // The supervisor wait can be long, and a disable queued behind it must not be.
+    drop(changing);
     super::dock_host_run::after_enabled(state, id, enabled).await?;
     let installed = state
         .store

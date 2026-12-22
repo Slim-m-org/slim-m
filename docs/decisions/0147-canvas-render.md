@@ -43,7 +43,7 @@ Checked against `origin/main` at 6aa6db0cb.
 
 ## Fidelity
 
-What it draws: notes (fill, border, text wrapped by the app's size rule, markdown reduced to plain text), text boxes, pen strokes, shapes, connections with arrowheads and labels, pictures, and a labelled box for module tiles, board stamps and any kind it does not know.
+What it draws: notes (fill, border, text wrapped by the app's size rule, markdown reduced to plain text), text boxes, pen strokes, shapes, connections with arrowheads and labels, pictures, frames (under everything else, outer first), and a labelled box for module tiles, board stamps and any kind it does not know.
 What it leaves out: the grid and cursors, custom inline emoji and colour emoji, checkbox glyphs (a task box is the characters `[ ]` and `[x]`), kerning, bold and headings, and any glyph IBM Plex lacks, which draws as nothing.
 Text is wrapped with the font's advance widths, so a line breaks where the app's would give or take a word.
 The picture is for positions, overlaps, labels and routing, not for anti-aliasing parity.
@@ -70,9 +70,11 @@ Each drawn object is a `<g data-id data-kind>` in the SVG, so an agent can map a
   A preview is at most 1.5 MB and 4096 pixels a side, checked from its header before it is embedded.
 - A render has two seconds, on the blocking pool.
   Past it the answer is `503` with `code: canvas_render_timeout`.
-  The job polls its own deadline and a stop flag while it writes, so it ends at its next check and gives its slot back; the rasteriser itself cannot be interrupted, which is why its input is capped.
-- One render has a work budget, whatever the board holds: 6000 text lines, 120000 characters of text, 300000 stroke points and 8 MiB of SVG, which is also the most the rasteriser is handed.
+  The job polls its own deadline and a stop flag while it writes, so it ends at its next check and gives its slot back; the rasteriser draws the top-level objects one at a time and checks the same stop signal between them, so no single object overruns the deadline by more than its own cost, which its share of the pixel pool caps.
+  The PNG is written with fast compression: at the usual level a photo over the whole board took longer to compress than to draw and missed the two seconds.
+- One render has a work budget, whatever the board holds: 6000 text lines, 120000 characters of text, 300000 stroke points, 73 million weighted pixels (the box for fills; ink for strokes, outlines and edges at 20 times, since thin lines measured about that much slower per pixel than a flat fill; a picture's covered area at 16 times plus what it decodes to; edges are charged too) and 8 MiB of SVG, which is also the most the rasteriser is handed.
   Past it the rest is drawn as a box or left out and `X-Canvas-Truncated: true` is set.
+  The pixel pool fits one picture over the largest output (64 million) with the decode of a preview or a 4K original, so a map or photo under the whole board is drawn.
   Text is wrapped in one pass with a running width and only as far as its box allows, objects and lines outside the region are not written, and the markdown reduction looks a bounded distance for what closes a mark, so no 4 KiB prop costs more than its length.
 - At most two renders run in the whole process; a third is `503` with `code: canvas_render_busy`.
 - A per-account rate class, twenty at once then twenty a minute.

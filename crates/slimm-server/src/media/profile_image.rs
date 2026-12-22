@@ -18,10 +18,40 @@ pub const BANNER_SIDE: u32 = 1280;
 
 const JPEG_QUALITY: u8 = 88;
 
+/// Why a profile picture could not be fitted.
+#[derive(Debug)]
+pub enum FitError {
+    /// No decode turn came up in time; the upload should be retried, not stored unshrunk with its metadata.
+    Busy,
+    Failed(anyhow::Error),
+}
+
 /// `bytes` fitted within `max_side`; a picture already that small, a moving one, or one that
 /// cannot be re-encoded is returned as it came. A decoder that panics is an error, never an empty picture.
-pub async fn fit_profile_image(bytes: Vec<u8>, max_side: u32) -> anyhow::Result<Vec<u8>> {
-    fit_with(bytes, move |bytes| shrink(bytes, max_side)).await
+pub async fn fit_profile_image(bytes: Vec<u8>, max_side: u32) -> Result<Vec<u8>, FitError> {
+    fit_within(bytes, max_side, DECODE_WAIT).await
+}
+
+/// One decode at a time: a decoded raster can be about 300 MB and this path has no memory budget.
+static DECODES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+/// How long an upload waits for its turn before it is refused as busy.
+const DECODE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+async fn fit_within(
+    bytes: Vec<u8>,
+    max_side: u32,
+    wait: std::time::Duration,
+) -> Result<Vec<u8>, FitError> {
+    let Ok(Ok(permit)) = tokio::time::timeout(wait, DECODES.acquire()).await else {
+        return Err(FitError::Busy);
+    };
+    fit_with(bytes, move |bytes| {
+        let _turn = permit;
+        shrink(bytes, max_side)
+    })
+    .await
+    .map_err(FitError::Failed)
 }
 
 async fn fit_with(
@@ -87,6 +117,24 @@ mod tests {
     fn a_small_picture_is_left_alone() {
         let small = png(300);
         assert_eq!(shrink(small.clone(), AVATAR_SIDE), small);
+    }
+
+    #[tokio::test]
+    async fn an_upload_that_waits_too_long_for_its_turn_is_refused_not_stored_as_sent() {
+        let big = png(2000);
+        let turn = DECODES.acquire().await.unwrap();
+        let refused = fit_within(
+            big.clone(),
+            AVATAR_SIDE,
+            std::time::Duration::from_millis(30),
+        )
+        .await;
+        assert!(matches!(refused, Err(FitError::Busy)));
+        drop(turn);
+        let shrunk = fit_within(big.clone(), AVATAR_SIDE, DECODE_WAIT)
+            .await
+            .unwrap();
+        assert_ne!(shrunk, big);
     }
 
     #[tokio::test]

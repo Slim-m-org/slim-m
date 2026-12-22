@@ -14,8 +14,7 @@ pub(in crate::http) async fn push_if_changed(
     channel_id: ChannelId,
     held: Permissions,
 ) {
-    let held = without_speak_in_afk(state, channel_id, held).await;
-    let grants = Grants::from_permissions(held);
+    let grants = Grants::from_permissions(grantable(state, channel_id, held).await);
     if !state
         .voice
         .asked_calls()
@@ -33,8 +32,21 @@ pub(in crate::http) async fn push_for_renewed_token(
     channel_id: ChannelId,
     held: Permissions,
 ) {
-    let held = without_speak_in_afk(state, channel_id, held).await;
-    push(state, user_id, channel_id, Grants::from_permissions(held)).await;
+    let grants = Grants::from_permissions(grantable(state, channel_id, held).await);
+    push(state, user_id, channel_id, grants).await;
+}
+
+/// What a token for this call would carry: no draw grant on a closed board, no Speak in the AFK room.
+async fn grantable(state: &AppState, channel_id: ChannelId, held: Permissions) -> Permissions {
+    let held = match state.store.channel(channel_id).await {
+        Ok(Some(channel)) if !channel.canvas_open() => held.remove(Permissions::USE_CANVAS),
+        Ok(_) => held,
+        Err(err) => {
+            tracing::warn!(%err, "could not read a channel for a voice grant");
+            held
+        }
+    };
+    without_speak_in_afk(state, channel_id, held).await
 }
 
 /// Nobody speaks in the AFK channel: members sit there muted, whatever their Speak right says.

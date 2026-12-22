@@ -448,8 +448,8 @@ impl Config {
     /// empty strings would otherwise light up the enabled path and kill the
     /// process on a URL with no scheme. A text-only deployment must not be
     /// able to break itself by leaving voice alone, so the trimming lives
-    /// here rather than at the call site. A configured secret under
-    /// `MIN_LIVEKIT_SECRET_CHARS` is refused, because it signs every LiveKit route.
+    /// here rather than at the call site. A secret under `MIN_LIVEKIT_SECRET_CHARS` only warns, see
+    /// [`crate::sidecar_url::livekit_warnings`], so an upgrade never stops a working server.
     pub fn livekit_settings(&self) -> anyhow::Result<Option<(String, String, String)>> {
         let present = |value: &Option<String>| {
             value
@@ -465,11 +465,6 @@ impl Config {
         ) else {
             return Ok(None);
         };
-        if secret.chars().count() < MIN_LIVEKIT_SECRET_CHARS {
-            anyhow::bail!(
-                "SLIMM_LIVEKIT_API_SECRET must be at least {MIN_LIVEKIT_SECRET_CHARS} characters; generate one with `docker run --rm livekit/livekit-server generate-keys`"
-            );
-        }
         Ok(Some((url, key, secret)))
     }
 

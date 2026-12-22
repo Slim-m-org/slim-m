@@ -44,6 +44,7 @@ What this backup does NOT cover, and why that is not an oversight:
 import argparse
 import json
 import os
+import sqlite3
 import sys
 import time
 from datetime import datetime, timezone
@@ -55,11 +56,14 @@ import backup_mirror
 import backup_modules
 import backup_prune_mirror
 import backup_report
+import restore_drill_lib
 import sqlite_read_only
 import snapshot_info
 
 EXIT_FAILED = 1
 EXIT_WARNINGS = 3
+# The backup was written, but the check of the plain snapshot found files it lacks.
+EXIT_UNVERIFIED = 4
 
 
 def _default(env_name, fallback):
@@ -177,7 +181,8 @@ def take_backup(args):
     """Takes one backup and returns its exit code with the warnings of a run that completed.
 
     EXIT_WARNINGS means the snapshot and mirrors were written but the live deployment
-    has gaps the backup could not close; EXIT_FAILED means something was not backed up.
+    has gaps the backup could not close; EXIT_FAILED means something was not backed up;
+    EXIT_UNVERIFIED means an encrypted backup was written but its check found files it lacks.
     """
     source_db = Path(args.database_path)
     if not source_db.is_file():
@@ -231,10 +236,12 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
     modules = backup_modules.backup_modules(modules_dir, work_dir or backup_root)
     encryption = None
     final_db = dest_db
+    verified = True
     if age_recipients:
         encryption = _seal(dest_db, db_dir, work_dir, backup_root, age_recipients)
         final_db = db_dir / f"{dest_db.name}{backup_age.SUFFIX}"
         backup_prune_mirror.write_file_list(dest_db, final_db)
+        verified = _check_staged(dest_db, backup_root, work_dir)
     removed = prune_snapshots(db_dir, args.keep)
     mirror_pruned, prune_warnings = _prune_mirror(args, backup_root, db_dir)
     prune_warnings += _age_warnings(backup_root, age_recipients)
@@ -266,7 +273,18 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
     if modules["failed"]:
         print("backup completed, but a module data file could not be copied", file=sys.stderr)
         return EXIT_FAILED, warnings
+    if not verified:
+        return EXIT_UNVERIFIED, warnings
     return (EXIT_WARNINGS if warnings else 0), warnings
+
+
+def _check_staged(dest_db, backup_root, work_dir):
+    """The drill checks on the staged copy; a file it cannot read fails the check, never the backup."""
+    try:
+        return restore_drill_lib.check_snapshot(dest_db, backup_root, work_dir)
+    except (OSError, sqlite3.Error) as error:
+        print(f"MISSING the backup could not be checked: {error}")
+        return False
 
 
 def _seal(dest_db, db_dir, work_dir, backup_root, recipients_file):

@@ -45,7 +45,7 @@ import path_guard
 import snapshot_files
 import sqlite_read_only
 
-STALE_SCRATCH_AGE_S = 6 * 60 * 60
+STALE_SCRATCH_AGE_S = backup_age.STALE_SCRATCH_AGE_S
 _SCRATCH_NAME = re.compile(r"\d{8}T\d{6}Z")
 
 
@@ -217,24 +217,28 @@ def _report_modules(restored_db, backup_root):
     return not (modules["broken"] or modules["missing"])
 
 
-def _drill(snapshot, scratch_dir, backup_root):
-    print(f"restoring {snapshot.name} into {scratch_dir}")
-    restored_db = restore_database(snapshot, scratch_dir)
-
-    integrity = check_integrity(restored_db)
+def check_snapshot(snapshot, backup_root, modules_root=None):
+    """Runs every check on a plain snapshot against the mirror; modules are read from modules_root."""
+    integrity = check_integrity(snapshot)
     print(f"integrity_check: {integrity}")
     if integrity != "ok":
         print("attachments and avatars: skipped, the database failed its "
               "integrity check")
         print("FAIL")
-        return 1
+        return False
 
-    ok = _report_attachments(restored_db, backup_root)
-    ok = _report_avatars(restored_db, backup_root) and ok
-    ok = _report_side_files(restored_db, backup_root) and ok
-    ok = _report_modules(restored_db, backup_root) and ok
+    ok = _report_attachments(snapshot, backup_root)
+    ok = _report_avatars(snapshot, backup_root) and ok
+    ok = _report_side_files(snapshot, backup_root) and ok
+    ok = _report_modules(snapshot, modules_root or backup_root) and ok
     print("PASS" if ok else "FAIL")
-    return 0 if ok else 1
+    return ok
+
+
+def _drill(snapshot, scratch_dir, backup_root):
+    print(f"restoring {snapshot.name} into {scratch_dir}")
+    restored_db = restore_database(snapshot, scratch_dir)
+    return 0 if check_snapshot(restored_db, backup_root) else 1
 
 
 def sweep_stale_scratch(backup_root):
@@ -265,10 +269,12 @@ def _remove_default_scratch(scratch_dir):
 
 def run(args):
     backup_root = Path(args.backup_root)
-    if not backup_age.is_encrypted(backup_root):
+    which = Path(args.db_snapshot) if args.db_snapshot else "newest"
+    if not backup_age.needs_view(backup_root, which, args.age_identity):
         return _run(args, backup_root)
+    if not (args.scratch_dir or args.keep_scratch):
+        backup_age.sweep_stale(backup_root)
     try:
-        which = Path(args.db_snapshot) if args.db_snapshot else "newest"
         with backup_age.plain_view(backup_root, args.age_identity, backup_root / "restore-drill", which) as view:
             return _run(backup_age.redirect(args, view), view)
     except backup_age.AgeError as error:

@@ -44,6 +44,9 @@ class VoiceCallHeartbeat {
   Timer? _timer;
   final Set<Future<void>> _inFlight = {};
 
+  /// Runs after a beat the server recorded, with the call it was for.
+  void Function(String channelId)? onBeat;
+
   /// The call the server was last told is live, until it is told that call was left.
   String? _toldLive;
 
@@ -102,6 +105,7 @@ class VoiceCallHeartbeat {
     try {
       await _ref.read(apiProvider).sendVoiceHeartbeat(channelId);
       _lastSuccessAt = _now();
+      onBeat?.call(channelId);
     } catch (e) {
       // Best-effort, but a run of failures is worth seeing in diagnostics.
       _log('Could not tell the server this call is still going', detail: e);

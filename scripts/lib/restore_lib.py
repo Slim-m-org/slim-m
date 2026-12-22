@@ -279,10 +279,12 @@ def run(args):
     if refusal:
         print(refusal, file=sys.stderr)
         return 1
-    if not backup_age.is_encrypted(backup_root) or args.list:
+    which = _snapshots_to_open(args)
+    if args.list or not backup_age.needs_view(backup_root, which, args.age_identity):
+        if not args.list and not args.age_identity and backup_age.encrypted_modules(backup_root):
+            print("sealed module data files were skipped: pass --age-identity to restore them")
         return _run(args, backup_root)
     try:
-        which = _snapshots_to_open(args)
         with backup_age.plain_view(backup_root, args.age_identity, Path(args.data_dir), which) as view:
             return _run(backup_age.redirect(args, view), view)
     except backup_age.AgeError as error:

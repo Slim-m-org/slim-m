@@ -10,6 +10,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use crypto_box::SecretKey;
 use serde_json::{Value, json};
 use slimm_server::ids::UserId;
+use slimm_server::notifications::NotificationPreference;
 use slimm_server::push::PushSender;
 use tower::ServiceExt;
 
@@ -29,6 +30,8 @@ struct World {
     desktop: String,
     phone: String,
     phone_secret: SecretKey,
+    store: slimm_server::store::Store,
+    bob: UserId,
     _guard: crate::support::TestDbGuard,
 }
 
@@ -39,6 +42,7 @@ async fn world() -> World {
         .expect("push sender")
         .with_read_clear_window(WINDOW);
     let app = app(store.clone(), push);
+    let store_kept = store.clone();
     let (alice_token, _) = register_user(&store, "alice").await;
     let (desktop, bob_id) = register_user(&store, "bob").await;
     let bob = UserId(uuid::Uuid::parse_str(&bob_id).unwrap());
@@ -53,6 +57,8 @@ async fn world() -> World {
         desktop,
         phone,
         phone_secret,
+        store: store_kept,
+        bob,
         _guard: guard,
     }
 }
@@ -88,6 +94,43 @@ impl World {
             .await
             .unwrap();
         assert_eq!(response.status(), axum::http::StatusCode::OK);
+    }
+
+    async fn wait_for_the_message_push(&self) {
+        let pushed = wait_until(|| self.mock.all_messages().len() >= 2, WAIT_TIMEOUT).await;
+        assert!(pushed, "the message was never pushed to both devices");
+        tokio::time::sleep(WINDOW).await;
+    }
+
+    async fn phone_reports(&self, state: &str) {
+        let body = json!({ "state": state });
+        self.call(&self.phone, "PUT", "/push/lifecycle", Some(body))
+            .await;
+    }
+
+    /// Opens the phone's own `/ws` connection on a listener over the same app.
+    async fn phone_socket(&self) -> crate::support::ws::Client {
+        let ctx = self.store.authenticate(&self.phone).await.unwrap().unwrap();
+        let (ticket, _) = self.store.mint_ws_ticket(&ctx).await.unwrap();
+        let addr = crate::support::ws::serve_router(self.app.clone()).await;
+        crate::support::ws::connect(addr, &ticket).await
+    }
+
+    async fn phone_is_background(&self) -> bool {
+        let targets = self.store.push_targets(&[self.bob]).await.unwrap();
+        targets
+            .iter()
+            .any(|t| t.lifecycle_state.as_deref() == Some("background"))
+    }
+
+    async fn call(&self, token: &str, method: &str, path: &str, body: Option<Value>) {
+        let response = self
+            .app
+            .clone()
+            .oneshot(request(method, path, Some(token), body))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::NO_CONTENT);
     }
 
     fn reads(&self) -> Vec<Value> {
@@ -209,4 +252,138 @@ async fn marking_a_whole_channel_read_in_bulk_pushes_too() {
 
     world.wait_for_reads(1).await;
     assert_eq!(tokens(&world.reads()), vec!["phone-fcm"]);
+}
+
+#[tokio::test]
+async fn reading_a_channel_nothing_was_pushed_for_sends_no_more_reads() {
+    let world = world().await;
+    let first = world.alice_says("one").await;
+    world.read(&world.desktop, first).await;
+    world.wait_for_reads(1).await;
+    tokio::time::sleep(WINDOW * 2).await;
+
+    let nothing = NotificationPreference::Nothing;
+    world
+        .store
+        .set_notification_preference(world.bob, nothing)
+        .await
+        .unwrap();
+    let second = world.alice_says("two").await;
+    world.read(&world.desktop, second).await;
+    tokio::time::sleep(WINDOW * 3).await;
+    assert_eq!(
+        world.reads().len(),
+        1,
+        "no notification was ever sent for it"
+    );
+}
+
+#[tokio::test]
+async fn a_read_push_the_relay_refused_is_sent_again_by_the_next_read() {
+    let world = world().await;
+    let first = world.alice_says("one").await;
+    let notified = wait_until(|| !world.mock.all_messages().is_empty(), WAIT_TIMEOUT).await;
+    assert!(notified, "the message was never pushed");
+
+    world.mock.fail_next_calls(3);
+    world.read(&world.desktop, first).await;
+    tokio::time::sleep(WINDOW * 4).await;
+    assert!(world.reads().is_empty(), "the relay refused every attempt");
+
+    let nothing = NotificationPreference::Nothing;
+    world
+        .store
+        .set_notification_preference(world.bob, nothing)
+        .await
+        .unwrap();
+    let second = world.alice_says("two").await;
+    world.read(&world.desktop, second).await;
+    world.wait_for_reads(1).await;
+}
+
+#[tokio::test]
+async fn a_message_push_resent_after_a_read_push_is_still_taken_down_by_the_next_read() {
+    let world = world().await;
+    world.mock.refuse_next_call(503, Some(1));
+    let first = world.alice_says("one").await;
+    let tried = wait_until(|| world.mock.attempt_count() >= 1, WAIT_TIMEOUT).await;
+    assert!(tried, "the message push was never attempted");
+
+    world.read(&world.desktop, first).await;
+    world.wait_for_reads(1).await;
+    let resent = wait_until(
+        || {
+            world
+                .mock
+                .all_messages()
+                .iter()
+                .any(|m| m["kind"] != "read")
+        },
+        WAIT_TIMEOUT,
+    )
+    .await;
+    assert!(resent, "the refused message push was never resent");
+
+    let nothing = NotificationPreference::Nothing;
+    world
+        .store
+        .set_notification_preference(world.bob, nothing)
+        .await
+        .unwrap();
+    let second = world.alice_says("two").await;
+    world.read(&world.desktop, second).await;
+    world.wait_for_reads(2).await;
+}
+
+#[tokio::test]
+async fn a_read_clears_the_badge_a_phone_raised_while_it_was_open() {
+    let world = world().await;
+    let first = world.alice_says("one").await;
+    world.wait_for_the_message_push().await;
+    world.read(&world.desktop, first).await;
+    world.wait_for_reads(1).await;
+    world.call(&world.desktop, "DELETE", "/push", None).await;
+    let messages = world.mock.all_messages().len();
+
+    world.phone_reports("foreground").await;
+    let second = world.alice_says("two").await;
+    tokio::time::sleep(WINDOW * 2).await;
+    world.phone_reports("background").await;
+    assert_eq!(
+        world.mock.all_messages().len(),
+        messages,
+        "an open phone gets no push and counts the channel itself"
+    );
+
+    world.read(&world.desktop, second).await;
+    world.wait_for_reads(2).await;
+}
+
+#[tokio::test]
+async fn a_read_clears_the_badge_of_a_phone_whose_socket_closed_without_a_report() {
+    let world = world().await;
+    let first = world.alice_says("one").await;
+    world.wait_for_the_message_push().await;
+    world.call(&world.desktop, "DELETE", "/push", None).await;
+    let socket = world.phone_socket().await;
+    world.phone_reports("foreground").await;
+    world.read(&world.desktop, first).await;
+    world.wait_for_reads(1).await;
+    let messages = world.mock.all_messages().len();
+
+    let second = world.alice_says("two").await;
+    tokio::time::sleep(WINDOW * 2).await;
+    assert_eq!(
+        world.mock.all_messages().len(),
+        messages,
+        "an open phone gets no push and counts the channel itself"
+    );
+    drop(socket);
+    crate::support::wait::wait_until_async("the closed phone to read as background", || {
+        world.phone_is_background()
+    })
+    .await;
+
+    world.read(&world.desktop, second).await;
+    world.wait_for_reads(2).await;
 }

@@ -66,14 +66,38 @@ pub async fn record(State(state): State<AppState>, request: Request, next: Next)
     let actor = Authed::from_request_parts(&mut parts, &state).await.ok();
     let params = path_params(&mut parts, &state).await;
     let (body, tap, declared_large) = inspect_json(&parts.headers, body);
-    let response = next.run(Request::from_parts(parts, body)).await;
+    let request = Request::from_parts(parts, body);
+    // One task owns the handler and its row, so a dropped request cannot commit a change unlogged.
+    super::post_commit::to_completion(async move {
+        let response = next.run(request).await;
+        let seen = tap.map(BodyTap::finish);
+        log_change(
+            &state,
+            route,
+            actor,
+            (params, declared_large, seen),
+            response,
+        )
+        .await
+    })
+    .await
+}
+
+/// Writes the row for a handler that has answered; the response is passed on unchanged.
+async fn log_change(
+    state: &AppState,
+    route: &'static AuditedRoute,
+    actor: Option<Authed>,
+    (params, declared_large, seen): (Map<String, Value>, bool, Option<Seen>),
+    response: Response,
+) -> Response {
     let Some(Authed(ctx)) = actor else {
         return response;
     };
     if !response.status().is_success() {
         return response;
     }
-    let (request_json, uninspected) = match tap.map(BodyTap::finish) {
+    let (request_json, uninspected) = match seen {
         Some(Seen::Json(json)) => (Some(json), false),
         Some(Seen::Unread) => (None, true),
         Some(Seen::NotJson) | None => (None, declared_large),
@@ -99,7 +123,7 @@ pub async fn record(State(state): State<AppState>, request: Request, next: Next)
         detail: &detail,
         body: (!uninspected).then_some(body.as_str()),
     };
-    write_row(&state, route, &attempt).await;
+    write_row(state, route, &attempt).await;
     response
 }
 

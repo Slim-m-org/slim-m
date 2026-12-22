@@ -147,6 +147,62 @@ async fn revoking_and_granting_speak_reaches_a_member_already_on_the_call() {
 }
 
 #[tokio::test]
+async fn a_muted_member_rejoining_on_an_older_token_is_muted_again() {
+    let call = Call::start(true).await;
+    call.mint_token(&call.member.token).await;
+    call.sfu_reports_join(call.member.id).await;
+    call.overwrite(
+        "member",
+        call.member.id,
+        Permissions::NONE,
+        Permissions::SPEAK,
+    )
+    .await;
+    wait_until("the mute reaches the SFU", || {
+        call.last_publish_grant(call.member.id) == Some(false)
+    })
+    .await;
+    let pushes = call.grant_updates(call.member.id).len();
+    call.sfu_reports_leave(call.member.id).await;
+
+    call.sfu_reports_join_as(call.member.id, "PA_again").await;
+
+    wait_until("the rejoin is muted again", || {
+        call.grant_updates(call.member.id).len() > pushes
+    })
+    .await;
+    assert_eq!(call.last_publish_grant(call.member.id), Some(false));
+}
+
+#[tokio::test]
+async fn a_join_on_a_closed_board_is_given_no_data_grant() {
+    let call = Call::start(true).await;
+    call.mint_token(&call.member.token).await;
+    call.state
+        .store
+        .update_channel_settings(
+            call.channel_id(),
+            slimm_server::store::ChannelPatch {
+                canvas_enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+    call.sfu_reports_join(call.member.id).await;
+
+    wait_until("the join is pushed its grants", || {
+        !call.grant_updates(call.member.id).is_empty()
+    })
+    .await;
+    let pushed = call.grant_updates(call.member.id).pop().unwrap();
+    assert_eq!(pushed["canPublishData"], false);
+    assert_eq!(pushed["canPublish"], true);
+}
+
+#[tokio::test]
 async fn revoking_use_canvas_stops_data_publishing() {
     let call = Call::start(true).await;
     call.mint_token(&call.member.token).await;
