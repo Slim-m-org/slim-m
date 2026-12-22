@@ -87,14 +87,31 @@ impl Store {
 
     /// The place of the first message at or after a moment: libraries page by made-up ids.
     pub async fn place_at_time(&self, channel: ChannelId, unix_ms: i64) -> anyhow::Result<i64> {
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT MIN(seq) FROM messages WHERE channel_id = ? AND created_at >= ?",
-        )
-        .bind(channel)
-        .bind(unix_ms)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(found.unwrap_or(i64::MAX))
+        // Halving the channel by place needs its one index and a few dozen rows at most.
+        let next = "SELECT seq, created_at FROM messages WHERE channel_id = ? AND seq >= ?
+                    ORDER BY seq LIMIT 1";
+        let mut conn = self.pool.acquire().await?;
+        let last: Option<i64> =
+            sqlx::query_scalar("SELECT MAX(seq) FROM messages WHERE channel_id = ?")
+                .bind(channel)
+                .fetch_one(&mut *conn)
+                .await?;
+        let (mut low, mut found) = (0, i64::MAX);
+        let mut high = last.map_or(0, |last| last + 1);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let row: Option<(i64, i64)> = sqlx::query_as(next)
+                .bind(channel)
+                .bind(middle)
+                .fetch_optional(&mut *conn)
+                .await?;
+            match row {
+                Some((seq, created_at)) if created_at < unix_ms => low = seq + 1,
+                Some((seq, _)) => (found, high) = (seq, middle),
+                None => high = middle,
+            }
+        }
+        Ok(found)
     }
 
     /// Up to `limit` live messages after `seq`, oldest first.

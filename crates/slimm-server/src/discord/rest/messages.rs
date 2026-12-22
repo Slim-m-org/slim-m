@@ -51,15 +51,16 @@ struct Page {
 }
 
 /// Where a message id stands in the channel. An id nobody has stands for its moment.
-async fn place(caller: &Caller, channel: ChannelId, id: Snowflake) -> Answer<i64> {
+/// The flag says whether it is a message's own place, or the first one from that moment on.
+async fn place(caller: &Caller, channel: ChannelId, id: Snowflake) -> Answer<(i64, bool)> {
     let store = caller.view.store();
     if let Some(message) = caller.view.ids().find_message(id).await?
         && let Some(place) = store.place_of_message(channel, message).await?
     {
-        return Ok(place);
+        return Ok((place, true));
     }
     let moment = i64::try_from(id.unix_ms()).unwrap_or(i64::MAX);
-    Ok(store.place_at_time(channel, moment).await?)
+    Ok((store.place_at_time(channel, moment).await?, false))
 }
 
 async fn list(
@@ -75,12 +76,15 @@ async fn list(
     }
     let mut path = format!("/channels/{channel}/messages?limit={limit}");
     if let Some(id) = page.around {
-        path += &format!("&around={}", place(&caller, channel, id).await?);
+        path += &format!("&around={}", place(&caller, channel, id).await?.0);
     } else if let Some(id) = page.before {
-        path += &format!("&before={}", place(&caller, channel, id).await?);
+        path += &format!("&before={}", place(&caller, channel, id).await?.0);
     } else if let Some(id) = page.after {
         // The first messages after it are the last ones before the place that ends them.
-        let after = place(&caller, channel, id).await?;
+        let after = match place(&caller, channel, id).await? {
+            (own, true) => own,
+            (first, false) => first - 1,
+        };
         let next = caller
             .view
             .store()

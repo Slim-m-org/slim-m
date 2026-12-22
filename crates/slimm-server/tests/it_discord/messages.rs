@@ -257,3 +257,38 @@ async fn invisible_text_arranges_a_card_instead_of_being_refused() {
         "two lines \u{1F9D1}\u{200D}\u{1F4BB}"
     );
 }
+
+/// Libraries page by numbers made from a time, and by zero for the beginning.
+#[tokio::test]
+async fn paging_by_a_moment_leaves_out_no_message() {
+    let world = World::start("messages-moment").await;
+    let base = format!("/channels/{}/messages", world.general);
+    let mut times = Vec::new();
+    for turn in 0..7 {
+        times.push(super::world::now_ms());
+        world.say(json!({"content": format!("{turn}")})).await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let moment = |ms: i64| (ms as u64 - slimm_discord::ids::EPOCH_MS) << 22;
+    let read = async |query: String| -> Vec<String> {
+        let page = world.get(&format!("{base}?limit=100&{query}")).await;
+        let texts = page.as_array().unwrap().iter();
+        texts
+            .map(|one| one["content"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(read("after=0".into()).await.len(), 7);
+    assert_eq!(
+        read(format!("after={}", moment(times[0] - 5000)))
+            .await
+            .len(),
+        7
+    );
+    let later = moment(times[6] + 60_000);
+    assert_eq!(read(format!("after={later}")).await.len(), 0);
+    assert_eq!(read(format!("before={later}")).await.len(), 7);
+    for (at, time) in times.iter().enumerate() {
+        assert_eq!(read(format!("after={}", moment(*time))).await.len(), 7 - at);
+        assert_eq!(read(format!("before={}", moment(*time))).await.len(), at);
+    }
+}
