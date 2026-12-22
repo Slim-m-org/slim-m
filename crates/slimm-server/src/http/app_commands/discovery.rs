@@ -26,8 +26,7 @@ pub(in crate::http) async fn composer_hints(
             None => continue,
         };
         let mut command = hint(offer.command);
-        // The second bot with a name is written with its own, see `offers::named`.
-        if hints.iter().any(|known| known.command.name == command.name) {
+        if !offer.by_name {
             command.name = format!("{}@{username}", command.name);
         }
         hints.push(VisibleBotCommand {

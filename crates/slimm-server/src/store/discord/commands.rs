@@ -17,6 +17,8 @@ pub struct StoredCommand {
     pub body: String,
     /// Changes with every edit; a UUIDv7, so its snowflake grows.
     pub version: Uuid,
+    /// Since when the command has its name.
+    pub created_at: i64,
 }
 
 /// What a bot registers: the kind, the name and the body as JSON.
@@ -27,7 +29,7 @@ pub struct NewCommand {
     pub body: String,
 }
 
-const COLUMNS: &str = "id, bot_id, in_guild, kind, name, body, version";
+const COLUMNS: &str = "id, bot_id, in_guild, kind, name, body, version, created_at";
 
 impl Store {
     pub async fn discord_commands_of(
@@ -113,13 +115,16 @@ impl Store {
     /// Changes a command in place. False when another one already has the new name.
     pub async fn edit_discord_command(&self, id: Uuid, new: &NewCommand) -> anyhow::Result<bool> {
         let done = sqlx::query(
-            "UPDATE OR IGNORE discord_commands SET kind = ?, name = ?, body = ?, version = ? WHERE id = ?",
+            "UPDATE OR IGNORE discord_commands
+             SET created_at = CASE WHEN kind = ?1 AND name = ?2 THEN created_at ELSE ?6 END,
+                 kind = ?1, name = ?2, body = ?3, version = ?4 WHERE id = ?5",
         )
         .bind(new.kind)
         .bind(&new.name)
         .bind(&new.body)
         .bind(Uuid::now_v7())
         .bind(id)
+        .bind(now_ms())
         .execute(&self.pool)
         .await?;
         Ok(done.rows_affected() == 1)

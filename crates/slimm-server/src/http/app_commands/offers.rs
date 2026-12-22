@@ -23,6 +23,8 @@ pub(super) struct Offer {
     pub(super) bot_name: String,
     pub(super) command: Command,
     in_guild: bool,
+    /// Whether the name alone means this bot; another bot's is written `name@bot`.
+    pub(super) by_name: bool,
 }
 
 impl Offer {
@@ -56,7 +58,7 @@ pub(super) async fn offered(
     let all = store.live_discord_commands().await?;
     let names = bots_here(state, channel_id, &all).await?;
     let mut taken = HashSet::new();
-    let mut offers = Vec::new();
+    let mut fitting = Vec::new();
     for stored in all {
         let Some(bot_name) = names.get(&stored.bot_id) else {
             continue;
@@ -69,17 +71,40 @@ pub(super) async fn offered(
             continue;
         }
         let command = wire(Ids(store), &stored).await?;
-        if fits(&command, private) && allows(&command, rights) {
-            offers.push(Offer {
-                id: stored.id,
-                bot_id: stored.bot_id,
-                bot_name: bot_name.clone(),
-                in_guild: stored.in_guild,
-                command,
-            });
+        if fits(&command, private) {
+            fitting.push((stored, bot_name.clone(), command));
         }
     }
-    Ok(offers)
+    // Settled before the person's own rights: what they may not run must not run elsewhere.
+    let holders = holders(fitting.iter().map(|(stored, ..)| stored));
+    let allowed = fitting
+        .into_iter()
+        .filter(|(_, _, command)| allows(command, rights));
+    let offers = allowed.map(|(stored, bot_name, command)| Offer {
+        id: stored.id,
+        by_name: holders.get(&(stored.kind, stored.name)) == Some(&stored.bot_id),
+        bot_id: stored.bot_id,
+        bot_name,
+        in_guild: stored.in_guild,
+        command,
+    });
+    Ok(offers.collect())
+}
+
+/// Which bot each name belongs to: the one that has had it longest.
+fn holders<'a>(
+    commands: impl Iterator<Item = &'a StoredCommand>,
+) -> HashMap<(i64, String), UserId> {
+    let mut first = HashMap::new();
+    for one in commands {
+        let since = (one.created_at, one.id, one.bot_id);
+        first
+            .entry((one.kind, one.name.clone()))
+            .and_modify(|known| *known = since.min(*known))
+            .or_insert(since);
+    }
+    let bots = first.into_iter().map(|(name, (.., bot))| (name, bot));
+    bots.collect()
 }
 
 /// The names of the bots with commands that are members here, see the channel and are not timed out.
@@ -146,7 +171,7 @@ pub(super) async fn find(
 }
 
 /// The typed command called `name`. Two bots may both have it: `name@bot` says which,
-/// and without that a command of this server, then the older one, answers.
+/// and without that the one that had it first answers. `None` when that bot is not here.
 pub(super) async fn named(
     state: &AppState,
     person: UserId,
@@ -155,13 +180,16 @@ pub(super) async fn named(
 ) -> anyhow::Result<Option<Offer>> {
     let name = name.to_lowercase();
     let (name, bot) = match name.split_once('@') {
-        Some((name, bot)) => (
-            name.to_owned(),
-            state.store.live_user_id_by_username(bot).await?,
-        ),
-        None => (name, None),
+        Some((name, bot)) => match state.store.live_user_id_by_username(bot).await? {
+            Some(bot) => (name, Some(bot)),
+            None => return Ok(None),
+        },
+        None => (name.as_str(), None),
     };
-    let asked_for = |offer: &Offer| bot.is_none_or(|bot| bot == offer.bot_id);
+    let asked_for = |offer: &Offer| match bot {
+        Some(bot) => bot == offer.bot_id,
+        None => offer.by_name,
+    };
     let offers = offered(state, person, channel_id).await?;
     let mut fitting = offers.into_iter().filter(|offer| {
         offer.command.kind == CHAT && offer.command.name == name && asked_for(offer)
@@ -173,6 +201,28 @@ pub(super) async fn named(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_name_belongs_to_the_bot_that_had_it_first() {
+        let command = |bot: u128, name: &str, in_guild, created_at| StoredCommand {
+            id: Uuid::from_u128(bot),
+            bot_id: UserId(Uuid::from_u128(bot)),
+            in_guild,
+            kind: 1,
+            name: name.to_owned(),
+            body: String::new(),
+            version: Uuid::nil(),
+            created_at,
+        };
+        let all = [
+            command(1, "ban", true, 20),
+            command(2, "ban", false, 10),
+            command(1, "kick", true, 5),
+        ];
+        let holders = holders(all.iter());
+        let of = |name: &str| holders[&(1, name.to_owned())].0.as_u128();
+        assert_eq!((of("ban"), of("kick")), (2, 1));
+    }
 
     #[test]
     fn a_command_keeps_to_its_places_and_its_people() {

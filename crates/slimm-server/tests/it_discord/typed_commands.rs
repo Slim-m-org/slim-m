@@ -147,3 +147,91 @@ async fn two_bots_with_the_same_command_both_work() {
     let reply = stage.world.call_as(&token, "POST", &answer, data).await;
     assert!(reply.status.is_success(), "{}", reply.body);
 }
+
+#[tokio::test]
+async fn a_command_for_a_bot_that_is_not_here_reaches_no_other() {
+    let mut stage = stage("typed-nobody", json!({"name": "kick", "description": "x"})).await;
+    make_bot(&stage.world.app, "native", PLAIN).await;
+    let member = stage.world.app.member.token.clone();
+    for name in ["nobody", "native", ""] {
+        let text = format!("/kick@{name}");
+        stage.world.person_says(&member, &text).await;
+    }
+    let names = stage.live.until_quiet().await;
+    assert!(
+        !names.contains(&"INTERACTION_CREATE".to_owned()),
+        "{names:?}"
+    );
+    stage.world.person_says(&member, "/kick@helper").await;
+    stage.interaction().await;
+}
+
+/// A newer bot gets no command meant for the first by registering for this server only, or by
+/// giving a command it had before another name.
+#[tokio::test]
+async fn a_name_stays_with_the_bot_that_had_it_first() {
+    let mut stage = stage("typed-first", json!({"name": "early", "description": "x"})).await;
+    let world = &stage.world;
+    let base = format!("/applications/{}/commands", world.bot_id);
+    let (token, second) = make_bot(&world.app, "second", PLAIN).await;
+    let theirs = format!(
+        "/applications/{}/guilds/{}/commands",
+        number(&second),
+        world.guild
+    );
+    let old = json!({"name": "old", "description": "x"});
+    let old = world.call_as(&token, "POST", &theirs, old).await.body;
+    for name in ["ban", "mute"] {
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        let command = json!({"name": name, "description": "x"});
+        world.ok("POST", &base, command).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    let ban = json!({"name": "ban", "description": "y"});
+    assert_eq!(
+        world.call_as(&token, "POST", &theirs, ban).await.status,
+        201
+    );
+    let renamed = format!("{theirs}/{}", old["id"].as_str().unwrap());
+    let mute = json!({"name": "mute"});
+    assert_eq!(
+        world.call_as(&token, "PATCH", &renamed, mute).await.status,
+        200
+    );
+
+    let hints = format!("/channels/{}/bot-commands", world.general_uuid);
+    let listed = world.member_reads(&hints).await;
+    let mut names: Vec<_> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["ban", "ban@second", "early", "mute", "mute@second"]);
+    let member = world.app.member.token.clone();
+    for name in ["ban", "mute"] {
+        stage.world.person_says(&member, &format!("/{name}")).await;
+        assert_eq!(stage.interaction().await["data"]["name"], name);
+    }
+}
+
+/// Whoever may not use the first bot's command must not reach the second's by the same words.
+#[tokio::test]
+async fn a_command_one_may_not_use_does_not_fall_to_another_bot() {
+    let command = json!({"name": "ban", "description": "x", "default_member_permissions": "4"});
+    let stage = stage("typed-fall", command).await;
+    let (token, second) = make_bot(&stage.world.app, "second", PLAIN).await;
+    let base = format!("/applications/{}/commands", number(&second));
+    let command = json!({"name": "ban", "description": "y"});
+    stage.world.call_as(&token, "POST", &base, command).await;
+    let mut other = Live::open(listen(&stage.world).await, "").await;
+    other.identify(&token, EVERYTHING).await;
+    let member = &stage.world.app.member.token;
+    stage.world.person_says(member, "/ban").await;
+    let names = other.until_quiet().await;
+    assert!(
+        !names.contains(&"INTERACTION_CREATE".to_owned()),
+        "{names:?}"
+    );
+}
