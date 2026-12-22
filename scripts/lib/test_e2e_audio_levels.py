@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The maths the voice scenarios judge audio by, and the noisy fixture's shape."""
+import contextlib
+import functools
+import io
+import itertools
 import math
 import os
+import random
 import sys
 import tempfile
 import unittest
@@ -12,6 +17,60 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import e2e_audio_levels as lv  # noqa: E402
 import make_noisy_voice  # noqa: E402
+
+
+def lagging_speech_level(readings, rng, start):
+    """The speech level a page reads off the looped clip when its 50 ms timer runs up to 400 ms late."""
+    window = int(2048 / 48_000 * make_noisy_voice.voice.RATE)
+    energy = _clip_energy()
+    length = (len(energy) - 1) // 2
+    t, levels = start, []
+    for _ in range(readings):
+        i = int(t * make_noisy_voice.voice.RATE) % length
+        levels.append(lv.rms_to_db(math.sqrt((energy[i + window] - energy[i]) / window)))
+        t += 0.05 + rng.random() * 0.4
+    return lv.floor_and_speech(levels)[1]
+
+
+@functools.lru_cache(maxsize=1)
+def _clip_energy():
+    """Running sum of squares over two loops of the clip."""
+    clip = [v / 32767 for v in make_noisy_voice.samples()]
+    return [0.0, *itertools.accumulate(v * v for v in clip + clip)]
+
+
+class EnoughReadingsTest(unittest.TestCase):
+    def listen(self, per_round):
+        """Runs the wait with a clock that only its sleeps move; returns (readings, seconds)."""
+        now, rows = [0.0], []
+
+        def sleep(seconds):
+            now[0] += seconds
+            rows.extend([0] * per_round)
+        with contextlib.redirect_stdout(io.StringIO()):
+            found = lv.listen_until_enough(
+                lambda: {"a": list(rows), "b": rows + [0]}, lambda: now[0], sleep)
+        return len(found["a"]), now[0]
+
+    def test_a_quick_page_is_heard_for_the_shortest_time(self):
+        self.assertEqual(self.listen(lv.ENOUGH_READINGS), (lv.ENOUGH_READINGS, lv.LISTEN_MIN_SECONDS))
+
+    def test_a_busy_page_is_heard_until_it_has_read_enough(self):
+        self.assertEqual(self.listen(48), (240, 5 * lv.LISTEN_MIN_SECONDS))
+
+    def test_a_page_that_hardly_reads_is_named_instead_of_measured(self):
+        with self.assertRaisesRegex(AssertionError, "too slow to measure"):
+            self.listen(3)
+
+    def test_enough_readings_give_the_same_speech_level_however_the_loop_lines_up(self):
+        rng = random.Random(1)
+        levels = [lagging_speech_level(lv.ENOUGH_READINGS, rng, rng.random() * 6) for _ in range(200)]
+        self.assertLess(max(levels) - min(levels), 3.0)
+
+    def test_the_few_readings_of_a_busy_page_do_not(self):
+        rng = random.Random(1)
+        levels = [lagging_speech_level(48, rng, rng.random() * 6) for _ in range(200)]
+        self.assertGreater(max(levels) - min(levels), 3.0)
 
 
 class LevelTest(unittest.TestCase):

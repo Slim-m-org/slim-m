@@ -164,6 +164,15 @@ class AudioProbe:
         time.sleep(seconds)
         return self.series(stream_id, start)
 
+    def measure_enough(self, stream_ids):
+        """Listen to several streams at once until each has `lv.ENOUGH_READINGS`; returns `{stream: series}`.
+
+        The page reads levels on a timer that lags when it is busy, so a fixed time can hold too few readings to hit a syllable.
+        """
+        start = self.now()
+        return lv.listen_until_enough(
+            lambda: {s: self.series(s, start) for s in stream_ids}, time.time, time.sleep)
+
     def stream_of_track(self, track_sid):
         """The stream id of the audio element playing SFU track `track_sid`."""
         for entry in self.listening():
