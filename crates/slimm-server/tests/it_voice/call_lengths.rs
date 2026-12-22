@@ -5,12 +5,15 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::StatusCode;
+use serde_json::json;
 use slimm_server::ids::{ChannelId, UserId};
 use tower::ServiceExt;
 
 use super::call_records::{Harness, calls_in, harness, open_dm, ring};
 use crate::support;
-use support::app::{register_token_id as register, request_bare as request};
+use support::app::{
+    json_body, register_token_id as register, request_bare as request, request_json,
+};
 
 async fn beat(app: &Router, method: &str, channel_id: &str, token: &str) {
     let response = app
@@ -301,4 +304,31 @@ async fn a_member_who_vanished_still_ends_the_call() {
 
     slimm_server::sweep_voice_calls(&call.h.store, &call.h.voice, &call.h.hub).await;
     assert!(call.lengths().await[0].is_some());
+}
+
+/// The live frame is gone for an app that was offline, so the op stream has to carry the length.
+#[tokio::test]
+async fn an_offline_client_learns_a_calls_length_from_sync() {
+    let call = Answered::new().await;
+    call.leaves(&call.ava).await;
+    call.leaves(&call.ben).await;
+    let length = call.lengths().await[0].unwrap();
+
+    let body = json!({ "scopes": [
+        { "channel_id": call.channel, "after_seq": 99, "after_op_seq": 0 }
+    ] });
+    let response = call
+        .h
+        .app
+        .clone()
+        .oneshot(request_json("POST", "/sync", &call.ben, body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    let ops = body["scopes"][0]["ops"].as_array().unwrap();
+    assert_eq!(ops.len(), 1, "{ops:?}");
+    assert_eq!(ops[0]["kind"], "edit");
+    assert_eq!(ops[0]["call"]["outcome"], "answered");
+    assert_eq!(ops[0]["call"]["duration_ms"], length);
 }

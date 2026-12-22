@@ -147,6 +147,28 @@ class MessageExtrasController
     if (changed) state = next;
   }
 
+  /// Takes the calls [ops] carry, since an ended call's length arrives as an edit. The store's op
+  /// cursor does not matter here: another tab can have moved it without this one's memory.
+  void applyCallOps(List<api.MessageOp> ops) {
+    final calls = {
+      for (final op in ops)
+        if (op case api.MessageEditOp(:final messageId, :final call?))
+          messageId: extrasFor(
+            messageId,
+          ).copyWith(call: _furthestCall(call, extrasFor(messageId).call)),
+    };
+    if (calls.isNotEmpty) state = {...state, ...calls};
+  }
+
+  /// [fresh], unless [known] has a longer length: a page read before the call ended must
+  /// not take it back.
+  static api.CallRecord? _furthestCall(
+    api.CallRecord? fresh,
+    api.CallRecord? known,
+  ) => (known?.durationMs ?? -1) > (fresh?.durationMs ?? -1)
+      ? known
+      : fresh ?? known;
+
   /// [applyMessages] for a page fetched below [before] (the newest when null),
   /// recording the seqs it covered: to its oldest row, or the start if short.
   /// [rawCount] and [minRawSeq] count rows this build could not parse too.
@@ -204,7 +226,7 @@ class MessageExtrasController
     ),
     poll: message.poll ?? existing?.poll,
     appSurface: message.appSurface ?? existing?.appSurface,
-    call: message.call ?? existing?.call,
+    call: _furthestCall(message.call, existing?.call),
     // Same rule as components: a bot can replace or clear them, so a REST fetch replaces.
     embeds: _list(message.embeds, existing?.embeds, replace: authoritative),
     webhookUsername: message.webhookUsername ?? existing?.webhookUsername,

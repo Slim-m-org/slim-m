@@ -25246,6 +25246,12 @@ components:
           description: >
             On an `edit`, present and true when the message's link-preview
             cards were removed. Applies even when `content` is absent.
+        call:
+          $ref: "#/components/schemas/CallRecord"
+          description: >
+            On an `edit` of a message that records a call, the call as it is
+            now: its length is stored when the call ends, as an edit. Absent
+            on every other op.
 
     ClientFrame:
       description: A frame sent by the client over the WebSocket.

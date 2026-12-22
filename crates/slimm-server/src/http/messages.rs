@@ -34,7 +34,7 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::Edited;
 
-pub(crate) use self::message_dto::{AttachmentDto, MessageDto, ReactionDto};
+pub(crate) use self::message_dto::{AttachmentDto, CallDto, MessageDto, ReactionDto};
 pub(crate) use self::message_validation::parse_uuid;
 
 pub(super) mod message_components;
