@@ -105,14 +105,20 @@ def _click_channel_row(client, channel, timeout=90):
 
 
 def channel_row_point(client, channel, timeout=90):
-    """Where the channel row's own text sits, found by prefix so the Manage kebab is never picked."""
+    """Where the channel row's own text sits, found by prefix so the Manage kebab is never picked.
+
+    Two reads in a row must agree: right after sign in the list above it is still filling, and a tap on the old spot hits nothing.
+    """
     deadline = time.time() + timeout
+    last = None
     while time.time() < deadline:
-        for n in client.nodes():
-            if n["t"].lower().startswith(channel.lower()):
-                return n["x"], n["y"]
+        at = next(((n["x"], n["y"]) for n in client.nodes()
+                   if n["t"].lower().startswith(channel.lower())), None)
+        if at is not None and at == last:
+            return at
+        last = at
         time.sleep(0.25)
-    raise AssertionError(f"{client.name}: no row named {channel!r} found")
+    raise AssertionError(f"{client.name}: no row named {channel!r} held still")
 
 
 def join_call(a, b, room_id, channel=L.VOICE_CHANNEL):
