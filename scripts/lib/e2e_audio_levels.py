@@ -31,6 +31,26 @@ def percentile(values, pct):
     return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
 
 
+# Two looped clips read 240 times never came out 3 dB apart in a simulation of a lagging timer; 48 readings did in 7 to 11 of 100.
+ENOUGH_READINGS = 240
+LISTEN_MIN_SECONDS, LISTEN_MAX_SECONDS = 12, 150
+
+
+def listen_until_enough(read, clock, sleep):
+    """`read()` returns `{stream: readings}`; waits until every stream has enough of them and returns that."""
+    began = clock()
+    while True:
+        sleep(LISTEN_MIN_SECONDS)
+        found = read()
+        fewest = min(len(rows) for rows in found.values())
+        took = clock() - began
+        if fewest >= ENOUGH_READINGS:
+            print(f"  listened {took:.0f} s for at least {fewest} readings each")
+            return found
+        assert took < LISTEN_MAX_SECONDS, \
+            f"only {fewest} level readings in {took:.0f} s: the listening page is too slow to measure"
+
+
 def floor_and_speech(levels_db, floor_pct=10, speech_pct=95):
     """The quiet floor and the speech level of a stretch of per-window levels.
 

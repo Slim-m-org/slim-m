@@ -13,7 +13,6 @@ Strong and the gate are measured on their own in e2e_voice_noise_chain.py.
 The thresholds carry the numbers they were set from, beside them below.
 """
 import os
-import time
 
 import e2e_audio_levels as lv
 import e2e_audio
@@ -26,7 +25,6 @@ from e2e_voice import _tap_label
 
 NOISE_REDUCTION_MIN_DB = 10.0  # measured 18.5 dB: raw floor -34.0, app -52.5
 SPEECH_LOSS_MAX_DB = 3.0  # measured 1.2 dB: raw speech -14.4, app -15.5
-MEASURE_SECONDS = 12
 # Speech must sit this far over the floor for either arm's numbers to mean anything.
 MIN_SEPARATION_DB = 6.0
 
@@ -84,14 +82,11 @@ def suppression_quiets_the_noise_floor(listener, server, secret, admin_api,
             assert off_ns and not any(off_ns), \
                 f"the control arm still had suppression on: {off_ns}"
 
-            start = probe.now()
-            time.sleep(MEASURE_SECONDS)
-            on_series = probe.series(on_stream, start)
-            off_series = probe.series(off_stream, start)
+            heard = probe.measure_enough([on_stream, off_stream])
             on_floor, on_speech = lv.floor_and_speech(
-                [s[1] for s in on_series])
+                [s[1] for s in heard[on_stream]])
             off_floor, off_speech = lv.floor_and_speech(
-                [s[1] for s in off_series])
+                [s[1] for s in heard[off_stream]])
             reduction = lv.noise_reduction_db(off_floor, on_floor)
             loss = lv.speech_loss_db(off_speech, on_speech)
             print(f"  raw    floor {off_floor:6.1f} dB  speech {off_speech:6.1f} dB")

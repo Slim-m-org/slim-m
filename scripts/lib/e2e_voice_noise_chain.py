@@ -11,7 +11,6 @@ analyser measures each one after the SFU.
 The thresholds carry the numbers they were set from, beside them below.
 """
 import json
-import time
 
 import e2e_audio
 import e2e_audio_levels as lv
@@ -31,7 +30,6 @@ STRONG_EXTRA_REDUCTION_MIN_DB = 12.0  # measured 26.3 dB: standard floor -49.8, 
 SPEECH_LOSS_MAX_DB = 3.0  # measured -0.5 dB: standard speech -16.3, strong -15.8
 GATED_FLOOR_MAX_DB = -100.0  # measured -112.6 dB: silence between phrases
 GATED_SPEECH_LOSS_MAX_DB = 3.0  # measured 0.1 dB against the ungated strong arm
-MEASURE_SECONDS = 12
 
 
 def prefs_script(choice, threshold_db):
@@ -44,10 +42,6 @@ def prefs_script(choice, threshold_db):
     sets = "".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});"
                    for k, v in prefs.items())
     return f"try{{{sets}}}catch(e){{}}"
-
-
-def _measure(probe, stream, start):
-    return lv.floor_and_speech([s[1] for s in probe.series(stream, start)])
 
 
 def strong_and_the_gate_run_in_the_browser(listener, server, secret, admin_api,
@@ -78,9 +72,8 @@ def strong_and_the_gate_run_in_the_browser(listener, server, secret, admin_api,
             probe = e2e_audio.AudioProbe(listener)
             probe.wait_for_streams(len(senders))
             streams = {u: ui.stream_for(probe, room_id, ids[u]) for u in senders}
-            start = probe.now()
-            time.sleep(MEASURE_SECONDS)
-            levels = {u: _measure(probe, streams[u], start) for u in senders}
+            heard = probe.measure_enough(streams.values())
+            levels = {u: lv.floor_and_speech([s[1] for s in heard[streams[u]]]) for u in senders}
             for user, (floor, speech) in levels.items():
                 print(f"  {user:11s} floor {floor:6.1f} dB  speech {speech:6.1f} dB")
             (std_floor, std_speech) = levels["nsstandard"]
