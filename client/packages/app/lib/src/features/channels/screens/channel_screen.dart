@@ -36,6 +36,7 @@ import '../../members/widgets/blocked_dm_notice.dart';
 import '../../messages/widgets/message_transcript_widgets.dart' show DmAudience;
 import '../widgets/channel_attachment_drop_zone.dart';
 import '../widgets/channel_header.dart';
+import '../../composer/providers/command_refused.dart';
 import '../../composer/widgets/composer_attachments.dart' show StagedSend;
 import '../../composer/widgets/composer_text_controller.dart';
 import '../../composer/widgets/composer_shortcode_convert.dart'
@@ -258,6 +259,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     // The container outlives this screen, which a send can be left behind by.
     final container = ProviderScope.containerOf(context, listen: false);
     return (attachments) async {
+      String? refusal;
       await sendOptimistically(
         container.read,
         id: newMessageId(),
@@ -272,7 +274,18 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
         onQueued: () {
           if (mounted) _scrollToLatest();
         },
+        onCommandRefused: (reason) {
+          // Whatever was typed meanwhile stays; the command is then a failed row to retry.
+          if (!mounted || _composer.text.isNotEmpty) return false;
+          _composer.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          refusal = reason;
+          return true;
+        },
       );
+      if (refusal case final reason?) throw CommandRefused(reason);
       if (mounted) _scrollToLatest();
     };
   }
