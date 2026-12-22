@@ -35,6 +35,7 @@ class AutocompleteSuggestion {
     this.glyph,
     this.imageEmoji,
     this.userId,
+    this.userName,
     this.isMassMention = false,
     this.isRoleMention = false,
     this.offline = false,
@@ -61,6 +62,9 @@ class AutocompleteSuggestion {
 
   /// A member, so the row can show their avatar rather than a generic glyph.
   final String? userId;
+
+  /// Whose avatar it is, where that is not [label]: a bot beside its command.
+  final String? userName;
 
   /// `@everyone`/`@here` rather than a real member: the overlay (which is
   /// free to depend on Flutter, unlike this file) draws a members glyph
@@ -414,10 +418,21 @@ List<AutocompleteSuggestion> _botCommandRows(
         AutocompleteSuggestion(
           insert: '${command.prefix}${command.name} ',
           label: '${command.prefix}${command.name}',
-          detail: '${command.description} · ${command.botDisplayName}',
+          detail: [
+            if (command.options.isNotEmpty) _optionNames(command.options),
+            command.description,
+            command.botDisplayName,
+          ].join(' · '),
           offline: command.offline,
           userId: command.botUserId,
+          userName: command.botDisplayName,
           entryKind: EntryKind.command,
         ),
   ];
 }
+
+/// What to type after the command, in order: `<must> [may]`.
+String _optionNames(List<api.BotCommandOption> options) => [
+  for (final option in options)
+    option.required ? '<${option.name}>' : '[${option.name}]',
+].join(' ');

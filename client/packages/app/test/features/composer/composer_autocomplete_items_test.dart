@@ -345,6 +345,41 @@ void main() {
     });
   });
 
+  test(
+    'a bot command says what to type after it, and keeps the bot its face',
+    () {
+      final rows = autocompleteSuggestions(
+        query: const AutocompleteQuery(
+          kind: AutocompleteKind.command,
+          term: 'ro',
+          start: 0,
+          end: 3,
+        ),
+        custom: const [],
+        members: members,
+        botCommands: const [
+          api.ChannelBotCommand(
+            botUserId: 'b1',
+            botUsername: 'dice',
+            botDisplayName: 'Dice Roller',
+            prefix: '/',
+            name: 'roll',
+            description: 'Roll the dice',
+            options: [
+              api.BotCommandOption(name: 'rolls', required: true),
+              api.BotCommandOption(name: 'label'),
+            ],
+          ),
+        ],
+      );
+      expect(
+        rows.single.detail,
+        '<rolls> [label] · Roll the dice · Dice Roller',
+      );
+      expect(rows.single.userName, 'Dice Roller');
+    },
+  );
+
   group('a bot command option', () {
     api.ChannelBotCommand deals(List<String> choices) => api.ChannelBotCommand(
       botUserId: 'b1',
