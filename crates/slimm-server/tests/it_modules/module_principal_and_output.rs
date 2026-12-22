@@ -258,6 +258,62 @@ async fn slash_output_is_posted_as_the_member_but_labelled_as_the_modules() {
     );
 }
 
+/// A long answer used to be refused whole, so the member who asked got only an error.
+#[tokio::test]
+async fn slash_output_too_long_for_a_message_is_posted_cut_with_a_note() {
+    let w = world("slimm-modout-long").await;
+    let channel = w.store.create_channel("general", "text").await.unwrap();
+    w.install(Install {
+        id: "printer",
+        wasm: canned_ok_wasm(&"0123456789\\n".repeat(500)),
+        declared: &[],
+        approved_host: &[],
+    })
+    .await;
+    let (_, body) = post_output(&w, "printer", channel.id, json!({})).await;
+    assert_eq!(body["ok"], json!(true), "{body}");
+    let message = w
+        .store
+        .message_including_deleted(message_of(&body))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(message.content.chars().count() <= 4000);
+    assert!(
+        message
+            .content
+            .ends_with("0123456789\n(the rest was left out)")
+    );
+
+    let whole = send(
+        &w,
+        "POST",
+        "/modules/printer/commands/run",
+        &w.token,
+        json!({ "input": "go", "channel_id": channel.id.to_string() }),
+    )
+    .await
+    .1;
+    assert_eq!(whole["output"].as_str().unwrap().len(), 5_500);
+}
+
+/// A module learns that its own post was refused and can shorten it, so nothing is cut behind its back.
+#[tokio::test]
+async fn a_modules_own_post_that_is_too_long_is_still_refused() {
+    let w = world("slimm-modout-ownlong").await;
+    let channel = w.store.create_channel("general", "text").await.unwrap();
+    let post = post_request(&channel.id.to_string(), &"word ".repeat(1000));
+    w.install(Install {
+        id: "announcer",
+        wasm: host_call_loop_wasm(&post, 1),
+        declared: &["message.post"],
+        approved_host: &["message.post"],
+    })
+    .await;
+    let answer = w.answer_in("announcer", Some(channel.id)).await;
+    assert!(answer.contains("too long"), "{answer}");
+}
+
 #[tokio::test]
 async fn slash_output_replying_keeps_the_reply_and_a_failed_run_posts_nothing() {
     let w = world("slimm-modout-reply").await;

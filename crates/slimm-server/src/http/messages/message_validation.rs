@@ -12,7 +12,7 @@ use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
 use super::super::error::ApiError;
 
 /// Longest a single message may be, in characters.
-const MESSAGE_MAX_CHARS: usize = 4000;
+pub(in crate::http) const MESSAGE_MAX_CHARS: usize = 4000;
 
 /// Bounds a message's text. [`empty_ok`] is set by a send that carries
 /// attachments, where the file is the message and the text is genuinely

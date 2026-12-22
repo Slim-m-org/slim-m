@@ -19646,7 +19646,9 @@ components:
             labelled as the module's (the same footer and origin record as
             message.post), instead of returning it. The response then carries
             `message_id` and no `output`. Needs `channel_id`; the caller needs
-            view and send permission there. A failed run posts nothing.
+            view and send permission there. A failed run posts nothing. Output
+            too long for one message is posted cut, ending in a line that says
+            so; without `post_output` it is returned whole.
         reply_to_id:
           type: string
           description: The message a posted output replies to; only with `post_output`.

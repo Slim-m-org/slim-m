@@ -51,7 +51,7 @@ mod message_send;
 pub(super) mod message_validation;
 pub(super) mod messages_bulk;
 pub(super) mod messages_bulk_window;
-pub(super) use self::message_validation::validate_content;
+pub(super) use self::message_validation::{MESSAGE_MAX_CHARS, validate_content};
 
 /// Message bodies carry one text field; cap it generously but bounded.
 const MESSAGE_BODY_LIMIT: usize = 64 * 1024;

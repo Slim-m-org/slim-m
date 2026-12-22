@@ -76,6 +76,22 @@ pub(crate) fn fenced_blocks(content: &str) -> Vec<FencedBlock> {
         .collect()
 }
 
+/// Whether cutting `content` at byte `at` would drop the closing fence of a block opened before it.
+pub(crate) fn cuts_a_block(content: &str, at: usize) -> bool {
+    let lines: Vec<&str> = content.split('\n').collect();
+    let starts: Vec<usize> = lines
+        .iter()
+        .scan(0, |next, line| {
+            let start = *next;
+            *next += line.len() + 1;
+            Some(start)
+        })
+        .collect();
+    fence_spans(&lines)
+        .iter()
+        .any(|&(open, close, _)| starts[open] < at && at < starts[close] + "```".len())
+}
+
 /// `content` with every fenced block and inline code span replaced by a space,
 /// so a scan for `@name` sees only what a reader sees as prose. Inline spans
 /// follow `message_inline.dart`: one pair of backticks on one line, non-empty.
