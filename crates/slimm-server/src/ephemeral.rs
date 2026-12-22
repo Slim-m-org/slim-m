@@ -31,6 +31,20 @@ pub struct EphemeralMessage {
     pub components: Vec<ComponentRow>,
 }
 
+impl EphemeralMessage {
+    /// Roughly what it takes in memory.
+    pub(crate) fn size(&self) -> usize {
+        let written = |part: &dyn std::fmt::Debug| format!("{part:?}").len();
+        let embeds: usize = self.embeds.iter().map(|one| written(&one.embed)).sum();
+        let files = std::mem::size_of_val(self.attachments.as_slice());
+        std::mem::size_of::<Self>()
+            + self.content.len()
+            + files
+            + embeds
+            + written(&self.components)
+    }
+}
+
 /// A stored-shape embed plus the image tokens resolved when it was sent.
 #[derive(Debug, Clone)]
 pub(crate) struct EphemeralEmbed {

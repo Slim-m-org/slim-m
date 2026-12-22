@@ -114,7 +114,8 @@ async fn pressable(
     const GONE: ApiError = ApiError::NotFound("message not found");
     let Some(message) = state.store.message(message_id).await? else {
         let held = state.hub.private_messages();
-        return held.controls_for(message_id, person).ok_or(GONE);
+        let controls = held.controls_for((channel_id, message_id), person);
+        return controls.ok_or(GONE);
     };
     if message.channel_id != channel_id {
         return Err(GONE);

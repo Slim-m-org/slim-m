@@ -105,3 +105,26 @@ async fn someone_elses_private_buttons_do_not_work() {
     let (status, _) = world.app.call("POST", &path, admin, Some(body)).await;
     assert_eq!(status, 404);
 }
+
+#[tokio::test]
+async fn a_private_button_is_one_persons_in_one_channel() {
+    let mut stage = stage("private-whose", json!({"name": "s", "description": "x"})).await;
+    let mut client = stage.client().await;
+    let sent = stage.run(json!([]), None).await;
+    let data = json!({"flags": PRIVATE, "content": "x", "components": [button("a")]});
+    stage.answer(&sent, json!({"type": 4, "data": data})).await;
+    let frame = read_frame_of_type(&mut client, "message.ephemeral").await;
+    let id = frame["message"]["id"].as_str().unwrap().to_owned();
+    let other = stage.world.app.create_channel("elsewhere").await;
+    let app = &stage.world.app;
+    for (channel, token) in [
+        (&other, &app.member.token),
+        (&stage.world.general_uuid, &app.admin.token),
+    ] {
+        let path = format!("/channels/{channel}/messages/{id}/interactions");
+        let body = json!({"id": uuid::Uuid::now_v7(), "custom_id": "a"});
+        let (status, said) = app.call("POST", &path, token, Some(body)).await;
+        assert_eq!(status, 404, "{said}");
+    }
+    stage.press_uuid(&id, "a", Value::Null).await;
+}
