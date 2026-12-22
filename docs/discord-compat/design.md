@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # Move my server: how it is built
 
-A Discord admin adds their own bot, the server copies the community over, a two-way link keeps both sides in step, and the community's bots connect here with only the address changed.
+A Discord server's owner adds a bot, the server copies the community over, a two-way link keeps both sides in step, and the community's bots connect here with only the address changed.
 This file fixes the points that every part relies on.
 Points marked "owner" are built under the recommended answer and stay switchable until the owner decides.
 
@@ -17,6 +17,22 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - REST answers at `/api`, `/api/v9` and `/api/v10`, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
 - The bot token is the slim-m bot token (`Authorization: Bot <token>`).
 - Most bots take the address from their library, not from a setting. A small launcher points an unchanged bot here from outside (environment, host names and a local certificate), so the bot's own files stay as they are.
+
+## Only the server's owner can start a copy
+
+- The owner's rule of 2026-12-22: nobody but the owner of the Discord server may copy it, not even an administrator.
+- The Space shows a one-time code. The owner runs the bot's `/move` command in their Discord server with that code, sees which Space address will receive what, and presses the button to agree.
+- The command and the button are checked against the server's current `owner_id`, read fresh from Discord, never against a role or permission. Anyone else gets a private refusal, and nothing is read before the owner agreed.
+- An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk and the link check it before every start and on every gateway event that touches it.
+- The same rule holds when somebody uses a bot of their own.
+- It governs this bot. Discord itself lets administrators read their server with other tools.
+
+## The public bot
+
+- "Move to slim-m" is the face of this: one bot that people add, instead of creating their own in the developer portal.
+- Its token must never reach a Space that somebody else runs. So the reading side is a part of its own that can run away from the Space and hands over pages and events through one interface; with a bot of their own, a Space runs that same part itself.
+- Discord counts limits per bot, 50 requests a second over all servers, so the reading side shares them fairly between moves that run at once.
+- Where the public reading side runs, and that it stores nothing, is an open point for the owner.
 
 ## Ids
 
@@ -47,7 +63,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 
 ## The link
 
-- Runs with the admin's own bot, never a user token. No private messages.
+- Runs with the public bot or the owner's own bot, never a user token. No private messages.
 - Messages from slim-m are posted through a webhook with the author's name and picture. Everything the link itself wrote is known by webhook id, own bot id and stored pair, and is never sent back.
 - Edits, deletes, reactions, pins and channel changes follow through the stored pair. A delete on either side always wins.
 
