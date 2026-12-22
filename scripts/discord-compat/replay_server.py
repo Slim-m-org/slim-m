@@ -49,6 +49,8 @@ class Replay(BaseHTTPRequestHandler):
             return self.answer(200, json.dumps(self.page(parts[1], asked)).encode())
         if path.endswith("/messages/search"):
             return self.answer(200, json.dumps({"total_results": self.count(asked), "messages": []}).encode())
+        if parts[:1] == ["guilds"] and parts[2:3] == ["members"] and len(parts) == 4:
+            return self.member(parts[3])
         for known, value in self.recording["answers"].items():
             if known.partition("?")[0] == path:
                 if isinstance(value, dict) and "_status" in value:
@@ -56,6 +58,13 @@ class Replay(BaseHTTPRequestHandler):
                 first = asked.get("after", "0") == "0" and "before" not in asked
                 return self.answer(200, json.dumps(value if first else []).encode())
         self.pass_on("GET")
+
+    def member(self, wanted: str):
+        lists = (held for path, held in self.recording["answers"].items() if "/members?" in path)
+        for person in (p for held in lists for p in held):
+            if person["user"]["id"] == wanted:
+                return self.answer(200, json.dumps(person).encode())
+        self.answer(404, b'{"message": "Unknown Member", "code": 10007}')
 
     def count(self, asked: dict) -> int:
         """A channel with its threads, both bounds left out: what Discord's search answers."""
