@@ -22,6 +22,7 @@ pub mod interaction;
 pub mod member;
 pub mod message;
 pub mod permissions;
+pub mod reach;
 pub mod role;
 pub mod text;
 pub mod time;

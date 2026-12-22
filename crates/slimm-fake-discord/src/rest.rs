@@ -20,6 +20,7 @@ use crate::limits::{Gate, Limits, Verdict};
 use crate::seed::{mix, snowflake};
 use crate::world::{Chan, World};
 
+pub mod changes;
 pub mod channel;
 pub mod control;
 pub mod guild;
@@ -48,6 +49,7 @@ struct Inner {
     files: AtomicU64,
     owner: AtomicU64,
     removed: AtomicBool,
+    changes: Mutex<changes::Changes>,
     /// Commands the bot registered and answers it gave to them.
     commands: Mutex<Vec<Value>>,
     answers: Mutex<HashMap<u64, Value>>,
@@ -63,6 +65,7 @@ impl Fake {
         Self(Arc::new(Inner {
             owner: AtomicU64::new(world.people.id(0)),
             removed: AtomicBool::new(false),
+            changes: Mutex::default(),
             commands: Mutex::default(),
             answers: Mutex::default(),
             world,
@@ -128,10 +131,15 @@ impl Fake {
 
     /// Writes a message now, as person `who`.
     pub fn say(&self, channel: u64, who: u64, content: &str) -> u64 {
+        self.say_as(None, (channel, who), content)
+    }
+
+    /// The first message of a forum post has the number of its thread.
+    pub fn say_as(&self, id: Option<u64>, (channel, who): (u64, u64), content: &str) -> u64 {
         let mut added = self.0.added.lock().expect("no panic holds this");
         let list = added.entry(channel).or_default();
         let ms = crate::cdn::now_secs() * 1000 + list.len() as u64;
-        let id = snowflake(ms, mix(&[channel, list.len() as u64]));
+        let id = id.unwrap_or_else(|| snowflake(ms, mix(&[channel, list.len() as u64])));
         let value = json!({
             "id": id.to_string(), "channel_id": channel.to_string(), "type": 0,
             "author": self.world().people.user(who), "content": content,

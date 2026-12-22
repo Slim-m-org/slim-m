@@ -30,6 +30,11 @@ pub struct Rule {
     pub deny: u64,
 }
 
+/// A list of rules as Discord sends it with a channel.
+pub fn rules_of(value: &Value) -> Vec<Rule> {
+    list(value).iter().filter_map(read_rule).collect()
+}
+
 #[derive(Debug, Clone)]
 pub struct Channel {
     pub id: Snowflake,
@@ -48,6 +53,7 @@ pub struct Channel {
     pub owner: Option<Snowflake>,
     pub said: u64,
     pub is_private: bool,
+    pub is_archived: bool,
     pub archived_at: Option<String>,
     pub tags: Vec<Snowflake>,
     /// A forum's tags by id.
@@ -76,10 +82,7 @@ impl Channel {
             slow_mode: value["rate_limit_per_user"].as_i64().unwrap_or(0),
             user_limit: value["user_limit"].as_i64().unwrap_or(0),
             age_restricted: value["nsfw"].as_bool().unwrap_or(false),
-            rules: list(&value["permission_overwrites"])
-                .iter()
-                .filter_map(read_rule)
-                .collect(),
+            rules: rules_of(&value["permission_overwrites"]),
             last_message: id(&value["last_message_id"]),
             owner: id(&value["owner_id"]),
             said: value["total_message_sent"]
@@ -87,6 +90,7 @@ impl Channel {
                 .or_else(|| value["message_count"].as_u64())
                 .unwrap_or(0),
             is_private: kind == 12,
+            is_archived: about["archived"].as_bool().unwrap_or(false),
             archived_at: text(&about["archive_timestamp"]),
             tags: list(&value["applied_tags"]).iter().filter_map(id).collect(),
             offered_tags: list(&value["available_tags"])

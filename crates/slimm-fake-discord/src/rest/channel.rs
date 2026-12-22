@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Messages, pins, reactors and the count that searching gives.
 
+use std::borrow::Cow;
+
 use axum::Json;
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::StatusCode;
@@ -20,8 +22,12 @@ pub struct Page {
     after: Option<u64>,
 }
 
-fn readable(fake: &Fake, channel: u64) -> Result<&Chan, Box<Response>> {
-    let Some(chan) = fake.world().channel(channel) else {
+fn missing_access() -> Response {
+    error(StatusCode::FORBIDDEN, 50001, "Missing Access")
+}
+
+fn readable(fake: &Fake, channel: u64) -> Result<Cow<'_, Chan>, Box<Response>> {
+    let Some(chan) = fake.chan(channel) else {
         return Err(Box::new(error(
             StatusCode::NOT_FOUND,
             10003,
@@ -32,11 +38,7 @@ fn readable(fake: &Fake, channel: u64) -> Result<&Chan, Box<Response>> {
         .parent
         .is_some_and(|p| fake.faults().read(|plan| plan.forbidden.contains(&p)));
     if shut || fake.faults().read(|plan| plan.forbidden.contains(&channel)) {
-        return Err(Box::new(error(
-            StatusCode::FORBIDDEN,
-            50001,
-            "Missing Access",
-        )));
+        return Err(Box::new(missing_access()));
     }
     if matches!(chan.kind, 4 | 14 | 15 | 16) {
         return Err(Box::new(error(
@@ -58,13 +60,17 @@ pub async fn messages(
         Ok(chan) => chan,
         Err(refusal) => return *refusal,
     };
+    // Without the right to read history the answer is a list with nothing in it.
+    if fake.is_blind(&chan) {
+        return Json(json!([])).into_response();
+    }
     let limit = page.limit.unwrap_or(50);
     if !(1..=100).contains(&limit) {
         return error(StatusCode::BAD_REQUEST, 50035, "Invalid Form Body");
     }
     let found = match page.after {
-        Some(after) => newer(&fake, chan, after, limit),
-        None => older(&fake, chan, page.before.unwrap_or(u64::MAX >> 1), limit),
+        Some(after) => newer(&fake, &chan, after, limit),
+        None => older(&fake, &chan, page.before.unwrap_or(u64::MAX >> 1), limit),
     };
     Json(found).into_response()
 }
@@ -128,7 +134,10 @@ pub async fn message(State(fake): State<Fake>, Path((channel, id)): Path<(u64, u
         Ok(chan) => chan,
         Err(refusal) => return *refusal,
     };
-    find(&fake, chan, id).map_or_else(
+    if fake.is_blind(&chan) {
+        return missing_access();
+    }
+    find(&fake, &chan, id).map_or_else(
         || error(StatusCode::NOT_FOUND, 10008, "Unknown Message"),
         |value| Json(value).into_response(),
     )
@@ -157,8 +166,10 @@ pub async fn pins(
         .unwrap_or(u64::MAX);
     let limit = page.limit.unwrap_or(50).min(50);
     let world = fake.world();
+    let chan = &*chan;
     let mut items = Vec::new();
-    for n in (0..chan.size).rev() {
+    let slots = if fake.is_blind(chan) { 0 } else { chan.size };
+    for n in (0..slots).rev() {
         let at = ms_of(world.id_at(chan, n)) + 3_600_000;
         let gone = world.is_deleted(chan, n) || fake.is_deleted(world.id_at(chan, n));
         if at >= before || gone || !is_pinned(world, chan, n) {
@@ -189,7 +200,7 @@ pub async fn reactors(
         Ok(chan) => chan,
         Err(refusal) => return *refusal,
     };
-    let Some(message) = find(&fake, chan, id) else {
+    let Some(message) = find(&fake, &chan, id) else {
         return error(StatusCode::NOT_FOUND, 10008, "Unknown Message");
     };
     let wanted = emoji.split(':').next().unwrap_or(&emoji);
@@ -234,11 +245,16 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
     );
     let is_asked = |id: u64| asked.contains(&("channel_id", id));
     // A channel's threads are counted with it, as on Discord.
-    let total: usize = fake
-        .world()
-        .channels
-        .iter()
+    let opened: Vec<Chan> = fake.opened().into_iter().map(|(chan, ..)| chan).collect();
+    let all = fake.world().channels.iter().chain(&opened);
+    let family: Vec<&Chan> = all
         .filter(|c| is_asked(c.id) || (c.is_thread() && c.parent.is_some_and(is_asked)))
+        .collect();
+    if family.iter().any(|chan| fake.is_blind(chan)) {
+        return missing_access();
+    }
+    let total: usize = family
+        .into_iter()
         .map(|chan| {
             let ids = fake.visible(chan);
             ids.iter().filter(|id| **id > above && **id < below).count()

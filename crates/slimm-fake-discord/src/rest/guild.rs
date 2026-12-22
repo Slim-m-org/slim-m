@@ -55,6 +55,7 @@ pub async fn guild(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response
     }
     let mut value = guild_json(fake.world());
     value["owner_id"] = json!(fake.owner().to_string());
+    fake.change_guild(&mut value);
     Json(value).into_response()
 }
 
@@ -64,6 +65,7 @@ fn now(fake: &Fake, chan: &Chan) -> Value {
     if let Some(last) = fake.added(chan.id).last() {
         value["last_message_id"] = json!(last.id.to_string());
     }
+    fake.change_channel(&mut value, chan.id);
     value
 }
 
@@ -95,7 +97,11 @@ pub async fn members(
     let list: Vec<Value> = (0..world.people.count)
         .filter(|n| !world.people.has_left(*n) && world.people.id(*n) > page.after.unwrap_or(0))
         .take(page.limit.unwrap_or(1).min(1000))
-        .map(|n| world.people.member(n, &world.roles))
+        .map(|n| {
+            let mut member = world.people.member(n, &world.roles);
+            fake.change_member(&mut member, world.people.id(n));
+            member
+        })
         .collect();
     Json(list).into_response()
 }
@@ -110,9 +116,7 @@ pub async fn member(State(fake): State<Fake>, Path((guild, user)): Path<(u64, u6
         return error(StatusCode::NOT_FOUND, 10007, "Unknown Member");
     };
     let mut member = world.people.member(n, &world.roles);
-    if n == 1 {
-        member["roles"] = json!([world.roles[0].to_string()]);
-    }
+    fake.change_member(&mut member, user);
     Json(member).into_response()
 }
 
@@ -167,7 +171,9 @@ pub async fn active_threads(State(fake): State<Fake>, Path(guild): Path<u64>) ->
     }
     let world = fake.world();
     let open = world.threads().filter(|t| !t.archived);
-    let list: Vec<Value> = open.map(|t| now(&fake, t)).collect();
+    let mut list: Vec<Value> = open.map(|t| now(&fake, t)).collect();
+    let opened = fake.opened().into_iter();
+    list.extend(opened.filter(|t| t.1.is_none()).map(|t| t.2));
     Json(json!({ "threads": list, "members": [] })).into_response()
 }
 
@@ -183,7 +189,8 @@ pub async fn archived_threads(
     Query(page): Query<Archive>,
 ) -> Response {
     let world = fake.world();
-    if fake.faults().read(|plan| plan.forbidden.contains(&channel)) {
+    let is_blind = fake.chan(channel).is_some_and(|chan| fake.is_blind(&chan));
+    if is_blind || fake.faults().read(|plan| plan.forbidden.contains(&channel)) {
         return error(StatusCode::FORBIDDEN, 50001, "Missing Access");
     }
     let before = page
@@ -192,14 +199,21 @@ pub async fn archived_threads(
         .and_then(from_iso)
         .unwrap_or(u64::MAX);
     let private = which == "private";
-    let mut found: Vec<&Chan> = world
+    let mut found: Vec<(u64, Value)> = world
         .threads()
         .filter(|t| t.archived && t.parent == Some(channel) && (t.kind == 12) == private)
-        .filter(|t| super::shapes::archived_at(world, t) < before)
+        .map(|t| (super::shapes::archived_at(world, t), t))
+        .filter(|(at, _)| *at < before)
+        .map(|(at, t)| (at, now(&fake, t)))
         .collect();
-    found.sort_by_key(|t| std::cmp::Reverse(super::shapes::archived_at(world, t)));
+    let opened = fake.opened().into_iter();
+    found.extend(opened.filter_map(|(chan, archived, value)| {
+        let at = archived.filter(|at| *at < before)?;
+        (chan.parent == Some(channel) && !private).then_some((at, value))
+    }));
+    found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     let limit = page.limit.unwrap_or(50).min(100);
     let more = found.len() > limit;
-    let list: Vec<Value> = found.iter().take(limit).map(|t| now(&fake, t)).collect();
+    let list: Vec<Value> = found.into_iter().take(limit).map(|(_, t)| t).collect();
     Json(json!({ "threads": list, "members": [], "has_more": more })).into_response()
 }

@@ -19,5 +19,6 @@ pub mod world;
 
 pub use faults::Faults;
 pub use limits::Limits;
+pub use rest::changes::Overwrite;
 pub use rest::{Fake, serve};
 pub use world::{Spec, World};
