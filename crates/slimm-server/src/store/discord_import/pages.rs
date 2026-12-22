@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::counts::{Uneven, write_uneven};
 use super::jobs::{Note, write_notes};
+use super::parts::insert_parts;
 use super::people::save_person;
 use super::{PersonRow, SEQ_STEP, to_column};
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -70,6 +71,8 @@ pub(crate) struct Page<'a> {
     /// What the next page is older than; the same as before when this is the last.
     pub before: Option<Snowflake>,
     pub notes: &'a [Note],
+    /// The end of the channel's history, so the check comes next.
+    pub is_last: bool,
     /// Messages of the page that were not placed, and why.
     pub uneven: &'a [(Snowflake, Uneven)],
 }
@@ -128,11 +131,12 @@ impl Store {
         let added = insert_messages(&mut tx, &target, &placed).await?;
         sqlx::query(
             "UPDATE discord_channels SET before = COALESCE(?, before), next_seq = ?, copied = copied + ?,
-                    state = 'reading' WHERE snowflake = ?",
+                    state = ? WHERE snowflake = ?",
         )
         .bind(page.before.map(to_column))
         .bind(next - page.messages.len() as i64 * SEQ_STEP)
         .bind(added as i64)
+        .bind(if page.is_last { "checking" } else { "reading" })
         .bind(to_column(page.channel))
         .execute(&mut *tx)
         .await?;
@@ -170,200 +174,19 @@ pub(super) async fn insert_messages(
         .iter()
         .map(|row| row.try_get("id"))
         .collect::<Result<_, _>>()?;
-    let kept = || {
-        placed
-            .iter()
-            .map(|(_, message, _)| *message)
-            .filter(|m| added.contains(&m.id))
-    };
-    for message in kept() {
-        insert_parts(conn, target, message).await?;
-    }
-    link_replies(conn, target.key, kept()).await?;
-    Ok(added.len())
-}
-
-async fn insert_parts(
-    conn: &mut SqliteConnection,
-    target: &Target<'_>,
-    message: &PlacedMessage,
-) -> anyhow::Result<()> {
-    let id = message.id;
-    if let Some(name) = &message.shown_as {
-        two(
-            conn,
-            "INSERT INTO webhook_message_usernames (message_id, username) VALUES (?, ?)",
-            id,
-            name,
-        )
-        .await?;
-    }
-    if let Some(rows) = &message.components {
-        two(
-            conn,
-            "INSERT INTO message_components (message_id, components) VALUES (?, ?)",
-            id,
-            rows,
-        )
-        .await?;
-    }
-    if let Some(extras) = &message.extras {
-        two(
-            conn,
-            "INSERT INTO imported_message_extras (message_id, body) VALUES (?, ?)",
-            id,
-            extras,
-        )
-        .await?;
-    }
-    if message.without_previews {
-        sqlx::query("INSERT INTO message_link_preview_suppressions (message_id, suppressed_at) VALUES (?, ?)")
-            .bind(id)
-            .bind(message.created_at)
-            .execute(&mut *conn)
-            .await?;
-    }
-    for (position, (emoji, count)) in message.reactions.iter().enumerate() {
-        sqlx::query(
-            "INSERT INTO imported_reactions (message_id, emoji, count, position) VALUES (?, ?, ?, ?)
-             ON CONFLICT DO UPDATE SET count = count + excluded.count",
-        )
-        .bind(id)
-        .bind(emoji)
-        .bind(count)
-        .bind(position as i64)
-        .execute(&mut *conn)
-        .await?;
-    }
-    for (position, card) in message.cards.iter().enumerate() {
-        insert_card(conn, id, position as i64, card).await?;
-    }
-    if let Some(poll) = &message.poll {
-        insert_poll(conn, target.channel_id, message, poll).await?;
-    }
-    if let Some(forward) = &message.forward {
-        sqlx::query(
-            "INSERT INTO message_forwards (message_id, origin_message_id, origin_channel_id, origin_created_at, origin_content)
-             VALUES (?, ?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(forward.message.imported_uuid(Kind::Message, target.key))
-        .bind(forward.channel.imported_uuid(Kind::Channel, target.key))
-        .bind(forward.written_ms)
-        .bind(&forward.content)
-        .execute(&mut *conn)
-        .await?;
-    }
-    for (position, file) in message.files.iter().enumerate() {
-        sqlx::query(
-            "INSERT INTO discord_import_files
-                 (message_id, channel, position, snowflake, address, filename, size, spoiler, duration_ms, waveform)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-        )
-        .bind(id)
-        .bind(to_column(target.channel))
-        .bind(position as i64)
-        .bind(to_column(file.snowflake))
-        .bind(&file.address)
-        .bind(&file.filename)
-        .bind(file.size)
-        .bind(file.spoiler)
-        .bind(file.voice.as_ref().map(|v| v.0))
-        .bind(file.voice.as_ref().map(|v| v.1.as_slice()))
-        .execute(&mut *conn)
-        .await?;
-    }
-    if let Some(thread) = message.thread {
-        attach_thread(conn, thread, id).await?;
-    }
-    Ok(())
-}
-
-async fn two(
-    conn: &mut SqliteConnection,
-    sql: &'static str,
-    id: Uuid,
-    text: &str,
-) -> anyhow::Result<()> {
-    sqlx::query(sql).bind(id).bind(text).execute(conn).await?;
-    Ok(())
-}
-
-async fn insert_card(
-    conn: &mut SqliteConnection,
-    id: Uuid,
-    position: i64,
-    card: &Card,
-) -> anyhow::Result<()> {
-    sqlx::query(
-        "INSERT INTO message_embeds (message_id, position, title, description, url, color, author_name,
-                                     author_url, footer_text, embed_timestamp, image_url, thumbnail_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(id)
-    .bind(position)
-    .bind(&card.title)
-    .bind(&card.description)
-    .bind(&card.url)
-    .bind(card.color)
-    .bind(&card.author_name)
-    .bind(&card.author_url)
-    .bind(&card.footer)
-    .bind(card.timestamp_ms)
-    .bind(&card.image)
-    .bind(&card.thumbnail)
-    .execute(&mut *conn)
-    .await?;
-    for (index, field) in card.fields.iter().enumerate() {
-        sqlx::query(
-            "INSERT INTO message_embed_fields (message_id, position, field_index, name, value, inline)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(position)
-        .bind(index as i64)
-        .bind(&field.name)
-        .bind(&field.value)
-        .bind(field.inline)
-        .execute(&mut *conn)
-        .await?;
-    }
-    Ok(())
-}
-
-async fn insert_poll(
-    conn: &mut SqliteConnection,
-    channel: ChannelId,
-    message: &PlacedMessage,
-    poll: &Poll,
-) -> anyhow::Result<()> {
-    sqlx::query("INSERT INTO polls (message_id, channel_id, question, close_at, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(message.id)
-        .bind(channel)
-        .bind(&poll.question)
-        .bind(poll.closes_ms)
-        .bind(message.created_at)
-        .execute(&mut *conn)
-        .await?;
-    for (position, (label, votes)) in poll.options.iter().enumerate() {
-        sqlx::query("INSERT INTO poll_options (message_id, position, label) VALUES (?, ?, ?)")
-            .bind(message.id)
-            .bind(position as i64)
-            .bind(label)
-            .execute(&mut *conn)
-            .await?;
-        if *votes > 0 {
-            sqlx::query(
-                "INSERT INTO imported_poll_votes (message_id, position, count) VALUES (?, ?, ?)",
-            )
-            .bind(message.id)
-            .bind(position as i64)
-            .bind(votes)
-            .execute(&mut *conn)
-            .await?;
+    let kept: Vec<&PlacedMessage> = placed
+        .iter()
+        .map(|(_, message, _)| *message)
+        .filter(|message| added.contains(&message.id))
+        .collect();
+    insert_parts(conn, target, &kept).await?;
+    for message in &kept {
+        if let Some(thread) = message.thread {
+            attach_thread(conn, thread, message.id).await?;
         }
     }
-    Ok(())
+    link_replies(conn, target.key, &kept).await?;
+    Ok(added.len())
 }
 
 /// Hangs a thread off its message and brings it into sight; a private one has no message.
@@ -385,29 +208,28 @@ async fn attach_thread(
 }
 
 /// History comes newest first, so most replies wait here for the original to arrive.
-async fn link_replies<'a>(
+async fn link_replies(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
-    added: impl Iterator<Item = &'a PlacedMessage> + Clone,
+    added: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
-    for message in added.clone() {
-        let Some(parent) = message.reply_to else {
-            continue;
-        };
-        let done = sqlx::query(
-            "UPDATE messages SET reply_to_id = ?1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE id = ?1)",
-        )
-        .bind(parent.imported_uuid(Kind::Message, key))
-        .bind(message.id)
-        .execute(&mut *conn)
-        .await?;
-        if done.rows_affected() == 0 {
-            sqlx::query("INSERT INTO discord_import_replies (parent, child) VALUES (?, ?) ON CONFLICT DO NOTHING")
-                .bind(to_column(parent))
-                .bind(message.id)
-                .execute(&mut *conn)
-                .await?;
-        }
+    let answers: Vec<(Snowflake, Uuid)> = added
+        .iter()
+        .filter_map(|message| Some((message.reply_to?, message.id)))
+        .collect();
+    if !answers.is_empty() {
+        let mut query = QueryBuilder::new(
+            "INSERT INTO discord_import_replies (parent, child) SELECT column1, column3 FROM (",
+        );
+        query.push_values(&answers, |mut row, (parent, child)| {
+            row.push_bind(to_column(*parent))
+                .push_bind(parent.imported_uuid(Kind::Message, key))
+                .push_bind(*child);
+        });
+        query.push(
+            ") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2) ON CONFLICT DO NOTHING",
+        );
+        query.build().execute(&mut *conn).await?;
     }
     let mut query = QueryBuilder::new("DELETE FROM discord_import_replies WHERE parent IN (");
     let mut ids = query.separated(", ");
@@ -415,13 +237,24 @@ async fn link_replies<'a>(
         ids.push_bind(to_column(message.snowflake));
     }
     query.push(") RETURNING parent, child");
-    for row in query.build().fetch_all(&mut *conn).await? {
-        let parent = super::from_column(row.try_get("parent")?);
-        sqlx::query("UPDATE messages SET reply_to_id = ? WHERE id = ?")
-            .bind(parent.imported_uuid(Kind::Message, key))
-            .bind(row.try_get::<Uuid, _>("child")?)
-            .execute(&mut *conn)
-            .await?;
+    let waited = query.build().fetch_all(&mut *conn).await?;
+    let mut pairs = answers;
+    for row in waited {
+        pairs.push((
+            super::from_column(row.try_get("parent")?),
+            row.try_get("child")?,
+        ));
+    }
+    for some in pairs.chunks(500) {
+        let mut query = QueryBuilder::new("UPDATE messages SET reply_to_id = pair.column1 FROM (");
+        query.push_values(some, |mut row, (parent, child)| {
+            row.push_bind(parent.imported_uuid(Kind::Message, key))
+                .push_bind(*child);
+        });
+        query.push(
+            ") pair WHERE messages.id = pair.column2 AND EXISTS (SELECT 1 FROM messages original WHERE original.id = pair.column1)",
+        );
+        query.build().execute(&mut *conn).await?;
     }
     Ok(())
 }

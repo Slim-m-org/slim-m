@@ -175,6 +175,18 @@ impl Store {
         Ok(())
     }
 
+    /// Calls a channel and its threads done once they are checked.
+    pub(crate) async fn finish_discord_family(&self, head: Snowflake) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE discord_channels SET state = 'done'
+              WHERE (snowflake = ?1 OR parent = ?1) AND state = 'checking'",
+        )
+        .bind(to_column(head))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub(crate) async fn expect_in_discord_channel(
         &self,
         id: Snowflake,

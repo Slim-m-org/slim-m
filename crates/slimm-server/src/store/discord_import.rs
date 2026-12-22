@@ -11,6 +11,7 @@ mod counts;
 mod files;
 mod jobs;
 mod pages;
+mod parts;
 mod people;
 mod reads;
 mod repair;

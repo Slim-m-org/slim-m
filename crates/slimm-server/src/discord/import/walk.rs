@@ -122,21 +122,14 @@ async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
 
 /// Everything about one channel but the check, which its whole family shares.
 async fn one(job: &Job, channel: &ChannelRow) -> Result<(), Stop> {
-    let store = &job.state.store;
     let id = channel.snowflake;
     if channel.is_forum() {
         posts::of_forum(job, channel).await?;
-        store
-            .set_discord_channel_state(id, ChannelState::Checking)
-            .await?;
-        return Ok(());
+        return Ok(was_read(job, id).await?);
     }
     let result = async {
         if channel.state != ChannelState::Checking {
             history(job, channel).await?;
-            store
-                .set_discord_channel_state(id, ChannelState::Checking)
-                .await?;
         }
         if has_pins(job, id).await? {
             pins(job, channel).await?;
@@ -207,7 +200,7 @@ impl From<anyhow::Error> for Trouble {
 
 async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
     let Some(channel_id) = channel.channel_id else {
-        return Ok(());
+        return Ok(was_read(job, channel.snowflake).await?);
     };
     let id = channel.snowflake;
     // `top` itself is part of the history; a deleted one does no harm.
@@ -224,17 +217,25 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         left = left.saturating_sub(page.len() as u64);
         // A short page is the last one, unless Discord counted more than that.
         let is_last = page.len() < PAGE && left == 0;
-        let write = write(job, (id, channel_id), &page, oldest);
+        let write = write(job, (id, channel_id), &page, (oldest, is_last));
         if is_last {
-            write.await?;
-            break;
+            return write.await;
         }
         let ask = job.patiently(|| job.source.page(id.0, cursor(Some(oldest)), left));
         let (written, next) = tokio::join!(write, ask);
         written?;
         page = next?;
     }
-    Ok(())
+    Ok(was_read(job, id).await?)
+}
+
+/// The check comes next; a last page says so itself.
+async fn was_read(job: &Job, id: Snowflake) -> anyhow::Result<()> {
+    let _turn = job.writing.lock().await;
+    job.state
+        .store
+        .set_discord_channel_state(id, ChannelState::Checking)
+        .await
 }
 
 /// A page in slim-m's terms: messages newest first, everybody new in it, and what to report.
@@ -301,7 +302,7 @@ async fn write(
     job: &Job,
     (channel, channel_id): (Snowflake, ChannelId),
     page: &[Value],
-    oldest: Snowflake,
+    (oldest, is_last): (Snowflake, bool),
 ) -> Result<(), Trouble> {
     let read = read(job, page);
     let _turn = job.writing.lock().await;
@@ -314,6 +315,7 @@ async fn write(
         messages: &read.messages,
         people: &read.people,
         before: Some(oldest),
+        is_last,
         notes: &read.notes,
         uneven: &read.uneven,
     };

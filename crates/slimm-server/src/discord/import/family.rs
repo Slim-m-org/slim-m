@@ -85,14 +85,8 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
             }
         }
     }
-    for channel in store.discord_family(head).await? {
-        if channel.state == ChannelState::Checking {
-            store
-                .set_discord_channel_state(channel.snowflake, ChannelState::Done)
-                .await?;
-        }
-    }
-    Ok(())
+    let _turn = job.writing.lock().await;
+    Ok(store.finish_discord_family(head).await?)
 }
 
 /// The first id of a millisecond.
