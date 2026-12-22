@@ -44,11 +44,12 @@ impl FromRequestParts<Discord> for Caller {
         let token = header
             .and_then(|header| header.strip_prefix("Bot "))
             .map(str::trim);
-        let token = token.ok_or(Fault::Code(error::UNAUTHORIZED))?;
+        let token = token.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
         let ctx = discord.app.store.authenticate_bot(token).await?;
         // A connector acts for a person within limits this API knows nothing about.
         let ctx = ctx.filter(|ctx| ctx.connector.is_none());
-        let ctx = ctx.ok_or(Fault::Code(error::UNAUTHORIZED))?;
+        let ctx = ctx.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
+        discord.admit(ctx.user_id)?;
         let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();
         let _ = bill.account.set(ctx.user_id);
         let native = Native::new(discord.native.clone(), ctx, bill.meter);
@@ -97,7 +98,7 @@ impl Caller {
 
     /// Pays for an answer that comes from no native route.
     pub(super) fn charge(&self, class: Class) -> Answer<()> {
-        self.native.charge(&self.discord.app, class)
+        self.native.charge(&self.discord, class)
     }
 
     /// Refuses any other server's number.

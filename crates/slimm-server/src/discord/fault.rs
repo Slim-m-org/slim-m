@@ -10,8 +10,9 @@ use slimm_discord::error::{self, Code, ErrorBody, FieldErrors};
 
 use super::native::Refusal;
 
-/// Whose limit was reached: always the bot's own, never a shared or global one.
+/// Whose limit was reached: always the bot's own, never a shared one.
 const SCOPE: HeaderName = HeaderName::from_static("x-ratelimit-scope");
+const GLOBAL: HeaderName = HeaderName::from_static("x-ratelimit-global");
 
 #[derive(Debug)]
 pub(crate) enum Fault {
@@ -19,6 +20,10 @@ pub(crate) enum Fault {
     /// Something wrong with a field of the body or the query.
     Form(FieldErrors),
     Limited {
+        retry_after: f64,
+    },
+    /// Too many calls of any kind.
+    Flooded {
         retry_after: f64,
     },
     Broken(anyhow::Error),
@@ -108,21 +113,27 @@ impl IntoResponse for Fault {
                 tracing::error!(%error, "a Discord-shaped request failed");
                 body(error::SERVER_ERROR.status, error::SERVER_ERROR)
             }
-            Self::Limited { retry_after } => {
-                let said = json!({
-                    "code": error::RATE_LIMITED.code,
-                    "message": error::RATE_LIMITED.message,
-                    "retry_after": retry_after,
-                    "global": false,
-                });
-                let mut reply = (StatusCode::TOO_MANY_REQUESTS, Json(said)).into_response();
-                let headers = reply.headers_mut();
-                headers.insert(RETRY_AFTER, HeaderValue::from(retry_after.ceil() as u64));
-                // Without it discord.py takes the refusal for a ban by a proxy and gives up.
-                headers.insert(VIA, HeaderValue::from_static("1.1 slim-m"));
-                headers.insert(SCOPE, HeaderValue::from_static("user"));
-                reply
-            }
+            Self::Limited { retry_after } => limited(retry_after, false),
+            Self::Flooded { retry_after } => limited(retry_after, true),
         }
     }
+}
+
+fn limited(retry_after: f64, global: bool) -> Response {
+    let said = json!({
+        "code": error::RATE_LIMITED.code,
+        "message": error::RATE_LIMITED.message,
+        "retry_after": retry_after,
+        "global": global,
+    });
+    let mut reply = (StatusCode::TOO_MANY_REQUESTS, Json(said)).into_response();
+    let headers = reply.headers_mut();
+    headers.insert(RETRY_AFTER, HeaderValue::from(retry_after.ceil() as u64));
+    // Without it discord.py takes the refusal for a ban by a proxy and gives up.
+    headers.insert(VIA, HeaderValue::from_static("1.1 slim-m"));
+    match global {
+        true => headers.insert(GLOBAL, HeaderValue::from_static("true")),
+        false => headers.insert(SCOPE, HeaderValue::from_static("user")),
+    };
+    reply
 }

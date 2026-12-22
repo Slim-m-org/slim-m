@@ -38,7 +38,8 @@ impl FromRequestParts<Discord> for Visit {
         let store = &discord.app.store;
         let pass = Pass::read(&store.discord_key().await?, token);
         // Not one of ours: it would be a webhook's, which has nothing here yet.
-        let pass = pass.or_unknown(error::UNKNOWN_WEBHOOK)?;
+        let pass = pass.ok_or_else(|| discord.refuse(parts, error::UNKNOWN_WEBHOOK))?;
+        discord.admit(pass.bot)?;
         if let Some((_, app)) = part("app")
             && Snowflake::parse(app) != Some(Ids(store).user(pass.bot).await?)
         {

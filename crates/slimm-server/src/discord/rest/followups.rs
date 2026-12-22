@@ -109,7 +109,7 @@ async fn send(
 }
 
 async fn one(At((_, _, name)): Place, visit: Visit) -> Answer<Json<Message>> {
-    visit.native.charge(&visit.discord.app, Class::AuthedRead)?;
+    visit.native.charge(&visit.discord, Class::AuthedRead)?;
     if name == ORIGINAL {
         return visit.original().await.map(Json);
     }

@@ -84,7 +84,6 @@ async fn people(
     Ask(page): Ask<Page>,
 ) -> Answer<Json<Vec<User>>> {
     let path = find(&caller, place).await?;
-    let lookup = caller.native.lookup();
     let mut found: Vec<User> = Vec::new();
     let mut native = caller
         .native
@@ -103,7 +102,7 @@ async fn people(
             break;
         };
         let next = format!("{path}?limit={PAGE_MAX}&after={}", segment(&cursor));
-        native = lookup.get(&next).await;
+        native = caller.native.get(&next).await;
     }
     found.sort_by_key(|user| user.id);
     let after = page.after.unwrap_or(Snowflake(0));

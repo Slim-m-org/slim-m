@@ -13,11 +13,11 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tower::ServiceExt;
 
+use super::Discord;
 use super::fault::Fault;
 use crate::http::in_process::{ActingAs, Meter};
 use crate::http::user_limit_key;
 use crate::ratelimit::Class;
-use crate::state::AppState;
 use crate::store::SessionContext;
 
 pub(crate) mod dto;
@@ -91,14 +91,12 @@ impl Native {
     }
 
     /// Pays for an answer that comes from no native route.
-    pub(crate) fn charge(&self, app: &AppState, class: Class) -> Result<(), Fault> {
+    pub(crate) fn charge(&self, discord: &Discord, class: Class) -> Result<(), Fault> {
         self.meter().note(class);
         let key = user_limit_key(self.ctx().user_id);
-        app.limiter.admit(class, &key).map_err(|_| {
-            let missing = 1.0 - app.limiter.remaining(class, &key);
-            Fault::Limited {
-                retry_after: (missing / class.budget().1).max(0.05),
-            }
+        let paid = discord.app.limiter.admit(class, &key);
+        paid.map_err(|_| Fault::Limited {
+            retry_after: discord.wait(class, &key),
         })
     }
 

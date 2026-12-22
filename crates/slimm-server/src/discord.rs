@@ -14,11 +14,14 @@ use std::sync::Arc;
 
 use axum::Router;
 
+use crate::http::guard_panics;
+use crate::http::load_limits::{INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_inflight};
 use crate::state::AppState;
 
 pub(crate) mod cdn;
 pub(crate) mod commands;
 pub(crate) mod compose;
+pub(crate) mod door;
 pub(crate) mod extras;
 pub(crate) mod fault;
 pub(crate) mod gateway;
@@ -56,8 +59,8 @@ pub(crate) fn mount(native: Router, app: AppState) -> Router {
         native: native.clone(),
         sessions: gateway::Sessions::default(),
     }));
-    native
-        .merge(rest::router(&discord))
-        .merge(cdn::router(&discord))
-        .merge(gateway::router(&discord))
+    let rest = rest::router(&discord);
+    let others = cdn::router(&discord).merge(gateway::router(&discord));
+    let others = cap_inflight(others, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
+    native.merge(guard_panics(rest.merge(others)))
 }

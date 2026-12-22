@@ -40,7 +40,7 @@ pub const SLOW_BODY_TIMEOUT: Duration = Duration::from_secs(180);
 /// request that declares a body and then sends a byte a minute holds a task and
 /// its partial buffer for as long as it likes. Caddy's own read-body timeout
 /// defaults to unlimited, so the shipped proxy does not cover this either.
-pub(super) const BODY_READ_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const BODY_READ_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How many HTTP requests may be in flight at once.
 ///

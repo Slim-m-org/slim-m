@@ -50,6 +50,8 @@ impl Class {
             Class::DiagnosticPing => "diagnostic_ping",
             Class::DiagnosticTransfer => "diagnostic_transfer",
             Class::HelloFailure => "hello_failure",
+            Class::BotCall => "bot_call",
+            Class::BotRefusal => "bot_refusal",
             Class::WebAppHelloFailure => "web_app_hello_failure",
             Class::WebAppSave => "web_app_save",
             Class::WebAppStore => "web_app_store",
