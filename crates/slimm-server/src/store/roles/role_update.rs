@@ -5,7 +5,7 @@ use sqlx::QueryBuilder;
 
 use super::super::Store;
 use super::{Role, RoleGuardError, administrator_count, role_name_guard};
-use crate::ids::RoleId;
+use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
 
 /// What a `PATCH /roles/{id}` changes; a `None` field is left as it is.
@@ -123,7 +123,22 @@ impl Store {
         if permissions.is_some() && administrator_count(&mut tx).await? == 0 {
             return Err(RoleGuardError::LastAdministrator);
         }
+        // Read inside the write, so no fallible await sits between the commit and the caller's announcement.
+        let role = sqlx::query_as!(
+            Role,
+            r#"SELECT id AS "id!: RoleId", name AS "name!",
+                      permissions AS "permissions!: Permissions",
+                      is_everyone AS "is_everyone!: bool",
+                      mentionable AS "mentionable!: bool", created_at AS "created_at!",
+                      managed_bot_id AS "managed_bot_id: UserId",
+                      is_bots_role AS "is_bots_role!: bool",
+                      position AS "position!: i64", hoist AS "hoist!: bool", color
+               FROM roles WHERE id = ?"#,
+            role_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
         tx.commit().await?;
-        Ok(self.role(role_id).await?)
+        Ok(role)
     }
 }

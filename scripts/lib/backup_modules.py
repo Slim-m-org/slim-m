@@ -18,6 +18,11 @@ from urllib.parse import quote
 _FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\.db$")
 
 
+def module_files_named(name):
+    """Whether `name` is the file name of a module data file."""
+    return bool(_FILE_NAME.match(name))
+
+
 def module_files(modules_dir):
     directory = Path(modules_dir)
     if not directory.is_dir():

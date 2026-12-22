@@ -84,9 +84,17 @@ impl Store {
     /// the decision record describes. Within a top-level category its own
     /// channels come first, then each sub-category's (decision 0120).
     pub async fn list_channels(&self) -> anyhow::Result<Vec<super::Channel>> {
-        let rows = sqlx::query_as!(
-            ChannelRow,
-            r#"SELECT c.id AS "id!: ChannelId", c.name AS "name!", c.kind AS "kind!", c.topic,
+        Ok(channels_in(&self.pool).await?)
+    }
+}
+
+/// [`Store::list_channels`] on any connection, so a write can read its own result before it commits.
+pub(super) async fn channels_in<'e>(
+    db: impl sqlx::SqliteExecutor<'e>,
+) -> Result<Vec<super::Channel>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        ChannelRow,
+        r#"SELECT c.id AS "id!: ChannelId", c.name AS "name!", c.kind AS "kind!", c.topic,
                       c.position AS "position!: i64",
                       c.parent_message_id AS "parent_message_id: crate::ids::MessageId",
                       c.category_id AS "category_id: crate::ids::ChannelCategoryId",
@@ -110,11 +118,10 @@ impl Store {
                         COALESCE(cp.id, cc.id), cc.parent_id IS NOT NULL,
                         cc.position, cc.created_at, cc.id,
                         c.position, c.created_at"#
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows.into_iter().map(super::Channel::from).collect())
-    }
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(super::Channel::from).collect())
 }
 
 /// The claim itself, run inside a caller's write transaction so registration

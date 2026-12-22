@@ -145,3 +145,86 @@ async fn a_second_poll_inside_the_window_is_refused_under_the_write_lock() {
         "{second:?}"
     );
 }
+
+/// Holds the write lock on a side connection, queues `send`, lets it read the
+/// clock if it is going to, then commits a send by the same author stamped later.
+async fn send_queued_behind_a_committing_message<F, Fut>(prefix: &str, send: F) -> bool
+where
+    F: FnOnce(Store, slimm_server::ids::ChannelId, User) -> Fut,
+    Fut: std::future::Future<Output = bool> + Send + 'static,
+{
+    let (store, pool, _guard) = support::new_store_with_pool(prefix).await;
+    let user = store.create_user("nia", "Nia").await.unwrap();
+    let channel = store.create_channel("general", "text").await.unwrap().id;
+
+    let mut holder = pool.acquire().await.unwrap();
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let queued = tokio::spawn(send(store.clone(), channel, user.clone()));
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let later = i64::try_from(since_epoch.as_millis()).unwrap();
+    sqlx::query(
+        "INSERT INTO messages (id, channel_id, author_id, seq, content, created_at) \
+         VALUES (?, ?, ?, 1000, 'first', ?)",
+    )
+    .bind(MessageId::generate())
+    .bind(channel)
+    .bind(user.id)
+    .bind(later)
+    .execute(&mut *holder)
+    .await
+    .unwrap();
+    sqlx::query("COMMIT").execute(&mut *holder).await.unwrap();
+    queued.await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_poll_queued_behind_a_message_in_the_window_is_refused() {
+    let refused = send_queued_behind_a_committing_message(
+        "slimm-store-slow-poll-queued",
+        |store, channel, user| async move {
+            let options = ["tabs".to_owned(), "spaces".to_owned()];
+            let out = store
+                .send_poll_message(
+                    channel,
+                    user.id,
+                    MessageId::generate(),
+                    "",
+                    poll(&options),
+                    Some(WINDOW_MS),
+                )
+                .await;
+            matches!(out, Err(CreatePollError::SlowMode { .. }))
+        },
+    )
+    .await;
+    assert!(refused, "the poll slipped past slow mode");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_app_message_queued_behind_a_message_in_the_window_is_refused() {
+    let refused = send_queued_behind_a_committing_message(
+        "slimm-store-slow-app-queued",
+        |store, channel, user| async move {
+            let out = store
+                .send_app_message(
+                    channel,
+                    user.id,
+                    MessageId::generate(),
+                    "",
+                    launch(),
+                    Some(WINDOW_MS),
+                )
+                .await;
+            matches!(out, Err(CreateAppSurfaceError::SlowMode { .. }))
+        },
+    )
+    .await;
+    assert!(refused, "the app message slipped past slow mode");
+}

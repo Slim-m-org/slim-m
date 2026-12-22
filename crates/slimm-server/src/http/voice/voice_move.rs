@@ -10,6 +10,7 @@ use super::super::error::ApiError;
 use super::super::escalation::escalation_guard;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
+use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
@@ -89,6 +90,9 @@ pub(super) async fn move_participant(
     }
     super::voice_rooms::check_join(&state, &to, target).await?;
 
+    let mover = state.store.user_profile(ctx.user_id).await?;
+    let moved_by_name = mover.map(|u| u.display_name).unwrap_or_default();
+
     match state.voice.remove_participant(from_id, target).await {
         Ok(()) => {}
         Err(VoiceError::Unavailable) => {
@@ -102,16 +106,15 @@ pub(super) async fn move_participant(
         }
     }
 
-    let mover = state.store.user_profile(ctx.user_id).await?;
-    let moved_by_name = mover.map(|u| u.display_name).unwrap_or_default();
-    state
+    let recorded = state
         .store
         .record_voice_move(
             ctx.user_id,
             target,
             &format!("{} to {}", from.id.0, to.id.0),
         )
-        .await?;
+        .await;
+    after_commit("the voice move history entry", recorded);
     state.hub.publish(Event::VoiceMoved {
         user_id: target,
         from_channel_id: from_id,
@@ -151,7 +154,7 @@ pub(super) async fn record_kick(
     actor: UserId,
     target: UserId,
     channel_id: ChannelId,
-) -> Result<(), ApiError> {
+) -> anyhow::Result<()> {
     if actor == target {
         return Ok(());
     }

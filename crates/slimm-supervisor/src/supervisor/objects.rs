@@ -232,12 +232,17 @@ impl Supervisor {
     }
 
     /// Container, gateway, network and, unless kept, the volume; unknown ids are a success.
+    /// Deleting the volume also clears a leftover measuring helper, so the caller holds its measuring lock then.
     pub(super) async fn teardown(&self, names: &Names, keep_volume: bool) -> Result<(), ApiError> {
         self.remove_container(&names.container, names, "connector")
             .await?;
         self.remove_container(&names.gateway, names, "gateway")
             .await?;
         self.remove_container(&names.chown, names, "chown").await?;
+        if !keep_volume {
+            self.remove_container(&names.measure, names, "measure")
+                .await?;
+        }
         if let Owned::Ours(_) = self
             .fetch(
                 &format!("/networks/{}", encode(&names.network)),

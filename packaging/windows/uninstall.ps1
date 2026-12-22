@@ -10,6 +10,10 @@ $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:LOCALAPPDATA 'slim-m'
 
 Get-Process -Name 'slimm_app' -ErrorAction SilentlyContinue | Stop-Process -Force
+# The WebView2 helpers keep their profile folders under the install and outlive the app.
+Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($root.ToLowerInvariant() + '\') } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
 
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'slim-m.lnk'
@@ -29,7 +33,12 @@ foreach ($key in @(
   if (Test-Path $key) { Remove-Item -Recurse -Force $key }
 }
 
-if (Test-Path $root) { Remove-Item -Recurse -Force $root }
+# A helper that is still shutting down can hold a file for a moment, so try for a few seconds.
+$leftover = $null
+for ($try = 0; $try -lt 10 -and (Test-Path $root); $try++) {
+  try { Remove-Item -Recurse -Force $root -ErrorAction Stop; $leftover = $null }
+  catch { $leftover = $_.Exception.Message; Start-Sleep -Seconds 1 }
+}
 
 if ($RemoveData) {
   foreach ($base in @($env:APPDATA, $env:LOCALAPPDATA)) {
@@ -40,7 +49,11 @@ if ($RemoveData) {
   }
 }
 
-Write-Host "removed slim-m from $root"
+if (Test-Path $root) {
+  Write-Host "could not remove everything under $root ($leftover); close what still uses it and run this again"
+} else {
+  Write-Host "removed slim-m from $root"
+}
 if (-not $RemoveData) {
   Write-Host 'your data is kept; run this again with -RemoveData to delete it too'
 }

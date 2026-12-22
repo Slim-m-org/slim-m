@@ -5,7 +5,7 @@
 //! rest merge (decision 0137). Any object may also be put in a frame or taken out of one by
 //! editing `props.frame_id` (decision 0145).
 
-use super::canvas_edges::{EdgeError, resolve_edge, set_hull, write_ends};
+use super::canvas_edges::{EdgeCap, EdgeError, resolve_edge, set_hull, write_ends};
 use super::canvas_frames::{FrameError, refusal, set_membership};
 use super::canvas_object_locks::locked_among;
 use super::canvas_ops_write::SubmitOpError;
@@ -191,7 +191,7 @@ async fn write_edge(
     if text.len() > crate::canvas_text::MAX_PROPS_BYTES {
         return Err(SubmitOpError::BadProps("canvas props are too large"));
     }
-    let resolved = resolve_edge(tx, channel_id, edge_id, merged)
+    let resolved = resolve_edge(tx, (channel_id, edge_id), merged, EdgeCap::Enforce)
         .await
         .map_err(|err| match err {
             EdgeError::EndMissing => SubmitOpError::NotFound,

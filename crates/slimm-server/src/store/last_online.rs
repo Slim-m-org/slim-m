@@ -13,7 +13,8 @@ impl Store {
     /// Records that `user_id` was connected until `at_ms`; never moves the stamp backwards.
     pub async fn stamp_last_online(&self, user_id: UserId, at_ms: i64) -> anyhow::Result<()> {
         sqlx::query!(
-            "UPDATE users SET last_online_at = MAX(COALESCE(last_online_at, 0), ?) WHERE id = ?",
+            "UPDATE users SET last_online_at = MAX(COALESCE(last_online_at, 0), ?) \
+             WHERE id = ? AND deleted_at IS NULL",
             at_ms,
             user_id
         )

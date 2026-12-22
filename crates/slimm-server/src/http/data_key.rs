@@ -4,12 +4,14 @@
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
+use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_manage_server};
+use super::post_commit::run_to_completion;
 use crate::admin_alerts::{AlertKind, Notifier};
 use crate::blob_sealing;
 use crate::store::DataKeyStatus;
@@ -20,7 +22,11 @@ const BODY_LIMIT: usize = 1024;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/space/data-key", get(status))
-        .route("/space/data-key/confirm", post(confirm))
+        .route(
+            "/space/data-key/confirm",
+            // Dropped midway, the seal would leave a pool connection with a shortened busy timeout.
+            post(confirm).layer(from_fn(run_to_completion)),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

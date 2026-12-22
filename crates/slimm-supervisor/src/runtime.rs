@@ -72,6 +72,12 @@ impl Runtime {
             .await
     }
 
+    /// [`Self::post`] giving up after `timeout`, for a call that waits on a long job.
+    pub async fn post_within(&self, path: &str, timeout: Duration) -> Result<Reply, ApiError> {
+        self.request(Method::POST, path, None, (timeout, MAX_BODY))
+            .await
+    }
+
     pub async fn delete(&self, path: &str) -> Result<Reply, ApiError> {
         self.request(Method::DELETE, path, None, (DEFAULT_TIMEOUT, MAX_BODY))
             .await

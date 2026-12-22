@@ -5,7 +5,8 @@
 //!
 //! Opt in with `LISTENER_REAL_LIVEKIT=ws://127.0.0.1:7880`, `LISTENER_TEST_PIPER_BIN`
 //! (the `piper` executable) and `LISTENER_TEST_PIPER_MODEL` (a voice `.onnx` with its
-//! `.onnx.json` beside it). Without them the test passes at once.
+//! `.onnx.json` beside it). Without them the test passes at once, unless `LISTENER_REQUIRE_REAL`
+//! is set, as CI does, which turns the missing variables into a failure.
 #![cfg(feature = "livekit-room")]
 
 use std::sync::Arc;
@@ -74,6 +75,10 @@ async fn a_spoken_line_is_heard_in_the_room_from_the_labelled_participant() {
         std::env::var("LISTENER_TEST_PIPER_BIN"),
         std::env::var("LISTENER_TEST_PIPER_MODEL"),
     ) else {
+        assert!(
+            std::env::var_os("LISTENER_REQUIRE_REAL").is_none(),
+            "LISTENER_REQUIRE_REAL is set but LISTENER_REAL_LIVEKIT or the LISTENER_TEST_PIPER_* variables are not"
+        );
         eprintln!(
             "skipped: LISTENER_REAL_LIVEKIT and the LISTENER_TEST_PIPER_* variables are not set"
         );

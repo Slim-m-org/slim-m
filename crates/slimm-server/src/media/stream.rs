@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::blob_ledger::BlobLedger;
 use super::blob_store::{Sealing, UploadedFile};
-use super::content_place::{ContentKind, ContentTarget, place_temp};
+use super::content_place::{ContentKind, ContentTarget, Prepared, place_prepared, prepare_temp};
 use super::durable::Name;
 use super::sealed_blob::{BlobKeys, Sealer};
 use super::{remove, to_hex};
@@ -85,67 +85,49 @@ impl PendingAttachment {
         UploadedFile::new(self.temp_path.clone(), self.keys.clone())
     }
 
-    /// Places the streamed bytes at their content-hash path, or drops the temp
-    /// file when those exact bytes are already stored - content addressing
-    /// means an identical upload is one stored copy, not a second. Atomic
-    /// within the attachments directory (a same-directory rename), the same
-    /// guarantee `write_atomic` relies on.
-    ///
-    /// `commit` takes `self` by value, so [`Drop`] still runs when this
-    /// returns - on the error path too. The rename is attempted before
-    /// `committed` is ever set to true, and only a successful rename sets it,
-    /// so a mid-rename failure (full disk, permissions, cross-device) is
-    /// never mistaken for a stored upload. That failure is handled right
-    /// here rather than by the `Drop` backstop: `temp_path` has already been
-    /// taken out of `self` to move into `commit_temp`, so by the time
-    /// `Drop::drop` runs on the returned `self`, `self.temp_path` is empty
-    /// and the backstop finds nothing to clean up. This function therefore
-    /// owns removing the temp file itself on a failed rename, best-effort,
-    /// so the failure cannot leave an orphaned temp file behind.
+    /// [`prepare`](Self::prepare) and [`commit`](PreparedAttachment::commit) in one step, for a
+    /// caller that holds no lock over it.
     pub async fn commit(self) -> io::Result<()> {
+        self.prepare().await?.commit().await
+    }
+
+    /// Hashes the streamed file, which a large one makes slow, so that a caller holding the blob
+    /// guard for the [`commit`](PreparedAttachment::commit) does not hold it for the hash too.
+    pub async fn prepare(self) -> io::Result<PreparedAttachment> {
         let hex = self.hex_id.clone();
-        self.place(&hex, ContentKind::Attachment, Name::Content)
+        self.prepare_as(&hex, ContentKind::Attachment, Name::Content)
             .await
     }
 
-    /// [`commit`](Self::commit) as the kept original of attachment `sha256_hex`, a name several
+    /// [`prepare`](Self::prepare) as the kept original of attachment `sha256_hex`, a name several
     /// uploads can map to, where a file already there stays.
-    pub async fn commit_as_original_of(self, sha256_hex: &str) -> io::Result<()> {
-        self.place(sha256_hex, ContentKind::Original, Name::Shared)
+    pub async fn prepare_as_original_of(self, sha256_hex: &str) -> io::Result<PreparedAttachment> {
+        self.prepare_as(sha256_hex, ContentKind::Original, Name::Shared)
             .await
     }
 
-    async fn place(mut self, sha256_hex: &str, content: ContentKind, kind: Name) -> io::Result<()> {
-        let temp_path = std::mem::take(&mut self.temp_path);
+    async fn prepare_as(
+        self,
+        sha256_hex: &str,
+        content: ContentKind,
+        kind: Name,
+    ) -> io::Result<PreparedAttachment> {
         let target = ContentTarget {
             dir: self.dir.clone(),
             sha256_hex,
             kind: content,
         };
-        let keys = self.keys.clone();
-        let placed = place_temp(
-            temp_path.clone(),
-            target,
-            keys.as_deref(),
+        let copy = prepare_temp(
+            self.temp_path.clone(),
+            &target,
+            self.keys.as_deref(),
             (kind, self.size),
-            &self.ledger,
         )
-        .await;
-        match placed {
-            Ok(()) => {
-                self.committed = true;
-                Ok(())
-            }
-            Err(err) => {
-                if let Err(remove_err) = remove(temp_path).await {
-                    tracing::warn!(
-                        error = %remove_err,
-                        "failed to remove temp file after a failed attachment commit",
-                    );
-                }
-                Err(err)
-            }
-        }
+        .await?;
+        Ok(PreparedAttachment {
+            pending: self,
+            copy,
+        })
     }
 
     /// Removes the temp file without storing it, for a caller refusing the
@@ -153,6 +135,34 @@ impl PendingAttachment {
     pub async fn abandon(mut self) -> io::Result<()> {
         self.committed = true;
         remove(std::mem::take(&mut self.temp_path)).await
+    }
+}
+
+/// A [`PendingAttachment`] checked and hashed, so only its placing is left.
+pub struct PreparedAttachment {
+    pending: PendingAttachment,
+    copy: Prepared,
+}
+
+impl PreparedAttachment {
+    /// Places the streamed bytes at their content-hash path, or drops the temp
+    /// file when those exact bytes are already stored - content addressing
+    /// means an identical upload is one stored copy, not a second. Atomic
+    /// within the attachments directory (a same-directory rename), the same
+    /// guarantee `write_atomic` relies on.
+    ///
+    /// Only a successful placing marks the upload committed, so [`Drop`] takes
+    /// the temp file away after a failed one (full disk, permissions).
+    pub async fn commit(self) -> io::Result<()> {
+        let Self { mut pending, copy } = self;
+        place_prepared(copy, &pending.ledger).await?;
+        pending.committed = true;
+        Ok(())
+    }
+
+    /// Removes the temp file without storing it, as [`PendingAttachment::abandon`] does.
+    pub async fn abandon(self) -> io::Result<()> {
+        self.pending.abandon().await
     }
 }
 
@@ -397,7 +407,10 @@ mod tests {
             .unwrap();
 
         pending
-            .commit_as_original_of(&"ef".repeat(32))
+            .prepare_as_original_of(&"ef".repeat(32))
+            .await
+            .unwrap()
+            .commit()
             .await
             .unwrap();
 
@@ -408,14 +421,11 @@ mod tests {
         );
     }
 
-    /// A commit whose rename fails must not orphan the temp file: the old
-    /// code set `committed` and took the path out of `self` before ever
-    /// attempting the rename, so the `Drop` backstop found nothing to clean
-    /// up and the failed-to-place bytes sat on disk forever. Reverting
-    /// `commit` to mark `committed` before calling `commit_temp`, or to drop
-    /// the explicit `remove` on the error path, reds this.
+    /// A commit whose rename fails must not orphan the temp file: marking the
+    /// upload committed before the rename would leave the `Drop` backstop
+    /// nothing to clean up, and the failed-to-place bytes on disk forever.
     ///
-    /// The destination directory does not exist, so `commit_temp` reaches and
+    /// The destination directory does not exist, so the commit reaches and
     /// fails the actual rename rather than the already-stored dedup shortcut
     /// (which only fires when the destination itself already exists).
     #[tokio::test]

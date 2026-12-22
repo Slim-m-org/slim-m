@@ -304,7 +304,7 @@ async fn select(
         FavoriteKind::Gif => {
             let url = row.gif_full_url.ok_or(ApiError::Internal)?;
             charge_select(&state, ctx.user_id)?;
-            let max_bytes = download_cap(&state).await?;
+            let max_bytes = download_cap(&state, ctx.user_id).await?;
             let mut bytes = state.gifs.download_full_from(&url, max_bytes).await?;
             // A favorite keeps only the full and preview renditions, so a stamp too heavy to animate takes the preview.
             if req.for_stamp

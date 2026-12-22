@@ -64,29 +64,7 @@ pub struct CategoryUpdate<'a> {
 impl Store {
     /// The live categories in tree order: each top-level one by position, then its sub-categories.
     pub async fn list_categories(&self) -> anyhow::Result<Vec<ChannelCategory>> {
-        let rows = sqlx::query!(
-            r#"SELECT c.id AS "id!: ChannelCategoryId", c.name AS "name!",
-                      c.position AS "position!: i64", c.created_at AS "created_at!",
-                      c.parent_id AS "parent_id: ChannelCategoryId"
-               FROM channel_categories c
-               LEFT JOIN channel_categories p ON p.id = c.parent_id
-               WHERE c.deleted_at IS NULL
-               ORDER BY COALESCE(p.position, c.position), COALESCE(p.created_at, c.created_at),
-                        COALESCE(p.id, c.id), c.parent_id IS NOT NULL,
-                        c.position, c.created_at, c.id"#
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| ChannelCategory {
-                id: r.id,
-                name: r.name,
-                position: r.position,
-                created_at: r.created_at,
-                parent_id: r.parent_id,
-            })
-            .collect())
+        Ok(categories_in(&self.pool).await?)
     }
 
     /// One live category, or `None` when it does not exist or was deleted.
@@ -212,6 +190,35 @@ impl Store {
             ..current
         })
     }
+}
+
+/// [`Store::list_categories`] on any connection, so a write can read its own result before it commits.
+pub(super) async fn categories_in<'e>(
+    db: impl SqliteExecutor<'e>,
+) -> Result<Vec<ChannelCategory>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT c.id AS "id!: ChannelCategoryId", c.name AS "name!",
+                      c.position AS "position!: i64", c.created_at AS "created_at!",
+                      c.parent_id AS "parent_id: ChannelCategoryId"
+               FROM channel_categories c
+               LEFT JOIN channel_categories p ON p.id = c.parent_id
+               WHERE c.deleted_at IS NULL
+               ORDER BY COALESCE(p.position, c.position), COALESCE(p.created_at, c.created_at),
+                        COALESCE(p.id, c.id), c.parent_id IS NOT NULL,
+                        c.position, c.created_at, c.id"#
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| ChannelCategory {
+            id: r.id,
+            name: r.name,
+            position: r.position,
+            created_at: r.created_at,
+            parent_id: r.parent_id,
+        })
+        .collect())
 }
 
 /// Refuses filing `child` under `parent` unless that keeps two levels.

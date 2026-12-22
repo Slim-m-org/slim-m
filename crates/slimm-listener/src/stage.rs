@@ -43,6 +43,9 @@ mod real {
     /// Silence after the last word, so the receiver's jitter buffer plays it out before the track ends.
     const TAIL: Duration = Duration::from_millis(400);
 
+    /// The speech runs in its own task holding a permit, so a join that never answers must end.
+    const JOIN_BUDGET: Duration = Duration::from_secs(30);
+
     pub struct LiveKitStage;
 
     impl Stage for LiveKitStage {
@@ -53,44 +56,58 @@ mod real {
             speech: &'a Speech,
         ) -> Boxed<'a, ()> {
             Box::pin(async move {
-                let (room, _events) = Room::connect(url, token, RoomOptions::default())
+                let joined = tokio::time::timeout(
+                    JOIN_BUDGET,
+                    Room::connect(url, token, RoomOptions::default()),
+                )
+                .await
+                .map_err(|_| anyhow::anyhow!("joining the room took too long"))?;
+                let (room, _events) = joined.context("joining the room")?;
+                let played = tokio::time::timeout(play_budget(speech), play(&room, speech))
                     .await
-                    .context("joining the room")?;
-                let source =
-                    NativeAudioSource::new(AudioSourceOptions::default(), STAGE_RATE, 1, 200);
-                let track = LocalAudioTrack::create_audio_track(
-                    "tts",
-                    RtcAudioSource::Native(source.clone()),
-                );
-                let options = TrackPublishOptions {
-                    source: TrackSource::Microphone,
-                    ..TrackPublishOptions::default()
-                };
-                room.local_participant()
-                    .publish_track(LocalTrack::Audio(track), options)
-                    .await
-                    .context("publishing the track")?;
-                let mut samples = resample(speech);
-                samples.extend(std::iter::repeat_n(
-                    0,
-                    (STAGE_RATE as u128 * TAIL.as_millis() / 1000) as usize,
-                ));
-                for chunk in samples.chunks(STAGE_RATE as usize / 100) {
-                    let frame = AudioFrame {
-                        data: chunk.into(),
-                        sample_rate: STAGE_RATE,
-                        num_channels: 1,
-                        samples_per_channel: chunk.len() as u32,
-                    };
-                    source
-                        .capture_frame(&frame)
-                        .await
-                        .context("sending audio")?;
-                }
-                room.close().await.context("leaving the room")?;
-                Ok(())
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("playing the speech took too long")));
+                let left = room.close().await.context("leaving the room");
+                played.and(left)
             })
         }
+    }
+
+    /// The speech's own length plus room to publish; the caller holds a speech permit meanwhile.
+    fn play_budget(speech: &Speech) -> Duration {
+        let spoken = speech.samples.len() as u64 / u64::from(speech.sample_rate.max(1));
+        Duration::from_secs(spoken + 30)
+    }
+
+    async fn play(room: &Room, speech: &Speech) -> anyhow::Result<()> {
+        let source = NativeAudioSource::new(AudioSourceOptions::default(), STAGE_RATE, 1, 200);
+        let track =
+            LocalAudioTrack::create_audio_track("tts", RtcAudioSource::Native(source.clone()));
+        let options = TrackPublishOptions {
+            source: TrackSource::Microphone,
+            ..TrackPublishOptions::default()
+        };
+        room.local_participant()
+            .publish_track(LocalTrack::Audio(track), options)
+            .await
+            .context("publishing the track")?;
+        let mut samples = resample(speech);
+        samples.extend(std::iter::repeat_n(
+            0,
+            (STAGE_RATE as u128 * TAIL.as_millis() / 1000) as usize,
+        ));
+        for chunk in samples.chunks(STAGE_RATE as usize / 100) {
+            let frame = AudioFrame {
+                data: chunk.into(),
+                sample_rate: STAGE_RATE,
+                num_channels: 1,
+                samples_per_channel: chunk.len() as u32,
+            };
+            source
+                .capture_frame(&frame)
+                .await
+                .context("sending audio")?;
+        }
+        Ok(())
     }
 }
 

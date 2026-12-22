@@ -27,4 +27,6 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # One list, shared with release-latest-allowed.sh, so the two never disagree about what makes a server image.
 mapfile -t server_paths < "$here/server-image-paths.txt"
+# The supervisor image is built by the same job; its inputs are not in the list the release guard shares.
+server_paths+=(docker/supervisor.Dockerfile .github/actions/release-supervisor-image/)
 exec "$here/image-needed.sh" server server-image "$current_sha" "${server_paths[@]}"

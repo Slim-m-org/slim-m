@@ -109,7 +109,10 @@ async fn has_room(store: &Store, media: &Media, incoming: u64) -> anyhow::Result
     };
     let pending = media.pending_bytes(None, now_ms()).await?;
     let held = store.total_attachment_bytes().await?.max(0) as u64;
-    Ok(held.saturating_add(pending).saturating_add(incoming) <= ceiling)
+    Ok(held
+        .saturating_add(pending.declared)
+        .saturating_add(incoming)
+        <= ceiling)
 }
 
 #[cfg(test)]

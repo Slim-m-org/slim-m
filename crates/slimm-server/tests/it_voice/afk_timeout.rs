@@ -474,3 +474,54 @@ async fn a_speaking_report_starts_tracking_and_ignores_a_caller_with_no_call() {
     assert_eq!(report(false).await, StatusCode::NO_CONTENT);
     assert_eq!(w.voice.afk().tracked().len(), 1);
 }
+
+#[tokio::test]
+async fn a_removal_the_sfu_refuses_is_tried_again_on_the_next_pass() {
+    let w = world("slimm-afk-retry").await;
+    let lounge = w.store.create_channel("lounge", "voice").await.unwrap();
+    settle(
+        &w,
+        AfkSettings {
+            timeout_minutes: 1,
+            action: AfkAction::Disconnect,
+            channel_id: None,
+        },
+    )
+    .await;
+    let start = Instant::now();
+    let user = seat(&w, lounge.id, start).await;
+
+    w.recorder.fail_removals(true);
+    slimm_server::afk_pass_at(&w.store, &w.voice, &w.hub, start + MINUTE * 2).await;
+    assert!(w.voice.has_heartbeat(user, lounge.id));
+    assert_eq!(w.voice.afk().tracked().len(), 1);
+
+    w.recorder.fail_removals(false);
+    slimm_server::afk_pass_at(&w.store, &w.voice, &w.hub, start + MINUTE * 2).await;
+    assert_eq!(removed_identities(&w), vec![user.to_string()]);
+}
+
+#[tokio::test]
+async fn rejoining_a_call_starts_the_silence_clock_over() {
+    let w = world("slimm-afk-rejoin").await;
+    let user = w.root;
+    let session = w.store.open_session(user, "laptop").await.unwrap();
+    let lounge = w.store.create_channel("lounge", "voice").await.unwrap();
+    let long_ago = Instant::now() - MINUTE * 9;
+    w.voice
+        .record_heartbeat_at_for_test(user, lounge.id, long_ago);
+    w.voice.afk().report_at(user, lounge.id, false, long_ago);
+    w.voice.forget_heartbeat_reporting_removed(user, lounge.id);
+
+    let uri = format!("/channels/{}/voice/heartbeat", lounge.id);
+    let back = w
+        .router
+        .clone()
+        .oneshot(request("POST", &uri, &session.access_token, None))
+        .await
+        .unwrap();
+    assert_eq!(back.status(), StatusCode::NO_CONTENT);
+
+    let (.., spoke) = w.voice.afk().tracked().pop().unwrap();
+    assert!(spoke > long_ago + MINUTE, "the old silence was kept");
+}

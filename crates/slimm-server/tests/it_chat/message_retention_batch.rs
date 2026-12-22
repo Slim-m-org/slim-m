@@ -304,3 +304,36 @@ async fn retention_prunes_the_edit_history_of_the_messages_it_deletes() {
     assert_eq!(edit_rows(&pool, old).await, 0, "history left behind");
     assert_eq!(edit_rows(&pool, fresh).await, 2, "live history untouched");
 }
+
+#[tokio::test]
+async fn channels_with_nothing_to_reclaim_do_not_use_up_the_sweeps_budget() {
+    let (s, pool, _guard) = harness("slimm-retention-op-budget").await;
+    let admin = register(&s, "root").await;
+    s.set_message_retention_days(30).await.unwrap();
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)
+         INSERT INTO channels (id, name, kind, created_at)
+         SELECT randomblob(16), 'idle-' || i, 'text', 0 FROM n",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let late = s.create_channel("late", "text").await.unwrap().id;
+    let id = s
+        .send_message(NewMessage::plain(late, admin, MessageId::generate(), "one"))
+        .await
+        .unwrap()
+        .message
+        .id;
+    s.edit_message(id, "revised", admin).await.unwrap();
+    sqlx::query("UPDATE message_ops SET created_at = ? WHERE channel_id = ? AND seq = 1")
+        .bind(-60 * DAY_MS)
+        .bind(late)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let swept = s.sweep_message_retention().await.unwrap();
+
+    assert_eq!(swept.ops_reclaimed, 1);
+}

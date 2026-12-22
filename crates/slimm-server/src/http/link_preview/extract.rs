@@ -130,6 +130,8 @@ enum Tag {
 struct MetaTags<'a> {
     rest: &'a str,
     title_done: bool,
+    /// Set once a quoted scan found no end, so every later tag ends at its first `>` in linear time.
+    plain_ends: bool,
 }
 
 impl<'a> MetaTags<'a> {
@@ -137,7 +139,20 @@ impl<'a> MetaTags<'a> {
         Self {
             rest: html,
             title_done: false,
+            plain_ends: false,
         }
+    }
+}
+
+impl MetaTags<'_> {
+    fn tag_close(&mut self, after: &str) -> Option<usize> {
+        if !self.plain_ends {
+            if let Some(end) = tag_end(after) {
+                return Some(end);
+            }
+            self.plain_ends = true;
+        }
+        after.find('>')
     }
 }
 
@@ -172,7 +187,7 @@ impl Iterator for MetaTags<'_> {
                 || lower.starts_with("meta\n")
                 || lower.starts_with("meta>");
             if is_meta {
-                let close = tag_end(after)?;
+                let close = self.tag_close(after)?;
                 let inner = &after[4..close];
                 self.rest = &after[close + 1..];
                 if let Some(tag) = parse_meta(inner) {
@@ -188,14 +203,21 @@ impl Iterator for MetaTags<'_> {
 }
 
 /// The offset of the `>` that ends the tag text in [after], skipping any inside a quoted value.
+///
+/// A quote opens a value only straight after `=`, as an HTML tokenizer reads it, so a stray one in
+/// the text cannot flip the quoting of every tag after it. None means no end outside quotes.
 fn tag_end(after: &str) -> Option<usize> {
     let mut quote = None;
+    let mut previous = b' ';
     for (at, byte) in after.bytes().enumerate() {
         match (quote, byte) {
             (None, b'>') => return Some(at),
-            (None, b'"' | b'\'') => quote = Some(byte),
+            (None, b'"' | b'\'') if previous == b'=' => quote = Some(byte),
             (Some(open), _) if open == byte => quote = None,
             _ => {}
+        }
+        if !byte.is_ascii_whitespace() {
+            previous = byte;
         }
     }
     None
@@ -394,6 +416,23 @@ mod tests {
     fn a_title_that_never_closes_does_not_hide_the_tags_after_it() {
         let html = "<title>never closed <meta property=\"og:title\" content=\"Still here\">";
         assert_eq!(extract(html).unwrap().title.as_deref(), Some("Still here"));
+    }
+
+    #[test]
+    fn a_stray_quote_in_one_tag_does_not_hide_the_tags_after_it() {
+        let html = r#"<meta property="og:title" content="27" monitor"><meta property="og:description" content="Sharp"><meta property="og:image" content="https://example.com/a.png">"#;
+        let p = extract(html).unwrap();
+        assert_eq!(p.title.as_deref(), Some("27"));
+        assert_eq!(p.description.as_deref(), Some("Sharp"));
+        assert_eq!(p.image.as_deref(), Some("https://example.com/a.png"));
+    }
+
+    #[test]
+    fn many_tags_with_unclosed_quotes_scan_in_linear_time() {
+        let html = "<meta \"=\">".repeat(26_214);
+        let started = std::time::Instant::now();
+        let _ = extract(&html);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]

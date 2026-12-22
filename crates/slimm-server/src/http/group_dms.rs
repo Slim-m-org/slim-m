@@ -35,9 +35,20 @@ pub fn routes() -> Router<AppState> {
             "/dms/groups",
             post(create).layer(from_fn(run_to_completion)),
         )
-        .route("/dms/groups/{channel_id}", patch(rename).delete(delete))
-        .route("/dms/groups/{channel_id}/members", post(add_member))
-        .route("/dms/groups/{channel_id}/leave", post(leave))
+        .route(
+            "/dms/groups/{channel_id}",
+            patch(rename)
+                .delete(delete)
+                .layer(from_fn(run_to_completion)),
+        )
+        .route(
+            "/dms/groups/{channel_id}/members",
+            post(add_member).layer(from_fn(run_to_completion)),
+        )
+        .route(
+            "/dms/groups/{channel_id}/leave",
+            post(leave).layer(from_fn(run_to_completion)),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -209,7 +220,15 @@ async fn leave(
     if outcome == LeftGroup::AlreadyOut {
         return Ok(StatusCode::NO_CONTENT);
     }
-    // Best effort: the roster change has committed, so a leaver must not stay on the call.
+    if outcome == LeftGroup::Remains {
+        state.hub.publish(Event::DmChanged { channel_id });
+    }
+    // The leaver is off the roster now, so only this tells their other devices.
+    state.hub.publish(Event::DmLeft {
+        user_id: ctx.user_id,
+        channel_id,
+    });
+    // Best effort and after the news: the roster change has committed, so a leaver must not stay on the call.
     match state
         .voice
         .remove_participant(channel_id, ctx.user_id)
@@ -221,14 +240,6 @@ async fn leave(
             tracing::warn!(%err, %channel_id, "could not remove a leaver from a group call");
         }
     }
-    if outcome == LeftGroup::Remains {
-        state.hub.publish(Event::DmChanged { channel_id });
-    }
-    // The leaver is off the roster now, so only this tells their other devices.
-    state.hub.publish(Event::DmLeft {
-        user_id: ctx.user_id,
-        channel_id,
-    });
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -243,10 +254,13 @@ async fn delete(
     require_participant(&state, ctx.user_id).await?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let deleted = state.store.delete_group_dm(ctx.user_id, channel_id).await?;
-    super::channels::end_voice_room(&state, channel_id).await;
     super::module_rooms::end_channel(&state, channel_id);
     if deleted {
         state.hub.publish(Event::ChannelDeleted { channel_id });
+    }
+    // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
+    super::channels::end_voice_room(&state, channel_id).await;
+    if deleted {
         super::channels::forget_transcripts_in_background(&state, channel_id);
         // Prune now rather than at the next 6 hourly tick: the conversation is meant to be gone.
         let (store, media, hub) = (state.store.clone(), state.media.clone(), state.hub.clone());

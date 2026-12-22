@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::categories::categories_in;
 use super::{ChannelCategory, Store};
 use crate::ids::ChannelCategoryId;
 
@@ -173,9 +174,9 @@ impl Store {
                 .await?;
             }
         }
+        let categories = categories_in(&mut *tx).await?;
         tx.commit().await?;
 
-        let categories = self.list_categories().await?;
         Ok(CategoryReorderOutcome { categories, moved })
     }
 }

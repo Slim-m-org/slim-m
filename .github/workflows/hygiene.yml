@@ -59,13 +59,17 @@ jobs:
       - name: python dependencies for the scripts/lib tests
         run: "pip install --only-binary :all: numpy==2.4.6 websockets==15.0.1"
 
+      # The version and checksum the backup image pins, so the real age round-trip tests run rather than skip.
+      - name: age for the backup tests
+        run: sudo bash scripts/install-age-for-tests.sh
+
       # The same list a contributor runs locally, so the two cannot drift.
       # It includes the scripts/lib unittests, which e2e.yml runs too, but only
       # post-merge and advisory; this is the pull_request gate on them. Each
       # gate's rationale is in its own script header.
       - name: hygiene gates
         env:
-          SLIMM_REQUIRE_TEST_DEPS: numpy,websockets,g++
+          SLIMM_REQUIRE_TEST_DEPS: numpy,websockets,g++,age
         run: bash scripts/gates.sh
 
       # rpmdev-vercmp is Fedora-only, so the COPR Release ordering tests run in the image the COPR jobs use.

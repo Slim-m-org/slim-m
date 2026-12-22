@@ -286,7 +286,6 @@ async fn update(
     let updated = state.store.update_role(role_id, changes).await;
     match updated {
         Ok(Some(role)) => {
-            let role = state.store.role(role.id).await?.ok_or(ApiError::Internal)?;
             state.hub.publish(Event::RoleChanged {
                 role_id,
                 change: before

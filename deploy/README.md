@@ -269,7 +269,9 @@ It writes `status.json` into `slimm_backup_status`, which the server mounts read
 A backup that finishes but finds database rows whose file is gone from the live volume is still drilled, and the drill decides the verdict: it passes while the mirror holds every file the database references.
 Those findings are listed under `warnings` in `status.json`, and Settings, Storage shows them beside a failed drill as its likely cause.
 Every run forgets the older copies in the mirror's `versions/` that no kept snapshot recorded; set `SLIMM_BACKUP_PRUNE_MIRROR=1` to forget mirrored files no kept snapshot references too, so deleted data leaves the backup disk after `SLIMM_BACKUP_KEEP` days.
+A module's data file leaves it the same way once the server no longer holds the file and no kept snapshot expects it; a module uninstalled with its data kept still has its file, so its copy stays.
 The server never runs a backup itself.
+A connector's data volume is not part of it; docs/OPERATING.md, Backups and restore, has the command to copy one.
 A failed run or a verified backup older than 48 hours alerts everyone with the Manage server permission; see docs/OPERATING.md, Admin alerts.
 The same volume keeps `slimm-data.key` out: back that up apart, as above, and move it off the volume (`SLIMM_DATA_KEY_FILE`) so the server can seal its identity.
 
@@ -419,6 +421,7 @@ The restored server has the same five words as the old one, because its identity
 It refuses a volume that already holds a database.
 To roll an existing deployment back, add `--force`, which moves the current database aside as `slimm.db.before-restore-<time>` instead of deleting it; remove that file once you are sure.
 Module data files are replaced the same way, each kept as `modules/<id>.db.before-restore-<time>`.
+A data key file that differs from the one on the volume replaces it the same way, and the old one is kept as `slimm-data.key.before-restore-<time>`.
 An attachment the volume already holds is left alone, so a rollback copies only what differs.
 `--force` refuses while the server still has the database open: run `docker compose down` first.
 `--db-snapshot /backup/db/<name>` picks a snapshot other than the newest, and `--list` prints them all with the migration each is at.
@@ -950,7 +953,7 @@ A later release will refuse to start on it.
 
 ## Verifying the images
 
-Release images (`slim-m-server` and `slim-m-web`) are signed with cosign in keyless mode, so there is no key to download.
+Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
 The signature names the GitHub workflow that built the image, and that name includes the repository's owner.
 The project moved from `NC1107/slim-m` to `Slim-m-org/slim-m`, so an image signed before the move carries the old owner and one signed after carries the new one.
 Accept both:
@@ -958,11 +961,11 @@ Accept both:
 ```
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image)\.yml@refs/' \
+  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image)\.yml@refs/' \
   ghcr.io/slim-m-org/slim-m-server:<version>
 ```
 
-Swap in `slim-m-web` for the web image, and `ghcr.io/nc1107/...` for an image published before the move.
+Swap in `slim-m-web`, `slim-m-backup` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
 The continuous `main` and `latest` tags of `slim-m-server` are not signed; only release versions are.
 
 ## Files

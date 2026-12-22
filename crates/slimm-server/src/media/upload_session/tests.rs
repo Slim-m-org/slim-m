@@ -5,9 +5,9 @@ use sha2::{Digest, Sha256};
 
 use futures_util::stream;
 
-struct Dirs {
-    root: PathBuf,
-    uploads: Uploads,
+pub(super) struct Dirs {
+    pub(super) root: PathBuf,
+    pub(super) uploads: Uploads,
 }
 
 impl Drop for Dirs {
@@ -16,7 +16,7 @@ impl Drop for Dirs {
     }
 }
 
-fn dirs() -> Dirs {
+pub(super) fn dirs() -> Dirs {
     let root = std::env::temp_dir().join(format!("slimm-upload-session-test-{}", Uuid::now_v7()));
     let uploads_dir = root.join("uploads");
     let attachments_dir = root.join("attachments");
@@ -28,7 +28,7 @@ fn dirs() -> Dirs {
     }
 }
 
-fn meta(size: u64) -> UploadMeta {
+pub(super) fn meta(size: u64) -> UploadMeta {
     UploadMeta {
         user_id: Uuid::now_v7().to_string(),
         filename: "big.iso".into(),
@@ -38,7 +38,7 @@ fn meta(size: u64) -> UploadMeta {
     }
 }
 
-fn body(parts: &[&[u8]]) -> impl Stream<Item = Result<Vec<u8>, io::Error>> {
+pub(super) fn body(parts: &[&[u8]]) -> impl Stream<Item = Result<Vec<u8>, io::Error>> {
     stream::iter(parts.iter().map(|p| Ok(p.to_vec())).collect::<Vec<_>>())
 }
 
@@ -264,7 +264,7 @@ async fn a_session_that_outlived_a_restart_is_re_read_from_disk() {
     assert_eq!(done.sniff_prefix, b"helloworld");
 }
 
-async fn finished(d: &Dirs, content: &[u8]) -> (Uuid, FinishedUpload) {
+pub(super) async fn finished(d: &Dirs, content: &[u8]) -> (Uuid, FinishedUpload) {
     let id = d.uploads.create(meta(content.len() as u64)).await.unwrap();
     d.uploads.append(id, 0, body(&[content])).await.unwrap();
     let done = d
@@ -299,20 +299,21 @@ async fn placing_at_a_shared_name_keeps_the_file_already_stored() {
     let kept = d.root.join("attachments").join(format!("{shared}.orig"));
     std::fs::write(&kept, b"first original").unwrap();
 
-    d.uploads.place_as_original_of(id, &shared).await.unwrap();
+    let prepared = d.uploads.prepare_as_original_of(id, &shared).await.unwrap();
+    d.uploads.place_prepared(prepared).await.unwrap();
 
     assert_eq!(std::fs::read(&kept).unwrap(), b"first original");
     assert!(d.uploads.status(id).await.unwrap().is_none());
 }
 
-fn sealing_off_but_keyed(d: &mut Dirs) -> Sealing {
+pub(super) fn sealing_off_but_keyed(d: &mut Dirs) -> Sealing {
     let keys = BlobKeys::derive(&crate::data_key::DataKey::from_bytes([5u8; 32]));
     let sealing = Sealing::with_keys(keys);
     d.uploads.use_sealing(sealing.clone());
     sealing
 }
 
-fn on_disk(dir: &std::path::Path) -> Vec<String> {
+pub(super) fn on_disk(dir: &std::path::Path) -> Vec<String> {
     std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())

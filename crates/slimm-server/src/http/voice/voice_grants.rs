@@ -3,6 +3,7 @@
 //! rights. A token fixes both when it is minted, so a change after that has to be pushed.
 
 use super::super::AppState;
+use super::super::error::ApiError;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::voice::{Grants, VoiceError};
@@ -62,6 +63,20 @@ pub(in crate::http) async fn without_speak_in_afk(
             tracing::warn!(%err, "could not read the afk settings for a voice grant");
             held
         }
+    }
+}
+
+/// Refuses a line or a clip in the AFK channel, where nobody speaks.
+pub(in crate::http) async fn refuse_in_afk(
+    state: &AppState,
+    channel_id: ChannelId,
+) -> Result<(), ApiError> {
+    let settings = state.store.afk_settings().await?;
+    match settings.channel_id == Some(channel_id) {
+        true => Err(ApiError::ForbiddenBecause(
+            "nobody can speak in the AFK channel",
+        )),
+        false => Ok(()),
     }
 }
 

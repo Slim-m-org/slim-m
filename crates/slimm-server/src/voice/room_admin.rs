@@ -62,7 +62,7 @@ impl VoiceService {
             .any(|joined| joined > at_ms)
     }
 
-    async fn remove_from_room(
+    pub(crate) async fn remove_from_room(
         &self,
         channel_id: ChannelId,
         user_id: UserId,

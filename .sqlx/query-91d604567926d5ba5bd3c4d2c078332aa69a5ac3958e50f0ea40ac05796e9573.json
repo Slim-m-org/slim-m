@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT MAX(created_at) AS \"created_at: i64\" FROM messages\n               WHERE channel_id = ? AND author_id = ?",
+  "query": "SELECT MAX(created_at) AS \"created_at: i64\" FROM messages\n           WHERE channel_id = ? AND author_id = ? AND created_at <= ?",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       true
     ]
   },
-  "hash": "a5d9be7449c4e3d67be12162cf9bab59012c4a1f59a5aca42cf480e24e3c18e2"
+  "hash": "91d604567926d5ba5bd3c4d2c078332aa69a5ac3958e50f0ea40ac05796e9573"
 }

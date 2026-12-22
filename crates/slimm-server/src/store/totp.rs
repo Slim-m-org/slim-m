@@ -35,11 +35,9 @@ pub enum TotpPolicy {
     Off,
     /// Anybody may enrol; nobody has to. The default.
     Optional,
-    /// Anybody may enrol, and a member holding an elevated permission is
-    /// expected to. Reported to the client rather than enforced at sign-in,
-    /// because a hard block at sign-in would lock out the one administrator a
-    /// deployment has before they could ever enrol; decision 0048 records
-    /// where the enforcement point belongs.
+    /// Anybody may enrol, and an administrator without a factor is refused admin
+    /// actions until they do. Sign-in and enrolment are not blocked, so the one
+    /// administrator a deployment has can always enrol; decision 0048.
     RequiredForElevated,
 }
 

@@ -165,13 +165,27 @@ async fn finish(
 ) -> Result<Json<Vec<ChannelDto>>, ApiError> {
     match outcome {
         Ok(outcome) => {
-            for channel in &outcome.channels {
-                if outcome.moved.contains(&channel.id) {
-                    let restricted = state.store.channel_restricted(channel.id).await?;
-                    state
-                        .hub
-                        .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
-                }
+            let moved = outcome
+                .channels
+                .iter()
+                .filter(|channel| outcome.moved.contains(&channel.id));
+            let mut announcements = Vec::new();
+            for channel in moved {
+                // The order has committed, so an unreadable overwrite state must not stop the rest being announced.
+                let restricted = state
+                    .store
+                    .channel_restricted(channel.id)
+                    .await
+                    .unwrap_or_else(|err| {
+                        tracing::warn!(%err, channel = %channel.id, "reordered, but could not read its visibility");
+                        true
+                    });
+                announcements.push((channel, restricted));
+            }
+            for (channel, restricted) in announcements {
+                state
+                    .hub
+                    .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
             }
             Ok(Json(
                 outcome

@@ -26,7 +26,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, UPLOAD, WRITE};
 use super::message_dto::AttachmentDto;
 use super::messages::parse_uuid;
-use super::storage_room::{ensure_room, reserve_room};
+use super::storage_room::{Incoming, ensure_room, reserve_room};
 use super::upload_errors::{body_cut, storage_error};
 use crate::ids::{ChannelId, UserId};
 use crate::media::{
@@ -167,7 +167,12 @@ async fn create(
         return replayed(id, &existing, held, (&user, req.size));
     }
     let gate = state.media.admission_gate().await;
-    ensure_room(&state, i64::try_from(req.size).unwrap_or(i64::MAX), None).await?;
+    ensure_room(
+        &state,
+        Incoming::unwritten(i64::try_from(req.size).unwrap_or(i64::MAX)),
+        None,
+    )
+    .await?;
     if uploads
         .open_sessions_for(user.clone(), now_ms())
         .await
@@ -279,7 +284,7 @@ async fn complete(
         .await
         .map_err(|_| ApiError::Conflict("another part is still uploading"))?;
     let finishing = finish_claimed(state.clone(), ctx.user_id, (id, meta), completing);
-    match tokio::spawn(finishing)
+    match super::panic_guard::spawn_request(finishing)
         .await
         .map_err(|_| ApiError::Internal)?
     {
@@ -366,7 +371,7 @@ async fn store_completed(
     }
     let size = i64::try_from(finished.size).unwrap_or(i64::MAX);
     // A refusal leaves the session in place, so the client can complete it again once there is room.
-    let mut reservation = reserve_room(state, size, Some(id)).await?;
+    let mut reservation = reserve_room(state, Incoming::on_volume(size), Some(id)).await?;
     if let Some(replacement) = super::attachment_compress::prepare(
         state,
         &uploads.received(id),
@@ -384,8 +389,12 @@ async fn store_completed(
         return replacement.store(state, user_id, received).await;
     }
     // Bytes before the metadata row, the same order `POST /attachments` keeps.
+    let prepared = match uploads.prepare(id, &finished.hex_id).await {
+        Ok(prepared) => prepared,
+        Err(err) => return Err(session_error(uploads, id, err).await),
+    };
     let placing = state.media.blob_guard().await;
-    if let Err(err) = uploads.place(id, &finished.hex_id).await {
+    if let Err(err) = uploads.place_prepared(prepared).await {
         return Err(session_error(uploads, id, err).await);
     }
     let sha256 =

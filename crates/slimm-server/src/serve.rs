@@ -41,6 +41,9 @@ pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(150);
 /// How long a response write may make no progress before the connection is dropped.
 pub const WRITE_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// How long open requests get to finish once shutdown starts; inside a container's default stop grace.
+pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(8);
+
 /// The most connections served at once.
 pub const MAX_CONNECTIONS: usize = 8192;
 
@@ -66,6 +69,7 @@ pub async fn serve(
             header_timeout: HEADER_READ_TIMEOUT,
             write_timeout: WRITE_STALL_TIMEOUT,
             max_connections,
+            drain_timeout: DRAIN_TIMEOUT,
         },
     )
     .await
@@ -77,6 +81,7 @@ pub(crate) struct Limits {
     pub(crate) header_timeout: Duration,
     pub(crate) write_timeout: Duration,
     pub(crate) max_connections: usize,
+    pub(crate) drain_timeout: Duration,
 }
 
 pub(crate) async fn serve_with_limits(
@@ -89,6 +94,7 @@ pub(crate) async fn serve_with_limits(
         header_timeout,
         write_timeout,
         max_connections,
+        drain_timeout,
     } = limits;
     let slots = Arc::new(Semaphore::new(max_connections));
     let (stopping, _) = watch::channel(false);
@@ -120,9 +126,14 @@ pub(crate) async fn serve_with_limits(
             }
         });
     }
+    // Closed first, so a connection that arrives while draining is refused instead of left hanging.
+    drop(listener);
     stopping.send_replace(true);
     // Every connection task holds one slot until it ends.
-    drop(slots.acquire_many(max_connections as u32).await);
+    let drained = slots.acquire_many(max_connections as u32);
+    if tokio::time::timeout(drain_timeout, drained).await.is_err() {
+        tracing::warn!("open requests were still running at the shutdown deadline");
+    }
     Ok(())
 }
 
@@ -183,6 +194,7 @@ mod tests {
             header_timeout,
             write_timeout: Duration::from_secs(60),
             max_connections: max,
+            drain_timeout: Duration::from_secs(5),
         })
         .await
     }
@@ -328,11 +340,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shutdown_stops_listening_and_gives_up_on_a_request_that_never_ends() {
+        let app = Router::new().route("/hold", get(std::future::pending::<&'static str>));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let limits = Limits {
+            header_timeout: Duration::from_secs(30),
+            write_timeout: Duration::from_secs(60),
+            max_connections: 8,
+            drain_timeout: Duration::from_secs(2),
+        };
+        let server = tokio::spawn(serve_with_limits(
+            listener,
+            app,
+            async move {
+                let _ = stopped.await;
+            },
+            limits,
+        ));
+        let mut held = TcpStream::connect(addr).await.unwrap();
+        held.write_all(b"GET /hold HTTP/1.1\r\nHost: x\r\n\r\n")
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        stop.send(()).unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(!server.is_finished(), "serve returned before its deadline");
+        assert!(
+            TcpStream::connect(addr).await.is_err(),
+            "the listener stayed open while the server drained"
+        );
+        let ended = tokio::time::timeout(Duration::from_secs(5), server).await;
+        assert!(ended.is_ok(), "serve waited on a request that never ends");
+    }
+
+    #[tokio::test]
     async fn a_reader_that_stops_reading_a_download_is_dropped() {
         let addr = start_with(Limits {
             header_timeout: Duration::from_secs(30),
             write_timeout: Duration::from_millis(300),
             max_connections: 8,
+            drain_timeout: Duration::from_secs(5),
         })
         .await;
         let mut stalled = TcpStream::connect(addr).await.unwrap();
@@ -356,6 +406,7 @@ mod tests {
                 header_timeout: Duration::from_secs(30),
                 write_timeout: Duration::from_secs(60),
                 max_connections: 8,
+                drain_timeout: Duration::from_secs(5),
             },
         )
         .await;

@@ -12,6 +12,10 @@ use crate::ids::{ChannelId, UserId};
 /// How long a recipient hears nothing more about a channel once told.
 pub const NOTICE_WINDOW_MS: i64 = 10 * 60 * 1000;
 
+/// How far ahead a stamp may lie and still hold: notice tasks read their clock before they race
+/// to claim. A larger gap is a clock that stepped back.
+const CLAIM_ORDER_SLACK_MS: i64 = 5_000;
+
 /// Past this many windows, lapsed ones are swept on the next claim.
 const PRUNE_ABOVE: usize = 4_096;
 
@@ -33,12 +37,12 @@ impl NoticeWindows {
         let mut opened = self.lock();
         if opened
             .get(&(channel, user))
-            .is_some_and(|at| now - *at < NOTICE_WINDOW_MS)
+            .is_some_and(|at| is_open(*at, now))
         {
             return None;
         }
         if opened.len() >= PRUNE_ABOVE {
-            opened.retain(|_, at| now - *at < NOTICE_WINDOW_MS);
+            opened.retain(|_, at| is_open(*at, now));
         }
         opened.insert((channel, user), now);
         Some(now)
@@ -53,6 +57,10 @@ impl NoticeWindows {
     }
 }
 
+fn is_open(opened_at: i64, now: i64) -> bool {
+    (-CLAIM_ORDER_SLACK_MS..NOTICE_WINDOW_MS).contains(&(now - opened_at))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +72,39 @@ mod tests {
         assert!(windows.claim(channel, user, 0).is_some());
         assert!(windows.claim(channel, user, NOTICE_WINDOW_MS - 1).is_none());
         assert!(windows.claim(channel, user, NOTICE_WINDOW_MS).is_some());
+    }
+
+    #[test]
+    fn a_window_opened_before_a_clock_stepped_back_does_not_hold() {
+        let windows = NoticeWindows::default();
+        let (channel, user) = (ChannelId::generate(), UserId::generate());
+        assert!(windows.claim(channel, user, 10_000_000).is_some());
+        assert!(windows.claim(channel, user, 1_000).is_some());
+    }
+
+    #[test]
+    fn a_claim_read_a_moment_before_the_one_that_won_is_refused() {
+        let windows = NoticeWindows::default();
+        let (channel, user) = (ChannelId::generate(), UserId::generate());
+        assert!(windows.claim(channel, user, 1_000_050).is_some());
+        assert!(windows.claim(channel, user, 1_000_000).is_none());
+        assert!(
+            windows
+                .claim(channel, user, 1_000_049 + NOTICE_WINDOW_MS)
+                .is_none(),
+            "the refused claim moved the window"
+        );
+    }
+
+    #[test]
+    fn a_sweep_keeps_a_window_opened_a_moment_ahead() {
+        let windows = NoticeWindows::default();
+        let (channel, user) = (ChannelId::generate(), UserId::generate());
+        assert!(windows.claim(channel, user, 1_000_050).is_some());
+        for _ in 0..PRUNE_ABOVE {
+            windows.claim(channel, UserId::generate(), 1_000_000);
+        }
+        assert!(windows.claim(channel, user, 1_000_100).is_none());
     }
 
     #[test]

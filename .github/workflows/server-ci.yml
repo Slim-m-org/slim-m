@@ -19,6 +19,15 @@ on:
       # Decides when `cargo nextest run` kills a hung test, so an edit to it must run the suite.
       - ".config/nextest.toml"
       - "docker/server.Dockerfile"
+      # Server tests read these fixtures and vectors from outside crates/.
+      - "docs/modules/event-fixtures/**"
+      - "docs/modules/room-fixtures/**"
+      - "docs/connectors/supervisor-fixtures/**"
+      - "docs/research/voice-command-names-2026-12-21-fixture.json"
+      - "docs/research/voice-command-phrase-2026-11-22-fixture.json"
+      - "docs/research/voice-command-phrase-2026-12-21-fixture.json"
+      - "schema/test-vectors/**"
+      - "client/packages/app/ios/RunnerTests/push_envelope_cases.json"
       - ".github/workflows/server-ci.yml"
   pull_request:
     paths:
@@ -33,6 +42,15 @@ on:
       # Decides when `cargo nextest run` kills a hung test, so an edit to it must run the suite.
       - ".config/nextest.toml"
       - "docker/server.Dockerfile"
+      # Server tests read these fixtures and vectors from outside crates/.
+      - "docs/modules/event-fixtures/**"
+      - "docs/modules/room-fixtures/**"
+      - "docs/connectors/supervisor-fixtures/**"
+      - "docs/research/voice-command-names-2026-12-21-fixture.json"
+      - "docs/research/voice-command-phrase-2026-11-22-fixture.json"
+      - "docs/research/voice-command-phrase-2026-12-21-fixture.json"
+      - "schema/test-vectors/**"
+      - "client/packages/app/ios/RunnerTests/push_envelope_cases.json"
       - ".github/workflows/server-ci.yml"
 
 permissions:

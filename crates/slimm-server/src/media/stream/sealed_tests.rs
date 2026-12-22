@@ -100,7 +100,13 @@ async fn a_sealed_original_lands_beside_its_attachment_under_a_keyed_name() {
         .await
         .unwrap();
     let compressed = "ef".repeat(32);
-    pending.commit_as_original_of(&compressed).await.unwrap();
+    pending
+        .prepare_as_original_of(&compressed)
+        .await
+        .unwrap()
+        .commit()
+        .await
+        .unwrap();
 
     assert_no_plaintext(&media, &plain);
     let (mut original, len) = media.open_original(&compressed).await.unwrap();
@@ -149,7 +155,13 @@ async fn a_sealed_original_never_replaces_a_plain_one_already_kept() {
         .stream_attachment(pieces(&upload_bytes()), u64::MAX)
         .await
         .unwrap();
-    pending.commit_as_original_of(&compressed).await.unwrap();
+    pending
+        .prepare_as_original_of(&compressed)
+        .await
+        .unwrap()
+        .commit()
+        .await
+        .unwrap();
 
     assert_eq!(std::fs::read(&kept).unwrap(), b"first original");
     let (_, len) = media.open_original(&compressed).await.unwrap();

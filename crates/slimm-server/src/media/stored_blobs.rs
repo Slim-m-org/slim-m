@@ -256,6 +256,12 @@ impl Media {
         write_content(target, bytes, &self.sealing, &self.ledger).await
     }
 
+    /// Drops any kept original of attachment `sha256_hex`, such as a stray left by an upload that never finished.
+    pub async fn remove_original(&self, sha256_hex: &str) -> io::Result<()> {
+        self.remove_attachment_blob(sha256_hex, ContentKind::Original)
+            .await
+    }
+
     /// Opens the kept original of an attachment for streaming.
     pub async fn open_original(&self, sha256_hex: &str) -> io::Result<(AsyncBlob, u64)> {
         let name = OwnedName::content(sha256_hex, ORIGINAL_SUFFIX);

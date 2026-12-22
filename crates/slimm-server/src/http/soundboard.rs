@@ -213,6 +213,7 @@ async fn play(
     if !permissions.contains(needed) {
         return Err(ApiError::Forbidden);
     }
+    super::voice::voice_grants::refuse_in_afk(&state, channel_id).await?;
     if state.store.sound_clip(clip_id).await?.is_none() {
         return Err(ApiError::NotFound("clip not found"));
     }

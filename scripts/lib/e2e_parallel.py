@@ -142,6 +142,11 @@ def merge(shards, names):
     return rows
 
 
+def skipped_scenarios(shards):
+    """Names the shards skipped, which `merge` leaves out of the rows."""
+    return [row["name"] for env, _ in shards for row in read_results(env) or [] if row.get("skipped")]
+
+
 def forgive_all_skipped(shards, codes, rows):
     """A shard whose every scenario skipped exits 1 alone; that is no failure while another shard ran something."""
     if not rows:
@@ -154,7 +159,7 @@ def forgive_all_skipped(shards, codes, rows):
     return forgiven
 
 
-def report(rows, wall, shards, codes):
+def report(rows, wall, shards, codes, skipped=()):
     failed = [r for r in rows if not r[2]]
     print(f"\n== parallel report: {len(rows)} scenarios on {len(shards)} stacks, "
           f"{wall / 60:.1f} min wall ==")
@@ -171,7 +176,12 @@ def report(rows, wall, shards, codes):
         for name, index, _, _ in failed:
             print(f"  - {name} (shard {index}, log shard-{index}.log)")
         return 1
-    print("PASS: every scenario, on every stack.")
+    if skipped:
+        print(f"PASS: every scenario that ran, on every stack; {len(skipped)} skipped:")
+        for name in skipped:
+            print(f"  - {name}")
+    else:
+        print("PASS: every scenario, on every stack.")
     return 0
 
 
@@ -236,7 +246,7 @@ def main(argv=None):
             log.close()
     rows = merge(shards, names)
     codes = forgive_all_skipped(shards, codes, rows)
-    code = report(rows, time.time() - began, shards, codes)
+    code = report(rows, time.time() - began, shards, codes, skipped_scenarios(shards))
     if args.record and code == 0:
         record_durations(rows)
     with open(os.path.join(args.work, "combined.json"), "w", encoding="utf-8") as fh:

@@ -69,16 +69,19 @@ impl Deployment {
         std::fs::write(self.status.join("status.json"), body.to_string()).unwrap();
     }
 
-    async fn tick(&self) {
-        let mut monitor = Monitor::new(
+    fn monitor(&self) -> Monitor {
+        Monitor::new(
             &self.state,
             MonitorSettings {
                 data_dir: std::env::temp_dir(),
                 backup_status_dir: Some(self.status.to_string_lossy().into_owned()),
                 min_disk_free_mb: 0,
             },
-        );
-        monitor.tick(now_ms(), Duration::from_secs(60)).await;
+        )
+    }
+
+    async fn tick(&self) {
+        self.monitor().tick(now_ms(), Duration::from_secs(60)).await;
     }
 
     async fn get(&self, path: &str) -> Value {
@@ -202,6 +205,22 @@ async fn a_failed_drill_alert_carries_what_the_backup_noted() {
         "{}",
         open[0].1
     );
+}
+
+#[tokio::test]
+async fn an_open_backup_alert_follows_the_problem_when_it_changes() {
+    let live = Deployment::new("slimm-backup-alert-changes", Media::for_tests()).await;
+    let now = now_ms();
+    let failed = |error: &str| json!({ "ok": false, "error": error, "finished_at_ms": now, "last_verified_at_ms": now - HOUR_MS });
+    let mut monitor = live.monitor();
+    live.report(failed("drill: MISSING avatars/x.sealed"));
+    monitor.tick(now, Duration::from_secs(60)).await;
+    live.report(failed("disk full"));
+    monitor.tick(now, Duration::from_secs(60)).await;
+
+    let open = live.open().await;
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert!(open[0].1.contains("disk full"), "{}", open[0].1);
 }
 
 #[tokio::test]

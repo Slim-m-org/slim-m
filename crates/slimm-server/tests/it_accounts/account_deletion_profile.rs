@@ -107,3 +107,28 @@ async fn deleting_an_account_still_names_sessions_revoked_earlier() {
     assert_eq!(revoked.len(), 2);
     assert!(revoked.contains(&first_session));
 }
+
+#[tokio::test]
+async fn a_deleted_account_keeps_no_connection_time_and_is_never_stamped_again() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-delete-last-online").await;
+    let admin = store
+        .create_account("root", "Root", "not-a-real-hash")
+        .await
+        .unwrap();
+    store.bootstrap_deployment(admin.id).await.unwrap();
+    let member = store
+        .create_account("nia", "Nia", "not-a-real-hash")
+        .await
+        .unwrap();
+    store.stamp_last_online(member.id, 1_000).await.unwrap();
+
+    store.delete_account(member.id).await.unwrap();
+    store.stamp_last_online(member.id, 2_000).await.unwrap();
+
+    let stamp: Option<i64> = sqlx::query_scalar("SELECT last_online_at FROM users WHERE id = ?")
+        .bind(member.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stamp, None);
+}

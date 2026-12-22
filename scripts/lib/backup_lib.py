@@ -164,7 +164,9 @@ def _prune_mirror(args, backup_root, db_dir):
     """Removes the versions, and with --prune-mirror the mirror files, no retained snapshot references."""
     snapshots = [*db_dir.glob("slimm-*.db"), *backup_age.encrypted_snapshots(backup_root)]
     try:
-        return backup_prune_mirror.prune(backup_root, snapshots, getattr(args, "prune_mirror", False)), []
+        modules_dir = getattr(args, "modules_dir", None) or Path(args.database_path).parent / "modules"
+        mirror = getattr(args, "prune_mirror", False)
+        return backup_prune_mirror.prune(backup_root, snapshots, mirror, modules_dir), []
     except backup_prune_mirror.Refused as refused:
         return [], [f"the mirror was not pruned: {refused}"]
 
@@ -262,6 +264,7 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
         "pruned_mirror_files": mirror_pruned,
         "not_covered": [
             "operator secrets in deploy/.env (LiveKit, Litestream, ACME)",
+            "connector data volumes (find them with docker volume ls --filter label=org.slim-m.role=volume); see docs/OPERATING.md, Backups and restore",
         ],
     }
     Path(str(final_db) + ".manifest.json").write_text(json.dumps(manifest, indent=2))

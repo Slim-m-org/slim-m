@@ -22,6 +22,9 @@ pub struct Docker {
     /// What the measuring helper prints for a connector; absent means it prints nothing.
     pub sizes: HashMap<String, u64>,
     pub helper_fails: bool,
+    pub volume_missing: bool,
+    /// A leftover measuring helper container, by connector id.
+    pub leftover_helpers: HashSet<String>,
     pub stop_fails: HashSet<String>,
     pub stopped: Vec<String>,
     pub network_exists: bool,
@@ -76,6 +79,18 @@ async fn answer(State(docker): State<Shared>, method: Method, uri: Uri) -> Respo
             }).collect();
             Value::from(items).into_json()
         }
+        ("GET", ["containers", name, "json"]) if name.starts_with("slimm-q-") => {
+            match docker.lock().unwrap().leftover_helpers.contains(id_of(name)) {
+                true => json!({"Config": {"Labels": labels(id_of(name), "measure")}}).into_json(),
+                false => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+        ("DELETE", ["containers", name]) => {
+            if name.starts_with("slimm-q-") {
+                docker.lock().unwrap().leftover_helpers.remove(id_of(name));
+            }
+            StatusCode::NO_CONTENT.into_response()
+        }
         ("GET", ["containers", name, "json"]) => {
             let known = docker.lock().unwrap().connectors.iter().any(|(id, _)| name.ends_with(id.as_str()));
             match name.starts_with("slimm-c-") && known {
@@ -83,6 +98,7 @@ async fn answer(State(docker): State<Shared>, method: Method, uri: Uri) -> Respo
                 false => StatusCode::NOT_FOUND.into_response(),
             }
         }
+        ("GET", ["volumes", _]) if docker.lock().unwrap().volume_missing => StatusCode::NOT_FOUND.into_response(),
         ("GET", ["volumes", name]) => json!({"Labels": labels(id_of(name), "volume")}).into_json(),
         ("GET", ["networks", name]) if name.starts_with("slimm-n-") => {
             match docker.lock().unwrap().network_exists {

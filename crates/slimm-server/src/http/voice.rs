@@ -8,6 +8,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::{Authed, Query, enforce};
 use super::messages::parse_uuid;
+use super::post_commit::run_to_completion;
 use super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{ChannelId, DeviceId, UserId};
@@ -87,7 +89,9 @@ pub fn routes() -> Router<AppState> {
         .route("/channels/{channel_id}/voice/roster", get(roster))
         .route(
             "/channels/{channel_id}/voice/heartbeat",
-            post(heartbeat).delete(forget_heartbeat),
+            post(heartbeat)
+                .delete(forget_heartbeat)
+                .layer(from_fn(run_to_completion)),
         )
         .route(
             "/channels/{channel_id}/voice/deafened",
@@ -103,11 +107,11 @@ pub fn routes() -> Router<AppState> {
         )
         .route(
             "/channels/{channel_id}/voice/participants/{user_id}/kick",
-            post(kick),
+            post(kick).layer(from_fn(run_to_completion)),
         )
         .route(
             "/channels/{channel_id}/voice/participants/{user_id}/move",
-            post(voice_move::move_participant),
+            post(voice_move::move_participant).layer(from_fn(run_to_completion)),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -269,6 +273,11 @@ async fn heartbeat(
         .voice
         .record_heartbeat_reporting_new(ctx.user_id, channel_id);
     if is_a_real_join {
+        // A rejoin starts the silence clock over; the leave left the old one for the sweep to find.
+        state
+            .voice
+            .afk()
+            .touch_at(ctx.user_id, channel_id, std::time::Instant::now());
         // A report sent before this first beat could not nudge, so the cached read may predate it.
         state.voice.roster_cache().invalidate(channel_id);
         state
@@ -491,7 +500,13 @@ async fn kick(
 
     match state.voice.remove_participant(channel_id, target).await {
         Ok(()) => {
-            voice_move::record_kick(&state, ctx.user_id, target, channel_id).await?;
+            if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await
+            {
+                tracing::warn!(
+                    ?err,
+                    "voice kick done, but its history entry was not written"
+                );
+            }
             Ok(StatusCode::NO_CONTENT)
         }
         Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(

@@ -155,9 +155,19 @@ impl Store {
         let name = name.unwrap_or("");
         let now = now_ms();
         let mut tx = self.begin_write().await?;
-        // Probed again under the write lock: a concurrent create with this id may have just landed.
-        if let Some(existing) = self.replayed_group(creator, id).await? {
-            return Ok((existing, false));
+        // Probed again on the transaction, since pool reads here can starve behind this lock.
+        let taken = sqlx::query_scalar!(
+            r#"SELECT EXISTS(SELECT 1 FROM channels WHERE id = ?) AS "taken!: bool""#,
+            channel_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if taken {
+            drop(tx);
+            return match self.replayed_group(creator, id).await? {
+                Some(existing) => Ok((existing, false)),
+                None => Err(GroupDmError::IdTaken),
+            };
         }
         for &person in &people {
             Self::refuse_at_group_cap(&mut tx, person).await?;
@@ -253,11 +263,21 @@ impl Store {
             return Err(GroupDmError::Full);
         }
         Self::refuse_at_group_cap(&mut tx, new_member).await?;
-        let blockers = self.blockers_of(new_member).await?;
-        if !self.blocked_among(new_member, &members).await?.is_empty()
-            || members.iter().any(|member| blockers.contains(member))
-        {
-            return Err(GroupDmError::Blocked);
+        for &member in &members {
+            let blocked = sqlx::query_scalar!(
+                r#"SELECT EXISTS(SELECT 1 FROM user_blocks
+                                 WHERE (blocker_id = ? AND blocked_id = ?)
+                                    OR (blocker_id = ? AND blocked_id = ?)) AS "blocked!: bool""#,
+                new_member,
+                member,
+                member,
+                new_member
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            if blocked {
+                return Err(GroupDmError::Blocked);
+            }
         }
         let now = now_ms();
         sqlx::query!(

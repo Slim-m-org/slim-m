@@ -437,3 +437,34 @@ async fn an_oversized_registry_response_is_refused_rather_than_buffered() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[tokio::test]
+async fn an_uninstall_after_a_reinstall_is_audited_again() {
+    let (s, _guard) = store("slimm-dock-audit-reinstall").await;
+    let (admin, _member) = deployment(&s).await;
+    let session = s.open_session(admin.id, "laptop").await.unwrap();
+    let token = session.access_token.as_str();
+    let router = app(s, Dock::for_test(&fake_registry().await));
+    let uri = "/space/dock/modules/code-exec/install";
+
+    for step in ["POST", "DELETE", "POST", "DELETE", "POST", "DELETE"] {
+        let request = match step {
+            "POST" => req_json("POST", uri, token, json!({ "version": "0.1.0" })),
+            _ => req("DELETE", uri, token),
+        };
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert!(response.status().is_success(), "{step}");
+    }
+
+    let log = router
+        .oneshot(req("GET", "/space/audit-log", token))
+        .await
+        .unwrap();
+    let entries = json_body(log).await;
+    let uninstalls = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["action"] == "module.uninstall");
+    assert_eq!(uninstalls.count(), 3, "{entries:?}");
+}

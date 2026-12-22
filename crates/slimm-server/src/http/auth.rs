@@ -9,6 +9,7 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, post};
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ use super::extract::{
     limit_key,
 };
 use super::invites::invite_code_key;
+use super::post_commit::run_to_completion;
 use super::session_revocation::sessions_revoked;
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -43,12 +45,21 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/register", post(register))
         .route("/auth/trial", post(create_trial))
         .route("/account/keep", post(keep_trial))
-        .route("/auth/login", post(login))
+        .route("/auth/login", post(login).layer(from_fn(run_to_completion)))
         .route("/auth/username/check", post(check_username))
-        .route("/auth/refresh", post(refresh))
+        .route(
+            "/auth/refresh",
+            post(refresh).layer(from_fn(run_to_completion)),
+        )
         .route("/auth/ws-ticket", post(ws_ticket))
-        .route("/auth/logout", post(logout))
-        .route("/account", delete(delete_account))
+        .route(
+            "/auth/logout",
+            post(logout).layer(from_fn(run_to_completion)),
+        )
+        .route(
+            "/account",
+            delete(delete_account).layer(from_fn(run_to_completion)),
+        )
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
 }
 

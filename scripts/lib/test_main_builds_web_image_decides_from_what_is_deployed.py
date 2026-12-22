@@ -31,6 +31,18 @@ class MainBuildsWebImageDecidesFromWhatIsDeployedTest(unittest.TestCase):
     def test_the_undeployed_step_runs_the_web_script(self):
         self.assertIn("scripts/web-image-needed.sh", job_block("changes"))
 
+    def test_listener_and_backup_also_ask_what_is_undeployed(self):
+        changes = job_block("changes")
+        for name in ("listener", "backup"):
+            output = re.search(rf"^      {name}: (.+)$", changes, re.M)
+            self.assertIn(f"steps.undeployed.outputs.{name} == 'true'", output.group(1))
+            self.assertIn(f"scripts/{name}-image-needed.sh", changes)
+
+    def test_the_server_check_sees_the_supervisor_image_inputs(self):
+        script = (ROOT / "scripts" / "server-image-needed.sh").read_text()
+        self.assertIn("docker/supervisor.Dockerfile", script)
+        self.assertIn(".github/actions/release-supervisor-image/", script)
+
     def test_client_jobs_still_decide_from_the_push_diff(self):
         output = re.search(r"^      client: (.+)$", job_block("changes"), re.M)
         self.assertNotIn("undeployed", output.group(1))

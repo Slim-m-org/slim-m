@@ -230,12 +230,11 @@ pub(in crate::http) async fn list_ops(
     State(state): State<AppState>,
 ) -> Result<Json<CanvasOpsPageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let permissions = canvas_read_access(&state, ctx.user_id, channel_id).await?;
+    let mut permissions = canvas_read_access(&state, ctx.user_id, channel_id).await?;
     if params.after_seq < 0 {
         return Err(ApiError::BadRequest("after_seq must not be negative"));
     }
     let limit = params.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let moderates = permissions.contains(Permissions::MANAGE_CANVAS);
 
     let wait = clamp_wait(params.wait);
     // Subscribed before the first read, so an op landing between the read and the park still wakes it.
@@ -250,16 +249,23 @@ pub(in crate::http) async fn list_ops(
         .await?;
     if let Some((_slot, mut events)) = parked {
         let deadline = Instant::now() + wait;
+        let mut woken = false;
         while page.ops.is_empty()
             && !page.reset
             && op_arrived(&mut events, channel_id, deadline).await
         {
+            woken = true;
             page = state
                 .store
                 .list_canvas_ops(channel_id, params.after_seq, limit)
                 .await?;
         }
+        // The wait can outlast the caller's access, so what it woke to is read again against it.
+        if woken {
+            permissions = canvas_read_access(&state, ctx.user_id, channel_id).await?;
+        }
     }
+    let moderates = permissions.contains(Permissions::MANAGE_CANVAS);
     let mut placed: Vec<&mut CanvasObject> = page
         .ops
         .iter_mut()

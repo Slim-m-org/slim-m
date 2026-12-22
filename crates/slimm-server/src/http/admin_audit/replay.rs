@@ -9,7 +9,20 @@ use sha2::{Digest, Sha256};
 
 const WINDOW: Duration = Duration::from_secs(30);
 
-type Seen = HashMap<[u8; 32], ([u8; 32], Instant)>;
+/// The latest write in a slot.
+struct Latest {
+    values: [u8; 32],
+    /// [`Seen::overwrites`] as this write left it.
+    overwrites: u64,
+    at: Instant,
+}
+
+#[derive(Default)]
+struct Seen {
+    writes: HashMap<[u8; 32], Latest>,
+    /// Counts overwrite changes: several routes write the same rows, so any one ends every other's replay.
+    overwrites: u64,
+}
 
 fn seen() -> &'static Mutex<Seen> {
     static SEEN: OnceLock<Mutex<Seen>> = OnceLock::new();
@@ -22,23 +35,25 @@ pub struct Write<'a> {
     pub path: &'a str,
     pub action: &'a str,
     pub target: Option<&'a str>,
+    /// The request's path parameters, so the slot names the concrete resource.
+    pub params: &'a str,
     pub detail: &'a str,
     pub body: &'a str,
 }
 
 impl Write<'_> {
-    /// One slot per actor and route, shared by every action on that path.
+    /// One slot per resource, shared by every actor, method and action on it.
     fn slot(&self) -> [u8; 32] {
-        digest(&[
-            self.actor,
-            self.path,
-            self.target.unwrap_or(""),
-            self.detail,
-        ])
+        digest(&[self.path, self.target.unwrap_or(""), self.params])
     }
 
     fn values(&self) -> [u8; 32] {
-        digest(&[self.action, self.body])
+        digest(&[self.actor, self.action, self.detail, self.body])
+    }
+
+    /// Whether this is a channel or category overwrite route: single, bulk or sync.
+    fn writes_overwrites(&self) -> bool {
+        self.path.contains("/overwrites")
     }
 
     /// Whether this write repeats the latest one in its slot, values included, inside the window.
@@ -47,10 +62,24 @@ impl Write<'_> {
         let mut seen = seen()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        seen.retain(|_, (_, at)| now.duration_since(*at) < WINDOW);
+        seen.writes
+            .retain(|_, latest| now.duration_since(latest.at) < WINDOW);
         let values = self.values();
-        let previous = seen.insert(self.slot(), (values, now));
-        previous.is_some_and(|(last, _)| last == values)
+        let slot = self.slot();
+        let shared = self.writes_overwrites();
+        let repeats = seen.writes.get(&slot).is_some_and(|latest| {
+            latest.values == values && (!shared || latest.overwrites == seen.overwrites)
+        });
+        if shared && !repeats {
+            seen.overwrites += 1;
+        }
+        let latest = Latest {
+            values,
+            overwrites: seen.overwrites,
+            at: now,
+        };
+        seen.writes.insert(slot, latest);
+        repeats
     }
 
     /// Forgets the write, so a retry after a failed insert is not taken for a replay.
@@ -58,7 +87,7 @@ impl Write<'_> {
         let mut seen = seen()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        seen.remove(&self.slot());
+        seen.writes.remove(&self.slot());
     }
 }
 
@@ -69,4 +98,30 @@ fn digest(parts: &[&str]) -> [u8; 32] {
         hasher.update(part.as_bytes());
     }
     hasher.finalize().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write<'a>(actor: &'a str, action: &'a str, detail: &'a str) -> Write<'a> {
+        Write {
+            actor,
+            path: "/space/dock/modules/{id}/install",
+            action,
+            target: Some("dice"),
+            params: r#"{"id":"dice"}"#,
+            detail,
+            body: "",
+        }
+    }
+
+    #[test]
+    fn a_write_with_other_fields_to_the_same_resource_ends_the_replay() {
+        let actor = "replay-test-slot-sharing";
+        assert!(!write(actor, "module.uninstall", "{}").is_replay());
+        assert!(!write(actor, "module.install", r#"{"fields":["version"]}"#).is_replay());
+        assert!(!write(actor, "module.uninstall", "{}").is_replay());
+        assert!(write(actor, "module.uninstall", "{}").is_replay());
+    }
 }

@@ -376,8 +376,8 @@ impl Store {
             },
         )
         .await?;
-        tx.commit().await?;
 
+        // Read inside the write, so no fallible await sits between the commit and the announcement.
         let bot = sqlx::query!(
             r#"SELECT u.id AS "user_id!: UserId", u.username, u.display_name, u.created_at, u.bot_prefix,
                       t.name AS "token_name?", t.last_used_at AS "last_used_at?"
@@ -386,8 +386,9 @@ impl Store {
                WHERE u.id = ?"#,
             bot_user_id
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(Bot {
             user_id: bot.user_id,
             username: bot.username,

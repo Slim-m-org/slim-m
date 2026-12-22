@@ -98,13 +98,21 @@ pub(in crate::store) async fn hull_of(
     Ok(Some(edge_hull(&parts)))
 }
 
+/// Whether [`resolve_edge`] holds an object to the per-object connection cap.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::store) enum EdgeCap {
+    Enforce,
+    /// For edges already accepted, such as a copy: a restore can leave an object past the cap.
+    Skip,
+}
+
 /// Checks every attached end of an edge about to be placed or edited and derives its hull.
 /// `edge_id` is the edge being edited, so its own current ends do not count against the cap.
 pub(in crate::store) async fn resolve_edge(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-    channel_id: ChannelId,
-    edge_id: CanvasObjectId,
+    (channel_id, edge_id): (ChannelId, CanvasObjectId),
     props: &Value,
+    cap: EdgeCap,
 ) -> Result<ResolvedEdge, EdgeError> {
     let (from, to) = edge_ends(props).map_err(|_| EdgeError::EndMissing)?;
     let mut ends = Vec::with_capacity(2);
@@ -127,7 +135,9 @@ pub(in crate::store) async fn resolve_edge(
                 if !ATTACHABLE_KINDS.contains(&found.kind.as_str()) {
                     return Err(EdgeError::EndNotAttachable);
                 }
-                if live_edges_on(tx, id, edge_id).await? >= MAX_EDGES_PER_OBJECT {
+                if cap == EdgeCap::Enforce
+                    && live_edges_on(tx, id, edge_id).await? >= MAX_EDGES_PER_OBJECT
+                {
                     return Err(EdgeError::TooManyEdges);
                 }
                 ends.push((name, id));

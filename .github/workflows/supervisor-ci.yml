@@ -7,6 +7,10 @@ on:
     paths:
       - "crates/slimm-supervisor/**"
       - "docker/supervisor.Dockerfile"
+      # The ignored Docker tests build against these, so a bump must run them before a release does.
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
       - "docs/connectors/supervisor-fixtures/**"
       - ".github/workflows/supervisor-ci.yml"
   push:
@@ -14,6 +18,10 @@ on:
     paths:
       - "crates/slimm-supervisor/**"
       - "docker/supervisor.Dockerfile"
+      # The ignored Docker tests build against these, so a bump must run them before a release does.
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
       - "docs/connectors/supervisor-fixtures/**"
       - ".github/workflows/supervisor-ci.yml"
   merge_group:

@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id: CanvasCommentId\", channel_id AS \"channel_id: ChannelId\",\n                      object_id AS \"object_id: CanvasObjectId\", author_id AS \"author_id: UserId\",\n                      body, created_at, edited_at\n               FROM canvas_comments\n               WHERE object_id = ? AND deleted_at IS NULL ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: CanvasCommentId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "channel_id: ChannelId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "object_id: CanvasObjectId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "object_id"
+          }
+        }
+      },
+      {
+        "name": "author_id: UserId",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "edited_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "edited_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fb8fa13ba20c433a55199d69e451d73c2cd3ff43d7595dc9c3fa3d8e4f588902"
+}

@@ -98,7 +98,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
             ],
         ) => Rule::Never,
         (_, ["dms", ..]) => Rule::Needs(Permissions::SEND_MESSAGES),
-        (_, ["attachments", ..]) => Rule::Needs(Permissions::ATTACH_FILES),
+        (_, ["attachments" | "downloads", ..]) => Rule::Needs(Permissions::ATTACH_FILES),
         (_, ["channels", "{}", "voice", ..]) => Rule::Needs(Permissions::CONNECT),
         (
             "GET",
@@ -160,6 +160,13 @@ mod tests {
             rule("POST", &seg("/dms")),
             Rule::Needs(Permissions::SEND_MESSAGES)
         );
+        for (m, p) in [("GET", "/attachments/{}"), ("POST", "/downloads/links")] {
+            assert_eq!(
+                rule(m, &seg(p)),
+                Rule::Needs(Permissions::ATTACH_FILES),
+                "{m} {p}"
+            );
+        }
         for p in ["/link-preview", "/link-preview/image/{}"] {
             assert_eq!(
                 rule("GET", &seg(p)),

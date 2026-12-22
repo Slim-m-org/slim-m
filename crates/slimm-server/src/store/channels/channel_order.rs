@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::super::{Channel, Store};
+use super::super::{Channel, Store, bootstrap};
 use crate::ids::{ChannelCategoryId, ChannelId};
 
 /// One rail section's ordered contents, as submitted by a drag: the category
@@ -269,9 +269,9 @@ impl Store {
             .await?;
         }
         moved.extend(settle_rooms(&mut tx).await?);
+        // Read inside the write, so no fallible await sits between the commit and the announcement.
+        let channels = bootstrap::channels_in(&mut *tx).await?;
         tx.commit().await?;
-
-        let channels = self.list_channels().await?;
         Ok(ReorderOutcome { channels, moved })
     }
 
@@ -400,9 +400,9 @@ impl Store {
             }
         }
         moved.extend(settle_rooms(&mut tx).await?);
+        // Read inside the write, so no fallible await sits between the commit and the announcement.
+        let channels = bootstrap::channels_in(&mut *tx).await?;
         tx.commit().await?;
-
-        let channels = self.list_channels().await?;
         Ok(ReorderOutcome { channels, moved })
     }
 }

@@ -121,6 +121,64 @@ class RestoreTest(RestoreTestCase):
         self.assertEqual(
             (self.data_dir / kept[0]).read_bytes(), b"the old database")
 
+    def test_a_failed_copy_leaves_the_live_database_where_it_was(self):
+        self._back_up()
+        self.data_dir.mkdir()
+        (self.data_dir / "slimm.db").write_bytes(b"the old database")
+
+        with mock.patch("shutil.copy2", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):
+                self._restore("--force")
+
+        self.assertEqual((self.data_dir / "slimm.db").read_bytes(), b"the old database")
+        self.assertEqual([p.name for p in self.data_dir.glob("*before-restore*")], [])
+        self.assertFalse((self.data_dir / ".slimm.db.restoring").exists())
+
+    def test_force_keeps_a_different_data_key_it_replaces(self):
+        self._back_up()
+        self.data_dir.mkdir()
+        (self.data_dir / "slimm.db").write_bytes(b"the old database")
+        (self.data_dir / "slimm-data.key").write_text("b2xkLWtleQ==")
+        key = self.root / "other-key"
+        key.write_text("bmV3LWtleQ==")
+
+        code, output = self._restore("--force", "--data-key-file", str(key))
+
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.data_dir / "slimm-data.key").read_text(), "bmV3LWtleQ==")
+        kept = list(self.data_dir.glob("slimm-data.key.before-restore-*"))
+        self.assertEqual([p.read_text() for p in kept], ["b2xkLWtleQ=="])
+        self.assertIn(kept[0].name, output)
+
+    def test_force_keeps_a_data_key_this_user_cannot_read_and_finishes(self):
+        self._back_up()
+        self.data_dir.mkdir()
+        (self.data_dir / "slimm.db").write_bytes(b"the old database")
+        placed = self.data_dir / "slimm-data.key"
+        placed.write_text("b2xkLWtleQ==")
+        placed.chmod(0)
+        key = self.root / "other-key"
+        key.write_text("bmV3LWtleQ==")
+
+        code, output = self._restore("--force", "--data-key-file", str(key))
+
+        self.assertEqual(code, 0, output)
+        self.assertEqual(placed.read_text(), "bmV3LWtleQ==")
+        self.assertEqual(len(list(self.data_dir.glob("slimm-data.key.before-restore-*"))), 1)
+
+    def test_force_with_the_same_data_key_keeps_no_copy(self):
+        self._back_up()
+        self.data_dir.mkdir()
+        (self.data_dir / "slimm.db").write_bytes(b"the old database")
+        (self.data_dir / "slimm-data.key").write_text("c2FtZQ==")
+        key = self.root / "same-key"
+        key.write_text("c2FtZQ==")
+
+        code, _ = self._restore("--force", "--data-key-file", str(key))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(list(self.data_dir.glob("slimm-data.key.before-restore-*")), [])
+
     def test_force_moves_an_old_module_file_and_its_wal_aside(self):
         self._back_up()
         modules = self.data_dir / "modules"

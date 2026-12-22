@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS(SELECT 1 FROM user_blocks\n                                 WHERE (blocker_id = ? AND blocked_id = ?)\n                                    OR (blocker_id = ? AND blocked_id = ?)) AS \"blocked!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "blocked!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "419685cb9421fde4ac8bcb552caa54b5f75748cafe2cbac83c32c5f16654e0b9"
+}

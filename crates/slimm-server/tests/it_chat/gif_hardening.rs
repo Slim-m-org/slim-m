@@ -84,6 +84,7 @@ struct Harness {
     token: String,
     user: UserId,
     store: Store,
+    pool: sqlx::SqlitePool,
     _guard: support::TestDbGuard,
 }
 
@@ -94,7 +95,7 @@ async fn harness(
     limiter: RateLimiter,
     admin_cap: Option<u64>,
 ) -> Harness {
-    let (store, guard) = support::new_store(prefix).await;
+    let (store, pool, guard) = support::new_store_with_pool(prefix).await;
     let account = store
         .create_account("alice", "alice", "not-a-real-hash")
         .await
@@ -118,6 +119,7 @@ async fn harness(
         token,
         user: account.id,
         store,
+        pool,
         _guard: guard,
     }
 }
@@ -172,6 +174,28 @@ async fn a_gif_over_the_admins_attachment_cap_is_refused() {
         Some(64),
     )
     .await;
+    let id = h.search_token().await;
+    assert_ne!(h.select(&id).await, StatusCode::CREATED);
+    assert_eq!(h.stored_bytes().await, 0);
+}
+
+#[tokio::test]
+async fn a_trial_account_cannot_pick_a_gif_past_its_own_upload_limit() {
+    let nine_mib = 9 * 1024 * 1024;
+    let base = spawn(move |_| bytes_of(gif(nine_mib, 1))).await;
+    let h = harness(
+        "slimm-gif-trial-cap",
+        &base,
+        Media::for_tests(),
+        RateLimiter::new(),
+        None,
+    )
+    .await;
+    sqlx::query("INSERT INTO trial_accounts (user_id, created_at, last_seen_at) VALUES (?, 0, 0)")
+        .bind(h.user)
+        .execute(&h.pool)
+        .await
+        .unwrap();
     let id = h.search_token().await;
     assert_ne!(h.select(&id).await, StatusCode::CREATED);
     assert_eq!(h.stored_bytes().await, 0);

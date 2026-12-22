@@ -16,6 +16,11 @@ impl Media {
         self.memory.admit(estimate).await
     }
 
+    /// Whether a job of `estimate` bytes could ever be admitted, however long it waits.
+    pub fn memory_fits(&self, estimate: u64) -> bool {
+        self.memory.can_ever_admit(estimate)
+    }
+
     /// Replaces the compression memory budget, so a test can shrink it.
     pub fn with_memory_budget(mut self, budget: MemoryBudget) -> Self {
         self.memory = budget.clone();

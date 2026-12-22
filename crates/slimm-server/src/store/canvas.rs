@@ -278,7 +278,9 @@ async fn place_edge(
 ) -> Result<Placement, PlaceError> {
     let props: serde_json::Value = serde_json::from_str(request.props)
         .map_err(|_| PlaceError::Internal(anyhow::anyhow!("edge props are not JSON")))?;
-    let resolved = canvas_edges::resolve_edge(tx, channel_id, id, &props).await?;
+    let resolved =
+        canvas_edges::resolve_edge(tx, (channel_id, id), &props, canvas_edges::EdgeCap::Enforce)
+            .await?;
     let with_hull = PlaceRequest {
         kind: request.kind,
         bounds: resolved.hull,

@@ -222,6 +222,22 @@ async fn someone_server_muted_in_the_call_is_refused() {
 }
 
 #[tokio::test]
+async fn nobody_speaks_a_line_in_the_afk_channel() {
+    let rig = rig().await;
+    let member = rig.caller("member", true).await;
+    rig.store
+        .set_afk_settings(slimm_server::store::AfkSettings {
+            channel_id: Some(rig.channel_id),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let (status, body) = rig.say(&member, "hello").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(rig.fake.texts().is_empty());
+}
+
+#[tokio::test]
 async fn someone_who_may_not_send_messages_is_refused() {
     let rig = rig().await;
     let quiet = rig.caller("quiet", true).await;

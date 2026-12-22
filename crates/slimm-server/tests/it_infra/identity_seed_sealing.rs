@@ -3,13 +3,14 @@
 //! copy left on disk, and with every derived key unchanged (sealed-transport plan 3.9).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use slimm_server::config::Config;
 use slimm_server::data_key::DataKey;
 use slimm_server::data_key::source::KeySource;
 use slimm_server::identity::{derived_key, purpose};
 use slimm_server::store::{KeyOrigin, SealOutcome, Store};
-use sqlx::SqlitePool;
+use sqlx::{Connection, SqlitePool};
 
 use crate::support;
 
@@ -166,6 +167,76 @@ async fn sealing_changes_no_derived_key_and_leaves_no_seed_on_disk() {
 }
 
 #[tokio::test]
+async fn a_reader_holding_the_log_does_not_stop_sealing_and_the_truncation_follows() {
+    let rig = rig(outside()).await;
+    let seed = raw_seed(&rig.pool).await;
+    let mut reader =
+        sqlx::SqliteConnection::connect(&format!("sqlite://{}", db_path(&rig.dir).display()))
+            .await
+            .unwrap();
+    sqlx::query("BEGIN").execute(&mut reader).await.unwrap();
+    sqlx::query("SELECT * FROM server_identity")
+        .fetch_all(&mut reader)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        rig.store.seal_identity_seed_if_recoverable().await.unwrap(),
+        SealOutcome::Sealed
+    );
+
+    sqlx::query("COMMIT").execute(&mut reader).await.unwrap();
+    rig.store.seal_identity_seed_if_recoverable().await.unwrap();
+    assert!(
+        files_holding(&rig.dir, &seed).is_empty(),
+        "the seed is still in {:?}",
+        files_holding(&rig.dir, &seed)
+    );
+}
+
+/// The held write lock lets both calls read the raw seed before either one seals it.
+#[tokio::test]
+async fn overlapping_seals_leave_the_owed_truncation_for_the_next_pass() {
+    let rig = rig(outside()).await;
+    let seed = raw_seed(&rig.pool).await;
+    let url = format!("sqlite://{}", db_path(&rig.dir).display());
+    let mut reader = sqlx::SqliteConnection::connect(&url).await.unwrap();
+    sqlx::query("BEGIN").execute(&mut reader).await.unwrap();
+    sqlx::query("SELECT * FROM server_identity")
+        .fetch_all(&mut reader)
+        .await
+        .unwrap();
+    let mut writer = sqlx::SqliteConnection::connect(&url).await.unwrap();
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut writer)
+        .await
+        .unwrap();
+
+    let (one, two, ()) = tokio::join!(
+        rig.store.seal_identity_seed_if_recoverable(),
+        rig.store.seal_identity_seed_if_recoverable(),
+        async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            sqlx::query("COMMIT").execute(&mut writer).await.unwrap();
+        },
+    );
+    let outcomes = [one.unwrap(), two.unwrap()];
+    assert!(outcomes.contains(&SealOutcome::Sealed), "{outcomes:?}");
+    assert!(
+        outcomes.contains(&SealOutcome::NothingToSeal),
+        "{outcomes:?}"
+    );
+
+    sqlx::query("COMMIT").execute(&mut reader).await.unwrap();
+    rig.store.seal_identity_seed_if_recoverable().await.unwrap();
+    assert!(
+        files_holding(&rig.dir, &seed).is_empty(),
+        "the seed is still in {:?}",
+        files_holding(&rig.dir, &seed)
+    );
+}
+
+#[tokio::test]
 async fn a_database_copy_and_a_fresh_key_cannot_sign_a_handshake() {
     let rig = rig(outside()).await;
     let (pinned, _) = rig.store.sign_identity_proof(b"c").await.unwrap();
@@ -318,4 +389,38 @@ async fn a_new_identity_after_a_lost_key_is_announced_with_its_fingerprint() {
         .unwrap();
     assert!(alert.1.contains(&fresh.fingerprint_hex()), "{}", alert.1);
     assert!(lost.reconcile_identity_seed(true).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_retry_of_the_owed_truncation_never_stalls_a_writer() {
+    let rig = rig(outside()).await;
+    let mut reader =
+        sqlx::SqliteConnection::connect(&format!("sqlite://{}", db_path(&rig.dir).display()))
+            .await
+            .unwrap();
+    sqlx::query("BEGIN").execute(&mut reader).await.unwrap();
+    sqlx::query("SELECT * FROM server_identity")
+        .fetch_all(&mut reader)
+        .await
+        .unwrap();
+    rig.store.seal_identity_seed_if_recoverable().await.unwrap();
+
+    let started = std::time::Instant::now();
+    let retry = rig.store.seal_identity_seed_if_recoverable();
+    let write = async {
+        sqlx::query("INSERT OR REPLACE INTO server_meta (key, value) VALUES ('probe', '1')")
+            .execute(&rig.pool)
+            .await
+            .unwrap();
+        started.elapsed()
+    };
+    let (outcome, write_took) = tokio::join!(retry, write);
+    outcome.unwrap();
+
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(500),
+        "the retry waited {:?}",
+        started.elapsed()
+    );
+    assert!(write_took < std::time::Duration::from_millis(500));
 }

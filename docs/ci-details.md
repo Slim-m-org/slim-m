@@ -1252,7 +1252,10 @@ That is the old behaviour, and it is the safe direction: an extra image costs mi
 
 The web image closed the same hole later, because Watchtower follows it and a cancelled build left the live web client stale for a median of about 1.7 hours and once for 23.
 The `web_undeployed` step runs `scripts/web-image-needed.sh`, which asks the same question of the newest run whose `web-image / merge` job succeeded and reports `web: true` when `client/**`, the web Dockerfiles or `web-image.yml` moved since; the web image calls no local action.
-Both scripts share `scripts/image-needed.sh`, and `scripts/lib/test_main_builds_web_image_decides_from_what_is_deployed.py` pins that only `web-image` reads the new output.
+The listener and backup images ask the same of `scripts/listener-image-needed.sh` and `scripts/backup-image-needed.sh`, and `server-image-needed.sh` also watches the supervisor image's Dockerfile and action, which the release guard's shared path list leaves out.
+Those two are built rarely enough that 25 runs of history can hold no success, as the listener showed (its `latest` was 93 runs old), so they read the base commit from the `sha-<commit>` tag on the GHCR version that holds `latest`, which is why `changes` has `packages: read`.
+When neither GHCR nor the history names a base they count as needed rather than leaving the push diff alone.
+All of them share `scripts/image-needed.sh`, and `scripts/lib/test_main_builds_web_image_decides_from_what_is_deployed.py` pins which jobs read the new outputs.
 
 `client` and `packaging` still decide from the push diff alone and keep the same hole.
 That is deliberate for now: a missed TestFlight or COPR build is visible to whoever goes looking for it on their phone or in `dnf upgrade`, where a missed server image is invisible until somebody notices a fix is not live.

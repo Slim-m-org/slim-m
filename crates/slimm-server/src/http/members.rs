@@ -68,7 +68,10 @@ pub fn routes() -> Router<AppState> {
                 .delete(restore_member),
         )
         .route("/members/removed", get(list_removed))
-        .route("/members/{user_id}/account", delete(delete_member_account))
+        .route(
+            "/members/{user_id}/account",
+            delete(delete_member_account).layer(from_fn(run_to_completion)),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

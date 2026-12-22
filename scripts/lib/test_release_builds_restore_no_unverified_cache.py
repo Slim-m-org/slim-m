@@ -45,7 +45,7 @@ def cached_uses(text: str) -> list[str]:
 
 
 def flutter_caches(text: str) -> int:
-    return len(re.findall(r"^\s+cache:\s*true\s*$", text, re.M))
+    return len(re.findall(r"^\s+cache:\s*(?:true|gradle)\s*$", text, re.M))
 
 
 class ReleaseBuildsRestoreNoUnverifiedCacheTest(unittest.TestCase):
@@ -54,7 +54,7 @@ class ReleaseBuildsRestoreNoUnverifiedCacheTest(unittest.TestCase):
             with self.subTest(file=path.name):
                 self.assertEqual(cached_uses(path.read_text()), [])
 
-    def test_release_flutter_setup_caches_nothing(self):
+    def test_release_setup_steps_cache_nothing(self):
         for path in RELEASE_FILES:
             with self.subTest(file=path.name):
                 self.assertEqual(flutter_caches(path.read_text()), 0)

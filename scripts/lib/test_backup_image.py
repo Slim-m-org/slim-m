@@ -83,6 +83,15 @@ class WorkflowTest(unittest.TestCase):
         job = text[text.index("  backup-image:"):]
         self.assertIn("version: ${{ needs.release-please.outputs.server_version }}", job.split("\n\n")[0])
 
+    def test_a_rerun_of_an_old_run_cannot_move_main_and_latest_back(self):
+        text = (WORKFLOWS / "main-builds.yml").read_text()
+        gate = text[text.index("  backup-latest:"):text.index("  backup-image:")]
+        self.assertIn("main-latest-allowed.sh", gate)
+        self.assertIn("slim-m-backup", gate)
+        job = text[text.index("  backup-image:"):]
+        self.assertIn("needs: [changes, backup-latest]", job)
+        self.assertNotRegex(job, r"(?m)^        (main|latest)$")
+
     def test_a_failed_web_check_does_not_hold_back_the_backup_image(self):
         text = (WORKFLOWS / "release.yml").read_text()
         job = text[text.index("  backup-image:"):].split("\n\n")[0]

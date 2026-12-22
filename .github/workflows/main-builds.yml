@@ -88,13 +88,14 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: read
     outputs:
       client: ${{ steps.filter.outputs.client == 'true' || inputs.client }}
       server: ${{ steps.filter.outputs.server == 'true' || steps.undeployed.outputs.server == 'true' || inputs.server }}
       packaging: ${{ steps.filter.outputs.packaging == 'true' || inputs.packaging }}
-      listener: ${{ steps.filter.outputs.listener == 'true' || inputs.server }}
+      listener: ${{ steps.filter.outputs.listener == 'true' || steps.undeployed.outputs.listener == 'true' || inputs.server }}
       web: ${{ steps.filter.outputs.client == 'true' || steps.undeployed.outputs.web == 'true' || inputs.client }}
-      backup: ${{ steps.filter.outputs.backup == 'true' || inputs.server }}
+      backup: ${{ steps.filter.outputs.backup == 'true' || steps.undeployed.outputs.backup == 'true' || inputs.server }}
     steps:
       # Full history, so the diff below can reach the last published commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -150,7 +151,7 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/server-image-needed.sh "${{ github.sha }}" && bash scripts/web-image-needed.sh "${{ github.sha }}"
+        run: bash scripts/server-image-needed.sh "${{ github.sha }}" && bash scripts/web-image-needed.sh "${{ github.sha }}" && bash scripts/listener-image-needed.sh "${{ github.sha }}" && bash scripts/backup-image-needed.sh "${{ github.sha }}"
 
   # The Linux build and its portable tarball, which both the rpm below and the copr job downstream are built from.
   # Gated on `packaging` as well as `client`: a change to the rpm spec or the
@@ -509,9 +510,26 @@ jobs:
         ${{ needs.web-latest.outputs.allowed == 'true' && 'main' || '' }}
         ${{ needs.web-latest.outputs.allowed == 'true' && 'latest' || '' }}
 
+  # A re-run of an older run keeps its sha tag but must not move the backup image's :main and :latest back (scripts/main-latest-allowed.sh).
+  backup-latest:
+    needs: [changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.backup == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      allowed: ${{ steps.move.outputs.allowed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: move
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: echo "allowed=$(bash scripts/main-latest-allowed.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/slim-m-backup" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
   # The backup and restore services' image, ghcr.io/<owner>/slim-m-backup; a release tags it with the server version (backup-image.yml).
   backup-image:
-    needs: [changes]
+    needs: [changes, backup-latest]
     if: github.ref == 'refs/heads/main' && needs.changes.outputs.backup == 'true'
     uses: ./.github/workflows/backup-image.yml
     permissions:
@@ -521,5 +539,5 @@ jobs:
     with:
       tags: |
         sha-${{ github.sha }}
-        main
-        latest
+        ${{ needs.backup-latest.outputs.allowed == 'true' && 'main' || '' }}
+        ${{ needs.backup-latest.outputs.allowed == 'true' && 'latest' || '' }}

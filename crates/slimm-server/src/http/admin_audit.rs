@@ -109,6 +109,7 @@ async fn log_change(
         ),
         None => created_id(response).await,
     };
+    let params_key = Value::Object(params.clone()).to_string();
     let mut detail = detail(route, params, request_json.as_ref());
     if uninspected {
         detail = with_uninspected(&detail);
@@ -120,6 +121,7 @@ async fn log_change(
     let attempt = Attempt {
         actor: ctx.user_id,
         target: target.as_deref(),
+        params: &params_key,
         detail: &detail,
         body: (!uninspected).then_some(body.as_str()),
     };
@@ -135,6 +137,7 @@ fn is_replayable(method: &Method) -> bool {
 struct Attempt<'a> {
     actor: crate::ids::UserId,
     target: Option<&'a str>,
+    params: &'a str,
     detail: &'a str,
     /// The request values, when they were read; a write whose values are unknown is never a replay.
     body: Option<&'a str>,
@@ -148,10 +151,14 @@ async fn write_row(state: &AppState, route: &AuditedRoute, attempt: &Attempt<'_>
         path: route.path,
         action: route.action,
         target: attempt.target,
+        params: attempt.params,
         detail: attempt.detail,
         body: attempt.body.unwrap_or_default(),
     };
-    if is_replayable(&route.method) && attempt.body.is_some() && identity.is_replay() {
+    // Every write takes the slot, so a POST between two DELETEs of one target ends the first's replay.
+    let repeats_latest = identity.is_replay();
+    forget_installed_module(&identity);
+    if is_replayable(&route.method) && attempt.body.is_some() && repeats_latest {
         return;
     }
     let mut last_error = None;
@@ -174,6 +181,22 @@ async fn write_row(state: &AppState, route: &AuditedRoute, attempt: &Attempt<'_>
     if let Some(error) = last_error {
         tracing::error!(%error, action = route.action, "could not record an admin change");
     }
+}
+
+/// A package install puts a module back on another path, so the uninstall remembered for it is stale.
+fn forget_installed_module(install: &replay::Write<'_>) {
+    let (true, Some(id)) = (install.action == "module.install_file", install.target) else {
+        return;
+    };
+    replay::Write {
+        path: "/space/dock/modules/{id}/install",
+        action: "module.uninstall",
+        params: &serde_json::json!({ "id": id }).to_string(),
+        detail: "",
+        body: "",
+        ..*install
+    }
+    .forget();
 }
 
 fn with_uninspected(detail: &str) -> String {

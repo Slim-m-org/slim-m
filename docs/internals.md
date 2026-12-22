@@ -237,7 +237,7 @@ Invalidating as each event arrives leaves the pre-revocation answer serving that
 - **[`TTL`], as the outer backstop.** The epoch only moves for events that are published; it says nothing about a route that writes permissions and publishes nothing, which is the failure this codebase actually had - the 2026-07-30 audit found `roles.rs`, `overwrites.rs` and `channels.rs` publishing nothing at all, and invite redemption still grants a role with no event. Expiry turns "a permanent leak" into "at most [`TTL`] of one".
 
 The residual is the gap between a handler's commit and its `publish` call.
-No handler that publishes a permission event has an await between the two, so it is a few instructions with nothing scheduled in between, rather than a window another task can be woken inside.
+A handler can still await between the two, so the routes that write permissions run to completion (`http/post_commit.rs`) and a dropped request still publishes, and a role or bot permission update reads what it announces inside its own write.
 
 An error is deliberately never cached: a transient read failure fails closed for its own event and leaves nothing behind, so one blip cannot silence a channel for the rest of the window.
 
