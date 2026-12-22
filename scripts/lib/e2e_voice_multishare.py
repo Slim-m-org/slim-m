@@ -92,6 +92,7 @@ def wait_for_videos(probe, sids, count, timeout=45):
                 f"{probe.client.name}: {count} tiles but streams {streams}: " \
                 f"one stream rendered more than once"
             return seen
+    probe.client.shot(f"not-{count}-live-videos")
     raise AssertionError(
         f"{probe.client.name}: expected {count} live video(s), saw "
         f"{len(seen)} of {probe.videos()}")
