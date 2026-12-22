@@ -7,11 +7,13 @@
 /// game's keys and a half-typed message are never caught by it.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_platform/platform.dart' show isDesktopHost;
 
 import '../providers/spoken_confirm.dart';
 import 'spoken_confirm_row.dart';
@@ -349,7 +351,8 @@ class _CardState extends ConsumerState<_Card> {
                                   color: tokens.textPrimary,
                                 ),
                               ),
-                              if (!AppTouchTargets.of(context))
+                              if ((kIsWeb || isDesktopHost) &&
+                                  !AppTouchTargets.of(context))
                                 Padding(
                                   padding: const EdgeInsets.only(
                                     top: AppSpacing.s8,

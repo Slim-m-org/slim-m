@@ -239,7 +239,14 @@ void main() {
   testWidgets('the alert for the account on screen carries no target', (
     tester,
   ) async {
-    await start(tester);
+    final slot = AccountSlot(
+      account: Account.forServer(
+        Uri.parse('https://b.example'),
+        dbFile: 'b.db',
+      ),
+      chooseServer: (_, _) => throw StateError('unused'),
+    );
+    await start(tester, slot: slot);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     await say(tester);
