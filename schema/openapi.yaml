@@ -101,7 +101,7 @@ tags:
       searched, and synced through the ordinary channel and message routes.
   - name: messages
     description: Sending, reading, editing, and reacting to messages.
-  - name: discord-import
+  - name: imports
     description: An administrator copying a Discord server into the space.
   - name: exports
     description: Downloading your own data, and an administrator exporting the space.
@@ -15813,7 +15813,7 @@ paths:
   /discord-import:
     get:
       operationId: getDiscordImport
-      tags: [discord-import]
+      tags: [imports]
       summary: The copy of a Discord server that is going on, or the last one.
       description: >
         Administrators only. `import` is null when nobody ever started one. The bot
@@ -15833,7 +15833,7 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: beginDiscordImport
-      tags: [discord-import]
+      tags: [imports]
       summary: Take in the bot of a Discord server and get a code for its owner.
       description: >
         Administrators only. The token is checked with Discord, stored sealed and
@@ -15871,7 +15871,7 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: cancelDiscordImport
-      tags: [discord-import]
+      tags: [imports]
       summary: Stop a copy for good.
       description: >
         Administrators only. The token is deleted. What is copied stays, and a
@@ -15895,7 +15895,7 @@ paths:
   /discord-import/code:
     post:
       operationId: renewDiscordImportCode
-      tags: [discord-import]
+      tags: [imports]
       summary: A new code for the owner; the old one stops working.
       description: >
         Administrators only, and only while `state` is `waiting`.
@@ -15918,7 +15918,7 @@ paths:
   /discord-import/channels:
     get:
       operationId: listDiscordImportChannels
-      tags: [discord-import]
+      tags: [imports]
       summary: The channels of the Discord server, to choose from.
       description: >
         Administrators only, and only after the owner agreed. In the order Discord
@@ -15945,7 +15945,7 @@ paths:
   /discord-import/start:
     post:
       operationId: startDiscordImport
-      tags: [discord-import]
+      tags: [imports]
       summary: Begin to copy, or go on with a paused copy.
       description: >
         Administrators only. Leave `options` out to go on where it stopped.
@@ -15978,7 +15978,7 @@ paths:
   /discord-import/pause:
     post:
       operationId: pauseDiscordImport
-      tags: [discord-import]
+      tags: [imports]
       summary: Pause the copy.
       description: >
         Administrators only. Start it again to go on.
@@ -16001,7 +16001,7 @@ paths:
   /discord-import/removal:
     post:
       operationId: removeDiscordImport
-      tags: [discord-import]
+      tags: [imports]
       summary: Take the last copied server out again.
       description: >
         Administrators only, with the server's name as confirmation. Goes on in
@@ -16032,7 +16032,7 @@ paths:
   /discord-import/names:
     put:
       operationId: setDiscordImportNames
-      tags: [discord-import]
+      tags: [imports]
       summary: Show or hide who the people from Discord are.
       description: >
         Administrators only. Hidden, everybody who has no account here appears as
@@ -16060,7 +16060,7 @@ paths:
   /discord-import/people/{user_id}:
     delete:
       operationId: eraseDiscordImportPerson
-      tags: [discord-import]
+      tags: [imports]
       summary: Remove somebody from Discord and everything copied from them.
       description: >
         Administrators only, for a person's request. Takes the id of an account with

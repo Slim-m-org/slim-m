@@ -97,7 +97,7 @@ class Replay(BaseHTTPRequestHandler):
             if self.headers.get(name):
                 request.add_header(name, self.headers[name])
         try:
-            with urllib.request.urlopen(request) as reply:
+            with urllib.request.urlopen(request, timeout=60) as reply:
                 self.answer(reply.status, reply.read())
         except urllib.error.HTTPError as why:
             self.answer(why.code, why.read())
@@ -122,7 +122,7 @@ def main():
     program = subprocess.Popen([given["fake"], "messages=100", "people=5", "speed=0"], stdout=subprocess.PIPE, text=True)
     fake = json.loads(program.stdout.readline())
     ask = urllib.request.Request(f"{fake['base']}/api/v10/guilds/{fake['guild']}", headers={"Authorization": f"Bot {fake['token']}"})
-    owner = json.load(urllib.request.urlopen(ask))["owner_id"]
+    owner = json.load(urllib.request.urlopen(ask, timeout=60))["owner_id"]
     server = ThreadingHTTPServer(("127.0.0.1", 0), Replay)
     base = f"http://127.0.0.1:{server.server_port}"
     raw = (folder / "recording.json").read_text()
