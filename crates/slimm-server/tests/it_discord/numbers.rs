@@ -3,8 +3,10 @@
 
 use serde_json::{Value, json};
 use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
+use slimm_server::store::Store;
 use uuid::Uuid;
 
+use super::interactions::stage;
 use super::socket::{EVERYTHING, Live, listen};
 use super::world::{PLAIN, World, make_bot, now_ms, number};
 
@@ -32,7 +34,10 @@ struct Room {
 
 impl Room {
     async fn start(name: &str) -> Self {
-        let world = World::start(name).await;
+        Self::in_world(World::start(name).await)
+    }
+
+    fn in_world(world: World) -> Self {
         Self {
             native: format!("/channels/{}/messages", world.general_uuid),
             wire: format!("/channels/{}/messages", world.general),
@@ -193,30 +198,41 @@ async fn sessions_that_ask_at_once_hear_the_same_number() {
     assert_eq!(room.exceptions().await, 1);
 }
 
+/// The rows of deleted messages stay, so their numbers have to: without its own, a smaller
+/// twin would have the number of the message it was told apart from.
 #[tokio::test]
-async fn an_exception_goes_with_its_message() {
-    let room = Room::start("numbers-sweep").await;
-    let mut live = Live::start(&room.world, EVERYTHING).await;
-    let ids: Vec<Uuid> = (0..4).map(|_| odd()).collect();
-    for id in &ids {
-        room.says(*id, "x").await;
+async fn a_deleted_twin_never_gets_the_number_of_the_one_still_there() {
+    let stage = stage("numbers-gone", json!({"name": "roll", "description": "x"})).await;
+    let mut room = Room::in_world(stage.world);
+    let mut live = stage.live;
+    let admin = room.world.app.admin.token.clone();
+    let mut kept = Vec::new();
+    for typed in [false, true] {
+        let (low, high) = twins(now_ms());
+        room.says(high, "still here").await;
         let seen = live.next("MESSAGE_CREATE").await["id"].clone();
-        if *id != ids[3] {
-            room.unsays(*id).await;
-            assert_eq!(live.next("MESSAGE_DELETE").await["id"], seen);
+        let member = std::mem::replace(&mut room.world.app.member.token, admin.clone());
+        room.says(low, if typed { "/roll" } else { "mine" }).await;
+        if !typed {
+            live.next("MESSAGE_CREATE").await;
+            room.unsays(low).await;
         }
+        room.world.app.member.token = member;
+        kept.push((high, seen));
     }
-    let store = &room.world.app.store;
-    store.sweep_discord_numbers().await.unwrap();
-    assert_eq!(room.exceptions().await, 4, "bots may still be told of them");
-    sqlx::query("UPDATE messages SET deleted_at = deleted_at - 3600001")
+    sqlx::query("UPDATE messages SET deleted_at = deleted_at - 90000000")
         .execute(&room.world.app.pool)
         .await
         .unwrap();
-    assert_eq!(store.sweep_discord_numbers().await.unwrap(), 3);
-    assert_eq!(
-        room.exceptions().await,
-        1,
-        "the one still there keeps its own"
-    );
+    slimm_server::run_token_sweep_pass(&room.world.app.store).await;
+    assert_eq!(room.exceptions().await, 2);
+    // Nothing remembered, as after a restart.
+    let fresh = Store::new(room.world.app.pool.clone());
+    for (high, seen) in kept {
+        let seen = Snowflake::parse(seen.as_str().unwrap()).unwrap();
+        let named = fresh.discord_object(Kind::Message, seen).await.unwrap();
+        assert_eq!(named, Some(high));
+        let own = fresh.discord_number(Kind::Message, high).await.unwrap();
+        assert_eq!(own, seen);
+    }
 }

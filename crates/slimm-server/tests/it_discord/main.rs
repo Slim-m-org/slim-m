@@ -20,6 +20,7 @@ mod limits;
 mod member_edit;
 mod messages;
 mod numbers;
+mod numbers_of_places;
 mod private_answers;
 mod role_edit;
 mod shared;

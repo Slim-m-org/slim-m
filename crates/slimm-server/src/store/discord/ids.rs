@@ -2,9 +2,13 @@
 //! Which number stands for which object. The rule is `slimm_discord::ids`; the table holds
 //! the exceptions, and an exception is only ever added, never changed.
 //!
-//! A message's id comes from its sender, so its number is settled with the message itself
-//! ([`settle_message`]): one that is taken, or says another time than the message has, gets
-//! a number of the server's own. Everything else is settled when its number is first asked for.
+//! Where a client may choose the id, the number is settled in the transaction that stores the
+//! row ([`settle_number`]): one that is taken, or says another time than the row has, gets a
+//! number of the server's own. `tests/it_infra/numbered_tables_gate.rs` names those tables.
+//! Everything else is settled when its number is first asked for.
+//!
+//! An exception stays for good, also when its object is gone. Dropping it would hand the number
+//! its id spells to a row that never had it, and a deleted message's row stays anyway.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -13,7 +17,6 @@ use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use crate::ids::MessageId;
 use crate::store::{Store, now_ms};
 
 /// How many numbers are kept in memory, twice over. One that is not is read again.
@@ -25,8 +28,6 @@ const TRIES: usize = 16;
 const SKEW_MS: u64 = 5 * 60 * 1000;
 /// More ids than this in one millisecond are no accident; the rest get their own numbers.
 const CROWD: i64 = 64;
-/// How long a deleted message keeps its number, for bots that are still to hear of it.
-const DELETED_KEPT_MS: i64 = 60 * 60 * 1000;
 
 /// Numbers asked for lately. They never change, so an entry is never wrong.
 #[derive(Default)]
@@ -105,8 +106,10 @@ async fn override_at(
         .await?)
 }
 
-/// What `number` names. Of rows that share it by the rule the oldest id without a number of
-/// its own has it, and that can only ever be one that had it before.
+/// What `number` names. Of rows that share it by the rule, all but one have a number of their
+/// own, since [`settle_number`] gives it to each one stored after the first. Only rows from
+/// before that can be two without one, and there the smaller id has it, for good: no row
+/// stored since can come in below them.
 async fn holder(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -145,6 +148,10 @@ async fn settled(
     let Some(by_rule) = Snowflake::from_uuid(id) else {
         return Ok(None);
     };
+    // A thread answers to its first message's number, so a channel's is no good for a message.
+    if kind == Kind::Message && holder(conn, Kind::Channel, by_rule).await?.is_some() {
+        return Ok(None);
+    }
     let other = holder(conn, kind, by_rule).await?;
     Ok(other.is_none_or(|other| other == id).then_some(by_rule))
 }
@@ -185,7 +192,7 @@ async fn add(
 }
 
 /// Whether no other object has `number`. A thread answers to its first message's, so messages
-/// and channels must not meet either.
+/// and channels must not meet either, not even when a client gave both the same id.
 async fn is_free(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -197,11 +204,11 @@ async fn is_free(
         _ => &[kind],
     };
     let (low, high) = number.uuid_range();
-    for kind in kinds {
-        if override_at(conn, *kind, number).await?.is_some() {
+    for other in kinds {
+        if override_at(conn, *other, number).await?.is_some() {
             return Ok(false);
         }
-        let Some(sql) = range_sql(*kind) else {
+        let Some(sql) = range_sql(*other) else {
             continue;
         };
         let near: Vec<Uuid> =
@@ -210,7 +217,8 @@ async fn is_free(
                 .bind(high)
                 .fetch_all(&mut *conn)
                 .await?;
-        let same = |one: &Uuid| *one != id && Snowflake::from_uuid(*one) == Some(number);
+        let itself = |one: &Uuid| *other == kind && *one == id;
+        let same = |one: &Uuid| !itself(one) && Snowflake::from_uuid(*one) == Some(number);
         if near.len() as i64 >= CROWD || near.iter().any(same) {
             return Ok(false);
         }
@@ -218,20 +226,22 @@ async fn is_free(
     Ok(true)
 }
 
-/// Gives a message being stored a number of its own, if the one its id spells is not good.
-pub(in crate::store) async fn settle_message(
+/// Gives a row being stored a number of its own, if the one its id spells is not good. Every
+/// insert whose id a client may choose calls this in the same transaction.
+pub(in crate::store) async fn settle_number(
     conn: &mut SqliteConnection,
-    id: MessageId,
+    kind: Kind,
+    id: Uuid,
     created_at: i64,
 ) -> anyhow::Result<()> {
     let created = u64::try_from(created_at).unwrap_or(0);
-    if let Some(by_rule) = Snowflake::from_uuid(id.0)
+    if let Some(by_rule) = Snowflake::from_uuid(id)
         && by_rule.unix_ms().abs_diff(created) <= SKEW_MS
-        && is_free(conn, Kind::Message, by_rule, id.0).await?
+        && is_free(conn, kind, by_rule, id).await?
     {
         return Ok(());
     }
-    assign(conn, Kind::Message, id.0, created_at).await?;
+    assign(conn, kind, id, created_at).await?;
     Ok(())
 }
 
@@ -304,23 +314,6 @@ impl Store {
             self.discord_numbers.put((kind, id), number);
         }
         Ok(added)
-    }
-
-    /// Drops the numbers of messages deleted a while ago that nothing points to any more.
-    pub async fn sweep_discord_numbers(&self) -> anyhow::Result<u64> {
-        let gone = sqlx::query(
-            "DELETE FROM discord_id_overrides WHERE kind = ?1 AND id IN (
-                 SELECT o.id FROM discord_id_overrides o JOIN messages m ON m.id = o.id
-                 WHERE o.kind = ?1 AND m.deleted_at < ?2
-                   AND NOT EXISTS (SELECT 1 FROM messages r
-                                   WHERE r.reply_to_id = m.id AND r.deleted_at IS NULL)
-                   AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.parent_message_id = m.id))",
-        )
-        .bind(Kind::Message as i64)
-        .bind(now_ms() - DELETED_KEPT_MS)
-        .execute(&self.pool)
-        .await?;
-        Ok(gone.rows_affected())
     }
 
     /// The live thread opened on message `parent`.

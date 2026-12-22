@@ -40,53 +40,9 @@ struct Site {
     code: String,
 }
 
-fn is_ident(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// Position-preserving scrub of comments, strings and chars, so braces and `fn` are real code.
-fn function_around(raw: &str, code: &str, at: usize) -> (String, String, String) {
-    let start = code[..at]
-        .match_indices("fn ")
-        .filter(|(i, _)| !code[..*i].chars().next_back().is_some_and(is_ident))
-        .last()
-        .map(|(i, _)| i)
-        .expect("a write outside any function");
-    let name: String = code[start + 3..]
-        .chars()
-        .take_while(|c| is_ident(*c))
-        .collect();
-    let open = start + code[start..].find('{').expect("function body");
-    let mut depth = 0usize;
-    let mut end = open;
-    for (i, c) in code[open..].char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    end = open + i;
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-    (
-        name,
-        raw[start..=end].to_owned(),
-        code[start..=end].to_owned(),
-    )
-}
-
 /// A call in real code, or the SQL literal; a comment that merely names `insert_message_op(` is neither.
 fn files_an_op(code: &str, raw: &str) -> bool {
     code.contains("insert_message_op(") || raw.contains("INSERT INTO message_ops")
-}
-
-fn in_comment(raw: &str, at: usize) -> bool {
-    let line_start = raw[..at].rfind('\n').map_or(0, |i| i + 1);
-    raw[line_start..at].trim_start().starts_with("//")
 }
 
 fn write_sites(src: &Path) -> Vec<Site> {
@@ -101,10 +57,10 @@ fn write_sites(src: &Path) -> Vec<Site> {
             .into_owned();
         for write in WRITES {
             for (at, _) in raw.match_indices(write) {
-                if in_comment(&raw, at) {
+                if support::in_comment(&raw, at) {
                     continue;
                 }
-                let (function, body, code_body) = function_around(&raw, &code, at);
+                let (function, body, code_body) = support::function_around(&raw, &code, at);
                 sites.push(Site {
                     file: file.clone(),
                     function,
