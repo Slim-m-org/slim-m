@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_platform/platform.dart';
 
+import '../../features/accounts/providers/account_slot.dart';
 import '../../features/modules/providers/running_game.dart';
 import '../../features/voice/providers/spoken_confirm.dart';
 import '../../providers/app_lifecycle.dart';
@@ -44,12 +45,21 @@ final desktopSpokenConfirmNotifierProvider = Provider<void>((ref) {
     unawaited(taskbar.stop());
   }
 
+  bool covered() =>
+      ref.read(runningGameProvider)?.size == GameSize.full ||
+      !ref.read(accountActiveProvider);
+
+  void takeDownWhenSeen() {
+    if (ref.read(appFocusedProvider) && !covered()) takeDown();
+  }
+
+  ref.onDispose(takeDown);
+
   ref.listen(spokenConfirmProvider, (previous, next) {
     final request = next.request;
     if (request == null || request.candidates.isEmpty) return takeDown();
     if (previous?.serial == next.serial) return;
-    final covered = ref.read(runningGameProvider)?.size == GameSize.full;
-    if (ref.read(appFocusedProvider) && !covered) return;
+    if (ref.read(appFocusedProvider) && !covered()) return;
     final now = clock.now();
     final last = lastAt;
     if (last != null && now.difference(last) < spokenConfirmAlertEvery) return;
@@ -66,9 +76,10 @@ final desktopSpokenConfirmNotifierProvider = Provider<void>((ref) {
     unawaited(taskbar.flash());
   });
 
-  ref.listen(appFocusedProvider, (_, focused) {
-    if (focused && ref.read(runningGameProvider)?.size != GameSize.full) {
-      takeDown();
-    }
-  });
+  ref.listen(appFocusedProvider, (_, _) => takeDownWhenSeen());
+  ref.listen(
+    runningGameProvider.select((g) => g?.size),
+    (_, _) => takeDownWhenSeen(),
+  );
+  ref.listen(accountActiveProvider, (_, _) => takeDownWhenSeen());
 });

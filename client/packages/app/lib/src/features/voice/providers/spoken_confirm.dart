@@ -16,6 +16,7 @@ import '../../../providers/app_lifecycle.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/app_lock_controller.dart';
 import '../../../api_failure.dart';
+import '../../accounts/providers/account_slot.dart';
 import '../../members/providers/member_actions.dart';
 import '../../members/providers/member_presence.dart';
 import '../../modules/providers/running_game.dart';
@@ -78,6 +79,7 @@ class SpokenConfirmState {
 
 /// Whether something that needs an answer sooner has the screen.
 final spokenConfirmHeldProvider = Provider<bool>((ref) {
+  if (!ref.watch(accountActiveProvider)) return true;
   if (ref.watch(runningGameProvider.select((g) => g?.size == GameSize.full))) {
     return true;
   }
@@ -116,7 +118,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
       _total?.cancel();
       unawaited(events.cancel());
     });
-    ref.listen(voiceFlagsProvider.select((f) => f.channelId), (_, channel) {
+    ref.listen(voiceChannelAtOnce, (_, channel) {
       final open = state.request;
       if (open != null && open.channelId != channel) close();
     });
@@ -129,7 +131,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
       state.request != null && !ref.read(spokenConfirmHeldProvider);
 
   void _arrived(api.VoiceCommandConfirm frame) {
-    if (ref.read(voiceFlagsProvider).channelId != frame.channelId) return;
+    if (ref.read(voiceChannelAtOnce) != frame.channelId) return;
     final open = state.request;
     if (state.busy || state.error != null) return;
     if (frame.candidates.isEmpty) {
@@ -178,11 +180,11 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
   }
 
   void _onTick() {
-    if (_engaged || _accessible || state.busy || state.error != null) return;
+    if (state.busy || state.error != null) return;
+    final asking = !(state.request?.candidates.isEmpty ?? true);
+    if (asking && (_engaged || _accessible)) return;
     _seen += 1;
-    final limit = (state.request?.candidates.isEmpty ?? true)
-        ? spokenNoticeSeenFor
-        : spokenConfirmSeenFor;
+    final limit = asking ? spokenConfirmSeenFor : spokenNoticeSeenFor;
     if (_seen >= limit) close();
   }
 
@@ -212,7 +214,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
 
   void choose(String userId) {
     if (state.busy || !_pressTaken()) return;
-    state = state.copyWith(chosen: userId);
+    state = state.copyWith(chosen: userId, clearError: userId != state.chosen);
   }
 
   void clearChoice() {
@@ -229,6 +231,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
     final actions = ref.read(memberActionsProvider);
     final container = ref.container;
     final eject = request.action == api.VoiceCommandAction.eject;
+    final serial = state.serial;
     state = state.copyWith(busy: true, clearError: true);
     String? failure;
     try {
@@ -252,7 +255,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
         stack,
       );
     }
-    if (!_alive) return;
+    if (!_alive || state.request != request || state.serial != serial) return;
     if (failure == null) {
       close();
     } else {
@@ -261,10 +264,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
   }
 
   /// Runs the same press again after a failure.
-  Future<void> retry() {
-    state = state.copyWith(clearError: true);
-    return submit();
-  }
+  Future<void> retry() => submit();
 }
 
 final spokenConfirmProvider =

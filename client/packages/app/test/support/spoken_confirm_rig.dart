@@ -15,6 +15,7 @@ import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/desktop/desktop_window_shell.dart';
 import 'package:slimm_app/src/desktop/update_watch.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -27,6 +28,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../desktop/support/desktop_shell_fixture.dart';
 import 'fake_api.dart';
 import 'fake_sync.dart';
+import 'fake_voice.dart';
 
 const spokenTokens = api.TokenPair(
   userId: 'me',
@@ -102,12 +104,14 @@ http.Response _empty() => http.Response('', 204);
 /// Mounts the chrome over a page holding a focused composer.
 ///
 /// [profiles] answers the profile lookup; an id not in it has no profile, which
-/// leaves its row enabled. [fail] makes the kick and timeout routes answer 500.
+/// leaves its row enabled. [fail] makes the kick and timeout routes answer 500;
+/// [gate] holds their answer until it completes.
 Future<SpokenRig> pumpSpokenCard(
   WidgetTester tester, {
   Size size = const Size(1280, 800),
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  bool accessible = false,
   Map<String, api.UserProfile> profiles = const {},
   List<Override> extra = const [],
   VoiceFlags flags = const VoiceFlags(
@@ -116,6 +120,7 @@ Future<SpokenRig> pumpSpokenCard(
   ),
   List<VoiceParticipant> participants = const [],
   bool fail = false,
+  Future<void>? gate,
   Key? boundary,
 }) async {
   tester.view.physicalSize = size;
@@ -132,7 +137,19 @@ Future<SpokenRig> pumpSpokenCard(
       syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: spokenTokens)),
       liveEventsProvider.overrideWithValue(events.stream),
-      voiceFlagsProvider.overrideWith((ref) => ref.watch(flagsProvider)),
+      voiceControllerProvider.overrideWith((ref) {
+        final controller = FakeVoiceController(ref);
+        void show(VoiceFlags f) => controller.show(
+          VoiceState(
+            channelId: f.channelId,
+            state: f.state,
+            reconnecting: f.reconnecting,
+          ),
+        );
+        show(flags);
+        ref.listen(flagsProvider, (_, next) => show(next));
+        return controller;
+      }),
       voiceParticipantsProvider.overrideWithValue(participants),
       myPermissionsProvider.overrideWithValue(Perm.kickMembers),
       userProfileProvider.overrideWith((ref, id) async => profiles[id]),
@@ -142,9 +159,11 @@ Future<SpokenRig> pumpSpokenCard(
       ),
       ...extra,
       mockApiOverride((request) async {
-        if (request.method != 'GET') {
+        final voiceNoise = request.url.path.endsWith('/voice/speaking');
+        if (request.method != 'GET' && !voiceNoise) {
           requests.add('${request.method} ${request.url.path} ${request.body}');
         }
+        if (request.method != 'GET') await gate;
         if (fail && request.method != 'GET') return http.Response('boom', 500);
         if (request.url.path.endsWith('/timeout')) {
           return http.Response(
@@ -177,9 +196,10 @@ Future<SpokenRig> pumpSpokenCard(
             brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
           ),
           builder: (context, child) => MediaQuery(
-            data: MediaQueryData.fromView(
-              View.of(context),
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQueryData.fromView(View.of(context)).copyWith(
+              textScaler: TextScaler.linear(textScale),
+              accessibleNavigation: accessible,
+            ),
             child: appChromeBuilder(context, child),
           ),
           home: Scaffold(body: _Page(focus: composer)),

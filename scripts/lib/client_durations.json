@@ -2137,6 +2137,7 @@
 "test/features/voice/space_noise_default_signed_out_test.dart": 0.5,
 "test/features/voice/space_video_limits_test.dart": 1.0,
 "test/features/voice/spoken_confirm_card_test.dart": 3.0,
+"test/features/voice/spoken_confirm_flow_test.dart": 3.0,
 "test/features/voice/stopped_share_restore_test.dart": 1.9,
 "test/features/voice/stream_control_strip_test.dart": 2.0,
 "test/features/voice/stream_quality_row_test.dart": 1.4,

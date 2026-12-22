@@ -70,82 +70,90 @@ class SpokenConfirmRow extends ConsumerWidget {
         (_) => controller.clearChoice(),
       );
     }
-    final label = '${person.displayName}, @${person.username}';
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      checked: chosen,
-      enabled: reason == null,
-      label: reason == null ? label : '$label, $reason',
-      excludeSemantics: true,
-      onTap: reason == null ? onChoose : null,
-      child: FocusableTapTarget(
-        enabled: reason == null,
-        onTap: onChoose,
-        isButton: false,
-        selected: chosen,
-        builder: (context, focused, hovered) => Container(
-          constraints: const BoxConstraints(minHeight: AppSizes.rowTouch),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s8,
-            vertical: AppSpacing.s4,
-          ),
-          decoration: BoxDecoration(
-            color: chosen
-                ? tokens.accentSoft
-                : hovered && reason == null
-                ? tokens.surfaceSunken
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-          ),
-          child: Row(
-            children: [
-              Opacity(
-                opacity: reason == null ? 1 : 0.5,
-                child: UserAvatar(
-                  name: person.displayName,
-                  userId: person.userId,
-                  size: AppAvatarSize.s32,
-                ),
+    final was = person.was;
+    final label = [
+      '${person.displayName}, @${person.username}',
+      if (was != null) 'was $was',
+      if (reason != null) reason,
+    ].join(', ');
+    return MergeSemantics(
+      child: Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: chosen,
+        label: label,
+        child: FocusableTapTarget(
+          enabled: reason == null,
+          onTap: onChoose,
+          isButton: false,
+          selected: chosen,
+          builder: (context, focused, hovered) => ExcludeSemantics(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: AppSizes.rowTouch),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s8,
+                vertical: AppSpacing.s4,
               ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      person.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.ui.copyWith(
-                        color: reason == null
-                            ? tokens.textPrimary
-                            : tokens.textSecondary,
-                        fontWeight: AppWeights.semi,
-                      ),
+              decoration: BoxDecoration(
+                color: chosen
+                    ? tokens.accentSoft
+                    : hovered && reason == null
+                    ? tokens.surfaceSunken
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Row(
+                children: [
+                  Opacity(
+                    opacity: reason == null ? 1 : 0.5,
+                    child: UserAvatar(
+                      name: person.displayName,
+                      userId: person.userId,
+                      size: AppAvatarSize.s32,
                     ),
-                    Text(
-                      '@${person.username}',
-                      style: AppText.caption.copyWith(
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                    if (person.was case final was?)
-                      Text(
-                        'Was $was',
-                        style: AppText.caption.copyWith(
-                          color: tokens.textSecondary,
+                  ),
+                  const SizedBox(width: AppSpacing.s8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          person.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.ui.copyWith(
+                            color: reason == null
+                                ? tokens.textPrimary
+                                : tokens.textSecondary,
+                            fontWeight: AppWeights.semi,
+                          ),
                         ),
-                      ),
-                    if (reason != null)
-                      Text(
-                        reason,
-                        style: AppText.caption.copyWith(color: tokens.warnText),
-                      ),
-                  ],
-                ),
+                        Text(
+                          '@${person.username}',
+                          style: AppText.caption.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                        if (person.was case final was?)
+                          Text(
+                            'Was $was',
+                            style: AppText.caption.copyWith(
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        if (reason != null)
+                          Text(
+                            reason,
+                            style: AppText.caption.copyWith(
+                              color: tokens.warnText,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (chosen) Icon(AppIcons.check, color: tokens.accent),
+                ],
               ),
-              if (chosen) Icon(AppIcons.check, color: tokens.accent),
-            ],
+            ),
           ),
         ),
       ),

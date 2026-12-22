@@ -10,8 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/desktop/providers/desktop_spoken_confirm_notifier.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
+import 'package:slimm_app/src/features/modules/providers/running_game.dart';
 import 'package:slimm_app/src/features/voice/providers/spoken_confirm.dart';
-import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/push/providers/push_controller.dart';
 import 'package:slimm_platform/platform.dart';
@@ -19,6 +21,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../support/desktop_message_notifier_harness.dart';
 import '../support/fake_taskbar_attention.dart';
+import '../support/fake_voice.dart';
 import '../support/spoken_confirm_rig.dart';
 
 class _Alerts extends FakeNotifications {
@@ -30,6 +33,15 @@ class _Alerts extends FakeNotifications {
 
   @override
   Future<void> cancel(LocalAlertChannel channel) async => ringsCancelled++;
+}
+
+class _Game extends RunningGameController {
+  @override
+  RunningGame? build() => null;
+
+  void run(GameSize? size) => state = size == null
+      ? null
+      : RunningGame(channelId: 'v1', moduleId: 'g', size: size);
 }
 
 void main() {
@@ -45,9 +57,16 @@ void main() {
     container = ProviderContainer(
       overrides: [
         liveEventsProvider.overrideWithValue(events.stream),
-        voiceFlagsProvider.overrideWithValue(
-          const VoiceFlags(channelId: 'v1', state: VoiceSessionState.connected),
+        voiceControllerProvider.overrideWith(
+          (ref) => FakeVoiceController(
+            ref,
+            initial: const VoiceState(
+              channelId: 'v1',
+              state: VoiceSessionState.connected,
+            ),
+          ),
         ),
+        runningGameProvider.overrideWith(_Game.new),
         localNotificationsProvider.overrideWithValue(alerts),
         taskbarAttentionProvider.overrideWithValue(taskbar),
       ],
@@ -66,6 +85,7 @@ void main() {
   }
 
   Future<void> finish(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 1));
     container.dispose();
     await events.close();
   }
@@ -123,6 +143,69 @@ void main() {
     await tester.pump();
     await say(tester);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(alerts.cancelled, [
+      {spokenConfirmAlertId},
+    ]);
+    await finish(tester);
+  });
+
+  testWidgets('the call ending takes the alert down with no frame drawn', (
+    tester,
+  ) async {
+    await start(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    await say(tester);
+    (container.read(voiceControllerProvider.notifier) as FakeVoiceController)
+        .show(const VoiceState());
+    expect(alerts.cancelled, [
+      {spokenConfirmAlertId},
+    ]);
+    await finish(tester);
+  });
+
+  testWidgets('disposing the container takes the alert down', (tester) async {
+    await start(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    await say(tester);
+    await finish(tester);
+    expect(alerts.cancelled, [
+      {spokenConfirmAlertId},
+    ]);
+  });
+
+  testWidgets('a game shrinking in a focused window takes the alert down', (
+    tester,
+  ) async {
+    await start(tester);
+    final game = container.read(runningGameProvider.notifier) as _Game
+      ..run(GameSize.full);
+    await tester.pump();
+    await say(tester);
+    expect(alerts.shown, [ejectAlertText]);
+    game.run(GameSize.small);
+    await tester.pump();
+    expect(alerts.cancelled, [
+      {spokenConfirmAlertId},
+    ]);
+    await finish(tester);
+  });
+
+  testWidgets('an account off screen is alerted and kept while focused', (
+    tester,
+  ) async {
+    await start(tester);
+    container.read(accountActiveProvider.notifier).state = false;
+    await tester.pump();
+    await say(tester);
+    expect(alerts.shown, [ejectAlertText]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(alerts.cancelled, isEmpty);
+    container.read(accountActiveProvider.notifier).state = true;
     await tester.pump();
     expect(alerts.cancelled, [
       {spokenConfirmAlertId},
