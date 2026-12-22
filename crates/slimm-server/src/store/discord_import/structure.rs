@@ -10,7 +10,7 @@ use slimm_discord::permissions::to_slim;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use super::claims::account_of;
+use super::claims::{POWERS, account_of};
 use super::numbers::{settle_numbers, share_numbers, take_server_number};
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
@@ -45,7 +45,7 @@ pub(crate) struct NewRole {
 }
 
 /// Where a rule's target lives here: a role, or the account of a person.
-async fn target(
+pub(super) async fn target(
     conn: &mut SqliteConnection,
     rule: &Rule,
     everyone: (Snowflake, RoleId),
@@ -73,7 +73,10 @@ async fn write_rules(
     );
     for rule in rules {
         let (kind, target) = target(conn, rule, everyone, key).await?;
-        let (allow, deny) = (to_slim(rule.allow, 0), to_slim(rule.deny, 0));
+        // A role is given by hand when it has a power anywhere; these two would just have it.
+        let is_role = rule.is_role && rule.target != everyone.0;
+        let kept = if is_role { !0 } else { !POWERS.bits() };
+        let (allow, deny) = (to_slim(rule.allow, 0) & kept, to_slim(rule.deny, 0));
         if allow | deny == 0 {
             continue;
         }
@@ -87,6 +90,22 @@ async fn write_rules(
             .await?;
     }
     Ok(())
+}
+
+/// What a copy wants everyone to be allowed.
+pub(crate) struct Everyone {
+    pub rights: i64,
+    /// The copy whose administrator chose it. Otherwise only a Space nobody uses yet takes them.
+    pub chosen_for: Option<Uuid>,
+}
+
+/// What became of the roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PlacedRoles {
+    pub added: usize,
+    pub everyone_changed: bool,
+    /// The first copy found people here, so their rights stayed as they are.
+    pub everyone_kept: bool,
 }
 
 /// What stays the same for everything a server's channels are made from.
@@ -110,22 +129,17 @@ impl Store {
         )
     }
 
-    /// Adds the roles, lowest first, below the Space's own ones, which stay above them, and gives
-    /// everyone the rights they had on Discord the first time a server is copied.
+    /// Adds the roles, lowest first, below the Space's own ones, which stay above them, and
+    /// settles what everyone may do.
     pub(crate) async fn place_discord_roles(
         &self,
         key: &[u8; 32],
         guild: Snowflake,
-        everyone_rights: i64,
+        everyone: &Everyone,
         roles: &[NewRole],
-    ) -> anyhow::Result<usize> {
+    ) -> anyhow::Result<PlacedRoles> {
         let mut tx = self.begin_write().await?;
-        if take_server_number(&mut tx, guild).await? {
-            sqlx::query("UPDATE roles SET permissions = ? WHERE is_everyone = 1")
-                .bind(everyone_rights)
-                .execute(&mut *tx)
-                .await?;
-        }
+        let mut placed = set_everyone(&mut tx, guild, everyone).await?;
         let mut new = Vec::new();
         for role in roles {
             let id = role.snowflake.imported_uuid(Kind::Role, key);
@@ -144,7 +158,7 @@ impl Store {
         }
         if new.is_empty() {
             tx.commit().await?;
-            return Ok(0);
+            return Ok(placed);
         }
         // They enter at the bottom in their own order, like a new role here.
         sqlx::query("UPDATE roles SET position = position + ? WHERE is_everyone = 0")
@@ -176,7 +190,8 @@ impl Store {
         let ids: Vec<Uuid> = new.iter().map(|(id, _)| *id).collect();
         settle_numbers(&mut tx, key, Kind::Role, &ids).await?;
         tx.commit().await?;
-        Ok(new.len())
+        placed.added = new.len();
+        Ok(placed)
     }
 
     pub(crate) async fn place_discord_categories(
@@ -249,6 +264,12 @@ impl Store {
         let now = now_ms();
         let mut made = Vec::new();
         for channel in channels {
+            let deleted_at: Option<i64> =
+                sqlx::query_scalar("SELECT deleted_at FROM channels WHERE id = ?")
+                    .bind(channel.id)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .flatten();
             let done = sqlx::query(
                 "INSERT INTO channels (id, name, kind, topic, position, created_at, deleted_at, category_id,
                                        slow_mode_seconds, user_limit, permissions_synced)
@@ -274,6 +295,9 @@ impl Store {
                 continue;
             }
             made.push(ChannelId(channel.id));
+            if let Some(at) = deleted_at {
+                revive(&mut tx, ChannelId(channel.id), at).await?;
+            }
             write_rules(
                 &mut tx,
                 ("channel_overwrites", "channel_id"),
@@ -319,8 +343,75 @@ impl Store {
     }
 }
 
-/// A channel's numbers, an age rule that spares what was copied, and a read mark
-/// for everybody here: the history is not news to them.
+/// Everyone takes Discord's rights once: at the first copy into a Space without other people,
+/// or because an administrator chose it for this copy.
+async fn set_everyone(
+    conn: &mut SqliteConnection,
+    guild: Snowflake,
+    everyone: &Everyone,
+) -> anyhow::Result<PlacedRoles> {
+    let is_first = take_server_number(conn, guild).await?;
+    let is_used: bool = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM users WHERE is_webhook = 0 AND is_bot = 0 AND deleted_at IS NULL LIMIT 2)) > 1",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let mut placed = PlacedRoles {
+        added: 0,
+        everyone_changed: false,
+        everyone_kept: false,
+    };
+    // Its steps run more than once, and the administrator may have changed the rights since.
+    let is_chosen = match everyone.chosen_for {
+        Some(import) => {
+            let done = sqlx::query(
+                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES ('everyone_here', ?1, json_object('import', ?2))
+                 ON CONFLICT DO UPDATE SET raw = excluded.raw WHERE raw != excluded.raw",
+            )
+            .bind(to_column(guild))
+            .bind(import.to_string())
+            .execute(&mut *conn)
+            .await?;
+            done.rows_affected() == 1
+        }
+        None => false,
+    };
+    if !is_chosen && (!is_first || is_used) {
+        placed.everyone_kept = is_first;
+        return Ok(placed);
+    }
+    let done = sqlx::query(
+        "UPDATE roles SET permissions = ?1 WHERE is_everyone = 1 AND permissions != ?1",
+    )
+    .bind(everyone.rights)
+    .execute(&mut *conn)
+    .await?;
+    placed.everyone_changed = done.rows_affected() == 1;
+    Ok(placed)
+}
+
+/// A channel an administrator deleted comes back, and so does what went with it. Its threads
+/// were not deleted themselves, but what was said in them went as well.
+async fn revive(
+    conn: &mut SqliteConnection,
+    channel: ChannelId,
+    deleted_at: i64,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE discord_channels SET revived_at = MIN(COALESCE(revived_at, ?1), ?1),
+                state = CASE WHEN state = 'done' THEN 'checking' ELSE state END
+          WHERE snowflake = (SELECT snowflake FROM discord_channels WHERE channel_id = ?2)
+             OR parent = (SELECT snowflake FROM discord_channels WHERE channel_id = ?2)",
+    )
+    .bind(deleted_at)
+    .bind(channel)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// A channel's numbers, an age rule that spares what was copied, and up to where it counts
+/// as read: the history is news to nobody.
 async fn start_counting(
     conn: &mut SqliteConnection,
     channel: ChannelId,
@@ -335,13 +426,10 @@ async fn start_counting(
     .execute(&mut *conn)
     .await?;
     sqlx::query(
-        "INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
-         SELECT id, ?, ?, ? FROM users WHERE is_webhook = 0 AND deleted_at IS NULL
-         ON CONFLICT DO NOTHING",
+        "INSERT INTO copied_history (channel_id, read_to) VALUES (?, ?) ON CONFLICT DO NOTHING",
     )
     .bind(channel)
     .bind(FIRST_LIVE_SEQ - 1)
-    .bind(now)
     .execute(&mut *conn)
     .await?;
     // Threads as well: until one hangs off its message, no parent lends it a rule.

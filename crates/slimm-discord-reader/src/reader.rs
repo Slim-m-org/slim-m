@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot};
@@ -96,6 +97,7 @@ pub struct Reader {
     pub(crate) consents: Consents,
     pub(crate) events: broadcast::Sender<Arc<Event>>,
     bot: Bot,
+    heard: std::sync::Mutex<Instant>,
     gateway: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -125,6 +127,7 @@ impl Reader {
             events: broadcast::channel(4096).0,
             bot,
             config,
+            heard: std::sync::Mutex::new(Instant::now()),
             gateway: std::sync::Mutex::new(None),
         });
         command::register(&reader).await?;
@@ -138,6 +141,16 @@ impl Reader {
 
     pub fn bot(&self) -> &Bot {
         &self.bot
+    }
+
+    /// Something came over the live line just now.
+    pub(crate) fn heard(&self) {
+        *self.heard.lock().expect("nothing panics under this lock") = Instant::now();
+    }
+
+    pub(crate) fn silence(&self) -> Duration {
+        let heard = self.heard.lock().expect("nothing panics under this lock");
+        heard.elapsed()
     }
 
     /// Waits for a server's owner to answer `offer`; dropping the receiver takes it back.

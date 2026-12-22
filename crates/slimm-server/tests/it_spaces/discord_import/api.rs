@@ -59,10 +59,11 @@ async fn only_administrators_reach_any_of_it() {
         ("GET", "/discord-import/channels"),
         ("POST", "/discord-import/start"),
         ("POST", "/discord-import/pause"),
+        ("POST", "/discord-import/removal"),
         ("PUT", "/discord-import/names"),
         ("DELETE", somebody.as_str()),
     ] {
-        let body = json!({ "token": TOKEN, "shown": true });
+        let body = json!({ "token": TOKEN, "shown": true, "guild_name": "x" });
         let (status, _) = ask(&side, &token, route, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");
     }

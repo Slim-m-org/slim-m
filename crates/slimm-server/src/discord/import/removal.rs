@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Taking a copied server out again: channels, messages, roles, emoji, people and files. What
+//! members wrote here or claimed as theirs stays, and so does whatever they need to see it.
+
+use std::time::Duration;
+
+use slimm_discord::ids::Kind;
+
+use super::{Imports, Refusal};
+use crate::hub::Event;
+use crate::ids::{EmojiId, UserId};
+use crate::state::AppState;
+use crate::store::discord_import::{Cleared, Copied, Removal, Removed};
+
+/// Everybody connected hears of each message that goes from a channel that stays.
+const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
+const TRY_AGAIN_AFTER: Duration = Duration::from_secs(30);
+/// How many names of what stayed are kept to be shown.
+const NAMES_SHOWN: usize = 200;
+
+impl Imports {
+    /// Begins to remove the last copied server, whose name the administrator typed.
+    pub async fn remove(&self, state: &AppState, by: UserId, name: &str) -> Result<(), Refusal> {
+        // Held so that no copy begins meanwhile.
+        let _live = self.0.live.lock().await;
+        let store = &state.store;
+        let server = store.copied_discord_server().await?;
+        let (guild, known) = server.ok_or(Refusal::Conflict("nothing from Discord is here"))?;
+        if name.trim() != known.trim() {
+            return Err(Refusal::Conflict(
+                "that is not the name of the copied server",
+            ));
+        }
+        if !store.begin_discord_removal(by, (guild, &known)).await? {
+            return Err(Refusal::Conflict(
+                "a copy is not finished, or it is being removed already",
+            ));
+        }
+        spawn(state.clone());
+        Ok(())
+    }
+
+    /// The removal that goes on, or the last one.
+    pub async fn removal(&self, state: &AppState) -> anyhow::Result<Option<Removal>> {
+        state.store.discord_removal().await
+    }
+}
+
+/// Goes on until it is done; every step finds what is left.
+pub(super) fn spawn(state: AppState) {
+    tokio::spawn(async move {
+        while let Err(err) = run(&state).await {
+            tracing::error!(error = %err, "a copied Discord server is not removed yet, trying again");
+            tokio::time::sleep(TRY_AGAIN_AFTER).await;
+        }
+    });
+}
+
+async fn run(state: &AppState) -> anyhow::Result<()> {
+    let store = &state.store;
+    let Some(removal) = store.discord_removal().await? else {
+        return Ok(());
+    };
+    if removal.finished_at.is_some() {
+        return Ok(());
+    }
+    // First, or words that somebody claimed would still pass for nobody's.
+    super::sweep(state).await?;
+    let mut done = removal.done.clone();
+    // Counted again from the start: a channel that stays is looked at again after a restart.
+    (done.channels_kept, done.roles_kept) = (0, 0);
+    done.kept.clear();
+    for channel in store.copied_discord_channels(removal.guild).await? {
+        if store.close_copied_channel(channel.id).await? {
+            crate::http::channel_is_gone(state, channel.id, true).await;
+            take_out(state, &channel, &mut done).await?;
+            done.channels += 1;
+        } else {
+            empty(state, &channel, &mut done).await?;
+            store
+                .keep_copied_channel(&channel, removal.started_at)
+                .await?;
+            done.channels_kept += 1;
+            keep_name(&mut done, format!("#{}", channel.name));
+        }
+        store.note_discord_removal(&done).await?;
+    }
+    spaces_and_roles(state, &mut done).await?;
+    emoji(state, &mut done).await?;
+    store.note_discord_removal(&done).await?;
+    people(state, &mut done).await?;
+    store.note_discord_removal(&done).await?;
+    store.end_discord_removal(removal.guild).await
+}
+
+fn keep_name(done: &mut Removed, name: String) {
+    if done.kept.len() < NAMES_SHOWN {
+        done.kept.push(name);
+    }
+}
+
+/// Everything of a channel nobody sees any more, and then the channel.
+async fn take_out(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow::Result<()> {
+    let store = &state.store;
+    loop {
+        let Cleared {
+            messages,
+            freed,
+            cascade,
+        } = store.clear_copied_channel(channel.id).await?;
+        if messages == 0 {
+            break;
+        }
+        done.messages += messages as i64;
+        crate::http::publish_cascaded(state, cascade).await;
+        for hex in freed {
+            crate::blobs::release(store, &state.media, &hex).await;
+        }
+        store.note_discord_removal(done).await?;
+    }
+    store.forget_copied_channel(channel).await
+}
+
+/// The messages of a channel that stays, but for those of members and of people who claimed theirs.
+async fn empty(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow::Result<()> {
+    let store = &state.store;
+    let key = store.discord_key().await?;
+    let mut after = i64::MIN;
+    while let Some((last, found)) = store
+        .unclaimed_copied_messages(&key, channel.id, after)
+        .await?
+    {
+        after = last;
+        for (id, has_thread) in found {
+            if has_thread {
+                for hex in store.blank_copied_message(channel.id, id).await? {
+                    crate::blobs::release(store, &state.media, &hex).await;
+                }
+                continue;
+            }
+            let gone = store.erase_discord_message(channel.id, id).await?;
+            crate::http::announce_deletion(state, (channel.id, id), gone).await;
+            done.messages += 1;
+        }
+        store.note_discord_removal(done).await?;
+        tokio::time::sleep(BETWEEN_BLOCKS).await;
+    }
+    Ok(())
+}
+
+async fn spaces_and_roles(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
+    let store = &state.store;
+    let key = store.discord_key().await?;
+    for category in store.empty_copied_categories(&key).await? {
+        store.forget_copied_category(category).await?;
+    }
+    state.hub.publish(Event::CategoryChanged);
+    for (role, name, is_held) in store.copied_roles(&key).await? {
+        if is_held {
+            done.roles_kept += 1;
+            keep_name(done, format!("@{name}"));
+            continue;
+        }
+        if store.delete_role(role).await.is_ok() {
+            store.forget_discord_number(Kind::Role, role.0).await?;
+            done.roles += 1;
+        }
+    }
+    state.hub.publish(Event::RoleChanged {
+        role_id: store.imported_everyone_role().await?,
+        change: None,
+    });
+    Ok(())
+}
+
+async fn emoji(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
+    let store = &state.store;
+    for (_, id, _) in store.discord_emoji().await? {
+        if store.delete_custom_emoji(EmojiId(id)).await? {
+            done.emoji += 1;
+        }
+        store.forget_discord_number(Kind::Emoji, id).await?;
+    }
+    Ok(())
+}
+
+async fn people(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
+    loop {
+        let some = state.store.forget_some_copied_people().await?;
+        if some.is_empty() {
+            return Ok(());
+        }
+        done.people += some.len() as i64;
+        let _guard = state.media.profile_guard().await;
+        for user in some {
+            state.media.delete_avatar(&user.to_string()).await?;
+        }
+    }
+}

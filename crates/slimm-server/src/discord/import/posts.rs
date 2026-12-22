@@ -2,15 +2,20 @@
 //! Messages Discord does not have but slim-m needs: a thread here hangs off a
 //! message, so a forum post and a thread that lost its first message get one.
 
+use std::collections::HashMap;
+
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound_space::Channel;
 use uuid::Uuid;
 
-use super::job::{Job, note};
+use super::job::{Job, Stop, note};
+use super::layout::chosen;
 use super::people::unnamed;
 use super::walk::Trouble;
-use crate::ids::UserId;
-use crate::store::discord_import::{ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, written_at};
+use crate::ids::{ChannelId, UserId};
+use crate::store::discord_import::{
+    ChannelRow, ChannelState, FIRST_LIVE_SEQ, PlacedMessage, written_at,
+};
 
 /// An id nothing of Discord can have, for something made here because of `of`.
 pub(super) fn made_up_id(job: &Job, kind: Kind, of: Snowflake) -> Uuid {
@@ -44,6 +49,62 @@ pub(super) async fn of_forum(job: &Job, forum: &ChannelRow) -> Result<(), Troubl
     .await
 }
 
+/// Threads that were opened after their channel had been read, now that everything is here.
+/// People may have the channel open, so each is announced.
+pub(super) async fn of_late_threads(job: &Job) -> Result<(), Stop> {
+    let store = &job.state.store;
+    let guild = job.guild_column();
+    let waiting: HashMap<_, _> = store
+        .discord_channels_with_hidden_threads(guild)
+        .await?
+        .into_iter()
+        .collect();
+    let mut parents = store.discord_channels(guild).await?;
+    parents.retain(|c| {
+        let was_read = matches!(c.state, ChannelState::Checking | ChannelState::Done);
+        was_read && waiting.contains_key(&c.snowflake)
+    });
+    for parent in parents {
+        let head = parent.snowflake;
+        if !chosen(job, head) || job.is_closed(head) {
+            continue;
+        }
+        let late = store.loose_discord_threads(head).await?;
+        let placed = match parent.is_forum() {
+            true => of_forum(job, &parent).await,
+            false => of_loose_threads(job, &parent).await,
+        };
+        placed.map_err(Stop::from)?;
+        for thread in late {
+            let id = ChannelId(thread.imported_uuid(Kind::Channel, &job.key));
+            crate::http::notify_reply(&job.state, id).await;
+        }
+    }
+    Ok(())
+}
+
+/// Says in the report which channels have threads that nobody sees.
+pub(super) async fn note_hidden(job: &Job) -> anyhow::Result<()> {
+    let store = &job.state.store;
+    let guild = job.guild_column();
+    let hidden = store.discord_channels_with_hidden_threads(guild).await?;
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    let names: HashMap<_, _> = store
+        .discord_channels(guild)
+        .await?
+        .into_iter()
+        .map(|c| (c.snowflake, c.name))
+        .collect();
+    for (parent, count) in hidden {
+        let name = names.get(&parent).map_or("", String::as_str);
+        let detail = format!("{count} threads are copied, but nobody sees them");
+        job.note("thread_hidden", name, &detail).await?;
+    }
+    Ok(())
+}
+
 /// Threads nobody's message carries: started on their own, or their message was deleted.
 pub(super) async fn of_loose_threads(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
     place(job, channel, |thread| {
@@ -63,6 +124,13 @@ async fn place(
     };
     let place = (parent.snowflake, channel_id);
     for thread in store.loose_discord_threads(parent.snowflake).await? {
+        let first = thread.imported_uuid(Kind::Message, &job.key);
+        if store
+            .attach_discord_thread(channel_id, thread, first)
+            .await?
+        {
+            continue;
+        }
         let raw = store.discord_channel_raw(thread).await?;
         let Some(about) = raw.as_ref().and_then(Channel::read) else {
             continue;

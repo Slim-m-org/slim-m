@@ -447,22 +447,26 @@ async fn delete(
 
     match state.store.delete_channel(channel_id).await {
         Ok(deleted) => {
-            super::module_rooms::end_channel(&state, channel_id);
-            // Only a genuine delete is worth publishing; a retry changes nothing.
-            if deleted {
-                state.hub.publish(Event::ChannelDeleted { channel_id });
-            }
-            // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
-            end_voice_room(&state, channel_id).await;
-            if deleted {
-                forget_transcripts_in_background(&state, channel_id);
-            }
+            channel_is_gone(&state, channel_id, deleted).await;
             Ok(StatusCode::NO_CONTENT)
         }
         Err(DeleteChannelError::LastChannel) => Err(ApiError::Conflict(
             "cannot delete the deployment's last channel",
         )),
         Err(DeleteChannelError::Internal(e)) => Err(e.into()),
+    }
+}
+
+/// Ends whatever goes on in a deleted channel; `is_news` unless it was gone before.
+pub(crate) async fn channel_is_gone(state: &AppState, channel_id: ChannelId, is_news: bool) {
+    super::module_rooms::end_channel(state, channel_id);
+    if is_news {
+        state.hub.publish(Event::ChannelDeleted { channel_id });
+    }
+    // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
+    end_voice_room(state, channel_id).await;
+    if is_news {
+        forget_transcripts_in_background(state, channel_id);
     }
 }
 

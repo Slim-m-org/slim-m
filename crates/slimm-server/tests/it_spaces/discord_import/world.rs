@@ -8,12 +8,12 @@ use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::rest::TOKEN;
 use slimm_fake_discord::world::Chan;
 use slimm_fake_discord::{Fake, Limits, Spec, World, messages, serve};
-use slimm_server::discord::import::{Imports, Options, SourceConfig, Status};
+use slimm_server::discord::import::{Difference, Imports, Options, SourceConfig, Status};
 use slimm_server::http::AppState;
 use slimm_server::ids::UserId;
 use slimm_server::media::Media;
 use slimm_server::permissions::Permissions;
-use slimm_server::store::Store;
+use slimm_server::store::{LinkedAccount, Store};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
@@ -40,14 +40,18 @@ pub async fn discord(spec: Spec) -> (String, Fake) {
     serve(World::new(spec), limits, 3600).await.unwrap()
 }
 
-fn imports(base: &str) -> Imports {
-    Imports::with(SourceConfig {
+pub fn config(base: &str) -> SourceConfig {
+    SourceConfig {
         api: format!("{base}/api/v10"),
         cdn: format!("{base}/cdn"),
         file_origins: vec![base.to_owned()],
         per_second: 5000,
         only_guild: None,
-    })
+    }
+}
+
+fn imports(base: &str) -> Imports {
+    Imports::with(config(base))
 }
 
 fn state_of(store: Store, base: &str, media: &std::path::Path) -> AppState {
@@ -90,6 +94,18 @@ impl Side {
             .execute(&self.pool)
             .await
             .unwrap();
+    }
+
+    /// One whole copy, after the owner agreed to it, and what its report says.
+    pub async fn copy(&self, options: Options) -> Vec<Difference> {
+        self.begin_agreed().await;
+        self.start(options).await;
+        self.done().await.report.unwrap().differences
+    }
+
+    /// The id something of Discord's has here.
+    pub async fn id(&self, kind: Kind, number: u64) -> Uuid {
+        Snowflake(number).imported_uuid(kind, &self.key().await)
     }
 
     /// The same Space after its process died: nothing in memory is left.
@@ -245,4 +261,27 @@ impl Side {
     pub async fn count(&self, sql: &'static str) -> i64 {
         sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
     }
+}
+
+/// The findings of one kind, by what they are about.
+pub fn about<'a>(report: &'a [Difference], kind: &str) -> Vec<&'a str> {
+    let found = report.iter().filter(|d| d.kind == kind);
+    found.map(|d| d.subject.as_str()).collect()
+}
+
+/// A member with a linked Discord account that nothing was copied for yet.
+pub async fn linked(side: &Side, name: &str, discord: u64) -> UserId {
+    let store = &side.state.store;
+    let member = store.create_user(name, name).await.unwrap().id;
+    let account = LinkedAccount {
+        provider: "discord".to_owned(),
+        external_id: discord.to_string(),
+        username: name.to_owned(),
+        display_name: None,
+        linked_at: 1,
+        avatar_updated_at: None,
+        share_activity: false,
+    };
+    store.save_linked_account(member, &account).await.unwrap();
+    member
 }

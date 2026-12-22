@@ -68,6 +68,7 @@ pub(super) async fn progress(store: &Store, import: &Import) -> anyhow::Result<P
 /// Settles what was waiting for something that never came, then writes the report down.
 pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
     let store = &job.state.store;
+    super::posts::note_hidden(job).await?;
     let unanswered = store.settle_discord_replies().await?;
     if unanswered > 0 {
         let detail = format!("{unanswered} replies to messages that are not on Discord any more");

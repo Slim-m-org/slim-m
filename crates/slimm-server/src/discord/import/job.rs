@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What every part of a running copy shares.
 
+use std::collections::HashSet;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
 use super::book::Book;
+use super::rights::Rights;
 use crate::ids::RoleId;
 use crate::state::AppState;
 use crate::store::discord_import::Note;
@@ -38,6 +40,8 @@ pub struct Options {
     pub private_threads: bool,
     pub files: bool,
     pub avatars: bool,
+    /// Give everyone the rights they have on Discord although this Space is in use.
+    pub everyone_rights: bool,
     pub check: Check,
 }
 
@@ -49,6 +53,7 @@ impl Default for Options {
             private_threads: true,
             files: true,
             avatars: true,
+            everyone_rights: false,
             check: Check::Counts,
         }
     }
@@ -97,6 +102,9 @@ pub(super) struct Job {
     /// never stand in line behind more than one.
     pub writing: Mutex<()>,
     pub new_files: Notify,
+    pub rights: Rights,
+    /// Channels that let fewer people in on Discord than here; nothing new goes into them.
+    pub closed: RwLock<HashSet<Snowflake>>,
 }
 
 const FIRST_WAIT: Duration = Duration::from_secs(2);
@@ -105,6 +113,11 @@ const TRIES: u32 = 8;
 impl Job {
     pub fn guild_column(&self) -> i64 {
         self.guild.0 as i64
+    }
+
+    pub fn is_closed(&self, head: Snowflake) -> bool {
+        let closed = self.closed.read().expect("nothing panics under this lock");
+        closed.contains(&head)
     }
 
     /// Asks again while Discord is out of reach: 2 s, 4 s and so on, eight minutes in all.

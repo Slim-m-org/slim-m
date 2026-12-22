@@ -7,14 +7,16 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound_space::{Channel, Guild, rights_without_a_place};
-use slimm_discord::permissions::{ADMINISTRATOR, to_slim};
+use slimm_discord::permissions::to_slim;
 use slimm_discord_reader::ReadError;
 
+use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
 use crate::hub::Event;
 use crate::permissions::Permissions;
-use crate::store::discord_import::{Laying, NewRole};
+use crate::permissions::names::names_of;
+use crate::store::discord_import::{Everyone, Laying, NewRole, POWERS};
 use crate::store::now_ms;
 
 /// slim-m's role colours, in the order `rolePalette` in the client names them.
@@ -35,9 +37,16 @@ fn nearest_color(rgb: u32) -> i64 {
     nearest.unwrap_or(0) as i64
 }
 
+/// The last message of every channel and thread as Discord listed it, and which threads were open.
+#[derive(Default)]
+pub(super) struct Listing {
+    pub newest: HashMap<Snowflake, Snowflake>,
+    pub open_threads: HashSet<Snowflake>,
+}
+
 /// Reads the server and makes everything that is not here yet. Run again at the
 /// end, it finds what was added meanwhile.
-pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
+pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     let raw = job.patiently(|| job.source.guild()).await?;
     let guild =
         Guild::read(&raw).ok_or_else(|| Stop::Later("Discord sent no server".to_owned()))?;
@@ -57,7 +66,19 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
         .iter()
         .filter_map(|value| Some((slimm_discord::inbound::id(&value["id"])?, value.to_string())))
         .collect();
-    let rows = Layout::new(job, &read, &threads);
+    let listing = Listing {
+        newest: read
+            .iter()
+            .chain(&threads)
+            .filter_map(|channel| Some((channel.id, channel.last_message?)))
+            .collect(),
+        open_threads: threads
+            .iter()
+            .filter(|thread| !thread.is_archived)
+            .map(|thread| thread.id)
+            .collect(),
+    };
+    let rows = Layout::new(job, &guild, &read, &threads);
     let laying = Laying {
         key: &job.key,
         everyone: (job.guild, job.everyone),
@@ -86,6 +107,7 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
     store
         .save_discord_channels((job.guild_column(), seen_at), &known)
         .await?;
+    closed::look(job, &guild, &read).await?;
     store.note_discord_import(job.id, &rows.notes).await?;
     {
         let mut book = job.book.write().expect("nothing panics under this lock");
@@ -107,7 +129,7 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
                 .publish(Event::ChannelCreated(Arc::new(channel), restricted));
         }
     }
-    Ok(())
+    Ok(listing)
 }
 
 /// Keeps a list as Discord sent it; a webhook's address is a password and stays out.
@@ -168,6 +190,7 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
     let store = &job.state.store;
     let mut notes = Vec::new();
     let mut everyone_rights = 0;
+    let mut held_back = Permissions::NONE;
     let mut roles = Vec::new();
     let before = store
         .role(job.everyone)
@@ -182,16 +205,10 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
             notes.push(note("role_rights", &role.name, &lost.join(", ")));
         }
         if role.id == guild.id {
-            // On a server of one's own, administrator reaches further than on Discord.
-            if role.permissions & ADMINISTRATOR != 0 {
-                notes.push(note(
-                    "role_rights",
-                    "@everyone",
-                    "administrator was not given to everyone",
-                ));
-            }
-            everyone_rights =
-                to_slim(role.permissions, before) & !Permissions::ADMINISTRATOR.bits();
+            // Whoever owns the server on Discord may be an ordinary member here.
+            let wanted = to_slim(role.permissions, before);
+            everyone_rights = wanted & (!POWERS.bits() | before);
+            held_back = Permissions::from_bits(wanted & !everyone_rights);
             continue;
         }
         if role.managed {
@@ -210,11 +227,22 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
             mentionable: role.mentionable,
         });
     }
-    let added = store
-        .place_discord_roles(&job.key, guild.id, everyone_rights, &roles)
+    let everyone = Everyone {
+        rights: everyone_rights,
+        chosen_for: job.options.everyone_rights.then_some(job.id),
+    };
+    let placed = store
+        .place_discord_roles(&job.key, guild.id, &everyone, &roles)
         .await?;
+    if placed.everyone_kept && everyone_rights != before {
+        let why = "people use this Space already, so what everyone may do stayed as it was";
+        notes.push(note("everyone_kept", "@everyone", why));
+    } else if held_back != Permissions::NONE {
+        let names = names_of(held_back).join(", ");
+        notes.push(note("everyone_held_back", "@everyone", &names));
+    }
     store.note_discord_import(job.id, &notes).await?;
-    if added > 0 {
+    if placed.added > 0 || placed.everyone_changed {
         job.state.hub.publish(Event::RoleChanged {
             role_id: job.everyone,
             change: None,

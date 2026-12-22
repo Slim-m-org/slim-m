@@ -17,6 +17,8 @@ use crate::error::End;
 pub struct Offer {
     pub code: String,
     pub space: String,
+    /// Whether whoever runs the Space's server set that address, not just the request that asked.
+    pub is_settled: bool,
     pub valid_for: Duration,
 }
 
@@ -32,6 +34,7 @@ type Tag = [u8; 32];
 
 struct Open {
     space: String,
+    is_settled: bool,
     until: Instant,
     answer: oneshot::Sender<Agreement>,
 }
@@ -81,6 +84,7 @@ impl Consents {
         let (answer, answered) = oneshot::channel();
         let open = Open {
             space: offer.space,
+            is_settled: offer.is_settled,
             until: Instant::now() + offer.valid_for,
             answer,
         };
@@ -88,12 +92,14 @@ impl Consents {
         answered
     }
 
-    /// The owner typed a code: the Space it is for, and what the button has to send back.
-    pub fn ask(&self, code: &str, guild: u64, user: u64) -> Option<(String, Uuid)> {
+    /// The owner typed a code: the Space it is for, whether its address is settled, and what
+    /// the button has to send back.
+    pub fn ask(&self, code: &str, guild: u64, user: u64) -> Option<((String, bool), Uuid)> {
         let mut state = self.state();
         state.drop_old();
         let code = tag(code);
-        let space = state.offers.get(&code)?.space.clone();
+        let open = state.offers.get(&code)?;
+        let space = (open.space.clone(), open.is_settled);
         let button = Uuid::now_v7();
         state.asked.insert(button, Asked { code, guild, user });
         Some((space, button))

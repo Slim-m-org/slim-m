@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! People from Discord who come here themselves, and those who want nothing of theirs here.
 
+use std::time::Duration;
+
 use slimm_discord::ids::Snowflake;
 
 use crate::http::announce_deletion;
 use crate::hub::Event;
 use crate::ids::UserId;
 use crate::state::AppState;
+
+const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
 
 /// A member linked their Discord account: what was copied from them is theirs now.
 /// The names of roles an admin has to give are returned.
@@ -34,7 +38,7 @@ pub async fn claimed(
             tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
         }
     });
-    Ok(claim.held_back)
+    Ok(claim.held_back.into_iter().map(|(_, name)| name).collect())
 }
 
 /// Removes an imported person with everything they wrote, for good. False when the account
@@ -63,6 +67,8 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             if some.is_empty() {
                 break;
             }
+            // Everybody connected hears of each one, and a line that is flooded is cut.
+            tokio::time::sleep(BETWEEN_BLOCKS).await;
             for (channel_id, message_id) in some {
                 // Forwards of their words by others go along, as with any deleted message.
                 let gone = store.erase_discord_message(channel_id, message_id).await?;
@@ -70,8 +76,13 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             }
         }
         store.empty_deleted_messages_of(user).await?;
+        store.forget_discord_mentions_of(user).await?;
         match store.delete_account(user).await {
-            Ok(_) => state.hub.publish(Event::ProfileChanged(user)),
+            Ok(_) => {
+                let _guard = state.media.profile_guard().await;
+                state.media.delete_avatar(&user.to_string()).await?;
+                state.hub.publish(Event::ProfileChanged(user));
+            }
             Err(err) => {
                 tracing::error!(error = ?err, "an imported account could not be removed; the next start tries again")
             }

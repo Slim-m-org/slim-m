@@ -19,8 +19,11 @@ use crate::store::{MessageDeletion, Store, now_ms};
 pub(crate) struct Held {
     pub seq: i64,
     pub edited_at: Option<i64>,
-    pub is_deleted: bool,
+    pub deleted_at: Option<i64>,
 }
+
+/// Messages of a hole written in one transaction.
+const FILLED_AT_ONCE: usize = 200;
 
 impl Store {
     pub(crate) async fn held_discord_messages(
@@ -30,9 +33,8 @@ impl Store {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
-        let mut query = QueryBuilder::new(
-            "SELECT id, seq, edited_at, deleted_at IS NOT NULL AS gone FROM messages WHERE id IN (",
-        );
+        let mut query =
+            QueryBuilder::new("SELECT id, seq, edited_at, deleted_at FROM messages WHERE id IN (");
         let mut list = query.separated(", ");
         for id in ids {
             list.push_bind(*id);
@@ -44,7 +46,7 @@ impl Store {
                 let held = Held {
                     seq: row.try_get("seq")?,
                     edited_at: row.try_get("edited_at")?,
-                    is_deleted: row.try_get("gone")?,
+                    deleted_at: row.try_get("deleted_at")?,
                 };
                 Ok((row.try_get("id")?, held))
             })
@@ -77,14 +79,13 @@ impl Store {
         (low, high): (Option<i64>, i64),
         messages: &[(PlacedMessage, Option<UserId>)],
     ) -> anyhow::Result<usize> {
-        let mut tx = self.begin_write().await?;
         let here: Vec<(i64, i64)> = sqlx::query_as(
             "SELECT seq, created_at FROM messages WHERE channel_id = ? AND seq > ? AND seq < ? ORDER BY seq",
         )
         .bind(channel.1)
         .bind(low.unwrap_or(0))
         .bind(high)
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.pool)
         .await?;
         let low = low.unwrap_or_else(|| {
             let oldest = here.first().map_or(high, |(seq, _)| *seq);
@@ -101,9 +102,15 @@ impl Store {
             channel: channel.0,
             channel_id: channel.1,
         };
-        let added = insert_messages(&mut tx, &target, &placed).await?;
-        count_added(&mut tx, key, channel.0, (messages, added)).await?;
-        tx.commit().await?;
+        let mut added = 0;
+        // A hole can be larger than one statement, and than anybody should wait for.
+        for some in placed.chunks(FILLED_AT_ONCE) {
+            let mut tx = self.begin_write().await?;
+            let now = insert_messages(&mut tx, &target, some).await?;
+            count_added(&mut tx, key, channel.0, (messages, now)).await?;
+            tx.commit().await?;
+            added += now;
+        }
         Ok(added)
     }
 
@@ -151,8 +158,10 @@ impl Store {
             channel: channel.0,
             channel_id: channel.1,
         };
+        let read_to = last_live_seq(&mut tx, channel.1).await?;
         let added = insert_messages(&mut tx, &target, &placed).await?;
         count_added(&mut tx, key, channel.0, (&messages, added)).await?;
+        still_read(&mut tx, channel.1, (read_to, next - 1)).await?;
         sqlx::query("UPDATE discord_channels SET top = COALESCE(?, top) WHERE snowflake = ?")
             .bind(top.map(to_column))
             .bind(to_column(channel.0))
@@ -234,10 +243,12 @@ impl Store {
         id: MessageId,
     ) -> anyhow::Result<MessageDeletion> {
         let gone = self.delete_message_as(id, None).await?;
-        sqlx::query("UPDATE discord_channels SET copied = copied - 1 WHERE channel_id = ?")
-            .bind(channel)
-            .execute(&self.pool)
-            .await?;
+        if gone.deleted {
+            sqlx::query("UPDATE discord_channels SET copied = copied - 1 WHERE channel_id = ?")
+                .bind(channel)
+                .execute(&self.pool)
+                .await?;
+        }
         Ok(gone)
     }
 
@@ -283,6 +294,40 @@ impl Store {
         .fetch_one(&self.pool)
         .await?)
     }
+}
+
+/// The number of the last message that is still here, 0 without any.
+async fn last_live_seq(
+    conn: &mut sqlx::SqliteConnection,
+    channel: ChannelId,
+) -> anyhow::Result<i64> {
+    let last: Option<i64> = sqlx::query_scalar(
+        "SELECT MAX(seq) FROM messages WHERE channel_id = ? AND deleted_at IS NULL",
+    )
+    .bind(channel)
+    .fetch_one(conn)
+    .await?;
+    Ok(last.unwrap_or(0))
+}
+
+/// Whoever had read to the end still has: what a copy adds is news to nobody.
+async fn still_read(
+    conn: &mut sqlx::SqliteConnection,
+    channel: ChannelId,
+    (end, new_end): (i64, i64),
+) -> anyhow::Result<()> {
+    for sql in [
+        "UPDATE read_states SET last_read_seq = ?1 WHERE channel_id = ?2 AND last_read_seq >= ?3",
+        "UPDATE copied_history SET read_to = ?1 WHERE channel_id = ?2 AND read_to >= ?3",
+    ] {
+        sqlx::query(sql)
+            .bind(new_end)
+            .bind(channel)
+            .bind(end)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// A line made here for a loose thread has no number on Discord, so it is no copied message.

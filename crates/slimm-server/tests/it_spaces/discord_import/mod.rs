@@ -2,11 +2,14 @@
 //! Copying a made-up Discord server and comparing what arrived with what is there.
 
 mod api;
+mod changes;
 mod claims;
 mod live;
 mod owner;
 mod parts;
+mod removal;
 mod resume;
+mod rights;
 mod space;
 mod whole;
 mod world;

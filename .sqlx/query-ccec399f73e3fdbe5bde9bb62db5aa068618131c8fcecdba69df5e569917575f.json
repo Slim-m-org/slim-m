@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE discord_removals SET started_by = NULL WHERE started_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "ccec399f73e3fdbe5bde9bb62db5aa068618131c8fcecdba69df5e569917575f"
+}

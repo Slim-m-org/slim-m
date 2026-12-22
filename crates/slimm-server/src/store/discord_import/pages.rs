@@ -217,7 +217,7 @@ pub(super) async fn insert_messages(
 }
 
 /// Hangs a thread off its message and brings it into sight; a private one has no message.
-async fn attach_thread(
+pub(super) async fn attach_thread(
     conn: &mut SqliteConnection,
     thread: Snowflake,
     message: Uuid,
@@ -235,7 +235,7 @@ async fn attach_thread(
 }
 
 /// History comes newest first, so most replies wait here for the original to arrive.
-async fn link_replies(
+pub(super) async fn link_replies(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
     added: &[&PlacedMessage],

@@ -5,15 +5,16 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound;
 use slimm_discord::inbound_space::Channel;
 use slimm_discord_reader::{Cursor, ReadError};
 use tokio::sync::watch;
 
+use super::family::head_of;
 use super::job::{Job, Stop};
+use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
-use super::{files, people, report, structure};
+use super::{files, people, posts, report, rights, structure};
 use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
 
 /// How often the time spent is written down, from which the time left is worked out.
@@ -21,6 +22,10 @@ const CLOCK_EVERY: Duration = Duration::from_secs(5);
 /// How often Discord is asked who owns the server now.
 const CONFIRM_EVERY: Duration = Duration::from_secs(60);
 
+/// The live line answers every minute, so this is several tries to get it back.
+const SILENT_FOR: Duration = Duration::from_secs(5 * 60);
+const NO_LINE: &str =
+    "Discord's live connection is down, so the server's owner could not stop the copy";
 const NO_ROOM: &str = "this server's disk is nearly full";
 
 /// An error of this server is tried again this often in a row, a little later each time.
@@ -78,6 +83,9 @@ async fn keep_watch(job: &Job) -> Stop {
         if job.state.media.has_free_floor() && job.state.media.below_free_floor(0, 0) {
             return Stop::Later(NO_ROOM.to_owned());
         }
+        if job.source.silence() > SILENT_FOR {
+            return Stop::Later(NO_LINE.to_owned());
+        }
         if confirmed.elapsed() < CONFIRM_EVERY {
             continue;
         }
@@ -113,9 +121,10 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
             .set_discord_import_phase(job.id, Phase::Finishing)
             .await?;
         // What was made or said on Discord while the long walk went on.
-        structure::copy(job).await?;
+        let listing = structure::copy(job).await?;
         walk::copy(job).await?;
-        catch_up(job).await?;
+        posts::of_late_threads(job).await?;
+        catch_up(job, listing).await?;
         structure::keep_the_rest(job).await?;
         // Nobody listens any more when files are not wanted.
         all_asked.send(true).ok();
@@ -138,23 +147,37 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
 }
 
 /// Messages newer than the walk's start, in channels where something new was said.
-async fn catch_up(job: &Arc<Job>) -> Result<(), Stop> {
+/// A thread that was archived since it was listed is in no list of open ones, so it is asked.
+async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
     let mut now = job.patiently(|| job.source.channels()).await?;
     now.extend(job.patiently(|| job.source.active_threads()).await?);
-    let newest: std::collections::HashMap<Snowflake, Snowflake> = now
-        .iter()
-        .filter_map(Channel::read)
-        .filter_map(|channel| Some((channel.id, channel.last_message?)))
-        .collect();
+    let now: Vec<Channel> = now.iter().filter_map(Channel::read).collect();
+    let Listing {
+        mut newest,
+        mut open_threads,
+    } = listing;
+    for channel in now {
+        open_threads.remove(&channel.id);
+        newest.extend(channel.last_message.map(|last| (channel.id, last)));
+    }
     for channel in job.state.store.discord_channels(job.guild_column()).await? {
         let has_news = newest
             .get(&channel.snowflake)
             .is_some_and(|new| channel.top.is_none_or(|top| *new > top));
-        if !has_news || channel.state != ChannelState::Done || channel.is_forum() {
+        let has_news = has_news || open_threads.contains(&channel.snowflake);
+        if !has_news
+            || job.is_closed(head_of(&channel))
+            || channel.state != ChannelState::Done
+            || channel.is_forum()
+        {
             continue;
         }
         match newer(job, &channel).await {
-            Ok(()) | Err(Trouble::Read(ReadError::Forbidden | ReadError::NotFound)) => {}
+            Ok(()) | Err(Trouble::Read(ReadError::NotFound)) => {}
+            Err(Trouble::Read(ReadError::Forbidden)) => {
+                job.note("no_access", &channel.name, walk::MAY_NOT_READ)
+                    .await?;
+            }
             Err(trouble) => return Err(trouble.into()),
         }
     }
@@ -172,7 +195,7 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
             .patiently(|| job.source.page(id.0, Cursor::After(top.0), u64::MAX))
             .await?;
         let Some(newest) = page.iter().filter_map(|m| inbound::id(&m["id"])).max() else {
-            return Ok(());
+            return rights::is_end(job, channel, Some(top)).await;
         };
         let read = walk::read(job, &page);
         let _turn = job.writing.lock().await;

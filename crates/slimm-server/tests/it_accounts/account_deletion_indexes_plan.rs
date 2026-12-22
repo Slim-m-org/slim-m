@@ -62,6 +62,7 @@ const SMALL_TABLES: &[(&str, &str)] = &[
         "interactions",
         "swept a quarter of an hour after each press",
     ),
+    ("discord_removals", "at most one row"),
     ("invite_redemptions", "one per member who joined"),
     ("link_handoffs", "one per sign-in handoff in flight"),
     ("link_states", "one per linking attempt in flight"),

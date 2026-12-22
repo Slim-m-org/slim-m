@@ -2,6 +2,7 @@
 //! Reading one server under its owner's agreement.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -105,6 +106,10 @@ impl Source for Move {
         })
     }
 
+    fn silence(&self) -> Duration {
+        self.reader.silence()
+    }
+
     fn confirm(&self) -> BoxFuture<'_, Result<(), ReadError>> {
         Box::pin(async move {
             self.going()?;
@@ -122,6 +127,11 @@ impl Source for Move {
 
     fn guild(&self) -> BoxFuture<'_, Result<Value, ReadError>> {
         Box::pin(self.get(LISTS, format!("/guilds/{}?with_counts=true", self.guild)))
+    }
+
+    fn me(&self) -> BoxFuture<'_, Result<Value, ReadError>> {
+        let me = self.reader.bot().id;
+        Box::pin(self.get(LISTS, format!("/guilds/{}/members/{me}", self.guild)))
     }
 
     fn channels(&self) -> BoxFuture<'_, Result<Vec<Value>, ReadError>> {

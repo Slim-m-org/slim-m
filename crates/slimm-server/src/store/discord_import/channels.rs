@@ -31,6 +31,8 @@ pub(crate) struct ChannelRow {
     pub top: Option<Snowflake>,
     pub before: Option<Snowflake>,
     pub copied: i64,
+    /// When it had been deleted here before a later copy brought it back.
+    pub revived_at: Option<i64>,
 }
 
 impl ChannelRow {
@@ -55,7 +57,7 @@ pub(crate) struct Totals {
 }
 
 const COLUMNS: &str =
-    "snowflake, channel_id, parent, kind, name, state, expected, top, before, copied";
+    "snowflake, channel_id, parent, kind, name, state, expected, top, before, copied, revived_at";
 
 fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
     let id = |name: &str| -> anyhow::Result<Option<Snowflake>> {
@@ -72,6 +74,7 @@ fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
         top: id("top")?,
         before: id("before")?,
         copied: row.try_get("copied")?,
+        revived_at: row.try_get("revived_at")?,
     })
 }
 
@@ -97,8 +100,9 @@ impl Store {
         for (channel, raw) in channels {
             sqlx::query(
                 "INSERT INTO discord_channels
-                     (snowflake, guild_id, channel_id, parent, kind, name, state, expected, top, next_seq, raw, seen_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     (snowflake, guild_id, channel_id, parent, kind, name, state, expected, top, next_seq, raw, seen_at, rules)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+                         COALESCE(json_extract(?11, '$.permission_overwrites'), '[]'))
                  ON CONFLICT (snowflake) DO UPDATE SET
                      channel_id = COALESCE(discord_channels.channel_id, excluded.channel_id),
                      name = excluded.name, raw = excluded.raw,
@@ -178,7 +182,7 @@ impl Store {
     /// Calls a channel and its threads done once they are checked.
     pub(crate) async fn finish_discord_family(&self, head: Snowflake) -> anyhow::Result<()> {
         sqlx::query(
-            "UPDATE discord_channels SET state = 'done'
+            "UPDATE discord_channels SET state = 'done', revived_at = NULL
               WHERE (snowflake = ?1 OR parent = ?1) AND state = 'checking'",
         )
         .bind(to_column(head))
@@ -210,7 +214,8 @@ impl Store {
         .fetch_one(&self.pool)
         .await?;
         let (files_open, files_failed): (i64, i64) = sqlx::query_as(
-            "SELECT COALESCE(SUM(problem IS NULL), 0), COALESCE(SUM(problem IS NOT NULL), 0) FROM discord_import_files",
+            "SELECT (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NULL),
+                    (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL)",
         )
         .fetch_one(&self.pool)
         .await?;

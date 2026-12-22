@@ -86,6 +86,7 @@ pub(super) async fn purge_personal_data(
         "DELETE FROM discord_id_overrides WHERE kind = 4 AND id = ?",
         user_id
     );
+    exec!(tx, "DELETE FROM discord_members WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);

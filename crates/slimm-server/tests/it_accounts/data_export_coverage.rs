@@ -331,6 +331,16 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "started_by",
         Fate::Excluded(STAFF_RECORD),
     ),
+    (
+        "discord_members",
+        "user_id",
+        Fate::Excluded("that they got their roles of the copied server; the roles show on them"),
+    ),
+    (
+        "discord_removals",
+        "started_by",
+        Fate::Excluded(STAFF_RECORD),
+    ),
     ("imported_people", "user_id", Fate::Excluded(NOT_A_MEMBER)),
     (
         "imported_people_claims",

@@ -20,7 +20,7 @@ impl Store {
     /// Every listed channel's read state for `user_id`, ordered by channel id.
     ///
     /// A channel the user never opened is still answered, with a zero marker
-    /// and every live message unread, exactly as [`Store::last_read_seq`] and
+    /// (or the end of the history copied into it) and every live message past it unread, exactly as [`Store::last_read_seq`] and
     /// [`Store::unread_count`] answer it one channel at a time, `unread` stopping
     /// at [`UNREAD_COUNT_CAP`]. Authorizing the ids is the caller's job; this
     /// only reads this one user's rows.
@@ -37,18 +37,19 @@ impl Store {
             // Built, not a fixed query!: a variable-length id list with no SQLite array binding.
             let mut builder = QueryBuilder::new(
                 "SELECT c.id AS channel_id, \
-                        COALESCE(r.last_read_seq, 0) AS last_read_seq, \
+                        COALESCE(r.last_read_seq, h.read_to, 0) AS last_read_seq, \
                         COALESCE(r.manually_unread, 0) AS manually_unread, \
                         (SELECT COUNT(*) FROM ( \
                            SELECT 1 FROM messages m \
                            WHERE m.channel_id = c.id AND m.deleted_at IS NULL \
-                             AND m.seq > COALESCE(r.last_read_seq, 0) \
+                             AND m.seq > COALESCE(r.last_read_seq, h.read_to, 0) \
                            LIMIT ",
             );
             builder.push_bind(UNREAD_COUNT_CAP);
             builder.push(
                 ")) AS unread \
                  FROM channels c \
+                 LEFT JOIN copied_history h ON h.channel_id = c.id \
                  LEFT JOIN read_states r ON r.channel_id = c.id AND r.user_id = ",
             );
             builder.push_bind(user_id);

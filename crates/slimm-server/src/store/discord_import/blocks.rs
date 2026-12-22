@@ -139,6 +139,38 @@ impl Store {
         .await?)
     }
 
+    /// The number of somebody who was removed, out of the texts of others as Discord sent them.
+    pub(crate) async fn forget_discord_mentions_of(&self, user: UserId) -> anyhow::Result<()> {
+        let mut conn = self.pool.acquire().await?;
+        let ids = discord_ids_of(&mut conn, user).await?;
+        drop(conn);
+        for id in ids {
+            for mention in [format!("<@{id}>"), format!("<@!{id}>")] {
+                loop {
+                    let found: Vec<MessageId> = sqlx::query_scalar(
+                        "SELECT message_id FROM imported_message_extras WHERE instr(body, ?) > 0 LIMIT 200",
+                    )
+                    .bind(&mention)
+                    .fetch_all(&self.pool)
+                    .await?;
+                    if found.is_empty() {
+                        break;
+                    }
+                    let mut tx = self.begin_write().await?;
+                    for message in found {
+                        sqlx::query("UPDATE imported_message_extras SET body = replace(body, ?, '<@0>') WHERE message_id = ?")
+                            .bind(&mention)
+                            .bind(message)
+                            .execute(&mut *tx)
+                            .await?;
+                    }
+                    tx.commit().await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// A deleted message keeps its text for moderators; one that was erased does not.
     pub(crate) async fn empty_deleted_messages_of(&self, user: UserId) -> anyhow::Result<()> {
         loop {

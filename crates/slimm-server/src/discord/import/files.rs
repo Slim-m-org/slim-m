@@ -206,6 +206,9 @@ async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
         .filter_map(|url| super::map::uploaded(url.as_str()?))
         .map(|file| (file.snowflake, file.address));
     let fresh: Vec<_> = uploads.chain(pictures).collect();
-    job.state.store.renew_discord_files(&fresh).await?;
+    job.state
+        .store
+        .renew_discord_files(file.message_id, &fresh)
+        .await?;
     Ok(())
 }

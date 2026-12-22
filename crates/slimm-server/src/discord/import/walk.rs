@@ -16,7 +16,7 @@ use super::family::{self, Families, head_of};
 use super::job::{Job, Stop, tally};
 use super::layout::chosen;
 use super::map::{Mapped, map};
-use super::posts;
+use super::{posts, rights};
 use crate::ids::ChannelId;
 use crate::store::discord_import::{
     ChannelRow, ChannelState, Note, Page, PersonRow, PlacedMessage, Uneven,
@@ -27,6 +27,9 @@ pub(super) const PAGE: usize = 100;
 const READERS: usize = 64;
 /// Bounds how long sizes may be asked for before the walk begins.
 const SIZES_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Discord answers with nothing at all where only the second one is missing.
+pub(super) const MAY_NOT_READ: &str = "the bot needs View Channel and Read Message History there";
 
 /// Walks every channel that is not done, then stands still until all are.
 pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
@@ -45,7 +48,8 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
             ChannelState::Waiting | ChannelState::Reading | ChannelState::Checking
         );
         // An earlier copy may have begun one that is not wanted this time.
-        is_open && channel.kind != 4 && chosen(job, head_of(channel))
+        let head = head_of(channel);
+        is_open && channel.kind != 4 && chosen(job, head) && !job.is_closed(head)
     });
     open.iter().for_each(|channel| families.begin(channel));
     for channel in open {
@@ -154,9 +158,7 @@ pub(super) async fn settle(
 ) -> Result<(), Stop> {
     let (state, why) = match result {
         Ok(()) => return Ok(()),
-        Err(Trouble::Read(ReadError::Forbidden)) => {
-            (ChannelState::NoAccess, "the bot may not read it")
-        }
+        Err(Trouble::Read(ReadError::Forbidden)) => (ChannelState::NoAccess, MAY_NOT_READ),
         Err(Trouble::Read(ReadError::NotFound)) => {
             (ChannelState::Gone, "deleted on Discord during the copy")
         }
@@ -211,7 +213,9 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
     let mut page = job
         .patiently(|| job.source.page(id.0, Cursor::Before(start.0), left))
         .await?;
+    let mut seen = channel.before;
     while let Some(oldest) = page.iter().filter_map(|m| inbound::id(&m["id"])).min() {
+        seen = Some(oldest);
         left = left.saturating_sub(page.len() as u64);
         // A short page is the last one, unless Discord counted more than that.
         let is_last = page.len() < PAGE && left == 0;
@@ -224,6 +228,7 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         written?;
         page = next?;
     }
+    rights::is_end(job, channel, seen).await?;
     Ok(was_read(job, id).await?)
 }
 

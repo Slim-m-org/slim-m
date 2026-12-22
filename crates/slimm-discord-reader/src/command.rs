@@ -23,6 +23,9 @@ const UNKNOWN_CODE_PAUSE: Duration = Duration::from_millis(1500);
 const NOT_OWNER: &str = "Only the owner of this server can move it. Administrators cannot.";
 const UNKNOWN_CODE: &str =
     "This code is not known here or has run out. Get a new one in the settings of your Space.";
+/// The address in the question came with the request of whoever began the copy.
+const UNSETTLED: &str =
+    "\n**Check that address yourself:** the server behind it has not confirmed that it is its own.";
 const FAILED: &str = "Discord did not say who owns this server. Try again in a moment.";
 
 pub async fn register(reader: &Arc<Reader>) -> Result<(), ReadError> {
@@ -134,7 +137,7 @@ async fn decide(reader: &Arc<Reader>, event: &Value) -> Option<Said> {
 
 async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub: &Value) -> Said {
     let code = sub["options"][0]["value"].as_str().unwrap_or_default();
-    let Some((space, button)) = reader.consents.ask(code, guild, user) else {
+    let Some(((space, is_settled), button)) = reader.consents.ask(code, guild, user) else {
         tokio::time::sleep(UNKNOWN_CODE_PAUSE).await;
         return Said::new(REPLY, UNKNOWN_CODE);
     };
@@ -147,8 +150,9 @@ async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub:
         button: Some(button),
         text: format!(
             "Copy **{name}** to `{}`?\nIt receives the channels, roles, emoji, members, bans, files and every \
-             message this bot can read. Stop it at any time with `/move stop`.",
-            space.replace('`', "")
+             message this bot can read. Stop it at any time with `/move stop`.{}",
+            space.replace('`', ""),
+            if is_settled { "" } else { UNSETTLED },
         ),
     }
 }

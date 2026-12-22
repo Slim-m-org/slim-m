@@ -15998,6 +15998,37 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /discord-import/removal:
+    post:
+      operationId: removeDiscordImport
+      tags: [discord-import]
+      summary: Take the last copied server out again.
+      description: >
+        Administrators only, with the server's name as confirmation. Goes on in
+        the background, also after a restart; the overview says how far it is.
+        What members wrote or claimed stays, with the channel it is in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportRemovalRequest"
+      responses:
+        "202":
+          description: It has begun.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /discord-import/names:
     put:
       operationId: setDiscordImportNames
@@ -23799,7 +23830,7 @@ components:
           description: Unix milliseconds after which the link answers 404.
     DiscordImportOverview:
       type: object
-      required: [names_shown, import]
+      required: [names_shown, import, held_back, removal]
       properties:
         names_shown:
           type: boolean
@@ -23808,10 +23839,88 @@ components:
           oneOf:
             - $ref: "#/components/schemas/DiscordImport"
             - type: "null"
+        held_back:
+          type: array
+          description: >
+            Members who had roles on Discord with power over others, and which
+            of those they do not have here. An administrator gives them by hand.
+          items:
+            $ref: "#/components/schemas/DiscordImportHeldBack"
+        removal:
+          description: The removal of a copy that goes on, or the last one.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportRemoval"
+            - type: "null"
+
+    DiscordImportRemoval:
+      type: object
+      required:
+        [guild_name, started_at, messages, channels, roles, emoji, people, channels_kept, roles_kept, kept]
+      properties:
+        guild_name:
+          type: string
+        started_at:
+          type: integer
+          format: int64
+        finished_at:
+          type: [integer, "null"]
+          format: int64
+          description: Absent while it goes on.
+        messages:
+          type: integer
+          format: int64
+          description: Removed so far, like the next four.
+        channels:
+          type: integer
+          format: int64
+        roles:
+          type: integer
+          format: int64
+        emoji:
+          type: integer
+          format: int64
+        people:
+          type: integer
+          format: int64
+        channels_kept:
+          type: integer
+          format: int64
+          description: Channels and threads that stay because members use them.
+        roles_kept:
+          type: integer
+          format: int64
+          description: Roles that stay because a member has them.
+        kept:
+          type: array
+          description: The first 200 names of what stays, with `#` or `@` before each.
+          items:
+            type: string
+
+    DiscordImportRemovalRequest:
+      type: object
+      required: [guild_name]
+      properties:
+        guild_name:
+          type: string
+          description: The name of the copied server, as a confirmation.
+
+    DiscordImportHeldBack:
+      type: object
+      required: [user_id, role_ids]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
 
     DiscordImport:
       type: object
-      required: [id, state, phase, bot_name, space, options, progress, created_at]
+      required:
+        [id, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
       properties:
         id:
           type: string
@@ -23836,6 +23945,11 @@ components:
         space:
           type: string
           description: The address the owner sees as the one that receives everything.
+        space_confirmed:
+          type: boolean
+          description: >
+            Whether whoever runs this server has set that address. Otherwise it
+            comes from the request that began the copy, and the owner is warned.
         code:
           type: [string, "null"]
           description: What the owner types after `/move`, while `state` is `waiting`.
@@ -23884,6 +23998,12 @@ components:
         avatars:
           type: boolean
           description: Copy the pictures of people. Default true.
+        everyone_rights:
+          type: boolean
+          description: >
+            Give everyone the rights they have on Discord although people use
+            this Space already. Rights with power over others are never among
+            them. Default false; a Space nobody uses yet takes them anyway.
         check:
           type: string
           enum: [counts, full, "off"]
@@ -23964,7 +24084,7 @@ components:
 
     DiscordImportChannel:
       type: object
-      required: [id, name, kind]
+      required: [id, name, kind, history_hidden]
       properties:
         id:
           type: string
@@ -23979,6 +24099,11 @@ components:
         messages:
           type: [integer, "null"]
           format: int64
+        history_hidden:
+          type: boolean
+          description: >
+            Somebody sees it on Discord but not what was said before. Only
+            administrators see the copy until one of them opens it.
 
     BeginDiscordImportRequest:
       type: object

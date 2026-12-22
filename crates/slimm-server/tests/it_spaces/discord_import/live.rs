@@ -297,3 +297,29 @@ async fn hiding_names_hides_the_account_names_too() {
     side.imports().show_names(&side.state, true).await.unwrap();
     assert_eq!(side.count(names).await, before);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_hidden_for_days_are_there_when_names_are_shown_again() {
+    let side = Side::new("import-hidden-pictures", small()).await;
+    side.copy(Options::default()).await;
+    let (store, media) = (&side.state.store, &side.state.media);
+    let pictured: Vec<UserId> = sqlx::query_scalar(
+        "SELECT u.id FROM users u JOIN imported_people p ON p.user_id = u.id
+          WHERE u.avatar_updated_at IS NOT NULL AND p.is_bot = 0 AND p.is_webhook = 0",
+    )
+    .fetch_all(&side.pool)
+    .await
+    .unwrap();
+    assert!(!pictured.is_empty());
+    side.imports().show_names(&side.state, false).await.unwrap();
+    let days_later = std::time::SystemTime::now() + Duration::from_secs(3 * 24 * 60 * 60);
+    slimm_server::blobs::collect_garbage(store, media, days_later)
+        .await
+        .unwrap();
+    side.imports().show_names(&side.state, true).await.unwrap();
+    for user in pictured {
+        let shown = store.user_profile(user).await.unwrap().unwrap();
+        assert!(shown.avatar_updated_at.is_some());
+        assert!(media.read_avatar(&user.to_string()).await.is_ok());
+    }
+}

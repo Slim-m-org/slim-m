@@ -23,13 +23,16 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         ..Limits::default()
     };
     let (base, fake) = serve(World::new(spec), limits, 3600).await.unwrap();
-    c.state.discord_imports = Imports::with(SourceConfig {
-        api: format!("{base}/api/v10"),
-        cdn: format!("{base}/cdn"),
-        file_origins: vec![base],
-        per_second: 5000,
-        only_guild: None,
-    });
+    c.state.discord_imports = Imports::known_as(
+        SourceConfig {
+            api: format!("{base}/api/v10"),
+            cdn: format!("{base}/cdn"),
+            file_origins: vec![base],
+            per_second: 5000,
+            only_guild: None,
+        },
+        Some("https://space.example".to_owned()),
+    );
     let begin = json!({ "token": TOKEN });
     c.json(
         "beginDiscordImport",
@@ -47,6 +50,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
             root,
         )
         .await;
+    assert!(waiting.is_object(), "{:#?}", c.problems());
     agree(&fake, &text(&waiting, "code")).await;
     until(c, root, "ready").await;
     c.get(
@@ -100,6 +104,29 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         .await;
     c.bare("cancelDiscordImport", "DELETE", "/discord-import", root)
         .await;
+    let shown = c.get("getDiscordImport", "/discord-import", root).await;
+    assert_eq!(shown["removal"], Value::Null);
+    let name: String =
+        sqlx::query_scalar("SELECT guild_name FROM discord_imports WHERE state = 'done'")
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    c.json(
+        "removeDiscordImport",
+        "POST",
+        "/discord-import/removal",
+        root,
+        json!({ "guild_name": name }),
+    )
+    .await;
+    for _ in 0..1200 {
+        let shown = c.get("getDiscordImport", "/discord-import", root).await;
+        if shown["removal"]["finished_at"].is_number() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the copy was never removed");
 }
 
 async fn agree(fake: &Fake, code: &str) {

@@ -2,9 +2,9 @@
 //! Nothing is read before the owner of the Discord server agreed, nor after that ends.
 
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Options, Refusal};
+use slimm_server::discord::import::{Imports, Options, Refusal};
 
-use super::world::Side;
+use super::world::{SPACE, Side, config};
 
 fn small() -> Spec {
     Spec {
@@ -102,4 +102,22 @@ async fn stop_from_the_owner_ends_a_copy_that_rests() {
         .await
         .unwrap();
     side.until(|s| s.state == "failed").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_is_warned_of_an_address_nobody_vouches_for() {
+    for (known, is_warned) in [(None, true), (Some(SPACE), false)] {
+        let mut side = Side::new("import-address", small()).await;
+        side.state.discord_imports =
+            Imports::known_as(config(&side.base), known.map(str::to_owned));
+        side.begin().await;
+        let status = side.status().await;
+        assert_eq!(status.is_settled, !is_warned);
+        let answer = side
+            .command(side.fake.owner(), &status.code.unwrap().0)
+            .await;
+        let asked = answer["data"]["content"].as_str().unwrap();
+        assert!(asked.contains(SPACE));
+        assert_eq!(asked.contains("Check that address yourself"), is_warned);
+    }
 }

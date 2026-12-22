@@ -17,7 +17,9 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_base_permission};
 use super::invite_page::request_origin;
 use super::messages::parse_uuid;
-use crate::discord::import::{self, Check, Choice, Options, Progress, Refusal, Report, Status};
+use crate::discord::import::{
+    self, Check, Choice, Options, Progress, Refusal, Removal, Removed, Report, Status,
+};
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 
@@ -32,6 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/discord-import/channels", get(channels))
         .route("/discord-import/start", post(start))
         .route("/discord-import/pause", post(pause))
+        .route("/discord-import/removal", post(remove))
         .route("/discord-import/names", put(show_names))
         .route("/discord-import/people/{user_id}", delete(erase))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
@@ -53,6 +56,37 @@ struct OverviewDto {
     names_shown: bool,
     /// The copy going on, or the last one.
     import: Option<ImportDto>,
+    /// Members whose roles from Discord have power over others, which an administrator gives.
+    held_back: Vec<HeldBackDto>,
+    /// Taking a copy out again: the one going on, or the last one.
+    removal: Option<RemovalDto>,
+}
+
+#[derive(Serialize)]
+struct RemovalDto {
+    guild_name: String,
+    started_at: i64,
+    finished_at: Option<i64>,
+    /// What is gone so far, and what stays because members use it.
+    #[serde(flatten)]
+    done: Removed,
+}
+
+impl From<Removal> for RemovalDto {
+    fn from(removal: Removal) -> Self {
+        Self {
+            guild_name: removal.guild_name,
+            started_at: removal.started_at,
+            finished_at: removal.finished_at,
+            done: removal.done,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct HeldBackDto {
+    user_id: String,
+    role_ids: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -67,6 +101,8 @@ struct ImportDto {
     guild_name: Option<String>,
     /// The address the owner is shown as the one that receives everything.
     space: String,
+    /// Whether whoever runs the server has set that address, not just the request that began it.
+    space_confirmed: bool,
     code: Option<String>,
     code_seconds_left: Option<u64>,
     options: OptionsDto,
@@ -85,6 +121,7 @@ struct OptionsDto {
     private_threads: bool,
     files: bool,
     avatars: bool,
+    everyone_rights: bool,
     check: Check,
 }
 
@@ -104,6 +141,7 @@ impl From<Options> for OptionsDto {
             private_threads: options.private_threads,
             files: options.files,
             avatars: options.avatars,
+            everyone_rights: options.everyone_rights,
             check: options.check,
         }
     }
@@ -122,6 +160,7 @@ impl TryFrom<OptionsDto> for Options {
             private_threads: dto.private_threads,
             files: dto.files,
             avatars: dto.avatars,
+            everyone_rights: dto.everyone_rights,
             check: dto.check,
         })
     }
@@ -142,6 +181,7 @@ impl From<Status> for ImportDto {
             guild_id,
             guild_name,
             space: status.space,
+            space_confirmed: status.is_settled,
             code,
             code_seconds_left,
             options: status.options.into(),
@@ -163,6 +203,8 @@ struct ChannelDto {
     category: Option<String>,
     /// How many messages Discord counts; absent while it does not say.
     messages: Option<u64>,
+    /// Only administrators will see the copy, until one of them opens it.
+    history_hidden: bool,
 }
 
 impl From<Choice> for ChannelDto {
@@ -173,6 +215,7 @@ impl From<Choice> for ChannelDto {
             kind: choice.kind,
             category: choice.category,
             messages: choice.messages,
+            history_hidden: choice.hides_history,
         }
     }
 }
@@ -191,7 +234,16 @@ async fn show(
     State(state): State<AppState>,
 ) -> Result<Json<OverviewDto>, ApiError> {
     require_admin(&state, ctx.user_id).await?;
+    let held_back = state.store.held_back_discord_roles().await?;
     Ok(Json(OverviewDto {
+        held_back: held_back
+            .into_iter()
+            .map(|(user, roles)| HeldBackDto {
+                user_id: user.to_string(),
+                role_ids: roles.iter().map(ToString::to_string).collect(),
+            })
+            .collect(),
+        removal: state.discord_imports.removal(&state).await?.map(Into::into),
         names_shown: state.discord_imports.names_shown(&state).await?,
         import: state.discord_imports.status(&state).await?.map(Into::into),
     }))
@@ -227,7 +279,9 @@ async fn begin(
             parts.uri.authority()?
         ))
     };
-    let space = request_origin(&parts)
+    let set = state.discord_imports.address().map(str::to_owned);
+    let space = set
+        .or_else(|| request_origin(&parts))
         .or_else(named)
         .ok_or(ApiError::BadRequest(
             "the request does not name this Space's address",
@@ -287,6 +341,26 @@ async fn cancel(
 ) -> Result<Json<ImportDto>, ApiError> {
     require_admin(&state, ctx.user_id).await?;
     Ok(Json(state.discord_imports.cancel(&state).await?.into()))
+}
+
+#[derive(Deserialize)]
+struct RemovalBody {
+    /// The name of the copied server, typed by whoever wants it gone.
+    guild_name: String,
+}
+
+/// Takes the last copied server out again, in the background.
+async fn remove(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    State(state): State<AppState>,
+    Json(body): Json<RemovalBody>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&state, ctx.user_id).await?;
+    let imports = &state.discord_imports;
+    imports
+        .remove(&state, ctx.user_id, &body.guild_name)
+        .await?;
+    Ok(StatusCode::ACCEPTED)
 }
 
 #[derive(Deserialize)]

@@ -4,7 +4,8 @@
 use std::time::{Duration, Instant};
 
 use slimm_discord::ids::Snowflake;
-use slimm_discord::inbound_space::{Channel, Place};
+use slimm_discord::inbound_space::{Channel, Guild, Place};
+use slimm_discord::reach::Reach;
 use slimm_discord_reader::ReadError;
 use uuid::Uuid;
 
@@ -45,6 +46,8 @@ pub struct Status {
     pub bot_name: String,
     pub guild: Option<(Snowflake, String)>,
     pub space: String,
+    /// Whether that address is one whoever runs this server has set.
+    pub is_settled: bool,
     /// The code the server's owner types, and for how many seconds it still works.
     pub code: Option<(String, u64)>,
     pub options: Options,
@@ -63,6 +66,8 @@ pub struct Choice {
     pub kind: &'static str,
     pub category: Option<String>,
     pub messages: Option<u64>,
+    /// Somebody sees it on Discord but not its history, so only administrators see the copy.
+    pub hides_history: bool,
 }
 
 impl Imports {
@@ -84,6 +89,8 @@ impl Imports {
             .and_then(|live| live.source.clone());
         let source = source.ok_or(Refusal::Conflict("there is no copy going on"))?;
         source.confirm().await?;
+        let guild = source.guild().await?;
+        let reach = Guild::read(&guild).map(|guild| Reach::of(&guild));
         let mut channels: Vec<Channel> = source
             .channels()
             .await?
@@ -124,6 +131,9 @@ impl Imports {
                         Place::Category | Place::Thread | Place::None => return None,
                     },
                     category: channel.parent.and_then(|p| names.get(&p).cloned()),
+                    hides_history: reach
+                        .as_ref()
+                        .is_some_and(|reach| reach.hides_history(&channel.rules)),
                     messages: counts.get(n).copied().flatten(),
                     id: channel.id,
                     name: channel.name,
@@ -157,9 +167,12 @@ impl Imports {
             return Ok(None);
         };
         let code = {
-            let live = self.0.live.lock().await;
+            // A copy that is connecting to Discord holds this for a while; nobody waits for that.
+            let live = self.0.live.try_lock();
             let code = live
                 .as_ref()
+                .ok()
+                .and_then(|live| live.as_ref())
                 .filter(|live| live.id == import.id)
                 .and_then(|live| live.code.clone());
             code.and_then(|(code, until)| {
@@ -185,6 +198,7 @@ impl Imports {
                 .and_then(|text| serde_json::from_str(text).ok()),
             progress,
             bot_name: import.bot_name,
+            is_settled: self.address() == Some(import.space.as_str()),
             space: import.space,
             problem: import.problem,
             created_at: import.created_at,

@@ -48,10 +48,13 @@ fn classify(name: &str) -> Option<(UserId, Kind)> {
 
 async fn is_wanted(store: &Store, user: UserId, kind: &Kind) -> anyhow::Result<bool> {
     Ok(match kind {
-        Kind::Avatar => store
-            .user_profile(user)
-            .await?
-            .is_some_and(|profile| profile.avatar_updated_at.is_some()),
+        Kind::Avatar => {
+            store
+                .user_profile(user)
+                .await?
+                .is_some_and(|profile| profile.avatar_updated_at.is_some())
+                || store.is_hidden_imported_picture(user).await?
+        }
         Kind::Banner => store
             .user_profile(user)
             .await?

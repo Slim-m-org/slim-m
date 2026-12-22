@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Check, Options};
+use slimm_server::discord::import::{Check, Options, spawn_resume};
 
 use super::world::Side;
 
@@ -197,4 +197,21 @@ async fn a_database_that_is_busy_for_too_long_does_not_stop_the_copy() {
     hog.rollback().await.unwrap();
     side.done().await;
     side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_that_cannot_go_on_after_a_restart_does_not_say_it_runs() {
+    let mut side = Side::new("import-no-token", middle()).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 0).await;
+    side.restarted().await;
+    sqlx::query("UPDATE discord_imports SET token = NULL")
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    assert_eq!(side.status().await.state, "running");
+    spawn_resume(side.state.clone());
+    side.until(|s| s.state == "paused").await;
 }

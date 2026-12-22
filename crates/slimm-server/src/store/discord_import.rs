@@ -4,6 +4,7 @@
 //!
 //! Statements here are plain `sqlx::query`: most are built for a whole page at once.
 
+mod again;
 mod blocks;
 mod channels;
 mod claims;
@@ -16,18 +17,22 @@ mod parts;
 mod people;
 mod places;
 mod reads;
+mod removal;
 mod repair;
 mod structure;
 
 pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
 pub(crate) use channels::{ChannelRow, ChannelState};
+pub(crate) use claims::POWERS;
 pub(crate) use counts::Uneven;
 pub(crate) use files::{OpenFile, StoredFile};
 pub(crate) use jobs::{Import, ImportState, Note, Phase};
 pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
 pub(crate) use people::{PersonRow, imported_name};
 pub(crate) use reads::with_imported;
-pub(crate) use structure::{Laying, NewChannelRow, NewRole};
+pub(crate) use removal::{Cleared, Copied};
+pub use removal::{Removal, Removed};
+pub(crate) use structure::{Everyone, Laying, NewChannelRow, NewRole};
 
 /// History counts down from here and what is said afterwards counts up.
 pub(crate) const FIRST_LIVE_SEQ: i64 = 1 << 40;

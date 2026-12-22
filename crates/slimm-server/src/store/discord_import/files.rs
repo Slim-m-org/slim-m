@@ -114,12 +114,14 @@ impl Store {
     /// Addresses run out after a day; the message, read again, has new ones.
     pub(crate) async fn renew_discord_files(
         &self,
+        message: MessageId,
         files: &[(Snowflake, String)],
     ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         for (id, address) in files {
-            sqlx::query("UPDATE discord_import_files SET address = ? WHERE snowflake = ? AND problem IS NULL")
+            sqlx::query("UPDATE discord_import_files SET address = ? WHERE message_id = ? AND snowflake = ? AND problem IS NULL")
                 .bind(address)
+                .bind(message)
                 .bind(to_column(*id))
                 .execute(&mut *tx)
                 .await?;

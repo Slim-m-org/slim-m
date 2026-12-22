@@ -100,7 +100,7 @@ fn member_row(member: Member) -> PersonRow {
         display_name: member.nick.clone().unwrap_or(row.display_name.clone()),
         nickname: member.nick,
         joined_at: member.joined_ms,
-        roles: member.roles.iter().map(|role| role.0).collect(),
+        roles: Some(member.roles.iter().map(|role| role.0).collect()),
         keep: (!member.keep.is_empty()).then(|| Value::Object(member.keep).to_string()),
         ..row
     }

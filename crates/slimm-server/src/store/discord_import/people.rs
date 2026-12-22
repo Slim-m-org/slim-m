@@ -8,6 +8,7 @@ use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
 use super::blocks::blocked_among;
+use super::claims::welcome;
 use super::{from_column, to_column};
 use crate::ids::UserId;
 use crate::limits::MAX_NAME_CHARS;
@@ -26,7 +27,8 @@ pub(crate) struct PersonRow {
     pub is_bot: bool,
     pub is_webhook: bool,
     pub joined_at: Option<i64>,
-    pub roles: Vec<u64>,
+    /// None where Discord did not say, which is not the same as none at all.
+    pub roles: Option<Vec<u64>>,
     pub banned: Option<String>,
     pub avatar: Option<String>,
     pub keep: Option<String>,
@@ -62,13 +64,24 @@ pub(super) async fn save_person(
 ) -> anyhow::Result<UserId> {
     let id = Snowflake(person.snowflake);
     // A linked account is that person, whether or not anything of theirs was copied before.
-    let known: Option<UserId> = sqlx::query_scalar(
-        "SELECT user_id FROM linked_accounts WHERE provider = 'discord' AND external_id = CAST(?1 AS TEXT)
-         UNION ALL SELECT user_id FROM imported_people WHERE snowflake = ?1 LIMIT 1",
+    let linked: Option<UserId> = sqlx::query_scalar(
+        "SELECT user_id FROM linked_accounts WHERE provider = 'discord' AND external_id = CAST(? AS TEXT)",
     )
     .bind(to_column(id))
     .fetch_optional(&mut *conn)
     .await?;
+    if let Some(member) = linked {
+        // Their account is their own: nothing in it follows Discord.
+        if let Some(roles) = &person.roles {
+            welcome(conn, key, (member, id), (roles, person.nickname.as_deref())).await?;
+        }
+        return Ok(member);
+    }
+    let known: Option<UserId> =
+        sqlx::query_scalar("SELECT user_id FROM imported_people WHERE snowflake = ?")
+            .bind(to_column(id))
+            .fetch_optional(&mut *conn)
+            .await?;
     let user = known.unwrap_or(UserId(id.imported_uuid(Kind::User, key)));
     let is_shown = names_shown || person.is_webhook || person.is_bot;
     let (username, display) = match is_shown {
@@ -92,10 +105,10 @@ pub(super) async fn save_person(
     sqlx::query(
         "INSERT INTO imported_people (user_id, snowflake, display_name, nickname, is_bot, is_webhook, joined_at,
                                       roles, banned_reason, is_banned, avatar, keep, username)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          ON CONFLICT (user_id) DO UPDATE SET
              display_name = excluded.display_name, username = excluded.username, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
-             roles = CASE WHEN excluded.roles = '[]' THEN roles ELSE excluded.roles END,
+             roles = CASE WHEN ?14 THEN excluded.roles ELSE roles END,
              banned_reason = COALESCE(excluded.banned_reason, banned_reason),
              is_banned = MAX(excluded.is_banned, is_banned),
              avatar = COALESCE(excluded.avatar, avatar), keep = COALESCE(excluded.keep, keep)",
@@ -108,12 +121,13 @@ pub(super) async fn save_person(
     .bind(person.is_bot)
     .bind(person.is_webhook)
     .bind(person.joined_at)
-    .bind(serde_json::to_string(&person.roles)?)
+    .bind(serde_json::to_string(person.roles.as_deref().unwrap_or_default())?)
     .bind(person.banned.as_deref().filter(|reason| !reason.is_empty()))
     .bind(person.banned.is_some())
     .bind(&person.avatar)
     .bind(&person.keep)
     .bind(&person.username)
+    .bind(person.roles.is_some())
     .execute(&mut *conn)
     .await?;
     Ok(user)
@@ -271,8 +285,9 @@ impl Store {
     ) -> anyhow::Result<Vec<(UserId, Snowflake, String)>> {
         let after = after.map_or(Uuid::nil(), |id| id.0);
         let rows: Vec<(UserId, i64, String)> = sqlx::query_as(
-            "SELECT user_id, snowflake, avatar FROM imported_people
-              WHERE avatar IS NOT NULL AND avatar IS NOT avatar_stored AND user_id > ? ORDER BY user_id LIMIT ?",
+            "SELECT p.user_id, p.snowflake, p.avatar FROM imported_people p JOIN users u ON u.id = p.user_id
+              WHERE p.avatar IS NOT NULL AND p.avatar IS NOT p.avatar_stored AND u.is_webhook = 1 AND p.user_id > ?
+              ORDER BY p.user_id LIMIT ?",
         )
         .bind(after)
         .bind(limit)
@@ -282,6 +297,16 @@ impl Store {
             .into_iter()
             .map(|(user, id, avatar)| (user, from_column(id), avatar))
             .collect())
+    }
+
+    /// Whether a picture is only hidden: showing names again shows it again.
+    pub(crate) async fn is_hidden_imported_picture(&self, user: UserId) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM imported_people WHERE user_id = ? AND avatar_stored IS NOT NULL)",
+        )
+        .bind(user)
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     pub(crate) async fn imported_picture_stored(
@@ -296,7 +321,7 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         sqlx::query(
-            "UPDATE users SET avatar_updated_at = ? WHERE id = ?
+            "UPDATE users SET avatar_updated_at = ? WHERE id = ? AND is_webhook = 1
                 AND NOT EXISTS (SELECT 1 FROM server_meta WHERE key = ? AND value = '0')",
         )
         .bind(now_ms())

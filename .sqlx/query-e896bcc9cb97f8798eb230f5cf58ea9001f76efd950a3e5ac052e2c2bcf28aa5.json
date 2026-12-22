@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO read_states (user_id, channel_id, last_read_seq, manually_unread, updated_at)\n             VALUES (?, ?, ?, 1, ?)\n             ON CONFLICT(user_id, channel_id) DO UPDATE SET\n                 manually_unread = 1,\n                 updated_at = excluded.updated_at\n             WHERE manually_unread = 0\n             RETURNING last_read_seq AS \"last_read_seq!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "last_read_seq!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "read_states",
+            "name": "last_read_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e896bcc9cb97f8798eb230f5cf58ea9001f76efd950a3e5ac052e2c2bcf28aa5"
+}

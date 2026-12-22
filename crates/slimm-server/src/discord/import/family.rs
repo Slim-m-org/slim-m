@@ -68,7 +68,10 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
     if open.is_empty() {
         return Ok(());
     }
+    // The counts of a channel that was deleted here cannot tell: a deleted message holds its place.
+    let is_back = open.iter().any(|c| c.revived_at.is_some());
     match job.options.check {
+        _ if is_back => read_again(job, open, vec![EVERYTHING]).await?,
         Check::Off => {}
         Check::Full => read_again(job, open, vec![EVERYTHING]).await?,
         Check::Counts => {
@@ -165,18 +168,23 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     let began = written_at(channel.snowflake);
     let mut repairs = Repairs::default();
     let mut result = Ok(());
+    let mut gone = Vec::new();
     for span in spans.iter() {
         let had_begun = began < span.1;
         if !had_begun || channel.top.is_some_and(|top| written_at(top) < span.0) {
             continue;
         }
-        match check::read_again(&job, &channel, *span).await {
+        match check::read_again(&job, &channel, *span, &mut gone).await {
             Ok(more) => repairs.add(more),
             Err(trouble) => {
                 result = Err(trouble);
                 break;
             }
         }
+    }
+    // Half a reading is no ground to delete anything.
+    if result.is_ok() {
+        repairs.add(check::remove(&job, &channel, gone).await?);
     }
     check::note(&job, &channel, repairs).await?;
     match result {

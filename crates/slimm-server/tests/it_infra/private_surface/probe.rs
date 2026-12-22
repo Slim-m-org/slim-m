@@ -286,6 +286,8 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"token": "hello"})
     } else if template == "/discord-import/start" {
         json!({"options": {}})
+    } else if template == "/discord-import/removal" {
+        json!({"guild_name": "x"})
     } else if template == "/discord-import/names" {
         json!({"shown": true})
     } else {

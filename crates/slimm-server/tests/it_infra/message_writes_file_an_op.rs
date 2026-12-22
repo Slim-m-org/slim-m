@@ -15,7 +15,7 @@ const WRITES: [&str; 4] = [
 ];
 
 /// A function that writes message state without filing an op, and why that is fine.
-const NO_OP_NEEDED: [(&str, &str, &str); 6] = [
+const NO_OP_NEEDED: [(&str, &str, &str); 8] = [
     (
         "store/account_deletion/bounded.rs",
         "clear_message_authorship",
@@ -45,6 +45,16 @@ const NO_OP_NEEDED: [(&str, &str, &str); 6] = [
         "store/discord_import/repair.rs",
         "delete_discord_message",
         "a copied forward keeps its words and only loses the link to a message that is gone",
+    ),
+    (
+        "store/discord_import/removal.rs",
+        "clear_copied_channel",
+        "the channel is deleted already and the messages are deleted for good, their ops with them",
+    ),
+    (
+        "store/discord_import/removal.rs",
+        "forget_some_copied_people",
+        "only the author of messages that are deleted already",
     ),
 ];
 

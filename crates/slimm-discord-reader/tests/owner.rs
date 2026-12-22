@@ -40,6 +40,7 @@ fn offer(code: &str) -> Offer {
     Offer {
         code: code.into(),
         space: SPACE.into(),
+        is_settled: true,
         valid_for: Duration::from_secs(60),
     }
 }

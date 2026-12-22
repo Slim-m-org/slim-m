@@ -6,6 +6,7 @@
 
 mod book;
 mod check;
+mod closed;
 mod erase;
 mod family;
 mod files;
@@ -14,8 +15,10 @@ mod layout;
 mod map;
 mod people;
 mod posts;
+mod removal;
 mod report;
 mod resume;
+mod rights;
 mod run;
 mod status;
 mod structure;
@@ -33,6 +36,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
+pub use crate::store::discord_import::{Removal, Removed};
 pub use erase::{claimed, erase, sweep};
 pub use job::{Check, Options};
 pub use report::{Difference, Progress, Report};
@@ -57,6 +61,8 @@ pub struct Imports(Arc<Inner>);
 
 struct Inner {
     config: ReaderConfig,
+    /// This server's own address, where whoever runs it has set one.
+    address: Option<String>,
     live: Mutex<Option<Live>>,
 }
 
@@ -108,6 +114,12 @@ fn new_code() -> String {
     )
 }
 
+/// `https://space.example` from any address under it.
+fn origin_of(address: &str) -> Option<String> {
+    let origin = reqwest::Url::parse(address).ok()?.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
+}
+
 impl Imports {
     pub fn new(config: &Config) -> Self {
         let mut reader = ReaderConfig::default();
@@ -118,7 +130,8 @@ impl Imports {
             reader.cdn = cdn.trim_end_matches('/').to_owned();
             reader.file_origins = vec![reader.cdn.clone()];
         }
-        Self::with(reader)
+        let address = config.discord_redirect_uri.as_deref().and_then(origin_of);
+        Self::known_as(reader, address)
     }
 
     /// For tests: a request that should not be made reaches nobody, least of all Discord.
@@ -133,10 +146,20 @@ impl Imports {
     }
 
     pub fn with(config: ReaderConfig) -> Self {
+        Self::known_as(config, None)
+    }
+
+    pub fn known_as(config: ReaderConfig, address: Option<String>) -> Self {
         Self(Arc::new(Inner {
             config,
+            address,
             live: Mutex::new(None),
         }))
+    }
+
+    /// The address the owner is shown. Without one that was set, a request has to name it.
+    pub fn address(&self) -> Option<&str> {
+        self.0.address.as_deref()
     }
 
     async fn connect(&self, token: &str, only: Option<i64>) -> Result<Arc<Reader>, ReadError> {
@@ -169,6 +192,10 @@ impl Imports {
         {
             return Err(Refusal::Conflict("another copy is not finished"));
         }
+        let removal = state.store.discord_removal().await?;
+        if removal.is_some_and(|removal| removal.finished_at.is_none()) {
+            return Err(Refusal::Conflict("the last copy is still being removed"));
+        }
         let only = only.map(|id| id.0 as i64);
         let reader = self.connect(token, only).await?;
         if !reader.bot().reads_content {
@@ -192,6 +219,7 @@ impl Imports {
         let answer = live.reader.offer(Offer {
             code: code.clone(),
             space: space.to_owned(),
+            is_settled: self.address() == Some(space),
             valid_for: CODE_LASTS,
         });
         live.code = Some((code, Instant::now() + CODE_LASTS));
@@ -392,6 +420,8 @@ impl Imports {
             }),
             writing: Mutex::new(()),
             new_files: Notify::new(),
+            rights: rights::Rights::default(),
+            closed: RwLock::default(),
         });
         let (imports, state) = (self.clone(), state.clone());
         let work = tokio::spawn(async move {
@@ -452,38 +482,5 @@ impl Imports {
         if live.as_ref().is_some_and(|live| live.id == id) {
             *live = None;
         }
-    }
-
-    pub async fn pause(&self, state: &AppState) -> Result<Status, Refusal> {
-        let import = self.open_import(state).await?;
-        if import.state != ImportState::Running {
-            return Err(Refusal::Conflict("the copy is not running"));
-        }
-        if let Some(live) = self.0.live.lock().await.as_mut()
-            && let Some(work) = live.work.take()
-        {
-            work.abort();
-        }
-        state
-            .store
-            .set_discord_import_state(import.id, ImportState::Paused, None)
-            .await?;
-        self.shown(state).await
-    }
-
-    /// Stops for good and deletes the token. What is copied stays, and another copy goes on from it.
-    pub async fn cancel(&self, state: &AppState) -> Result<Status, Refusal> {
-        // Asked again because an answer got lost, it says the same.
-        let last = state.store.latest_discord_import().await?;
-        if last.is_some_and(|import| import.state == ImportState::Cancelled) {
-            return self.shown(state).await;
-        }
-        let import = self.open_import(state).await?;
-        self.forget(import.id).await;
-        state
-            .store
-            .end_discord_import(import.id, ImportState::Cancelled, None, None)
-            .await?;
-        self.shown(state).await
     }
 }

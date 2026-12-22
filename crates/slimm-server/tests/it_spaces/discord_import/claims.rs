@@ -182,12 +182,16 @@ async fn an_erased_person_is_gone_and_does_not_come_back() {
                 .unwrap();
         assert!(left.is_none_or(|(text, deleted)| text.is_empty() && deleted.is_some()));
     }
-    let named: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM imported_people WHERE snowflake = ?")
-        .bind(discord)
-        .fetch_one(&side.pool)
-        .await
-        .unwrap();
-    assert_eq!(named, 0);
+    until(async || {
+        let named = "SELECT COUNT(*) FROM imported_people WHERE snowflake = ?";
+        let left: i64 = sqlx::query_scalar(named)
+            .bind(discord)
+            .fetch_one(&side.pool)
+            .await
+            .unwrap();
+        left == 0
+    })
+    .await;
 
     let held = side
         .count("SELECT COUNT(*) FROM messages WHERE deleted_at IS NULL")
@@ -281,4 +285,19 @@ async fn copied_reactions_and_votes_count_with_those_given_here() {
         .options;
     let option = options.iter().find(|o| o.position == position).unwrap();
     assert_eq!(option.votes, votes);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_member_with_the_same_discord_account_gets_nothing_of_it() {
+    let side = copied("import-claim-twice").await;
+    let store = &side.state.store;
+    let (discord, _, messages) = busiest(&side).await;
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    links(&side, robin, discord).await;
+    until(async || written_by(&side, robin).await == messages).await;
+    assert!(store.unlink_account(robin, "discord").await.unwrap());
+    let sam = store.create_user("sam", "Sam").await.unwrap().id;
+    assert_eq!(links(&side, sam, discord).await, Vec::<String>::new());
+    assert_eq!(written_by(&side, sam).await, 0);
+    assert_eq!(written_by(&side, robin).await, messages);
 }

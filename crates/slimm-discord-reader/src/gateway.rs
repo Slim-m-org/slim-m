@@ -99,6 +99,9 @@ async fn session(reader: &Weak<Reader>, address: &str, token: &str) -> Dropped {
             )) => continue,
             _ => return Dropped::Retry,
         };
+        if let Some(reader) = Reader::upgrade(reader) {
+            reader.heard();
+        }
         let Ok(mut frame) = serde_json::from_str::<Value>(&text) else {
             continue;
         };

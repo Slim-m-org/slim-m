@@ -12,7 +12,7 @@ use crate::store::{Store, now_ms};
 
 /// Rights over other people or over the Space. An admin gives these by hand: whoever took
 /// over a Discord account must not find the keys to a Space in it.
-const POWERS: Permissions = Permissions::ADMINISTRATOR
+pub(crate) const POWERS: Permissions = Permissions::ADMINISTRATOR
     .union(Permissions::MANAGE_MESSAGES)
     .union(Permissions::MANAGE_CHANNELS)
     .union(Permissions::MANAGE_ROLES)
@@ -28,11 +28,14 @@ const POWERS: Permissions = Permissions::ADMINISTRATOR
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Claim {
     pub roles: Vec<RoleId>,
-    /// Roles they had on Discord that an admin has to give.
-    pub held_back: Vec<String>,
+    /// Roles they had on Discord that an admin has to give, and their names.
+    pub held_back: Vec<(RoleId, String)>,
 }
 
 type Known = (UserId, String, Option<String>, bool, bool);
+
+/// A member, and the roles of theirs that wait for an administrator.
+pub(crate) type HeldBack = (UserId, Vec<RoleId>);
 
 impl Store {
     /// Makes `member` the person behind a Discord id. `None` when nobody of that id was copied
@@ -56,15 +59,7 @@ impl Store {
             return Ok(None);
         };
         let roles: Vec<u64> = serde_json::from_str(&roles)?;
-        let claim = give_roles(&mut tx, &key, member, &roles).await?;
-        if let Some(nickname) = nickname {
-            sqlx::query("INSERT INTO member_nicknames (user_id, nickname, set_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                .bind(member)
-                .bind(nickname)
-                .bind(now_ms())
-                .execute(&mut *tx)
-                .await?;
-        }
+        let claim = welcome(&mut tx, &key, (member, id), (&roles, nickname.as_deref())).await?;
         move_rules(&mut tx, imported, member).await?;
         // A block or a note is about the person, whichever account they use.
         for sql in [
@@ -89,7 +84,8 @@ impl Store {
             .bind(imported)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("INSERT INTO imported_people_claims (imported_id, user_id, created_at) VALUES (?, ?, ?)")
+        sqlx::query("INSERT INTO imported_people_claims (imported_id, user_id, created_at) VALUES (?, ?, ?)
+                     ON CONFLICT DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at")
             .bind(imported)
             .bind(member)
             .bind(now_ms())
@@ -97,6 +93,37 @@ impl Store {
             .await?;
         tx.commit().await?;
         Ok(Some(claim))
+    }
+
+    /// Roles that members had on Discord and only an administrator gives, as long as they are missing.
+    pub(crate) async fn held_back_discord_roles(&self) -> anyhow::Result<Vec<HeldBack>> {
+        let rows: Vec<(UserId, String)> = sqlx::query_as(
+            "SELECT m.user_id, m.held_back FROM discord_members m JOIN users u ON u.id = m.user_id
+              WHERE m.held_back != '[]' AND u.deleted_at IS NULL ORDER BY m.user_id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut waiting = Vec::new();
+        for (member, roles) in rows {
+            let mut missing = Vec::new();
+            for role in serde_json::from_str::<Vec<Uuid>>(&roles)? {
+                let is_missing: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM roles WHERE id = ?1)
+                        AND NOT EXISTS (SELECT 1 FROM member_roles WHERE role_id = ?1 AND user_id = ?2)",
+                )
+                .bind(role)
+                .bind(member)
+                .fetch_one(&self.pool)
+                .await?;
+                if is_missing {
+                    missing.push(RoleId(role));
+                }
+            }
+            if !missing.is_empty() {
+                waiting.push((member, missing));
+            }
+        }
+        Ok(waiting)
     }
 
     /// Moves what claimed accounts wrote, in short steps so that others can write in between.
@@ -134,6 +161,46 @@ impl Store {
     }
 }
 
+/// Gives a member the nickname and the roles they had on Discord, the first time they are
+/// known to be somebody from there. What is taken from them later stays taken.
+pub(super) async fn welcome(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    (member, id): (UserId, Snowflake),
+    (roles, nickname): (&[u64], Option<&str>),
+) -> anyhow::Result<Claim> {
+    let is_welcome: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM discord_members WHERE snowflake = ? AND user_id = ?)",
+    )
+    .bind(to_column(id))
+    .bind(member)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !is_welcome {
+        return Ok(Claim::default());
+    }
+    let claim = give_roles(conn, key, member, roles).await?;
+    if let Some(nickname) = nickname {
+        sqlx::query("INSERT INTO member_nicknames (user_id, nickname, set_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+            .bind(member)
+            .bind(nickname)
+            .bind(now_ms())
+            .execute(&mut *conn)
+            .await?;
+    }
+    let held_back: Vec<Uuid> = claim.held_back.iter().map(|(role, _)| role.0).collect();
+    sqlx::query(
+        "INSERT INTO discord_members (snowflake, user_id, held_back) VALUES (?, ?, ?)
+         ON CONFLICT DO UPDATE SET user_id = excluded.user_id, held_back = excluded.held_back",
+    )
+    .bind(to_column(id))
+    .bind(member)
+    .bind(serde_json::to_string(&held_back)?)
+    .execute(conn)
+    .await?;
+    Ok(claim)
+}
+
 async fn give_roles(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
@@ -143,17 +210,22 @@ async fn give_roles(
     let mut claim = Claim::default();
     for role in roles {
         let role = RoleId(Snowflake(*role).imported_uuid(Kind::Role, key));
-        let known: Option<(String, i64)> = sqlx::query_as(
-            "SELECT name, permissions FROM roles WHERE id = ? AND is_everyone = 0 AND managed_bot_id IS NULL",
+        // A right that a channel or category gives a role is as much of a power as its own.
+        let known: Option<(String, bool)> = sqlx::query_as(
+            "SELECT name, permissions & ?2 != 0
+                 OR EXISTS (SELECT 1 FROM channel_overwrites WHERE target_type = 'role' AND target_id = ?1 AND allow & ?2 != 0)
+                 OR EXISTS (SELECT 1 FROM category_overwrites WHERE target_type = 'role' AND target_id = ?1 AND allow & ?2 != 0)
+               FROM roles WHERE id = ?1 AND is_everyone = 0 AND managed_bot_id IS NULL",
         )
         .bind(role)
+        .bind(POWERS.bits())
         .fetch_optional(&mut *conn)
         .await?;
-        let Some((name, permissions)) = known else {
+        let Some((name, has_power)) = known else {
             continue;
         };
-        if permissions & POWERS.bits() != 0 {
-            claim.held_back.push(name);
+        if has_power {
+            claim.held_back.push((role, name));
             continue;
         }
         let given = sqlx::query(
