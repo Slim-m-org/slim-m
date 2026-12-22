@@ -14,9 +14,11 @@ use crate::ids::Snowflake;
 
 mod discord;
 mod native;
+mod shortcodes;
 
 pub use discord::{DiscordToken, scan_discord, to_native};
 pub use native::{NativeToken, scan_native, to_discord};
+pub use shortcodes::{standard_emoji, with_standard_emoji};
 
 /// What Discord's ids are called here. A missing entry leaves the text as sent.
 #[derive(Debug, Clone, Default)]

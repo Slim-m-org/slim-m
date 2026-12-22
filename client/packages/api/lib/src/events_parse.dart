@@ -260,6 +260,8 @@ ServerEvent? rosterFrame(Map<String, dynamic> decoded) {
         // Absent and null both mean "no timeout", which is what a lift sends.
         until: decoded['until'] as int?,
       ),
+    'voice.silence' when decoded['user_id'] is String =>
+      VoiceSilenceChanged(userId: decoded['user_id'] as String),
     'join_gate.changed'
         when decoded['user_id'] == null || decoded['user_id'] is String =>
       JoinGateChanged(userId: decoded['user_id'] as String?),

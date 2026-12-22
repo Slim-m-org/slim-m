@@ -24,6 +24,10 @@ lopdf = { version = "0.42.0", default-features = false }
 unicode-normalization = "0.1"
 slimm-discord = { path = "../slimm-discord" }
 slimm-discord-reader = { path = "../slimm-discord-reader" }
+# Forms with files on the Discord-shaped API: axum has no reader that outlives a request.
+multer = "3"
+# The Discord-shaped live connection's zlib stream; already in the lockfile through lopdf.
+flate2 = "1"
 # TCP_NOTSENT_LOWAT on accepted sockets; already in the lockfile through tokio.
 socket2 = { version = "0.6", features = ["all"] }
 axum.workspace = true
@@ -80,8 +84,6 @@ slimm-fake-discord = { path = "../slimm-fake-discord" }
 criterion = { version = "0.5", features = ["html_reports"] }
 # Compiles hand-written WAT fixtures at test time so their behavior is readable in the test.
 wat = "1"
-# Builds a decompression-bomb PDF in tests/it_chat/attachments/pdf_worker.rs.
-flate2 = "1"
 # A real client for the fan-out test; the round-trip tests use tower above.
 tokio-tungstenite = "0.24"
 # A paused clock for the sweep combinator's timing test (src/sweeps/tests.rs); no new crates.

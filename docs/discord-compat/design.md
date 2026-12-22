@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # Move my server: how it is built
 
-A Discord admin adds their own bot, the server copies the community over, a two-way link keeps both sides in step, and the community's bots connect here with only the address changed.
+A Discord server's owner adds a bot, the server copies the community over, a two-way link keeps both sides in step, and the community's bots connect here with only the address changed.
 This file fixes the points that every part relies on.
 Points marked "owner" are built under the recommended answer and stay switchable until the owner decides.
 
@@ -14,9 +14,25 @@ Points marked "owner" are built under the recommended answer and stay switchable
 
 ## Address
 
-- REST answers at `/api`, `/api/v9` and `/api/v10`, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
+- REST answers at `/api` and `/api/v6` to `/api/v10` (older libraries still ask for 8), all alike, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
 - The bot token is the slim-m bot token (`Authorization: Bot <token>`).
 - Most bots take the address from their library, not from a setting. A small launcher points an unchanged bot here from outside (environment, host names and a local certificate), so the bot's own files stay as they are.
+
+## Only the server's owner can start a copy
+
+- The owner's rule of 2026-12-22: nobody but the owner of the Discord server may copy it, not even an administrator.
+- The Space shows a one-time code. The owner runs the bot's `/move` command in their Discord server with that code, sees which Space address will receive what, and presses the button to agree.
+- The command and the button are checked against the server's current `owner_id`, read fresh from Discord, never against a role or permission. Anyone else gets a private refusal, and nothing is read before the owner agreed.
+- An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk and the link check it before every start and on every gateway event that touches it.
+- The same rule holds when somebody uses a bot of their own.
+- It governs this bot. Discord itself lets administrators read their server with other tools.
+
+## The public bot
+
+- "Move to slim-m" is the face of this: one bot that people add, instead of creating their own in the developer portal.
+- Its token must never reach a Space that somebody else runs. So the reading side is a part of its own that can run away from the Space and hands over pages and events through one interface; with a bot of their own, a Space runs that same part itself.
+- Discord counts limits per bot, 50 requests a second over all servers, so the reading side shares them fairly between moves that run at once.
+- Where the public reading side runs, and that it stores nothing, is an open point for the owner.
 
 ## Ids
 
@@ -24,6 +40,20 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An imported object is stored under a UUID built around its Discord id, so channel, role, user and message ids that a bot has saved keep working, and importing twice finds the same rows.
 - A snowflake is looked up by its kind and an index range over one millisecond, then compared. No table with a row per message.
 - `discord_id_overrides (kind, snowflake, id)` holds the exceptions and wins over the rule: a person who claimed their Discord account, an id outside Discord's time range, and the second of two objects of one kind that would share a number.
+- Every row whose id a client may choose is settled by `settle_number`, or by `settle_numbers` for a page of an import, inside the transaction that stores it: when its number is taken, it gets one of its own.
+  Channels and messages are held against each other too, because a thread is found by the number of its message.
+  `tests/it_infra/numbered_tables_gate.rs` names those tables, and a new table with a Discord number fails there until it is listed.
+- A number that was given stays, also after a message is deleted, because its row stays too.
+  Deleting an account is the exception: the stored number says who the person is on Discord, so it goes with them.
+  Nobody else can come by it, because the server makes the ids of people.
+  The running server forgets it within six hours.
+- Two numbers can change: the Space's own at the first copy, and a person's when they claim their Discord account.
+  `pass_discord_number` hands a copied account's number to the member inside the claim's transaction.
+  Until the copy's messages have moved, the copy goes by the member's number too; `account_behind` in `store/discord/ids.rs` is where the import says who claimed whom.
+  After the commit `discord_renumbered` has to be called: it forgets the remembered numbers and has the bots' sessions start anew.
+  For the Space's number that happens at once, for people ten minutes after the first claim, so that a hundred claims are one restart; new messages carry the new number right away.
+  Such a restart does not count towards a bot's 1000 a day.
+- A thread goes by its own stored number if it has one, and otherwise by that of its first message.
 - The everyone role has the Space's own number, and a thread has the number of the message it hangs off, as on Discord.
 
 ## Order
@@ -32,6 +62,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - New messages, typed here or mirrored, take numbers upwards from there. History is read from newest to oldest and takes numbers downwards, so both can run at once and nothing already placed ever moves.
 - 2^40 is safe for JavaScript numbers and leaves a trillion places below.
 - A page of history, its place in the walk and its checkpoint are written in one transaction. A stop at any point resumes from the checkpoint.
+- Within a channel `created_at` rises with `seq`, or stays equal, and the import has to keep it so, whichever way it walks: a message takes a place in `seq` that fits its Discord time.
+  A mirrored live message that arrives late is stored with the time of the message before it, not with an earlier one.
+  `before=`, `after=` and `around=` take a number, which is a time, and turn it into a place in `seq`; a message out of step would be skipped or read twice.
 - The link's start point per channel is fixed before the walk begins: everything after it comes from live events, everything up to it from the walk. After a gap the link first reads what it missed, in order, and only then goes live again.
 
 ## People who are not here (owner)
@@ -45,9 +78,49 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Decision 0031 keeps commands as plain text. A Discord bot expects a structured call that names the caller.
 - Recommended and built: only a command registered through the Discord-compatible API sends that call, only to the bot that owns it, when a person runs it. Buttons already tell a bot who pressed them (decision 0037). Native commands stay as they are.
 
+- A command belongs to the bot that registered it. Two bots may use one name; `/name@bot` says which, and the composer offers the second one that way.
+- Discord's own counts hold: 100 typed commands and 15 of each menu kind, once for the Space and once for everywhere.
+- What a client sends and shows for a command is in [client-commands.md](client-commands.md).
+
+## Rules of the bot API
+
+- One path: a call is translated and sent through the native router in the same process. Permission checks, rate limits, the audit log and live events are therefore the native ones, and a bot sees nothing here that it would not see there.
+  There is one exception: a channel carries its permission overwrites for every bot that sees the channel, as on Discord, because libraries compute permissions from them. The native API shows them only to those who may manage them.
+- A channel the bot cannot see and a channel that never was are the same answer (403, code 50001).
+- The permissions of a member, on interactions, members and channels, are computed from the roles and overwrites of the moment. Bits that have no counterpart here follow the nearest one that has.
+- The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
+- Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
+- READY carries `private_channels` and `relationships` (Discord.Net).
+- As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
+- The server pings every connection, because a bot's own heartbeat does not keep every proxy in between awake.
+- What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
+- A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
+  A bot that needs the file later reads the message again, as on Discord.
+- A bot may start 1000 sessions a day and 8 at once, the next 8 about four seconds later, and hold 32, so that a new copy of a large bot can start before the old one stops.
+  discord.js opens the sockets of all its shards together and lets most of them wait, so 48 unidentified bot connections per address are allowed, counted apart from the app's own.
+  `/gateway/bot` announces the same numbers.
+  The whole member list needs the members intent and is sent once in 30 seconds; without the intent nothing is sent at all, as on Discord.
+- What the live sessions keep for bots that are slow or away is limited to 128 MiB for all and 32 MiB for one bot.
+  When it runs out, the bot that holds most loses its oldest events and has to start a new session; the others notice nothing.
+- A command, a press or a form is refused when the bot has no session here, and otherwise it arrives.
+  A session that can still be resumed counts, for the two minutes it may be: the bot gets the command when it comes back.
+  Only a session that has to start anew in just that time loses it.
+  A bot that says goodbye (close code 1000 or 1001) ends its session at once.
+- Answers to an interaction are not among the bot's 50 calls a second, as on Discord; each interaction has a limit of its own.
+- An event is read and translated once for all bots that hear of it.
+  What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
+- A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
+- `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+
+## Kicking (decided by the owner, 2026-12-22)
+
+- Kick Members also removes people, as on Discord. There is no separate permission for it, and roles that already held it gained this with the update.
+- Deleting what the person wrote needs Ban Members as well, for a kick too.
+- A kick ends the person's sessions and takes their roles. Their invites, their bots and their webhooks go on working, and they come back by signing in.
+
 ## The link
 
-- Runs with the admin's own bot, never a user token. No private messages.
+- Runs with the public bot or the owner's own bot, never a user token. No private messages.
 - Messages from slim-m are posted through a webhook with the author's name and picture. Everything the link itself wrote is known by webhook id, own bot id and stored pair, and is never sent back.
 - Edits, deletes, reactions, pins and channel changes follow through the stored pair. A delete on either side always wins.
 

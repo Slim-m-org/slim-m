@@ -87,6 +87,7 @@ struct Rig {
     fake: Arc<Fake>,
     channel: String,
     channel_id: ChannelId,
+    owner: Account,
     seated: Mutex<Vec<slimm_server::ids::UserId>>,
     _db: support::TestDbGuard,
 }
@@ -96,7 +97,7 @@ async fn rig_with(fake: Arc<Fake>, configured: bool) -> Rig {
     let sfu = spawn_sfu(room.clone()).await;
     let (store, db) = support::new_store("slimm-tts").await;
     // The first account owns the Space and ignores every overwrite, so it is not a caller.
-    register_account(&store, "owner").await;
+    let owner = register_account(&store, "owner").await;
     let channel = store.create_channel("lounge", "voice").await.unwrap();
     let voice = VoiceService::for_test(&sfu, "key", "a-secret-at-least-32-chars-long!");
     let mut state: AppState = support::app::builder(store.clone())
@@ -118,6 +119,7 @@ async fn rig_with(fake: Arc<Fake>, configured: bool) -> Rig {
         fake,
         channel: channel.id.to_string(),
         channel_id: channel.id,
+        owner,
         seated: Mutex::default(),
         _db: db,
     }
@@ -219,6 +221,27 @@ async fn someone_server_muted_in_the_call_is_refused() {
     let (status, _) = rig.say(&muted, "hello").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(rig.fake.texts().is_empty());
+}
+
+/// The line being spoken runs out; what still waits is not said after the mute.
+#[tokio::test]
+async fn a_moderators_mute_drops_the_lines_that_wait() {
+    let rig = rig_with(Fake::new(0), true).await;
+    let (loud, other) = (
+        rig.caller("loud", true).await,
+        rig.caller("other", true).await,
+    );
+    rig.say(&loud, "first").await;
+    assert_eq!(rig.spoken(1).await, vec!["first"]);
+    rig.say(&loud, "second").await;
+    rig.say(&other, "third").await;
+    let uri = format!("/members/{}/voice-silence", loud.id);
+    let body = Some(json!({"muted": true, "deafened": false}));
+    let token = &rig.owner.token;
+    let (status, said) = support::app::call_as(&rig.router, "PUT", &uri, token, body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{said}");
+    rig.fake.release.add_permits(10);
+    assert_eq!(rig.spoken(2).await, vec!["first", "third"]);
 }
 
 #[tokio::test]

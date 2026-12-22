@@ -69,6 +69,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountSessionsRevoked { .. }
         | Event::PresenceChanged(_)
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -91,6 +92,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         | Event::InteractionForm { .. }

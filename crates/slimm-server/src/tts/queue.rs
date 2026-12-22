@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use super::Line;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 
 #[derive(Default)]
 struct Call {
@@ -70,6 +70,13 @@ impl Queues {
         }
     }
 
+    /// Drops what `user` has waiting; the worker of each call goes on and finds less to do.
+    pub(super) fn forget(&mut self, user: UserId) {
+        for call in self.0.values_mut() {
+            call.waiting.retain(|line| line.user_id != user);
+        }
+    }
+
     pub(super) fn finish(&mut self, channel: ChannelId) {
         if let Some(call) = self.0.get_mut(&channel) {
             call.speaking = None;
@@ -80,7 +87,6 @@ impl Queues {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::UserId;
 
     fn line(channel: ChannelId, user: UserId) -> Line {
         Line {
@@ -136,6 +142,19 @@ mod tests {
             );
         }
         assert_eq!(q.push(line(c, UserId(uuid::Uuid::now_v7())), 3, 2), None);
+    }
+
+    #[test]
+    fn a_muted_persons_lines_go_and_the_others_stay() {
+        let (c, a, b) = ids();
+        let mut q = Queues::default();
+        for user in [a, b, a] {
+            q.push(line(c, user), 5, 2);
+        }
+        q.forget(a);
+        assert!(matches!(q.take(c), Taken::Line(line) if line.user_id == b));
+        q.finish(c);
+        assert!(matches!(q.take(c), Taken::Empty));
     }
 
     #[test]

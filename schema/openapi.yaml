@@ -4327,7 +4327,7 @@ paths:
       tags: [members]
       summary: Remove several members in one act.
       description: >
-        Requires BAN_MEMBERS, and refuses any target whose granted permissions
+        Requires BAN_MEMBERS, or KICK_MEMBERS for a kick, and refuses any target whose granted permissions
         the caller's do not contain - the same containment `removeMember`
         applies, checked once per target before anything is written. Nothing is
         removed unless every target passes, so a refused batch leaves the
@@ -4362,6 +4362,28 @@ paths:
                     Recorded against every member in the batch. Control and
                     invisible characters are refused, as for every reason;
                     line breaks and tabs are ordinary text.
+                may_return:
+                  type: boolean
+                  default: false
+                  description: >
+                    A kick, which needs KICK_MEMBERS instead: it signs them
+                    out everywhere and takes their roles away, and the next
+                    time they sign in they are a member again. Their invites,
+                    bots and webhooks stay. While new members are being kept
+                    out, so are those who were kicked. A kicked bot stays out
+                    until somebody restores it. Kicking somebody who is
+                    already out answers 404.
+                delete_messages_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 604800
+                  default: 0
+                  description: >
+                    Also deletes what they wrote in the last so many seconds,
+                    in every channel but private conversations, up to 10000
+                    messages. Anything above 0 needs BAN_MEMBERS, also for a
+                    kick.
       responses:
         "204":
           description: Every named member has been removed.
@@ -4771,6 +4793,56 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{userId}/voice-silence:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setMemberVoiceSilence
+      tags: [moderation]
+      summary: Mute or deafen a member in every call. Requires KICK_MEMBERS.
+      description: >
+        Holds until it is lifted, which is both fields false. A call in
+        progress changes at once: a muted member can no longer publish sound,
+        a deafened one receives none. Neither takes anything away outside of
+        calls. Refused on yourself and on the same targets a timeout is.
+        Setting what is already in force changes nothing and still answers
+        204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted, deafened]
+              properties:
+                muted:
+                  type: boolean
+                deafened:
+                  type: boolean
+                reason:
+                  type: [string, "null"]
+      responses:
+        "204":
+          description: The mute and the deafening are as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /members/{userId}/account:
     parameters:
       - name: userId
@@ -4830,7 +4902,7 @@ paths:
     put:
       operationId: removeMember
       tags: [moderation]
-      summary: Remove a member from the Space. Requires BAN_MEMBERS.
+      summary: Remove a member from the Space, for good or as a kick. Requires BAN_MEMBERS, or KICK_MEMBERS for a kick.
       description: >
         Revokes every live session, refuses future sign-in, revokes invites
         they created, the bot tokens they were last shown and the webhooks
@@ -4857,6 +4929,28 @@ paths:
                 reason:
                   type: string
                   nullable: true
+                may_return:
+                  type: boolean
+                  default: false
+                  description: >
+                    A kick, which needs KICK_MEMBERS instead: it signs them
+                    out everywhere and takes their roles away, and the next
+                    time they sign in they are a member again. Their invites,
+                    bots and webhooks stay. While new members are being kept
+                    out, so are those who were kicked. A kicked bot stays out
+                    until somebody restores it. Kicking somebody who is
+                    already out answers 404.
+                delete_messages_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 604800
+                  default: 0
+                  description: >
+                    Also deletes what they wrote in the last so many seconds,
+                    in every channel but private conversations, up to 10000
+                    messages. Anything above 0 needs BAN_MEMBERS, also for a
+                    kick.
       responses:
         "204":
           description: The member is removed.
@@ -5140,6 +5234,12 @@ paths:
         the message first stored under that id verbatim, whatever body the
         retry carried, so never vary the body between attempts. Reusing an id
         from a different channel or author is a conflict.
+
+
+        Text that spells a command a bot registered, `/name` or `/name@bot`,
+        goes to that bot instead of the channel, and the answer has `deleted`
+        set. Nobody else learns of it. When the command cannot run, the answer
+        is a 400 or 409 with the code `command_refused` and nothing is stored.
       requestBody:
         required: true
         content:
@@ -11542,7 +11642,9 @@ paths:
         and the call still succeeds. Bots and the caller's own messages are
         not valid anchors. The 403 is the same whatever the reason. Content
         follows the same length rules as `sendMessage`, except that it may be
-        empty when `embeds` or `attachment_ids` is given. Embeds follow
+        empty when `embeds`, `components` or `attachment_ids` is given. Buttons
+        and menus in `components` work for the recipient alone, for the 15
+        minutes a press may be answered. Embeds follow
         `sendMessage`'s caps. An attachment must already be fetchable by both
         the bot and the recipient, since nothing here can make a file
         fetchable; anything else is one 400. Also metered as an ordinary
@@ -11560,6 +11662,161 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EphemeralMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/ephemeral-messages/{messageId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: replaceEphemeralMessage
+      tags: [bots]
+      summary: Change a private message its recipient still has on screen.
+      description: >-
+        Replaces the text, embeds and controls of a message the caller sent
+        with `sendEphemeralMessage` within the last 15 minutes; its files stay.
+        The recipient gets it as another `message.ephemeral` with the same id.
+        With `interaction_id` the change is also the answer to that press.
+        Anything the caller did not send, or that is gone, is the same 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceEphemeralMessageRequest"
+      responses:
+        "200":
+          description: Changed, and sent to the recipient's connected devices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EphemeralMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listAppCommands
+      tags: [bots]
+      summary: The commands bots registered through the Discord-compatible API.
+      description: >-
+        Every such command the caller may use in this channel, of all three
+        kinds. A bot that cannot see the channel, was removed or is timed out
+        offers nothing, and a command that asks for permissions the caller
+        lacks is left out. Empty for a caller who cannot write here, so the
+        list says nothing about whether the channel exists.
+      responses:
+        "200":
+          description: The commands on offer, possibly none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AppCommand"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands/{commandId}/run:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - $ref: "#/components/parameters/AppCommandId"
+    post:
+      operationId: runAppCommand
+      tags: [bots]
+      summary: Run a command with its options filled in.
+      description: >-
+        Hands the command to its bot, which answers as it would a button press:
+        with a message, a private message, a form, or `interaction.answered`.
+        The options are checked against what the bot registered, and the first
+        problem is named in a 400. The `id` is chosen by the caller, so a retry
+        is the same run. A command that is not on offer to the caller is a 404,
+        and one whose bot is not connected is a 409 with `command_refused`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunAppCommandRequest"
+      responses:
+        "200":
+          description: Recorded and delivered to the bot, if it is connected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands/{commandId}/suggestions:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - $ref: "#/components/parameters/AppCommandId"
+    post:
+      operationId: suggestAppCommandOption
+      tags: [bots]
+      summary: Ask the bot what could stand in the option being typed.
+      description: >-
+        For an option registered with `autocomplete`. Send the options so far,
+        with `focused` on the one being typed. Waits up to 3 seconds for the
+        bot; no answer in time is an empty list. Nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuggestAppCommandRequest"
+      responses:
+        "200":
+          description: Up to 25 suggestions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppCommandSuggestions"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -16398,6 +16655,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    AppCommandId:
+      name: commandId
+      in: path
+      required: true
+      description: The `id` from `listAppCommands`.
+      schema:
+        type: string
+        format: uuid
     WebSession:
       name: x-slimm-web-session
       in: header
@@ -16820,7 +17085,11 @@ components:
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `on_call_elsewhere` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`. `connector_runtime_unavailable`
+            `mintVoiceToken` asked with `automatic=true`.
+            `command_refused` on a 400 or 409 from sending text that spells a
+            command, or running one: its bot is offline, or the options do not
+            fit; `error` says which, and the text belongs back in the composer.
+            `connector_runtime_unavailable`
             on a 503 from the Dock's host-run routes: the connector runtime
             is down or could not act, so retry once it is back. `canvas_off` on a
             403 from any board route of a channel whose board is off: a voice
@@ -17448,6 +17717,16 @@ components:
             if they are not timed out. An elapsed timeout reads as null
             rather than as a past deadline, so a client never has to do the
             comparison to know whether the badge belongs on screen.
+        voice_muted:
+          type: boolean
+          description: >
+            Whether a moderator muted this member in every call. Absent when
+            not.
+        voice_deafened:
+          type: boolean
+          description: >
+            Whether a moderator took away this member's hearing in every
+            call. Absent when not.
         status_text:
           type: [string, "null"]
           maxLength: 80
@@ -17596,6 +17875,9 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds.
+        may_return:
+          type: boolean
+          description: A kick, which ends by itself when they sign in again.
         invite_code:
           type: [string, "null"]
           description: >
@@ -20681,6 +20963,7 @@ components:
           type: string
           enum:
             - remove
+            - kick
             - restore
             - timeout
             - timeout_cleared
@@ -20699,6 +20982,7 @@ components:
             - nickname_clear
             - voice_move
             - voice_kick
+            - voice_silence
             - owner_handoff
             - owner_timeout_ended
             - message_pin_changed
@@ -20710,7 +20994,8 @@ components:
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `voice_kick`'s reason is the name of the
+            reason is the new label. `voice_silence`'s reason starts with the
+            state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from.
         reason:
           type: [string, "null"]
@@ -21311,6 +21596,31 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        components:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+          description: Buttons and menus only the recipient can use.
+    ReplaceEphemeralMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+        embeds:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestEmbed"
+        components:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+        interaction_id:
+          type: string
+          format: uuid
+          description: The press on this message that the change answers.
     EphemeralMessage:
       type: object
       required:
@@ -21324,6 +21634,7 @@ components:
           created_at,
           attachments,
           embeds,
+          components,
         ]
       description: >-
         A message only its recipient sees. Not a `Message`: it has no `seq`,
@@ -21360,6 +21671,172 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Embed"
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+          description: Pressed like a message's own, with this message's id.
+    AppCommand:
+      type: object
+      required:
+        [
+          id,
+          bot_user_id,
+          bot_display_name,
+          kind,
+          name,
+          description,
+          options,
+          offline,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        bot_user_id:
+          type: string
+          format: uuid
+        bot_display_name:
+          type: string
+        kind:
+          type: string
+          enum: [chat, user, message]
+          description: >-
+            Typed, or picked from the menu of a person or a message.
+        name:
+          type: string
+        description:
+          type: string
+          description: Empty for a menu command.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOption"
+        offline:
+          type: boolean
+          description: The bot has no live connection, so nothing would answer.
+    AppCommandOption:
+      type: object
+      required: [type, name, description]
+      description: >-
+        One option as Discord's API describes it. `type` is 1 subcommand, 2
+        subcommand group, 3 text, 4 whole number, 5 yes or no, 6 person, 7
+        channel, 8 role, 9 person or role, 10 number, 11 file.
+      properties:
+        type:
+          type: integer
+          format: int32
+        name:
+          type: string
+        description:
+          type: string
+        required:
+          type: boolean
+          description: Absent means false.
+        autocomplete:
+          type: boolean
+          description: Ask `suggestAppCommandOption` while this is typed.
+        choices:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandChoice"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOption"
+        channel_types:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Discord's channel types a channel option accepts.
+        min_value:
+          type: number
+        max_value:
+          type: number
+        min_length:
+          type: integer
+          format: int32
+        max_length:
+          type: integer
+          format: int32
+        name_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+        description_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+    AppCommandChoice:
+      type: object
+      required: [name, value]
+      properties:
+        name:
+          type: string
+        value:
+          description: Text or a number, sent back as it is.
+        name_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+    AppCommandOptionValue:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: integer
+          format: int32
+        value:
+          description: >-
+            Text, a number or a boolean; a person, role or channel by its id.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+          description: What was filled in under a subcommand.
+        focused:
+          type: boolean
+          description: This is the option being typed.
+    RunAppCommandRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+        target_id:
+          type: string
+          format: uuid
+          description: >-
+            The person or message a menu command was used on; not for a typed
+            command.
+    SuggestAppCommandRequest:
+      type: object
+      required: [options]
+      properties:
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+    AppCommandSuggestions:
+      type: object
+      required: [choices]
+      properties:
+        choices:
+          type: array
+          maxItems: 25
+          items:
+            $ref: "#/components/schemas/AppCommandChoice"
     MessageEphemeral:
       type: object
       required: [type, channel_id, message]
@@ -23679,6 +24156,13 @@ components:
             that member's own, in the transcript and in push. Null once that
             member's account has been deleted, except to a viewer who had
             blocked it, exactly as `author_id` is.
+        deleted:
+          type: boolean
+          description: >-
+            Only on the answer to `sendMessage`, and left out when false: nobody
+            can read this message, because it was deleted since it was first
+            sent, or because its text was a command and went to a bot. A client
+            drops its own copy.
         via_module:
           type: [object, "null"]
           description: >-
@@ -26286,6 +26770,7 @@ components:
         - $ref: "#/components/schemas/PollVoted"
         - $ref: "#/components/schemas/PresenceChanged"
         - $ref: "#/components/schemas/MemberTimeout"
+        - $ref: "#/components/schemas/VoiceSilence"
         - $ref: "#/components/schemas/JoinGateChanged"
         - $ref: "#/components/schemas/MemberRemoved"
         - $ref: "#/components/schemas/MemberRestored"
@@ -27729,6 +28214,24 @@ components:
         until:
           type: [integer, "null"]
           format: int64
+
+    VoiceSilence:
+      type: object
+      required: [type, user_id, muted, deafened]
+      description: >
+        A moderator muted or deafened a member in every call, or lifted it.
+        Broadcast to every connection, because a member's profile says it.
+      properties:
+        type:
+          type: string
+          enum: [voice.silence]
+        user_id:
+          type: string
+          format: uuid
+        muted:
+          type: boolean
+        deafened:
+          type: boolean
 
     JoinGateChanged:
       type: object

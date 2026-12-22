@@ -241,6 +241,8 @@ pub struct TestApp {
     pub router: Router,
     pub admin: Account,
     pub member: Account,
+    /// For what only direct SQL can set up, such as a row that is old.
+    pub pool: sqlx::SqlitePool,
     _db: super::TestDbGuard,
 }
 
@@ -254,7 +256,7 @@ impl TestApp {
         prefix: &str,
         configure: impl FnOnce(StateBuilder) -> StateBuilder,
     ) -> Self {
-        let (store, db) = super::new_store(prefix).await;
+        let (store, pool, db) = super::new_store_with_pool(prefix).await;
         let admin = register_account(&store, "admin").await;
         let member = register_account(&store, "member").await;
         let router = configure(builder(store.clone())).router();
@@ -263,6 +265,7 @@ impl TestApp {
             router,
             admin,
             member,
+            pool,
             _db: db,
         }
     }

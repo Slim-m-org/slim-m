@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Files, sent as a form with the message beside them.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use axum::body::{Body, Bytes};
+use axum::http::Request;
+use hmac::{Hmac, Mac};
+use serde_json::json;
+use sha2::Sha256;
+use slimm_server::media::Media;
+
+use super::description::judge;
+use super::support::app::TestApp;
+use super::world::{PLAIN, World};
+
+pub fn form(payload: &str, files: &[(&str, &str, &str)]) -> String {
+    let mut body = format!(
+        "--b\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n{payload}\r\n"
+    );
+    for (field, name, text) in files {
+        body += &format!(
+            "--b\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: text/plain\r\n\r\n{text}\r\n"
+        );
+    }
+    body + "--b--\r\n"
+}
+
+#[tokio::test]
+async fn a_file_alone_makes_a_message_and_can_be_fetched() {
+    let world = World::start("files").await;
+    let path = format!("/channels/{}/messages", world.general);
+    let payload = json!({"attachments": [{"id": 0, "description": "the list"}]}).to_string();
+    let request = Request::post(format!("/api/v10{path}"))
+        .header("authorization", format!("Bot {}", world.bot))
+        .header("host", "bots.example")
+        .header("content-type", "multipart/form-data; boundary=b")
+        .body(Body::from(form(
+            &payload,
+            &[("files[0]", "list.txt", "one two")],
+        )));
+    let reply = world.raw(request.unwrap()).await;
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    judge("POST", &path, reply.status, &reply.body);
+    let file = &reply.body["attachments"][0];
+    assert_eq!(
+        (&file["filename"], &file["size"]),
+        (&json!("list.txt"), &json!(7))
+    );
+
+    let url = file["url"].as_str().unwrap();
+    let local = url
+        .split_once("bots.example")
+        .expect("an address on this host")
+        .1;
+    let fetched = world
+        .raw(Request::get(local).body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(fetched.status, 200);
+}
+
+pub fn posted(world: &World, body: Body) -> Request<Body> {
+    Request::post(format!("/api/v10/channels/{}/messages", world.general))
+        .header("authorization", format!("Bot {}", world.bot))
+        .header("content-type", "multipart/form-data; boundary=b")
+        .body(body)
+        .unwrap()
+}
+
+/// Pieces of one MiB, made as they are read, and how many were.
+fn pieces(head: &str, count: usize, tail: &str) -> (Body, Arc<AtomicUsize>) {
+    let read = Arc::new(AtomicUsize::new(0));
+    let counted = read.clone();
+    let piece = Bytes::from(vec![b' '; 1 << 20]);
+    let middle = (0..count).map(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        piece.clone()
+    });
+    let all = std::iter::once(Bytes::from(head.to_owned()))
+        .chain(middle)
+        .chain([Bytes::from(tail.to_owned())]);
+    let all = futures_util::stream::iter(all.map(Ok::<_, std::io::Error>));
+    (Body::from_stream(all), read)
+}
+
+const JSON_PART: &str = "--b\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n";
+
+#[tokio::test]
+async fn a_forms_json_is_limited_while_it_is_read() {
+    let world = World::start("files-json").await;
+    let head = format!("{JSON_PART}{{\"content\":\"hi\"");
+    let (body, read) = pieces(&head, 300, "}\r\n--b--\r\n");
+    let reply = world.raw(posted(&world, body)).await;
+    assert_eq!(
+        (reply.status.as_u16(), &reply.body["code"]),
+        (413, &json!(40005))
+    );
+    let read = read.load(Ordering::Relaxed);
+    assert!(read < 8, "{read} MiB were read first");
+}
+
+#[tokio::test]
+async fn a_form_is_limited_as_a_whole() {
+    let media = Media::for_tests().with_attachment_max(1024);
+    let app = TestApp::start_with("discord-files-whole", |state| state.media(media)).await;
+    let world = World::in_app(app, PLAIN).await;
+    // A field nobody asked for is read past, and still counts.
+    let head = "--b\r\nContent-Disposition: form-data; name=\"other\"\r\n\r\n";
+    let (body, read) = pieces(head, 300, "\r\n--b--\r\n");
+    let reply = world.raw(posted(&world, body)).await;
+    assert_eq!(reply.status, 413, "{}", reply.body);
+    let read = read.load(Ordering::Relaxed);
+    assert!(read < 8, "{read} MiB were read first");
+}
+
+#[tokio::test]
+async fn a_form_says_its_json_once() {
+    let world = World::start("files-twice").await;
+    let one = format!("{JSON_PART}{{\"content\":\"a\"}}\r\n");
+    let body = Body::from(format!("{one}{one}--b--\r\n"));
+    let reply = world.raw(posted(&world, body)).await;
+    assert_eq!(reply.status, 400);
+    assert!(reply.body["errors"]["payload_json"].is_object());
+}
+
+#[tokio::test]
+async fn a_file_link_ends_and_cannot_be_made_to_last() {
+    let world = World::start("file-link").await;
+    let sent = world
+        .raw(posted(
+            &world,
+            Body::from(form("{}", &[("files[0]", "a.txt", "one")])),
+        ))
+        .await;
+    let url = sent.body["attachments"][0]["url"].as_str().unwrap();
+    let local = &url[url.find("/cdn/").unwrap()..];
+    let part = |name: &str| {
+        let rest = &local[local.find(name).unwrap() + name.len()..];
+        rest.split('&').next().unwrap().to_owned()
+    };
+    let (until, reader, hash) = (part("ex="), part("is="), part("&a="));
+    let until = i64::from_str_radix(&until, 16).unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    let left = until - super::world::now_ms();
+    assert!((day - 60_000..=2 * day).contains(&left), "{left}");
+    let key = world.app.store.discord_key().await.unwrap();
+    let sign = |until: i64| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+        mac.update(b"file");
+        mac.update(uuid::Uuid::parse_str(&reader).unwrap().as_bytes());
+        mac.update(&until.to_be_bytes());
+        mac.update(hash.as_bytes());
+        let tag = mac.finalize().into_bytes();
+        tag.iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let path = &local[..local.find('?').unwrap()];
+    let fetch = async |until: i64, hm: String| {
+        let link = format!("{path}?ex={until:x}&is={reader}&a={hash}&hm={hm}");
+        let request = Request::get(link).body(Body::empty()).unwrap();
+        world.raw(request).await.status.as_u16()
+    };
+    let soon = super::world::now_ms() + 60_000;
+    assert_eq!(fetch(soon, sign(soon)).await, 200);
+    assert_eq!(fetch(until + day, sign(until)).await, 404);
+    let past = super::world::now_ms() - 1;
+    assert_eq!(fetch(past, sign(past)).await, 404);
+}

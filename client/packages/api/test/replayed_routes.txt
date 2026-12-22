@@ -82,6 +82,7 @@ PUT /members/$userId/nickname
 PUT /members/$userId/removal
 PUT /members/$userId/roles/$roleId
 PUT /members/$userId/timeout
+PUT /members/$userId/voice-silence
 PUT /messages/$messageId/polls/vote
 PUT /messages/$messageId/reactions/${Uri.encodeComponent(emoji)}
 PUT /messages/$messageId/save

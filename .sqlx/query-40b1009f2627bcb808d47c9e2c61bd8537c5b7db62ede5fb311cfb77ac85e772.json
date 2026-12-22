@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE voice_silences SET set_by = NULL WHERE set_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "40b1009f2627bcb808d47c9e2c61bd8537c5b7db62ede5fb311cfb77ac85e772"
+}

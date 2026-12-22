@@ -2,8 +2,10 @@
 //! Channel category persistence (decisions 0006 and 0120): categories nest two levels at most,
 //! refused here inside the write transaction, with migration 0193's triggers as the backstop.
 
+use slimm_discord::ids::Kind;
 use sqlx::SqliteExecutor;
 
+use super::discord::ids::settle_number;
 use super::sub_category_overwrites::copy_parent_overwrites;
 use super::{ChannelCategory, Store, now_ms};
 use crate::ids::ChannelCategoryId;
@@ -113,6 +115,7 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
+        settle_number(&mut tx, Kind::Channel, id.0, now).await?;
         if let Some(parent) = parent {
             copy_parent_overwrites(&mut tx, id, parent).await?;
         }

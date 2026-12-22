@@ -391,6 +391,18 @@ classes! {
     /// before it reaches the store. A real client misses only when its 30-second ticket
     /// lapsed or its session was revoked, so the burst of ten is generous.
     HelloFailure,
+    /// Any call of a bot to the Discord-compatible API, whatever comes of it, on top of what the
+    /// native route behind it costs. Discord's own limit over all calls.
+    BotCall,
+    /// A call that answers one interaction, by interaction. Discord does not count those against
+    /// the bot either, so a busy bot still answers the person who is waiting.
+    BotAnswer,
+    /// A file, picture or emoji asked for at the addresses of the Discord-compatible API, by
+    /// address: there is no token, and every one of them costs a look into the database.
+    BotFile,
+    /// A call there whose token is not good, by address. Wide, because a bot that comes back
+    /// after a while answers a row of interactions that have expired.
+    BotRefusal,
     /// A web app relay hello that did not seat (decision 0149), charged to the connecting address.
     ///
     /// Its own bucket, so a hostile page missing tickets cannot lock its user and their NAT out of `/ws`.
@@ -443,7 +455,7 @@ classes! {
 impl Class {
     /// (burst, refill per second). For [`Class::CanvasStrokePreview`] the
     /// unit is bytes, not requests; see its own doc.
-    pub(super) const fn budget(self) -> (f64, f64) {
+    pub(crate) const fn budget(self) -> (f64, f64) {
         match self {
             Class::Password => (10.0, 1.0 / 3.0),
             Class::Refresh => (10.0, 1.0 / 2.0),
@@ -507,6 +519,11 @@ impl Class {
             Class::DiagnosticTransfer => (12.0, 1.0 / 5.0),
             // See this variant's own doc comment for how these were sized.
             Class::HelloFailure => (10.0, 1.0 / 2.0),
+            Class::BotCall => (100.0, 50.0),
+            Class::BotAnswer => (15.0, 5.0),
+            // As wide as [`Class::Asset`] and more, for a bot that draws a whole ranking at once.
+            Class::BotFile => (300.0, 50.0),
+            Class::BotRefusal => (100.0, 5.0),
             Class::WebAppHelloFailure => (10.0, 1.0 / 2.0),
             Class::WebAppSave => (10.0, 1.0),
             Class::WebAppStore => (40.0, 5.0),

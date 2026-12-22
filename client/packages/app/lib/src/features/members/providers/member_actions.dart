@@ -93,6 +93,9 @@ class MemberActions {
   Future<void> liftMemberTimeout(String userId) =>
       _api.liftMemberTimeout(userId);
 
+  Future<void> liftVoiceSilence(String userId) =>
+      _api.setMemberVoiceSilence(userId: userId, muted: false, deafened: false);
+
   Future<void> kickVoiceParticipant(String channelId, String userId) =>
       _api.kickVoiceParticipant(channelId, userId);
 

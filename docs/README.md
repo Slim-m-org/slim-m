@@ -50,6 +50,7 @@ Tasks and the backlog live on the Planka board, not here; these files hold the r
 ## Reference and history
 
 - [decisions/](decisions/README.md): architecture and product decision records.
+- [discord-compat/design.md](discord-compat/design.md): moving a server from Discord and running its bots here, with the [operations served](discord-compat/operations.md) and [what clients send for commands](discord-compat/client-commands.md).
 - [design/](design/): the design language, layout rules, wording and earlier explorations.
 - [design/sounds.md](design/sounds.md): the interface sounds, what each is for and how to regenerate them.
 - [design/errors-and-status.md](design/errors-and-status.md): where a field error, a form failure, transient status and a banner each go.

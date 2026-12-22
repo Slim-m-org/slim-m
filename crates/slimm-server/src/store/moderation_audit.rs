@@ -21,6 +21,7 @@ use crate::ids::UserId;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ModerationAction {
     Remove,
+    Kick,
     Restore,
     Timeout,
     TimeoutCleared,
@@ -39,6 +40,7 @@ pub(crate) enum ModerationAction {
     NicknameClear,
     VoiceMove,
     VoiceKick,
+    VoiceSilence,
     OwnerHandoff,
     OwnerTimeoutEnded,
     MessagePinChanged,
@@ -48,8 +50,9 @@ pub(crate) enum ModerationAction {
 
 impl ModerationAction {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 26] = [
         Self::Remove,
+        Self::Kick,
         Self::Restore,
         Self::Timeout,
         Self::TimeoutCleared,
@@ -68,6 +71,7 @@ impl ModerationAction {
         Self::NicknameClear,
         Self::VoiceMove,
         Self::VoiceKick,
+        Self::VoiceSilence,
         Self::OwnerHandoff,
         Self::OwnerTimeoutEnded,
         Self::MessagePinChanged,
@@ -78,6 +82,7 @@ impl ModerationAction {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Remove => "remove",
+            Self::Kick => "kick",
             Self::Restore => "restore",
             Self::Timeout => "timeout",
             Self::TimeoutCleared => "timeout_cleared",
@@ -96,6 +101,7 @@ impl ModerationAction {
             Self::NicknameClear => "nickname_clear",
             Self::VoiceMove => "voice_move",
             Self::VoiceKick => "voice_kick",
+            Self::VoiceSilence => "voice_silence",
             Self::OwnerHandoff => "owner_handoff",
             Self::OwnerTimeoutEnded => "owner_timeout_ended",
             Self::MessagePinChanged => "message_pin_changed",
@@ -252,6 +258,8 @@ mod tests {
                 ModerationAction::MessagePreviewRemoved => 21,
                 ModerationAction::WebhookRename => 22,
                 ModerationAction::VoiceKick => 23,
+                ModerationAction::Kick => 24,
+                ModerationAction::VoiceSilence => 25,
             }
         }
         let mut seen = vec![false; ModerationAction::ALL.len()];

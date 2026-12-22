@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::post;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::AppState;
 use super::ephemeral_anchor::Anchor;
@@ -78,16 +79,8 @@ async fn click(
     {
         return Err(ApiError::Forbidden);
     }
-    const GONE: ApiError = ApiError::NotFound("message not found");
-    let message = state
-        .store
-        .message(message_id)
-        .await?
-        .filter(|m| m.channel_id == channel_id)
-        .ok_or(GONE)?;
-    let bot_id = message.author_id.ok_or(GONE)?;
+    let (bot_id, rows) = pressable(&state, ctx.user_id, channel_id, message_id).await?;
     require_live_bot(&state, bot_id, channel_id).await?;
-    let rows = state.store.components_for_message(message_id).await?;
     let (kind, input) = press_input(&rows, &req.custom_id, req.values)?;
     let display_name = state
         .store
@@ -105,9 +98,30 @@ async fn click(
         kind,
         option_id: None,
         created_at: now_ms(),
+        wire_id: Uuid::now_v7(),
         answered: false,
     };
     record_and_publish(&state, fresh, display_name, input).await
+}
+
+/// Whose controls `message_id` carries, and which: a channel's message, or one only `person` sees.
+async fn pressable(
+    state: &AppState,
+    person: UserId,
+    channel_id: ChannelId,
+    message_id: MessageId,
+) -> Result<(UserId, Vec<components::ComponentRow>), ApiError> {
+    const GONE: ApiError = ApiError::NotFound("message not found");
+    let Some(message) = state.store.message(message_id).await? else {
+        let held = state.hub.private_messages();
+        let controls = held.controls_for((channel_id, message_id), person);
+        return controls.ok_or(GONE);
+    };
+    if message.channel_id != channel_id {
+        return Err(GONE);
+    }
+    let rows = state.store.components_for_message(message_id).await?;
+    Ok((message.author_id.ok_or(GONE)?, rows))
 }
 
 /// The bot must still be a bot that can see the channel and hold a live token,

@@ -2,6 +2,7 @@
 //! Which messages an edit may rewrite: only one whose text is the message.
 
 use super::super::AppState;
+use super::super::embeds;
 use super::super::error::ApiError;
 use crate::ids::{MessageId, UserId};
 
@@ -24,4 +25,28 @@ pub(super) async fn refuse_card_edit(
     Err(ApiError::BadRequest(
         "only a text message can be edited, not a call, poll or app",
     ))
+}
+
+/// Whether a bot's message shows something once its text is cleared: a file, a control, or an
+/// embed. A person's message never does, since their client offers deleting it instead.
+pub(super) async fn stands_without_text(
+    state: &AppState,
+    author: UserId,
+    message_id: MessageId,
+    new_embeds: Option<&[crate::store::NewEmbed]>,
+) -> anyhow::Result<bool> {
+    let store = &state.store;
+    if !store.is_bot(author).await? {
+        return Ok(false);
+    }
+    let embeds = match new_embeds {
+        Some(new) => embeds::any_visible(new),
+        None => !store.embeds_for_messages(&[message_id]).await?.is_empty(),
+    };
+    Ok(embeds
+        || !store.components_for_message(message_id).await?.is_empty()
+        || !store
+            .attachments_for_messages(&[message_id])
+            .await?
+            .is_empty())
 }

@@ -28,8 +28,8 @@ FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
-COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
+COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.toml
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
 # One stub per target the manifest declares (lib, bin, bench); a new target or workspace member needs its stub here.

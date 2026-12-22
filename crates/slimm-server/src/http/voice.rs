@@ -26,7 +26,7 @@ use crate::permissions::Permissions;
 use crate::presence::Visibility;
 use crate::ratelimit::Class;
 use crate::store::{Channel, DM_CHANNEL_KIND};
-use crate::voice::{CallRingOutcome, Grants, RoomToken, VoiceDevice, VoiceError};
+use crate::voice::{CallRingOutcome, RoomToken, VoiceDevice, VoiceError};
 
 pub(super) mod voice_access;
 pub(super) mod voice_afk;
@@ -189,7 +189,7 @@ async fn token(
         true => permissions,
         false => permissions.remove(Permissions::USE_CANVAS),
     };
-    let permissions = voice_grants::without_speak_in_afk(&state, channel_id, permissions).await;
+    let grants = voice_grants::allowed(&state, ctx.user_id, channel_id, permissions).await;
     self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
     super::module_hooks::check_permission(
         &state,
@@ -211,15 +211,14 @@ async fn token(
 
     match state
         .voice
-        .mint(channel_id, ctx.user_id, permissions, display_name, device)
+        .mint_with(channel_id, ctx.user_id, grants, display_name, device)
     {
         Ok(token) => {
             tracing::debug!(%channel_id, user_id = %ctx.user_id, automatic = params.automatic, "voice: join token issued");
-            state.voice.asked_calls().note(
-                ctx.user_id,
-                channel_id,
-                Grants::from_permissions(permissions),
-            );
+            state
+                .voice
+                .asked_calls()
+                .note(ctx.user_id, channel_id, grants);
             Ok(Json(token.into()))
         }
         // No SFU is a supported configuration, not a fault; say so plainly.

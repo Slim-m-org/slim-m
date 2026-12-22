@@ -122,7 +122,7 @@ abstract final class Perm {
       PermSpec(
         kickMembers,
         ActionLabels.removeMembers,
-        'Remove someone; they can rejoin with an invite.',
+        'Remove, time out, mute and rename people; those removed can return.',
         elevated: true,
       ),
       PermSpec(

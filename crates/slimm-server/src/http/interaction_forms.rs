@@ -12,6 +12,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use serde::Deserialize;
+use uuid::Uuid;
 
 use super::AppState;
 use super::error::ApiError;
@@ -128,6 +129,7 @@ async fn submit(
         kind: InteractionKind::FormSubmit,
         option_id: None,
         created_at: now_ms(),
+        wire_id: Uuid::now_v7(),
         answered: false,
     };
     match state

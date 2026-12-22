@@ -58,6 +58,8 @@ pub struct IssuedTokens {
     /// True when this sign-in replaced a session of an install the account
     /// already had, so it is a re-login and not a new device.
     pub known_install: bool,
+    /// True when this sign-in brought somebody back who had been kicked.
+    pub returned: bool,
     /// The sessions this sign-in revoked: the install's earlier ones, and the oldest past the cap.
     pub replaced: Vec<SessionId>,
 }
@@ -159,6 +161,7 @@ impl Store {
             .fetch_optional(&mut *tx)
             .await?
             .is_some();
+        let returned = super::removals::end_kick(&mut tx, user_id).await?;
         let created = sqlx::query!(
             "INSERT INTO devices (id, user_id, name, created_at, last_seen_at, client_kind, client_version)
              SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL)
@@ -240,6 +243,7 @@ impl Store {
             user_id,
             device_id,
             known_install,
+            returned,
             replaced,
         })
     }

@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
+use slimm_discord::command::named;
 
 use super::super::AppState;
 use super::super::attachment_ids::parse_attachment_ids;
@@ -70,13 +71,16 @@ pub(super) async fn send(
     }
     super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
-    // A forward with no note of its own is a complete message; so is one that is only attachments.
-    let carries_more = !attachment_ids.is_empty() || req.forwarded_from_id.is_some();
-    let content = &*validate_content(&req.content, carries_more)?;
     let id = MessageId(parse_uuid(&req.id)?);
     let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
     let mut components =
         super::message_components::honored_for_send(&state, ctx.user_id, req.components).await?;
+    // Any of these is a complete message without text; the last two only ever come from a bot.
+    let carries_more = !attachment_ids.is_empty()
+        || req.forwarded_from_id.is_some()
+        || embeds::any_visible(&embeds)
+        || !components.is_empty();
+    let content = &*validate_content(&req.content, carries_more)?;
     let reply_to_id = req
         .reply_to_id
         .as_deref()
@@ -104,13 +108,16 @@ pub(super) async fn send(
         }
         None => None,
     };
+    // A command typed as text goes to its bot instead of the channel; again, if a crash kept it from there.
+    let plain = !carries_more && reply_to_id.is_none() && named(content).is_some();
+    let maybe_command = plain && (!stored_already || state.store.command_is_waiting(id).await?);
     // A retry stores no new text, but may still store the embeds or buttons its first attempt did not.
     let draft = Draft {
         point: HookPoint::PreSend,
         channel_id,
         actor: ctx.user_id,
         reply_to: reply_to_id,
-        content: (!stored_already).then_some(content),
+        content: (!stored_already || maybe_command).then_some(content),
         carries_more,
         own_module: None,
     };
@@ -120,6 +127,14 @@ pub(super) async fn send(
         guard_write(&state, &draft, &mut fields).await?
     };
     let content = intercepted.text(content);
+    // After the hook, so that what it changed is also what the bot is given.
+    if maybe_command {
+        let place = (ctx.user_id, channel_id, id);
+        let taken = super::message_commands::run(&state, place, content, slow_mode_window_ms);
+        if let Some(taken) = taken.await? {
+            return Ok(Json(taken));
+        }
+    }
     let sent = state
         .store
         .send_message_with_slow_mode(
@@ -138,7 +153,7 @@ pub(super) async fn send(
         .await?;
 
     if !sent.fresh && state.store.message_is_deleted(id).await? {
-        return Ok(Json(sent.message.into()));
+        return Ok(Json(MessageDto::deleted(sent.message)));
     }
 
     if sent.fresh {

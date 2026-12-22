@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Reactions: adding the bot's own, taking it back, and who left one.
+
+use axum::http::{Method, StatusCode};
+use axum::routing::{get, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use slimm_discord::emoji::PartialEmoji;
+use slimm_discord::error;
+use slimm_discord::ids::Snowflake;
+use slimm_discord::user::User;
+
+use super::caller::{Ask, At, Caller};
+use crate::discord::Discord;
+use crate::discord::fault::{Answer, OrUnknown};
+use crate::discord::native::dto::Reactor;
+use crate::discord::native::segment;
+use crate::discord::view::native_reaction;
+use crate::ids::UserId;
+
+const PAGE: usize = 25;
+const PAGE_MAX: usize = 100;
+
+pub(super) fn routes() -> Router<Discord> {
+    Router::new()
+        .route(
+            "/channels/{channel}/messages/{message}/reactions/{emoji}",
+            get(people),
+        )
+        .route(
+            "/channels/{channel}/messages/{message}/reactions/{emoji}/@me",
+            put(add).delete(remove),
+        )
+}
+
+type Place = (Snowflake, Snowflake, String);
+
+/// The message, and the native address of one emoji on it.
+async fn find(caller: &Caller, (channel, message, emoji): Place) -> Answer<String> {
+    let (_, message) = caller.place(channel, message).await?;
+    let known = caller.view.emoji_names().await?;
+    let emoji = native_reaction(&PartialEmoji::parse_path(&emoji), &known);
+    let emoji = emoji.or_unknown(error::UNKNOWN_EMOJI)?;
+    Ok(format!("/messages/{message}/reactions/{}", segment(&emoji)))
+}
+
+async fn add(caller: Caller, At(place): At<Place>) -> Answer<StatusCode> {
+    let path = find(&caller, place).await?;
+    let done = caller.native.done(Method::PUT, &path, None::<&()>).await;
+    match done {
+        Err(refused) if refused.status == StatusCode::BAD_REQUEST => {
+            Err(error::UNKNOWN_EMOJI.into())
+        }
+        done => {
+            done.or_unknown(error::UNKNOWN_MESSAGE)?;
+            Ok(StatusCode::NO_CONTENT)
+        }
+    }
+}
+
+async fn remove(caller: Caller, At(place): At<Place>) -> Answer<StatusCode> {
+    let path = find(&caller, place).await?;
+    let done = caller.native.done(Method::DELETE, &path, None::<&()>).await;
+    done.or_unknown(error::UNKNOWN_MESSAGE)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Page {
+    after: Option<Snowflake>,
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+struct Reactors {
+    users: Vec<Reactor>,
+    next_cursor: Option<String>,
+}
+
+/// In the order of their ids, as Discord pages them; the native list goes by time.
+async fn people(
+    caller: Caller,
+    At(place): At<Place>,
+    Ask(page): Ask<Page>,
+) -> Answer<Json<Vec<User>>> {
+    let path = find(&caller, place).await?;
+    let mut found: Vec<User> = Vec::new();
+    let mut native = caller
+        .native
+        .get::<Reactors>(&format!("{path}?limit={PAGE_MAX}"))
+        .await;
+    loop {
+        let one = native.or_unknown(error::UNKNOWN_MESSAGE)?;
+        caller
+            .view
+            .meet(one.users.iter().map(|reactor| reactor.user_id))
+            .await?;
+        for reactor in one.users {
+            found.push(caller.view.user_or_gone(UserId(reactor.user_id)).await?);
+        }
+        let Some(cursor) = one.next_cursor else {
+            break;
+        };
+        let next = format!("{path}?limit={PAGE_MAX}&after={}", segment(&cursor));
+        native = caller.native.get(&next).await;
+    }
+    found.sort_by_key(|user| user.id);
+    let after = page.after.unwrap_or(Snowflake(0));
+    let limit = page.limit.unwrap_or(PAGE).clamp(1, PAGE_MAX);
+    let page = found.into_iter().filter(|user| user.id > after).take(limit);
+    Ok(Json(page.collect()))
+}

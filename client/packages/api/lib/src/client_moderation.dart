@@ -188,6 +188,20 @@ extension SlimmApiMemberModeration on SlimmApi {
         expectNoContent: true,
       );
 
+  /// Mutes or deafens a member in every call until both are false again.
+  /// Requires KICK_MEMBERS.
+  Future<void> setMemberVoiceSilence({
+    required String userId,
+    required bool muted,
+    required bool deafened,
+  }) =>
+      send(
+        'PUT',
+        '/members/$userId/voice-silence',
+        body: {'muted': muted, 'deafened': deafened},
+        expectNoContent: true,
+      );
+
   /// Gives a member or bot a space-local name that every reader sees, leaving
   /// the account's own name alone. Requires KICK_MEMBERS, and refuses the same
   /// targets a timeout does. Decision 0055.

@@ -4,10 +4,12 @@
 //! 0100): polls, app launches, edits, webhook embeds and labels, bot buttons.
 
 use serde_json::{Value, json};
+use slimm_server::hub::Event;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::{
     InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec, ModuleRuntimeLimits,
+    NewCommand,
 };
 
 use crate::support;
@@ -435,4 +437,41 @@ async fn a_call_record_poll_or_app_launch_cannot_be_edited() {
         .edit(channel, plain["id"].as_str().unwrap(), "fixed")
         .await;
     assert_eq!(status, 200, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_is_handed_the_command_as_the_filter_left_it() {
+    let w = world("slimm-paths-typed-command").await;
+    let channel = general(&w).await;
+    let (bot, _) = bot(&w).await;
+    let _listening = w.hub.listening_bots().listen(bot, true, false);
+    let option = json!({ "type": 3, "name": "what", "description": "x" });
+    let body = json!({ "name": "say", "description": "x", "options": [option] });
+    let command = NewCommand {
+        kind: 1,
+        name: "say".to_owned(),
+        body: body.to_string(),
+    };
+    w.store
+        .put_discord_command(bot, true, &command)
+        .await
+        .unwrap();
+    w.install_hook_module(HookModule {
+        id: "masker",
+        wasm: when_sent(BANNED, &json!({ "content": "/say masked" }), &json!({})),
+        hooks: vec![interceptor(SEND, "rewrite", &["content"])],
+    })
+    .await;
+    let mut events = w.hub.subscribe();
+    let (status, sent) = w.say(channel, &format!("/say {BANNED}")).await;
+    assert_eq!(status, 200, "{sent}");
+    let input = loop {
+        if let Event::InteractionCreated { input, .. } = events.recv().await.unwrap().into_inner() {
+            break format!("{input:?}");
+        }
+    };
+    assert!(
+        input.contains("masked") && !input.contains(BANNED),
+        "{input}"
+    );
 }

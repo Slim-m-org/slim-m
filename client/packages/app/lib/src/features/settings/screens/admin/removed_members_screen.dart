@@ -144,6 +144,8 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
       headline: removal.displayName,
       details: [
         SettingsEntityDetail('@${removal.username}'),
+        if (removal.mayReturn)
+          const SettingsEntityDetail('Kicked, can sign in again'),
         if (removal.inviteCode case final code?)
           SettingsEntityDetail('Joined with invite $code'),
         // Wrapped: the one line here a person typed, and the point of the screen.

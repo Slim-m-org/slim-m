@@ -250,6 +250,7 @@ class Message {
     this.webhookUsername,
     this.viaModule,
     this.repostOfAuthorId,
+    this.deleted = false,
     this.components = const [],
   });
 
@@ -374,6 +375,10 @@ class Message {
   /// viewer who blocked that member hides the message as they hide the member's own.
   final String? repostOfAuthorId;
 
+  /// On the answer to a send: nobody can read the message, because it was deleted since or
+  /// because its text was a command and went to a bot.
+  final bool deleted;
+
   /// Buttons a bot attached, in rows. A bot can replace them later, so a live
   /// `message.components` frame, not this field on an edit, is what changes
   /// them; `message.embeds` does the same for embeds.
@@ -438,6 +443,7 @@ class Message {
             ? null
             : ViaModule.fromJson(json['via_module'] as Map<String, dynamic>),
         repostOfAuthorId: json['repost_of_author_id'] as String?,
+        deleted: json['deleted'] == true,
         components: ComponentRow.listFromJson(json['components']),
       );
 }

@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! This server's own API, called from inside the process as one bot.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, Bytes};
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{Method, Request, StatusCode};
+use axum::response::Response;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tower::ServiceExt;
+
+use super::Discord;
+use super::fault::Fault;
+use crate::http::in_process::{ActingAs, Meter};
+use crate::http::user_limit_key;
+use crate::ratelimit::Class;
+use crate::store::SessionContext;
+
+pub(crate) mod dto;
+
+/// The largest reply read back; a page of a hundred full messages is far below it.
+const MAX_REPLY_BYTES: usize = 32 * 1024 * 1024;
+
+/// A bot's handle on the native routes.
+#[derive(Clone)]
+pub(crate) struct Native {
+    router: Router,
+    as_bot: ActingAs,
+    /// The same bot, looking something up for this server and not for itself.
+    lookups: Arc<Meter>,
+}
+
+/// A native route's answer other than success.
+#[derive(Debug)]
+pub(crate) struct Refusal {
+    pub(crate) status: StatusCode,
+    pub(crate) error: String,
+    pub(crate) code: Option<String>,
+    pub(crate) retry_after_seconds: Option<i64>,
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.status, self.error)
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+impl Refusal {
+    fn internal(error: impl std::fmt::Display) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            error: error.to_string(),
+            code: None,
+            retry_after_seconds: None,
+        }
+    }
+
+    fn read(status: StatusCode, body: &[u8]) -> Self {
+        let body: Value = serde_json::from_slice(body).unwrap_or_default();
+        let text = |field: &str| body[field].as_str().map(str::to_owned);
+        Self {
+            status,
+            error: text("error").unwrap_or_default(),
+            code: text("code"),
+            retry_after_seconds: body["retry_after_seconds"].as_i64(),
+        }
+    }
+}
+
+impl Native {
+    pub(crate) fn new(router: Router, ctx: SessionContext, meter: Arc<Meter>) -> Self {
+        Self {
+            router,
+            as_bot: ActingAs { ctx, meter },
+            lookups: Arc::new(Meter::free()),
+        }
+    }
+
+    pub(crate) fn ctx(&self) -> &SessionContext {
+        &self.as_bot.ctx
+    }
+
+    pub(crate) fn meter(&self) -> &Meter {
+        &self.as_bot.meter
+    }
+
+    /// Pays for an answer that comes from no native route.
+    pub(crate) fn charge(&self, discord: &Discord, class: Class) -> Result<(), Fault> {
+        self.meter().note(class);
+        let key = user_limit_key(self.ctx().user_id);
+        let paid = discord.app.limiter.admit(class, &key);
+        paid.map_err(|_| Fault::Limited {
+            retry_after: discord.wait(class, &key),
+        })
+    }
+
+    /// The same routes and checks without a charge, for what a translation has to look up.
+    pub(crate) fn lookup(&self) -> Self {
+        let mut free = self.clone();
+        free.as_bot.meter = self.lookups.clone();
+        free
+    }
+
+    pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Refusal> {
+        self.json(Method::GET, path, None::<&()>).await
+    }
+
+    pub(crate) async fn post<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &impl Serialize,
+    ) -> Result<T, Refusal> {
+        self.json(Method::POST, path, Some(body)).await
+    }
+
+    /// Any method with a JSON body and a JSON reply.
+    pub(crate) async fn json<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&impl Serialize>,
+    ) -> Result<T, Refusal> {
+        let reply = self.send(method, path, body).await?;
+        serde_json::from_slice(&reply).map_err(Refusal::internal)
+    }
+
+    /// Any method, when the reply does not matter.
+    pub(crate) async fn done(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&impl Serialize>,
+    ) -> Result<(), Refusal> {
+        self.send(method, path, body).await.map(drop)
+    }
+
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&impl Serialize>,
+    ) -> Result<Bytes, Refusal> {
+        let body = match body {
+            Some(body) => Body::from(serde_json::to_vec(body).map_err(Refusal::internal)?),
+            None => Body::empty(),
+        };
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .map_err(Refusal::internal)?;
+        self.raw(request).await
+    }
+
+    /// The route's own response, body unread.
+    pub(crate) async fn respond(&self, mut request: Request<Body>) -> Response {
+        request.extensions_mut().insert(self.as_bot.clone());
+        let Ok(reply) = self.router.clone().oneshot(request).await;
+        reply
+    }
+
+    /// Any request at all, such as an upload that streams its body.
+    pub(crate) async fn raw(&self, request: Request<Body>) -> Result<Bytes, Refusal> {
+        let reply = self.respond(request).await;
+        let status = reply.status();
+        let body = axum::body::to_bytes(reply.into_body(), MAX_REPLY_BYTES)
+            .await
+            .map_err(Refusal::internal)?;
+        match status.is_success() {
+            true => Ok(body),
+            false => Err(Refusal::read(status, &body)),
+        }
+    }
+}
+
+/// One path segment, escaped.
+pub(crate) fn segment(text: &str) -> String {
+    url::form_urlencoded::byte_serialize(text.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20")
+}

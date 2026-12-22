@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.user_id AS \"user_id!: UserId\", u.username, u.display_name,\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               WHERE u.deleted_at IS NULL\n               ORDER BY r.removed_at DESC",
+  "query": "SELECT r.user_id AS \"user_id!: UserId\", u.username, u.display_name,\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at,\n                      r.may_return AS \"may_return!: bool\"\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               WHERE u.deleted_at IS NULL\n               ORDER BY r.removed_at DESC",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "removed_at"
           }
         }
+      },
+      {
+        "name": "may_return!: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "may_return"
+          }
+        }
       }
     ],
     "parameters": {
@@ -79,8 +90,9 @@
       false,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "fa1c488b0d8dee9209b17a55c363fc83d7ddf2f56b03a73b00007dbc44afc784"
+  "hash": "731134f3ba7bd0e2a0c4ce6e346571516b6dfc88927e873ab14aa91bcdad0ebd"
 }

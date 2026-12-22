@@ -266,6 +266,9 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Exported("favorites.jsonl"),
     ),
     ("sessions", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("discord_commands", "bot_id", Fate::Excluded(BOT_CONFIG)),
+    ("voice_silences", "set_by", Fate::Excluded(STAFF_RECORD)),
+    ("voice_silences", "user_id", Fate::Excluded(STAFF_RECORD)),
     ("space_removals", "removed_by", Fate::Excluded(STAFF_RECORD)),
     ("space_removals", "user_id", Fate::Excluded(STAFF_RECORD)),
     (

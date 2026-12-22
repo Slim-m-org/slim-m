@@ -8,10 +8,12 @@
 
 use std::collections::HashSet;
 
+use slimm_discord::ids::Kind;
 use sqlx::QueryBuilder;
 
 use crate::ids::{ChannelId, UserId};
 
+use super::discord::ids::settle_number;
 use super::dms::{DmConversation, GroupDm, new_dm_channel};
 use super::{Channel, Store, User, now_ms};
 
@@ -187,6 +189,7 @@ impl Store {
             }
             Err(e) => return Err(e.into()),
         }
+        settle_number(&mut tx, Kind::Channel, channel_id.0, now).await?;
         sqlx::query!(
             "INSERT INTO channel_seq_counters (channel_id, stream, next_seq)
              VALUES (?, 'message', 1), (?, 'canvas', 1)",

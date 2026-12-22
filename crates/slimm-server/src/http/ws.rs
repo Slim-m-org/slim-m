@@ -50,6 +50,7 @@ use permission_cache::PermissionCache;
 mod account_frames;
 mod authorization;
 mod authorization_bits;
+pub(crate) mod bridge;
 mod call_mark_frames;
 mod canvas_frames;
 mod canvas_gate;
@@ -396,6 +397,7 @@ async fn serve(
                             break "session revoked";
                         }
                     }
+                    Ok(event) if interaction_frames::is_command(&event) => {}
                     Ok(event) => {
                         match authorize(&state.store, &state.hub, &state.link_previews, &ctx, &mut cache, event).await {
                             Authorization::Deliver(frame) => {
@@ -429,7 +431,9 @@ async fn serve(
             ephemeral_event = ephemeral_events.recv() => {
                 match ephemeral_event {
                     Ok(event) => {
-                        if !canvas_watch.admits(&event, ctx.user_id) {
+                        if !canvas_watch.admits(&event, ctx.user_id)
+                            || interaction_frames::is_command(&event)
+                        {
                             continue;
                         }
                         match authorize(&state.store, &state.hub, &state.link_previews, &ctx, &mut cache, event).await {

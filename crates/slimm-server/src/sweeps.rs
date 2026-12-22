@@ -210,6 +210,8 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
         Ok(finished) => tracing::info!(finished, "finished interrupted account deletions"),
         Err(err) => tracing::warn!(error = %err, "finishing interrupted account deletions failed"),
     }
+    // A deleted account's Discord number is gone from the tables, and so from memory by now.
+    store.forget_discord_numbers();
     // Same schedule and reasoning as the token sweep: a spent challenge grants nothing.
     match store.sweep_expired_totp_challenges().await {
         Ok(0) => {}
@@ -248,6 +250,9 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     }
     if let Err(err) = store.sweep_interactions().await {
         tracing::warn!(error = %err, "interaction sweep failed");
+    }
+    if let Err(err) = store.sweep_discord_extras().await {
+        tracing::warn!(error = %err, "sweep of unsent Discord extras failed");
     }
     checkpoint_wal(store).await;
 }

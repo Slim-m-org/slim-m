@@ -1,0 +1,400 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! One connection: the handshake, heartbeats, and frames out of a session.
+
+use std::time::Duration;
+
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
+use futures_util::{SinkExt, StreamExt, stream::SplitSink, stream::SplitStream};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use slimm_discord::gateway::{
+    Close, Frame, Identify, RequestMembers, Resume, intent, op, valid_intents,
+};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
+use uuid::Uuid;
+
+use super::line::{Out, line};
+use super::packing::{Packed, Packing};
+use super::registry::NotNow;
+use super::session::{Heard, Order, Session, Terms};
+use super::{presence, ready};
+use crate::discord::Discord;
+use crate::discord::ids::Ids;
+use crate::discord::native::Native;
+use crate::discord::origin::Origin;
+use crate::http::in_process::Meter;
+use crate::http::ws::bridge::Online;
+use crate::hub::PendingGuard;
+use crate::ratelimit::Class;
+use crate::store::SessionContext;
+
+/// Discord's own, and well inside the time after which a silent connection is dropped.
+const HEARTBEAT_MS: u64 = 41_250;
+/// Keeps a proxy in between from closing a connection on which nothing happens.
+const PING_EVERY: Duration = Duration::from_secs(25);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Frames a bot may send a minute, as on Discord.
+const FRAMES_A_MINUTE: u32 = 120;
+/// How many members make the opening event leave the rest to be asked for.
+const LARGE: u64 = 50;
+
+/// What the connection was opened with.
+pub(super) struct Opening {
+    pub(super) version: u8,
+    pub(super) json: bool,
+    pub(super) packing: Option<String>,
+    pub(super) origin: Origin,
+    pub(super) address: String,
+}
+
+/// Why a connection ends: with a code for the bot, or because it is gone already.
+enum End {
+    Code(Close),
+    Restart,
+    Gone,
+    /// The bot said that it will not come back to its session.
+    Left,
+}
+
+type Step<T> = Result<T, End>;
+
+struct Wire {
+    sink: SplitSink<WebSocket, Message>,
+    stream: SplitStream<WebSocket>,
+    packing: Packing,
+    /// The start of the current minute and the frames seen in it.
+    minute: (Instant, u32),
+}
+
+/// An identified connection.
+struct Attached {
+    discord: Discord,
+    ctx: SessionContext,
+    native: Native,
+    orders: mpsc::Sender<Order>,
+    out: mpsc::Receiver<Out>,
+    _online: Online,
+}
+
+pub(super) async fn serve(
+    socket: WebSocket,
+    discord: Discord,
+    opening: Opening,
+    pending: PendingGuard,
+) {
+    let (sink, stream) = socket.split();
+    let packing = Packing::named(opening.packing.as_deref());
+    let refused = match (&packing, opening.version) {
+        (_, version) if !(6..=10).contains(&version) => Some(Close::InvalidApiVersion),
+        (None, _) => Some(Close::DecodeError),
+        _ if !opening.json => Some(Close::DecodeError),
+        _ => None,
+    };
+    let mut wire = Wire {
+        sink,
+        stream,
+        packing: packing.unwrap_or(Packing::Plain),
+        minute: (Instant::now(), 0),
+    };
+    let end = match refused {
+        Some(code) => End::Code(code),
+        None => match converse(&mut wire, discord, opening, pending).await {
+            Ok(()) => End::Gone,
+            Err(end) => end,
+        },
+    };
+    wire.finish(end).await;
+}
+
+async fn converse(
+    wire: &mut Wire,
+    discord: Discord,
+    opening: Opening,
+    pending: PendingGuard,
+) -> Step<()> {
+    let hello = json!({"heartbeat_interval": HEARTBEAT_MS, "_trace": []});
+    wire.control(op::HELLO, hello).await?;
+    let deadline = Instant::now() + discord.app.hub.bot_auth_deadline();
+    let mut attached = loop {
+        let next = tokio::time::timeout_at(deadline, wire.next()).await;
+        let Ok(next) = next else {
+            let limiter = &discord.app.limiter;
+            limiter.check(Class::HelloFailure, &opening.address);
+            return Err(End::Code(Close::SessionTimedOut));
+        };
+        let frame = next?;
+        match frame.op {
+            op::HEARTBEAT => wire.control(op::HEARTBEAT_ACK, Value::Null).await?,
+            op::IDENTIFY => match identify(&discord, &opening, read(frame.d)?).await? {
+                Some(attached) => break attached,
+                None => wire.control(op::INVALID_SESSION, json!(false)).await?,
+            },
+            op::RESUME => match resume(&discord, &opening, read(frame.d)?).await? {
+                Some(attached) => break attached,
+                None => wire.control(op::INVALID_SESSION, json!(false)).await?,
+            },
+            _ => return Err(End::Code(Close::NotAuthenticated)),
+        }
+    };
+    drop(pending);
+    let done = pump(wire, &mut attached).await;
+    if let Err(End::Left) = done {
+        attached.out.close();
+        let _ = attached.orders.send(Order::EndIfAlone).await;
+    }
+    done
+}
+
+/// Both directions until one side ends.
+async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
+    let liveness = attached.discord.app.hub.liveness_deadline();
+    let mut heard = Instant::now();
+    let mut ping = tokio::time::interval_at(Instant::now() + PING_EVERY, PING_EVERY);
+    loop {
+        tokio::select! {
+            out = attached.out.recv() => match out {
+                Some(Out::Frame(frame)) => wire.text(&frame.text).await?,
+                Some(Out::Close(code)) => return Err(End::Code(code)),
+                Some(Out::Restart) => return Err(End::Restart),
+                // The session let go of this connection because it did not keep up.
+                None => return Err(End::Restart),
+            },
+            frame = wire.next() => {
+                heard = Instant::now();
+                incoming(wire, attached, frame?).await?;
+            }
+            _ = ping.tick() => {
+                if heard.elapsed() > liveness {
+                    return Err(End::Code(Close::SessionTimedOut));
+                }
+                wire.message(Message::Ping(Vec::new().into())).await?;
+            }
+        }
+    }
+}
+
+async fn incoming(wire: &mut Wire, attached: &Attached, frame: Frame) -> Step<()> {
+    match frame.op {
+        op::HEARTBEAT => {
+            attached
+                .discord
+                .app
+                .hub
+                .presence()
+                .touch(attached.ctx.user_id);
+            wire.control(op::HEARTBEAT_ACK, Value::Null).await
+        }
+        op::PRESENCE_UPDATE => {
+            presence::apply(&attached.discord, &attached.native, &frame.d).await;
+            Ok(())
+        }
+        op::REQUEST_GUILD_MEMBERS => {
+            let wanted: RequestMembers = read(frame.d)?;
+            let sent = attached.orders.send(Order::Members(Box::new(wanted))).await;
+            sent.map_err(|_| End::Restart)
+        }
+        // Calls and sounds have nothing behind them here yet; a library asks at its own risk.
+        op::VOICE_STATE_UPDATE | op::REQUEST_SOUNDBOARD_SOUNDS => Ok(()),
+        op::IDENTIFY | op::RESUME => Err(End::Code(Close::AlreadyAuthenticated)),
+        _ => Err(End::Code(Close::UnknownOpcode)),
+    }
+}
+
+fn read<T: DeserializeOwned>(data: Value) -> Step<T> {
+    serde_json::from_value(data).map_err(|_| End::Code(Close::DecodeError))
+}
+
+/// Signs a bot in and takes the places its connection needs.
+async fn admit(
+    discord: &Discord,
+    opening: &Opening,
+    token: &str,
+) -> Step<(SessionContext, Native, Online)> {
+    let token = token.strip_prefix("Bot ").unwrap_or(token).trim();
+    let found = discord.app.store.authenticate_bot(token).await;
+    let found = found.map_err(|_| End::Code(Close::UnknownError))?;
+    let Some(ctx) = found.filter(|ctx| ctx.connector.is_none()) else {
+        discord
+            .app
+            .limiter
+            .check(Class::HelloFailure, &opening.address);
+        return Err(End::Code(Close::AuthenticationFailed));
+    };
+    let online = Online::claim(&discord.app, &ctx).await;
+    let online = online.ok_or(End::Code(Close::RateLimited))?;
+    let meter = std::sync::Arc::new(Meter::default());
+    let native = Native::new(discord.native.clone(), ctx.clone(), meter);
+    Ok((ctx, native, online))
+}
+
+/// `None` when the bot starts too often and has to wait a little.
+async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step<Option<Attached>> {
+    // Before anything is read, so that nothing falls between the picture and the events.
+    let heard = Heard {
+        durable: discord.app.hub.subscribe(),
+        fleeting: discord.app.hub.subscribe_ephemeral(),
+        numbers: discord.app.hub.watch_numbers(),
+    };
+    let (ctx, native, online) = admit(discord, opening, &asked.token).await?;
+    match discord
+        .sessions
+        .start(ctx.user_id, std::time::Instant::now())
+    {
+        Ok(()) => {}
+        Err(NotNow::Soon) => return Ok(None),
+        Err(NotNow::Spent) => return Err(End::Code(Close::RateLimited)),
+    }
+    let mut intents = asked.intents.unwrap_or(0);
+    if !valid_intents(intents) {
+        return Err(End::Code(Close::InvalidIntents));
+    }
+    // Before version 10 a bot had the text of messages without saying that it wants it.
+    if opening.version < 10 {
+        intents |= intent::MESSAGE_CONTENT;
+    }
+    let shard = asked.shard.unwrap_or([0, 1]);
+    if shard[0] >= shard[1] {
+        return Err(End::Code(Close::InvalidShard));
+    }
+    let broken = |error: anyhow::Error| {
+        tracing::warn!(%error, "a bot could not be let in");
+        End::Code(Close::UnknownError)
+    };
+    let guild = Ids(&discord.app.store).guild().await.map_err(broken)?;
+    let terms = Terms {
+        id: Uuid::now_v7().simple().to_string(),
+        intents,
+        has_guild: (guild.0 >> 22) % u64::from(shard[1]) == u64::from(shard[0]),
+        has_dms: shard[0] == 0,
+        origin: opening.origin.clone(),
+    };
+    if let Some(wanted) = &asked.presence {
+        presence::apply(discord, &native, wanted).await;
+    }
+    let id = terms.id.clone();
+    let mut session = Session::new((discord.clone(), native.clone()), terms, heard);
+    let large = asked.large_threshold.unwrap_or(LARGE).clamp(50, 250);
+    ready::open(&mut session, shard, large)
+        .await
+        .map_err(broken)?;
+
+    let (orders, inbox) = mpsc::channel(16);
+    let ended = discord
+        .sessions
+        .add(id.clone(), (ctx.user_id, shard), orders.clone());
+    for ended in ended.ok_or(End::Code(Close::RateLimited))? {
+        let _ = ended.try_send(Order::End);
+    }
+    for twin in discord.sessions.twins(&id) {
+        let _ = twin.try_send(Order::EndIfAlone);
+    }
+    tokio::spawn(session.run(inbox));
+    let out = attach(&orders, None).await.ok_or(End::Restart)?;
+    Ok(Some(Attached {
+        discord: discord.clone(),
+        ctx,
+        native,
+        orders,
+        out,
+        _online: online,
+    }))
+}
+
+/// `None` when there is nothing to go back to and the bot has to identify again.
+async fn resume(discord: &Discord, opening: &Opening, asked: Resume) -> Step<Option<Attached>> {
+    let (ctx, native, online) = admit(discord, opening, &asked.token).await?;
+    let Some(orders) = discord.sessions.find(&asked.session_id, ctx.user_id) else {
+        return Ok(None);
+    };
+    let Some(out) = attach(&orders, Some(asked.seq.unwrap_or(0))).await else {
+        return Ok(None);
+    };
+    Ok(Some(Attached {
+        discord: discord.clone(),
+        ctx,
+        native,
+        orders,
+        out,
+        _online: online,
+    }))
+}
+
+async fn attach(orders: &mpsc::Sender<Order>, seen: Option<u64>) -> Option<mpsc::Receiver<Out>> {
+    let (out, from) = line();
+    let (reply, kept) = oneshot::channel();
+    orders.send(Order::Attach { out, seen, reply }).await.ok()?;
+    kept.await.ok()?.then_some(from)
+}
+
+impl Wire {
+    async fn message(&mut self, message: Message) -> Step<()> {
+        let sent = tokio::time::timeout(WRITE_TIMEOUT, self.sink.send(message)).await;
+        match sent {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(End::Gone),
+        }
+    }
+
+    async fn text(&mut self, frame: &str) -> Step<()> {
+        let packed = self
+            .packing
+            .pack(frame)
+            .map_err(|_| End::Code(Close::UnknownError))?;
+        self.message(match packed {
+            Packed::Text(text) => Message::Text(text.into()),
+            Packed::Binary(bytes) => Message::Binary(bytes.into()),
+        })
+        .await
+    }
+
+    async fn send(&mut self, frame: &Frame) -> Step<()> {
+        let text = serde_json::to_string(frame).map_err(|_| End::Code(Close::UnknownError))?;
+        self.text(&text).await
+    }
+
+    async fn control(&mut self, op: u8, data: Value) -> Step<()> {
+        self.send(&Frame::control(op, data)).await
+    }
+
+    /// The next frame that says something. Pings are answered below this.
+    async fn next(&mut self) -> Step<Frame> {
+        loop {
+            let text = match self.stream.next().await {
+                Some(Ok(Message::Text(text))) => text.as_bytes().to_vec(),
+                Some(Ok(Message::Binary(bytes))) => bytes.to_vec(),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                // As on Discord: with any other code the bot may still resume.
+                Some(Ok(Message::Close(Some(said)))) if matches!(said.code, 1000 | 1001) => {
+                    return Err(End::Left);
+                }
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return Err(End::Gone),
+            };
+            if self.minute.0.elapsed() > Duration::from_secs(60) {
+                self.minute = (Instant::now(), 0);
+            }
+            self.minute.1 += 1;
+            if self.minute.1 > FRAMES_A_MINUTE {
+                return Err(End::Code(Close::RateLimited));
+            }
+            let frame = serde_json::from_slice(&text);
+            return frame.map_err(|_| End::Code(Close::DecodeError));
+        }
+    }
+
+    async fn finish(mut self, end: End) {
+        let code = match end {
+            End::Gone | End::Left => return,
+            End::Code(code) => code,
+            End::Restart => {
+                let _ = self.control(op::RECONNECT, Value::Null).await;
+                Close::UnknownError
+            }
+        };
+        let close = CloseFrame {
+            code: code as u16,
+            reason: code.reason().into(),
+        };
+        let _ = self.message(Message::Close(Some(close))).await;
+    }
+}

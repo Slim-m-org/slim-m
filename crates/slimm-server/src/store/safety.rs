@@ -316,6 +316,12 @@ impl Store {
         Ok(ids.into_iter().collect())
     }
 
+    pub async fn blocks_anybody(&self, viewer: UserId) -> anyhow::Result<bool> {
+        let sql = "SELECT EXISTS(SELECT 1 FROM user_blocks WHERE blocker_id = ?)";
+        let found = sqlx::query_scalar(sql).bind(viewer);
+        Ok(found.fetch_one(&self.pool).await?)
+    }
+
     pub async fn has_blocked(&self, blocker: UserId, blocked: UserId) -> anyhow::Result<bool> {
         let found = sqlx::query_scalar!(
             r#"SELECT 1 AS "one!: i64" FROM user_blocks

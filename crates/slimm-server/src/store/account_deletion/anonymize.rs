@@ -117,6 +117,13 @@ pub(super) async fn anonymize_authored_content(
         "UPDATE space_removals SET removed_by = NULL WHERE removed_by = ?",
         user_id
     );
+    exec!(tx, "DELETE FROM voice_silences WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM discord_commands WHERE bot_id = ?", user_id);
+    exec!(
+        tx,
+        "UPDATE voice_silences SET set_by = NULL WHERE set_by = ?",
+        user_id
+    );
     exec!(
         tx,
         "UPDATE polls SET created_by = NULL WHERE created_by = ?",

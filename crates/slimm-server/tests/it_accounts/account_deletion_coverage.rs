@@ -224,6 +224,9 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("roles", "managed_bot_id", OnDelete::Anonymize),
     ("saved_messages", "user_id", OnDelete::Purge),
     ("sessions", "user_id", OnDelete::CascadesFrom("devices")),
+    ("discord_commands", "bot_id", OnDelete::Purge),
+    ("voice_silences", "set_by", OnDelete::Anonymize),
+    ("voice_silences", "user_id", OnDelete::Purge),
     ("space_removals", "removed_by", OnDelete::Anonymize),
     (
         "space_removals",

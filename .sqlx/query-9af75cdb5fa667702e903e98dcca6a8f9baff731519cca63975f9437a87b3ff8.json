@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO voice_silences (user_id, muted, deafened, set_by, set_at)\n                 VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "9af75cdb5fa667702e903e98dcca6a8f9baff731519cca63975f9437a87b3ff8"
+}

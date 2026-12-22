@@ -177,6 +177,20 @@ pub(crate) struct MessageDto {
     /// Buttons a bot attached; see decision 0039. A bot may replace them.
     #[serde(default)]
     pub(crate) components: Vec<crate::components::ComponentRow>,
+    /// The message is not in the channel: it was deleted since it was first sent, or its text
+    /// was a command and went to a bot. Only ever set on the answer to a send.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    deleted: bool,
+}
+
+impl MessageDto {
+    /// The answer to a send whose message nobody can read.
+    pub(super) fn deleted(message: Message) -> Self {
+        Self {
+            deleted: true,
+            ..message.into()
+        }
+    }
 }
 
 /// One attachment as it appears on a message.
@@ -346,6 +360,7 @@ impl From<Message> for MessageDto {
             via_module: None,
             repost_of_author_id: None,
             components: Vec::new(),
+            deleted: false,
         }
     }
 }

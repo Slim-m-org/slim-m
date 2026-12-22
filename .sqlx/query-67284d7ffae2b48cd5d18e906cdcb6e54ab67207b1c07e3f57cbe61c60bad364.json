@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: ChannelId\" FROM channels c\n               WHERE c.kind != 'dm' AND EXISTS (\n                 SELECT 1 FROM messages m INDEXED BY messages_author_channel_window\n                 WHERE m.channel_id = c.id AND m.author_id = ? AND m.created_at >= ?\n                   AND m.deleted_at IS NULL)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "67284d7ffae2b48cd5d18e906cdcb6e54ab67207b1c07e3f57cbe61c60bad364"
+}

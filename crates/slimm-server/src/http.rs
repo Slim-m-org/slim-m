@@ -18,6 +18,7 @@ use load_limits::{
 mod admin_alerts;
 pub mod admin_audit;
 mod analytics;
+mod app_commands;
 mod apps;
 mod asset_response;
 mod attachment_compress;
@@ -80,6 +81,7 @@ pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;
 mod identity_proof;
+pub(crate) mod in_process;
 mod interaction_forms;
 mod interactions;
 mod invite_page;
@@ -96,7 +98,10 @@ mod participant;
 pub mod steam_api;
 pub mod steam_link;
 pub mod steam_presence;
-use members::{member_activity, member_last_online, member_nicknames, members_bulk, members_list};
+use members::{
+    member_activity, member_last_online, member_nicknames, member_removal, member_voice,
+    members_bulk, members_list,
+};
 mod messages;
 use messages::{
     message_components, message_dto, message_enrich, message_mentions, message_validation,
@@ -231,7 +236,11 @@ mod webhooks;
 mod webhooks_admin;
 mod welcome;
 mod write_refusal;
-mod ws;
+pub(crate) mod ws;
+
+pub(crate) use emoji::image_of as emoji_image;
+pub(crate) use extract::user_limit_key;
+pub(crate) use user_avatars::avatar_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.
@@ -343,6 +352,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(member_activity::routes())
         .merge(member_last_online::routes())
         .merge(member_nicknames::routes())
+        .merge(member_removal::routes())
+        .merge(member_voice::routes())
         .merge(members_bulk::routes())
         .merge(messages::routes())
         .merge(messages_bulk::router())
@@ -389,6 +400,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(read_states::routes())
         .merge(threads::routes())
         .merge(bots::routes())
+        .merge(app_commands::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
         .merge(ephemeral_messages::routes())
@@ -436,7 +448,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(slow_bodies)
         .merge(liveness_route())
         .merge(ws::routes());
-    guard_panics(app)
+    let native = guard_panics(app)
         // Route-template span labeling; see this function's own doc comment.
         .fallback(request_trace::unmatched)
         .layer(
@@ -449,5 +461,6 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
             state.clone(),
             transport_check::observe,
         ))
-        .with_state(state)
+        .with_state(state.clone());
+    crate::discord::mount(native, state)
 }

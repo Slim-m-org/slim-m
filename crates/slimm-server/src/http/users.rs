@@ -120,6 +120,12 @@ pub(super) struct UserDto {
     /// as a past deadline, so a client never has to do the comparison to know
     /// whether the badge belongs on screen.
     timed_out_until: Option<i64>,
+    /// Whether a moderator muted them in every call; left out when not, like the next.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    voice_muted: bool,
+    /// Whether a moderator took away their hearing in every call.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    voice_deafened: bool,
     /// A short free-text status line this member set for themselves, or
     /// `null` for none. Shown in the member pane under the name; see
     /// migration 0044.
@@ -203,11 +209,13 @@ pub(super) async fn to_dtos(store: &Store, users: Vec<User>) -> anyhow::Result<V
     let nicknames = store.nicknames_for(&ids).await?;
     let owner = store.space_owner().await?;
     let trials = store.trial_accounts_among(&ids).await?;
+    let silences = store.voice_silences().await?;
     Ok(users
         .into_iter()
         .map(|user| {
             let held = roles.get(&user.id).cloned().unwrap_or_default();
             let nickname = nicknames.get(&user.id).cloned();
+            let silence = silences.get(&user.id).copied().unwrap_or_default();
             UserDto {
                 id: user.id.to_string(),
                 username: user.username,
@@ -226,6 +234,8 @@ pub(super) async fn to_dtos(store: &Store, users: Vec<User>) -> anyhow::Result<V
                 hoisted_role_position: hoisted.get(&user.id).map(|role| role.position),
                 top_role_position: held.first().map(|role| role.position),
                 timed_out_until: timed_out.get(&user.id).copied(),
+                voice_muted: silence.muted,
+                voice_deafened: silence.deafened,
                 status_text: user.status_text,
                 pronouns: user.pronouns,
                 about: user.about,

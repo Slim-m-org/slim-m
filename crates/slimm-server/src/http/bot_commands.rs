@@ -195,11 +195,30 @@ async fn list_channel_commands(
     if !caller_permissions.contains(Permissions::VIEW_CHANNEL) {
         return Ok(Json(Vec::new()));
     }
-    let commands = state
+    let native = state
         .store
         .visible_bot_commands(channel_id, caller_permissions)
         .await?;
-    let mut bot_ids: Vec<UserId> = commands.iter().map(|c| c.bot_user_id).collect();
+    let presence = state.hub.presence();
+    let mut commands: Vec<(VisibleBotCommand, bool)> = native
+        .into_iter()
+        .map(|command| {
+            let offline = !presence.is_connected(command.bot_user_id);
+            (command, offline)
+        })
+        .collect();
+    let known = commands.len();
+    for (hint, offline) in
+        super::app_commands::composer_hints(&state, ctx.user_id, channel_id).await?
+    {
+        let same = |(one, _): &(VisibleBotCommand, bool)| {
+            one.prefix == hint.prefix && one.command.name.eq_ignore_ascii_case(&hint.command.name)
+        };
+        if !commands[..known].iter().any(same) {
+            commands.push((hint, offline));
+        }
+    }
+    let mut bot_ids: Vec<UserId> = commands.iter().map(|(c, _)| c.bot_user_id).collect();
     bot_ids.sort_unstable();
     bot_ids.dedup();
     // A timed-out bot keeps its registration but shows it to nobody, as a removed one does.
@@ -207,11 +226,8 @@ async fn list_channel_commands(
     Ok(Json(
         commands
             .into_iter()
-            .filter(|c| !timed_out.contains_key(&c.bot_user_id))
-            .map(|c| {
-                let offline = !state.hub.presence().is_connected(c.bot_user_id);
-                ChannelBotCommandDto::new(c, offline)
-            })
+            .filter(|(c, _)| !timed_out.contains_key(&c.bot_user_id))
+            .map(|(command, offline)| ChannelBotCommandDto::new(command, offline))
             .collect(),
     ))
 }

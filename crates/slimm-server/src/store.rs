@@ -51,6 +51,7 @@ mod credentials;
 mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
+pub(crate) mod discord;
 pub(crate) mod discord_import;
 mod dms;
 mod dock_sources;
@@ -160,6 +161,7 @@ mod voice_commands;
 mod voice_notify;
 mod voice_rooms;
 mod voice_sessions;
+mod voice_silences;
 mod watch_sessions;
 mod web_app_messages;
 mod webhooks;
@@ -242,6 +244,7 @@ pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
 };
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
+pub use discord::commands::{NewCommand, StoredCommand};
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -253,7 +256,9 @@ pub use group_dm_limits::GROUP_DM_MAX_PER_ACCOUNT;
 pub use group_dms::{
     GROUP_DM_MAX_PARTICIPANTS, GROUP_DM_MIN_PARTICIPANTS, GroupDmError, LeftGroup,
 };
-pub use interactions::{Interaction, InteractionInput, InteractionKind, SubmissionClaim};
+pub use interactions::{
+    CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
+};
 pub use invites::{
     GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, RedeemError, Redemption,
 };
@@ -296,8 +301,8 @@ pub use modules::{
 };
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
-pub use permissions::ChannelOverwrite;
 pub use permissions::permissions_preview::RolePreview;
+pub use permissions::{ChannelOverwrite, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
@@ -310,7 +315,7 @@ pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor}
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{RemoveMemberError, SpaceRemoval};
+pub use removals::{Removal, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,
@@ -369,6 +374,7 @@ pub use voice_call_events::{
 };
 pub use voice_commands::VoiceCommands;
 pub use voice_sessions::{SessionScope, VOICE_SESSION_RETENTION_DAYS, VoiceSession};
+pub use voice_silences::VoiceSilence;
 pub use voice_transcripts::{TranscriptOutcome, TranscriptStatus, VoiceCandidate, VoiceTranscript};
 pub use watch_sessions::{
     WATCH_SESSION_TTL_MS, WatchProvider, WatchSample, WatchSession, WatchSessionWrite,
@@ -425,6 +431,8 @@ pub struct Store {
     /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
     attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
     derived_keys: Arc<deployment_identity::DerivedKeys>,
+    discord_numbers: Arc<discord::ids::Numbers>,
+    discord_commands: Arc<discord::commands::CommandList>,
 }
 
 impl Store {
@@ -440,6 +448,8 @@ impl Store {
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),
+            discord_numbers: Arc::default(),
+            discord_commands: Arc::default(),
         }
     }
 
