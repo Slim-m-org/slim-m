@@ -59,6 +59,12 @@ pub enum Event {
     /// enabled and their sends start failing with 403, which reads as the app
     /// being broken rather than as something a moderator did.
     MemberTimeoutChanged { user_id: UserId, until: Option<i64> },
+    /// A moderator muted or deafened somebody in every call, or lifted it.
+    VoiceSilenceChanged {
+        user_id: UserId,
+        muted: bool,
+        deafened: bool,
+    },
     /// A member accepted the rules, or (`None`) the join gate's settings
     /// changed. Either moves what a pending member may see, so every client
     /// re-asks what it is allowed to do; it carries no rules text.
@@ -73,8 +79,9 @@ pub enum Event {
     /// without it a remove-then-restore leaves the member invisible in every
     /// already-open client until an unrelated refetch.
     MemberRestored(UserId),
-    /// Somebody actually joined the Space: registration, or an existing
-    /// account spending an invite code (`Store::redeem_invite`). Not
+    /// Somebody actually joined the Space: registration, an existing
+    /// account spending an invite code (`Store::redeem_invite`), or somebody
+    /// back from a kick. Not
     /// published for a restore from removal, which already has
     /// [`Event::MemberRestored`] and is not a new member.
     ///

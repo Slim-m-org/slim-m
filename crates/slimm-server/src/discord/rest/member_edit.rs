@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Changing a member: their name here, their roles and their timeout.
+//! Changing a member: their name here, their roles, their timeout and their place in a call.
 
 use axum::extract::Request;
 use axum::http::Method;
@@ -14,6 +14,7 @@ use slimm_discord::time;
 
 use super::caller::{At, Caller, present};
 use super::member_roles;
+use super::voice_states::{self, VoiceChange};
 use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, OrUnknown};
@@ -36,6 +37,10 @@ struct Change {
     nick: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
     roles: Option<Option<Vec<Snowflake>>>,
+    mute: Option<bool>,
+    deaf: Option<bool>,
+    #[serde(deserialize_with = "present")]
+    channel_id: Option<Option<Snowflake>>,
     #[serde(deserialize_with = "present")]
     communication_disabled_until: Option<Option<String>>,
 }
@@ -60,7 +65,7 @@ impl Change {
             let said = "The timeout must end within the next 28 days.";
             return Err(FieldErrors::one(field, "NUMBER_TYPE_MAX", said).into());
         }
-        let seconds = left.min(MAX_TIMEOUT_MS).max(0) as u64;
+        let seconds = left.clamp(0, MAX_TIMEOUT_MS) as u64;
         Ok(Some(seconds.div_ceil(1000) as i64))
     }
 }
@@ -86,6 +91,12 @@ pub(super) async fn edit(
     if let Some(seconds) = timeout {
         silence(&caller, user, seconds).await?;
     }
+    let voice = VoiceChange {
+        mute: change.mute,
+        deaf: change.deaf,
+        channel: change.channel_id,
+    };
+    voice_states::change(&caller, user, &voice).await?;
     member_now(&caller, user).await
 }
 
@@ -115,6 +126,7 @@ async fn rename(caller: &Caller, user: UserId, nick: Option<&str>) -> Answer<()>
 }
 
 async fn silence(caller: &Caller, user: UserId, seconds: i64) -> Answer<()> {
+    caller.not_itself(user)?;
     let path = format!("/members/{user}/timeout");
     let done = match seconds {
         0 => {

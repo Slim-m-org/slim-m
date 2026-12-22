@@ -15,7 +15,7 @@ pub(in crate::http) async fn push_if_changed(
     channel_id: ChannelId,
     held: Permissions,
 ) {
-    let grants = Grants::from_permissions(grantable(state, channel_id, held).await);
+    let grants = grantable(state, user_id, channel_id, held).await;
     if !state
         .voice
         .asked_calls()
@@ -33,12 +33,17 @@ pub(in crate::http) async fn push_for_renewed_token(
     channel_id: ChannelId,
     held: Permissions,
 ) {
-    let grants = Grants::from_permissions(grantable(state, channel_id, held).await);
+    let grants = grantable(state, user_id, channel_id, held).await;
     push(state, user_id, channel_id, grants).await;
 }
 
 /// What a token for this call would carry: no draw grant on a closed board, no Speak in the AFK room.
-async fn grantable(state: &AppState, channel_id: ChannelId, held: Permissions) -> Permissions {
+async fn grantable(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+    held: Permissions,
+) -> Grants {
     let held = match state.store.channel(channel_id).await {
         Ok(Some(channel)) if !channel.canvas_open() => held.remove(Permissions::USE_CANVAS),
         Ok(_) => held,
@@ -47,11 +52,30 @@ async fn grantable(state: &AppState, channel_id: ChannelId, held: Permissions) -
             held
         }
     };
-    without_speak_in_afk(state, channel_id, held).await
+    allowed(state, user_id, channel_id, held).await
+}
+
+/// The grants `held` allows, less what the AFK channel takes and what a moderator does.
+pub(in crate::http) async fn allowed(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+    held: Permissions,
+) -> Grants {
+    let held = without_speak_in_afk(state, channel_id, held).await;
+    let mut grants = Grants::from_permissions(held);
+    match state.store.voice_silence(user_id).await {
+        Ok(silence) => {
+            grants.publish &= !silence.muted;
+            grants.subscribe &= !silence.deafened;
+        }
+        Err(err) => tracing::warn!(%err, "could not read whether a member is muted in calls"),
+    }
+    grants
 }
 
 /// Nobody speaks in the AFK channel: members sit there muted, whatever their Speak right says.
-pub(in crate::http) async fn without_speak_in_afk(
+async fn without_speak_in_afk(
     state: &AppState,
     channel_id: ChannelId,
     held: Permissions,

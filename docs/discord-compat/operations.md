@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-49 done, 14 partly, 182 missing.
+59 done, 20 partly, 166 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -102,11 +102,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_auto_moderation_rule | `GET /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | missing |
 | update_auto_moderation_rule | `PATCH /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | missing |
 | delete_auto_moderation_rule | `DELETE /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | missing |
-| list_guild_bans | `GET /guilds/{guild_id}/bans` | missing |
-| get_guild_ban | `GET /guilds/{guild_id}/bans/{user_id}` | missing |
-| ban_user_from_guild | `PUT /guilds/{guild_id}/bans/{user_id}` | missing |
-| unban_user_from_guild | `DELETE /guilds/{guild_id}/bans/{user_id}` | missing |
-| bulk_ban_users_from_guild | `POST /guilds/{guild_id}/bulk-ban` | missing |
+| list_guild_bans | `GET /guilds/{guild_id}/bans` | done |
+| get_guild_ban | `GET /guilds/{guild_id}/bans/{user_id}` | done |
+| ban_user_from_guild | `PUT /guilds/{guild_id}/bans/{user_id}` | done |
+| unban_user_from_guild | `DELETE /guilds/{guild_id}/bans/{user_id}` | done |
+| bulk_ban_users_from_guild | `POST /guilds/{guild_id}/bulk-ban` | done |
 | list_guild_channels | `GET /guilds/{guild_id}/channels` | done |
 | create_guild_channel | `POST /guilds/{guild_id}/channels` | missing |
 | bulk_update_guild_channels | `PATCH /guilds/{guild_id}/channels` | missing |
@@ -124,8 +124,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | search_guild_members | `GET /guilds/{guild_id}/members/search` | done |
 | get_guild_member | `GET /guilds/{guild_id}/members/{user_id}` | done |
 | add_guild_member | `PUT /guilds/{guild_id}/members/{user_id}` | missing |
-| update_guild_member | `PATCH /guilds/{guild_id}/members/{user_id}` | partly: name, roles and timeout |
-| delete_guild_member | `DELETE /guilds/{guild_id}/members/{user_id}` | missing |
+| update_guild_member | `PATCH /guilds/{guild_id}/members/{user_id}` | partly: no flags |
+| delete_guild_member | `DELETE /guilds/{guild_id}/members/{user_id}` | done |
 | add_guild_member_role | `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
 | delete_guild_member_role | `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
 | guild_search | `GET /guilds/{guild_id}/messages/search` | missing |
@@ -135,18 +135,18 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_member_permissions | `GET /guilds/{guild_id}/permissions/member/{user_id}` | missing |
 | get_guild_role_permissions | `GET /guilds/{guild_id}/permissions/role/{role_id}` | missing |
 | get_guild_preview | `GET /guilds/{guild_id}/preview` | missing |
-| preview_prune_guild | `GET /guilds/{guild_id}/prune` | missing |
-| prune_guild | `POST /guilds/{guild_id}/prune` | missing |
+| preview_prune_guild | `GET /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
+| prune_guild | `POST /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
 | list_guild_voice_regions | `GET /guilds/{guild_id}/regions` | missing |
 | get_guild_join_requests | `GET /guilds/{guild_id}/requests` | missing |
 | action_guild_join_request | `PATCH /guilds/{guild_id}/requests/{request_id}` | missing |
 | list_guild_roles | `GET /guilds/{guild_id}/roles` | done |
-| create_guild_role | `POST /guilds/{guild_id}/roles` | missing |
-| bulk_update_guild_roles | `PATCH /guilds/{guild_id}/roles` | missing |
+| create_guild_role | `POST /guilds/{guild_id}/roles` | partly: ten colours, no icon |
+| bulk_update_guild_roles | `PATCH /guilds/{guild_id}/roles` | done |
 | guild_role_member_counts | `GET /guilds/{guild_id}/roles/member-counts` | done |
 | get_guild_role | `GET /guilds/{guild_id}/roles/{role_id}` | done |
-| update_guild_role | `PATCH /guilds/{guild_id}/roles/{role_id}` | missing |
-| delete_guild_role | `DELETE /guilds/{guild_id}/roles/{role_id}` | missing |
+| update_guild_role | `PATCH /guilds/{guild_id}/roles/{role_id}` | partly: ten colours, no icon |
+| delete_guild_role | `DELETE /guilds/{guild_id}/roles/{role_id}` | done |
 | list_guild_scheduled_events | `GET /guilds/{guild_id}/scheduled-events` | missing |
 | create_guild_scheduled_event | `POST /guilds/{guild_id}/scheduled-events` | missing |
 | get_guild_scheduled_event | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}` | missing |
@@ -175,10 +175,10 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_guild_template | `DELETE /guilds/{guild_id}/templates/{code}` | missing |
 | get_active_guild_threads | `GET /guilds/{guild_id}/threads/active` | done |
 | get_guild_vanity_url | `GET /guilds/{guild_id}/vanity-url` | missing |
-| get_self_voice_state | `GET /guilds/{guild_id}/voice-states/@me` | missing |
-| update_self_voice_state | `PATCH /guilds/{guild_id}/voice-states/@me` | missing |
-| get_voice_state | `GET /guilds/{guild_id}/voice-states/{user_id}` | missing |
-| update_voice_state | `PATCH /guilds/{guild_id}/voice-states/{user_id}` | missing |
+| get_self_voice_state | `GET /guilds/{guild_id}/voice-states/@me` | done |
+| update_self_voice_state | `PATCH /guilds/{guild_id}/voice-states/@me` | partly: no stages, so always refused |
+| get_voice_state | `GET /guilds/{guild_id}/voice-states/{user_id}` | done |
+| update_voice_state | `PATCH /guilds/{guild_id}/voice-states/{user_id}` | partly: no stages, so always refused |
 | get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | missing |
 | get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | missing |
 | update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | missing |
@@ -257,7 +257,16 @@ Every operation Discord's published description offers to a bot token, and what 
 ## Where the answers differ on purpose
 
 - **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
-- **Kick Members carries Manage Nicknames and Moderate Members.** One native permission covers all three, so a bot has either all or none of them.
+- **Kick Members carries Manage Nicknames, Moderate Members, Mute Members and Deafen Members.** One native permission covers them all, so a bot has either all or none of them.
 - **A member edit is several native changes**, made in the order roles, name, timeout. When one is refused, those before it stay.
 - **Roles that belong to a bot** can be neither given nor taken (50028). A list of roles that leaves one out does not remove it.
 - **Reasons** (`X-Audit-Log-Reason`) are kept for timeouts, kicks and bans. Changes of roles and names have no place for one.
+- **Somebody who was kicked** comes back by signing in, without a new invite, and has lost their roles. While joins are paused they stay out. A bot that was kicked stays out until a person restores it.
+- **Lifting a ban** makes the person a member again at once, so a bot gets both GUILD_BAN_REMOVE and GUILD_MEMBER_ADD.
+- **Only people with an account here can be banned.** Any other id is an unknown user (10013), also in a bulk ban, where it is among those that failed.
+- **Role colours** are the nearest of this server's ten. There are no icons and no gradients.
+- **Role names** are unique here and at most 64 characters long. A second role of the same name gets a number.
+- **A new role** has no permissions unless the bot names some; Discord copies those of the everyone role. A permission this server does not have is left out.
+- **Pruning** needs Manage Server beside Kick Members, because it shows who was away for how long.
+- **A server mute or deafening** also stops the camera and the screen, and a deafened person sees no shared screen, because the media server knows only "may send" and "may receive". Both hold until they are lifted, as on Discord.
+- **There are no stages**, so asking for or giving the floor is always refused.

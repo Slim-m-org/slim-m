@@ -440,6 +440,9 @@ async fn login(
         .await?;
     tracing::debug!(user_id = %tokens.user_id, device_id = %tokens.device_id, client = ?client_kind, "auth: signed in");
     sessions_revoked(&state, tokens.user_id, &tokens.replaced);
+    if tokens.returned {
+        state.hub.publish(Event::MemberJoined(tokens.user_id));
+    }
     super::sign_in_alert::announce(&state, &tokens, &req.device_name, client_kind.as_deref()).await;
     Ok(LoginOutcome::Tokens(web_session::session_response(
         &parts.headers,

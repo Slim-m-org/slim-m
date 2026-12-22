@@ -60,6 +60,16 @@ impl Store {
         Ok(found.is_some())
     }
 
+    /// Whether they are out for good, and not only until they sign in again.
+    pub async fn is_banned(&self, user_id: UserId) -> anyhow::Result<bool> {
+        let found: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM space_removals WHERE user_id = ? AND may_return = 0")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(found.is_some())
+    }
+
     /// A message's place in its channel, deleted ones included, so paging past one works.
     pub async fn place_of_message(
         &self,

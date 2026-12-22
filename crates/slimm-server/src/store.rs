@@ -160,6 +160,7 @@ mod voice_commands;
 mod voice_notify;
 mod voice_rooms;
 mod voice_sessions;
+mod voice_silences;
 mod watch_sessions;
 mod web_app_messages;
 mod webhooks;
@@ -313,7 +314,7 @@ pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor}
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{RemoveMemberError, SpaceRemoval};
+pub use removals::{Removal, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,
@@ -372,6 +373,7 @@ pub use voice_call_events::{
 };
 pub use voice_commands::VoiceCommands;
 pub use voice_sessions::{SessionScope, VOICE_SESSION_RETENTION_DAYS, VoiceSession};
+pub use voice_silences::VoiceSilence;
 pub use voice_transcripts::{TranscriptOutcome, TranscriptStatus, VoiceCandidate, VoiceTranscript};
 pub use watch_sessions::{
     WATCH_SESSION_TTL_MS, WatchProvider, WatchSample, WatchSession, WatchSessionWrite,

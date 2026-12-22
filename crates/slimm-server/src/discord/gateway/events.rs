@@ -13,6 +13,7 @@ use crate::http::ws::bridge::{EventFilter, Shown};
 use crate::hub::{Event, RoleChange};
 use crate::ids::UserId;
 
+mod bans;
 mod messages;
 mod people;
 mod places;
@@ -118,13 +119,21 @@ impl Session {
                 user_id,
             } => people::typing(view, *channel_id, *user_id).await?,
             Event::PresenceChanged(change) => people::presence(view, change.user_id, frame).await?,
-            Event::MemberJoined(id) | Event::MemberRestored(id) => {
-                people::joined(view, *id).await?
+            Event::MemberJoined(id) => people::joined(view, *id).await?,
+            Event::MemberRestored(id) => {
+                let mut told = bans::lifted(view, *id).await?;
+                told.extend(people::joined(view, *id).await?);
+                told
             }
-            Event::MemberRemoved { user_id, .. } => people::left(view, *user_id).await?,
+            Event::MemberRemoved { user_id, .. } => {
+                let mut told = bans::given(view, *user_id).await?;
+                told.extend(people::left(view, *user_id).await?);
+                told
+            }
             Event::ProfileChanged(id)
             | Event::MemberTimeoutChanged { user_id: id, .. }
             | Event::MemberRoleChanged { user_id: id, .. } => people::changed(view, *id).await?,
+            Event::VoiceSilenceChanged { user_id, .. } => people::silenced(view, *user_id).await?,
             Event::VoiceParticipantJoined {
                 channel_id,
                 user_id,

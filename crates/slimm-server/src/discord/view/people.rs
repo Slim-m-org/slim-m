@@ -120,7 +120,10 @@ impl View {
         for role in person.role_ids.iter().filter(|id| Some(**id) != everyone) {
             roles.push(self.ids().role(RoleId(*role)).await?);
         }
+        let silence = self.silence(UserId(person.id)).await?;
         Ok(Member {
+            deaf: silence.deafened,
+            mute: silence.muted,
             user: Some(self.user_of(person).await?),
             nick: person.nickname.clone(),
             roles,

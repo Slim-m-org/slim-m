@@ -15,6 +15,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         Event::RoleChanged { .. }
         | Event::MemberRoleChanged { .. }
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -179,6 +180,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::RoleChanged { .. }
         | Event::MemberRoleChanged { .. }
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)

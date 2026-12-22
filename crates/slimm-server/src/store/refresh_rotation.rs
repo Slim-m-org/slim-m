@@ -276,6 +276,7 @@ impl Store {
             user_id: session.user_id,
             device_id: session.device_id,
             known_install: false,
+            returned: false,
             replaced: Vec::new(),
         }))
     }

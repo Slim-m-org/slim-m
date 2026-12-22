@@ -106,6 +106,11 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             user_id: bob,
             until: Some(1_700_000_000_003),
         },
+        Event::VoiceSilenceChanged {
+            user_id: bob,
+            muted: true,
+            deafened: false,
+        },
         Event::JoinGateChanged { user_id: Some(bob) },
         Event::MemberRemoved {
             user_id: UserId(id(6)),

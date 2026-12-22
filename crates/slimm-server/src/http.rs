@@ -97,7 +97,10 @@ mod participant;
 pub mod steam_api;
 pub mod steam_link;
 pub mod steam_presence;
-use members::{member_activity, member_last_online, member_nicknames, members_bulk, members_list};
+use members::{
+    member_activity, member_last_online, member_nicknames, member_removal, member_voice,
+    members_bulk, members_list,
+};
 mod messages;
 use messages::{
     message_components, message_dto, message_enrich, message_mentions, message_validation,
@@ -342,6 +345,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(member_activity::routes())
         .merge(member_last_online::routes())
         .merge(member_nicknames::routes())
+        .merge(member_removal::routes())
+        .merge(member_voice::routes())
         .merge(members_bulk::routes())
         .merge(messages::routes())
         .merge(messages_bulk::router())

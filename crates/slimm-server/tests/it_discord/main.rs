@@ -5,6 +5,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod bans;
 mod commands;
 mod coverage;
 mod description;
@@ -18,6 +19,8 @@ mod limits;
 mod member_edit;
 mod messages;
 mod private_answers;
+mod role_edit;
 mod socket;
 mod typed_commands;
+mod voice;
 mod world;

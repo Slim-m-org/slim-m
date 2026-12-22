@@ -27,7 +27,7 @@ const PAIRS: [(u32, u32); 18] = [
 const SOUNDBOARD: (u32, u32) = (21, 42);
 
 /// Discord bits slim-m does not tell apart: whoever holds the slim-m bit holds these as well.
-const IMPLIED: [(u32, u32); 20] = [
+const IMPLIED: [(u32, u32); 22] = [
     (1, 16),
     (2, 12),
     (2, 14),
@@ -40,6 +40,8 @@ const IMPLIED: [(u32, u32); 20] = [
     (2, 49),
     (3, 51),
     (4, 34),
+    (6, 22),
+    (6, 23),
     (6, 27),
     (6, 40),
     (11, 25),

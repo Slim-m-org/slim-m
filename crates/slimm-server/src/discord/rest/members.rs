@@ -9,7 +9,7 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::member::Member;
 
 use super::caller::{Ask, At, Caller};
-use super::member_edit;
+use super::{kicks, member_edit};
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::ids::UserId;
@@ -23,7 +23,7 @@ pub(super) fn routes() -> Router<Discord> {
         .route("/guilds/{guild}/members/search", get(search))
         .route(
             "/guilds/{guild}/members/{user}",
-            get(one).patch(member_edit::edit),
+            get(one).patch(member_edit::edit).delete(kicks::kick),
         )
 }
 

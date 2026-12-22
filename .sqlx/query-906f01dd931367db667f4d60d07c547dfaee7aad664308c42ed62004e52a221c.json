@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM voice_silences WHERE user_id = ?\n               RETURNING muted AS \"muted!: bool\", deafened AS \"deafened!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "muted!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "voice_silences",
+            "name": "muted"
+          }
+        }
+      },
+      {
+        "name": "deafened!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "voice_silences",
+            "name": "deafened"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "906f01dd931367db667f4d60d07c547dfaee7aad664308c42ed62004e52a221c"
+}

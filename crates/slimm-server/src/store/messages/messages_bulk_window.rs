@@ -53,4 +53,24 @@ impl Store {
         .await?;
         Ok(ids)
     }
+
+    /// The channels `author_id` has live messages in since then, private conversations left out.
+    pub async fn channels_written_in(
+        &self,
+        author_id: UserId,
+        since_ms: i64,
+    ) -> anyhow::Result<Vec<ChannelId>> {
+        let channels = sqlx::query_scalar!(
+            r#"SELECT c.id AS "id!: ChannelId" FROM channels c
+               WHERE c.kind != 'dm' AND EXISTS (
+                 SELECT 1 FROM messages m INDEXED BY messages_author_channel_window
+                 WHERE m.channel_id = c.id AND m.author_id = ? AND m.created_at >= ?
+                   AND m.deleted_at IS NULL)"#,
+            author_id,
+            since_ms
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(channels)
+    }
 }

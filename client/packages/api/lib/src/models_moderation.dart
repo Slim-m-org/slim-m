@@ -322,6 +322,7 @@ class SpaceRemoval {
     this.reason,
     this.removedBy,
     this.inviteCode,
+    this.mayReturn = false,
   });
 
   final String userId;
@@ -339,6 +340,9 @@ class SpaceRemoval {
   /// The invite they registered through, for a caller who can manage roles.
   final String? inviteCode;
 
+  /// A kick, which ends by itself when they sign in again.
+  final bool mayReturn;
+
   factory SpaceRemoval.fromJson(Map<String, dynamic> json) => SpaceRemoval(
         userId: json['user_id'] as String,
         username: json['username'] as String,
@@ -347,5 +351,6 @@ class SpaceRemoval {
         reason: json['reason'] as String?,
         removedBy: json['removed_by'] as String?,
         inviteCode: json['invite_code'] as String?,
+        mayReturn: json['may_return'] as bool? ?? false,
       );
 }

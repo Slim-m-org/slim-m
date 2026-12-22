@@ -76,6 +76,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/members/{user_id}/nickname", MOD_OWN_TX),
     ("PUT", "/members/{user_id}/removal", MOD_OWN_TX),
     ("PUT", "/members/{user_id}/timeout", MOD_OWN_TX),
+    ("PUT", "/members/{user_id}/voice-silence", MOD_OWN_TX),
     ("POST", "/members/bulk-removal", MOD_PER_MEMBER),
     ("POST", "/members/bulk-timeout", MOD_PER_MEMBER),
     (

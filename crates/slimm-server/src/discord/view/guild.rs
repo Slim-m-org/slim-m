@@ -73,6 +73,7 @@ impl View {
             members,
             channels: self.guild_channels().await?,
             threads: self.guild_threads().await?,
+            voice_states: self.voice_states().await?,
             ..GuildCreate::default()
         })
     }

@@ -13,6 +13,21 @@ const PALETTE: [i64; ROLE_COLOR_COUNT] = [
     0xC4_6F_A0, 0x4F_A3_A0,
 ];
 
+/// The palette's number for the colour closest to this one; `None` for Discord's "no colour".
+pub(crate) fn nearest_color(rgb: i64) -> Option<usize> {
+    let distance = |one: i64| {
+        let part = |shift: i64| (one >> shift & 0xFF) - (rgb >> shift & 0xFF);
+        let (red, green, blue) = (part(16), part(8), part(0));
+        // The eye tells greens apart best and blues worst.
+        2 * red * red + 4 * green * green + 3 * blue * blue
+    };
+    let mut palette = PALETTE.into_iter().enumerate();
+    (rgb != 0)
+        .then(|| palette.by_ref().min_by_key(|(_, one)| distance(*one)))
+        .flatten()
+        .map(|(index, _)| index)
+}
+
 impl View {
     pub(crate) async fn role(&self, role: &Role) -> anyhow::Result<WireRole> {
         let index = role.color.and_then(|index| usize::try_from(index).ok());
@@ -55,5 +70,21 @@ impl View {
             roles.push(self.role(role).await?);
         }
         Ok(roles)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_colour_becomes_the_closest_of_the_palette() {
+        for (index, color) in PALETTE.into_iter().enumerate() {
+            assert_eq!(nearest_color(color), Some(index));
+        }
+        let shown = |rgb| nearest_color(rgb).map(|index| PALETTE[index]);
+        assert_eq!(shown(0xFF_00_00), Some(0xC7_5B_5B));
+        assert_eq!(shown(0x1A_BC_9C), Some(0x4F_A3_A0));
+        assert_eq!(shown(0), None);
     }
 }

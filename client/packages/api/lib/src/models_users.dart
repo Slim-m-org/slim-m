@@ -29,6 +29,8 @@ class UserProfile {
     this.isOwner = false,
     this.trial = false,
     this.timedOutUntil,
+    this.voiceMuted = false,
+    this.voiceDeafened = false,
     this.statusText,
     this.pronouns,
     this.about,
@@ -108,6 +110,12 @@ class UserProfile {
   /// elapsed timeout arrives as null rather than as a past deadline.
   final int? timedOutUntil;
 
+  /// Whether a moderator muted them in every call.
+  final bool voiceMuted;
+
+  /// Whether a moderator took away their hearing in every call.
+  final bool voiceDeafened;
+
   /// A short free-text status line this member set for themselves, or null
   /// for none - shown in the member pane under the name. Absent (not just
   /// null) on a server older than this field, which a caller must treat as
@@ -180,6 +188,8 @@ class UserProfile {
         isOwner: json['is_owner'] as bool? ?? false,
         trial: json['trial'] as bool? ?? false,
         timedOutUntil: json['timed_out_until'] as int?,
+        voiceMuted: json['voice_muted'] as bool? ?? false,
+        voiceDeafened: json['voice_deafened'] as bool? ?? false,
         statusText: _capped(json['status_text']),
         pronouns: json['pronouns'] as String?,
         about: _capped(json['about']),
@@ -214,6 +224,8 @@ class UserProfile {
           isOwner == other.isOwner &&
           trial == other.trial &&
           timedOutUntil == other.timedOutUntil &&
+          voiceMuted == other.voiceMuted &&
+          voiceDeafened == other.voiceDeafened &&
           statusText == other.statusText &&
           pronouns == other.pronouns &&
           about == other.about &&
@@ -249,6 +261,8 @@ class UserProfile {
           topRolePosition,
           isOwner,
           trial,
+          voiceMuted,
+          voiceDeafened,
           accountDisplayName,
           isBot,
           isWebhook,

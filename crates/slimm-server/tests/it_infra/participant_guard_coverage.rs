@@ -222,6 +222,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /members/bulk-removal",
             "POST /members/bulk-timeout",
             "PUT /members/{user_id}/timeout",
+            "PUT /members/{user_id}/voice-silence",
             "DELETE /members/{user_id}/timeout",
             "PUT /members/{user_id}/removal",
             "DELETE /members/{user_id}/removal",

@@ -38,6 +38,7 @@ import 'member_rename_sheet.dart';
 import '../../voice/widgets/participant_actions.dart';
 import '../../../widgets/run_guarded.dart';
 import 'member_voice_chip.dart';
+import 'member_voice_silence_badge.dart';
 
 /// Runs [action] after closing the card, with a container that outlives it.
 typedef CardRun =
@@ -115,6 +116,11 @@ class SelfMemberCard extends ConsumerWidget {
         MemberProfileActivity(userId: profile.id),
         MemberProfileLinks(userId: profile.id),
         MemberProfileRoles(profile: profile, canManageRoles: canManageRoles),
+        if (profile.voiceMuted || profile.voiceDeafened)
+          MemberVoiceSilenceBadge(
+            muted: profile.voiceMuted,
+            deafened: profile.voiceDeafened,
+          ),
         ModuleProfileSlots(profile.id),
         const _Rule(),
         _Section([
@@ -158,6 +164,7 @@ class OtherMemberCard extends ConsumerStatefulWidget {
     required this.run,
     required this.onModerate,
     required this.onLiftTimeout,
+    required this.onLiftVoiceSilence,
     required this.localAudio,
     this.callChannelName,
     this.channelId,
@@ -177,6 +184,7 @@ class OtherMemberCard extends ConsumerStatefulWidget {
   final CardRun run;
   final VoidCallback onModerate;
   final Future<void> Function() onLiftTimeout;
+  final Future<void> Function() onLiftVoiceSilence;
 
   /// The call-local mute and volume rows, present only while in a call together.
   final Widget? localAudio;
@@ -235,6 +243,12 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           MemberTimeoutBadge(
             until: profile.timedOutUntil!,
             onLift: gates.canTimeOut ? widget.onLiftTimeout : null,
+          ),
+        if (profile.voiceMuted || profile.voiceDeafened)
+          MemberVoiceSilenceBadge(
+            muted: profile.voiceMuted,
+            deafened: profile.voiceDeafened,
+            onLift: gates.canTimeOut ? widget.onLiftVoiceSilence : null,
           ),
         ModuleProfileSlots(profile.id),
         const _Rule(),

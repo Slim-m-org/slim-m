@@ -15,6 +15,7 @@ use super::fault::Fault;
 use crate::http::load_limits::{INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_inflight};
 
 mod application;
+mod bans;
 mod caller;
 mod channels;
 mod commands;
@@ -22,6 +23,7 @@ mod followups;
 mod gateway_info;
 mod guild;
 mod interactions;
+mod kicks;
 mod limits;
 mod member_edit;
 mod member_roles;
@@ -29,8 +31,10 @@ mod members;
 mod messages;
 mod pins;
 mod reactions;
+mod role_edit;
 mod users;
 mod visit;
+mod voice_states;
 
 /// Long enough for a slow upload of the largest file.
 const TIMEOUT: Duration = Duration::from_secs(600);
@@ -38,19 +42,23 @@ const TIMEOUT: Duration = Duration::from_secs(600);
 fn area() -> Router<Discord> {
     Router::new()
         .merge(application::routes())
+        .merge(bans::routes())
         .merge(channels::routes())
         .merge(commands::routes())
         .merge(followups::routes())
         .merge(gateway_info::routes())
         .merge(guild::routes())
         .merge(interactions::routes())
+        .merge(kicks::routes())
         .merge(member_edit::routes())
         .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
         .merge(pins::routes())
         .merge(reactions::routes())
+        .merge(role_edit::routes())
         .merge(users::routes())
+        .merge(voice_states::routes())
         .fallback(any(|| async { Fault::from(error::NOT_FOUND) }))
         .method_not_allowed_fallback(|| async { Fault::from(error::METHOD_NOT_ALLOWED) })
 }

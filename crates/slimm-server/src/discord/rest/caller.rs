@@ -149,6 +149,14 @@ impl Caller {
         Err(missing.into())
     }
 
+    /// Nobody moderates themselves; on Discord they do not stand below themselves either.
+    pub(super) fn not_itself(&self, user: UserId) -> Answer<()> {
+        match user == self.view.bot() {
+            true => Err(error::MISSING_PERMISSIONS.into()),
+            false => Ok(()),
+        }
+    }
+
     pub(super) async fn role(&self, id: Snowflake) -> Answer<Role> {
         let found = self.view.ids().find_role(id).await?;
         let all = self.view.roles().await?;

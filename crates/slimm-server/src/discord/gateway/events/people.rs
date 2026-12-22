@@ -82,21 +82,18 @@ pub(super) async fn voice(
     channel: Option<ChannelId>,
     user: UserId,
 ) -> anyhow::Result<Vec<Told>> {
-    let id = view.ids().user(user).await?;
-    let channel = match channel {
-        Some(channel) => Some(view.ids().channel(channel).await?),
-        None => None,
-    };
-    let mut data = json!({
-        "channel_id": channel, "user_id": id, "session_id": id.to_string(),
-        "deaf": false, "mute": false, "self_deaf": false, "self_mute": false,
-        "self_video": false, "suppress": false, "request_to_speak_timestamp": null,
-    });
-    if let Some(member) = view.member(user).await? {
-        data["member"] = serde_json::to_value(member)?;
-    }
+    let data = view.voice_state(user, channel).await?;
     let guild = view.guild_id().await?;
     Ok(vec![
         Told::new("VOICE_STATE_UPDATE", data).within(Some(guild)),
     ])
+}
+
+/// A moderator muted or deafened them, which a member carries in and out of calls.
+pub(super) async fn silenced(view: &View, user: UserId) -> anyhow::Result<Vec<Told>> {
+    let mut told = changed(view, user).await?;
+    if let Some(channel) = view.call_of(user).await? {
+        told.extend(voice(view, Some(channel), user).await?);
+    }
+    Ok(told)
 }

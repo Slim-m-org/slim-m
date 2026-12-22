@@ -4325,7 +4325,7 @@ paths:
       tags: [members]
       summary: Remove several members in one act.
       description: >
-        Requires BAN_MEMBERS, and refuses any target whose granted permissions
+        Requires BAN_MEMBERS, or KICK_MEMBERS for a kick, and refuses any target whose granted permissions
         the caller's do not contain - the same containment `removeMember`
         applies, checked once per target before anything is written. Nothing is
         removed unless every target passes, so a refused batch leaves the
@@ -4360,6 +4360,27 @@ paths:
                     Recorded against every member in the batch. Control and
                     invisible characters are refused, as for every reason;
                     line breaks and tabs are ordinary text.
+                may_return:
+                  type: boolean
+                  default: false
+                  description: >
+                    A kick, which needs KICK_MEMBERS instead: it signs them
+                    out everywhere and takes their roles away, and the next
+                    time they sign in they are a member again. Their invites,
+                    bots and webhooks stay. While new members are being kept
+                    out, so are those who were kicked. A kicked bot stays out
+                    until somebody restores it. Kicking somebody who is
+                    already out answers 404.
+                delete_messages_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 604800
+                  default: 0
+                  description: >
+                    Also deletes what they wrote in the last so many seconds,
+                    in every channel but private conversations, up to 10000
+                    messages.
       responses:
         "204":
           description: Every named member has been removed.
@@ -4769,6 +4790,56 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{userId}/voice-silence:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setMemberVoiceSilence
+      tags: [moderation]
+      summary: Mute or deafen a member in every call. Requires KICK_MEMBERS.
+      description: >
+        Holds until it is lifted, which is both fields false. A call in
+        progress changes at once: a muted member can no longer publish sound,
+        a deafened one receives none. Neither takes anything away outside of
+        calls. Refused on yourself and on the same targets a timeout is.
+        Setting what is already in force changes nothing and still answers
+        204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted, deafened]
+              properties:
+                muted:
+                  type: boolean
+                deafened:
+                  type: boolean
+                reason:
+                  type: [string, "null"]
+      responses:
+        "204":
+          description: The mute and the deafening are as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /members/{userId}/account:
     parameters:
       - name: userId
@@ -4828,7 +4899,7 @@ paths:
     put:
       operationId: removeMember
       tags: [moderation]
-      summary: Remove a member from the Space. Requires BAN_MEMBERS.
+      summary: Remove a member from the Space, for good or as a kick. Requires BAN_MEMBERS, or KICK_MEMBERS for a kick.
       description: >
         Revokes every live session, refuses future sign-in, revokes invites
         they created, the bot tokens they were last shown and the webhooks
@@ -4855,6 +4926,27 @@ paths:
                 reason:
                   type: string
                   nullable: true
+                may_return:
+                  type: boolean
+                  default: false
+                  description: >
+                    A kick, which needs KICK_MEMBERS instead: it signs them
+                    out everywhere and takes their roles away, and the next
+                    time they sign in they are a member again. Their invites,
+                    bots and webhooks stay. While new members are being kept
+                    out, so are those who were kicked. A kicked bot stays out
+                    until somebody restores it. Kicking somebody who is
+                    already out answers 404.
+                delete_messages_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 604800
+                  default: 0
+                  description: >
+                    Also deletes what they wrote in the last so many seconds,
+                    in every channel but private conversations, up to 10000
+                    messages.
       responses:
         "204":
           description: The member is removed.
@@ -17333,6 +17425,16 @@ components:
             if they are not timed out. An elapsed timeout reads as null
             rather than as a past deadline, so a client never has to do the
             comparison to know whether the badge belongs on screen.
+        voice_muted:
+          type: boolean
+          description: >
+            Whether a moderator muted this member in every call. Absent when
+            not.
+        voice_deafened:
+          type: boolean
+          description: >
+            Whether a moderator took away this member's hearing in every
+            call. Absent when not.
         status_text:
           type: [string, "null"]
           maxLength: 80
@@ -17473,6 +17575,9 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds.
+        may_return:
+          type: boolean
+          description: A kick, which ends by itself when they sign in again.
         invite_code:
           type: [string, "null"]
           description: >
@@ -20558,6 +20663,7 @@ components:
           type: string
           enum:
             - remove
+            - kick
             - restore
             - timeout
             - timeout_cleared
@@ -20576,6 +20682,7 @@ components:
             - nickname_clear
             - voice_move
             - voice_kick
+            - voice_silence
             - owner_handoff
             - owner_timeout_ended
             - message_pin_changed
@@ -20587,7 +20694,8 @@ components:
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `voice_kick`'s reason is the name of the
+            reason is the new label. `voice_silence`'s reason starts with the
+            state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from.
         reason:
           type: [string, "null"]
@@ -26051,6 +26159,7 @@ components:
         - $ref: "#/components/schemas/PollVoted"
         - $ref: "#/components/schemas/PresenceChanged"
         - $ref: "#/components/schemas/MemberTimeout"
+        - $ref: "#/components/schemas/VoiceSilence"
         - $ref: "#/components/schemas/JoinGateChanged"
         - $ref: "#/components/schemas/MemberRemoved"
         - $ref: "#/components/schemas/MemberRestored"
@@ -27494,6 +27603,24 @@ components:
         until:
           type: [integer, "null"]
           format: int64
+
+    VoiceSilence:
+      type: object
+      required: [type, user_id, muted, deafened]
+      description: >
+        A moderator muted or deafened a member in every call, or lifted it.
+        Broadcast to every connection, because a member's profile says it.
+      properties:
+        type:
+          type: string
+          enum: [voice.silence]
+        user_id:
+          type: string
+          format: uuid
+        muted:
+          type: boolean
+        deafened:
+          type: boolean
 
     JoinGateChanged:
       type: object

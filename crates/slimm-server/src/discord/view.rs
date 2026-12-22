@@ -19,7 +19,7 @@ use super::native::dto::Person;
 use super::origin::Origin;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{Channel, CustomEmoji, Role, Store};
+use crate::store::{Channel, CustomEmoji, Role, Store, VoiceSilence};
 
 mod channels;
 mod components;
@@ -32,10 +32,12 @@ mod polls;
 mod presences;
 mod private;
 mod roles;
+mod voice;
 
 pub(crate) use embeds::embed as wire_embed;
 pub(crate) use emoji::native_reaction;
 pub(crate) use people::picture_hash;
+pub(crate) use roles::nearest_color;
 
 pub(crate) struct View {
     pub(crate) discord: Discord,
@@ -47,6 +49,7 @@ pub(crate) struct View {
     emoji: OnceCell<Vec<CustomEmoji>>,
     channels: OnceCell<Vec<(Channel, Permissions)>>,
     people: Mutex<HashMap<Uuid, Option<Arc<Person>>>>,
+    silences: OnceCell<HashMap<UserId, VoiceSilence>>,
 }
 
 impl View {
@@ -60,6 +63,7 @@ impl View {
             emoji: OnceCell::new(),
             channels: OnceCell::new(),
             people: Mutex::default(),
+            silences: OnceCell::new(),
         }
     }
 

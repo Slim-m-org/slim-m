@@ -40,6 +40,8 @@ pub const UNKNOWN_INTERACTION: Code = code(10_062, "Unknown interaction", 404);
 pub const UNKNOWN_COMMAND: Code = code(10_063, "Unknown application command", 404);
 pub const UNKNOWN_COMMAND_PERMISSIONS: Code =
     code(10_066, "Unknown application command permissions", 404);
+pub const UNKNOWN_VOICE_STATE: Code = code(10_065, "Unknown Voice State", 404);
+pub const NOT_IN_VOICE: Code = code(40_032, "Target user is not connected to voice.", 400);
 pub const FILE_TOO_LARGE: Code = code(40_005, "Request entity too large", 413);
 pub const ALREADY_ACKNOWLEDGED: Code =
     code(40_060, "Interaction has already been acknowledged.", 400);
@@ -78,6 +80,7 @@ pub const BULK_DELETE_TOO_OLD: Code = code(
 );
 pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);
 pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
+pub const BULK_BAN_FAILED: Code = code(500_000, "Failed to ban users", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
 pub const REACTION_BLOCKED: Code = code(90_001, "Reaction was blocked", 403);
 pub const OVERLOADED: Code = code(

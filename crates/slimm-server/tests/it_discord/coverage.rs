@@ -18,7 +18,16 @@ const PARTLY: &[(&str, &str)] = &[
     ("update_webhook_message", "files stay as they were sent"),
     ("update_my_user", "no banner"),
     ("update_my_guild_member", "the name, not the pictures"),
-    ("update_guild_member", "name, roles and timeout"),
+    ("update_guild_member", "no flags"),
+    ("update_voice_state", "no stages, so always refused"),
+    ("update_self_voice_state", "no stages, so always refused"),
+    ("prune_guild", "needs Manage Server beside Kick Members"),
+    (
+        "preview_prune_guild",
+        "needs Manage Server beside Kick Members",
+    ),
+    ("create_guild_role", "ten colours, no icon"),
+    ("update_guild_role", "ten colours, no icon"),
     ("list_guild_application_command_permissions", "always empty"),
     (
         "get_guild_application_command_permissions",

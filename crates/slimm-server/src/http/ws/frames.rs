@@ -166,6 +166,12 @@ pub(super) enum ServerFrame {
         #[serde(skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },
+    #[serde(rename = "voice.silence")]
+    VoiceSilenceChanged {
+        user_id: String,
+        muted: bool,
+        deafened: bool,
+    },
     #[serde(rename = "join_gate.changed")]
     JoinGateChanged { user_id: Option<String> },
     #[serde(rename = "member.removed")]
