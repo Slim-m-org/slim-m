@@ -24,6 +24,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An imported object is stored under a UUID built around its Discord id, so channel, role, user and message ids that a bot has saved keep working, and importing twice finds the same rows.
 - A snowflake is looked up by its kind and an index range over one millisecond, then compared. No table with a row per message.
 - `discord_id_overrides (kind, snowflake, id)` holds the exceptions and wins over the rule: a person who claimed their Discord account, an id outside Discord's time range, and the second of two objects of one kind that would share a number.
+- Every row whose id a client may choose, or that is made with one, is settled by `settle_number` inside the transaction that stores it: when its number is taken, it gets one of its own.
+  Channels and messages are held against each other too, because a thread is found by the number of its message.
+  `tests/it_infra/numbered_tables_gate.rs` names those tables, and a new table with a Discord number fails there until it is listed.
+- A number once kept is never dropped, because the row it belongs to stays too, also after its message is deleted.
 - The everyone role has the Space's own number, and a thread has the number of the message it hangs off, as on Discord.
 
 ## Order
@@ -32,6 +36,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - New messages, typed here or mirrored, take numbers upwards from there. History is read from newest to oldest and takes numbers downwards, so both can run at once and nothing already placed ever moves.
 - 2^40 is safe for JavaScript numbers and leaves a trillion places below.
 - A page of history, its place in the walk and its checkpoint are written in one transaction. A stop at any point resumes from the checkpoint.
+- Within a channel `created_at` rises with `seq`, or stays equal, and the import has to keep it so, whichever way it walks: a message takes a place in `seq` that fits its Discord time.
+  A mirrored live message that arrives late is stored with the time of the message before it, not with an earlier one.
+  `before=`, `after=` and `around=` take a number, which is a time, and turn it into a place in `seq`; a message out of step would be skipped or read twice.
 - The link's start point per channel is fixed before the walk begins: everything after it comes from live events, everything up to it from the walk. After a gap the link first reads what it missed, in order, and only then goes live again.
 
 ## People who are not here (owner)
@@ -63,13 +70,26 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
 - A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
   A bot that needs the file later reads the message again, as on Discord.
-- A bot may start 1000 sessions a day and 8 within five seconds, and hold 16.
+- A bot may start 1000 sessions a day and 8 at once, the next 8 about four seconds later, and hold 32, so that a new copy of a large bot can start before the old one stops.
+  discord.js opens the sockets of all its shards together and lets most of them wait, so 48 unidentified bot connections per address are allowed, counted apart from the app's own.
   `/gateway/bot` announces the same numbers.
   The whole member list needs the members intent and is sent once in 30 seconds; without the intent nothing is sent at all, as on Discord.
+- What the live sessions keep for bots that are slow or away is limited to 128 MiB for all and 32 MiB for one bot.
+  When it runs out, the bot that holds most loses its oldest events and has to start a new session; the others notice nothing.
+- A command, a press or a form is refused when the bot has no session here, and otherwise it arrives.
+  A session that can still be resumed counts, for the two minutes it may be: the bot gets the command when it comes back.
+  A bot that says goodbye (close code 1000 or 1001) ends its session at once.
+- Answers to an interaction are not among the bot's 50 calls a second, as on Discord; each interaction has a limit of its own.
 - An event is read and translated once for all bots that hear of it.
   What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+
+## Kicking (decided by the owner, 2026-12-22)
+
+- Kick Members also removes people, as on Discord. There is no separate permission for it, and roles that already held it gained this with the update.
+- Deleting what the person wrote needs Ban Members as well, for a kick too.
+- A kick ends the person's sessions and takes their roles. Their invites, their bots and their webhooks go on working, and they come back by signing in.
 
 ## The link
 

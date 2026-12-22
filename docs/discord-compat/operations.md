@@ -257,6 +257,7 @@ Every operation Discord's published description offers to a bot token, and what 
 ## Where the answers differ on purpose
 
 - **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
+- **Deleting messages with a ban** needs Ban Members, natively also for a kick that deletes.
 - **Kick Members carries Manage Nicknames, Moderate Members, Mute Members and Deafen Members.** One native permission covers them all, so a bot has either all or none of them.
 - **A member edit is several native changes**, made in the order roles, name, timeout. When one is refused, those before it stay.
 - **Roles that belong to a bot** can be neither given nor taken (50028). A list of roles that leaves one out does not remove it.
