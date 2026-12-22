@@ -1,54 +1,61 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The exceptions to the id rule, and the range lookup that turns a snowflake back into a row.
+//! Which number stands for which object. The rule is `slimm_discord::ids`; the table holds
+//! the exceptions, and an exception is only ever added, never changed.
+//!
+//! A message's id comes from its sender, so its number is settled with the message itself
+//! ([`settle_message`]): one that is taken, or says another time than the message has, gets
+//! a number of the server's own. Everything else is settled when its number is first asked for.
 
 use std::collections::HashMap;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Mutex, PoisonError};
 
-use slimm_discord::ids::{Kind, Snowflake};
-use tokio::sync::OnceCell;
+use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
+use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use crate::store::Store;
+use crate::ids::MessageId;
+use crate::store::{Store, now_ms};
 
-/// Every override, mirrored in memory: ids are translated on every event and overrides are few.
+/// How many numbers are kept in memory, twice over. One that is not is read again.
+const REMEMBERED: usize = 16 * 1024;
+/// How many numbers are tried for an id that needs one of its own. They are random, so the
+/// second try is already rare.
+const TRIES: usize = 16;
+/// How far a sender's clock may be off before the time in an id is not believed.
+const SKEW_MS: u64 = 5 * 60 * 1000;
+/// More ids than this in one millisecond are no accident; the rest get their own numbers.
+const CROWD: i64 = 64;
+/// How long a deleted message keeps its number, for bots that are still to hear of it.
+const DELETED_KEPT_MS: i64 = 60 * 60 * 1000;
+
+/// Numbers asked for lately. They never change, so an entry is never wrong.
 #[derive(Default)]
-pub(in crate::store) struct Overrides {
-    loaded: OnceCell<()>,
-    both: RwLock<Maps>,
-}
+pub(in crate::store) struct Numbers(Mutex<[HashMap<(Kind, Uuid), Snowflake>; 2]>);
 
-#[derive(Default)]
-struct Maps {
-    by_id: HashMap<(Kind, Uuid), Snowflake>,
-    by_snowflake: HashMap<(Kind, Snowflake), Uuid>,
-}
+impl Numbers {
+    fn get(&self, key: (Kind, Uuid)) -> Option<Snowflake> {
+        let mut both = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = both[0].get(&key) {
+            return Some(*found);
+        }
+        let found = both[1].remove(&key)?;
+        keep(&mut both, key, found);
+        Some(found)
+    }
 
-impl Maps {
-    fn insert(&mut self, kind: Kind, snowflake: Snowflake, id: Uuid) {
-        if let Some(old) = self.by_id.insert((kind, id), snowflake) {
-            self.by_snowflake.remove(&(kind, old));
-        }
-        if let Some(old) = self.by_snowflake.insert((kind, snowflake), id)
-            && old != id
-        {
-            self.by_id.remove(&(kind, old));
-        }
+    fn put(&self, key: (Kind, Uuid), number: Snowflake) {
+        let mut both = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        keep(&mut both, key, number);
     }
 }
 
-const KINDS: [Kind; 11] = [
-    Kind::Guild,
-    Kind::Channel,
-    Kind::Message,
-    Kind::User,
-    Kind::Role,
-    Kind::Emoji,
-    Kind::Attachment,
-    Kind::Webhook,
-    Kind::Command,
-    Kind::Interaction,
-    Kind::Sticker,
-];
+/// The older half is dropped when the newer one is full.
+fn keep(both: &mut [HashMap<(Kind, Uuid), Snowflake>; 2], key: (Kind, Uuid), number: Snowflake) {
+    if both[0].len() >= REMEMBERED {
+        both[1] = std::mem::take(&mut both[0]);
+    }
+    both[0].insert(key, number);
+}
 
 /// The statement that lists a kind's ids in a range; `None` for a kind without rows of its own.
 fn range_sql(kind: Kind) -> Option<&'static str> {
@@ -63,122 +70,239 @@ fn range_sql(kind: Kind) -> Option<&'static str> {
         Kind::Emoji => "SELECT id FROM custom_emoji WHERE id BETWEEN ? AND ? ORDER BY id",
         Kind::Webhook => "SELECT id FROM webhooks WHERE id BETWEEN ? AND ? ORDER BY id",
         Kind::Command => "SELECT id FROM discord_commands WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::Interaction => "SELECT id FROM interactions WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::Guild | Kind::Attachment | Kind::Sticker => return None,
+        Kind::Guild | Kind::Attachment | Kind::Interaction | Kind::Sticker => return None,
     })
 }
 
+async fn override_of(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    id: Uuid,
+) -> anyhow::Result<Option<Snowflake>> {
+    let sql = "SELECT snowflake FROM discord_id_overrides WHERE kind = ? AND id = ?";
+    let found: Option<i64> = sqlx::query_scalar(sql)
+        .bind(kind as i64)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(found.map(|number| Snowflake(number.cast_unsigned())))
+}
+
+async fn override_at(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    number: Snowflake,
+) -> anyhow::Result<Option<Uuid>> {
+    let sql = "SELECT id FROM discord_id_overrides WHERE kind = ? AND snowflake = ?";
+    Ok(sqlx::query_scalar(sql)
+        .bind(kind as i64)
+        .bind(number.0.cast_signed())
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// What `number` names. Of rows that share it by the rule the oldest id without a number of
+/// its own has it, and that can only ever be one that had it before.
+async fn holder(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    number: Snowflake,
+) -> anyhow::Result<Option<Uuid>> {
+    if let Some(id) = override_at(conn, kind, number).await? {
+        return Ok(Some(id));
+    }
+    let Some(sql) = range_sql(kind) else {
+        return Ok(None);
+    };
+    let (low, high) = number.uuid_range();
+    let near: Vec<Uuid> = sqlx::query_scalar(sql)
+        .bind(low)
+        .bind(high)
+        .fetch_all(&mut *conn)
+        .await?;
+    for id in near {
+        if Snowflake::from_uuid(id) == Some(number) && override_of(conn, kind, id).await?.is_none()
+        {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// The number `id` has already, if nothing has to be written for it.
+async fn settled(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    id: Uuid,
+) -> anyhow::Result<Option<Snowflake>> {
+    if let Some(own) = override_of(conn, kind, id).await? {
+        return Ok(Some(own));
+    }
+    let Some(by_rule) = Snowflake::from_uuid(id) else {
+        return Ok(None);
+    };
+    let other = holder(conn, kind, by_rule).await?;
+    Ok(other.is_none_or(|other| other == id).then_some(by_rule))
+}
+
+/// Stores a number of the server's choosing from the moment `unix_ms`.
+async fn assign(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    id: Uuid,
+    unix_ms: i64,
+) -> anyhow::Result<Snowflake> {
+    let since = u64::try_from(unix_ms).unwrap_or(0).saturating_sub(EPOCH_MS);
+    for _ in 0..TRIES {
+        let random = Uuid::now_v7().as_u128() as u64 & 0x3F_FFFF;
+        let number = Snowflake((since << 22) | random);
+        if is_free(conn, kind, number, id).await? && add(conn, kind, number, id).await? {
+            return Ok(number);
+        }
+    }
+    anyhow::bail!("no free snowflake for {id}")
+}
+
+/// False when the number or the object has one already.
+async fn add(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    number: Snowflake,
+    id: Uuid,
+) -> anyhow::Result<bool> {
+    let sql = "INSERT OR IGNORE INTO discord_id_overrides (kind, snowflake, id) VALUES (?, ?, ?)";
+    let done = sqlx::query(sql)
+        .bind(kind as i64)
+        .bind(number.0.cast_signed())
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Whether no other object has `number`. A thread answers to its first message's, so messages
+/// and channels must not meet either.
+async fn is_free(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    number: Snowflake,
+    id: Uuid,
+) -> anyhow::Result<bool> {
+    let kinds: &[Kind] = match kind {
+        Kind::Message | Kind::Channel => &[Kind::Message, Kind::Channel],
+        _ => &[kind],
+    };
+    let (low, high) = number.uuid_range();
+    for kind in kinds {
+        if override_at(conn, *kind, number).await?.is_some() {
+            return Ok(false);
+        }
+        let Some(sql) = range_sql(*kind) else {
+            continue;
+        };
+        let near: Vec<Uuid> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{sql} LIMIT {CROWD}")))
+                .bind(low)
+                .bind(high)
+                .fetch_all(&mut *conn)
+                .await?;
+        let same = |one: &Uuid| *one != id && Snowflake::from_uuid(*one) == Some(number);
+        if near.len() as i64 >= CROWD || near.iter().any(same) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Gives a message being stored a number of its own, if the one its id spells is not good.
+pub(in crate::store) async fn settle_message(
+    conn: &mut SqliteConnection,
+    id: MessageId,
+    created_at: i64,
+) -> anyhow::Result<()> {
+    let created = u64::try_from(created_at).unwrap_or(0);
+    if let Some(by_rule) = Snowflake::from_uuid(id.0)
+        && by_rule.unix_ms().abs_diff(created) <= SKEW_MS
+        && is_free(conn, Kind::Message, by_rule, id.0).await?
+    {
+        return Ok(());
+    }
+    assign(conn, Kind::Message, id.0, created_at).await?;
+    Ok(())
+}
+
 impl Store {
-    async fn loaded_overrides(&self) -> anyhow::Result<&Arc<Overrides>> {
-        let overrides = &self.discord_overrides;
-        overrides
-            .loaded
-            .get_or_try_init(|| async {
-                let rows: Vec<(i64, i64, Uuid)> =
-                    sqlx::query_as("SELECT kind, snowflake, id FROM discord_id_overrides")
-                        .fetch_all(&self.pool)
-                        .await?;
-                let mut both = overrides
-                    .both
-                    .write()
-                    .unwrap_or_else(PoisonError::into_inner);
-                for (kind, snowflake, id) in rows {
-                    let Some(kind) = KINDS.into_iter().find(|k| *k as i64 == kind) else {
-                        continue;
-                    };
-                    both.insert(kind, Snowflake(snowflake.cast_unsigned()), id);
-                }
-                anyhow::Ok(())
-            })
-            .await?;
-        Ok(overrides)
+    /// The number `id` goes by, for good.
+    pub async fn discord_number(&self, kind: Kind, id: Uuid) -> anyhow::Result<Snowflake> {
+        if let Some(known) = self.discord_numbers.get((kind, id)) {
+            return Ok(known);
+        }
+        let mut conn = self.pool.acquire().await?;
+        let known = settled(&mut conn, kind, id).await?;
+        drop(conn);
+        let number = match known {
+            Some(known) => known,
+            None => {
+                let mut tx = self.begin_write().await?;
+                // Asked again where nobody else can write: another session may have been first.
+                let number = match settled(&mut tx, kind, id).await? {
+                    Some(known) => known,
+                    None => assign(&mut tx, kind, id, now_ms()).await?,
+                };
+                tx.commit().await?;
+                number
+            }
+        };
+        self.discord_numbers.put((kind, id), number);
+        Ok(number)
     }
 
-    /// The snowflake `id` is stored under, when it is an exception to the rule.
-    pub async fn discord_override_of(
+    /// The object a number names.
+    pub async fn discord_object(
         &self,
         kind: Kind,
-        id: Uuid,
-    ) -> anyhow::Result<Option<Snowflake>> {
-        let overrides = self.loaded_overrides().await?;
-        let both = overrides
-            .both
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        Ok(both.by_id.get(&(kind, id)).copied())
-    }
-
-    /// The row an exceptional snowflake names.
-    pub async fn discord_override_at(
-        &self,
-        kind: Kind,
-        snowflake: Snowflake,
+        number: Snowflake,
     ) -> anyhow::Result<Option<Uuid>> {
-        let overrides = self.loaded_overrides().await?;
-        let both = overrides
-            .both
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        Ok(both.by_snowflake.get(&(kind, snowflake)).copied())
+        let mut conn = self.pool.acquire().await?;
+        holder(&mut conn, kind, number).await
     }
 
-    /// Gives `id` this snowflake for good. False when the number already names another object.
-    /// The one writer of the table, so the mirror in memory can never fall behind.
+    /// Gives `id` this number before anybody was told another. False when the number is taken
+    /// or `id` already has one of its own.
     pub async fn set_discord_override(
         &self,
         kind: Kind,
-        snowflake: Snowflake,
+        number: Snowflake,
         id: Uuid,
     ) -> anyhow::Result<bool> {
-        let overrides = self.loaded_overrides().await?;
         let mut tx = self.begin_write().await?;
-        let holder: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM discord_id_overrides WHERE kind = ? AND snowflake = ?",
-        )
-        .bind(kind as i64)
-        .bind(snowflake.0.cast_signed())
-        .fetch_optional(&mut *tx)
-        .await?;
-        if holder.is_some_and(|holder| holder != id) {
-            return Ok(false);
+        if override_of(&mut tx, kind, id).await? == Some(number) {
+            return Ok(true);
         }
-        sqlx::query("DELETE FROM discord_id_overrides WHERE kind = ? AND id = ?")
-            .bind(kind as i64)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO discord_id_overrides (kind, snowflake, id) VALUES (?, ?, ?)")
-            .bind(kind as i64)
-            .bind(snowflake.0.cast_signed())
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        let added =
+            is_free(&mut tx, kind, number, id).await? && add(&mut tx, kind, number, id).await?;
         tx.commit().await?;
-        let mut both = overrides
-            .both
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        both.insert(kind, snowflake, id);
-        Ok(true)
+        if added {
+            self.discord_numbers.put((kind, id), number);
+        }
+        Ok(added)
     }
 
-    /// The rows of `kind` whose own number is `snowflake` by the rule, oldest id first.
-    pub async fn discord_rows_at(
-        &self,
-        kind: Kind,
-        snowflake: Snowflake,
-    ) -> anyhow::Result<Vec<Uuid>> {
-        let Some(sql) = range_sql(kind) else {
-            return Ok(Vec::new());
-        };
-        let (low, high) = snowflake.uuid_range();
-        let near: Vec<Uuid> = sqlx::query_scalar(sql)
-            .bind(low)
-            .bind(high)
-            .fetch_all(&self.pool)
-            .await?;
-        let same = |id: &Uuid| Snowflake::from_uuid(*id) == Some(snowflake);
-        Ok(near.into_iter().filter(same).collect())
+    /// Drops the numbers of messages deleted a while ago that nothing points to any more.
+    pub async fn sweep_discord_numbers(&self) -> anyhow::Result<u64> {
+        let gone = sqlx::query(
+            "DELETE FROM discord_id_overrides WHERE kind = ?1 AND id IN (
+                 SELECT o.id FROM discord_id_overrides o JOIN messages m ON m.id = o.id
+                 WHERE o.kind = ?1 AND m.deleted_at < ?2
+                   AND NOT EXISTS (SELECT 1 FROM messages r
+                                   WHERE r.reply_to_id = m.id AND r.deleted_at IS NULL)
+                   AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.parent_message_id = m.id))",
+        )
+        .bind(Kind::Message as i64)
+        .bind(now_ms() - DELETED_KEPT_MS)
+        .execute(&self.pool)
+        .await?;
+        Ok(gone.rows_affected())
     }
 
     /// The live thread opened on message `parent`.
@@ -208,5 +332,23 @@ impl Store {
                 .fetch_optional(&self.pool)
                 .await?,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_remembered_stays_bounded_and_right() {
+        let numbers = Numbers::default();
+        let key = |n: usize| (Kind::Message, Uuid::from_u128(n as u128));
+        for n in 0..REMEMBERED * 5 {
+            numbers.put(key(n), Snowflake(n as u64));
+            assert_eq!(numbers.get(key(0)), Some(Snowflake(0)), "used all along");
+        }
+        assert_eq!(numbers.get(key(1)), None);
+        let both = numbers.0.lock().unwrap();
+        assert!(both[0].len() + both[1].len() <= 2 * REMEMBERED);
     }
 }

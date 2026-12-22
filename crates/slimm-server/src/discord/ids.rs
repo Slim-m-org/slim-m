@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Snowflake to UUID and back, for one kind of object at a time.
 //!
-//! The rule is `slimm_discord::ids`. What it cannot say is stored: see migration
-//! 0320 and [`Store::set_discord_override`], the only way to add an exception.
+//! The rule is `slimm_discord::ids`. What it cannot say is stored: see `store::discord::ids`.
 
-use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
+use slimm_discord::ids::{Kind, Snowflake};
 use uuid::Uuid;
 
 use crate::ids::{ChannelId, EmojiId, MessageId, RoleId, UserId};
-use crate::store::{Store, now_ms};
-
-/// How many numbers are tried for an id that needs one of its own.
-const TRIES: u64 = 64;
+use crate::store::Store;
 
 /// Translates ids against one store. A thin handle, made wherever it is needed.
 #[derive(Clone, Copy)]
@@ -23,10 +19,7 @@ impl Ids<'_> {
         let Some(everyone) = self.0.everyone_role_id().await? else {
             anyhow::bail!("this Space has no owner yet");
         };
-        match self.0.discord_override_of(Kind::Guild, everyone).await? {
-            Some(claimed) => Ok(claimed),
-            None => self.out(Kind::Guild, everyone).await,
-        }
+        self.out(Kind::Guild, everyone).await
     }
 
     pub(crate) async fn is_guild(self, id: Snowflake) -> anyhow::Result<bool> {
@@ -62,28 +55,7 @@ impl Ids<'_> {
 
     /// The snowflake of any object, by the rule or its stored exception.
     pub(crate) async fn out(self, kind: Kind, id: Uuid) -> anyhow::Result<Snowflake> {
-        if let Some(stored) = self.0.discord_override_of(kind, id).await? {
-            return Ok(stored);
-        }
-        match Snowflake::from_uuid(id) {
-            Some(by_rule) => Ok(by_rule),
-            None => self.assign(kind, id).await,
-        }
-    }
-
-    /// Stores a number of its own for an id the rule cannot translate.
-    async fn assign(self, kind: Kind, id: Uuid) -> anyhow::Result<Snowflake> {
-        let since = u64::try_from(now_ms()).unwrap_or(EPOCH_MS) - EPOCH_MS;
-        for step in 0..TRIES {
-            let low = (id.as_u128() as u64).wrapping_add(step) & 0x3F_FFFF;
-            let candidate = Snowflake((since << 22) | low);
-            if self.0.discord_rows_at(kind, candidate).await?.is_empty()
-                && self.0.set_discord_override(kind, candidate, id).await?
-            {
-                return Ok(candidate);
-            }
-        }
-        anyhow::bail!("no free snowflake for {id}")
+        self.0.discord_number(kind, id).await
     }
 
     pub(crate) async fn find_user(self, id: Snowflake) -> anyhow::Result<Option<UserId>> {
@@ -117,22 +89,8 @@ impl Ids<'_> {
         Ok(self.0.thread_of_message(parent).await?.map(ChannelId))
     }
 
-    /// The row a snowflake names. Of two that share a number the older id keeps it,
-    /// and the other gets one of its own the moment that is noticed.
+    /// The row a snowflake names.
     pub(crate) async fn find(self, kind: Kind, id: Snowflake) -> anyhow::Result<Option<Uuid>> {
-        if let Some(stored) = self.0.discord_override_at(kind, id).await? {
-            return Ok(Some(stored));
-        }
-        let mut owner = None;
-        for row in self.0.discord_rows_at(kind, id).await? {
-            if self.0.discord_override_of(kind, row).await?.is_some() {
-                continue;
-            }
-            match owner {
-                None => owner = Some(row),
-                Some(_) => drop(self.assign(kind, row).await?),
-            }
-        }
-        Ok(owner)
+        self.0.discord_object(kind, id).await
     }
 }

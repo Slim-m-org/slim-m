@@ -7,6 +7,7 @@ use sqlx::SqliteConnection;
 
 use crate::ids::{ChannelId, MessageId, Seq, UserId};
 use crate::store::Message;
+use crate::store::discord::ids::settle_message;
 use crate::store::messages::message_reads::fetch_message_including_deleted;
 
 pub(in crate::store) struct NewRow<'a> {
@@ -74,6 +75,8 @@ pub(in crate::store) async fn insert_message_row(
     )
     .execute(&mut *conn)
     .await?;
+
+    settle_message(conn, row.id, row.now).await?;
 
     // Read in the insert's transaction so the echoed message matches a later fetch.
     let author_display_name = sqlx::query_scalar!(
