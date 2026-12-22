@@ -188,6 +188,9 @@ impl Cache {
         let now = now_ms();
         let mut images = lock(&self.images);
         sweep(&mut images, |c| c.inserted_at, now, MAX_ENTRIES);
+        // Room is made first: one stored in the same millisecond could look newer than this one.
+        images.remove(token);
+        evict_over_byte_budget(&mut images, MAX_IMAGE_BYTES - bytes.len());
         images.insert(
             token.to_owned(),
             CachedImage {
@@ -195,14 +198,13 @@ impl Cache {
                 inserted_at: now,
             },
         );
-        evict_over_byte_budget(&mut images);
     }
 }
 
-/// Drops the oldest images until the held bytes fit [`MAX_IMAGE_BYTES`].
-fn evict_over_byte_budget(images: &mut HashMap<String, CachedImage>) {
+/// Drops the oldest images until the held bytes fit `budget`.
+fn evict_over_byte_budget(images: &mut HashMap<String, CachedImage>, budget: usize) {
     let mut total: usize = images.values().map(|c| c.bytes.len()).sum();
-    if total <= MAX_IMAGE_BYTES {
+    if total <= budget {
         return;
     }
     let mut by_age: Vec<(String, i64, usize)> = images
@@ -211,7 +213,7 @@ fn evict_over_byte_budget(images: &mut HashMap<String, CachedImage>) {
         .collect();
     by_age.sort_by_key(|(_, at, _)| *at);
     for (key, _, len) in by_age {
-        if total <= MAX_IMAGE_BYTES {
+        if total <= budget {
             break;
         }
         images.remove(&key);
@@ -415,7 +417,7 @@ mod tests {
         for i in 0..14 {
             images.insert(format!("t{i}"), image_at(chunk, now_ms() + i));
         }
-        evict_over_byte_budget(&mut images);
+        evict_over_byte_budget(&mut images, MAX_IMAGE_BYTES);
         let held: usize = images.values().map(|c| c.bytes.len()).sum();
         assert!(held <= MAX_IMAGE_BYTES);
         assert!(!images.contains_key("t0") && !images.contains_key("t1"));

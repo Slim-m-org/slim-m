@@ -137,3 +137,12 @@ pub(super) async fn get_avatar(
     })?;
     Ok(serve(bytes, content_type, "avatar"))
 }
+
+impl From<media::FitError> for ApiError {
+    fn from(err: media::FitError) -> Self {
+        match err {
+            media::FitError::Busy => ApiError::Unavailable,
+            media::FitError::Failed(e) => e.into(),
+        }
+    }
+}

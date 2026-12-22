@@ -350,15 +350,6 @@ impl From<anyhow::Error> for ApiError {
     }
 }
 
-impl From<crate::media::FitError> for ApiError {
-    fn from(err: crate::media::FitError) -> Self {
-        match err {
-            crate::media::FitError::Busy => ApiError::Unavailable,
-            crate::media::FitError::Failed(e) => e.into(),
-        }
-    }
-}
-
 impl From<HashError> for ApiError {
     fn from(err: HashError) -> Self {
         match err {
