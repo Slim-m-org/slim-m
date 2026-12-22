@@ -121,6 +121,50 @@ async fn a_call_after_an_empty_room_starts_its_age_again() {
     assert_eq!(call.age_for(&juno, &listed).await, 4);
 }
 
+/// A leave webhook lost to a restart would otherwise count that person as inside for 30 days.
+#[tokio::test]
+async fn a_leave_that_was_never_recorded_does_not_stretch_a_later_call() {
+    use VoiceEventKind::{Joined, Left};
+    const DAY: i64 = 24 * 60;
+    let call = Call::new().await;
+    let (ivo, juno) = (call.person("ivo").await, call.person("juno").await);
+    call.saw(3 * DAY, &ivo, Joined).await;
+    call.saw(3 * DAY - 5, &juno, Joined).await;
+    call.saw(3 * DAY - 50, &juno, Left).await;
+    call.saw(4, &juno, Joined).await;
+
+    let listed = [call.listed(&juno, 4)];
+    assert_eq!(call.age_for(&juno, &listed).await, 4);
+}
+
+#[tokio::test]
+async fn a_members_own_lost_leave_does_not_stretch_their_next_call() {
+    let call = Call::new().await;
+    let juno = call.person("juno").await;
+    call.saw(3 * 24 * 60, &juno, VoiceEventKind::Joined).await;
+    call.saw(4, &juno, VoiceEventKind::Joined).await;
+
+    let listed = [call.listed(&juno, 4)];
+    assert_eq!(call.age_for(&juno, &listed).await, 4);
+}
+
+/// The call can outlast everyone who was in it at the start, one hand-over after another.
+#[tokio::test]
+async fn the_call_age_follows_a_chain_of_members_who_have_all_left() {
+    use VoiceEventKind::{Joined, Left};
+    let call = Call::new().await;
+    let (ivo, juno) = (call.person("ivo").await, call.person("juno").await);
+    let kit = call.person("kit").await;
+    call.saw(50, &ivo, Joined).await;
+    call.saw(30, &juno, Joined).await;
+    call.saw(25, &ivo, Left).await;
+    call.saw(10, &kit, Joined).await;
+    call.saw(5, &juno, Left).await;
+
+    let listed = [call.listed(&kit, 10)];
+    assert_eq!(call.age_for(&kit, &listed).await, 50);
+}
+
 /// The shown age must not tell a viewer that somebody hidden was there before anyone they see.
 #[tokio::test]
 async fn the_call_age_never_counts_time_only_a_hidden_member_was_there() {

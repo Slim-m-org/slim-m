@@ -3,7 +3,7 @@
 //! 0066): a call starts when the room goes from nobody to somebody and ends
 //! when it is empty again.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::ids::UserId;
 use crate::store::{VoiceEvent, VoiceEventKind};
@@ -62,6 +62,35 @@ fn without_reconnects(events: &[VoiceEvent]) -> Vec<VoiceEvent> {
         .filter(|_| !keep.next().unwrap_or(false))
         .copied()
         .collect()
+}
+
+/// When the call going on now began: `earliest_join` of those connected, moved back through each
+/// recorded stay (oldest first in `events`) that reaches it.
+///
+/// Only a join with its own leave counts. A leave can go unrecorded, and its join would then
+/// stretch every later call.
+pub fn began_at<'a>(events: impl IntoIterator<Item = &'a VoiceEvent>, earliest_join: i64) -> i64 {
+    let mut joined: HashMap<UserId, i64> = HashMap::new();
+    let mut stays = Vec::new();
+    for event in events {
+        match event.kind {
+            VoiceEventKind::Joined => {
+                joined.insert(event.user_id, event.at);
+            }
+            VoiceEventKind::Left => {
+                stays.extend(joined.remove(&event.user_id).map(|from| (from, event.at)));
+            }
+            VoiceEventKind::ShareStarted | VoiceEventKind::ShareStopped => {}
+        }
+    }
+    let mut began = earliest_join;
+    for &(from, left) in stays.iter().rev() {
+        if left + RECONNECT_GRACE_MS < began {
+            break;
+        }
+        began = began.min(from);
+    }
+    began
 }
 
 /// The calls in `events` (oldest first), newest call first. `present` is
@@ -217,6 +246,33 @@ mod tests {
         let calls = segment(&events, &HashSet::from([user(2)]));
         let listed: Vec<_> = calls.iter().map(Call::is_listed).collect();
         assert_eq!(listed, [true, true, false], "newest first");
+    }
+
+    #[test]
+    fn a_call_began_with_the_first_of_the_stays_that_overlap() {
+        let events = [
+            ev(M, 1, Joined),
+            ev(2 * M, 1, Left),
+            ev(10 * M, 1, Joined),
+            ev(20 * M, 2, Joined),
+            ev(25 * M, 1, Left),
+            ev(40 * M, 2, Left),
+        ];
+        assert_eq!(began_at(&events, 30 * M), 10 * M);
+        assert_eq!(began_at(&events, 40 * M + RECONNECT_GRACE_MS), 10 * M);
+        let after = 40 * M + RECONNECT_GRACE_MS + 1;
+        assert_eq!(began_at(&events, after), after);
+    }
+
+    #[test]
+    fn a_join_with_no_leave_of_its_own_never_moves_a_calls_start() {
+        let events = [
+            ev(0, 1, Joined),
+            ev(M, 2, Joined),
+            ev(50 * M, 2, Joined),
+            ev(60 * M, 2, Left),
+        ];
+        assert_eq!(began_at(&events, 55 * M), 50 * M);
     }
 
     #[test]
