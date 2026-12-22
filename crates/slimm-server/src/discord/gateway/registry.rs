@@ -2,7 +2,6 @@
 //! The sessions a bot can still come back to, and how often it may start one.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -60,8 +59,8 @@ struct All {
 #[derive(Clone, Default)]
 pub(crate) struct Sessions {
     all: Arc<Mutex<All>>,
-    /// Bytes held for bots by all sessions together, see `line`.
-    pub(super) held: Arc<AtomicUsize>,
+    /// What the sessions hold in memory.
+    pub(super) held: Arc<super::ledger::Ledger>,
     pub(super) shared: Arc<super::shared::Shared>,
 }
 

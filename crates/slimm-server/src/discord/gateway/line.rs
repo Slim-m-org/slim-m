@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A session's numbered frames: those kept for a bot that comes back, and those on their way
-//! to the connection it has. Both are counted in bytes, for one session and for all.
+//! to the connection it has. Both are counted in bytes, see `ledger`.
 
-use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -10,14 +9,14 @@ use serde_json::{Value, json};
 use slimm_discord::gateway::{Close, Frame};
 use tokio::sync::mpsc;
 
+use super::ledger::{Held, Kept, Share};
+
 /// How much is kept to be sent again. Past either, a bot has to start over.
 const KEPT_FRAMES: usize = 1000;
 const KEPT_BYTES: usize = 8 * 1024 * 1024;
 /// More than ever waits at once: everything kept, and a burst on top.
 const LINE: usize = KEPT_FRAMES + 512;
 const WAITING_BYTES: usize = 2 * KEPT_BYTES;
-/// What all sessions together may hold. Past it each keeps less of its own.
-const HELD_IN_ALL: usize = 128 * 1024 * 1024;
 
 /// What a session tells the socket it is attached to.
 pub(super) enum Out {
@@ -28,32 +27,6 @@ pub(super) enum Out {
     Restart,
 }
 
-/// A frame counted where it is held for as long as it is.
-pub(super) struct Held {
-    pub(super) text: Arc<str>,
-    here: Arc<AtomicUsize>,
-    in_all: Arc<AtomicUsize>,
-}
-
-impl Held {
-    fn new(text: Arc<str>, here: &Arc<AtomicUsize>, in_all: &Arc<AtomicUsize>) -> Self {
-        here.fetch_add(text.len(), Ordering::Relaxed);
-        in_all.fetch_add(text.len(), Ordering::Relaxed);
-        Self {
-            text,
-            here: here.clone(),
-            in_all: in_all.clone(),
-        }
-    }
-}
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        self.here.fetch_sub(self.text.len(), Ordering::Relaxed);
-        self.in_all.fetch_sub(self.text.len(), Ordering::Relaxed);
-    }
-}
-
 /// The way to one connection, and the bytes that wait on it.
 struct Way {
     out: mpsc::Sender<Out>,
@@ -62,15 +35,16 @@ struct Way {
 
 impl Way {
     /// False for a connection too slow to take it.
-    fn send(&self, text: &Arc<str>, in_all: &Arc<AtomicUsize>) -> bool {
+    fn send(&self, text: &Arc<str>, share: &Arc<Share>) -> bool {
         let waiting = self.waiting.load(Ordering::Relaxed);
-        let is_full = waiting + text.len() > WAITING_BYTES
-            || in_all.load(Ordering::Relaxed) + text.len() > HELD_IN_ALL;
         // One frame may always be on its way, however large it is.
-        if is_full && waiting > 0 {
-            return false;
-        }
-        let frame = Held::new(text.clone(), &self.waiting, in_all);
+        let is_full =
+            waiting > 0 && (waiting + text.len() > WAITING_BYTES || share.is_full(text.len()));
+        !is_full && self.put(text, share)
+    }
+
+    fn put(&self, text: &Arc<str>, share: &Arc<Share>) -> bool {
+        let frame = Held::new(text.clone(), &self.waiting, share);
         self.out.try_send(Out::Frame(frame)).is_ok()
     }
 }
@@ -78,9 +52,8 @@ impl Way {
 /// Numbered frames on their way out.
 pub(super) struct Line {
     seq: u64,
-    kept: VecDeque<(u64, Held)>,
-    kept_bytes: Arc<AtomicUsize>,
-    in_all: Arc<AtomicUsize>,
+    kept: Arc<Kept>,
+    share: Arc<Share>,
     way: Option<Way>,
 }
 
@@ -89,12 +62,11 @@ pub(super) fn line() -> (mpsc::Sender<Out>, mpsc::Receiver<Out>) {
 }
 
 impl Line {
-    pub(super) fn new(in_all: Arc<AtomicUsize>) -> Self {
+    pub(super) fn new(share: Arc<Share>) -> Self {
         Self {
             seq: 0,
-            kept: VecDeque::new(),
-            kept_bytes: Arc::default(),
-            in_all,
+            kept: share.keeper(),
+            share,
             way: None,
         }
     }
@@ -102,19 +74,23 @@ impl Line {
     pub(super) fn push(&mut self, name: &str, data: Value) -> anyhow::Result<()> {
         self.seq += 1;
         let text: Arc<str> = serde_json::to_string(&Frame::event(name, self.seq, data))?.into();
-        let frame = Held::new(text.clone(), &self.kept_bytes, &self.in_all);
-        self.kept.push_back((self.seq, frame));
-        while self.kept.len() > KEPT_FRAMES
-            || self.kept_bytes.load(Ordering::Relaxed) > KEPT_BYTES
-            || self.in_all.load(Ordering::Relaxed) > HELD_IN_ALL && !self.kept.is_empty()
+        let frame = Held::new(text.clone(), &self.kept.bytes, &self.share);
         {
-            self.kept.pop_front();
+            let mut queue = self.kept.queue();
+            queue.frames.push_back((self.seq, frame));
+            while queue.is_shown
+                && (queue.frames.len() > KEPT_FRAMES
+                    || self.kept.bytes.load(Ordering::Relaxed) > KEPT_BYTES)
+            {
+                queue.frames.pop_front();
+            }
         }
+        self.share.relieve();
         // The bot resumes on another connection.
         if self
             .way
             .as_ref()
-            .is_some_and(|way| !way.send(&text, &self.in_all))
+            .is_some_and(|way| !way.send(&text, &self.share))
         {
             self.way = None;
         }
@@ -125,7 +101,8 @@ impl Line {
     /// False when some of it is no longer kept.
     pub(super) fn attach(&mut self, out: mpsc::Sender<Out>, before: Option<u64>) -> bool {
         let seen = before.unwrap_or(0);
-        let oldest = self.kept.front().map_or(self.seq + 1, |(seq, _)| *seq);
+        let mut queue = self.kept.queue();
+        let oldest = queue.frames.front().map_or(self.seq + 1, |(seq, _)| *seq);
         if seen > self.seq || seen + 1 < oldest {
             return false;
         }
@@ -133,17 +110,24 @@ impl Line {
             out,
             waiting: Arc::default(),
         };
-        let mut missed = self.kept.iter().filter(|(seq, _)| *seq > seen);
-        if !missed.all(|(_, frame)| way.send(&frame.text, &self.in_all)) {
+        // What a session begins with always goes out, whatever the others hold.
+        let is_first = !queue.is_shown;
+        let mut missed = queue.frames.iter().filter(|(seq, _)| *seq > seen);
+        if !missed.all(|(_, frame)| match is_first {
+            true => way.put(&frame.text, &self.share),
+            false => way.send(&frame.text, &self.share),
+        }) {
             return false;
         }
+        queue.is_shown = true;
+        drop(queue);
         if before.is_some() {
             // Numbered like the last event: it is none of its own, and some libraries want a number.
             let resumed = Frame::event("RESUMED", self.seq, json!({"_trace": []}));
             let Ok(resumed) = serde_json::to_string(&resumed) else {
                 return false;
             };
-            if !way.send(&resumed.into(), &self.in_all) {
+            if !way.send(&resumed.into(), &self.share) {
                 return false;
             }
         }
@@ -165,12 +149,33 @@ impl Line {
 
 #[cfg(test)]
 mod tests {
+    use uuid::Uuid;
+
+    use super::super::ledger::{HELD_BY_ONE, HELD_IN_ALL, Ledger};
     use super::*;
+    use crate::ids::UserId;
 
     const MIB: usize = 1024 * 1024;
 
     fn held() -> Line {
-        Line::new(Arc::default())
+        of_bot(&Arc::default(), 1)
+    }
+
+    fn of_bot(ledger: &Arc<Ledger>, bot: u128) -> Line {
+        Line::new(ledger.share_of(UserId(Uuid::from_u128(bot))))
+    }
+
+    /// A line whose first connection came and went.
+    fn left_alone(ledger: &Arc<Ledger>, bot: u128) -> Line {
+        let mut line = of_bot(ledger, bot);
+        assert!(line.attach(super::line().0, None));
+        line
+    }
+
+    fn fill(line: &mut Line, mib: usize) {
+        for _ in 0..mib {
+            line.push("E", json!("x".repeat(MIB))).unwrap();
+        }
     }
 
     fn drain(from: &mut mpsc::Receiver<Out>) -> usize {
@@ -196,7 +201,7 @@ mod tests {
 
     #[test]
     fn what_is_no_longer_kept_cannot_be_resumed() {
-        let mut held = held();
+        let mut held = left_alone(&Arc::default(), 1);
         for n in 0..KEPT_FRAMES + 2 {
             held.push("E", json!(n)).unwrap();
         }
@@ -207,12 +212,13 @@ mod tests {
 
     #[test]
     fn no_more_than_eight_mib_are_kept() {
-        let mut held = held();
+        let mut held = left_alone(&Arc::default(), 1);
         for _ in 0..12 {
-            held.push("E", json!("x".repeat(MIB))).unwrap();
-            assert!(held.kept_bytes.load(Ordering::Relaxed) <= KEPT_BYTES);
+            fill(&mut held, 1);
+            assert!(held.kept.bytes.load(Ordering::Relaxed) <= KEPT_BYTES);
         }
-        assert_eq!(held.kept.len(), 7, "each is a little over one MiB");
+        let kept = held.kept.queue().frames.len();
+        assert_eq!(kept, 7, "each is a little over one MiB");
         assert!(!held.attach(line().0, Some(4)));
         assert!(held.attach(line().0, Some(5)));
     }
@@ -249,16 +255,107 @@ mod tests {
     }
 
     #[test]
-    fn sessions_together_hold_a_limited_amount_and_give_it_back() {
-        let in_all = Arc::<AtomicUsize>::default();
-        let mut all: Vec<Line> = (0..20).map(|_| Line::new(in_all.clone())).collect();
+    fn a_bot_has_a_share_and_gives_it_back() {
+        let ledger = Arc::<Ledger>::default();
+        let mut all: Vec<Line> = (0..16).map(|_| left_alone(&ledger, 1)).collect();
         for held in &mut all {
-            for _ in 0..8 {
-                held.push("E", json!("x".repeat(MIB))).unwrap();
-                assert!(in_all.load(Ordering::Relaxed) <= HELD_IN_ALL);
-            }
+            fill(held, 6);
+            assert!(ledger.held() <= HELD_BY_ONE);
         }
         drop(all);
-        assert_eq!(in_all.load(Ordering::Relaxed), 0);
+        assert_eq!(ledger.held(), 0);
+    }
+
+    /// Connections that never read count too: past the share they are let go.
+    #[test]
+    fn a_bots_connections_that_stop_reading_stay_within_its_share() {
+        let ledger = Arc::<Ledger>::default();
+        let mut all: Vec<Line> = (0..16).map(|_| of_bot(&ledger, 1)).collect();
+        let mut unread = Vec::new();
+        for held in &mut all {
+            let (out, from) = line();
+            assert!(held.attach(out, None));
+            unread.push(from);
+        }
+        for held in &mut all {
+            fill(held, 10);
+        }
+        assert!(all.iter().any(Line::is_alone));
+        // One frame may be on its way to each, whatever the share says.
+        assert!(ledger.held() <= HELD_BY_ONE + 17 * MIB);
+    }
+
+    #[test]
+    fn a_bot_that_hoards_takes_nothing_from_another() {
+        let ledger = Arc::<Ledger>::default();
+        let mut quiet = left_alone(&ledger, 100);
+        fill(&mut quiet, 2);
+        let mut hoards: Vec<Line> = (0..40).map(|at| left_alone(&ledger, at / 8)).collect();
+        for held in &mut hoards {
+            fill(held, 7);
+            assert!(ledger.held() <= HELD_IN_ALL);
+        }
+        assert_eq!(quiet.kept.queue().frames.len(), 2);
+        assert!(quiet.attach(line().0, Some(0)), "it misses nothing");
+    }
+
+    /// Of several that hold more than an even part, only the one with the most loses anything.
+    #[test]
+    fn the_largest_holder_gives_way_first() {
+        let ledger = Arc::<Ledger>::default();
+        let hold = |bot: u128, frames: &[usize]| -> Vec<Line> {
+            let sessions = frames.iter().map(|count| {
+                let mut held = left_alone(&ledger, bot);
+                fill(&mut held, *count);
+                held
+            });
+            sessions.collect()
+        };
+        let kept = |lines: &[Line]| -> usize {
+            let frames = lines.iter().map(|one| one.kept.queue().frames.len());
+            frames.sum()
+        };
+        let most = hold(1, &[7, 7, 7, 7, 3]);
+        let second = hold(2, &[7, 7, 7, 3]);
+        let _others: Vec<_> = (3..6).map(|bot| hold(bot, &[7, 7, 6])).collect();
+        let _last = hold(6, &[7, 3]);
+        assert_eq!((kept(&most), kept(&second)), (31, 24));
+        let _more = hold(6, &[5]);
+        assert!(kept(&most) < 31);
+        assert_eq!(kept(&second), 24);
+    }
+
+    /// Sessions that have not begun yet cannot give way, and that is not for a small bot to pay.
+    #[test]
+    fn a_small_holder_is_spared_when_nobody_else_can_give_way() {
+        let ledger = Arc::<Ledger>::default();
+        let mut quiet = left_alone(&ledger, 100);
+        fill(&mut quiet, 2);
+        let mut beginning: Vec<Line> = (0..5).map(|bot| of_bot(&ledger, bot)).collect();
+        for held in &mut beginning {
+            fill(held, 30);
+        }
+        assert!(ledger.held() > HELD_IN_ALL);
+        assert_eq!(quiet.kept.queue().frames.len(), 2);
+    }
+
+    /// A session with its opening frames ready is not robbed of them before it could show them.
+    #[test]
+    fn a_session_begins_however_much_is_held() {
+        let ledger = Arc::<Ledger>::default();
+        let mut hoards: Vec<Line> = (0..40).map(|at| left_alone(&ledger, at / 8)).collect();
+        for held in &mut hoards {
+            fill(held, 7);
+        }
+        for bot in [0, 100] {
+            let mut fresh = of_bot(&ledger, bot);
+            fill(&mut fresh, 9);
+            for held in &mut hoards {
+                fill(held, 1);
+            }
+            let (out, mut from) = line();
+            assert!(fresh.attach(out, None));
+            assert_eq!(drain(&mut from), 9);
+        }
     }
 }

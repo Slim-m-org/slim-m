@@ -65,9 +65,10 @@ impl Session {
         terms: Terms,
         (durable, fleeting): (broadcast::Receiver<Event>, broadcast::Receiver<Event>),
     ) -> Self {
+        let share = discord.sessions.held.share_of(native.ctx().user_id);
         Self {
             translator: Translator::default(),
-            line: Line::new(discord.sessions.held.clone()),
+            line: Line::new(share),
             discord,
             native,
             terms,
