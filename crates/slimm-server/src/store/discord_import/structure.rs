@@ -255,7 +255,7 @@ impl Store {
                 (everyone, key),
             )
             .await?;
-            start_counting(&mut tx, ChannelId(channel.id), now, channel.is_thread).await?;
+            start_counting(&mut tx, ChannelId(channel.id), now).await?;
         }
         tx.commit().await?;
         Ok(made)
@@ -290,7 +290,6 @@ async fn start_counting(
     conn: &mut SqliteConnection,
     channel: ChannelId,
     now: i64,
-    is_thread: bool,
 ) -> anyhow::Result<()> {
     sqlx::query(
         "INSERT INTO channel_seq_counters (channel_id, stream, next_seq) VALUES (?1, 'message', ?2), (?1, 'canvas', 1)
@@ -310,15 +309,14 @@ async fn start_counting(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    if !is_thread {
-        sqlx::query(
-            "INSERT INTO channel_retention (channel_id, retention_days, updated_at) VALUES (?, 0, ?)
-             ON CONFLICT DO NOTHING",
-        )
-        .bind(channel)
-        .bind(now)
-        .execute(&mut *conn)
-        .await?;
-    }
+    // Threads as well: until one hangs off its message, no parent lends it a rule.
+    sqlx::query(
+        "INSERT INTO channel_retention (channel_id, retention_days, updated_at) VALUES (?, 0, ?)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(channel)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
