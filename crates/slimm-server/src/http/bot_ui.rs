@@ -131,11 +131,42 @@ async fn use_entry(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let bot_id = UserId(parse_uuid(&bot_id)?);
     let id = InteractionId(parse_uuid(&req.id)?);
+    perform_use(&state, ctx.user_id, (channel_id, bot_id), id, req).await
+}
+
+/// A spoken command presses a bot's call control exactly as the dock's button does, checks included.
+pub(crate) async fn use_call_control(
+    state: &AppState,
+    user_id: UserId,
+    (channel_id, bot_id): (ChannelId, UserId),
+    entry_id: &str,
+) -> Result<(), ApiError> {
+    super::participant::require_participant(state, user_id).await?;
+    let id = InteractionId::generate();
+    let req = UseEntryRequest {
+        id: id.to_string(),
+        surface: Surface::CallControl,
+        entry_id: entry_id.to_owned(),
+        message_id: None,
+        option_id: None,
+    };
+    perform_use(state, user_id, (channel_id, bot_id), id, req)
+        .await
+        .map(|_| ())
+}
+
+async fn perform_use(
+    state: &AppState,
+    user_id: UserId,
+    (channel_id, bot_id): (ChannelId, UserId),
+    id: InteractionId,
+    req: UseEntryRequest,
+) -> Result<Json<InteractionDto>, ApiError> {
     let caller = state
         .store
-        .permissions_in_channel(ctx.user_id, channel_id)
+        .permissions_in_channel(user_id, channel_id)
         .await?;
-    if !caller.contains(Permissions::VIEW_CHANNEL) || state.store.is_bot(ctx.user_id).await? {
+    if !caller.contains(Permissions::VIEW_CHANNEL) || state.store.is_bot(user_id).await? {
         return Err(ApiError::Forbidden);
     }
     const GONE: ApiError = ApiError::NotFound("entry not found");
@@ -148,7 +179,7 @@ async fn use_entry(
         return Err(GONE);
     }
     let player = match req.surface {
-        Surface::CallControl => super::watch_seek::live_player(&state, bot_id, channel_id).await?,
+        Surface::CallControl => super::watch_seek::live_player(state, bot_id, channel_id).await?,
         Surface::MessageMenu => None,
     };
     let seek = player
@@ -184,7 +215,7 @@ async fn use_entry(
             if req.message_id.is_some() {
                 return Err(ApiError::BadRequest("a call control names no message"));
             }
-            require_in_call(&state, ctx.user_id, channel_id).await?;
+            require_in_call(state, user_id, channel_id).await?;
             if !state.voice.has_heartbeat(bot_id, channel_id) {
                 return Err(GONE);
             }
@@ -208,14 +239,14 @@ async fn use_entry(
     }
     let display_name = state
         .store
-        .user_profile(ctx.user_id)
+        .user_profile(user_id)
         .await?
         .ok_or(ApiError::Forbidden)?
         .display_name;
     let fresh = Interaction {
         id,
         bot_id,
-        clicker_id: ctx.user_id,
+        clicker_id: user_id,
         channel_id,
         message_id,
         custom_id: entry.id,
@@ -224,7 +255,7 @@ async fn use_entry(
         created_at: now_ms(),
         answered: false,
     };
-    record_and_publish(&state, fresh, display_name, InteractionInput::default()).await
+    record_and_publish(state, fresh, display_name, InteractionInput::default()).await
 }
 
 /// A control that offers options needs one of them, and nothing else takes

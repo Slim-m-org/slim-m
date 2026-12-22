@@ -177,3 +177,21 @@ In `off` the control is not shown, and it is also hidden from a member without `
 The Chat | Transcript pane switch and the full transcript appear only after the viewer turned Captions on in this call, or chose "View transcript" in the same menu; the choice ends with the transcript.
 The always-mode header mark and the `on_request` banner with Stop stay as the passive indicators, and "Mark this moment" and "Add a note" stay in the same menu while a transcript runs.
 The per-device Captions default now means "show captions when a call's transcript is running"; it never starts a request by itself.
+
+## Amendment 2026-12-21: pause and play by voice
+
+While voice commands are on, "hey space, pause stream" and "play stream" (also "pause", "resume", "play", "pause the movie") press the play/pause control of a media bot in the speaker's call.
+Nothing is toggled blindly: the call's watch session says whether the stream is playing, "pause" acts only on a playing stream and "play" only on a paused one.
+The bot is the one holding the call's watch session, which is one per call, so several bots on the call cannot be ambiguous.
+Its control is the one plain button it registered with a `play` or `pause` icon that its player does not hide; none or more than one means no press.
+The press goes through the code behind the dock's route (`POST /channels/{id}/bot-ui/{bot}/interactions`), as the speaker, so the same checks apply: the member must be admitted and not timed out, be on the call and hold the permission the control names, and the bot must be live, connected and on the call; the bot hears the same `interaction.created` frame with the speaker as `user_id`.
+The control is a toggle and the watch session only updates when the bot writes back, so a press is skipped while the same control was pressed, by anyone, since the session was last written; that stops two speakers, or a dock press and a late spoken line, from pressing twice.
+Presses from speech are taken one at a time.
+A dock press landing between that check and the spoken press is not covered.
+A refusal of any kind leaves no trace: no post, no event, no acknowledgement to the speaker.
+A bot that plays without a watch session (a music bot) is not controlled, because nothing says whether it is playing.
+"clip that" stays a mark.
+A note drops a leading "this" or "that" only when punctuation follows it in the line, so "note this, buy milk" keeps "buy milk" and "note this is important" keeps every word.
+The consent text and the always-mode notice now list the commands, and the notice is not made due again by that.
+A wake or cooldown outlives its speech time by 30 s, because lines reach the server 4 to 8 s after it.
+How whisper wrote every command on a real server, listener and LiveKit is in docs/research/voice-command-end-to-end-2026-12-21.md.

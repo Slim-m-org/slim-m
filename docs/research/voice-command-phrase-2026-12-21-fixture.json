@@ -1,0 +1,668 @@
+{
+ "phrase": "hey space",
+ "clips": [
+  {
+   "said": "Hey space, mark this.",
+   "heard": [
+    "Hey Space, mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space, note this, buy milk.",
+   "heard": [
+    "Hey Space, note this, buy milk."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, clip that.",
+   "heard": [
+    "A space, clip that."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Mark this.",
+   "heard": [
+    "Hey Space!",
+    "Mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "Hey space.",
+    "Note by milk."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, pause stream.",
+   "heard": [
+    "A space, pause stream."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, play stream.",
+   "heard": [
+    "Hey Space, play stream."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, pause the movie.",
+   "heard": [
+    "Hey Space, pause the movie."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, resume.",
+   "heard": [
+    "Hey Space, resume!"
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey Space, play."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space. / Pause.",
+   "heard": [
+    "Hey Space.",
+    "Pause."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "I think we should mark the calendar for Friday.",
+   "heard": [
+    "I think we should mark the calendar for Friday."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Can you play that song again later?",
+   "heard": [
+    "Can you play that song again later?"
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "I will pause for a second and then carry on.",
+   "heard": [
+    "I will pause for a second and then carry on."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "We need to space out the releases a bit more.",
+   "heard": [
+    "We need to space out the releases a bit more."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey Mark, did you see the stream last night?",
+   "heard": [
+    "Hey Mark, did you see the stream last night?"
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Play the movie when everyone is here.",
+   "heard": [
+    "Play the movie when everyone is here."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey, space it out a little.",
+   "heard": [
+    "Hey, space it out a little."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "The stream keeps pausing for me.",
+   "heard": [
+    "The stream keeps pausing for me."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "I'll clip that onto my bag later.",
+   "heard": [
+    "I'll clip that onto my bag later."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Can you hear me okay? Let me note that I have a cold.",
+   "heard": [
+    "Can you hear me okay? Let me know that I have a cold."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey Spencer, resume the meeting notes please.",
+   "heard": [
+    "Hey Spencer, resume the meeting notes please."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "There is not much space on this drive, pause the download.",
+   "heard": [
+    "There is not much space on this drive, pause the download."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey space, mark this.",
+   "heard": [
+    "Hey space, mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space, clip that.",
+   "heard": [
+    "Hey space, clip that."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Mark this.",
+   "heard": [
+    "Hey space.",
+    "Mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "Hey Space.",
+    "Note, buy milk."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, pause stream.",
+   "heard": [
+    "Hey space, pause stream."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, play stream.",
+   "heard": [
+    "Hey space, play stream."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, resume.",
+   "heard": [
+    "Hey Space, resume."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey space player."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space. / Pause.",
+   "heard": [
+    "Hey space."
+   ],
+   "expect": "pause",
+   "lost": true
+  },
+  {
+   "said": "Can you hear me okay? Let me note that I have a cold.",
+   "heard": [
+    "Can you hear me okay? Let me know what that I have a cold."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey space, mark this.",
+   "heard": [
+    "Hey Space, Mark Liss."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space, clip that.",
+   "heard": [
+    "Hey space, clip now."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Mark this.",
+   "heard": [
+    "Hey, space.",
+    "Mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "Hey, space.",
+    "Note my meal."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, pause stream.",
+   "heard": [
+    "Hey, Pace, pause stream."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, pause the movie.",
+   "heard": [
+    "Hey, space, pause the movie."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, resume.",
+   "heard": [
+    "Hey, space, resume."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey, space, play."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space. / Pause.",
+   "heard": [
+    "Hey space.",
+    "Pause."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "I will pause for a second and then carry on.",
+   "heard": [
+    "I will pause for a second and carry on."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey, space it out a little.",
+   "heard": [
+    "Hey, space is out at little."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "I'll clip that onto my bag later.",
+   "heard": [
+    "I'll clip that onto my bad later."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Can you hear me okay? Let me note that I have a cold.",
+   "heard": [
+    "Can you hear me okay? Let me know that I am a cold."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey Spencer, resume the meeting notes please.",
+   "heard": [
+    "Hey Spencer, resume the meeting, notice please."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey space, note this, buy milk.",
+   "heard": [
+    "Hey Space, note this by milk."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, clip that.",
+   "heard": [
+    "Hey Space, clip that."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Mark this.",
+   "heard": [
+    "Hey Space.",
+    "Marcus"
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space, pause stream.",
+   "heard": [
+    "Hey Space, post-stream."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, play stream.",
+   "heard": [
+    "Hey Space, playstream."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey Space, play!"
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "Hey space!",
+    "Note by milk."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, pause stream.",
+   "heard": [
+    "Hey Space, pause stream."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, pause the movie.",
+   "heard": [
+    "Hey space, pause the movie."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, resume.",
+   "heard": [
+    "Hey space, resume."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey, space it out a little.",
+   "heard": [
+    "Hey, space sit out a little."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey space, play stream.",
+   "heard": [
+    "Hey space, playstream."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey space, player."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "Hey space.",
+    "Nope, buy milk."
+   ],
+   "expect": "note",
+   "lost": true
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey space, play."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space. / Pause.",
+   "heard": [
+    "Hey Space!"
+   ],
+   "expect": "pause",
+   "lost": true
+  },
+  {
+   "said": "There is not much space on this drive, pause the download.",
+   "heard": [
+    "There's not much space on this drive, pause the download."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey space, mark this.",
+   "heard": [
+    "case pace, mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space, clip that.",
+   "heard": [
+    "Hey Space, Clip-Mot."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Mark this.",
+   "heard": [
+    "Hey space.",
+    "Mach nis."
+   ],
+   "expect": "mark",
+   "lost": true
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "Hey, space.",
+    "Note iMilk."
+   ],
+   "expect": "note"
+  },
+  {
+   "said": "Hey space, play stream.",
+   "heard": [
+    "Hey, space, play stream."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Hey space, resume.",
+   "heard": [
+    "Hi space, Renew."
+   ],
+   "expect": "play",
+   "lost": true
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "Hey, Space, play."
+   ],
+   "expect": "play"
+  },
+  {
+   "said": "Can you play that song again later?",
+   "heard": [
+    "\u0e02\u0e31\u0e19\u0e2d\u0e22\u0e39\u0e48\u0e43\u0e1b\u0e25\u0e32\u0e22\u0e21\u0e32 \u0e2a\u0e2d\u0e07 again later"
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "I will pause for a second and then carry on.",
+   "heard": [
+    "I will pause for a second, and then carry on."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "We need to space out the releases a bit more.",
+   "heard": [
+    "We need to space out the release in a bit more."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "I'll clip that onto my bag later.",
+   "heard": [
+    "I'll clip that onto my mag later."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Can you hear me okay? Let me note that I have a cold.",
+   "heard": [
+    "Can you hear me okay? Let me know to that I have a cold."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey Spencer, resume the meeting notes please.",
+   "heard": [
+    "Hey Spencer, Renew the meeting notice please."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey space, mark this.",
+   "heard": [
+    "K space, mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space, note this, buy milk.",
+   "heard": [
+    "case case, note this, buy milk."
+   ],
+   "expect": "note",
+   "lost": true
+  },
+  {
+   "said": "Hey space. / Mark this.",
+   "heard": [
+    "K space.",
+    "Mark this."
+   ],
+   "expect": "mark"
+  },
+  {
+   "said": "Hey space. / Note buy milk.",
+   "heard": [
+    "case base.",
+    "Note by Meal."
+   ],
+   "expect": "note",
+   "lost": true
+  },
+  {
+   "said": "Hey space, pause stream.",
+   "heard": [
+    "K space, pause stream."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "Hey space, play stream.",
+   "heard": [
+    "case-case, play stream."
+   ],
+   "expect": "play",
+   "lost": true
+  },
+  {
+   "said": "Hey space, resume.",
+   "heard": [
+    "K space, Renew."
+   ],
+   "expect": "play",
+   "lost": true
+  },
+  {
+   "said": "Hey space, play.",
+   "heard": [
+    "case base play."
+   ],
+   "expect": "play",
+   "lost": true
+  },
+  {
+   "said": "Hey space. / Pause.",
+   "heard": [
+    "K space.",
+    "Pause."
+   ],
+   "expect": "pause"
+  },
+  {
+   "said": "We need to space out the releases a bit more.",
+   "heard": [
+    "We need to stay out the releases a bit more."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey Mark, did you see the stream last night?",
+   "heard": [
+    "Hey Mark, did you see the stream lost eye?"
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Can you hear me okay? Let me note that I have a cold.",
+   "heard": [
+    "Can you hear me okay? Let me note that I have a cold."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "Hey Spencer, resume the meeting notes please.",
+   "heard": [
+    "Case pencil, resume the meeting notice please."
+   ],
+   "expect": "none"
+  },
+  {
+   "said": "There is not much space on this drive, pause the download.",
+   "heard": [
+    "There is not much space on this drive, pause the down load."
+   ],
+   "expect": "none"
+  }
+ ]
+}
