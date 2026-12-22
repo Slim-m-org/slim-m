@@ -13,6 +13,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::header::RANGE;
 use axum::http::{HeaderMap, Request, StatusCode};
+use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine as _;
@@ -37,7 +38,17 @@ pub(crate) fn router(discord: &Discord) -> Router {
         .route("/cdn/attachments/{channel}/{file}/{name}", get(attachment))
         .route("/cdn/avatars/{user}/{picture}", get(avatar))
         .route("/cdn/emojis/{picture}", get(emoji))
+        .layer(from_fn_with_state(discord.clone(), limited))
         .with_state(discord.clone())
+}
+
+/// Holds each address to its share before anything is looked up.
+async fn limited(State(discord): State<Discord>, request: Request<Body>, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+    match discord.admit_file(&parts) {
+        Ok(()) => next.run(Request::from_parts(parts, body)).await,
+        Err(refused) => refused.into_response(),
+    }
 }
 
 /// A file's number: the time of its message, and bits from its content.

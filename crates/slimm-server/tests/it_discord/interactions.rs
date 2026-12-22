@@ -456,3 +456,32 @@ async fn a_refused_answer_may_be_given_again_and_a_given_one_may_not() {
     let path = format!("/channels/{}/messages", stage.world.general);
     assert_eq!(stage.world.get(&path).await.as_array().unwrap().len(), 1);
 }
+
+/// The message is out by the time the mark fails. A refusal would have the bot send it again.
+#[tokio::test]
+async fn an_answer_that_cannot_be_marked_is_still_given_once() {
+    for private in [false, true] {
+        let name = format!("unmarked-{private}");
+        let mut stage = stage(&name, json!({"name": "x", "description": "x"})).await;
+        let sent = stage.run(json!([]), None).await;
+        let broken = "CREATE TRIGGER no_mark BEFORE UPDATE OF answered_at ON interactions
+                      BEGIN SELECT RAISE(ABORT, 'injected'); END";
+        sqlx::query(broken)
+            .execute(&stage.world.app.pool)
+            .await
+            .unwrap();
+        let flags = if private { 64 } else { 0 };
+        let answer = json!({"type": 4, "data": {"content": "once", "flags": flags}});
+        let given = stage.answer(&sent, answer.clone()).await;
+        assert_eq!(given.status, 200, "{}", given.body);
+        let again = stage.answer(&sent, answer).await;
+        assert_eq!(again.body["code"], 40060, "{}", again.body);
+
+        let hook = stage.webhook(&sent);
+        let more = json!({"content": "more", "flags": flags});
+        stage.world.ok("POST", &hook, more).await;
+        let path = format!("/channels/{}/messages", stage.world.general);
+        let public = stage.world.get(&path).await.as_array().unwrap().len();
+        assert_eq!(public, if private { 0 } else { 2 });
+    }
+}

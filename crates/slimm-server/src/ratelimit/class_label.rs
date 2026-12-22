@@ -51,6 +51,8 @@ impl Class {
             Class::DiagnosticTransfer => "diagnostic_transfer",
             Class::HelloFailure => "hello_failure",
             Class::BotCall => "bot_call",
+            Class::BotAnswer => "bot_answer",
+            Class::BotFile => "bot_file",
             Class::BotRefusal => "bot_refusal",
             Class::WebAppHelloFailure => "web_app_hello_failure",
             Class::WebAppSave => "web_app_save",

@@ -9,6 +9,7 @@ use slimm_discord::error::Code;
 
 use super::Discord;
 use super::fault::{Answer, Fault};
+use super::interactions::Pass;
 use crate::http::user_limit_key;
 use crate::http::ws::bridge;
 use crate::ids::UserId;
@@ -21,6 +22,24 @@ impl Discord {
         let paid = self.app.limiter.admit(Class::BotCall, &key);
         paid.map_err(|_| Fault::Flooded {
             retry_after: self.wait(Class::BotCall, &key),
+        })
+    }
+
+    /// Charges one interaction for a call that answers it. The bot's other calls go on.
+    pub(crate) fn admit_answer(&self, pass: &Pass) -> Answer<()> {
+        let key = format!("interaction:{}", pass.wire_id);
+        let paid = self.app.limiter.admit(Class::BotAnswer, &key);
+        paid.map_err(|_| Fault::Limited {
+            retry_after: self.wait(Class::BotAnswer, &key),
+        })
+    }
+
+    /// Charges an address for a file, which is fetched without a token.
+    pub(crate) fn admit_file(&self, parts: &Parts) -> Answer<()> {
+        let address = bridge::address(parts, &self.app);
+        let paid = self.app.limiter.admit(Class::BotFile, &address);
+        paid.map_err(|_| Fault::Limited {
+            retry_after: self.wait(Class::BotFile, &address),
         })
     }
 

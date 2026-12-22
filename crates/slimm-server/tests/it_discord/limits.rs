@@ -8,6 +8,7 @@ use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::ratelimit::{Class, RateLimiter};
 
+use super::interactions::stage_in;
 use super::support::app::TestApp;
 use super::world::{PLAIN, Reply, World};
 
@@ -163,4 +164,73 @@ async fn a_send_is_charged_as_one_write_and_no_read() {
         .await;
     let after = [Class::Write, Class::AuthedRead].map(|class| admitted(&limiter, class));
     assert_eq!([after[0] - before[0], after[1] - before[1]], [1, 0]);
+}
+
+/// As on Discord: the person who pressed is waiting, whatever else the bot is busy with.
+#[tokio::test]
+async fn an_answer_to_an_interaction_is_not_one_of_the_bots_calls() {
+    let (world, limiter, key) = limited("answers").await;
+    let mut stage = stage_in(world, json!({"name": "x", "description": "x"})).await;
+    let sent = stage.run(json!([]), None).await;
+    leave(&limiter, Class::BotCall, &key, 0.0);
+    let calls = admitted(&limiter, Class::BotCall);
+    assert_eq!(stage.answer(&sent, json!({"type": 5})).await.status, 200);
+    let hook = stage.webhook(&sent);
+    let said = stage
+        .world
+        .call("POST", &hook, json!({"content": "done"}))
+        .await;
+    assert_eq!(said.status, 200, "{}", said.body);
+    assert_eq!(admitted(&limiter, Class::BotCall), calls);
+    let other = stage.world.call("GET", "/users/@me", Value::Null).await;
+    assert_eq!(other.status, 429);
+}
+
+/// One interaction that is answered without end runs dry by itself, and only itself.
+#[tokio::test]
+async fn one_interaction_takes_only_so_many_answers() {
+    let (world, limiter, _) = limited("one-answer").await;
+    let mut stage = stage_in(world, json!({"name": "x", "description": "x"})).await;
+    let (first, second) = (
+        stage.run(json!([]), None).await,
+        stage.run(json!([]), None).await,
+    );
+    let id = first["id"].as_str().unwrap().to_owned();
+    let rows =
+        sqlx::query_scalar::<_, uuid::Uuid>("SELECT COALESCE(wire_id, id) FROM interactions")
+            .fetch_all(&stage.world.app.pool)
+            .await
+            .unwrap();
+    let wire = rows
+        .into_iter()
+        .find(|row| super::world::number(&row.to_string()) == id);
+    let key = format!("interaction:{}", wire.unwrap());
+    leave(&limiter, Class::BotAnswer, &key, 0.0);
+    let over = stage.answer(&first, json!({"type": 5})).await;
+    assert_eq!(
+        (over.status.as_u16(), &over.body["global"]),
+        (429, &json!(false))
+    );
+    assert_eq!(stage.answer(&second, json!({"type": 5})).await.status, 200);
+}
+
+#[tokio::test]
+async fn files_are_limited_by_address() {
+    let (world, limiter, _) = limited("file-flood").await;
+    let fetch = async |path: &str| {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        world.raw(request).await.status.as_u16()
+    };
+    let paths = [
+        "/cdn/emojis/1.png",
+        "/cdn/avatars/1/x.png",
+        "/cdn/attachments/1/2/a.txt?ex=0&is=00000000000000000000000000000000&a=a&hm=a",
+    ];
+    for path in paths {
+        assert_eq!(fetch(path).await, 404, "{path}");
+    }
+    leave(&limiter, Class::BotFile, "ip:unknown", 0.0);
+    for path in paths {
+        assert_eq!(fetch(path).await, 429, "{path}");
+    }
 }
