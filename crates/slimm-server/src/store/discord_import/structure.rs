@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Categories, channels, threads, roles and their rules.
+//!
+//! Everything goes in under the id its Discord number gives, and an object that is
+//! there already is left as it is: what an admin changed since stays changed.
+
+use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::inbound_space::Rule;
+use slimm_discord::permissions::to_slim;
+use sqlx::SqliteConnection;
+use uuid::Uuid;
+
+use super::{FIRST_LIVE_SEQ, to_column};
+use crate::ids::{ChannelId, RoleId};
+use crate::store::{Store, now_ms};
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NewChannelRow {
+    pub id: Uuid,
+    pub name: String,
+    pub kind: &'static str,
+    pub topic: Option<String>,
+    pub position: i64,
+    pub category: Option<Uuid>,
+    pub slow_mode: i64,
+    pub user_limit: i64,
+    pub created_at: i64,
+    /// Same rules as its category, so a change there reaches it as on Discord.
+    pub synced: bool,
+    /// Out of sight until the message it hangs off is copied.
+    pub is_thread: bool,
+    pub rules: Vec<Rule>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NewRole {
+    pub snowflake: Snowflake,
+    pub name: String,
+    pub permissions: i64,
+    pub position: i64,
+    pub color: Option<i64>,
+    pub hoist: bool,
+    pub mentionable: bool,
+}
+
+/// Where a rule's target lives here: a role, or the account of a person.
+fn target(rule: &Rule, everyone: (Snowflake, RoleId), key: &[u8; 32]) -> (&'static str, Uuid) {
+    if !rule.is_role {
+        return ("member", rule.target.imported_uuid(Kind::User, key));
+    }
+    if rule.target == everyone.0 {
+        return ("role", everyone.1.0);
+    }
+    ("role", rule.target.imported_uuid(Kind::Role, key))
+}
+
+async fn write_rules(
+    conn: &mut SqliteConnection,
+    (table, column): (&str, &str),
+    owner: Uuid,
+    rules: &[Rule],
+    (everyone, key): ((Snowflake, RoleId), &[u8; 32]),
+) -> anyhow::Result<()> {
+    let sql = format!(
+        "INSERT INTO {table} ({column}, target_type, target_id, allow, deny) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT DO NOTHING"
+    );
+    for rule in rules {
+        let (kind, target) = target(rule, everyone, key);
+        let (allow, deny) = (to_slim(rule.allow, 0), to_slim(rule.deny, 0));
+        if allow | deny == 0 {
+            continue;
+        }
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(owner)
+            .bind(kind)
+            .bind(target)
+            .bind(allow)
+            .bind(deny)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+impl Store {
+    pub(crate) async fn imported_everyone_role(&self) -> anyhow::Result<RoleId> {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM roles WHERE is_everyone = 1")
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
+    /// Adds the roles below the Space's own ones, which stay above them, and gives
+    /// everyone the rights they had on Discord the first time a server is copied.
+    pub(crate) async fn place_discord_roles(
+        &self,
+        key: &[u8; 32],
+        guild: Snowflake,
+        everyone_rights: i64,
+        roles: &[NewRole],
+    ) -> anyhow::Result<usize> {
+        let mut tx = self.begin_write().await?;
+        let known: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM discord_id_overrides WHERE kind = ? AND snowflake = ?",
+        )
+        .bind(Kind::Role as i64)
+        .bind(to_column(guild))
+        .fetch_one(&mut *tx)
+        .await?;
+        if known == 0 {
+            sqlx::query("UPDATE roles SET position = position + ? WHERE is_everyone = 0")
+                .bind(roles.len() as i64)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE roles SET permissions = ? WHERE is_everyone = 1")
+                .bind(everyone_rights)
+                .execute(&mut *tx)
+                .await?;
+            // The everyone role has the server's own number there.
+            sqlx::query(
+                "INSERT INTO discord_id_overrides (kind, snowflake, id)
+                 SELECT ?, ?, id FROM roles WHERE is_everyone = 1",
+            )
+            .bind(Kind::Role as i64)
+            .bind(to_column(guild))
+            .execute(&mut *tx)
+            .await?;
+        }
+        let mut added = 0;
+        for role in roles {
+            let id = role.snowflake.imported_uuid(Kind::Role, key);
+            if known != 0 {
+                // One made on Discord since: it enters at the bottom, like a new role here.
+                sqlx::query(
+                    "UPDATE roles SET position = position + 1
+                      WHERE is_everyone = 0 AND NOT EXISTS (SELECT 1 FROM roles WHERE id = ?)",
+                )
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            }
+            let done = sqlx::query(
+                "INSERT INTO roles (id, name, permissions, position, created_at, mentionable, hoist, color)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+            )
+            .bind(id)
+            .bind(&role.name)
+            .bind(role.permissions)
+            .bind(if known == 0 { role.position } else { 1 })
+            .bind(role.snowflake.unix_ms() as i64)
+            .bind(role.mentionable)
+            .bind(role.hoist)
+            .bind(role.color)
+            .execute(&mut *tx)
+            .await?;
+            added += done.rows_affected() as usize;
+        }
+        tx.commit().await?;
+        Ok(added)
+    }
+
+    pub(crate) async fn place_discord_categories(
+        &self,
+        key: &[u8; 32],
+        everyone: (Snowflake, RoleId),
+        categories: &[NewChannelRow],
+    ) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        let offset: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM channel_categories WHERE deleted_at IS NULL",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        for category in categories {
+            let made = sqlx::query(
+                "INSERT INTO channel_categories (id, name, position, created_at) VALUES (?, ?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET deleted_at = NULL WHERE deleted_at IS NOT NULL",
+            )
+            .bind(category.id)
+            .bind(&category.name)
+            .bind(offset + category.position)
+            .bind(category.created_at)
+            .execute(&mut *tx)
+            .await?;
+            if made.rows_affected() == 1 {
+                let table = ("category_overwrites", "category_id");
+                write_rules(
+                    &mut tx,
+                    table,
+                    category.id,
+                    &category.rules,
+                    (everyone, key),
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Makes the channels, each with its history counting down from the first live message.
+    pub(crate) async fn place_discord_channels(
+        &self,
+        key: &[u8; 32],
+        everyone: (Snowflake, RoleId),
+        channels: &[NewChannelRow],
+    ) -> anyhow::Result<Vec<ChannelId>> {
+        let mut tx = self.begin_write().await?;
+        let now = now_ms();
+        let offset: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM channels
+              WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let mut made = Vec::new();
+        for channel in channels {
+            let done = sqlx::query(
+                "INSERT INTO channels (id, name, kind, topic, position, created_at, deleted_at, category_id,
+                                       slow_mode_seconds, user_limit, permissions_synced)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET deleted_at = NULL
+                     WHERE deleted_at IS NOT NULL AND (parent_message_id IS NOT NULL OR excluded.deleted_at IS NULL)",
+            )
+            .bind(channel.id)
+            .bind(&channel.name)
+            .bind(channel.kind)
+            .bind(&channel.topic)
+            .bind(if channel.is_thread { 0 } else { offset + channel.position })
+            .bind(channel.created_at)
+            .bind(channel.is_thread.then_some(now))
+            .bind(channel.category)
+            .bind(channel.slow_mode)
+            .bind(channel.user_limit)
+            .bind(channel.synced)
+            .execute(&mut *tx)
+            .await?;
+            if done.rows_affected() == 0 {
+                continue;
+            }
+            made.push(ChannelId(channel.id));
+            write_rules(
+                &mut tx,
+                ("channel_overwrites", "channel_id"),
+                channel.id,
+                &channel.rules,
+                (everyone, key),
+            )
+            .await?;
+            start_counting(&mut tx, ChannelId(channel.id), now, channel.is_thread).await?;
+        }
+        tx.commit().await?;
+        Ok(made)
+    }
+
+    /// What was sent about the server itself, kept as it came.
+    pub(crate) async fn keep_discord_objects(
+        &self,
+        kind: &str,
+        objects: &[(Snowflake, String)],
+    ) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        for (id, raw) in objects {
+            sqlx::query(
+                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES (?, ?, ?)
+                 ON CONFLICT DO UPDATE SET raw = excluded.raw",
+            )
+            .bind(kind)
+            .bind(to_column(*id))
+            .bind(raw)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+/// A channel's numbers, an age rule that spares what was copied, and a read mark
+/// for everybody here: the history is not news to them.
+async fn start_counting(
+    conn: &mut SqliteConnection,
+    channel: ChannelId,
+    now: i64,
+    is_thread: bool,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO channel_seq_counters (channel_id, stream, next_seq) VALUES (?1, 'message', ?2), (?1, 'canvas', 1)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(channel)
+    .bind(FIRST_LIVE_SEQ)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
+         SELECT id, ?, ?, ? FROM users WHERE is_webhook = 0 AND deleted_at IS NULL
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(channel)
+    .bind(FIRST_LIVE_SEQ - 1)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    if !is_thread {
+        sqlx::query(
+            "INSERT INTO channel_retention (channel_id, retention_days, updated_at) VALUES (?, 0, ?)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(channel)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}

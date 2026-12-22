@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! What the check pass needs: which messages are here, and putting right what is not.
+
+use std::collections::HashMap;
+
+use slimm_discord::ids::{Kind, Snowflake};
+use sqlx::{QueryBuilder, Row};
+use uuid::Uuid;
+
+use super::pages::{PlacedMessage, Target, insert_messages};
+use super::to_column;
+use crate::ids::{ChannelId, MessageId, UserId};
+use crate::store::{MessageDeletion, Store, now_ms};
+
+/// A copied message as it stands here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Held {
+    pub seq: i64,
+    pub edited_at: Option<i64>,
+    pub is_deleted: bool,
+}
+
+impl Store {
+    pub(crate) async fn held_discord_messages(
+        &self,
+        ids: &[Uuid],
+    ) -> anyhow::Result<HashMap<Uuid, Held>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let mut query = QueryBuilder::new(
+            "SELECT id, seq, edited_at, deleted_at IS NOT NULL AS gone FROM messages WHERE id IN (",
+        );
+        let mut list = query.separated(", ");
+        for id in ids {
+            list.push_bind(*id);
+        }
+        query.push(")");
+        let rows = query.build().fetch_all(&self.pool).await?;
+        rows.iter()
+            .map(|row| {
+                let held = Held {
+                    seq: row.try_get("seq")?,
+                    edited_at: row.try_get("edited_at")?,
+                    is_deleted: row.try_get("gone")?,
+                };
+                Ok((row.try_get("id")?, held))
+            })
+            .collect()
+    }
+
+    /// Live messages with a number between these two, both left out.
+    pub(crate) async fn discord_messages_between(
+        &self,
+        channel: ChannelId,
+        low: i64,
+        high: i64,
+    ) -> anyhow::Result<Vec<MessageId>> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM messages WHERE channel_id = ? AND seq > ? AND seq < ? AND deleted_at IS NULL",
+        )
+        .bind(channel)
+        .bind(low)
+        .bind(high)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Fits missing messages, newest first, between two numbers. `None` when there is no room.
+    pub(crate) async fn fill_discord_hole(
+        &self,
+        key: &[u8; 32],
+        channel: (Snowflake, ChannelId),
+        (low, high): (i64, i64),
+        messages: &[(PlacedMessage, Option<UserId>)],
+    ) -> anyhow::Result<Option<usize>> {
+        let step = (high - low) / (messages.len() as i64 + 1);
+        if step < 1 {
+            return Ok(None);
+        }
+        let placed: Vec<_> = messages
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(n, (message, author))| (high - (n as i64 + 1) * step, message, *author))
+            .collect();
+        let mut tx = self.begin_write().await?;
+        let target = Target {
+            key,
+            channel: channel.0,
+            channel_id: channel.1,
+        };
+        let added = insert_messages(&mut tx, &target, &placed).await?;
+        // A line made here for a loose thread has no number on Discord and is not counted.
+        if messages.iter().any(|(message, _)| message.snowflake.0 != 0) {
+            count_copied(&mut tx, channel.0, added as i64).await?;
+        }
+        tx.commit().await?;
+        Ok(Some(added))
+    }
+
+    /// Adds what was said since the walk began, oldest first, after everything that is here.
+    pub(crate) async fn append_discord_messages(
+        &self,
+        key: &[u8; 32],
+        channel: (Snowflake, ChannelId),
+        messages: &[(PlacedMessage, Option<UserId>)],
+        top: Snowflake,
+    ) -> anyhow::Result<usize> {
+        let mut tx = self.begin_write().await?;
+        let count = messages.len() as i64;
+        let next: i64 = sqlx::query_scalar(
+            "UPDATE channel_seq_counters SET next_seq = next_seq + ? WHERE channel_id = ? AND stream = 'message'
+             RETURNING next_seq",
+        )
+        .bind(count)
+        .bind(channel.1)
+        .fetch_one(&mut *tx)
+        .await?;
+        let placed: Vec<_> = messages
+            .iter()
+            .enumerate()
+            .map(|(n, (message, author))| (next - count + n as i64, message, *author))
+            .collect();
+        let target = Target {
+            key,
+            channel: channel.0,
+            channel_id: channel.1,
+        };
+        let added = insert_messages(&mut tx, &target, &placed).await?;
+        if messages.iter().any(|(message, _)| message.snowflake.0 != 0) {
+            count_copied(&mut tx, channel.0, added as i64).await?;
+        }
+        sqlx::query("UPDATE discord_channels SET top = ? WHERE snowflake = ?")
+            .bind(to_column(top))
+            .bind(to_column(channel.0))
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(added)
+    }
+
+    /// An edit made on Discord after the message was copied.
+    pub(crate) async fn edit_discord_message(
+        &self,
+        id: Uuid,
+        content: &str,
+        edited_at: i64,
+    ) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        let channel: Option<ChannelId> = sqlx::query_scalar(
+            "UPDATE messages SET content = ?, edited_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING channel_id",
+        )
+        .bind(content)
+        .bind(edited_at)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(channel) = channel {
+            crate::store::message_ops::insert_message_op(
+                &mut tx,
+                channel,
+                MessageId(id),
+                "edit",
+                None,
+                now_ms(),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// A message deleted on Discord after it was copied, removed as nobody's doing.
+    /// Forwards of it live on there, so the copied ones are cut loose from it first.
+    pub(crate) async fn delete_discord_message(
+        &self,
+        key: &[u8; 32],
+        channel: Snowflake,
+        id: MessageId,
+    ) -> anyhow::Result<MessageDeletion> {
+        let forwards: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT message_id FROM message_forwards WHERE origin_message_id = ?",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        let is_copied = |id: &Uuid| {
+            Snowflake::from_uuid(*id).is_some_and(|s| s.is_imported(*id, Kind::Message, key))
+        };
+        for forward in forwards.into_iter().filter(is_copied) {
+            sqlx::query("UPDATE message_forwards SET origin_message_id = ? WHERE message_id = ?")
+                .bind(Uuid::nil())
+                .bind(forward)
+                .execute(&self.pool)
+                .await?;
+        }
+        let gone = self.delete_message_as(id, None).await?;
+        let mut conn = self.pool.acquire().await?;
+        count_copied(&mut conn, channel, -1).await?;
+        Ok(gone)
+    }
+
+    /// Threads whose first message is gone, or that never had one, still out of sight.
+    pub(crate) async fn loose_discord_threads(
+        &self,
+        parent: Snowflake,
+    ) -> anyhow::Result<Vec<Snowflake>> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT d.snowflake FROM discord_channels d JOIN channels c ON c.id = d.channel_id
+              WHERE d.parent = ? AND d.kind IN (10, 11) AND c.parent_message_id IS NULL ORDER BY d.snowflake DESC",
+        )
+        .bind(to_column(parent))
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(super::from_column).collect())
+    }
+
+    /// The numbers of the copied messages right after and right before a moment.
+    pub(crate) async fn discord_neighbours(
+        &self,
+        channel: ChannelId,
+        at: i64,
+    ) -> anyhow::Result<(Option<i64>, Option<i64>)> {
+        Ok(sqlx::query_as(
+            "SELECT (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at <= ?2 AND deleted_at IS NULL ORDER BY created_at DESC, seq DESC LIMIT 1),
+                    (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at > ?2 AND deleted_at IS NULL ORDER BY created_at, seq LIMIT 1)",
+        )
+        .bind(channel)
+        .bind(at)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+}
+
+async fn count_copied(
+    conn: &mut sqlx::SqliteConnection,
+    channel: Snowflake,
+    by: i64,
+) -> anyhow::Result<()> {
+    sqlx::query("UPDATE discord_channels SET copied = copied + ? WHERE snowflake = ?")
+        .bind(by)
+        .bind(to_column(channel))
+        .execute(conn)
+        .await?;
+    Ok(())
+}

@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! What copying a Discord server writes. The engine is `crate::discord::import`;
+//! docs/discord-compat/mapping.md says what goes where.
+//!
+//! Statements here are plain `sqlx::query`: most are built for a whole page at once.
+
+mod channels;
+mod files;
+mod jobs;
+mod pages;
+mod people;
+mod repair;
+mod structure;
+
+pub(crate) use channels::{ChannelRow, ChannelState};
+pub(crate) use files::{OpenFile, StoredFile};
+pub(crate) use jobs::{Import, ImportState, Note, Phase};
+pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
+pub(crate) use people::{PersonRow, imported_name};
+pub(crate) use structure::{NewChannelRow, NewRole};
+
+/// History counts down from here and what is said afterwards counts up.
+pub(crate) const FIRST_LIVE_SEQ: i64 = 1 << 40;
+/// Room left between two messages, so that one found missing later fits in its place.
+pub(crate) const SEQ_STEP: i64 = 1024;
+
+/// Discord ids are 63-bit numbers, so a signed column holds every one of them.
+pub(crate) fn to_column(id: slimm_discord::ids::Snowflake) -> i64 {
+    id.0 as i64
+}
+
+pub(crate) fn from_column(id: i64) -> slimm_discord::ids::Snowflake {
+    slimm_discord::ids::Snowflake(id as u64)
+}

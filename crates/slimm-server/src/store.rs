@@ -51,6 +51,7 @@ mod credentials;
 mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
+pub(crate) mod discord_import;
 mod dms;
 mod dock_sources;
 mod emoji;
