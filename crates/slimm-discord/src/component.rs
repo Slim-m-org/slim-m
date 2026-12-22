@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Buttons, menus, text inputs and the layout pieces around them.
+//!
+//! One flat struct with a numeric `type`, as on the wire: fields of a kind this
+//! server does not know stay in `extra` and read back unchanged.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::embed::null_is_empty;
+use crate::emoji::PartialEmoji;
+
+pub const ACTION_ROW: u8 = 1;
+pub const BUTTON: u8 = 2;
+pub const STRING_SELECT: u8 = 3;
+pub const TEXT_INPUT: u8 = 4;
+pub const USER_SELECT: u8 = 5;
+pub const ROLE_SELECT: u8 = 6;
+pub const MENTIONABLE_SELECT: u8 = 7;
+pub const CHANNEL_SELECT: u8 = 8;
+pub const SECTION: u8 = 9;
+pub const TEXT_DISPLAY: u8 = 10;
+pub const CONTAINER: u8 = 17;
+pub const LABEL: u8 = 18;
+
+pub const STYLE_PRIMARY: u8 = 1;
+pub const STYLE_SECONDARY: u8 = 2;
+pub const STYLE_SUCCESS: u8 = 3;
+pub const STYLE_DANGER: u8 = 4;
+pub const STYLE_LINK: u8 = 5;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Component {
+    #[serde(rename = "type")]
+    pub kind: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<PartialEmoji>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_values: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_values: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<SelectOption>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_length: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "null_is_empty"
+    )]
+    pub components: Vec<Component>,
+    /// A label's single child.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component: Option<Box<Component>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SelectOption {
+    pub label: String,
+    pub value: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<PartialEmoji>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub default: bool,
+}
+
+impl Component {
+    pub fn row(components: Vec<Self>) -> Self {
+        Self {
+            kind: ACTION_ROW,
+            components,
+            ..Self::default()
+        }
+    }
+
+    pub fn is_select(&self) -> bool {
+        self.kind == STRING_SELECT || (USER_SELECT..=CHANNEL_SELECT).contains(&self.kind)
+    }
+
+    /// This component and everything inside it, outermost first.
+    pub fn walk<'a>(&'a self, visit: &mut impl FnMut(&'a Component)) {
+        visit(self);
+        for child in self.components.iter().chain(self.component.as_deref()) {
+            child.walk(visit);
+        }
+    }
+}
+
+/// Gives every component the number Discord fills in, counted in reading order.
+pub fn numbered(mut components: Vec<Component>) -> Vec<Component> {
+    fn fill(components: &mut [Component], next: &mut i64) {
+        for component in components {
+            if component.id.is_none_or(|id| id == 0) {
+                component.id = Some(*next);
+            }
+            *next += 1;
+            fill(&mut component.components, next);
+            if let Some(child) = component.component.as_deref_mut() {
+                fill(std::slice::from_mut(child), next);
+            }
+        }
+    }
+    fill(&mut components, &mut 1);
+    components
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_unknown_piece_reads_back_unchanged() {
+        let sent = json!({"type": 12, "items": [{"media": {"url": "https://example.org/a"}}]});
+        let read: Component = serde_json::from_value(sent.clone()).unwrap();
+        assert_eq!(serde_json::to_value(read).unwrap(), sent);
+    }
+
+    #[test]
+    fn numbers_are_filled_in_reading_order() {
+        let row = json!({"type": 1, "components": [{"type": 2, "id": 40}, {"type": 2}]});
+        let rows = numbered(vec![serde_json::from_value(row).unwrap()]);
+        assert_eq!(rows[0].id, Some(1));
+        let ids: Vec<_> = rows[0].components.iter().map(|c| c.id).collect();
+        assert_eq!(ids, [Some(40), Some(3)]);
+    }
+
+    #[test]
+    fn a_walk_reaches_a_labels_child() {
+        let label = json!({"type": 18, "component": {"type": 4, "custom_id": "why"}});
+        let label: Component = serde_json::from_value(label).unwrap();
+        let mut found = Vec::new();
+        label.walk(&mut |c| found.push(c.kind));
+        assert_eq!(found, [LABEL, TEXT_INPUT]);
+    }
+}

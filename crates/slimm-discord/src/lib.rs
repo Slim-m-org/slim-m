@@ -1,6 +1,24 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Discord's side of the compatible bot API and the importer: ids, wire objects
-//! and translation rules. Nothing here touches the database or the network.
-//! The design is in `docs/discord-compat/design.md`.
+//! Discord's ids, wire objects and rules, with no database and no network.
+//!
+//! One file per kind of object. The structs read what Discord sends (missing
+//! fields take their default) and write what Discord's description requires.
 
+pub mod attachment;
+pub mod channel;
+pub mod command;
+pub mod component;
+pub mod embed;
+pub mod emoji;
+pub mod error;
+pub mod gateway;
+pub mod guild;
 pub mod ids;
+pub mod interaction;
+pub mod member;
+pub mod message;
+pub mod permissions;
+pub mod role;
+pub mod text;
+pub mod time;
+pub mod user;

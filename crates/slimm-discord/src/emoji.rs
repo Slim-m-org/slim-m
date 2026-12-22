@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Custom emoji, and the short form reactions and buttons use.
+
+use serde::{Deserialize, Serialize};
+
+use crate::ids::Snowflake;
+use crate::user::User;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Emoji {
+    pub id: Snowflake,
+    pub name: String,
+    pub roles: Vec<Snowflake>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<User>,
+    pub require_colons: bool,
+    pub managed: bool,
+    pub animated: bool,
+    pub available: bool,
+}
+
+/// An emoji inside another object: `id` is null for a Unicode one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PartialEmoji {
+    pub id: Option<Snowflake>,
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub animated: bool,
+}
+
+impl PartialEmoji {
+    pub fn unicode(name: impl Into<String>) -> Self {
+        Self {
+            name: Some(name.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn custom(id: Snowflake, name: impl Into<String>, animated: bool) -> Self {
+        Self {
+            id: Some(id),
+            name: Some(name.into()),
+            animated,
+        }
+    }
+
+    /// The form used in a reaction's address: the character itself, or `name:id`.
+    pub fn parse_path(text: &str) -> Self {
+        let bare = text.trim_start_matches("a:");
+        match bare
+            .rsplit_once(':')
+            .map(|(n, id)| (n, Snowflake::parse(id)))
+        {
+            Some((name, Some(id))) => Self::custom(id, name, text.starts_with("a:")),
+            _ => Self::unicode(text),
+        }
+    }
+}
+
+/// One emoji's count on a message.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Reaction {
+    pub emoji: PartialEmoji,
+    pub count: i64,
+    pub count_details: ReactionCounts,
+    pub burst_colors: Vec<String>,
+    pub me: bool,
+    pub me_burst: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReactionCounts {
+    pub burst: i64,
+    pub normal: i64,
+}
+
+impl Reaction {
+    pub fn new(emoji: PartialEmoji, count: i64, me: bool) -> Self {
+        Self {
+            emoji,
+            count,
+            count_details: ReactionCounts {
+                burst: 0,
+                normal: count,
+            },
+            me,
+            ..Self::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reaction_address_is_a_character_or_a_name_and_an_id() {
+        assert_eq!(
+            PartialEmoji::parse_path("\u{1f44d}"),
+            PartialEmoji::unicode("\u{1f44d}")
+        );
+        let blob = PartialEmoji::custom(Snowflake(12), "blob", false);
+        assert_eq!(PartialEmoji::parse_path("blob:12"), blob);
+        let moving = PartialEmoji::custom(Snowflake(12), "blob", true);
+        assert_eq!(PartialEmoji::parse_path("a:blob:12"), moving);
+        assert_eq!(
+            PartialEmoji::parse_path("a:b"),
+            PartialEmoji::unicode("a:b")
+        );
+    }
+}
