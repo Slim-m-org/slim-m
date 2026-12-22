@@ -64,6 +64,7 @@ pub use event::{
 use event_class::is_ephemeral;
 pub(crate) use event_class::moves_permissions;
 pub use event_util::{CastBallot, ReactionMoved};
+pub(crate) use handshake::MAX_PENDING_PER_ADDRESS;
 pub use handshake::{PendingGuard, UserSocketGuard};
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};

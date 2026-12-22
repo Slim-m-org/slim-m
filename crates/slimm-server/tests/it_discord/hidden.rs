@@ -10,6 +10,12 @@ use super::world::{World, number};
 /// A channel only the owner sees.
 async fn closed_channel(world: &World) -> String {
     let id = world.app.create_channel("staff").await;
+    hide(world, &id).await;
+    id
+}
+
+/// Leaves the channel to the owner.
+pub async fn hide(world: &World, id: &str) {
     let roles = world
         .native(&world.app.admin.token, "GET", "/roles", Value::Null)
         .await;
@@ -25,7 +31,6 @@ async fn closed_channel(world: &World) -> String {
     world
         .native(&world.app.admin.token, "PUT", &path, body)
         .await;
-    id
 }
 
 #[tokio::test]
@@ -96,5 +101,62 @@ async fn another_bots_interaction_is_nobodys_business() {
         .world
         .call("POST", &path, json!({"content": "x"}))
         .await;
+    assert!(reply.status.is_client_error(), "{}", reply.body);
+}
+
+/// A person may see more than the bot whose command they use.
+#[tokio::test]
+async fn a_command_that_names_a_hidden_channel_tells_the_bot_nothing_of_it() {
+    let world = World::with("hidden-option", 0).await;
+    let hidden = closed_channel(&world).await;
+    let options = json!([{"type": 7, "name": "where", "description": "x"}]);
+    let command = json!({"name": "look", "description": "x", "options": options});
+    let mut stage = super::interactions::stage_in(world, command).await;
+    let admin = stage.world.app.admin.token.clone();
+    let offers = format!("/channels/{}/app-commands", stage.world.general_uuid);
+    let offers = stage
+        .world
+        .native(&admin, "GET", &offers, Value::Null)
+        .await;
+    let run = format!(
+        "/channels/{}/app-commands/{}/run",
+        stage.world.general_uuid,
+        offers[0]["id"].as_str().unwrap()
+    );
+    let options = json!([{"name": "where", "type": 7, "value": hidden}]);
+    let body = json!({"id": uuid::Uuid::now_v7(), "options": options});
+    stage.world.native(&admin, "POST", &run, body).await;
+    let sent = stage.interaction().await;
+    assert!(!sent.to_string().contains("staff"), "{sent}");
+    assert!(sent["data"]["resolved"]["channels"].is_null(), "{sent}");
+
+    let there = format!("/channels/{hidden}/app-commands");
+    let there = stage.world.native(&admin, "GET", &there, Value::Null).await;
+    assert_eq!(there, json!([]), "its commands are not on offer there");
+}
+
+#[tokio::test]
+async fn what_a_bot_writes_does_not_reach_into_a_hidden_channel() {
+    let world = World::with("hidden-compose", 0).await;
+    let hidden = closed_channel(&world).await;
+    let admin = &world.app.admin.token;
+    let path = format!("/channels/{hidden}/messages");
+    let body = json!({"id": uuid::Uuid::now_v7(), "content": "salaries"});
+    let secret = world.native(admin, "POST", &path, body).await;
+
+    let text = format!("see <#{}>", number(&hidden));
+    let picker = json!({"type": 1, "components": [{"type": 8, "custom_id": "place"}]});
+    world
+        .say(json!({"content": text, "components": [picker]}))
+        .await;
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    let shown = world.native(admin, "GET", &path, Value::Null).await;
+    assert!(!shown.to_string().contains(&hidden), "{shown}");
+    assert!(!shown.to_string().contains("staff"), "{shown}");
+
+    let forward = json!({"message_reference": {
+        "type": 1, "channel_id": number(&hidden), "message_id": number(secret["id"].as_str().unwrap())}});
+    let path = format!("/channels/{}/messages", world.general);
+    let reply = world.call("POST", &path, forward).await;
     assert!(reply.status.is_client_error(), "{}", reply.body);
 }

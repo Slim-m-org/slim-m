@@ -18,8 +18,8 @@ const IN_ALL: usize = crate::hub::MAX_CONNECTIONS;
 /// How often a bot may identify a day, as on Discord.
 pub(crate) const STARTS_A_DAY: u32 = 1000;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-/// How many parts of a bot may start at once: as many as it can have.
-pub(crate) const STARTS_AT_ONCE: usize = PER_BOT;
+/// How many parts of a bot may start at once: as many as one address may have in the handshake.
+pub(crate) const STARTS_AT_ONCE: usize = crate::hub::MAX_PENDING_PER_ADDRESS;
 const AT_ONCE: Duration = Duration::from_secs(5);
 /// Discord lists all members to one bot this often.
 const LIST_EVERY: Duration = Duration::from_secs(30);

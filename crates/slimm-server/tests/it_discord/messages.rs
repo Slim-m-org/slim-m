@@ -162,6 +162,20 @@ async fn many_messages_go_at_once() {
 }
 
 #[tokio::test]
+async fn messages_older_than_two_weeks_do_not_go_in_bulk() {
+    let world = World::start("bulk-old").await;
+    let path = format!("/channels/{}/messages/bulk-delete", world.general);
+    let from = |days: i64| {
+        let at = super::world::now_ms() - days * 24 * 60 * 60 * 1000 - 60_000;
+        // Discord counts from the start of 2015.
+        let low = (at - 1_420_070_400_000) << 22;
+        json!({"messages": [low.to_string(), (low + 1).to_string()]})
+    };
+    world.refused(("POST", &path), from(14), 400, 50034).await;
+    world.ok("POST", &path, from(13)).await;
+}
+
+#[tokio::test]
 async fn reactions_are_added_listed_and_taken_back() {
     let world = World::start("reactions").await;
     let sent = world.say(json!({"content": "vote"})).await;

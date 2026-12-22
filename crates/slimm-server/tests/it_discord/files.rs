@@ -6,14 +6,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::body::{Body, Bytes};
 use axum::http::Request;
+use hmac::{Hmac, Mac};
 use serde_json::json;
+use sha2::Sha256;
 use slimm_server::media::Media;
 
 use super::description::judge;
 use super::support::app::TestApp;
 use super::world::{PLAIN, World};
 
-fn form(payload: &str, files: &[(&str, &str, &str)]) -> String {
+pub fn form(payload: &str, files: &[(&str, &str, &str)]) -> String {
     let mut body = format!(
         "--b\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n{payload}\r\n"
     );
@@ -58,7 +60,7 @@ async fn a_file_alone_makes_a_message_and_can_be_fetched() {
     assert_eq!(fetched.status, 200);
 }
 
-fn posted(world: &World, body: Body) -> Request<Body> {
+pub fn posted(world: &World, body: Body) -> Request<Body> {
     Request::post(format!("/api/v10/channels/{}/messages", world.general))
         .header("authorization", format!("Bot {}", world.bot))
         .header("content-type", "multipart/form-data; boundary=b")
@@ -120,4 +122,49 @@ async fn a_form_says_its_json_once() {
     let reply = world.raw(posted(&world, body)).await;
     assert_eq!(reply.status, 400);
     assert!(reply.body["errors"]["payload_json"].is_object());
+}
+
+#[tokio::test]
+async fn a_file_link_ends_and_cannot_be_made_to_last() {
+    let world = World::start("file-link").await;
+    let sent = world
+        .raw(posted(
+            &world,
+            Body::from(form("{}", &[("files[0]", "a.txt", "one")])),
+        ))
+        .await;
+    let url = sent.body["attachments"][0]["url"].as_str().unwrap();
+    let local = &url[url.find("/cdn/").unwrap()..];
+    let part = |name: &str| {
+        let rest = &local[local.find(name).unwrap() + name.len()..];
+        rest.split('&').next().unwrap().to_owned()
+    };
+    let (until, reader, hash) = (part("ex="), part("is="), part("&a="));
+    let until = i64::from_str_radix(&until, 16).unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    let left = until - super::world::now_ms();
+    assert!((day - 60_000..=2 * day).contains(&left), "{left}");
+    let key = world.app.store.discord_key().await.unwrap();
+    let sign = |until: i64| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+        mac.update(b"file");
+        mac.update(uuid::Uuid::parse_str(&reader).unwrap().as_bytes());
+        mac.update(&until.to_be_bytes());
+        mac.update(hash.as_bytes());
+        let tag = mac.finalize().into_bytes();
+        tag.iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let path = &local[..local.find('?').unwrap()];
+    let fetch = async |until: i64, hm: String| {
+        let link = format!("{path}?ex={until:x}&is={reader}&a={hash}&hm={hm}");
+        let request = Request::get(link).body(Body::empty()).unwrap();
+        world.raw(request).await.status.as_u16()
+    };
+    let soon = super::world::now_ms() + 60_000;
+    assert_eq!(fetch(soon, sign(soon)).await, 200);
+    assert_eq!(fetch(until + day, sign(until)).await, 404);
+    let past = super::world::now_ms() - 1;
+    assert_eq!(fetch(past, sign(past)).await, 404);
 }

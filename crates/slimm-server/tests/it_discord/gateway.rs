@@ -162,21 +162,35 @@ async fn only_what_was_asked_for_is_sent_and_text_only_with_its_intent() {
 #[tokio::test]
 async fn a_lost_connection_resumes_where_it_was() {
     let world = World::start("resume").await;
-    let live = Live::start(&world, EVERYTHING).await;
+    let mut live = Live::start(&world, EVERYTHING).await;
+    let member = &world.app.member.token;
+    let seen = live.seen;
+    // The bot's side never got these two, though the session had already sent them.
+    for text in ["one", "two"] {
+        world.person_says(member, text).await;
+        live.next("MESSAGE_CREATE").await;
+    }
+    let (session, _) = live.cut();
     let addr = listen(&world).await;
-    let (session, seen) = live.cut();
-    world
-        .person_says(&world.app.member.token, "while you were away")
-        .await;
     let mut back = Live::open(addr, "").await;
     back.seen = seen;
     back.send(json!({"op": 6, "d": {"token": world.bot, "session_id": session, "seq": seen}}))
         .await;
+    let mut told = Vec::new();
+    loop {
+        let frame = back.frame().await.expect("the connection stays open");
+        if frame["t"] == "RESUMED" {
+            break;
+        }
+        told.extend(frame["d"]["content"].as_str().map(str::to_owned));
+    }
     assert_eq!(
-        back.next("MESSAGE_CREATE").await["content"],
-        "while you were away"
+        told,
+        ["one", "two"],
+        "what was missed comes first, in order"
     );
-    back.next("RESUMED").await;
+    world.person_says(member, "three").await;
+    assert_eq!(back.next("MESSAGE_CREATE").await["content"], "three");
 
     let mut lost = Live::open(addr, "").await;
     lost.send(json!({"op": 6, "d": {"token": world.bot, "session_id": "nope", "seq": 1}}))
@@ -279,4 +293,67 @@ async fn people_coming_and_going_are_told() {
         live.next("GUILD_MEMBER_REMOVE").await["user"]["id"],
         came["user"]["id"]
     );
+}
+
+#[tokio::test]
+async fn a_bot_that_sends_too_many_frames_is_cut_off() {
+    let world = World::start("frames").await;
+    let mut live = Live::open(listen(&world).await, "").await;
+    for _ in 0..120 {
+        live.send(json!({"op": 1, "d": null})).await;
+        live.op(11).await;
+    }
+    live.send(json!({"op": 1, "d": null})).await;
+    while live.frame().await.is_some() {}
+    assert_eq!(live.closed, Some(4008));
+}
+
+#[tokio::test]
+async fn a_bot_that_starts_too_often_is_told_to_wait_and_the_count_is_announced() {
+    let world = World::start("starts").await;
+    let left = async || {
+        let said = world.get("/gateway/bot").await;
+        let limit = said["session_start_limit"].clone();
+        (limit["remaining"].as_u64().unwrap(), limit)
+    };
+    let (before, limit) = left().await;
+    assert_eq!((before, &limit["total"]), (1000, &json!(1000)));
+    let addr = listen(&world).await;
+    let (mut all, mut refused) = (Vec::new(), 0);
+    for shard in 0..9 {
+        let mut live = Live::open(addr, "").await;
+        let who = json!({"token": world.bot, "intents": 0, "properties": {}, "shard": [shard, 9]});
+        live.send(json!({"op": 2, "d": who})).await;
+        let first = live.frame().await.expect("nobody is thrown out");
+        refused += usize::from(first["op"] == 9);
+        all.push(live);
+    }
+    assert_eq!(refused, 1);
+    assert_eq!(left().await.0, 1000 - 8);
+}
+
+#[tokio::test]
+async fn the_whole_member_list_needs_its_intent_and_comes_twice_a_minute() {
+    let world = World::start("member-list").await;
+    let all =
+        json!({"op": 8, "d": {"guild_id": world.guild, "query": "", "limit": 0, "nonce": "n"}});
+    let mut without = Live::start(&world, GUILDS).await;
+    without.send(all.clone()).await;
+    assert_eq!(without.until_quiet().await, [] as [String; 0]);
+    let named = json!({"op": 8, "d": {"guild_id": world.guild, "query": "mem", "limit": 5}});
+    without.send(named).await;
+    let chunk = without.next("GUILD_MEMBERS_CHUNK").await;
+    assert_eq!(chunk["members"][0]["user"]["username"], "member");
+
+    let mut with = Live::start(&world, EVERYTHING).await;
+    with.send(all.clone()).await;
+    with.next("GUILD_MEMBERS_CHUNK").await;
+    with.send(all).await;
+    let wait = with.next("RATE_LIMITED").await;
+    assert_eq!(
+        (&wait["opcode"], &wait["meta"]["nonce"]),
+        (&json!(8), &json!("n"))
+    );
+    let seconds = wait["retry_after"].as_f64().unwrap();
+    assert!((1.0..=30.0).contains(&seconds), "{wait}");
 }

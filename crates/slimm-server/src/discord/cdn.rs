@@ -2,7 +2,7 @@
 //! Files, avatars and emoji at the addresses libraries expect, without a token.
 //!
 //! Discord's files are open to whoever has the link. Ours are not, so a link is
-//! signed for one bot and for a day, and is checked again when it is used: a
+//! signed for one bot and for one to two days, and is checked again when it is used: a
 //! bot that lost sight of the channel gets nothing. Pictures carry a keyed hash
 //! in their address, so only somebody who was shown the person can load them.
 
@@ -30,7 +30,7 @@ use crate::http;
 use crate::ids::{EmojiId, UserId};
 use crate::store::now_ms;
 
-const LINK_LIFE_MS: i64 = 24 * 60 * 60 * 1000;
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub(crate) fn router(discord: &Discord) -> Router {
     Router::new()
@@ -64,8 +64,8 @@ pub(crate) struct FileLink<'a> {
 
 impl FileLink<'_> {
     pub(crate) fn signed_path(&self, key: &[u8; 32]) -> String {
-        // Whole days, so the same message gives the same link for a while and caches work.
-        let until = (now_ms() / LINK_LIFE_MS + 2) * LINK_LIFE_MS;
+        // Until the end of tomorrow: the link stays the same all day, so caches work.
+        let until = (now_ms() / DAY_MS + 2) * DAY_MS;
         format!(
             "/cdn/attachments/{}/{}/{}?ex={until:x}&is={}&a={}&hm={}",
             self.channel,

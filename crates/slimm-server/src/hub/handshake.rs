@@ -11,7 +11,7 @@ use crate::ids::UserId;
 
 /// How many unauthenticated sockets one address may hold open at once. A real client has one,
 /// briefly, so this only ever refuses a flood.
-const MAX_PENDING_PER_ADDRESS: usize = 8;
+pub(crate) const MAX_PENDING_PER_ADDRESS: usize = 8;
 
 /// How many unauthenticated sockets one IPv6 /48 may hold, as a multiple of the per-address share.
 const PREFIX_SHARE: usize = 4;

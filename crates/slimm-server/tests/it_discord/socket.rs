@@ -69,8 +69,12 @@ impl Live {
     }
 
     pub async fn identify(&mut self, token: &str, intents: u64) {
+        self.identify_as(token, intents, [0, 1]).await;
+    }
+
+    pub async fn identify_as(&mut self, token: &str, intents: u64, shard: [u32; 2]) {
         let who = json!({"token": token, "intents": intents, "compress": false,
-            "properties": {"os": "linux", "browser": "test", "device": "test"}, "shard": [0, 1]});
+            "properties": {"os": "linux", "browser": "test", "device": "test"}, "shard": shard});
         self.send(json!({"op": 2, "d": who})).await;
         self.ready = self.next("READY").await;
         self.session = self.ready["session_id"].as_str().unwrap().to_owned();

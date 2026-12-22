@@ -8,6 +8,7 @@ mod support;
 mod bans;
 mod commands;
 mod coverage;
+mod cut_off;
 mod description;
 mod emoji_and_text;
 mod files;
