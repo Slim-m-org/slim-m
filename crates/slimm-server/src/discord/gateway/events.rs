@@ -109,10 +109,11 @@ impl Session {
             } => {
                 let payload = crate::discord::interactions::payload(view, interaction, input);
                 let payload = payload.await?.map(serde_json::to_value).transpose()?;
-                payload
-                    .into_iter()
-                    .map(|data| Told::new("INTERACTION_CREATE", data))
-                    .collect()
+                let told = payload.into_iter().map(|data| Told {
+                    private: data["guild_id"].is_null(),
+                    ..Told::new("INTERACTION_CREATE", data)
+                });
+                told.collect()
             }
             Event::TypingStarted {
                 channel_id,

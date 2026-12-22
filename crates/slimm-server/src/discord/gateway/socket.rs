@@ -14,8 +14,10 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use super::line::{Out, line};
 use super::packing::{Packed, Packing};
-use super::session::{Order, Out, Session, Terms, line};
+use super::registry::NotNow;
+use super::session::{Order, Session, Terms};
 use super::{presence, ready};
 use crate::discord::Discord;
 use crate::discord::ids::Ids;
@@ -114,10 +116,18 @@ async fn converse(
     let deadline = Instant::now() + discord.app.hub.auth_deadline();
     let mut attached = loop {
         let next = tokio::time::timeout_at(deadline, wire.next()).await;
-        let frame = next.map_err(|_| End::Code(Close::SessionTimedOut))??;
+        let Ok(next) = next else {
+            let limiter = &discord.app.limiter;
+            limiter.check(Class::HelloFailure, &opening.address);
+            return Err(End::Code(Close::SessionTimedOut));
+        };
+        let frame = next?;
         match frame.op {
             op::HEARTBEAT => wire.control(op::HEARTBEAT_ACK, Value::Null).await?,
-            op::IDENTIFY => break identify(&discord, &opening, read(frame.d)?).await?,
+            op::IDENTIFY => match identify(&discord, &opening, read(frame.d)?).await? {
+                Some(attached) => break attached,
+                None => wire.control(op::INVALID_SESSION, json!(false)).await?,
+            },
             op::RESUME => match resume(&discord, &opening, read(frame.d)?).await? {
                 Some(attached) => break attached,
                 None => wire.control(op::INVALID_SESSION, json!(false)).await?,
@@ -137,7 +147,7 @@ async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
     loop {
         tokio::select! {
             out = attached.out.recv() => match out {
-                Some(Out::Frame(frame)) => wire.text(&frame).await?,
+                Some(Out::Frame(frame)) => wire.text(&frame.text).await?,
                 Some(Out::Close(code)) => return Err(End::Code(code)),
                 Some(Out::Restart) => return Err(End::Restart),
                 // The session let go of this connection because it did not keep up.
@@ -211,13 +221,22 @@ async fn admit(
     Ok((ctx, native, online))
 }
 
-async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step<Attached> {
+/// `None` when the bot starts too often and has to wait a little.
+async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step<Option<Attached>> {
     // Before anything is read, so that nothing falls between the picture and the events.
     let events = (
         discord.app.hub.subscribe(),
         discord.app.hub.subscribe_ephemeral(),
     );
     let (ctx, native, online) = admit(discord, opening, &asked.token).await?;
+    match discord
+        .sessions
+        .start(ctx.user_id, std::time::Instant::now())
+    {
+        Ok(()) => {}
+        Err(NotNow::Soon) => return Ok(None),
+        Err(NotNow::Spent) => return Err(End::Code(Close::RateLimited)),
+    }
     let mut intents = asked.intents.unwrap_or(0);
     if !valid_intents(intents) {
         return Err(End::Code(Close::InvalidIntents));
@@ -253,10 +272,10 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         .map_err(broken)?;
 
     let (orders, inbox) = mpsc::channel(16);
-    for ended in discord
+    let ended = discord
         .sessions
-        .add(id.clone(), (ctx.user_id, shard), orders.clone())
-    {
+        .add(id.clone(), (ctx.user_id, shard), orders.clone());
+    for ended in ended.ok_or(End::Code(Close::RateLimited))? {
         let _ = ended.try_send(Order::End);
     }
     for twin in discord.sessions.twins(&id) {
@@ -264,14 +283,14 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
     }
     tokio::spawn(session.run(inbox));
     let out = attach(&orders, None).await.ok_or(End::Restart)?;
-    Ok(Attached {
+    Ok(Some(Attached {
         discord: discord.clone(),
         ctx,
         native,
         orders,
         out,
         _online: online,
-    })
+    }))
 }
 
 /// `None` when there is nothing to go back to and the bot has to identify again.

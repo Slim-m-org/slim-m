@@ -26,6 +26,12 @@ fn ids(value: &Value) -> Vec<Snowflake> {
     }
 }
 
+/// Whether the request is for the whole list, or as good as that.
+pub(super) fn is_everybody(asked: &RequestMembers) -> bool {
+    let names_nobody = asked.query.as_deref().is_none_or(str::is_empty);
+    names_nobody && ids(&asked.user_ids).is_empty()
+}
+
 pub(super) async fn chunks(view: &View, asked: RequestMembers, intents: u64) -> Answer<Vec<Value>> {
     let guild = view.guild_id().await?;
     if !ids(&asked.guild_id).contains(&guild) {

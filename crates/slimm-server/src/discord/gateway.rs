@@ -4,6 +4,7 @@
 //! - [`socket`] speaks the protocol: hello, identify, heartbeats, resume.
 //! - [`session`] outlives a socket by a little: it follows this server's events and keeps
 //!   the last ones for a bot that comes back.
+//! - [`line`] keeps a session's last frames, and [`registry`] the sessions.
 //! - [`events`] turns a native event, once the native filter let it through, into Discord's.
 //! - [`packing`] compresses frames the way a library asked for.
 
@@ -21,6 +22,7 @@ use crate::http::ws::bridge;
 use crate::ratelimit::Class;
 
 mod events;
+mod line;
 mod members;
 mod packing;
 mod presence;
@@ -29,7 +31,7 @@ mod registry;
 mod session;
 mod socket;
 
-pub(crate) use registry::Sessions;
+pub(crate) use registry::{STARTS_A_DAY, STARTS_AT_ONCE, Sessions};
 
 /// Room for the largest member request, which names a hundred people.
 const MAX_INCOMING_BYTES: usize = 16 * 1024;
