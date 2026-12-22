@@ -76,6 +76,7 @@ pub const BULK_DELETE_TOO_OLD: Code = code(
     "You can only bulk delete messages that are under 14 days old.",
     400,
 );
+pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);
 pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
 pub const REACTION_BLOCKED: Code = code(90_001, "Reaction was blocked", 403);

@@ -17,6 +17,8 @@ const PARTLY: &[(&str, &str)] = &[
     ),
     ("update_webhook_message", "files stay as they were sent"),
     ("update_my_user", "no banner"),
+    ("update_my_guild_member", "the name, not the pictures"),
+    ("update_guild_member", "name, roles and timeout"),
     ("list_guild_application_command_permissions", "always empty"),
     (
         "get_guild_application_command_permissions",

@@ -2,6 +2,7 @@
 //! Who is asking, and the ids in an address, with Discord's errors for both.
 
 use axum::extract::{FromRequestParts, Path, Query};
+use axum::http::HeaderName;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use serde::de::DeserializeOwned;
@@ -16,16 +17,21 @@ use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::posting::Bot;
 use crate::discord::view::View;
-use crate::ids::{ChannelId, MessageId};
+use crate::hidden_chars::is_hidden_char;
+use crate::ids::{ChannelId, MessageId, UserId};
 use crate::ratelimit::Class;
-use crate::store::Channel;
+use crate::store::{Channel, Role};
 
 /// A bot, signed in with its slim-m token.
 pub(super) struct Caller {
     pub(super) discord: Discord,
     pub(super) native: Native,
     pub(super) view: View,
+    /// Why the bot does this, for the moderation log.
+    pub(super) reason: Option<String>,
 }
+
+const REASON: HeaderName = HeaderName::from_static("x-audit-log-reason");
 
 impl FromRequestParts<Discord> for Caller {
     type Rejection = Fault;
@@ -51,9 +57,35 @@ impl FromRequestParts<Discord> for Caller {
             view: View::new(discord.clone(), &native, origin),
             discord: discord.clone(),
             native,
+            reason: parts
+                .headers
+                .get(REASON)
+                .and_then(|value| said_reason(value.as_bytes())),
         })
     }
 }
+
+/// Reads a reason as Discord does: percent-encoded and at most 512 characters. A reason the
+/// moderation log would refuse loses the characters it refuses, so it never stops the act.
+fn said_reason(header: &[u8]) -> Option<String> {
+    let hex = |at: usize| {
+        let pair = header.get(at + 1..at + 3)?;
+        u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()
+    };
+    let (mut bytes, mut at) = (Vec::with_capacity(header.len()), 0);
+    while at < header.len() {
+        let escaped = (header[at] == b'%').then(|| hex(at)).flatten();
+        bytes.push(escaped.unwrap_or(header[at]));
+        at += if escaped.is_some() { 3 } else { 1 };
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let kept = text.chars().filter(|c| *c == '\n' || !is_hidden_char(*c));
+    let kept: String = kept.take(REASON_MAX).collect();
+    let kept = kept.trim();
+    (!kept.is_empty()).then(|| kept.to_owned())
+}
+
+const REASON_MAX: usize = 512;
 
 impl Caller {
     pub(super) fn bot(&self) -> Bot<'_> {
@@ -106,6 +138,34 @@ impl Caller {
         found.ok_or(Fault::Code(error::UNKNOWN_MESSAGE))
     }
 
+    /// Somebody who is in the server now. Asking for anybody else costs what a look would.
+    pub(super) async fn member(&self, id: Snowflake) -> Answer<UserId> {
+        let missing = match self.view.ids().find_user(id).await? {
+            Some(user) if self.view.store().is_member(user).await? => return Ok(user),
+            Some(_) => error::UNKNOWN_MEMBER,
+            None => error::UNKNOWN_USER,
+        };
+        self.charge(Class::AuthedRead)?;
+        Err(missing.into())
+    }
+
+    pub(super) async fn role(&self, id: Snowflake) -> Answer<Role> {
+        let found = self.view.ids().find_role(id).await?;
+        let all = self.view.roles().await?;
+        match all.iter().find(|role| Some(role.id) == found) {
+            Some(role) => Ok(role.clone()),
+            None => {
+                self.charge(Class::AuthedRead)?;
+                Err(error::UNKNOWN_ROLE.into())
+            }
+        }
+    }
+
+    /// Everything as it is now, after the bot changed something it had already looked at.
+    pub(super) fn look_again(&self) -> View {
+        View::new(self.discord.clone(), &self.native, self.view.origin.clone())
+    }
+
     /// Both ids of a message's address.
     pub(super) async fn place(
         &self,
@@ -152,8 +212,32 @@ impl<T: DeserializeOwned + Send> FromRequestParts<Discord> for Ask<T> {
     }
 }
 
+/// Keeps a field that says null apart from one that is not there.
+pub(super) fn present<'de, D, T>(from: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(from).map(Some)
+}
+
 /// A switch in an address: discord.py writes `1` and `0`, others `true`, `True` and the like.
 pub(super) fn switch<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
     let said = String::deserialize(from)?;
     Ok(said == "1" || said.eq_ignore_ascii_case("true"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::said_reason;
+
+    #[test]
+    fn a_reason_is_decoded_cut_and_cleaned() {
+        let read = |text: &str| said_reason(text.as_bytes());
+        assert_eq!(read("Spam%20%C3%BC"), Some("Spam \u{fc}".to_owned()));
+        assert_eq!(read("100% sure%2"), Some("100% sure%2".to_owned()));
+        assert_eq!(read("a%00b%0Ac"), Some("ab\nc".to_owned()));
+        assert_eq!(read("%20%20"), None);
+        assert_eq!(read(&"x".repeat(600)).map(|text| text.len()), Some(512));
+    }
 }

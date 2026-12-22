@@ -2,6 +2,7 @@
 //! A server with an owner, a member and one bot, spoken to in Discord's terms.
 
 use axum::body::Body;
+use axum::http::request::Builder;
 use axum::http::{HeaderMap, Request, StatusCode};
 use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
@@ -34,6 +35,11 @@ pub struct Reply {
 pub fn number(uuid: &str) -> String {
     let id = Uuid::parse_str(uuid).unwrap();
     Snowflake::from_uuid(id).unwrap().0.to_string()
+}
+
+pub fn now_ms() -> i64 {
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap();
+    i64::try_from(since.as_millis()).unwrap()
 }
 
 pub const PLAIN: i64 = Permissions::VIEW_CHANNEL.bits()
@@ -83,10 +89,20 @@ impl World {
 
     /// One call as `token`, held against the description.
     pub async fn call_as(&self, token: &str, method: &str, path: &str, body: Value) -> Reply {
+        let request = Request::builder().header("authorization", format!("Bot {token}"));
+        self.send(request, (method, path), body).await
+    }
+
+    /// One call as the bot, with a reason for the moderation log.
+    pub async fn call_because(&self, asked: (&str, &str), body: Value, reason: &str) -> Reply {
         let request = Request::builder()
-            .method(method)
-            .uri(format!("/api/v10{path}"))
-            .header("authorization", format!("Bot {token}"));
+            .header("authorization", format!("Bot {}", self.bot))
+            .header("x-audit-log-reason", reason);
+        self.send(request, asked, body).await
+    }
+
+    async fn send(&self, request: Builder, (method, path): (&str, &str), body: Value) -> Reply {
+        let request = request.method(method).uri(format!("/api/v10{path}"));
         let request = match body {
             Value::Null => request.body(Body::empty()),
             body => request

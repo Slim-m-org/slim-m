@@ -15,6 +15,7 @@ mod guild;
 mod hidden;
 mod interactions;
 mod limits;
+mod member_edit;
 mod messages;
 mod private_answers;
 mod socket;

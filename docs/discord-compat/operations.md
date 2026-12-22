@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-47 done, 12 partly, 186 missing.
+49 done, 14 partly, 182 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -120,14 +120,14 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_guild_integration | `DELETE /guilds/{guild_id}/integrations/{integration_id}` | missing |
 | list_guild_invites | `GET /guilds/{guild_id}/invites` | missing |
 | list_guild_members | `GET /guilds/{guild_id}/members` | done |
-| update_my_guild_member | `PATCH /guilds/{guild_id}/members/@me` | missing |
+| update_my_guild_member | `PATCH /guilds/{guild_id}/members/@me` | partly: the name, not the pictures |
 | search_guild_members | `GET /guilds/{guild_id}/members/search` | done |
 | get_guild_member | `GET /guilds/{guild_id}/members/{user_id}` | done |
 | add_guild_member | `PUT /guilds/{guild_id}/members/{user_id}` | missing |
-| update_guild_member | `PATCH /guilds/{guild_id}/members/{user_id}` | missing |
+| update_guild_member | `PATCH /guilds/{guild_id}/members/{user_id}` | partly: name, roles and timeout |
 | delete_guild_member | `DELETE /guilds/{guild_id}/members/{user_id}` | missing |
-| add_guild_member_role | `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | missing |
-| delete_guild_member_role | `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | missing |
+| add_guild_member_role | `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
+| delete_guild_member_role | `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
 | guild_search | `GET /guilds/{guild_id}/messages/search` | missing |
 | get_guild_new_member_welcome | `GET /guilds/{guild_id}/new-member-welcome` | missing |
 | get_guilds_onboarding | `GET /guilds/{guild_id}/onboarding` | missing |
@@ -253,3 +253,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: files stay as they were sent |
 | delete_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: for the token of an interaction |
 | execute_slack_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/slack` | missing |
+
+## Where the answers differ on purpose
+
+- **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
+- **Kick Members carries Manage Nicknames and Moderate Members.** One native permission covers all three, so a bot has either all or none of them.
+- **A member edit is several native changes**, made in the order roles, name, timeout. When one is refused, those before it stay.
+- **Roles that belong to a bot** can be neither given nor taken (50028). A list of roles that leaves one out does not remove it.
+- **Reasons** (`X-Audit-Log-Reason`) are kept for timeouts, kicks and bans. Changes of roles and names have no place for one.

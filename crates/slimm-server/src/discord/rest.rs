@@ -23,6 +23,8 @@ mod gateway_info;
 mod guild;
 mod interactions;
 mod limits;
+mod member_edit;
+mod member_roles;
 mod members;
 mod messages;
 mod pins;
@@ -42,6 +44,8 @@ fn area() -> Router<Discord> {
         .merge(gateway_info::routes())
         .merge(guild::routes())
         .merge(interactions::routes())
+        .merge(member_edit::routes())
+        .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
         .merge(pins::routes())
