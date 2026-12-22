@@ -72,6 +72,7 @@ mod ephemeral_report;
 mod error;
 mod escalation;
 mod extract;
+mod first_overwrites;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;

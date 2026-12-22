@@ -12,6 +12,7 @@ use self::channel_row::ChannelRow;
 use super::{Channel, Store, now_ms};
 use crate::ids::ChannelId;
 
+pub(super) mod channel_beginning;
 pub(super) mod channel_create;
 pub(super) mod channel_discard;
 pub(super) mod channel_notification_prefs;

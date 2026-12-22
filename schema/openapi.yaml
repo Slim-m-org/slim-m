@@ -22583,6 +22583,14 @@ components:
             The top-level category to create this under. Absent or null
             creates a top-level category. A retry with an id already used
             returns the stored category whatever this says.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            The category's overwrites from the start, in place of a copy of its
+            parent's, with the rules `CreateChannelRequest.overwrites` has.
 
     UpdateCategoryRequest:
       type: object
@@ -22707,6 +22715,33 @@ components:
           description: >
             The notification level members get here until they choose their
             own. Absent means `everything`.
+        topic:
+          type: string
+          description: >
+            The channel's header from the start, with the rules
+            `UpdateChannelRequest.topic` has. Blank is the same as absent.
+        slow_mode_seconds:
+          type: integer
+          minimum: 0
+          maximum: 21600
+        user_limit:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: >
+            Voice channels only: the most people in the call, 0 for no limit.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            Who may do what here, written with the channel itself, in place of
+            the category's overwrites it would otherwise start with. Requires
+            MANAGE_ROLES as well, and nothing may be allowed that the caller
+            does not hold. The role ladder is not run on the targets: a channel
+            that is new takes nothing from anybody. Cannot be sent together
+            with `restricted`.
 
     UpdateChannelRequest:
       type: object
@@ -23062,6 +23097,12 @@ components:
           format: int64
           default: 0
           description: Same as `SetOverwriteRequest.deny`.
+        remove:
+          type: boolean
+          default: false
+          description: >
+            Takes the overwrite away instead of leaving an empty one; `allow`
+            and `deny` are then not read. Checked as clearing it is.
 
     BatchSetOverwritesRequest:
       type: object

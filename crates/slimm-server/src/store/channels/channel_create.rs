@@ -10,14 +10,13 @@ use slimm_discord::ids::Kind;
 use sqlx::SqliteExecutor;
 
 use super::super::discord::ids::settle_number;
-use super::super::permissions::{everyone_role_id, set_overwrite};
 use super::super::{
     CANVAS_CHANNEL_KIND, Channel, Store, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND, now_ms,
 };
+use super::channel_beginning::{Audience, Beginning};
 use super::channel_row::ChannelRow;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::notifications::NotificationPreference;
-use crate::permissions::Permissions;
 
 /// Why creating a channel by id failed outright, rather than succeeding
 /// fresh or as a retry.
@@ -103,6 +102,27 @@ impl Store {
         private_to: Option<UserId>,
         defaults: ChannelDefaults,
     ) -> Result<CreatedChannel, CreateChannelError> {
+        let new = NewChannel {
+            id,
+            name,
+            kind,
+            category_id,
+            defaults,
+        };
+        let beginning = Beginning {
+            audience: private_to.map_or(Audience::Inherited, Audience::PrivateTo),
+            ..Beginning::default()
+        };
+        self.create_channel_begun(&new, &beginning).await
+    }
+
+    /// [`Store::create_channel_with_id`] with everything a channel may begin with.
+    pub async fn create_channel_begun(
+        &self,
+        new: &NewChannel<'_>,
+        beginning: &Beginning<'_>,
+    ) -> Result<CreatedChannel, CreateChannelError> {
+        let id = new.id;
         let now = now_ms();
         let mut tx = self.begin_write().await?;
 
@@ -125,49 +145,14 @@ impl Store {
             });
         }
 
-        let new = NewChannel {
-            id,
-            name,
-            kind,
-            category_id,
-            defaults,
-        };
-        let channel = match insert_channel_in_tx(&mut tx, &new, now).await {
+        let mut channel = match insert_channel_in_tx(&mut tx, new, now).await {
             Ok(channel) => channel,
             Err(err) => {
                 tx.commit().await?;
                 return Err(err);
             }
         };
-
-        if let Some(creator_id) = private_to {
-            let everyone_id = everyone_role_id(&mut *tx)
-                .await?
-                .ok_or(CreateChannelError::MissingEveryoneRole)?;
-            set_overwrite(
-                &mut *tx,
-                id,
-                "role",
-                everyone_id,
-                Permissions::NONE,
-                Permissions::VIEW_CHANNEL,
-            )
-            .await?;
-            set_overwrite(
-                &mut *tx,
-                id,
-                "member",
-                creator_id.0,
-                Permissions::VIEW_CHANNEL,
-                Permissions::NONE,
-            )
-            .await?;
-        } else if let Some(category_id) = category_id {
-            // A channel with no audience of its own takes its category's; see decision 0064.
-            super::super::category_overwrites::copy_category_overwrites(&mut tx, id, category_id)
-                .await?;
-        }
-
+        beginning.write(&mut tx, &mut channel).await?;
         tx.commit().await?;
         Ok(CreatedChannel {
             channel,
@@ -217,7 +202,7 @@ impl Store {
 
 /// What a new channel row needs; its audience is the caller's to write after.
 #[derive(Clone, Copy)]
-pub(in crate::store) struct NewChannel<'a> {
+pub struct NewChannel<'a> {
     pub id: ChannelId,
     pub name: &'a str,
     pub kind: &'a str,

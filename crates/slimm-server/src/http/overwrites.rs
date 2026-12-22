@@ -328,6 +328,21 @@ pub(super) struct BatchOverwriteEntry {
     pub(super) allow: i64,
     #[serde(default)]
     pub(super) deny: i64,
+    /// Takes the row away instead of leaving an empty one; `allow` and `deny` are then not read.
+    #[serde(default)]
+    pub(super) remove: bool,
+}
+
+impl BatchOverwriteEntry {
+    pub(super) fn bits(&self) -> (Permissions, Permissions) {
+        match self.remove {
+            true => (Permissions::NONE, Permissions::NONE),
+            false => (
+                Permissions::from_bits(self.allow),
+                Permissions::from_bits(self.deny),
+            ),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -361,12 +376,12 @@ async fn batch_set(
 
     let ladder = Ladder::of(&state, ctx.user_id).await?;
     let mut named = std::collections::HashSet::new();
+    let mut removed = Vec::new();
     let mut entries = Vec::with_capacity(req.overwrites.len());
     let mut targets = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
-        let allow = Permissions::from_bits(item.allow);
-        let deny = Permissions::from_bits(item.deny);
+        let (allow, deny) = item.bits();
         check_bits(allow, deny)?;
 
         let (target_type, target_id): (&'static str, uuid::Uuid) = match target {
@@ -403,12 +418,15 @@ async fn batch_set(
             allow,
             deny,
         });
+        if item.remove {
+            removed.push((target_type, target_id));
+        }
     }
 
     let before = visible_before(&state, &[channel_id], &targets).await?;
     state
         .store
-        .set_channel_overwrites_batch(channel_id, &entries)
+        .change_channel_overwrites(channel_id, &entries, &removed)
         .await?;
     publish_changed(&state, before);
 

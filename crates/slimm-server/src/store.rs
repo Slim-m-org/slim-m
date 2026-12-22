@@ -44,7 +44,8 @@ mod category_sight;
 mod channels;
 pub(crate) use channels::channel_slow_mode;
 use channels::{
-    channel_create, channel_discard, channel_notification_prefs, channel_order, channel_settings,
+    channel_beginning, channel_create, channel_discard, channel_notification_prefs, channel_order,
+    channel_settings,
 };
 mod code_runs;
 mod credentials;
@@ -227,7 +228,8 @@ pub use categories::{CategoryUpdate, CategoryWriteError, CreatedCategory};
 pub use category_order::{
     CategoryOrderGroup, CategoryOrderReach, CategoryReorderOutcome, ReorderCategoriesError,
 };
-pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel};
+pub use channel_beginning::{Audience, Beginning};
+pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel, NewChannel};
 pub use channel_discard::{DiscardError, DiscardedCanvas};
 pub use channel_notification_prefs::NotificationChoice;
 pub use channel_order::{CategoryReach, ChannelOrderGroup, ReorderChannelsError, ReorderOutcome};
