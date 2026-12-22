@@ -15,7 +15,7 @@ const WRITES: [&str; 4] = [
 ];
 
 /// A function that writes message state without filing an op, and why that is fine.
-const NO_OP_NEEDED: [(&str, &str, &str); 2] = [
+const NO_OP_NEEDED: [(&str, &str, &str); 3] = [
     (
         "store/account_deletion/bounded.rs",
         "clear_message_authorship",
@@ -25,6 +25,11 @@ const NO_OP_NEEDED: [(&str, &str, &str); 2] = [
         "store/account_deletion/bounded.rs",
         "clear_authored_content",
         "a forward's origin author id is never on the wire either",
+    ),
+    (
+        "store/messages/send_command.rs",
+        "send_command",
+        "stored already deleted, and nobody but its author ever heard of it",
     ),
 ];
 

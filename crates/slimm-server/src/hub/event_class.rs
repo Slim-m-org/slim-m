@@ -98,6 +98,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::InteractionForm { .. }
         | Event::NewDeviceSignIn { .. }
@@ -188,6 +189,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::OwnerChanged(_)
         | Event::OverwriteChanged { .. }
         | Event::ChannelCreated(..)
+        | Event::CommandTaken { .. }
         | Event::ChannelUpdated(..)
         | Event::ChannelDeleted { .. }
         | Event::CategoryChanged

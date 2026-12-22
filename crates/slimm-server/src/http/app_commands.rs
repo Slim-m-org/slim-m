@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::StatusCode;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use slimm_discord::command::{CHAT, Choice, CommandOption, MESSAGE, USER, check};
@@ -145,6 +146,23 @@ fn refused(said: slimm_discord::command::Refused) -> ApiError {
     ApiError::BadRequestDetail(said.0)
 }
 
+async fn name_of(state: &AppState, person: UserId) -> Result<String, ApiError> {
+    let profile = state.store.user_profile(person).await?;
+    Ok(profile.ok_or(ApiError::Forbidden)?.display_name)
+}
+
+/// A bot that is not connected never learns of a command, and the person has to be told.
+fn reachable(state: &AppState, offer: &Offer) -> Result<(), ApiError> {
+    if state.hub.presence().is_connected(offer.bot_id) {
+        return Ok(());
+    }
+    let (bot, command) = (&offer.bot_name, &offer.command.name);
+    Err(ApiError::CommandRefused {
+        status: StatusCode::CONFLICT,
+        message: format!("{bot} is offline right now, so {command} was not run. Try again later."),
+    })
+}
+
 /// Hands a command to its bot as one interaction, once however often it is sent.
 async fn start(
     state: &AppState,
@@ -152,8 +170,8 @@ async fn start(
     offer: &Offer,
     run: CommandRun,
 ) -> Result<Json<InteractionDto>, ApiError> {
-    let profile = state.store.user_profile(person).await?;
-    let display_name = profile.ok_or(ApiError::Forbidden)?.display_name;
+    reachable(state, offer)?;
+    let display_name = name_of(state, person).await?;
     let fresh = interaction(offer, (person, channel_id, id), InteractionKind::Command);
     let input = InteractionInput {
         command: Some(run),

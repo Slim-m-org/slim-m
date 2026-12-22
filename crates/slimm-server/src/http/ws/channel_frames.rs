@@ -338,6 +338,7 @@ pub(super) fn to_frame(
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         | Event::InteractionForm { .. }

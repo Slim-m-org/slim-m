@@ -9,12 +9,16 @@ A bot that registers commands through the Discord-compatible API needs nothing f
 - `GET /channels/{id}/bot-commands` lists its typed commands under the prefix `/`, so the composer completes them.
   Five options at most are listed, choices only when each is one word, and a command with subcommands shows them as the choices of its first option.
 - A message that starts with `/` and such a name is taken as that command.
-  The bot gets an interaction, the message is deleted in the same request, and nobody else ever receives it.
+  The bot gets an interaction, the text is not stored, and nobody else learns that anything was sent.
+  The answer to the send has `deleted` set, and the author's other devices get `message.deleted`, so every client drops its own copy.
 - Options are read in their registered order, separated by spaces, with quotes around a value of several words.
   The last text option takes the rest of the line.
   `name:value` works too, for an option out of order.
 - People are written `@name`, roles `@[Role name]` or `@name`, channels as the composer inserts them or `#name`.
 - A wrong or missing option is a 400 whose text names the option, and nothing is sent.
+  A command whose bot is not connected is a 409 that names the bot.
+  Both carry the code `command_refused`; the client then puts the text back into the composer and shows the reason there.
+- Two bots may have one name: the one that has had it longer answers to `/name`, the other to `/name@bot`.
 - A native bot that registered the same name under `/` keeps getting plain text.
 
 ## What the client should do next

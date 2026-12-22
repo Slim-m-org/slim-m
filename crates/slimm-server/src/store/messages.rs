@@ -21,6 +21,7 @@ use anyhow::Context;
 
 pub(in crate::store) mod row;
 mod send;
+mod send_command;
 
 use self::message_forwards::ForwardSource;
 use self::message_module_origins::ModuleStamp;

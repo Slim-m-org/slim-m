@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use sqlx::Row;
+use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
 use crate::components::{INTERACTION_WINDOW_MS, form::Form};
@@ -118,26 +118,7 @@ impl Store {
         &self,
         new: &Interaction,
     ) -> anyhow::Result<Option<(Interaction, bool)>> {
-        let inserted = sqlx::query(
-            "INSERT OR IGNORE INTO interactions
-                (id, bot_id, clicker_id, channel_id, message_id, custom_id, created_at, kind,
-                 option_id, wire_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(new.id)
-        .bind(new.bot_id)
-        .bind(new.clicker_id)
-        .bind(new.channel_id)
-        .bind(new.message_id)
-        .bind(&new.custom_id)
-        .bind(new.created_at)
-        .bind(new.kind.as_str())
-        .bind(&new.option_id)
-        .bind(new.wire_id)
-        .execute(&self.pool)
-        .await?
-        .rows_affected()
-            == 1;
+        let inserted = insert_interaction(&mut *self.pool.acquire().await?, new).await?;
         let stored = self.interaction(new.id).await?;
         Ok(stored
             .filter(|s| {
@@ -310,4 +291,30 @@ impl Store {
                 .rows_affected(),
         )
     }
+}
+
+/// Stores a click unless its id is taken; whether it did.
+pub(in crate::store) async fn insert_interaction(
+    conn: &mut SqliteConnection,
+    new: &Interaction,
+) -> anyhow::Result<bool> {
+    let done = sqlx::query(
+        "INSERT OR IGNORE INTO interactions
+            (id, bot_id, clicker_id, channel_id, message_id, custom_id, created_at, kind,
+             option_id, wire_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(new.id)
+    .bind(new.bot_id)
+    .bind(new.clicker_id)
+    .bind(new.channel_id)
+    .bind(new.message_id)
+    .bind(&new.custom_id)
+    .bind(new.created_at)
+    .bind(new.kind.as_str())
+    .bind(&new.option_id)
+    .bind(new.wire_id)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
 }

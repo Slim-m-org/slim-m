@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A command written into the composer as text, for clients that know no other way yet.
 
+use std::sync::Arc;
+
 use slimm_discord::command::{CommandOption, check, named, option, split};
 use slimm_discord::interaction::OptionValue;
-use uuid::Uuid;
 
 use super::offers::{self, Offer};
-use super::{refused, start, values};
+use super::{interaction, name_of, reachable, refused, values};
 use crate::http::AppState;
 use crate::http::error::ApiError;
-use crate::ids::{ChannelId, InteractionId, UserId};
-use crate::store::CommandRun;
+use crate::hub::Event;
+use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
+use crate::store::{CommandRun, Interaction, InteractionInput, InteractionKind};
 
 /// A command understood and checked, ready to be handed to its bot.
 pub(in crate::http) struct TypedCommand {
@@ -43,6 +45,7 @@ pub(in crate::http) async fn typed(
     {
         return Ok(None);
     }
+    reachable(state, &offer)?;
     let (path, words) = split(&offer.command, rest).map_err(refused)?;
     let mut options = Vec::with_capacity(words.len());
     for word in &words {
@@ -69,13 +72,30 @@ fn nested(path: &[&CommandOption], options: Vec<OptionValue>) -> Vec<OptionValue
 }
 
 impl TypedCommand {
-    pub(in crate::http) async fn start(
+    /// What is stored of the command typed as message `id`.
+    pub(in crate::http) fn interaction(
+        &self,
+        (person, channel_id, id): (UserId, ChannelId, MessageId),
+    ) -> Interaction {
+        let place = (person, channel_id, InteractionId::of_typed(id));
+        interaction(&self.offer, place, InteractionKind::Command)
+    }
+
+    /// Gives the command to its bot, as the `stored` interaction.
+    pub(in crate::http) async fn publish(
         self,
         state: &AppState,
-        person: UserId,
-        channel_id: ChannelId,
+        stored: Interaction,
     ) -> Result<(), ApiError> {
-        let place = (person, channel_id, InteractionId(Uuid::now_v7()));
-        start(state, place, &self.offer, self.run).await.map(drop)
+        let clicker_display_name = name_of(state, stored.clicker_id).await?;
+        state.hub.publish(Event::InteractionCreated {
+            interaction: Arc::new(stored),
+            clicker_display_name,
+            input: Arc::new(InteractionInput {
+                command: Some(self.run),
+                ..InteractionInput::default()
+            }),
+        });
+        Ok(())
     }
 }

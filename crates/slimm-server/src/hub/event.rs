@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use crate::ephemeral::EphemeralMessage;
-use crate::ids::{CallRingId, ChannelId, DeviceId, RoleId, SessionId, UserId};
+use crate::ids::{CallRingId, ChannelId, DeviceId, MessageId, RoleId, SessionId, UserId};
 use crate::store::Channel;
 use crate::voice::CallRingOutcome;
 
@@ -429,6 +429,15 @@ pub enum Event {
         clicker_display_name: String,
         /// What was chosen or typed; carried by the event and never stored.
         input: Arc<crate::store::InteractionInput>,
+    },
+    /// A message `author_id` just sent was a command and went to its bot instead.
+    ///
+    /// Private to the author, whose clients drop it like a deleted one. It has no op
+    /// number, since nobody else ever learns that it existed.
+    CommandTaken {
+        author_id: UserId,
+        channel_id: ChannelId,
+        message_id: MessageId,
     },
     /// The bot opened a form for a click. Private to the clicker, whose client
     /// shows it.

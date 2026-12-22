@@ -1,26 +1,40 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! What becomes of a message whose text was a command: it is gone at once, seen by nobody.
-//!
-//! It is stored first, because the client that sent it waits for a stored message and a
-//! retry has to find it. The client drops it when it learns of the deletion.
+//! A message whose text is a command: its bot gets it, and nobody ever sees the text.
 
 use super::super::AppState;
-use crate::hub::{Event, MessageEvent};
-use crate::ids::UserId;
-use crate::store::Message;
+use super::super::app_commands;
+use super::super::error::ApiError;
+use super::MessageDto;
+use crate::hub::Event;
+use crate::ids::{ChannelId, MessageId, UserId};
 
-pub(super) async fn take_back(
+/// Hands `content` to its bot when it spells a command, once however often it is sent.
+/// `None` means that it is an ordinary message after all.
+pub(super) async fn run(
     state: &AppState,
-    message: &Message,
-    author: UserId,
-) -> anyhow::Result<()> {
-    let outcome = state.store.delete_message(message.id, author).await?;
-    if outcome.deleted {
-        state.hub.publish(Event::Message(MessageEvent::Deleted {
-            op_seq: outcome.op_seq,
-            channel_id: message.channel_id,
-            message_id: message.id,
-        }));
+    place: (UserId, ChannelId, MessageId),
+    content: &str,
+    slow_mode_window_ms: Option<i64>,
+) -> Result<Option<MessageDto>, ApiError> {
+    let (author_id, channel_id, message_id) = place;
+    let command = app_commands::typed(state, author_id, channel_id, content).await;
+    let Some(command) = command.map_err(ApiError::about_a_command)? else {
+        return Ok(None);
+    };
+    let store = &state.store;
+    let interaction = command.interaction(place);
+    let mut sent = store
+        .send_command(message_id, &interaction, slow_mode_window_ms)
+        .await?;
+    if let Some(stored) = store.take_command(&interaction).await? {
+        command.publish(state, stored).await?;
+        state.hub.publish(Event::CommandTaken {
+            author_id,
+            channel_id,
+            message_id,
+        });
     }
-    Ok(())
+    // A client that knows nothing of commands shows this until it hears that it is gone.
+    content.clone_into(&mut sent.message.content);
+    Ok(Some(MessageDto::deleted(sent.message)))
 }

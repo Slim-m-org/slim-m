@@ -5230,6 +5230,12 @@ paths:
         the message first stored under that id verbatim, whatever body the
         retry carried, so never vary the body between attempts. Reusing an id
         from a different channel or author is a conflict.
+
+
+        Text that spells a command a bot registered, `/name` or `/name@bot`,
+        goes to that bot instead of the channel, and the answer has `deleted`
+        set. Nobody else learns of it. When the command cannot run, the answer
+        is a 400 or 409 with the code `command_refused` and nothing is stored.
       requestBody:
         required: true
         content:
@@ -11752,7 +11758,8 @@ paths:
         with a message, a private message, a form, or `interaction.answered`.
         The options are checked against what the bot registered, and the first
         problem is named in a 400. The `id` is chosen by the caller, so a retry
-        is the same run. A command that is not on offer to the caller is a 404.
+        is the same run. A command that is not on offer to the caller is a 404,
+        and one whose bot is not connected is a 409 with `command_refused`.
       requestBody:
         required: true
         content:
@@ -16797,7 +16804,11 @@ components:
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `on_call_elsewhere` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`. `connector_runtime_unavailable`
+            `mintVoiceToken` asked with `automatic=true`.
+            `command_refused` on a 400 or 409 from sending text that spells a
+            command, or running one: its bot is offline, or the options do not
+            fit; `error` says which, and the text belongs back in the composer.
+            `connector_runtime_unavailable`
             on a 503 from the Dock's host-run routes: the connector runtime
             is down or could not act, so retry once it is back. `canvas_off` on a
             403 from any board route of a channel whose board is off: a voice
@@ -23856,6 +23867,13 @@ components:
             that member's own, in the transcript and in push. Null once that
             member's account has been deleted, except to a viewer who had
             blocked it, exactly as `author_id` is.
+        deleted:
+          type: boolean
+          description: >-
+            Only on the answer to `sendMessage`, and left out when false: nobody
+            can read this message, because it was deleted since it was first
+            sent, or because its text was a command and went to a bot. A client
+            drops its own copy.
         via_module:
           type: [object, "null"]
           description: >-

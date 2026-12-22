@@ -54,6 +54,11 @@ pub(crate) enum ApiError {
         message: &'static str,
         code: &'static str,
     },
+    /// A command that cannot run; its text belongs back in the composer, not in the channel.
+    CommandRefused {
+        status: StatusCode,
+        message: String,
+    },
     /// A write refused because the caller is timed out, with when it lifts and why.
     TimedOut {
         until: i64,
@@ -157,6 +162,9 @@ struct ErrorBody {
 /// The `code` of an [`ApiError::TimedOut`]; mirrors `ForbiddenException.timedOutCode` in the client.
 const TIMED_OUT_CODE: &str = "timed_out";
 
+/// The `code` of an [`ApiError::CommandRefused`]; the client's `commandRefusedCode`.
+const COMMAND_REFUSED_CODE: &str = "command_refused";
+
 /// The `error` text every 401 carries; the `code` beside it is what tells the cases apart.
 const INVALID_CREDENTIALS: &str = "invalid credentials";
 
@@ -168,6 +176,16 @@ impl ApiError {
             message: INVALID_CREDENTIALS,
             code,
         }
+    }
+
+    /// The same refusal, marked as one about a typed command.
+    pub(crate) fn about_a_command(self) -> Self {
+        let (status, message) = match self {
+            ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
+            ApiError::BadRequestDetail(message) => (StatusCode::BAD_REQUEST, message),
+            other => return other,
+        };
+        ApiError::CommandRefused { status, message }
     }
 
     /// A 401 for a sign-in that did not verify, whatever the reason.
@@ -212,6 +230,7 @@ impl IntoResponse for ApiError {
         let code = match &self {
             ApiError::Coded { code, .. } => Some(*code),
             ApiError::TimedOut { .. } => Some(TIMED_OUT_CODE),
+            ApiError::CommandRefused { .. } => Some(COMMAND_REFUSED_CODE),
             _ => None,
         };
         let (timed_out_until, timeout_reason) = match &self {
@@ -235,6 +254,7 @@ impl IntoResponse for ApiError {
             ApiError::Conflict(message) => (StatusCode::CONFLICT, message.into()),
             ApiError::ForbiddenDetail(message) => (StatusCode::FORBIDDEN, message.into()),
             ApiError::ConflictDetail(message) => (StatusCode::CONFLICT, message.into()),
+            ApiError::CommandRefused { status, message } => (status, message.into()),
             ApiError::AtItem {
                 status, message, ..
             } => (status, message.into()),

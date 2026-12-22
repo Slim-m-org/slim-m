@@ -17,7 +17,10 @@ pub struct Stage {
 }
 
 pub async fn stage(name: &str, command: Value) -> Stage {
-    let world = World::start(name).await;
+    stage_in(World::start(name).await, command).await
+}
+
+pub async fn stage_in(world: World, command: Value) -> Stage {
     let base = format!(
         "/applications/{}/guilds/{}/commands",
         world.bot_id, world.guild
@@ -56,8 +59,12 @@ impl Stage {
 
     /// The member's own client.
     pub async fn client(&self) -> Client {
+        self.client_of(&self.world.app.member.token).await
+    }
+
+    pub async fn client_of(&self, token: &str) -> Client {
         let store = &self.world.app.store;
-        let context = store.authenticate(&self.world.app.member.token).await;
+        let context = store.authenticate(token).await;
         let ticket = store.mint_ws_ticket(&context.unwrap().unwrap()).await;
         connect(listen(&self.world).await, &ticket.unwrap().0).await
     }
@@ -434,4 +441,18 @@ async fn a_persons_permissions_are_the_ones_of_their_roles_right_now() {
         after["member"]["roles"],
         json!([super::world::number(&role)])
     );
+}
+
+#[tokio::test]
+async fn a_refused_answer_may_be_given_again_and_a_given_one_may_not() {
+    let mut stage = stage("answer-again", json!({"name": "x", "description": "x"})).await;
+    let sent = stage.run(json!([]), None).await;
+    let long = json!({"type": 4, "data": {"content": "x".repeat(2001)}});
+    assert_eq!(stage.answer(&sent, long).await.status, 400);
+    let good = json!({"type": 4, "data": {"content": "short"}});
+    assert_eq!(stage.answer(&sent, good.clone()).await.status, 200);
+    let again = stage.answer(&sent, good).await;
+    assert_eq!(again.body["code"], 40060, "{}", again.body);
+    let path = format!("/channels/{}/messages", stage.world.general);
+    assert_eq!(stage.world.get(&path).await.as_array().unwrap().len(), 1);
 }
