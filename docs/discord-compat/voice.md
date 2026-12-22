@@ -1,0 +1,108 @@
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
+# Discord voice bots in a slim-m call
+
+An unedited Discord bot joins a call here, plays sound and hears people.
+Sources were read on 2026-12-22 at the versions named below; numbers say where they were measured.
+
+## What Discord and its libraries do today
+
+Discord's documents are `discord/discord-api-docs` at 5d4d536 (`developers/topics/voice-connections.mdx`, `opcodes-and-status-codes.mdx`).
+
+| Point | Fact | Source |
+| --- | --- | --- |
+| Joining | Opcode 4 on the main gateway, answered by `VOICE_STATE_UPDATE` (with `session_id`) and `VOICE_SERVER_UPDATE` (token and endpoint). A full channel is answered with nothing. | "Retrieving Voice Server Information" |
+| Version | 8 is recommended, below 4 is refused. discord.js, discord.py, Koe (Lavalink) and JDA all ask for 8. | "Voice Gateway Versioning"; `Networking.ts`, `gateway.py`, `MediaGatewayV8Connection.java`, `JDAInfo` |
+| Address | Every library puts `wss://` in front of the endpoint itself, and each keeps a path in it. | `Networking.ts` createWebSocket, `gateway.py` from_connection_state, Koe buildWebsocketURI, `AudioWebSocket.java` |
+| Handshake | Identify, Ready (`ssrc`, `ip`, `port`, `modes`), IP discovery over UDP, Select Protocol, Session Description (`mode`, `secret_key`, `dave_protocol_version`). | "Establishing a Voice Websocket Connection" and on |
+| IP discovery | 74 bytes out, 74 bytes back, big endian, naming the SSRC. The address in the answer is only ever sent back in Select Protocol. | "IP Discovery"; the four libraries |
+| Encryption | `aead_xchacha20_poly1305_rtpsize` is required, `aead_aes256_gcm_rtpsize` preferred; the rest ended on 2024-11-18. discord.py 2.7.1 knows only the first of the two. | "Transport Encryption Modes"; `voice_client.py` supported_modes |
+| Nonce | 32 bits, counted up, big endian in all four libraries, appended to the packet. | `Networking.ts`, `voice_client.py`, `CryptoAdapter.java`, Koe |
+| Heartbeat | Interval from Hello; since version 8 with `seq_ack`, and the answer carries `t`. discord.py never waits longer than 5 seconds. | "Heartbeating"; `gateway.py` |
+| Speaking | Opcode 5 before the first packet, and to a bot once per person with their SSRC. Five silence frames `F8 FF FE` end a stretch of sound. | "Speaking", "Voice Data Interpolation" |
+| Resume | Opcode 7 with `seq_ack`; numbered messages that were missed are sent again. | "Buffered Resume" |
+
+### End-to-end encryption (DAVE)
+
+On Discord it is mandatory for bots: since 2026-03-01 only end-to-end encrypted calls are supported, and close code 4017 turns away a client without it.
+That is a rule of Discord's server. The version is chosen by the server in Session Description, and version 0 means none.
+
+| Library | When the server answers version 0 |
+| --- | --- |
+| discord.js voice 0.19.2 | Makes a `DAVESession` whose inner session is never created; `encrypt` and `decrypt` hand the packet through. |
+| discord.py 2.7.1 | Makes no session at all and sends plain Opus inside the transport encryption. The `davey` package must still be installed, or it refuses to use voice, and the key `dave_protocol_version` must be present. |
+| Koe 3.2.0 (Lavalink 4.3.0) | `daveProtocolInit(0)` sets a pass-through ratchet. The field defaults to 0. |
+| JDA | Hands version 0 to its DAVE implementation, which passes through. The field is required. Read in the source, not run. |
+
+So the answer here is version 0. The transport encryption stays, as between a slim-m client and LiveKit.
+The sound is readable inside the bridge, as it already is inside LiveKit; v1 promises transport encryption only.
+
+## Where it runs: a process of its own
+
+`slimm-voice-bridge` is a small Go program in `voice-bridge/`, in its own container, off unless the operator turns it on.
+This deviates from design.md, which had put it into the server process.
+
+- **A crash.** The server hands out chat for everybody. A mistake in media code ends a music bot's song, not the chat. Bots reconnect by themselves.
+- **A flood.** The UDP port is open to the internet. Its cost falls on a container with its own processor and memory limit, and never on the server's 512 MiB.
+- **The build.** The server stays a static musl binary under 30 MiB with nothing of WebRTC in it.
+
+### How it joins LiveKit
+
+| Way | Opus untouched | Build | Verdict |
+| --- | --- | --- | --- |
+| Rust SDK `livekit` 0.15.0 | No. `NativeAudioSource::capture_frame` takes PCM; the pre-encoded path is for video only. Every packet would be decoded and encoded again. | libwebrtc, a 148 MiB download, glibc and clang 21 (see decision 0105) | No |
+| `str0m` 0.26 with our own signalling | Yes | Pure Rust, small | No: LiveKit's signalling, reconnects and migrations would be ours to write and to keep up |
+| LiveKit Ingress or SIP | Partly | A further service, and Redis | No |
+| Go SDK `server-sdk-go` 2.20.1 | Yes, `LocalTrack.WriteRTP` and `TrackRemote.ReadRTP` | No C. Cold build 13 s with at most 4 packages at once, largest compiler process 553 MB, static binary 21 MB (measured on the development computer) | **Chosen** |
+
+The Go SDK is LiveKit's own and shares its WebRTC library with the LiveKit server.
+
+## The path
+
+```text
+bot -- wss 443 --> proxy --> server /gateway/voice --> bridge   (signalling)
+bot -- UDP 50101 ------------------------------------> bridge   (sound)
+bridge -- WebRTC --> LiveKit                                    (sound)
+server -- WebSocket with a secret --> bridge /v1/control        (who may do what)
+```
+
+- The server answers `/gateway/voice` on the address the bot already uses, so the proxy needs no new rule and no second certificate.
+- It checks the voice token there, and only then opens a pipe to the bridge. A stranger never gets past the server on this path.
+- The bridge never dials the server, and takes connections only with the shared secret. It holds no bot token, no database and no LiveKit key, only one short-lived room token per call.
+
+### Rights
+
+- Opcode 4 calls the native route for a join token as the bot. View, Connect, the user limit, a locked room and a module's veto are therefore the native checks, and so are the rate limits.
+- The room token carries the native grants. LiveKit itself drops a track that may not be published.
+- The server calls the native heartbeat for the bot every 15 seconds; it refuses and evicts when View or Connect is gone.
+- A change during the call (role, overwrite, server mute, AFK room) is pushed to LiveKit by the native code. The same push goes to the bridge, which stops the bot's sound at once, publishes again when the right returns, and goes by the stricter of the two until both agree.
+- The bridge ends every call it has when it loses the control connection for 10 seconds, because nobody could tell it of a change any more.
+
+### Sound
+
+- **From the bot.** The packet is opened, its header is written anew, and the Opus payload goes on as it is. There is no jitter buffer: listeners have one, and a second only adds delay.
+- **Time.** Libraries stop their RTP clock during a pause. The bridge moves the clock on by the time that passed, so a song that goes on after a pause is not taken for a late packet.
+- **Pace.** A bot may be ahead of real time by one second of sound. What is beyond is dropped.
+- **To the bot.** Each person has an SSRC of their own per bot. Slim-m clients send continuous silence where Discord's send nothing, so silent frames are dropped after five; a bot that waits for a person to stop talking depends on it.
+- A bot that deafened itself, as most music bots do, is sent nothing and costs nothing.
+- Bots hear microphones. Screen sound and the text-to-speech voice are left out.
+
+### The UDP port
+
+- One port for all bots, 50101 by default, next to LiveKit's range.
+- `BRIDGE_PUBLIC_ADDRESS` names the address that Ready tells a bot. Left empty it is looked up from the name of the Space, which is right unless a CDN sits in front of it or bots run on a network that cannot reach the public address.
+- Docker's port mapping and a router's forwarding are both fine: the bridge answers to where a packet came from.
+- When a bot was told the port and nothing arrives, the bridge logs that the port seems to be closed.
+
+## Security
+
+- **Silence to strangers.** A packet is answered only if it is a discovery request naming the SSRC of a call that is waiting for one. SSRCs are random 32-bit numbers. Everything else is dropped without an answer, a log line or memory.
+- **No amplification.** The only answer is as long as the question, and there are at most eight per call.
+- **A return address that is proven.** A bot could name somebody else's address and have a call's sound sent there. So the port in the discovery answer is not the real one but a code made from the address and a secret, and Select Protocol has to bring it back. Libraries only copy it, so none notices. One wrong code ends the call.
+- **One bot cannot send as another.** Each call has its own random 256-bit key. A packet counts only if it opens with the key of the call its SSRC names, and the header is part of what is authenticated.
+- **Nothing twice.** Nonces are checked against a window, so a recorded packet cannot be played again.
+- **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 8 signalling connections a minute per call, 25 people sent to one bot at the same time.
+- **Keys** live only in memory and are never logged.
+
+## What a self-hoster opens
+
+One port more than for calls: 50101/udp to the host, and nothing else.
