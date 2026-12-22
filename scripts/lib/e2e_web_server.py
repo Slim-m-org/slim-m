@@ -20,6 +20,9 @@ TAP_MODULES = {
     "/__e2e/xp-tap.js": e2e_xp_js.TAP_WORKLET,
 }
 
+# GET /__e2e/lose/<file>/<count> refuses the next <count> requests for <file>, as a bad connection would.
+_LOSE = re.compile(r"^/__e2e/lose/([\w.-]+)/(\d+)$")
+
 LOOPBACK = "127.0.0.1"
 HEADERS_CONF = Path(__file__).resolve().parents[2] / "docker" / "web-security-headers.conf"
 _ADD_HEADER = re.compile(r'^\s*add_header\s+(\S+)\s+"([^"]*)"')
@@ -36,6 +39,8 @@ def parse_headers(text):
 
 
 def _handler(directory, headers):
+    to_lose = {}
+
     class Handler(http.server.SimpleHTTPRequestHandler):
         def end_headers(self):
             for name, value in headers:
@@ -43,7 +48,16 @@ def _handler(directory, headers):
             super().end_headers()
 
         def do_GET(self):
-            module = TAP_MODULES.get(self.path.split("?", 1)[0])
+            path = self.path.split("?", 1)[0]
+            if lose := _LOSE.match(path):
+                to_lose[lose.group(1)] = int(lose.group(2))
+                self.send_response(204)
+                return self.end_headers()
+            name = path.rsplit("/", 1)[1]
+            if to_lose.get(name, 0) > 0:
+                to_lose[name] -= 1
+                return self.send_error(503)
+            module = TAP_MODULES.get(path)
             if module is None:
                 return super().do_GET()
             body = module.encode()

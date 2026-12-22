@@ -26,6 +26,7 @@ import 'package:slimm_app/src/sync/providers/sync_failure.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_failure.dart';
+import 'package:drift/isolate.dart';
 import 'package:drift/native.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -232,6 +233,22 @@ void main() {
     expect(failure.message, contains('could not be opened'));
     expect(failure.message, contains('StateError'));
     expect(failure.retryable, isTrue);
+  });
+
+  test('a failure inside the database worker names its cause, not its '
+      'wrapper', () async {
+    final worker = DriftIsolate.inCurrent(NativeDatabase.memory);
+    addTearDown(worker.shutdownAll);
+    final db = SlimmDatabase(await worker.connect());
+    final error = await db
+        .customSelect('SELECT id FROM nowhere')
+        .get()
+        .then<Object?>((_) => null, onError: (Object e) => e);
+
+    final message = localStoreRailFailure(error!).message;
+
+    expect(message, contains('no such table: nowhere'));
+    expect(message, isNot(contains('DriftRemoteException')));
   });
 
   testWidgets('an unreachable server and a refused session read differently, '
