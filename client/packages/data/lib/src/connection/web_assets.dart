@@ -9,7 +9,7 @@ library;
 import 'package:slimm_api/api.dart' show AppLog, LogTag, versionedWebAssetUrl;
 
 /// The start of `DRIFT_SHA` in the app's `tool/fetch_web_assets.sh`.
-const driftWorkerDigest = 'df0066e75363';
+const driftWorkerDigest = '191fc9db018d';
 
 /// The start of `SQLITE3_SHA` in the same script.
 const sqliteWasmDigest = '13d3f11d05b3';

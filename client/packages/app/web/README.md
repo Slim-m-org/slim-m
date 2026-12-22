@@ -35,7 +35,7 @@ curl -sSL -o web/drift_worker.js \
   https://github.com/simolus3/drift/releases/download/drift-<version>/drift_worker.js
 ```
 
-Currently drift 2.35.0, sha256 `df0066e75363a9bed59a14eedbbded421c1f5910f8379812df164716aa2e6eed`.
+Currently drift 2.35.2, sha256 `191fc9db018d2bbecb1723e81118fcf2c5c094df8644c2fcba2ed51df061e90a`.
 
 Drift also exposes `WasmDatabase.workerMainForOpen`, so this file can be compiled from source with `dart compile js` instead of downloaded.
 The published artifact is used because it is what the drift documentation points at, and because compiling it locally adds a build step nothing else in this repo needs.

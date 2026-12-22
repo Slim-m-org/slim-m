@@ -693,6 +693,10 @@ The page downloads `drift_worker.js` and `sqlite3.wasm` itself before it opens t
 Drift hands the page a connection only once the worker has loaded SQLite, so a tab reloaded during that download has nothing to close.
 The shared worker then counted the old page as still connected and answered every other tab with the failed download until all of them were closed.
 
+Drift must stay at 2.35.1 or later.
+From 2.34.2 to 2.35.0 a browser that keeps the database in IndexedDB (Chrome among them) stored a finished transaction only at the next write outside one, so a tab closed before that lost it.
+A draft is written in a transaction and is often the last write before a tab closes; `e2e/src/tests/local-database.spec.ts` covers it, since no unit test runs the worker.
+
 A send that waits for an upload keeps its text on disk under the id of the tab that holds it (`channel_drafts.dart`).
 A tab takes back its own rows after a reload, and another tab's only when no other tab is open, because that tab may still send the text.
 
