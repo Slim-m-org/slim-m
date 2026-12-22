@@ -60,7 +60,7 @@ class Server:
             "SLIMM_DATABASE_PATH": str(folder / "slimm.db"),
             "SLIMM_ATTACHMENTS_DIR": str(folder / "media"),
             "SLIMM_DISCORD_API_URL": f"{self.fake['base']}/api/v10",
-            "SLIMM_DISCORD_CDN_URL": f"{self.fake['base']}/cdn",
+            "SLIMM_DISCORD_CDN_URL": self.fake.get("cdn", f"{self.fake['base']}/cdn"),
             "RUST_LOG": "warn",
         }
         log = open(folder / "server.log", "ab")
@@ -139,10 +139,13 @@ def agree(server: Server, fake: dict):
 
 def watch(server: Server, args, notes: dict) -> dict:
     """Until it is over; writes down how far it was once a minute."""
-    began = last_line = last_kill = time.monotonic()
+    began = last_line = last_kill = last_look = time.monotonic()
+    phases = notes.setdefault("phase_seconds", {})
     while True:
         shown = server.ask("GET", "/discord-import")["import"]
         now = time.monotonic()
+        phases[shown["phase"]] = round(phases.get(shown["phase"], 0) + now - last_look, 1)
+        last_look = now
         if shown["state"] in ("done", "failed", "cancelled"):
             return shown
         if shown["state"] == "paused":
@@ -230,7 +233,7 @@ def main():
         }
         print(json.dumps(result, indent=1))
     finally:
-        fake_process.kill()
+        fake_process.terminate()
         if server and server.process.poll() is None:
             server.kill()
 
