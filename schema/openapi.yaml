@@ -4706,6 +4706,11 @@ paths:
                 reason:
                   type: string
                   nullable: true
+                only_if_none:
+                  type: boolean
+                  description: >
+                    When true, a member already timed out is left alone and the
+                    answer is a 409. Repeating the same request still answers 200.
       responses:
         "200":
           description: The timeout is in force.
@@ -4724,6 +4729,8 @@ paths:
                     description: Unix milliseconds.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

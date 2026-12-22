@@ -24,7 +24,7 @@
 //! done to this person", and a single row naming thirty subjects could not.
 
 use super::removals::remove_one;
-use super::timeouts::{TimeoutError, timeout_one};
+use super::timeouts::{Issue, TimeoutError, timeout_one};
 use super::{RemoveMemberError, Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
@@ -87,10 +87,13 @@ impl Store {
 
         let mut changed = Vec::new();
         for user_id in user_ids {
-            if timeout_one(&mut tx, *user_id, until, reason, issued_by, now)
-                .await?
-                .changed
-            {
+            let issue = Issue {
+                until,
+                reason,
+                issued_by,
+                only_if_none: false,
+            };
+            if timeout_one(&mut tx, *user_id, issue, now).await?.changed {
                 changed.push(*user_id);
             }
         }

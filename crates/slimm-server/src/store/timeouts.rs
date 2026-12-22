@@ -47,6 +47,8 @@ pub(crate) const TIMEOUT_DENY: Permissions = Permissions::SEND_MESSAGES
 pub enum TimeoutError {
     /// The account does not exist, or has been deleted.
     UserNotFound,
+    /// `only_if_none` met a timeout still in force.
+    AlreadyTimedOut,
     Internal(anyhow::Error),
 }
 
@@ -98,7 +100,7 @@ impl Store {
         issued_by: UserId,
     ) -> Result<bool, TimeoutError> {
         Ok(self
-            .apply_member_timeout(user_id, until, reason, issued_by)
+            .apply_member_timeout(user_id, until, reason, issued_by, false)
             .await?
             .changed)
     }
@@ -108,17 +110,25 @@ impl Store {
     /// A client replays the request after a dropped reply with a deadline
     /// recomputed from the clock; one from the same moderator, with the same
     /// reason and length, shortly after the first, is that replay and keeps the
-    /// stored deadline.
+    /// stored deadline. With `only_if_none`, a different timeout still in force
+    /// is refused instead of replaced.
     pub async fn apply_member_timeout(
         &self,
         user_id: UserId,
         until: i64,
         reason: Option<&str>,
         issued_by: UserId,
+        only_if_none: bool,
     ) -> Result<TimeoutApplied, TimeoutError> {
         let now = now_ms();
         let mut tx = self.begin_write().await?;
-        let applied = timeout_one(&mut tx, user_id, until, reason, issued_by, now).await?;
+        let issue = Issue {
+            until,
+            reason,
+            issued_by,
+            only_if_none,
+        };
+        let applied = timeout_one(&mut tx, user_id, issue, now).await?;
         tx.commit().await?;
         Ok(applied)
     }
@@ -248,6 +258,15 @@ impl Store {
     }
 }
 
+/// What one timeout asks for.
+#[derive(Clone, Copy)]
+pub(super) struct Issue<'a> {
+    pub until: i64,
+    pub reason: Option<&'a str>,
+    pub issued_by: UserId,
+    pub only_if_none: bool,
+}
+
 /// One timeout, inside a transaction the caller owns.
 ///
 /// Split out for the reason [`super::removals::remove_one`] gives: the bulk
@@ -256,11 +275,15 @@ impl Store {
 pub(super) async fn timeout_one(
     tx: &mut sqlx::SqliteConnection,
     user_id: UserId,
-    until: i64,
-    reason: Option<&str>,
-    issued_by: UserId,
+    issue: Issue<'_>,
     now: i64,
 ) -> Result<TimeoutApplied, TimeoutError> {
+    let Issue {
+        until,
+        reason,
+        issued_by,
+        only_if_none,
+    } = issue;
     let exists = sqlx::query_scalar!(
         r#"SELECT 1 AS "one!: i64" FROM users WHERE id = ? AND deleted_at IS NULL"#,
         user_id
@@ -277,6 +300,7 @@ pub(super) async fn timeout_one(
     )
     .fetch_optional(&mut *tx)
     .await?;
+    let in_force = current.as_ref().is_some_and(|row| row.until > now);
     if let Some(row) = current
         && row.reason.as_deref() == reason
     {
@@ -289,6 +313,9 @@ pub(super) async fn timeout_one(
                 changed: false,
             });
         }
+    }
+    if only_if_none && in_force {
+        return Err(TimeoutError::AlreadyTimedOut);
     }
     sqlx::query!(
         "INSERT INTO member_timeouts (user_id, until, reason, issued_by, issued_at)
