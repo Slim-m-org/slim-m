@@ -9,7 +9,7 @@ use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{AfkAction, AfkSettings, Channel, Store};
-use crate::voice::VoiceService;
+use crate::voice::{VoiceService, finish_answered_call};
 
 /// How often silent members are looked for; a timeout is honoured to within this much.
 const AFK_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
@@ -111,6 +111,8 @@ async fn act(
         }),
     }
     tracing::info!(%from, moved, "an idle member left their call");
+    // Their own hangup finds no heartbeat to forget, so nothing later would end the call.
+    finish_answered_call(store, hub, voice, from).await;
 }
 
 /// The AFK channel when this member may be put there now; otherwise they are disconnected.

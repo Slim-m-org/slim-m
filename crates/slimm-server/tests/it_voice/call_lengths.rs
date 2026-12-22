@@ -7,13 +7,15 @@ use axum::Router;
 use axum::http::StatusCode;
 use serde_json::json;
 use slimm_server::ids::{ChannelId, UserId};
+use slimm_server::store::{AfkAction, AfkSettings};
 use tower::ServiceExt;
 
-use super::call_records::{Harness, calls_in, harness, open_dm, ring};
+use super::call_records::{Harness, calls_in, harness, harness_with_sfu, open_dm, ring};
 use crate::support;
 use support::app::{
     json_body, register_token_id as register, request_bare as request, request_json,
 };
+use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 
 async fn beat(app: &Router, method: &str, channel_id: &str, token: &str) {
     let response = app
@@ -185,6 +187,7 @@ async fn the_edited_frame_of_a_finished_call_carries_its_length() {
 struct Answered {
     h: Harness,
     ava: String,
+    ava_id: UserId,
     ben: String,
     ben_id: UserId,
     channel: String,
@@ -192,13 +195,17 @@ struct Answered {
 
 impl Answered {
     async fn new() -> Self {
-        let h = harness().await;
-        let (ava, _) = register(&h.store, "ava").await;
+        Self::on(harness().await).await
+    }
+
+    async fn on(h: Harness) -> Self {
+        let (ava, ava_id) = register(&h.store, "ava").await;
         let (ben, ben_id) = register(&h.store, "ben").await;
         let channel = open_dm(&h.app, &ava, &ben_id).await;
         let call = Self {
             h,
             ava,
+            ava_id: UserId(ava_id.parse().unwrap()),
             ben,
             ben_id: UserId(ben_id.parse().unwrap()),
             channel,
@@ -303,6 +310,34 @@ async fn a_member_who_vanished_still_ends_the_call() {
     assert_eq!(call.lengths().await, [None], "not given up on yet");
 
     slimm_server::sweep_voice_calls(&call.h.store, &call.h.voice, &call.h.hub).await;
+    assert!(call.lengths().await[0].is_some());
+}
+
+/// The AFK timeout drops the heartbeat itself, so the member's own hangup finds nothing left to end.
+#[tokio::test]
+async fn the_afk_timeout_taking_the_last_member_out_ends_the_call() {
+    let sfu = RecordingRoomService::default();
+    let call = Answered::on(harness_with_sfu(&spawn_sfu(sfu.clone()).await).await).await;
+    sfu.seat(&[call.ava_id, call.ben_id]);
+    let (store, voice, hub) = (&call.h.store, &call.h.voice, &call.h.hub);
+    let settings = AfkSettings {
+        timeout_minutes: 1,
+        action: AfkAction::Disconnect,
+        channel_id: None,
+    };
+    store.set_afk_settings(settings).await.unwrap();
+    let start = Instant::now();
+    let later = |seconds| start + Duration::from_secs(seconds);
+    let afk = voice.afk();
+    afk.report_at(call.ava_id, call.channel_id(), false, start);
+    afk.report_at(call.ben_id, call.channel_id(), false, later(60));
+
+    slimm_server::afk_pass_at(store, voice, hub, later(70)).await;
+    assert_eq!(sfu.removed.lock().unwrap().len(), 1, "only Ava is silent");
+    assert_eq!(call.lengths().await, [None], "Ben is still on the call");
+
+    slimm_server::afk_pass_at(store, voice, hub, later(130)).await;
+    assert_eq!(sfu.removed.lock().unwrap().len(), 2);
     assert!(call.lengths().await[0].is_some());
 }
 

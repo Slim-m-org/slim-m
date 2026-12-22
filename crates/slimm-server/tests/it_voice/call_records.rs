@@ -34,6 +34,10 @@ pub(super) struct Harness {
 }
 
 pub(super) async fn harness() -> Harness {
+    harness_with_sfu("wss://livekit.example.com").await
+}
+
+pub(super) async fn harness_with_sfu(url: &str) -> Harness {
     let (path, guard) = support::TestDbGuard::new("slimm-call-records-test");
     let config = Config {
         port: 0,
@@ -43,11 +47,8 @@ pub(super) async fn harness() -> Harness {
     };
     let pool = db::connect(&config).await.expect("connect + migrate");
     let store = Store::new(pool);
-    let voice = VoiceService::for_test(
-        "wss://livekit.example.com",
-        "APItestkey",
-        "a-test-secret-of-at-least-32-characters",
-    );
+    let voice =
+        VoiceService::for_test(url, "APItestkey", "a-test-secret-of-at-least-32-characters");
     let hub = Hub::new();
     let state = support::app::builder(store.clone())
         .hub(hub.clone())
