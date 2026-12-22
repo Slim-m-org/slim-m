@@ -29,7 +29,7 @@ use super::user_status::{
 };
 use crate::hub::Event;
 use crate::ids::UserId;
-use crate::store::{Store, User};
+use crate::store::{Imported, Store, User};
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -167,6 +167,10 @@ pub(super) struct UserDto {
     /// Whether this is a passwordless trial account; left out for everyone else.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     trial: bool,
+    /// Whether this account stands for somebody from a copied Discord server: it cannot sign in,
+    /// and `is_bot` or `is_webhook` say what they were there. Left out for everyone else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_imported: bool,
 }
 
 /// The colour a card shows before its owner ever picks one: a stable index
@@ -230,8 +234,11 @@ pub(super) async fn to_dtos(store: &Store, users: Vec<User>) -> anyhow::Result<V
                     .unwrap_or_else(|| default_profile_color(user.id)),
                 profile_color_rgb: user.profile_color_rgb,
                 invite_code: None,
-                is_bot: user.is_bot,
-                is_webhook: user.is_webhook,
+                is_bot: user.is_bot || user.imported == Some(Imported::Bot),
+                is_webhook: user
+                    .imported
+                    .map_or(user.is_webhook, |kind| kind == Imported::Webhook),
+                is_imported: user.imported.is_some(),
                 is_owner: owner == Some(user.id),
                 trial: trials.contains(&user.id),
             }

@@ -9,6 +9,7 @@
 use sqlx::QueryBuilder;
 use uuid::Uuid;
 
+use super::models::Imported;
 use super::{Store, User};
 use crate::ids::{ChannelId, UserId};
 
@@ -51,6 +52,7 @@ struct UserRow {
     profile_color_rgb: Option<i64>,
     is_bot: i64,
     is_webhook: i64,
+    imported: Option<i64>,
 }
 
 impl From<UserRow> for User {
@@ -69,6 +71,7 @@ impl From<UserRow> for User {
             profile_color_rgb: r.profile_color_rgb,
             is_bot: r.is_bot != 0,
             is_webhook: r.is_webhook != 0,
+            imported: Imported::from_column(r.imported.filter(|_| r.is_webhook != 0)),
         }
     }
 }
@@ -88,7 +91,9 @@ impl Store {
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
                       profile_color, profile_color_rgb, is_bot AS "is_bot!",
-                      is_webhook AS "is_webhook!"
+                      is_webhook AS "is_webhook!",
+                      (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p
+                        WHERE p.user_id = users.id) AS "imported: i64"
                FROM users WHERE id = ? AND deleted_at IS NULL"#,
             id
         )
@@ -110,7 +115,8 @@ impl Store {
             // length and SQLite has no array binding.
             let mut builder = QueryBuilder::new(
                 "SELECT id, username, display_name, created_at, avatar_updated_at, banner_updated_at, \
-                 status_text, pronouns, about, profile_color, profile_color_rgb, is_bot, is_webhook \
+                 status_text, pronouns, about, profile_color, profile_color_rgb, is_bot, is_webhook, \
+                 (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p WHERE p.user_id = users.id) AS imported \
                  FROM users \
                  WHERE deleted_at IS NULL AND id IN (",
             );
@@ -298,7 +304,7 @@ impl Store {
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
                       profile_color, profile_color_rgb, is_bot AS "is_bot!",
-                      is_webhook AS "is_webhook!"
+                      is_webhook AS "is_webhook!", NULL AS "imported: i64"
                FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
                ORDER BY id ASC LIMIT ?"#,

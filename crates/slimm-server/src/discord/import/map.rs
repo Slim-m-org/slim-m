@@ -346,7 +346,10 @@ mod tests {
     fn whoever_asked_to_be_left_out_is() {
         let mut book = Book::default();
         book.blocked
-            .insert(crate::store::Store::person_tag(&book.key, Snowflake(7)));
+            .insert(crate::store::discord_import::person_tag(
+                &book.key,
+                Snowflake(7),
+            ));
         assert!(matches!(
             map(&message(json!({})), &book),
             Some(Mapped::Blocked)

@@ -176,7 +176,7 @@ impl Store {
     pub(crate) async fn delete_discord_message(
         &self,
         key: &[u8; 32],
-        channel: Snowflake,
+        channel: ChannelId,
         id: MessageId,
     ) -> anyhow::Result<MessageDeletion> {
         let forwards: Vec<Uuid> = sqlx::query_scalar(
@@ -195,9 +195,20 @@ impl Store {
                 .execute(&self.pool)
                 .await?;
         }
+        self.erase_discord_message(channel, id).await
+    }
+
+    /// A copied message removed as nobody's doing, with the forwards of it.
+    pub(crate) async fn erase_discord_message(
+        &self,
+        channel: ChannelId,
+        id: MessageId,
+    ) -> anyhow::Result<MessageDeletion> {
         let gone = self.delete_message_as(id, None).await?;
-        let mut conn = self.pool.acquire().await?;
-        count_copied(&mut conn, channel, -1).await?;
+        sqlx::query("UPDATE discord_channels SET copied = copied - 1 WHERE channel_id = ?")
+            .bind(channel)
+            .execute(&self.pool)
+            .await?;
         Ok(gone)
     }
 

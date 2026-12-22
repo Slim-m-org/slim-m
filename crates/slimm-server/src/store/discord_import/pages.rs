@@ -219,14 +219,15 @@ async fn insert_parts(
             .execute(&mut *conn)
             .await?;
     }
-    for (emoji, count) in &message.reactions {
+    for (position, (emoji, count)) in message.reactions.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO imported_reactions (message_id, emoji, count) VALUES (?, ?, ?)
+            "INSERT INTO imported_reactions (message_id, emoji, count, position) VALUES (?, ?, ?, ?)
              ON CONFLICT DO UPDATE SET count = count + excluded.count",
         )
         .bind(id)
         .bind(emoji)
         .bind(count)
+        .bind(position as i64)
         .execute(&mut *conn)
         .await?;
     }

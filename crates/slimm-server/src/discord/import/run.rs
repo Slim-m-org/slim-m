@@ -16,7 +16,9 @@ use super::walk::{self, PAGE, Trouble};
 use super::{files, people, report, structure};
 use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
 
-/// How often Discord is asked who owns the server now, and the time spent is written down.
+/// How often the time spent is written down, from which the time left is worked out.
+const CLOCK_EVERY: Duration = Duration::from_secs(5);
+/// How often Discord is asked who owns the server now.
 const CONFIRM_EVERY: Duration = Duration::from_secs(60);
 
 /// Runs until it is done, or until the agreement ends.
@@ -31,13 +33,18 @@ pub(super) async fn run(job: Arc<Job>) -> Result<(), Stop> {
 
 async fn keep_watch(job: &Job) -> Stop {
     let mut since = Instant::now();
+    let mut confirmed = Instant::now();
     loop {
-        tokio::time::sleep(CONFIRM_EVERY).await;
+        tokio::time::sleep(CLOCK_EVERY).await;
         let ms = since.elapsed().as_millis() as i64;
         since = Instant::now();
         if let Err(err) = job.state.store.add_discord_import_time(job.id, ms).await {
             return err.into();
         }
+        if confirmed.elapsed() < CONFIRM_EVERY {
+            continue;
+        }
+        confirmed = Instant::now();
         // Out of reach is not a refusal; the walk itself waits and gives up in time.
         if let Err(err @ (ReadError::Ended(_) | ReadError::Token)) = job.source.confirm().await {
             return err.into();
@@ -88,6 +95,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     if job.options.avatars {
         people::avatars(job).await?;
     }
+    super::sweep(&job.state).await?;
     report::finish(job).await?;
     Ok(())
 }

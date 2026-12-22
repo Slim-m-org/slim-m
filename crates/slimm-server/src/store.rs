@@ -277,7 +277,7 @@ pub use messages_bulk::{BulkDeleteError, BulkDeletion, DeletedMessage};
 pub(crate) use models::{
     CANVAS_CHANNEL_KIND, CANVAS_OPEN_SQL, DM_CHANNEL_KIND, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,
 };
-pub use models::{Channel, ChannelCategory, ChannelRoom, Message, User};
+pub use models::{Channel, ChannelCategory, ChannelRoom, Imported, Message, User};
 pub use moderation_history::{AuditLogEntry, HistoryCursor, ModerationHistoryItem};
 pub use module_health::{EventCandidate, ModuleHealth};
 pub use module_kv::KvSetError;
@@ -482,6 +482,7 @@ impl Store {
             profile_color_rgb: None,
             is_bot: false,
             is_webhook: false,
+            imported: None,
         })
     }
 }

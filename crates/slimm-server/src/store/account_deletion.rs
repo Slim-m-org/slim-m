@@ -239,6 +239,7 @@ impl Store {
         idle_before: Option<i64>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
         let now = now_ms();
+        let discord_key = self.discord_key().await?;
         let mut tx = self.begin_write().await?;
         if let Some(cutoff) = idle_before {
             let still_idle: Option<i64> = sqlx::query_scalar(
@@ -277,6 +278,9 @@ impl Store {
         .collect();
 
         personal::purge_credentials(&mut tx, user_id).await?;
+        // Whoever goes must not come back as a stranger with the next copy of their Discord server.
+        let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
+        super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
 
         // The live-username index excludes tombstones, so the name frees up.
         let tombstone = format!("deleted-{user_id}");

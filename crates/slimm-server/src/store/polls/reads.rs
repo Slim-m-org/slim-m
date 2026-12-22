@@ -83,7 +83,8 @@ impl Store {
         }
 
         let mut options_q = QueryBuilder::new(
-            "SELECT o.message_id, o.position, o.label, COUNT(v.user_id) AS votes \
+            "SELECT o.message_id, o.position, o.label, COUNT(v.user_id) + COALESCE((SELECT i.count FROM imported_poll_votes i \
+               WHERE i.message_id = o.message_id AND i.position = o.position), 0) AS votes \
              FROM poll_options o \
              LEFT JOIN poll_votes v ON v.message_id = o.message_id AND v.position = o.position \
              WHERE o.message_id IN (",

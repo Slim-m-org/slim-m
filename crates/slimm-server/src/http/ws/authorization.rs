@@ -16,6 +16,7 @@ use crate::http::link_preview::LinkPreviews;
 use crate::hub::{CanvasEvent, Event, Hub, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
+use crate::store::discord_import::with_imported;
 use crate::store::{SessionContext, Store};
 
 /// The outcome of authorizing one event for one connection.
@@ -276,11 +277,22 @@ async fn channel_frame(
             channel_id,
             message_id,
             reactors,
+            imported,
             version,
             ..
         }) => {
+            let blocked = match viewer_blocks(store, hub, ctx, cache).await {
+                Ok(blocked) => blocked,
+                Err(()) => return Authorization::Unknown,
+            };
             let ids = (channel_id, message_id, version);
-            reactions_frame(store, hub, ctx, cache, ids, &reactors).await
+            Ok(reactions_frame(
+                ctx.user_id,
+                blocked,
+                ids,
+                &reactors,
+                &imported,
+            ))
         }
         _ => unreachable!("channel_frames::to_frame answers every other event"),
     };
@@ -291,15 +303,13 @@ async fn channel_frame(
 }
 
 /// The reaction counts this viewer sees and which are theirs: blocked reactors left out, ordered by this viewer's own first reaction per emoji.
-async fn reactions_frame(
-    store: &Store,
-    hub: &Hub,
-    ctx: &SessionContext,
-    cache: &mut PermissionCache,
+fn reactions_frame(
+    viewer: UserId,
+    blocked: &std::collections::HashSet<UserId>,
     (channel_id, message_id, version): (ChannelId, MessageId, i64),
     reactors: &[(String, Vec<(UserId, i64)>)],
-) -> Result<ServerFrame, ()> {
-    let blocked = viewer_blocks(store, hub, ctx, cache).await?;
+    imported: &[(String, i64)],
+) -> ServerFrame {
     // This viewer's own `first_at` per emoji, reduced only from unblocked reactors - same as the old `reactions_for_messages` query did.
     let mut visible: Vec<(ReactionCountDto, i64)> = reactors
         .iter()
@@ -312,18 +322,31 @@ async fn reactions_frame(
             let row = ReactionCountDto {
                 emoji: emoji.clone(),
                 count: unblocked.len() as i64,
-                reacted: unblocked.iter().any(|(id, _)| *id == ctx.user_id),
+                reacted: unblocked.iter().any(|(id, _)| *id == viewer),
             };
             Some((row, first_at))
         })
         .collect();
     visible.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.emoji.cmp(&b.0.emoji)));
-    Ok(ServerFrame::ReactionsChanged {
+    let live = visible.into_iter().map(|(row, _)| row).collect();
+    ServerFrame::ReactionsChanged {
         channel_id: channel_id.to_string(),
         message_id: message_id.to_string(),
-        reactions: visible.into_iter().map(|(row, _)| row).collect(),
+        reactions: with_imported(
+            live,
+            imported,
+            |row| &row.emoji,
+            (
+                |row, more| row.count += more,
+                |emoji, count| ReactionCountDto {
+                    emoji,
+                    count,
+                    reacted: false,
+                },
+            ),
+        ),
         version,
-    })
+    }
 }
 
 /// Who this viewer has blocked, from the connection's cache or else the store.

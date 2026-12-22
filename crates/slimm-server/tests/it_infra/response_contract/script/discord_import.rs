@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Copying a small made-up Discord server, through every state an administrator sees.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use slimm_fake_discord::rest::TOKEN;
+use slimm_fake_discord::{Fake, Limits, Spec, World, serve};
+use slimm_server::discord::import::{Imports, SourceConfig};
+
+use super::text;
+use crate::response_contract::world::Contract;
+
+pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
+    let spec = Spec {
+        messages: 300,
+        people: 20,
+        files: false,
+        ..Spec::default()
+    };
+    let limits = Limits {
+        off: true,
+        ..Limits::default()
+    };
+    let (base, fake) = serve(World::new(spec), limits, 3600).await.unwrap();
+    c.state.discord_imports = Imports::with(SourceConfig {
+        api: format!("{base}/api/v10"),
+        cdn: format!("{base}/cdn"),
+        file_origins: vec![base],
+        per_second: 5000,
+        only_guild: None,
+    });
+    let begin = json!({ "token": TOKEN });
+    c.json(
+        "beginDiscordImport",
+        "POST",
+        "/discord-import",
+        root,
+        begin.clone(),
+    )
+    .await;
+    let waiting = c
+        .bare(
+            "renewDiscordImportCode",
+            "POST",
+            "/discord-import/code",
+            root,
+        )
+        .await;
+    agree(&fake, &text(&waiting, "code")).await;
+    until(c, root, "ready").await;
+    c.get(
+        "listDiscordImportChannels",
+        "/discord-import/channels",
+        root,
+    )
+    .await;
+    fake.faults().change(|plan| plan.latency_ms = 50);
+    let options = json!({ "options": { "identity": false, "avatars": false } });
+    c.json(
+        "startDiscordImport",
+        "POST",
+        "/discord-import/start",
+        root,
+        options,
+    )
+    .await;
+    c.bare("pauseDiscordImport", "POST", "/discord-import/pause", root)
+        .await;
+    fake.faults().change(|plan| plan.latency_ms = 0);
+    c.json(
+        "startDiscordImport",
+        "POST",
+        "/discord-import/start",
+        root,
+        json!({}),
+    )
+    .await;
+    until(c, root, "done").await;
+    c.json(
+        "setDiscordImportNames",
+        "PUT",
+        "/discord-import/names",
+        root,
+        json!({ "shown": true }),
+    )
+    .await;
+    let person: uuid::Uuid = sqlx::query_scalar("SELECT user_id FROM imported_people LIMIT 1")
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    c.bare(
+        "eraseDiscordImportPerson",
+        "DELETE",
+        &format!("/discord-import/people/{person}"),
+        root,
+    )
+    .await;
+    c.json("beginDiscordImport", "POST", "/discord-import", root, begin)
+        .await;
+    c.bare("cancelDiscordImport", "DELETE", "/discord-import", root)
+        .await;
+}
+
+async fn agree(fake: &Fake, code: &str) {
+    for _ in 0..100 {
+        if let Some(answer) = fake.command(fake.owner(), "start", Some(code)).await {
+            let button = &answer["data"]["components"][0]["components"][0]["custom_id"];
+            fake.press(fake.owner(), button.as_str().unwrap()).await;
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the bot never answered");
+}
+
+async fn until(c: &mut Contract, root: &str, state: &str) -> Value {
+    for _ in 0..1200 {
+        let shown = c.get("getDiscordImport", "/discord-import", root).await;
+        if shown["import"]["state"] == state {
+            return shown;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the copy never was {state}");
+}

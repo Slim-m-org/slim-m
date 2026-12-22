@@ -10,6 +10,7 @@ use slimm_discord::permissions::to_slim;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
+use super::claims::account_of;
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
 use crate::store::{Store, now_ms};
@@ -44,14 +45,19 @@ pub(crate) struct NewRole {
 }
 
 /// Where a rule's target lives here: a role, or the account of a person.
-fn target(rule: &Rule, everyone: (Snowflake, RoleId), key: &[u8; 32]) -> (&'static str, Uuid) {
-    if !rule.is_role {
-        return ("member", rule.target.imported_uuid(Kind::User, key));
-    }
-    if rule.target == everyone.0 {
-        return ("role", everyone.1.0);
-    }
-    ("role", rule.target.imported_uuid(Kind::Role, key))
+async fn target(
+    conn: &mut SqliteConnection,
+    rule: &Rule,
+    everyone: (Snowflake, RoleId),
+    key: &[u8; 32],
+) -> anyhow::Result<(&'static str, Uuid)> {
+    Ok(if !rule.is_role {
+        ("member", account_of(conn, key, rule.target).await?)
+    } else if rule.target == everyone.0 {
+        ("role", everyone.1.0)
+    } else {
+        ("role", rule.target.imported_uuid(Kind::Role, key))
+    })
 }
 
 async fn write_rules(
@@ -66,7 +72,7 @@ async fn write_rules(
          ON CONFLICT DO NOTHING"
     );
     for rule in rules {
-        let (kind, target) = target(rule, everyone, key);
+        let (kind, target) = target(conn, rule, everyone, key).await?;
         let (allow, deny) = (to_slim(rule.allow, 0), to_slim(rule.deny, 0));
         if allow | deny == 0 {
             continue;

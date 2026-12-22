@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: UserId\", username AS \"username!\",\n                      display_name AS \"display_name!\", created_at AS \"created_at!\",\n                      avatar_updated_at, banner_updated_at, status_text, pronouns, about,\n                      profile_color, profile_color_rgb, is_bot AS \"is_bot!\",\n                      is_webhook AS \"is_webhook!\"\n               FROM users WHERE id = ? AND deleted_at IS NULL",
+  "query": "SELECT id AS \"id!: UserId\", username AS \"username!\",\n                      display_name AS \"display_name!\", created_at AS \"created_at!\",\n                      avatar_updated_at, banner_updated_at, status_text, pronouns, about,\n                      profile_color, profile_color_rgb, is_bot AS \"is_bot!\",\n                      is_webhook AS \"is_webhook!\",\n                      (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p\n                        WHERE p.user_id = users.id) AS \"imported: i64\"\n               FROM users WHERE id = ? AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -145,6 +145,12 @@
             "name": "is_webhook"
           }
         }
+      },
+      {
+        "name": "imported: i64",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -163,8 +169,9 @@
       true,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "e12686fe8da5ab8947a6c54600c63bb489ce9a6b8f6f7a5489cbfc8005813636"
+  "hash": "1dbfd3b52333c03c7f631a15156f3aa9e9154c0af122cef8a2fdf038b3710430"
 }

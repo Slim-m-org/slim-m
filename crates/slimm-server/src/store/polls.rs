@@ -382,7 +382,8 @@ pub(super) async fn fetch_tally(
     message_id: MessageId,
 ) -> anyhow::Result<PollTally> {
     let rows = sqlx::query!(
-        r#"SELECT o.position AS "position!: i64", COUNT(v.user_id) AS "votes!: i64"
+        r#"SELECT o.position AS "position!: i64", COUNT(v.user_id) + COALESCE((SELECT i.count FROM imported_poll_votes i
+                    WHERE i.message_id = o.message_id AND i.position = o.position), 0) AS "votes!: i64"
            FROM poll_options o
            LEFT JOIN poll_votes v ON v.message_id = o.message_id AND v.position = o.position
            WHERE o.message_id = ?

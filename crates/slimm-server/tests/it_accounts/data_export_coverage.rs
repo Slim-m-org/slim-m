@@ -27,6 +27,9 @@ const SOMEONE_ELSE: &str = "belongs to somebody else or to a conversation, so ex
 const KEPT_FOR_BLOCKERS: &str =
     "kept only for the members who blocked a deleted account, never the member's own data";
 
+const NOT_A_MEMBER: &str =
+    "an account that stands for somebody from a copied Discord server; nobody signs in to it";
+
 const DECISIONS: &[(&str, &str, Fate)] = &[
     (
         "account_purges",
@@ -317,6 +320,27 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "watch_sessions",
         "controller_user_id",
         Fate::Excluded(BOT_CONFIG),
+    ),
+    (
+        "discord_imports",
+        "owner_id",
+        Fate::Excluded("Discord's number of that server's owner, not an account here"),
+    ),
+    (
+        "discord_imports",
+        "started_by",
+        Fate::Excluded(STAFF_RECORD),
+    ),
+    ("imported_people", "user_id", Fate::Excluded(NOT_A_MEMBER)),
+    (
+        "imported_people_claims",
+        "imported_id",
+        Fate::Excluded(NOT_A_MEMBER),
+    ),
+    (
+        "imported_people_claims",
+        "user_id",
+        Fate::Excluded("which copied account became theirs; its messages export as their own"),
     ),
     ("webhooks", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "token_issued_by", Fate::Excluded(BOT_CONFIG)),

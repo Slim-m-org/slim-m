@@ -35,7 +35,7 @@ impl Book {
         !self.blocked.is_empty()
             && self
                 .blocked
-                .contains(&crate::store::Store::person_tag(&self.key, id))
+                .contains(&crate::store::discord_import::person_tag(&self.key, id))
     }
 
     /// Discord's text in slim-m's words. Only a member's name pings-like; a person

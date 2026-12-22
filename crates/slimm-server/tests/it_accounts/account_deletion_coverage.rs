@@ -270,6 +270,19 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("voice_notify_prefs", "user_id", OnDelete::Purge),
     ("watch_sessions", "bot_user_id", OnDelete::Purge),
     ("watch_sessions", "controller_user_id", OnDelete::Anonymize),
+    (
+        "discord_imports",
+        "owner_id",
+        OnDelete::Keep("Discord's number of that server's owner, not an account here"),
+    ),
+    ("discord_imports", "started_by", OnDelete::Anonymize),
+    ("imported_people", "user_id", OnDelete::Purge),
+    (
+        "imported_people_claims",
+        "imported_id",
+        OnDelete::CascadesFrom("imported_people_claims.user_id"),
+    ),
+    ("imported_people_claims", "user_id", OnDelete::Purge),
     ("webhooks", "created_by", OnDelete::Anonymize),
     ("webhooks", "token_issued_by", OnDelete::Anonymize),
     ("webhooks", "user_id", OnDelete::Purge),
@@ -320,6 +333,7 @@ async fn no_decision_names_a_column_that_no_longer_exists() {
 /// The first value a `CHECK (<column> IN ('a', 'b'))` allows, read out of the
 /// table's own definition, so an enum-like column gets a value it accepts.
 fn first_allowed_value(definition: &str, column: &str) -> Option<String> {
+    let definition = definition.split_whitespace().collect::<Vec<_>>().join(" ");
     let needle = format!("{column} IN (");
     let after = &definition[definition.find(&needle)? + needle.len()..];
     let open = after.find('\'')? + 1;

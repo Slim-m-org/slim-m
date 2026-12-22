@@ -93,6 +93,7 @@ fn reacted(
         channel_id: channel,
         message_id: message,
         reactors: Arc::new(reactors),
+        imported: std::sync::Arc::default(),
         moved: Some(Arc::new(ReactionMoved {
             emoji: "a".to_owned(),
             user_id: moved.0,

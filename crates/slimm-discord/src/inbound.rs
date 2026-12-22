@@ -154,7 +154,7 @@ pub struct Message {
     pub keep: Map<String, Value>,
 }
 
-const KNOWN: [&str; 27] = [
+const KNOWN: [&str; 29] = [
     "id",
     "channel_id",
     "guild_id",
@@ -182,6 +182,9 @@ const KNOWN: [&str; 27] = [
     "components",
     "poll",
     "sticker_items",
+    // How far down a thread it stands, and whether it was read aloud.
+    "position",
+    "tts",
 ];
 
 impl Message {

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: UserId\", username AS \"username!\",\n                      display_name AS \"display_name!\", created_at AS \"created_at!\",\n                      avatar_updated_at, banner_updated_at, status_text, pronouns, about,\n                      profile_color, profile_color_rgb, is_bot AS \"is_bot!\",\n                      is_webhook AS \"is_webhook!\"\n               FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?\n               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)\n               ORDER BY id ASC LIMIT ?",
+  "query": "SELECT id AS \"id!: UserId\", username AS \"username!\",\n                      display_name AS \"display_name!\", created_at AS \"created_at!\",\n                      avatar_updated_at, banner_updated_at, status_text, pronouns, about,\n                      profile_color, profile_color_rgb, is_bot AS \"is_bot!\",\n                      is_webhook AS \"is_webhook!\", NULL AS \"imported: i64\"\n               FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?\n               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)\n               ORDER BY id ASC LIMIT ?",
   "describe": {
     "columns": [
       {
@@ -145,6 +145,12 @@
             "name": "is_webhook"
           }
         }
+      },
+      {
+        "name": "imported: i64",
+        "ordinal": 13,
+        "type_info": "Null",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -163,8 +169,9 @@
       true,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "76e3c2244e5a41ac7b526c723292c95021d71effd611e9f847e0e0c24357fb3a"
+  "hash": "ed49b2c7cd23ab3d7643936a426ddf407e0c2e0c08b69dd2d6609eb541ca212e"
 }

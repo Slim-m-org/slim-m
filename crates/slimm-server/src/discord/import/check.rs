@@ -185,11 +185,9 @@ impl Pass<'_> {
             .await?;
         for id in between.into_iter().filter(is_copied) {
             let gone = store
-                .delete_discord_message(&self.job.key, self.channel.snowflake, id)
+                .delete_discord_message(&self.job.key, self.channel_id, id)
                 .await?;
-            for hex in gone.freed_attachments {
-                crate::blobs::release(store, &self.job.state.media, &hex).await;
-            }
+            crate::http::announce_deletion(&self.job.state, (self.channel_id, id), gone).await;
             self.repairs.removed += 1;
         }
         Ok(())

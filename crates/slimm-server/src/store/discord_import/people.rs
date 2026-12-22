@@ -3,8 +3,6 @@
 
 use std::collections::HashMap;
 
-use hmac::{Hmac, Mac};
-use sha2::Sha256;
 use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
@@ -47,14 +45,6 @@ fn shown(name: &str) -> String {
         return "Unnamed".to_owned();
     }
     name
-}
-
-/// Recognises an id again without keeping it.
-fn tag(key: &[u8; 32], id: Snowflake) -> Vec<u8> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length works");
-    mac.update(b"blocked-person");
-    mac.update(&id.0.to_be_bytes());
-    mac.finalize().into_bytes().to_vec()
 }
 
 /// Writes one person, or refreshes what is known about them, and returns their account.
@@ -197,20 +187,6 @@ impl Store {
             .into_iter()
             .map(|(id, name, member)| (from_column(id), name, member))
             .collect())
-    }
-
-    /// Which of these people asked to be left out.
-    pub(crate) async fn blocked_people(
-        &self,
-    ) -> anyhow::Result<std::collections::HashSet<Vec<u8>>> {
-        let tags: Vec<Vec<u8>> = sqlx::query_scalar("SELECT tag FROM imported_people_blocked")
-            .fetch_all(&self.pool)
-            .await?;
-        Ok(tags.into_iter().collect())
-    }
-
-    pub(crate) fn person_tag(key: &[u8; 32], id: Snowflake) -> Vec<u8> {
-        tag(key, id)
     }
 
     pub(crate) async fn save_imported_people(

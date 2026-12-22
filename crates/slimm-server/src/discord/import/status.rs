@@ -138,6 +138,10 @@ impl Imports {
         state.store.show_imported_names(shown).await
     }
 
+    pub async fn names_shown(&self, state: &AppState) -> anyhow::Result<bool> {
+        state.store.imported_names_shown().await
+    }
+
     pub(super) async fn shown(&self, state: &AppState) -> Result<Status, Refusal> {
         let status = self.status(state).await?;
         status.ok_or(Refusal::Conflict("there is no copy"))

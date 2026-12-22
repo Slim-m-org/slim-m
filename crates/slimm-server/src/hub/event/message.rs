@@ -156,6 +156,8 @@ pub enum MessageEvent {
         channel_id: ChannelId,
         message_id: MessageId,
         reactors: Arc<Reactors>,
+        /// Counts copied from Discord, which nobody here is behind and no block changes.
+        imported: Arc<Vec<(String, i64)>>,
         /// Who moved and which way, for the module event; `None` when the
         /// request changed nothing. Carried rather than diffed from `reactors`,
         /// which cannot say who moved on a message nobody has seen before.

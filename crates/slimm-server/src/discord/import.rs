@@ -6,6 +6,7 @@
 
 mod book;
 mod check;
+mod erase;
 mod files;
 mod job;
 mod layout;
@@ -31,6 +32,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
+pub use erase::{claimed, erase, sweep};
 pub use job::{Check, Options};
 pub use report::{Difference, Progress, Report};
 pub use resume::spawn_resume;
@@ -463,6 +465,11 @@ impl Imports {
 
     /// Stops for good and deletes the token. What is copied stays, and another copy goes on from it.
     pub async fn cancel(&self, state: &AppState) -> Result<Status, Refusal> {
+        // Asked again because an answer got lost, it says the same.
+        let last = state.store.latest_discord_import().await?;
+        if last.is_some_and(|import| import.state == ImportState::Cancelled) {
+            return self.shown(state).await;
+        }
         let import = self.open_import(state).await?;
         self.forget(import.id).await;
         state

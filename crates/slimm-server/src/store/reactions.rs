@@ -13,6 +13,7 @@
 use sqlx::QueryBuilder;
 
 use super::Store;
+use super::discord_import::with_imported;
 use crate::ids::{MessageId, UserId};
 
 /// Longest an emoji may be. Grapheme clusters with modifiers and zero-width
@@ -254,6 +255,27 @@ impl Store {
             match grouped.iter_mut().find(|(id, _)| *id == message_id) {
                 Some((_, list)) => list.push(summary),
                 None => grouped.push((message_id, vec![summary])),
+            }
+        }
+        for (message_id, imported) in self.imported_reactions(message_ids).await? {
+            let at = grouped.iter().position(|(id, _)| *id == message_id);
+            let live = at.map_or_else(Vec::new, |at| std::mem::take(&mut grouped[at].1));
+            let all = with_imported(
+                live,
+                &imported,
+                |row| &row.emoji,
+                (
+                    |row, more| row.count += more,
+                    |emoji, count| ReactionSummary {
+                        emoji,
+                        count,
+                        reacted: false,
+                    },
+                ),
+            );
+            match at {
+                Some(at) => grouped[at].1 = all,
+                None => grouped.push((message_id, all)),
             }
         }
         Ok(grouped)

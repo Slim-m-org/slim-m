@@ -157,6 +157,7 @@ mod post_commit;
 mod presence;
 mod push;
 mod reaction_emoji;
+pub(crate) use messages::announce_deletion;
 pub(crate) use reaction_emoji::reaction_key;
 mod reactions;
 mod read_states;
@@ -169,6 +170,7 @@ mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
 mod data_exports;
+mod discord_imports;
 mod download_links;
 mod favorites;
 mod hold_music;
@@ -364,6 +366,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(role_preview::routes())
         .merge(safety::routes())
         .merge(data_exports::routes())
+        .merge(discord_imports::routes())
         .merge(download_links::routes())
         .merge(dms::routes())
         .merge(group_dms::routes())

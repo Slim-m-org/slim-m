@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! People from Discord who come here themselves, and those who want nothing of theirs here.
+
+use slimm_discord::ids::Snowflake;
+
+use crate::http::announce_deletion;
+use crate::hub::Event;
+use crate::ids::UserId;
+use crate::state::AppState;
+
+/// A member linked their Discord account: what was copied from them is theirs now.
+/// The names of roles an admin has to give are returned.
+pub async fn claimed(
+    state: &AppState,
+    member: UserId,
+    external_id: &str,
+) -> anyhow::Result<Vec<String>> {
+    let Some(id) = Snowflake::parse(external_id) else {
+        return Ok(Vec::new());
+    };
+    let Some(claim) = state.store.claim_discord_person(member, id).await? else {
+        return Ok(Vec::new());
+    };
+    for role_id in &claim.roles {
+        state.hub.publish(Event::RoleChanged {
+            role_id: *role_id,
+            change: None,
+        });
+    }
+    state.hub.publish(Event::ProfileChanged(member));
+    let store = state.store.clone();
+    tokio::spawn(async move {
+        if let Err(err) = store.move_claimed_messages().await {
+            tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
+        }
+    });
+    Ok(claim.held_back)
+}
+
+/// Removes an imported person with everything they wrote, for good. False when the account
+/// is not one. The words go in the background; a restart goes on with it.
+pub async fn erase(state: &AppState, user: UserId) -> anyhow::Result<bool> {
+    if !state.store.block_imported_person(user).await? {
+        return Ok(false);
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        if let Err(err) = sweep(&state).await {
+            tracing::error!(error = %err, "an imported person was not removed whole; the next start goes on");
+        }
+    });
+    Ok(true)
+}
+
+/// Finishes every claim and every removal, whatever interrupted them. A running copy that had
+/// not heard of one yet may have added to it, so this runs at the end of each copy as well.
+pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
+    let store = &state.store;
+    store.move_claimed_messages().await?;
+    for user in store.blocked_imported_accounts().await? {
+        loop {
+            let some = store.some_messages_of(user).await?;
+            if some.is_empty() {
+                break;
+            }
+            for (channel_id, message_id) in some {
+                // Forwards of their words by others go along, as with any deleted message.
+                let gone = store.erase_discord_message(channel_id, message_id).await?;
+                announce_deletion(state, (channel_id, message_id), gone).await;
+            }
+        }
+        store.empty_deleted_messages_of(user).await?;
+        match store.delete_account(user).await {
+            Ok(_) => state.hub.publish(Event::ProfileChanged(user)),
+            Err(err) => {
+                tracing::error!(error = ?err, "an imported account could not be removed; the next start tries again")
+            }
+        }
+    }
+    Ok(())
+}

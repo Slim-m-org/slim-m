@@ -37,6 +37,7 @@ pub enum Payload {
 
 pub struct Contract {
     pub(crate) state: AppState,
+    pub(crate) pool: sqlx::SqlitePool,
     api: Api,
     covered: BTreeSet<String>,
     problems: Vec<String>,
@@ -77,7 +78,7 @@ impl Contract {
 
         Contract {
             state: AppState {
-                store: Store::new(pool),
+                store: Store::new(pool.clone()),
                 auth: Auth::new(2).expect("argon parameters"),
                 hub: Hub::new(),
                 limiter: RateLimiter::new(),
@@ -98,6 +99,7 @@ impl Contract {
                 discord_imports: slimm_server::discord::import::Imports::nowhere(),
             },
             api: Api::load(repo_root),
+            pool,
             covered: BTreeSet::new(),
             problems: Vec::new(),
             upstream: tenor_base,

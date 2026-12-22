@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET deleted_at = COALESCE(deleted_at, created_at), is_anonymized = 1,\n                username = 'deleted-' || lower(hex(id)), display_name = 'Deleted User', avatar_updated_at = NULL\n          WHERE id IN (SELECT imported_id FROM imported_people_claims WHERE user_id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "67fb617f66d4f6fc9dd62149ddb25224a7a7e38f1609627c70223fe41b40327f"
+}

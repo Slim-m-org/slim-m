@@ -176,12 +176,18 @@ pub(in crate::http) async fn publish(
     // Before the read, so a later version never describes an older snapshot.
     let version = crate::store::next_tally_version();
     let reactors = state.store.reaction_reactors(message_id).await?;
+    let imported = state.store.imported_reactions(&[message_id]).await?;
+    let imported = imported
+        .into_iter()
+        .next()
+        .map_or_else(Vec::new, |(_, i)| i);
     state
         .hub
         .publish(Event::Message(MessageEvent::ReactionsChanged {
             channel_id,
             message_id,
             reactors: Arc::new(reactors),
+            imported: Arc::new(imported),
             moved: moved.map(Arc::new),
             version,
         }));
