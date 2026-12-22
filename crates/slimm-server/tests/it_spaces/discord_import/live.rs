@@ -294,6 +294,9 @@ async fn hiding_names_hides_the_account_names_too() {
     assert!(before > 10);
     side.imports().show_names(&side.state, false).await.unwrap();
     assert_eq!(side.count(names).await, 0);
+    // Nor does the next copy bring them back.
+    side.copy(Options::default()).await;
+    assert_eq!(side.count(names).await, 0);
     side.imports().show_names(&side.state, true).await.unwrap();
     assert_eq!(side.count(names).await, before);
 }

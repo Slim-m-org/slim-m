@@ -170,10 +170,14 @@ async fn a_channel_that_was_closed_on_discord_gets_nothing_new_until_it_is_close
     assert_eq!(about(&report, "closed_on_discord").len(), 0);
 }
 
+/// One channel's count, which has to be what the list of channels says as well.
 async fn unread(side: &Side, user: UserId, channel: u64) -> i64 {
     let channel = ChannelId(side.id(Kind::Channel, channel).await);
     let store = &side.state.store;
-    store.unread_count(user, channel).await.unwrap()
+    let count = store.unread_count(user, channel).await.unwrap();
+    let listed = store.read_states_for(user, &[channel]).await.unwrap();
+    assert_eq!(listed[0].unread, count);
+    count
 }
 
 #[tokio::test(flavor = "multi_thread")]
