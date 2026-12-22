@@ -251,6 +251,12 @@ pub struct Config {
     pub discord_client_secret: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_redirect_uri: Option<String>,
+    /// Where a copy of a Discord server reads from: the API and the file store.
+    /// Blank means Discord itself; only a test points them elsewhere.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub discord_api_url: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub discord_cdn_url: Option<String>,
 
     /// Steam linking and "now playing" (decision 0115). The Web API key is
     /// from steamcommunity.com/dev/apikey; the redirect URI is this server's
@@ -379,6 +385,8 @@ impl Default for Config {
             discord_client_id: None,
             discord_client_secret: None,
             discord_redirect_uri: None,
+            discord_api_url: None,
+            discord_cdn_url: None,
             steam_api_key: None,
             steam_redirect_uri: None,
             backup_status_dir: None,

@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! What every part of a running copy shares.
+
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use slimm_discord::ids::Snowflake;
+use slimm_discord_reader::{End, ReadError, Source};
+use tokio::sync::{Mutex, Notify};
+use uuid::Uuid;
+
+use super::book::Book;
+use crate::ids::RoleId;
+use crate::state::AppState;
+use crate::store::discord_import::Note;
+
+/// How the copy looks for messages it missed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    /// Compare counts, and read a channel again when they differ.
+    #[default]
+    Counts,
+    /// Read every channel a second time and compare every message.
+    Full,
+    Off,
+}
+
+/// What the admin chose.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    /// Discord's ids of the channels to copy; everything when absent. Threads go with their channel.
+    pub channels: Option<Vec<Snowflake>>,
+    /// Take over the server's name and picture.
+    pub identity: bool,
+    pub private_threads: bool,
+    pub files: bool,
+    pub avatars: bool,
+    pub check: Check,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            channels: None,
+            identity: true,
+            private_threads: true,
+            files: true,
+            avatars: true,
+            check: Check::Counts,
+        }
+    }
+}
+
+/// Why a copy stopped before its end.
+#[derive(Debug)]
+pub(super) enum Stop {
+    /// The owner's agreement is over, so the copy is as well.
+    Ended(End),
+    /// Discord does not accept the token any more.
+    Token,
+    /// Something that may work later: the copy waits, paused.
+    Later(String),
+}
+
+impl From<anyhow::Error> for Stop {
+    fn from(err: anyhow::Error) -> Self {
+        tracing::error!(error = %err, "a Discord import stopped on an error of this server");
+        Self::Later("this server had a problem; its log says more".to_owned())
+    }
+}
+
+impl From<ReadError> for Stop {
+    fn from(err: ReadError) -> Self {
+        match err {
+            ReadError::Ended(end) => Self::Ended(end),
+            ReadError::Token => Self::Token,
+            other => Self::Later(other.to_string()),
+        }
+    }
+}
+
+pub(super) struct Job {
+    pub state: AppState,
+    pub id: Uuid,
+    pub source: Arc<dyn Source>,
+    pub key: [u8; 32],
+    pub guild: Snowflake,
+    pub everyone: RoleId,
+    pub options: Options,
+    pub book: RwLock<Book>,
+    /// Only one page waits for the database at a time, so people's own messages
+    /// never stand in line behind more than one.
+    pub writing: Mutex<()>,
+    pub new_files: Notify,
+}
+
+const FIRST_WAIT: Duration = Duration::from_secs(2);
+const TRIES: u32 = 8;
+
+impl Job {
+    pub fn guild_column(&self) -> i64 {
+        self.guild.0 as i64
+    }
+
+    /// Asks again while Discord is out of reach: 2 s, 4 s and so on, eight minutes in all.
+    pub async fn patiently<T, F>(&self, mut ask: impl FnMut() -> F) -> Result<T, ReadError>
+    where
+        F: Future<Output = Result<T, ReadError>>,
+    {
+        let mut wait = FIRST_WAIT;
+        for _ in 1..TRIES {
+            match ask().await {
+                Err(ReadError::Unavailable(why)) => {
+                    tracing::warn!(
+                        why,
+                        wait = wait.as_secs(),
+                        "Discord is out of reach, asking again"
+                    );
+                    tokio::time::sleep(wait).await;
+                    wait *= 2;
+                }
+                answer => return answer,
+            }
+        }
+        ask().await
+    }
+
+    pub async fn note(
+        &self,
+        kind: &'static str,
+        subject: &str,
+        detail: &str,
+    ) -> anyhow::Result<()> {
+        self.state
+            .store
+            .note_discord_import(self.id, &[note(kind, subject, detail)])
+            .await
+    }
+
+    pub async fn tally(
+        &self,
+        kind: &'static str,
+        subject: &str,
+        detail: &str,
+    ) -> anyhow::Result<()> {
+        self.state
+            .store
+            .note_discord_import(self.id, &[tally(kind, subject, detail)])
+            .await
+    }
+}
+
+pub(super) fn note(kind: &'static str, subject: &str, detail: &str) -> Note {
+    Note {
+        kind,
+        subject: subject.to_owned(),
+        detail: detail.to_owned(),
+        count: 1,
+        adds: false,
+    }
+}
+
+/// One of many of a kind, which the report only counts.
+pub(super) fn tally(kind: &'static str, subject: &str, detail: &str) -> Note {
+    Note {
+        adds: true,
+        ..note(kind, subject, detail)
+    }
+}

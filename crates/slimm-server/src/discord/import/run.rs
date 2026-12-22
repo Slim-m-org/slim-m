@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! A copy from beginning to end. Every step can run again: it finds what is here
+//! already, so a pause, a crash and a second copy all go on from the same place.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use slimm_discord::ids::Snowflake;
+use slimm_discord::inbound;
+use slimm_discord::inbound_space::Channel;
+use slimm_discord_reader::{Cursor, ReadError};
+use tokio::sync::watch;
+
+use super::job::{Job, Stop};
+use super::walk::{self, PAGE, Trouble};
+use super::{files, people, report, structure};
+use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
+
+/// How often Discord is asked who owns the server now, and the time spent is written down.
+const CONFIRM_EVERY: Duration = Duration::from_secs(60);
+
+/// Runs until it is done, or until the agreement ends.
+pub(super) async fn run(job: Arc<Job>) -> Result<(), Stop> {
+    job.source.confirm().await?;
+    tokio::select! {
+        done = steps(&job) => done,
+        end = job.source.end() => Err(Stop::Ended(end)),
+        stop = keep_watch(&job) => Err(stop),
+    }
+}
+
+async fn keep_watch(job: &Job) -> Stop {
+    let mut since = Instant::now();
+    loop {
+        tokio::time::sleep(CONFIRM_EVERY).await;
+        let ms = since.elapsed().as_millis() as i64;
+        since = Instant::now();
+        if let Err(err) = job.state.store.add_discord_import_time(job.id, ms).await {
+            return err.into();
+        }
+        // Out of reach is not a refusal; the walk itself waits and gives up in time.
+        if let Err(err @ (ReadError::Ended(_) | ReadError::Token)) = job.source.confirm().await {
+            return err.into();
+        }
+    }
+}
+
+async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
+    let store = &job.state.store;
+    store
+        .set_discord_import_phase(job.id, Phase::Structure)
+        .await?;
+    if job.options.identity {
+        people::identity(job).await?;
+    }
+    structure::copy(job).await?;
+    store
+        .set_discord_import_phase(job.id, Phase::People)
+        .await?;
+    people::copy(job).await?;
+    people::emoji(job).await?;
+    store
+        .set_discord_import_phase(job.id, Phase::History)
+        .await?;
+    let (all_asked, last) = watch::channel(false);
+    let texts = async {
+        walk::copy(job).await?;
+        store
+            .set_discord_import_phase(job.id, Phase::Finishing)
+            .await?;
+        // What was made or said on Discord while the long walk went on.
+        structure::copy(job).await?;
+        walk::copy(job).await?;
+        catch_up(job).await?;
+        structure::keep_the_rest(job).await?;
+        // Nobody listens any more when files are not wanted.
+        all_asked.send(true).ok();
+        Ok::<(), Stop>(())
+    };
+    let files = async {
+        if job.options.files {
+            files::copy(job.clone(), last).await
+        } else {
+            Ok(())
+        }
+    };
+    tokio::try_join!(texts, files)?;
+    if job.options.avatars {
+        people::avatars(job).await?;
+    }
+    report::finish(job).await?;
+    Ok(())
+}
+
+/// Messages newer than the walk's start, in channels where something new was said.
+async fn catch_up(job: &Arc<Job>) -> Result<(), Stop> {
+    let mut now = job.patiently(|| job.source.channels()).await?;
+    now.extend(job.patiently(|| job.source.active_threads()).await?);
+    let newest: std::collections::HashMap<Snowflake, Snowflake> = now
+        .iter()
+        .filter_map(Channel::read)
+        .filter_map(|channel| Some((channel.id, channel.last_message?)))
+        .collect();
+    for channel in job.state.store.discord_channels(job.guild_column()).await? {
+        let has_news = newest
+            .get(&channel.snowflake)
+            .is_some_and(|new| channel.top.is_none_or(|top| *new > top));
+        if !has_news || channel.state != ChannelState::Done || channel.is_forum() {
+            continue;
+        }
+        match newer(job, &channel).await {
+            Ok(()) | Err(Trouble::Read(ReadError::Forbidden | ReadError::NotFound)) => {}
+            Err(trouble) => return Err(trouble.into()),
+        }
+    }
+    Ok(())
+}
+
+async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
+    let Some(channel_id) = channel.channel_id else {
+        return Ok(());
+    };
+    let id = channel.snowflake;
+    let mut top = channel.top.unwrap_or_default();
+    loop {
+        let page = job
+            .patiently(|| job.source.page(id.0, Cursor::After(top.0), u64::MAX))
+            .await?;
+        let Some(newest) = page.iter().filter_map(|m| inbound::id(&m["id"])).max() else {
+            return Ok(());
+        };
+        let read = walk::read(job, &page);
+        let _turn = job.writing.lock().await;
+        let saved = job
+            .state
+            .store
+            .save_imported_people(&job.key, &read.people)
+            .await?;
+        walk::remember(job, &read.people, &saved);
+        let accounts = walk::accounts(job, &read.messages);
+        let mut messages: Vec<_> = read
+            .messages
+            .into_iter()
+            .map(|m| {
+                let author = m.author.and_then(|id| accounts.get(&id).copied());
+                (m, author)
+            })
+            .collect();
+        messages.reverse();
+        job.state
+            .store
+            .append_discord_messages(&job.key, (id, channel_id), &messages, newest)
+            .await?;
+        job.new_files.notify_waiters();
+        top = newest;
+        if page.len() < PAGE {
+            return Ok(());
+        }
+    }
+}

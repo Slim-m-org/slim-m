@@ -58,13 +58,22 @@ pub async fn guild(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response
     Json(value).into_response()
 }
 
+/// A channel with what was said in it since the world was made.
+fn now(fake: &Fake, chan: &Chan) -> Value {
+    let mut value = channel_json(fake.world(), chan);
+    if let Some(last) = fake.added(chan.id).last() {
+        value["last_message_id"] = json!(last.id.to_string());
+    }
+    value
+}
+
 pub async fn channels(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response {
     if let Err(refusal) = is_ours(&fake, guild) {
         return *refusal;
     }
     let world = fake.world();
     let own = world.channels.iter().filter(|c| !c.is_thread());
-    let list: Vec<Value> = own.map(|c| channel_json(world, c)).collect();
+    let list: Vec<Value> = own.map(|c| now(&fake, c)).collect();
     Json(list).into_response()
 }
 
@@ -158,7 +167,7 @@ pub async fn active_threads(State(fake): State<Fake>, Path(guild): Path<u64>) ->
     }
     let world = fake.world();
     let open = world.threads().filter(|t| !t.archived);
-    let list: Vec<Value> = open.map(|t| channel_json(world, t)).collect();
+    let list: Vec<Value> = open.map(|t| now(&fake, t)).collect();
     Json(json!({ "threads": list, "members": [] })).into_response()
 }
 
@@ -191,10 +200,6 @@ pub async fn archived_threads(
     found.sort_by_key(|t| std::cmp::Reverse(super::shapes::archived_at(world, t)));
     let limit = page.limit.unwrap_or(50).min(100);
     let more = found.len() > limit;
-    let list: Vec<Value> = found
-        .iter()
-        .take(limit)
-        .map(|t| channel_json(world, t))
-        .collect();
+    let list: Vec<Value> = found.iter().take(limit).map(|t| now(&fake, t)).collect();
     Json(json!({ "threads": list, "members": [], "has_more": more })).into_response()
 }
