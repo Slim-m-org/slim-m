@@ -45,6 +45,22 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Decision 0031 keeps commands as plain text. A Discord bot expects a structured call that names the caller.
 - Recommended and built: only a command registered through the Discord-compatible API sends that call, only to the bot that owns it, when a person runs it. Buttons already tell a bot who pressed them (decision 0037). Native commands stay as they are.
 
+- A command belongs to the bot that registered it. Two bots may use one name; `/name@bot` says which, and the composer offers the second one that way.
+- Discord's own counts hold: 100 typed commands and 15 of each menu kind, once for the Space and once for everywhere.
+- What a client sends and shows for a command is in [client-commands.md](client-commands.md).
+
+## Rules of the bot API
+
+- One path: a call is translated and sent through the native router in the same process. Permission checks, rate limits, the audit log and live events are therefore the native ones, and a bot sees nothing here that it would not see there.
+- A channel the bot cannot see and a channel that never was are the same answer (403, code 50001).
+- The permissions of a member, on interactions, members and channels, are computed from the roles and overwrites of the moment. Bits that have no counterpart here follow the nearest one that has.
+- The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
+- Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
+- READY carries `private_channels` and `relationships` (Discord.Net).
+- The server pings every connection, because a bot's own heartbeat does not keep every proxy in between awake.
+- What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
+- `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+
 ## The link
 
 - Runs with the admin's own bot, never a user token. No private messages.

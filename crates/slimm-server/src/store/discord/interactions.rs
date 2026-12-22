@@ -3,8 +3,9 @@
 
 use uuid::Uuid;
 
+use crate::components::INTERACTION_WINDOW_MS;
 use crate::ids::{DeviceId, InteractionId, MessageId, SessionId, UserId};
-use crate::store::{SessionContext, Store};
+use crate::store::{Interaction, SessionContext, Store, now_ms};
 
 /// The first answer given to an interaction.
 #[derive(Debug, Clone, Copy, sqlx::FromRow)]
@@ -116,6 +117,24 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// The interaction whose form was filled in as `submission`.
+    pub async fn origin_of_submission(
+        &self,
+        submission: InteractionId,
+    ) -> anyhow::Result<Option<Interaction>> {
+        let origin: Option<InteractionId> = sqlx::query_scalar(
+            "SELECT id FROM interactions WHERE submitted_id = ? AND created_at > ?",
+        )
+        .bind(submission)
+        .bind(now_ms() - INTERACTION_WINDOW_MS)
+        .fetch_optional(&self.pool)
+        .await?;
+        match origin {
+            Some(origin) => self.interaction(origin).await,
+            None => Ok(None),
+        }
     }
 
     /// The live session of a bot, for an interaction token that names the bot but is not its

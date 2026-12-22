@@ -3,7 +3,7 @@
 //! webhook and send routes. Caps are Discord's own limits; see
 //! `docs/decisions/0030-incoming-webhooks.md`.
 
-use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
+use crate::hidden_chars::{draws_nothing, hides_text_outside_emoji, strip_reading_rewrites};
 use serde::Deserialize;
 
 use super::super::error::ApiError;
@@ -100,15 +100,24 @@ fn check_len(value: &str, max: usize, label: &str) -> Result<usize, ApiError> {
 /// Refuses a heading-like field that carries a hidden character: these are
 /// read as a name or a title, the places a text-direction override spoofs.
 fn check_visible(value: &str, label: &str) -> Result<(), ApiError> {
-    if value
-        .chars()
-        .any(super::super::hidden_chars::is_hidden_char)
-    {
+    if hides_text_outside_emoji(value) {
         return Err(ApiError::BadRequestDetail(format!(
             "{label} must not contain control or invisible characters"
         )));
     }
     Ok(())
+}
+
+/// What a field part that draws nothing is stored as.
+const SPACER: &str = "\u{200B}";
+
+/// Bots leave a field's name or value blank on purpose, with an invisible character, to
+/// arrange a card. Blank all through it can pretend nothing, so any such text is one spacer.
+fn or_spacer(text: &str) -> &str {
+    match !text.is_empty() && draws_nothing(text) {
+        true => SPACER,
+        false => text,
+    }
 }
 
 /// Strips reading rewrites, trims `value`, treats blank-looking as absent, and caps it at `max`.
@@ -201,16 +210,18 @@ pub(crate) fn build_embeds(
         }
         let mut fields = Vec::with_capacity(embed.fields.len());
         for field in embed.fields {
-            let name = field.name.trim();
+            let name = or_spacer(field.name.trim());
             if name.is_empty() {
                 return Err(ApiError::BadRequest(
                     "an embed field name must not be empty",
                 ));
             }
-            check_visible(name, "an embed field name")?;
+            if name != SPACER {
+                check_visible(name, "an embed field name")?;
+            }
             let value = strip_reading_rewrites(&field.value);
-            let value = value.trim();
-            if draws_nothing(value) {
+            let value = or_spacer(value.trim());
+            if value.is_empty() {
                 return Err(ApiError::BadRequest(
                     "an embed field value must not be empty",
                 ));

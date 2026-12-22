@@ -79,7 +79,7 @@ async fn answer(
     if !wish.with_response {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
-    let said = json!({
+    let mut said = json!({
         "interaction": {
             "id": id,
             "type": wire_kind(interaction.kind),
@@ -87,19 +87,15 @@ async fn answer(
             "response_message_loading": kind == reply::DEFERRED_MESSAGE,
             "response_message_ephemeral": ephemeral,
         },
-        "resource": {"type": kind, "message": done.message.map(|(message, _)| message)},
     });
-    Ok(Json(without_nulls(said)).into_response())
-}
-
-/// Discord leaves out what an answer has not got.
-fn without_nulls(mut said: Value) -> Value {
-    for part in ["interaction", "resource"] {
-        if let Some(part) = said[part].as_object_mut() {
-            part.retain(|_, value| !value.is_null());
-        }
+    // Discord leaves out what an answer has not got.
+    if let Some(interaction) = said["interaction"].as_object_mut() {
+        interaction.retain(|_, value| !value.is_null());
     }
-    said
+    if let (Some((message, _)), reply::MESSAGE | reply::UPDATE) = (done.message, kind) {
+        said["resource"] = json!({"type": kind, "message": message});
+    }
+    Ok(Json(said).into_response())
 }
 
 #[derive(Default, Deserialize)]

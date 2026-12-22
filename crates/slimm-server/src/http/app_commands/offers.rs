@@ -145,7 +145,8 @@ pub(super) async fn find(
     found.ok_or(ApiError::NotFound("command not found"))
 }
 
-/// The typed commands called `name`, of which only one should answer.
+/// The typed command called `name`. Two bots may both have it: `name@bot` says which,
+/// and without that a command of this server, then the older one, answers.
 pub(super) async fn named(
     state: &AppState,
     person: UserId,
@@ -153,10 +154,18 @@ pub(super) async fn named(
     name: &str,
 ) -> anyhow::Result<Option<Offer>> {
     let name = name.to_lowercase();
+    let (name, bot) = match name.split_once('@') {
+        Some((name, bot)) => (
+            name.to_owned(),
+            state.store.live_user_id_by_username(bot).await?,
+        ),
+        None => (name, None),
+    };
+    let asked_for = |offer: &Offer| bot.is_none_or(|bot| bot == offer.bot_id);
     let offers = offered(state, person, channel_id).await?;
-    let mut fitting = offers
-        .into_iter()
-        .filter(|offer| offer.command.kind == CHAT && offer.command.name == name);
+    let mut fitting = offers.into_iter().filter(|offer| {
+        offer.command.kind == CHAT && offer.command.name == name && asked_for(offer)
+    });
     Ok(fitting.next())
 }
 

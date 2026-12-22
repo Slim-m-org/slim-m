@@ -28,12 +28,15 @@ async fn own(caller: Caller) -> Answer<Json<Value>> {
         .await?
         .or_unknown(error::UNKNOWN_APPLICATION)?;
     let owner = match view.store().space_owner().await? {
-        Some(owner) => view.user(owner).await?,
-        None => None,
+        Some(owner) => view.user_or_gone(owner).await?,
+        None => bot.clone(),
     };
     Ok(Json(json!({
         "id": bot.id, "name": bot.username, "icon": bot.avatar, "description": "",
         "bot": bot, "owner": owner, "team": null, "flags": INTENTS_ALLOWED,
+        "flags_new": INTENTS_ALLOWED.to_string(), "type": null, "explicit_content_filter": 0,
+        "approximate_user_install_count": 0, "approximate_user_authorization_count": 0,
+        "eligible_oauth2_scopes": [],
         "bot_public": false, "bot_require_code_grant": false, "verify_key": "0".repeat(64),
         "approximate_guild_count": 1, "integration_types_config": {"0": {}},
         "redirect_uris": [], "interactions_endpoint_url": null, "role_connections_verification_url": null,

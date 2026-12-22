@@ -20,6 +20,7 @@ use crate::components::{
 };
 use crate::discord::extras::{ControlExtra, Extras};
 use crate::discord::view::View;
+use crate::hidden_chars::{draws_nothing, plain_label};
 use crate::ids::UserId;
 
 const OPTIONS_MAX: usize = 25;
@@ -161,7 +162,16 @@ fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
         (_, Some(text)) => text,
         (None, None) => NO_LABEL.to_owned(),
     };
-    whole.chars().take(MAX_LABEL_CHARS).collect()
+    match plain_label(&whole) {
+        plain if draws_nothing(&plain) => NO_LABEL.to_owned(),
+        plain => plain.chars().take(MAX_LABEL_CHARS).collect(),
+    }
+}
+
+/// Smaller text on a control, left out when there is nothing to see.
+fn small_text(text: Option<&String>) -> Option<String> {
+    let plain = plain_label(&with_standard_emoji(text?));
+    (!draws_nothing(&plain)).then_some(plain)
 }
 
 fn button(sent: &Component, extras: &mut Extras) -> Button {
@@ -215,7 +225,7 @@ async fn menu(view: &View, sent: &Component, extras: &mut Extras) -> anyhow::Res
     let max_values = bound(sent.max_values, 1);
     Ok(Select {
         custom_id: id,
-        placeholder: sent.placeholder.as_deref().map(with_standard_emoji),
+        placeholder: small_text(sent.placeholder.as_ref()),
         options,
         min_values: bound(sent.min_values, 0).min(max_values),
         max_values,
@@ -235,7 +245,7 @@ fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
             kept.option_emoji
                 .insert(option.value.clone(), emoji.clone());
         }
-        let about = option.description.as_deref().map(with_standard_emoji);
+        let about = small_text(option.description.as_ref());
         options.push(SelectOption {
             label: shown,
             value: option.value.clone(),

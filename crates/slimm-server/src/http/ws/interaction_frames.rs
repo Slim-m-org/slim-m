@@ -8,7 +8,14 @@ use super::interaction_click_frame::InteractionClickFrame;
 use crate::components::form::Form;
 use crate::hub::Event;
 use crate::permissions::Permissions;
-use crate::store::{Interaction, SessionContext, Store};
+use crate::store::{Interaction, InteractionKind, SessionContext, Store};
+
+/// A command's options fit no native frame; its bot gets it on the Discord-shaped connection.
+pub(super) fn is_command(event: &Event) -> bool {
+    use InteractionKind::{Autocomplete, Command};
+    matches!(event, Event::InteractionCreated { interaction, .. }
+        if matches!(interaction.kind, Command | Autocomplete))
+}
 
 /// `None` when `event` is not an interaction event. A click goes to the owning
 /// bot's connections only and its answer to the clicker's only, and both need

@@ -430,7 +430,9 @@ async fn serve(
             ephemeral_event = ephemeral_events.recv() => {
                 match ephemeral_event {
                     Ok(event) => {
-                        if !canvas_watch.admits(&event, ctx.user_id) {
+                        if !canvas_watch.admits(&event, ctx.user_id)
+                            || interaction_frames::is_command(&event)
+                        {
                             continue;
                         }
                         match authorize(&state.store, &state.hub, &state.link_previews, &ctx, &mut cache, event).await {

@@ -4,16 +4,22 @@
 use slimm_discord::component::{ACTION_ROW, Component, LABEL, TEXT_DISPLAY, TEXT_INPUT};
 use slimm_discord::error::FieldErrors;
 use slimm_discord::interaction::Modal;
+use slimm_discord::text::with_standard_emoji;
 
 use crate::components::form::{
     Form, FormField, MAX_FIELD_CHARS, MAX_FIELDS, MAX_LABEL_CHARS, MAX_PLACEHOLDER_CHARS,
 };
+use crate::hidden_chars::{draws_nothing, plain_label};
 
 const TITLE_MAX: usize = 45;
 const LONG_TEXT: u8 = 2;
 
 fn cut(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
+}
+
+fn cut_line(text: &str, most: usize) -> String {
+    cut(&plain_label(&with_standard_emoji(text)), most)
 }
 
 pub(crate) fn form(modal: &Modal) -> Result<Form, FieldErrors> {
@@ -45,7 +51,7 @@ pub(crate) fn form(modal: &Modal) -> Result<Form, FieldErrors> {
     wrong.done()?;
     Ok(Form {
         custom_id: modal.custom_id.clone(),
-        title: modal.title.clone(),
+        title: cut_line(&modal.title, TITLE_MAX),
         submit_label: None,
         fields,
     })
@@ -66,13 +72,13 @@ fn field(around: &Component, input: &Component, at: usize, wrong: &mut FieldErro
     let hint = input.placeholder.as_deref().or(described);
     let most = input.max_length.and_then(|most| usize::try_from(most).ok());
     let max_length = most.unwrap_or(MAX_FIELD_CHARS).clamp(1, MAX_FIELD_CHARS);
-    let filled = |text: &&str| !text.trim().is_empty();
+    let filled = |text: &&str| !draws_nothing(text);
     FormField {
         custom_id,
-        label: cut(label.map_or("", String::as_str), MAX_LABEL_CHARS),
+        label: cut_line(label.map_or("", String::as_str), MAX_LABEL_CHARS),
         placeholder: hint
             .filter(filled)
-            .map(|hint| cut(hint, MAX_PLACEHOLDER_CHARS)),
+            .map(|hint| cut_line(hint, MAX_PLACEHOLDER_CHARS)),
         value: input
             .value
             .as_deref()

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::extras::InteractionExtra;
 use crate::ids::InteractionId;
-use crate::store::{Interaction, InteractionKind};
+use crate::store::{Interaction, InteractionKind, Store};
 
 pub(crate) mod answer;
 pub(crate) mod modal;
@@ -58,7 +58,21 @@ pub(crate) fn wire_kind(kind: InteractionKind) -> Option<u8> {
 }
 
 /// What to remember on a message that answers `interaction`.
-pub(crate) fn cause(interaction: &Interaction) -> InteractionExtra {
+pub(crate) async fn cause(
+    store: &Store,
+    interaction: &Interaction,
+) -> anyhow::Result<InteractionExtra> {
+    let origin = match interaction.kind {
+        InteractionKind::FormSubmit => store.origin_of_submission(interaction.id).await?,
+        _ => None,
+    };
+    Ok(InteractionExtra {
+        origin: origin.as_ref().map(remembered).map(Box::new),
+        ..remembered(interaction)
+    })
+}
+
+fn remembered(interaction: &Interaction) -> InteractionExtra {
     let name = match interaction.kind {
         InteractionKind::Command => interaction.custom_id.clone(),
         _ => String::new(),
@@ -69,6 +83,7 @@ pub(crate) fn cause(interaction: &Interaction) -> InteractionExtra {
         user: interaction.clicker_id.0,
         name,
         message: interaction.message_id.map(|id| id.0),
+        origin: None,
     }
 }
 

@@ -304,29 +304,39 @@ impl View {
         cause: &InteractionExtra,
         wire: &mut WireMessage,
     ) -> anyhow::Result<()> {
+        wire.application_id = Some(wire.author.id);
+        let mut metadata = self.cause(cause).await?;
+        if let Some(origin) = &cause.origin {
+            metadata["triggering_interaction_metadata"] = self.cause(origin).await?;
+        }
+        if cause.kind == interaction::COMMAND {
+            wire.interaction = Some(json!({
+                "id": metadata["id"], "type": cause.kind, "name": cause.name,
+                "user": metadata["user"],
+            }));
+            wire.kind = match cause.message.is_some() {
+                true => TYPE_CONTEXT_MENU_COMMAND,
+                false => TYPE_CHAT_INPUT_COMMAND,
+            };
+        }
+        wire.interaction_metadata = Some(metadata);
+        Ok(())
+    }
+
+    async fn cause(&self, cause: &InteractionExtra) -> anyhow::Result<Value> {
         let id = self.ids().out(Kind::Interaction, cause.id).await?;
         let user = self.user_or_gone(UserId(cause.user)).await?;
-        wire.application_id = Some(wire.author.id);
         let mut metadata = json!({
             "id": id, "type": cause.kind, "user": user,
             "authorizing_integration_owners": {"0": self.guild_id().await?},
         });
-        if cause.kind == interaction::COMMAND {
-            wire.interaction = Some(json!({
-                "id": id, "type": cause.kind, "name": cause.name, "user": user,
-            }));
-            let menu = cause.message.is_some();
-            wire.kind = if menu {
-                TYPE_CONTEXT_MENU_COMMAND
-            } else {
-                TYPE_CHAT_INPUT_COMMAND
-            };
-        } else if let Some(pressed) = cause.message {
+        if cause.kind == interaction::COMPONENT
+            && let Some(pressed) = cause.message
+        {
             let pressed = self.ids().message(MessageId(pressed)).await?;
             metadata["interacted_message_id"] = Value::from(pressed.to_string());
         }
-        wire.interaction_metadata = Some(metadata);
-        Ok(())
+        Ok(metadata)
     }
 
     pub(crate) async fn guild_of(&self, channel: Uuid) -> anyhow::Result<Option<Snowflake>> {

@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use slimm_discord::gateway::{Close, Frame, RequestMembers, wants};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc};
@@ -41,7 +41,8 @@ pub(super) enum Order {
     /// A connection takes over, having seen everything up to `seen`.
     Attach {
         out: mpsc::Sender<Out>,
-        seen: u64,
+        /// `None` for the connection the session began on.
+        seen: Option<u64>,
         reply: tokio::sync::oneshot::Sender<bool>,
     },
     Members(Box<RequestMembers>),
@@ -101,14 +102,26 @@ impl Line {
         Ok(())
     }
 
-    /// Sends again what the bot has not seen. False when some of it is no longer kept.
-    fn attach(&mut self, out: mpsc::Sender<Out>, seen: u64) -> bool {
+    /// Sends again what the bot has not seen, and that this was all of it.
+    /// False when some of it is no longer kept.
+    fn attach(&mut self, out: mpsc::Sender<Out>, before: Option<u64>) -> bool {
+        let seen = before.unwrap_or(0);
         let oldest = self.kept.front().map_or(self.seq + 1, |(seq, _)| *seq);
         if seen > self.seq || seen + 1 < oldest {
             return false;
         }
         for (_, frame) in self.kept.iter().filter(|(seq, _)| *seq > seen) {
             if out.try_send(Out::Frame(frame.clone())).is_err() {
+                return false;
+            }
+        }
+        if before.is_some() {
+            // Numbered like the last event: it is none of its own, and some libraries want a number.
+            let resumed = Frame::event("RESUMED", self.seq, json!({"_trace": []}));
+            let Ok(resumed) = serde_json::to_string(&resumed) else {
+                return false;
+            };
+            if out.try_send(Out::Frame(resumed.into())).is_err() {
                 return false;
             }
         }
@@ -259,7 +272,6 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn drain(from: &mut mpsc::Receiver<Out>) -> usize {
         std::iter::from_fn(|| from.try_recv().ok()).count()
@@ -272,8 +284,12 @@ mod tests {
             held.push("E", json!(n)).unwrap();
         }
         let (out, mut from) = line();
-        assert!(held.attach(out, 3));
-        assert_eq!(drain(&mut from), 2);
+        assert!(held.attach(out, Some(3)));
+        assert_eq!(
+            drain(&mut from),
+            3,
+            "the two it missed, and that this was all"
+        );
         held.push("E", json!(5)).unwrap();
         assert_eq!(drain(&mut from), 1);
     }
@@ -284,16 +300,16 @@ mod tests {
         for n in 0..KEPT_FRAMES + 2 {
             held.push("E", json!(n)).unwrap();
         }
-        assert!(!held.attach(line().0, 1));
-        assert!(held.attach(line().0, 2));
-        assert!(!held.attach(line().0, held.seq + 1));
+        assert!(!held.attach(line().0, Some(1)));
+        assert!(held.attach(line().0, Some(2)));
+        assert!(!held.attach(line().0, Some(held.seq + 1)));
     }
 
     #[test]
     fn a_connection_that_stops_reading_is_let_go() {
         let mut held = Line::default();
         let (out, _unread) = line();
-        assert!(held.attach(out, 0));
+        assert!(held.attach(out, None));
         for n in 0..=LINE {
             held.push("E", json!(n)).unwrap();
         }

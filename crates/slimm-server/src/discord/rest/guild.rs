@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The server itself: its settings, channels, roles and emoji, to read.
 
+use std::collections::BTreeMap;
+
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -23,6 +25,7 @@ pub(super) fn routes() -> Router<Discord> {
         .route("/guilds/{guild}/channels", get(channels))
         .route("/guilds/{guild}/threads/active", get(threads))
         .route("/guilds/{guild}/roles", get(roles))
+        .route("/guilds/{guild}/roles/member-counts", get(role_counts))
         .route("/guilds/{guild}/roles/{role}", get(role))
         .route("/guilds/{guild}/emojis", get(emojis))
         .route("/guilds/{guild}/emojis/{emoji}", get(emoji))
@@ -60,12 +63,29 @@ async fn channels(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Chan
 async fn threads(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Value>> {
     enter(&caller, id).await?;
     let threads = caller.view.guild_threads().await?;
-    Ok(Json(json!({"threads": threads, "members": []})))
+    Ok(Json(
+        json!({"threads": threads, "members": [], "has_more": false}),
+    ))
 }
 
 async fn roles(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Role>>> {
     enter(&caller, id).await?;
     Ok(Json(caller.view.all_roles().await?))
+}
+
+/// The everyone role is left out, as on Discord.
+async fn role_counts(
+    caller: Caller,
+    At(id): At<Snowflake>,
+) -> Answer<Json<BTreeMap<Snowflake, i64>>> {
+    enter(&caller, id).await?;
+    let mut counts = BTreeMap::new();
+    let all = caller.view.store().list_roles_with_member_counts().await?;
+    for one in all.into_iter().filter(|one| !one.role.is_everyone) {
+        let role = caller.view.ids().role(one.role.id).await?;
+        counts.insert(role, one.member_count);
+    }
+    Ok(Json(counts))
 }
 
 async fn role(caller: Caller, At((id, role)): At<(Snowflake, Snowflake)>) -> Answer<Json<Role>> {

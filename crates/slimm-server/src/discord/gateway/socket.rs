@@ -117,12 +117,7 @@ async fn converse(
             op::HEARTBEAT => wire.control(op::HEARTBEAT_ACK, Value::Null).await?,
             op::IDENTIFY => break identify(&discord, &opening, read(frame.d)?).await?,
             op::RESUME => match resume(&discord, &opening, read(frame.d)?).await? {
-                Some(attached) => {
-                    let resumed = Frame::event("RESUMED", 0, json!({"_trace": []}));
-                    // It is no event of the session, so it must not move the bot's count.
-                    wire.send(&Frame { s: None, ..resumed }).await?;
-                    break attached;
-                }
+                Some(attached) => break attached,
                 None => wire.control(op::INVALID_SESSION, json!(false)).await?,
             },
             _ => return Err(End::Code(Close::NotAuthenticated)),
@@ -262,7 +257,7 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         let _ = twin.try_send(Order::EndIfAlone);
     }
     tokio::spawn(session.run(inbox));
-    let out = attach(&orders, 0).await.ok_or(End::Restart)?;
+    let out = attach(&orders, None).await.ok_or(End::Restart)?;
     Ok(Attached {
         discord: discord.clone(),
         ctx,
@@ -279,7 +274,7 @@ async fn resume(discord: &Discord, opening: &Opening, asked: Resume) -> Step<Opt
     let Some(orders) = discord.sessions.find(&asked.session_id, ctx.user_id) else {
         return Ok(None);
     };
-    let Some(out) = attach(&orders, asked.seq.unwrap_or(0)).await else {
+    let Some(out) = attach(&orders, Some(asked.seq.unwrap_or(0))).await else {
         return Ok(None);
     };
     Ok(Some(Attached {
@@ -292,7 +287,7 @@ async fn resume(discord: &Discord, opening: &Opening, asked: Resume) -> Step<Opt
     }))
 }
 
-async fn attach(orders: &mpsc::Sender<Order>, seen: u64) -> Option<mpsc::Receiver<Out>> {
+async fn attach(orders: &mpsc::Sender<Order>, seen: Option<u64>) -> Option<mpsc::Receiver<Out>> {
     let (out, from) = line();
     let (reply, kept) = oneshot::channel();
     orders.send(Order::Attach { out, seen, reply }).await.ok()?;

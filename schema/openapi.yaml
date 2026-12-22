@@ -11540,7 +11540,9 @@ paths:
         and the call still succeeds. Bots and the caller's own messages are
         not valid anchors. The 403 is the same whatever the reason. Content
         follows the same length rules as `sendMessage`, except that it may be
-        empty when `embeds` or `attachment_ids` is given. Embeds follow
+        empty when `embeds`, `components` or `attachment_ids` is given. Buttons
+        and menus in `components` work for the recipient alone, for the 15
+        minutes a press may be answered. Embeds follow
         `sendMessage`'s caps. An attachment must already be fetchable by both
         the bot and the recipient, since nothing here can make a file
         fetchable; anything else is one 400. Also metered as an ordinary
@@ -11558,6 +11560,160 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EphemeralMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/ephemeral-messages/{messageId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: replaceEphemeralMessage
+      tags: [bots]
+      summary: Change a private message its recipient still has on screen.
+      description: >-
+        Replaces the text, embeds and controls of a message the caller sent
+        with `sendEphemeralMessage` within the last 15 minutes; its files stay.
+        The recipient gets it as another `message.ephemeral` with the same id.
+        With `interaction_id` the change is also the answer to that press.
+        Anything the caller did not send, or that is gone, is the same 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceEphemeralMessageRequest"
+      responses:
+        "200":
+          description: Changed, and sent to the recipient's connected devices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EphemeralMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listAppCommands
+      tags: [bots]
+      summary: The commands bots registered through the Discord-compatible API.
+      description: >-
+        Every such command the caller may use in this channel, of all three
+        kinds. A bot that cannot see the channel, was removed or is timed out
+        offers nothing, and a command that asks for permissions the caller
+        lacks is left out. Empty for a caller who cannot write here, so the
+        list says nothing about whether the channel exists.
+      responses:
+        "200":
+          description: The commands on offer, possibly none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AppCommand"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands/{commandId}/run:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - $ref: "#/components/parameters/AppCommandId"
+    post:
+      operationId: runAppCommand
+      tags: [bots]
+      summary: Run a command with its options filled in.
+      description: >-
+        Hands the command to its bot, which answers as it would a button press:
+        with a message, a private message, a form, or `interaction.answered`.
+        The options are checked against what the bot registered, and the first
+        problem is named in a 400. The `id` is chosen by the caller, so a retry
+        is the same run. A command that is not on offer to the caller is a 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunAppCommandRequest"
+      responses:
+        "200":
+          description: Recorded and delivered to the bot, if it is connected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands/{commandId}/suggestions:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - $ref: "#/components/parameters/AppCommandId"
+    post:
+      operationId: suggestAppCommandOption
+      tags: [bots]
+      summary: Ask the bot what could stand in the option being typed.
+      description: >-
+        For an option registered with `autocomplete`. Send the options so far,
+        with `focused` on the one being typed. Waits up to 3 seconds for the
+        bot; no answer in time is an empty list. Nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuggestAppCommandRequest"
+      responses:
+        "200":
+          description: Up to 25 suggestions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppCommandSuggestions"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -16119,6 +16275,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    AppCommandId:
+      name: commandId
+      in: path
+      required: true
+      description: The `id` from `listAppCommands`.
+      schema:
+        type: string
+        format: uuid
     WebSession:
       name: x-slimm-web-session
       in: header
@@ -21024,6 +21188,31 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        components:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+          description: Buttons and menus only the recipient can use.
+    ReplaceEphemeralMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+        embeds:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestEmbed"
+        components:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+        interaction_id:
+          type: string
+          format: uuid
+          description: The press on this message that the change answers.
     EphemeralMessage:
       type: object
       required:
@@ -21037,6 +21226,7 @@ components:
           created_at,
           attachments,
           embeds,
+          components,
         ]
       description: >-
         A message only its recipient sees. Not a `Message`: it has no `seq`,
@@ -21073,6 +21263,167 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Embed"
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+          description: Pressed like a message's own, with this message's id.
+    AppCommand:
+      type: object
+      required:
+        [
+          id,
+          bot_user_id,
+          bot_display_name,
+          kind,
+          name,
+          description,
+          options,
+          offline,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        bot_user_id:
+          type: string
+          format: uuid
+        bot_display_name:
+          type: string
+        kind:
+          type: string
+          enum: [chat, user, message]
+          description: >-
+            Typed, or picked from the menu of a person or a message.
+        name:
+          type: string
+        description:
+          type: string
+          description: Empty for a menu command.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOption"
+        offline:
+          type: boolean
+          description: The bot has no live connection, so nothing would answer.
+    AppCommandOption:
+      type: object
+      required: [type, name, description]
+      description: >-
+        One option as Discord's API describes it. `type` is 1 subcommand, 2
+        subcommand group, 3 text, 4 whole number, 5 yes or no, 6 person, 7
+        channel, 8 role, 9 person or role, 10 number, 11 file.
+      properties:
+        type:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        required:
+          type: boolean
+          description: Absent means false.
+        autocomplete:
+          type: boolean
+          description: Ask `suggestAppCommandOption` while this is typed.
+        choices:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandChoice"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOption"
+        channel_types:
+          type: array
+          items:
+            type: integer
+          description: Discord's channel types a channel option accepts.
+        min_value:
+          type: number
+        max_value:
+          type: number
+        min_length:
+          type: integer
+        max_length:
+          type: integer
+        name_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+        description_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+    AppCommandChoice:
+      type: object
+      required: [name, value]
+      properties:
+        name:
+          type: string
+        value:
+          description: Text or a number, sent back as it is.
+        name_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+    AppCommandOptionValue:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: integer
+        value:
+          description: >-
+            Text, a number or a boolean; a person, role or channel by its id.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+          description: What was filled in under a subcommand.
+        focused:
+          type: boolean
+          description: This is the option being typed.
+    RunAppCommandRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+        target_id:
+          type: string
+          format: uuid
+          description: >-
+            The person or message a menu command was used on; not for a typed
+            command.
+    SuggestAppCommandRequest:
+      type: object
+      required: [options]
+      properties:
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+    AppCommandSuggestions:
+      type: object
+      required: [choices]
+      properties:
+        choices:
+          type: array
+          maxItems: 25
+          items:
+            $ref: "#/components/schemas/AppCommandChoice"
     MessageEphemeral:
       type: object
       required: [type, channel_id, message]

@@ -1,0 +1,6 @@
+{
+  "name": "slimm-discordjs-check",
+  "private": true,
+  "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
+  "dependencies": { "discord.js": "14.28.1" }
+}

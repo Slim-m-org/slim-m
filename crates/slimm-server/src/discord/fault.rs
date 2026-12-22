@@ -2,7 +2,7 @@
 //! Refusals in Discord's shape, and what a native refusal becomes there.
 
 use axum::Json;
-use axum::http::header::RETRY_AFTER;
+use axum::http::header::{RETRY_AFTER, VIA};
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
@@ -110,6 +110,7 @@ impl IntoResponse for Fault {
             }
             Self::Limited { retry_after } => {
                 let said = json!({
+                    "code": error::RATE_LIMITED.code,
                     "message": error::RATE_LIMITED.message,
                     "retry_after": retry_after,
                     "global": false,
@@ -117,6 +118,8 @@ impl IntoResponse for Fault {
                 let mut reply = (StatusCode::TOO_MANY_REQUESTS, Json(said)).into_response();
                 let headers = reply.headers_mut();
                 headers.insert(RETRY_AFTER, HeaderValue::from(retry_after.ceil() as u64));
+                // Without it discord.py takes the refusal for a ban by a proxy and gives up.
+                headers.insert(VIA, HeaderValue::from_static("1.1 slim-m"));
                 headers.insert(SCOPE, HeaderValue::from_static("user"));
                 reply
             }

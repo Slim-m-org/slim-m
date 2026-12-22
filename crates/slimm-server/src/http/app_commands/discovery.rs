@@ -16,7 +16,7 @@ pub(in crate::http) async fn composer_hints(
     person: UserId,
     channel_id: ChannelId,
 ) -> anyhow::Result<Vec<VisibleBotCommand>> {
-    let mut hints = Vec::new();
+    let mut hints: Vec<VisibleBotCommand> = Vec::new();
     for offer in offered(state, person, channel_id).await? {
         if offer.command.kind != CHAT {
             continue;
@@ -25,12 +25,17 @@ pub(in crate::http) async fn composer_hints(
             Some(profile) => profile.username,
             None => continue,
         };
+        let mut command = hint(offer.command);
+        // The second bot with a name is written with its own, see `offers::named`.
+        if hints.iter().any(|known| known.command.name == command.name) {
+            command.name = format!("{}@{username}", command.name);
+        }
         hints.push(VisibleBotCommand {
             bot_user_id: offer.bot_id,
             bot_username: username,
             bot_display_name: offer.bot_name,
             prefix: "/".to_owned(),
-            command: hint(offer.command),
+            command,
         });
     }
     Ok(hints)

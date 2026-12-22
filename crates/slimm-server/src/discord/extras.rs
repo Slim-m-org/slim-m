@@ -104,6 +104,9 @@ pub(crate) struct InteractionExtra {
     pub(crate) name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) message: Option<uuid::Uuid>,
+    /// For a filled-in form: what opened it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) origin: Option<Box<InteractionExtra>>,
 }
 
 /// Which parts an edit names; the others stay.

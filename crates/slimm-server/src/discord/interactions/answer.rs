@@ -56,7 +56,7 @@ impl<'a> Answering<'a> {
         mut draft: Draft,
         promised: Option<Uuid>,
     ) -> Answer<(MessageId, WireMessage)> {
-        draft.extras.interaction = Some(cause(self.interaction));
+        draft.extras.interaction = Some(cause(self.view().store(), self.interaction).await?);
         if draft.ephemeral {
             return self.send_private(draft).await;
         }

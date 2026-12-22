@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The Discord-compatible bot API against the real router. Every reply a test reads is held
+//! against Discord's own published description (fixtures/discord-api.json).
+
+#[path = "../support/mod.rs"]
+mod support;
+
+mod commands;
+mod coverage;
+mod description;
+mod emoji_and_text;
+mod files;
+mod gateway;
+mod guild;
+mod hidden;
+mod interactions;
+mod limits;
+mod messages;
+mod private_answers;
+mod socket;
+mod typed_commands;
+mod world;

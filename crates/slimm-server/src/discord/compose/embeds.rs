@@ -7,6 +7,7 @@ use slimm_discord::error::FieldErrors;
 use slimm_discord::text::{NativeNames, to_native, with_standard_emoji};
 
 use crate::discord::extras::EmbedExtra;
+use crate::hidden_chars::{draws_nothing, one_line};
 
 const EMBEDS_MAX: usize = 10;
 const FIELDS_MAX: usize = 25;
@@ -120,19 +121,27 @@ pub(crate) fn to_bodies(sent: Vec<Embed>, names: &NativeNames) -> (Vec<Value>, V
 /// The same embed with its mentions written the native way. An embed never pings anybody.
 fn translated(embed: &Embed, names: &NativeNames) -> Embed {
     let text = |text: &mut String| *text = with_standard_emoji(&to_native(text, names, None));
+    let heading = |head: &mut String| {
+        text(head);
+        let line = one_line(head);
+        // A blank name is a spacer, which the native form knows too.
+        if !line.trim().is_empty() {
+            *head = line;
+        }
+    };
     let mut shown = embed.clone();
-    shown.title.iter_mut().for_each(text);
+    shown.title.iter_mut().for_each(heading);
     shown.description.iter_mut().for_each(text);
     shown
         .author
         .iter_mut()
-        .for_each(|author| text(&mut author.name));
+        .for_each(|author| heading(&mut author.name));
     shown
         .footer
         .iter_mut()
-        .for_each(|footer| text(&mut footer.text));
+        .for_each(|footer| heading(&mut footer.text));
     for field in &mut shown.fields {
-        text(&mut field.name);
+        heading(&mut field.name);
         text(&mut field.value);
     }
     shown
@@ -148,17 +157,17 @@ fn body(embed: &Embed) -> Value {
     let author = embed
         .author
         .as_ref()
-        .filter(|author| !author.name.trim().is_empty());
+        .filter(|author| !draws_nothing(&author.name));
     let footer = embed
         .footer
         .as_ref()
-        .filter(|footer| !footer.text.trim().is_empty());
+        .filter(|footer| !draws_nothing(&footer.text));
     let fields = embed
         .fields
         .iter()
         .map(|field| json!({"name": field.name, "value": field.value, "inline": field.inline}));
     json!({
-        "title": embed.title,
+        "title": embed.title.as_ref().filter(|title| !draws_nothing(title)),
         "description": embed.description,
         "url": embed.url.as_ref().filter(link),
         "color": embed.color,
