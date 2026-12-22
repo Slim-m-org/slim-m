@@ -87,8 +87,15 @@ pub const REQUIRED_CHANNEL: Code = code(
 pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);
 pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
 pub const BULK_BAN_FAILED: Code = code(500_000, "Failed to ban users", 400);
+pub const THREAD_ARCHIVED: Code = code(50_083, "Thread is archived", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
 pub const REACTION_BLOCKED: Code = code(90_001, "Reaction was blocked", 403);
+pub const HAS_THREAD: Code = code(
+    160_004,
+    "A thread has already been created for this message",
+    400,
+);
+pub const TOO_MANY_THREADS: Code = code(160_006, "Maximum number of active threads reached", 400);
 pub const OVERLOADED: Code = code(
     130_000,
     "API resource is currently overloaded. Try again a little later",

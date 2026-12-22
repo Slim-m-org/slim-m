@@ -38,6 +38,10 @@ mod pins;
 mod reactions;
 mod role_edit;
 mod spot;
+mod thread_edit;
+mod thread_lists;
+mod thread_members;
+mod threads;
 mod users;
 mod visit;
 mod voice_states;
@@ -66,6 +70,9 @@ fn area() -> Router<Discord> {
         .merge(pins::routes())
         .merge(reactions::routes())
         .merge(role_edit::routes())
+        .merge(thread_lists::routes())
+        .merge(thread_members::routes())
+        .merge(threads::routes())
         .merge(users::routes())
         .merge(voice_states::routes())
         .fallback(any(|| async { Fault::from(error::NOT_FOUND) }))

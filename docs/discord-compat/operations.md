@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-63 done, 22 partly, 160 missing.
+73 done, 23 partly, 149 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | add_my_message_reaction | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` | done |
 | delete_my_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` | done |
 | delete_user_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/{user_id}` | missing |
-| create_thread_from_message | `POST /channels/{channel_id}/messages/{message_id}/threads` | missing |
+| create_thread_from_message | `POST /channels/{channel_id}/messages/{message_id}/threads` | done |
 | get_channel_member_permissions | `GET /channels/{channel_id}/permissions/member/{user_id}` | missing |
 | get_channel_role_permissions | `GET /channels/{channel_id}/permissions/role/{role_id}` | missing |
 | set_channel_permission_overwrite | `PUT /channels/{channel_id}/permissions/{overwrite_id}` | done |
@@ -76,18 +76,18 @@ Every operation Discord's published description offers to a bot token, and what 
 | add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | missing |
 | delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | missing |
 | send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
-| list_thread_members | `GET /channels/{channel_id}/thread-members` | missing |
-| join_thread | `PUT /channels/{channel_id}/thread-members/@me` | missing |
-| leave_thread | `DELETE /channels/{channel_id}/thread-members/@me` | missing |
-| get_thread_member | `GET /channels/{channel_id}/thread-members/{user_id}` | missing |
-| add_thread_member | `PUT /channels/{channel_id}/thread-members/{user_id}` | missing |
-| delete_thread_member | `DELETE /channels/{channel_id}/thread-members/{user_id}` | missing |
-| create_thread | `POST /channels/{channel_id}/threads` | missing |
-| list_private_archived_threads | `GET /channels/{channel_id}/threads/archived/private` | missing |
-| list_public_archived_threads | `GET /channels/{channel_id}/threads/archived/public` | missing |
+| list_thread_members | `GET /channels/{channel_id}/thread-members` | done |
+| join_thread | `PUT /channels/{channel_id}/thread-members/@me` | done |
+| leave_thread | `DELETE /channels/{channel_id}/thread-members/@me` | done |
+| get_thread_member | `GET /channels/{channel_id}/thread-members/{user_id}` | done |
+| add_thread_member | `PUT /channels/{channel_id}/thread-members/{user_id}` | done |
+| delete_thread_member | `DELETE /channels/{channel_id}/thread-members/{user_id}` | done |
+| create_thread | `POST /channels/{channel_id}/threads` | partly: no tags; private ones are channels |
+| list_private_archived_threads | `GET /channels/{channel_id}/threads/archived/private` | done |
+| list_public_archived_threads | `GET /channels/{channel_id}/threads/archived/public` | done |
 | thread_search | `GET /channels/{channel_id}/threads/search` | missing |
 | trigger_typing_indicator | `POST /channels/{channel_id}/typing` | done |
-| list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | missing |
+| list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | done |
 | update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | missing |
 | list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | missing |
 | create_webhook | `POST /channels/{channel_id}/webhooks` | missing |
@@ -283,3 +283,13 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Places.** Text and voice channels share one order in a category here. A bot that numbers them apart, as the libraries do, moves each kind within the places of its kind.
 - **The last channel** cannot be deleted (50074).
 - **An empty category** is shown to a bot that manages channels, as to a person who does. Others see a category once they see a channel in it.
+- **Threads hang off a message**, as people know them here. One that a bot starts without a message posts its name first and hangs off that. In a forum the title stands above the text of the first message; bots read back the text they sent.
+- **A thread's name** is shown to bots only, for people see the message. A thread that a person started is called "Thread".
+- **A private thread is a channel of its own** beside the one it belongs to, which only the people in it see. Making one therefore needs Manage Channels and Manage Roles. Somebody who is let in but does not see the channel it belongs to is shown a text channel. Administrators see it without being in it, and it stays when the channel it belongs to is deleted. Its messages are not counted.
+- **Who may be added to a thread.** To a public one everybody who sees its channel. To a private one, as with overwrites, only people below the bot's highest role (50013), or somebody who sees it anyway.
+- **Threads are never put away by themselves.** The time for it is kept and shown, and a bot may put one away, which only bots notice. A new message takes it out again.
+- **Manage Threads is Manage Channels**, so whoever holds one holds the other. A locked thread takes messages only from those.
+- **Slow mode** exists in private threads. A public thread has that of its channel, and asking for its own is left out.
+- **Whoever writes in a thread is in it**, but THREAD_MEMBERS_UPDATE is sent only when somebody is added, joins, leaves or is taken out by the calls for it.
+- **A thread whose first message is deleted** is no longer shown to bots.
+- **An announcement thread** cannot be made (50024), because there are no announcement channels.

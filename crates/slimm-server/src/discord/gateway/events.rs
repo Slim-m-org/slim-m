@@ -83,13 +83,27 @@ impl Session {
             }
             // A channel can also go out of sight, of which the native filter says nothing.
             Shown::Nothing if self.may_see_others(&event) => self.channel_changes(&view).await?,
-            Shown::Nothing => return Ok(Outcome::Go),
+            Shown::Nothing => self.told_to_bots(&view, &event).await?,
             Shown::Unknown => return Ok(Outcome::Restart),
         };
         for one in told {
             self.tell(one.name, one.data, one.private)?;
         }
         Ok(Outcome::Go)
+    }
+
+    /// Events no native client has a frame for, so what the bot may see is decided here.
+    async fn told_to_bots(&self, view: &View, event: &Event) -> anyhow::Result<Vec<Told>> {
+        match event {
+            Event::ThreadMembersChanged {
+                channel_id,
+                added,
+                removed,
+            } if view.sees(*channel_id).await? => {
+                places::thread_people(self, view, *channel_id, (added, removed)).await
+            }
+            _ => Ok(Vec::new()),
+        }
     }
 
     fn is_own_removal(&self, event: &Event) -> bool {

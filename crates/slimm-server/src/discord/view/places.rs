@@ -26,6 +26,8 @@ struct Place {
     id: ChannelId,
     category: Option<ChannelCategoryId>,
     shown: Arc<WireChannel>,
+    /// The same as the private thread it is to bots that see the channel it belongs to.
+    thread: Option<(ChannelId, Arc<WireChannel>)>,
 }
 
 impl View {
@@ -41,10 +43,12 @@ impl View {
         let parents: Vec<ChannelId> = all.iter().map(|channel| channel.id).collect();
         for channel in all {
             if !is_private(&channel) && channel.parent_message_id.is_none() {
+                let thread = self.private_thread(&channel).await?;
                 channels.push(Place {
                     id: channel.id,
                     category: channel.category_id,
-                    shown: Arc::new(self.channel(&channel).await?),
+                    shown: Arc::new(self.plain(&channel).await?),
+                    thread: thread.map(|(parent, thread)| (parent, Arc::new(thread))),
                 });
             }
         }
@@ -80,10 +84,15 @@ impl View {
             .collect();
         let held = self.with_managed(held).await?;
         let categories = all.categories.iter().filter(|(id, _)| held.contains(id));
-        let channels = all.channels.iter().filter(seen).map(|p| p.shown.clone());
-        let places = categories.map(|(_, shown)| shown.clone()).chain(channels);
+        let mut places: Vec<_> = categories.map(|(_, shown)| shown.clone()).collect();
         let threads = all.threads.iter().filter(|(id, _)| visible.contains(id));
-        let threads = threads.map(|(_, thread)| thread.clone());
-        Ok((places.collect(), threads.collect()))
+        let mut threads: Vec<_> = threads.map(|(_, thread)| thread.clone()).collect();
+        for place in all.channels.iter().filter(seen) {
+            match &place.thread {
+                Some((parent, thread)) if visible.contains(parent) => threads.push(thread.clone()),
+                _ => places.push(place.shown.clone()),
+            }
+        }
+        Ok((places, threads))
     }
 }

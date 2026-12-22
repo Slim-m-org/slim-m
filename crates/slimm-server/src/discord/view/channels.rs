@@ -6,24 +6,21 @@ use std::collections::HashSet;
 use serde_json::Value;
 use slimm_discord::channel::{
     CATEGORY, Channel as WireChannel, DM, FORUM, GROUP_DM, OVERWRITE_MEMBER, OVERWRITE_ROLE,
-    Overwrite, PUBLIC_THREAD, TEXT, ThreadMetadata, VOICE,
+    Overwrite, TEXT, VOICE,
 };
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::permissions;
-use slimm_discord::time::iso;
 use uuid::Uuid;
 
 use super::View;
 use crate::discord::channel_extras::ChannelExtras;
-use crate::ids::{ChannelCategoryId, ChannelId, RoleId, UserId};
+use crate::ids::{ChannelCategoryId, RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
     Channel, ChannelCategory, ChannelOverwrite, DM_CHANNEL_KIND, VOICE_CHANNEL_KIND,
 };
 
 const VOICE_BITRATE: i64 = 64_000;
-/// A thread's last week without a word, which is as long as Discord lets one stay open.
-const ARCHIVE_MINUTES: i64 = 10_080;
 
 pub(crate) fn is_private(channel: &Channel) -> bool {
     channel.kind == DM_CHANNEL_KIND
@@ -38,6 +35,14 @@ impl View {
         if channel.parent_message_id.is_some() {
             return self.thread(channel).await;
         }
+        match self.private_thread(channel).await? {
+            Some((parent, thread)) if self.sees(parent).await? => Ok(thread),
+            _ => self.plain(channel).await,
+        }
+    }
+
+    /// A channel as such, one that bots take for a private thread too.
+    pub(super) async fn plain(&self, channel: &Channel) -> anyhow::Result<WireChannel> {
         let voice = channel.kind == VOICE_CHANNEL_KIND;
         let parent = match channel.category_id {
             Some(category) => Some(self.ids().out(Kind::Channel, category.0).await?),
@@ -66,7 +71,7 @@ impl View {
     }
 
     /// What every kind of channel has.
-    async fn bare(&self, channel: &Channel, kind: u8) -> anyhow::Result<WireChannel> {
+    pub(super) async fn bare(&self, channel: &Channel, kind: u8) -> anyhow::Result<WireChannel> {
         let last_message_id = match self.store().newest_message_of(channel.id).await? {
             Some(id) => Some(self.ids().message(id).await?),
             None => None,
@@ -77,52 +82,6 @@ impl View {
             last_message_id,
             rate_limit_per_user: Some(channel.slow_mode_seconds),
             ..WireChannel::default()
-        })
-    }
-
-    async fn thread(&self, channel: &Channel) -> anyhow::Result<WireChannel> {
-        let parent = self.store().thread_parent(channel.id).await?;
-        let (mut parent_id, mut owner_id) = (None, self.ids().user(self.bot()).await?);
-        let mut people = 1;
-        if let Some(parent) = parent {
-            parent_id = Some(self.ids().channel(parent.parent_channel_id).await?);
-            let message = self.store().message(parent.parent_message_id).await?;
-            if let Some(author) = message.and_then(|m| m.author_id) {
-                owner_id = self.ids().user(author).await?;
-            }
-            let talking = self
-                .store()
-                .thread_participants(channel.id, parent.parent_message_id);
-            people = i64::try_from(talking.await?.len()).unwrap_or(i64::MAX);
-        }
-        let messages = match channel.parent_message_id {
-            Some(message) => {
-                let found = self
-                    .store()
-                    .thread_summaries_for_messages(&[message])
-                    .await?;
-                found
-                    .into_iter()
-                    .next()
-                    .map_or(0, |(_, summary)| summary.reply_count)
-            }
-            None => 0,
-        };
-        Ok(WireChannel {
-            guild_id: Some(self.guild_id().await?),
-            name: Some(channel.name.clone()),
-            parent_id,
-            owner_id: Some(owner_id),
-            message_count: Some(messages),
-            total_message_sent: Some(messages),
-            member_count: Some(people.min(50)),
-            thread_metadata: Some(ThreadMetadata {
-                auto_archive_duration: ARCHIVE_MINUTES,
-                archive_timestamp: Some(iso(channel.created_at)),
-                create_timestamp: Some(iso(channel.created_at)),
-                ..ThreadMetadata::default()
-            }),
-            ..self.bare(channel, PUBLIC_THREAD).await?
         })
     }
 
@@ -235,7 +194,10 @@ impl View {
             all.push(self.category(&category).await?);
         }
         for channel in self.server_channels().await? {
-            all.push(self.channel(channel).await?);
+            let shown = self.channel(channel).await?;
+            if !shown.is_thread() {
+                all.push(shown);
+            }
         }
         Ok(all)
     }
@@ -244,18 +206,5 @@ impl View {
     pub(crate) async fn server_channels(&self) -> anyhow::Result<impl Iterator<Item = &Channel>> {
         let all = self.visible().await?.iter().map(|(channel, _)| channel);
         Ok(all.filter(|one| !is_private(one) && one.parent_message_id.is_none()))
-    }
-
-    /// The live threads in the channels this bot sees.
-    pub(crate) async fn guild_threads(&self) -> anyhow::Result<Vec<WireChannel>> {
-        let parents: Vec<ChannelId> = self.visible().await?.iter().map(|(c, _)| c.id).collect();
-        let mut threads = Vec::new();
-        for id in self.store().live_threads_of(&parents).await?.into_keys() {
-            if let Some(thread) = self.store().channel(id).await? {
-                threads.push(self.channel(&thread).await?);
-            }
-        }
-        threads.sort_by_key(|thread| thread.id);
-        Ok(threads)
     }
 }

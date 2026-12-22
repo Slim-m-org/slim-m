@@ -108,10 +108,11 @@ pub fn wants(intents: u64, event: &str, dm: bool) -> bool {
         | "THREAD_UPDATE"
         | "THREAD_DELETE"
         | "THREAD_LIST_SYNC"
+        // Without the intent for members it only tells a bot about itself, which its sender sees to.
+        | "THREAD_MEMBERS_UPDATE"
         | "THREAD_MEMBER_UPDATE" => intent::GUILDS,
         "CHANNEL_PINS_UPDATE" => either(intent::GUILDS, intent::DIRECT_MESSAGES),
-        "THREAD_MEMBERS_UPDATE"
-        | "GUILD_MEMBER_ADD"
+        "GUILD_MEMBER_ADD"
         | "GUILD_MEMBER_UPDATE"
         | "GUILD_MEMBER_REMOVE" => intent::GUILD_MEMBERS,
         "GUILD_AUDIT_LOG_ENTRY_CREATE" | "GUILD_BAN_ADD" | "GUILD_BAN_REMOVE" => {

@@ -32,6 +32,7 @@ mod presences;
 mod private;
 mod roles;
 mod shown;
+mod threads;
 mod voice;
 
 pub(crate) use common::Common;
@@ -41,6 +42,7 @@ pub(crate) use people::picture_hash;
 pub(crate) use places::Places;
 pub(crate) use roles::nearest_color;
 pub(crate) use shown::ToldMessage;
+pub(crate) use threads::is_archived;
 
 pub(crate) struct View {
     pub(crate) discord: Discord,

@@ -18,6 +18,8 @@ use super::caller::{At, Caller, present};
 use super::channel_order::{self, Move};
 use super::overwrites;
 use super::spot::Spot;
+use super::thread_edit;
+use super::threads::Thread;
 use crate::discord::Discord;
 use crate::discord::channel_extras::{ChannelExtras, plain_name, text_name};
 use crate::discord::compose::read_json;
@@ -58,6 +60,8 @@ struct Wanted {
     parent_id: Option<Option<Snowflake>>,
     lock_permissions: Option<bool>,
     permission_overwrites: Option<Vec<overwrites::Asked>>,
+    #[serde(flatten)]
+    thread: thread_edit::Wanted,
 }
 
 impl Wanted {
@@ -287,7 +291,16 @@ async fn edit(
             }
         }
         Spot::Channel(channel) => edit_channel(&caller, &native, &spot, channel, &wanted).await?,
-        Spot::Thread(_) | Spot::Private(_) => return Err(error::WRONG_CHANNEL_TYPE.into()),
+        Spot::Thread(channel) => {
+            let thread = Thread::of(&caller, channel.clone()).await?;
+            let change = thread_edit::Change {
+                name: wanted.name.as_deref(),
+                slow_mode: wanted.rate_limit_per_user,
+                own: &wanted.thread,
+            };
+            thread_edit::edit(&caller, &native, &thread, &change).await?;
+        }
+        Spot::Private(_) => return Err(error::WRONG_CHANNEL_TYPE.into()),
     }
     Ok(Json(spot.show_now(&caller).await?))
 }

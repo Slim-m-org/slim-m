@@ -17,6 +17,32 @@ impl World {
         format!("/guilds/{}/channels", self.guild)
     }
 
+    /// The path of the everyone role.
+    async fn everyone(&self) -> String {
+        let roles = self.native(&self.app.admin.token, "GET", "/roles", Value::Null);
+        let roles = roles.await;
+        let mut roles = roles.as_array().unwrap().iter();
+        let everyone = roles.find(|role| role["is_everyone"] == true).unwrap();
+        everyone["id"].as_str().unwrap().to_owned()
+    }
+
+    /// A bot whose own role says nothing holds these by the everyone role, which a channel
+    /// can take away again.
+    pub async fn give_everyone(&self, permissions: i64) {
+        let path = format!("/roles/{}", self.everyone().await);
+        let body = json!({"permissions": permissions});
+        self.native(&self.app.admin.token, "PATCH", &path, body)
+            .await;
+    }
+
+    /// Undoes [`hide`].
+    pub async fn unhide(&self, channel: &str) {
+        let everyone = self.everyone().await;
+        let path = format!("/channels/{channel}/overwrites/role/{everyone}");
+        self.native(&self.app.admin.token, "DELETE", &path, Value::Null)
+            .await;
+    }
+
     pub async fn make_channel(&self, body: Value) -> Value {
         self.ok("POST", &self.channels(), body).await
     }
@@ -148,18 +174,8 @@ async fn a_bot_without_the_right_changes_no_channel() {
 #[tokio::test]
 async fn a_hidden_channel_is_changed_by_no_bot() {
     let world = World::with("channel-hidden", 0).await;
-    let admin = &world.app.admin.token;
     // The right is there, the sight of the one channel is not.
-    let roles = world.native(admin, "GET", "/roles", Value::Null).await;
-    let everyone = roles
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["is_everyone"] == true);
-    let path = format!("/roles/{}", everyone.unwrap()["id"].as_str().unwrap());
-    world
-        .native(admin, "PATCH", &path, json!({"permissions": KEEPER}))
-        .await;
+    world.give_everyone(KEEPER).await;
     let staff = world.app.create_channel("staff").await;
     hide(&world, &staff).await;
     let hidden = number(&staff);

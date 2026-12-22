@@ -31,6 +31,7 @@ const PARTLY: &[(&str, &str)] = &[
         "text, voice, category and forum, no bitrate or tags",
     ),
     ("update_channel", "no bitrate, region or tags"),
+    ("create_thread", "no tags; private ones are channels"),
     ("create_guild_role", "ten colours, no icon"),
     ("update_guild_role", "ten colours, no icon"),
     ("list_guild_application_command_permissions", "always empty"),

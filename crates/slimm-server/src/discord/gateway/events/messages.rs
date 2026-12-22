@@ -23,8 +23,10 @@ pub(super) async fn told(
     match event {
         MessageEvent::Created { .. } => {
             let message: Message = serde_json::from_value(frame["message"].take())?;
-            let told = whole(session, view, "MESSAGE_CREATE", message).await?;
-            Ok(vec![told])
+            let place = ChannelId(message.channel_id);
+            let mut told = vec![whole(session, view, "MESSAGE_CREATE", message).await?];
+            told.extend(session.taken_out(view, place).await?);
+            Ok(told)
         }
         MessageEvent::Edited { message, .. } => {
             changed(session, view, message.channel_id, message.id).await

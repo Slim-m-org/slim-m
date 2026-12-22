@@ -11,7 +11,7 @@ use slimm_discord::permissions;
 use slimm_discord::time::iso;
 use uuid::Uuid;
 
-use super::View;
+use super::{View, is_archived};
 use crate::discord::native::dto::Person;
 use crate::ids::UserId;
 
@@ -79,7 +79,11 @@ impl View {
             member_count: count,
             members,
             channels: channels.iter().map(|one| (**one).clone()).collect(),
-            threads: threads.iter().map(|one| (**one).clone()).collect(),
+            threads: threads
+                .iter()
+                .filter(|one| !is_archived(one))
+                .map(|one| (**one).clone())
+                .collect(),
             voice_states: self.voice_states().await?,
             ..GuildCreate::default()
         })

@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
-use serde_json::{Value, json};
 use slimm_discord::channel::Channel;
 use slimm_discord::emoji::Emoji;
 use slimm_discord::error;
@@ -23,7 +22,6 @@ pub(super) fn routes() -> Router<Discord> {
     Router::new()
         .route("/guilds/{guild}", get(guild))
         .route("/guilds/{guild}/channels", get(channels))
-        .route("/guilds/{guild}/threads/active", get(threads))
         .route("/guilds/{guild}/roles", get(roles))
         .route("/guilds/{guild}/roles/member-counts", get(role_counts))
         .route("/guilds/{guild}/roles/{role}", get(role))
@@ -58,14 +56,6 @@ async fn guild(
 async fn channels(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Channel>>> {
     enter(&caller, id).await?;
     Ok(Json(caller.view.guild_channels().await?))
-}
-
-async fn threads(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Value>> {
-    enter(&caller, id).await?;
-    let threads = caller.view.guild_threads().await?;
-    Ok(Json(
-        json!({"threads": threads, "members": [], "has_more": false}),
-    ))
 }
 
 async fn roles(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Role>>> {

@@ -24,10 +24,10 @@ impl Spot {
             return Ok(Self::Category(category));
         }
         let channel = caller.channel(id).await?;
-        Ok(match channel.parent_message_id {
-            Some(_) => Self::Thread(channel),
-            None if channel.kind == DM_CHANNEL_KIND => Self::Private(channel),
-            None => Self::Channel(channel),
+        Ok(match channel.kind == DM_CHANNEL_KIND {
+            true => Self::Private(channel),
+            false if caller.view.is_thread(&channel).await? => Self::Thread(channel),
+            false => Self::Channel(channel),
         })
     }
 
