@@ -105,7 +105,9 @@ A message that somebody deletes takes its side rows with it.
 | `author` | here | |
 | `webhook_id`, name and picture of a webhook message | here | The name stays with each message, the picture aside. |
 | Mentions of people | text | `\@Name` for somebody who is not here, so that nobody is meant by accident, and `@name` for a member. |
-| Mentions of roles, channels, commands, dates | here | Discord's own notation stays; see "What the client does not draw yet". |
+| Mentions of roles | text | `@[Role]`, as slim-m writes them. A role whose name has a `]` is plain text. |
+| Mentions of channels | here | `<#id>` with the id the channel has here. One that was not copied keeps Discord's number. |
+| Dates (`<t:...>`) and mentions of commands | text | A date in words in UTC, and the name of the command. |
 | Custom emoji in text | here | `:name:` |
 | `mention_everyone`, `mention_roles`, `mentions`, `mention_channels` | not kept | Say again what the text says. Old messages notify nobody. |
 | `attachments` | here | Copied as they are, with name, size, spoiler mark and the waveform of voice messages at 64 points. |
@@ -127,8 +129,10 @@ A message that somebody deletes takes its side rows with it.
 | `sticker_items` | here | As a picture. A Lottie sticker has no picture and stays aside. |
 | Messages of the system (joined, boosted, pinned, ...) | text | A line in italics by the person it is about, one for each type. An unknown type says its number. |
 | Thread starter (21) | not kept | Points at a message that is copied itself. |
-| `activity`, `application`, `interaction_metadata`, `call`, `role_subscription_data`, `resolved`, `purchase_notification` | aside | |
-| `nonce`, `tts`, `position`, `flags` that say how a message was sent | not kept | `nonce` belongs to the sender's client. Other flags are kept aside. |
+| `activity`, `actor`, `application`, `interaction_metadata`, `call`, `role_subscription_data`, `resolved`, `purchase_notification` | aside | |
+| `nonce`, `tts`, `position`, `application_id`, `flags` that say how a message was sent | not kept | `nonce` belongs to the sender's client, `position` follows from the order, `application_id` is kept with the webhook. Other flags are kept aside. |
+
+The text as Discord sent it stays aside wherever it was changed.
 
 ## Emoji and stickers
 
@@ -139,6 +143,14 @@ A message that somebody deletes takes its side rows with it.
 | Emoji beyond what a Space can hold | aside | Named in the report. |
 | Stickers of the server | aside | slim-m has no stickers. Those that were sent are pictures in their messages. |
 
+## How the copy is compared
+
+Discord's search counts the messages of a channel together with its threads, between any two ids.
+The copy keeps the same count: what is here, plus what was left out on purpose, minus what was made here.
+Where the two differ, the stretch of time that holds the difference is halved until about a thousand messages are left, and only those are read again.
+A missing and a surplus message in the same channel would cancel each other out in a count; the option `check: full` reads everything twice and finds that as well.
+Discord's count runs about a minute late, so the last five minutes before the copy began are not compared.
+
 ## What was weighed
 
 - **Extended slim-m**: accounts marked as imported, reactions and poll votes without a person (`imported_reactions`, `imported_poll_votes`), and channel counters that start at 2^40.
@@ -147,7 +159,6 @@ A message that somebody deletes takes its side rows with it.
 
 ## What the client does not draw yet
 
-- `<@&role>`, `<#channel>` and `<t:...>` stand in the text as Discord writes them. The rows they name are here under the ids that follow from them, so the client or the bot API can resolve them without another import.
 - The number of reactions of an imported message has no list of people behind it.
 
 ## What cannot be the same
@@ -157,5 +168,7 @@ A message that somebody deletes takes its side rows with it.
 - **Channels the bot may not see** are missing. The report names each one.
 - **Who reacted and who voted** is missing, only the numbers are here.
 - **Earlier versions of edited messages** and **deleted messages** are not handed out by Discord.
-- **Changes after the copy**: new messages, edits and deletions that happen while it runs are caught up before it ends. A reaction or an embed that changes after its message was copied is not, because Discord does not say so to a reader.
+- **Changes while it copies**: new messages and deletions are caught up before it ends.
+  An edit, a reaction or a card that changes after its message was copied is not noticed, because no list or count of Discord shows it.
+  The two-way link follows such changes from the moment it runs.
 - **Names inside the text** of a message stay when the names of people are hidden, and when a person is removed only their own messages go.
