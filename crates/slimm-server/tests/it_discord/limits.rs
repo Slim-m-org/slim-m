@@ -22,7 +22,7 @@ async fn only_a_bots_own_token_opens_the_door() {
 #[tokio::test]
 async fn the_versions_libraries_ask_for_answer_alike() {
     let world = World::start("versions").await;
-    for at in ["/api", "/api/v9", "/api/v10"] {
+    for at in ["/api", "/api/v6", "/api/v8", "/api/v9", "/api/v10"] {
         let request = Request::get(format!("{at}/users/@me"))
             .header("authorization", format!("Bot {}", world.bot));
         let reply = world.raw(request.body(Body::empty()).unwrap()).await;

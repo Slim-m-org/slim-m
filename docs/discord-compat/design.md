@@ -14,7 +14,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 
 ## Address
 
-- REST answers at `/api`, `/api/v9` and `/api/v10`, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
+- REST answers at `/api` and `/api/v6` to `/api/v10` (older libraries still ask for 8), all alike, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
 - The bot token is the slim-m bot token (`Authorization: Bot <token>`).
 - Most bots take the address from their library, not from a setting. A small launcher points an unchanged bot here from outside (environment, host names and a local certificate), so the bot's own files stay as they are.
 
@@ -57,6 +57,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
 - READY carries `private_channels` and `relationships` (Discord.Net).
+- As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
 - The server pings every connection, because a bot's own heartbeat does not keep every proxy in between awake.
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.

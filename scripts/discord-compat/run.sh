@@ -16,6 +16,7 @@ bots=("$@")
 net=move-api-net gateway=10.213.78.1 port=8481
 work="$(mktemp -d)"
 server=""
+# shellcheck disable=SC2329 # the trap below calls it
 cleanup() {
   for bot in "${bots[@]}"; do docker rm -f "move-api-$bot" >/dev/null 2>&1 || true; done
   [[ -z "$server" ]] || kill "$server" 2>/dev/null || true

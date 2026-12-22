@@ -5,6 +5,7 @@ use axum::extract::{FromRequestParts, Path, Query};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
 
@@ -149,4 +150,10 @@ impl<T: DeserializeOwned + Send> FromRequestParts<Discord> for Ask<T> {
             }
         }
     }
+}
+
+/// A switch in an address: discord.py writes `1` and `0`, others `true`, `True` and the like.
+pub(super) fn switch<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    let said = String::deserialize(from)?;
+    Ok(said == "1" || said.eq_ignore_ascii_case("true"))
 }

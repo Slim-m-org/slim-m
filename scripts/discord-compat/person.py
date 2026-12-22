@@ -110,7 +110,7 @@ def main():
         return call("GET", f"/channels/{general}/messages?limit=50", token=member)
 
     def shows(text):
-        return next((m for m in messages() if m["author_id"] == made["user_id"] and text in m["content"]), None)
+        return next((m for m in messages() if m["author_id"] == made["bot"]["user_id"] and text in m["content"]), None)
 
     def write(text):
         body = {"id": new_id(), "content": text}
@@ -126,13 +126,13 @@ def main():
             bot.step("commands") == 6 and (bot.step("members") or 0) >= 3 and (bot.step("pins") or 0) >= 1))
         card = check("a message of nothing but an embed and controls", lambda: next(
             (m for m in messages() if not m["content"] and m["embeds"] and m["components"]
-             and m["author_id"] == made["user_id"]), None))
+             and m["author_id"] == made["bot"]["user_id"]), None))
         check("a file", lambda: next((m for m in messages() if m["attachments"]), None))
         check("an edited message and a reply to it", lambda: shows("final") and shows("and an answer")["reply_to_id"])
         check("a deleted message is gone", lambda: not shows("gone soon"))
         write("hello there")
         check("hears a person", lambda: bot.step("heard") == "hello there")
-        call("PUT", f"/channels/{general}/messages/{card['id']}/reactions/%F0%9F%91%8D", token=member)
+        call("PUT", f"/messages/{card['id']}/reactions/%F0%9F%91%8D", token=member)
         check("sees a reaction", lambda: bot.step("reaction"))
         typed = write("/roll 20 @owner")
         check("a typed command with options", lambda: shows("rolled a 20-sided die"))
@@ -165,7 +165,7 @@ def main():
             print(json.dumps(bot.said, indent=1))
     finally:
         bot.stop()
-        call("DELETE", f"/bots/{made['user_id']}", token=owner)
+        call("POST", f"/bots/{made['bot']['user_id']}/revoke", {}, owner)
     sys.exit(0 if all(results) else 1)
 
 

@@ -15,7 +15,7 @@ use slimm_discord::interaction::{Callback, Modal, Suggestions, reply};
 use slimm_discord::message::{FLAG_EPHEMERAL, Message, MessageBody};
 use uuid::Uuid;
 
-use super::caller::{Ask, At};
+use super::caller::{Ask, At, switch};
 use super::visit::Visit;
 use crate::discord::Discord;
 use crate::discord::compose::{Uploaded, draft, read};
@@ -35,7 +35,7 @@ pub(super) fn routes() -> Router<Discord> {
 
 #[derive(Deserialize)]
 struct Wish {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "switch")]
     with_response: bool,
 }
 

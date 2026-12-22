@@ -7,7 +7,9 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::{SinkExt, StreamExt, stream::SplitSink, stream::SplitStream};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use slimm_discord::gateway::{Close, Frame, Identify, RequestMembers, Resume, op, valid_intents};
+use slimm_discord::gateway::{
+    Close, Frame, Identify, RequestMembers, Resume, intent, op, valid_intents,
+};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -216,9 +218,13 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         discord.app.hub.subscribe_ephemeral(),
     );
     let (ctx, native, online) = admit(discord, opening, &asked.token).await?;
-    let intents = asked.intents.unwrap_or(0);
+    let mut intents = asked.intents.unwrap_or(0);
     if !valid_intents(intents) {
         return Err(End::Code(Close::InvalidIntents));
+    }
+    // Before version 10 a bot had the text of messages without saying that it wants it.
+    if opening.version < 10 {
+        intents |= intent::MESSAGE_CONTENT;
     }
     let shard = asked.shard.unwrap_or([0, 1]);
     if shard[0] >= shard[1] {

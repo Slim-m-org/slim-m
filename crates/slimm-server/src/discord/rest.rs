@@ -51,10 +51,14 @@ fn area() -> Router<Discord> {
         .method_not_allowed_fallback(|| async { Fault::from(error::METHOD_NOT_ALLOWED) })
 }
 
+/// Older ones than Discord still documents: JDA 4 and discordgo 0.24 ask for 8.
+const VERSIONS: [&str; 6] = [
+    "/api/v10", "/api/v9", "/api/v8", "/api/v7", "/api/v6", "/api",
+];
+
 /// The same routes under every version libraries ask for, and under none.
 pub(crate) fn router(discord: &Discord) -> Router {
-    let versions = ["/api/v10", "/api/v9", "/api"];
-    let all = versions
+    let all = VERSIONS
         .into_iter()
         .fold(Router::new(), |all, at| all.nest(at, area()));
     let guarded = all

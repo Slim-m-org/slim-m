@@ -40,7 +40,11 @@ pub async fn listen(world: &World) -> SocketAddr {
 
 impl Live {
     pub async fn open(addr: SocketAddr, query: &str) -> Self {
-        let address = format!("ws://{addr}/gateway/?v=10&encoding=json{query}");
+        Self::open_at(addr, 10, query).await
+    }
+
+    pub async fn open_at(addr: SocketAddr, version: u8, query: &str) -> Self {
+        let address = format!("ws://{addr}/gateway/?v={version}&encoding=json{query}");
         let (socket, _) = connect_async(address).await.unwrap();
         let mut live = Self {
             socket,

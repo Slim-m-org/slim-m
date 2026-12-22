@@ -151,6 +151,12 @@ async fn only_what_was_asked_for_is_sent_and_text_only_with_its_intent() {
     );
     let to_it = blind.next("MESSAGE_CREATE").await;
     assert_eq!(to_it["content"], format!("hey <@{}>", world.bot_id));
+
+    let mut old = Live::open_at(listen(&world).await, 8, "").await;
+    old.identify(&world.bot, GUILDS | GUILD_MESSAGES).await;
+    world.person_says(member, "as it used to be").await;
+    let text = &old.next("MESSAGE_CREATE").await["content"];
+    assert_eq!(text, "as it used to be");
 }
 
 #[tokio::test]

@@ -42,7 +42,7 @@ class Hello(Play):
 
 
 class Report(discord.ui.Modal, title="Report"):
-    what = discord.ui.TextInput(label="What")
+    what = discord.ui.TextInput(label="What", custom_id="what")
 
     async def on_submit(self, interaction):
         await interaction.response.send_message(f"Reported: {self.what.value}")

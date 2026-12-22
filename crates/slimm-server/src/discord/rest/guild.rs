@@ -14,7 +14,7 @@ use slimm_discord::guild::Guild;
 use slimm_discord::ids::Snowflake;
 use slimm_discord::role::Role;
 
-use super::caller::{Ask, At, Caller};
+use super::caller::{Ask, At, Caller, switch};
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::ratelimit::Class;
@@ -39,7 +39,7 @@ async fn enter(caller: &Caller, guild: Snowflake) -> Answer<()> {
 
 #[derive(Deserialize)]
 struct WithCounts {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "switch")]
     with_counts: bool,
 }
 

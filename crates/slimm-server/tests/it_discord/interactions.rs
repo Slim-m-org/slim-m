@@ -70,7 +70,7 @@ impl Stage {
 
     pub async fn answer(&self, to: &Value, answer: Value) -> super::world::Reply {
         let (id, token) = (to["id"].as_str().unwrap(), to["token"].as_str().unwrap());
-        let path = format!("/interactions/{id}/{token}/callback?with_response=true");
+        let path = format!("/interactions/{id}/{token}/callback?with_response=1");
         self.world.call("POST", &path, answer).await
     }
 
