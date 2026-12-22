@@ -2,6 +2,7 @@
 /// Where keyboard focus goes while the spoken kick and timeout card is up.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +88,33 @@ void main() {
       expect(_card, findsNothing);
       expect(rig.other.hasPrimaryFocus, isTrue);
     });
+
+    for (final f6 in [true, false]) {
+      spokenTest('on desktop, closing after clicking the card goes back to the '
+          'composer${f6 ? ' (F6 first)' : ''}', (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        try {
+          final rig = await pumpSpokenCard(tester);
+          await _arrive(tester, rig, spokenFrame(people: _two));
+          await _ready(tester);
+          if (f6) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+            await tester.pump();
+          }
+          await tester.tap(find.byKey(composerKey));
+          await tester.pump();
+          await tester.enterText(find.byKey(composerKey), 'hello');
+          await tester.tap(find.text('Ada'));
+          await tester.pump();
+          await tester.tap(_cancel);
+          await tester.pump();
+          expect(_card, findsNothing);
+          expect(rig.composer.hasPrimaryFocus, isTrue);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
 
     spokenTest('running out leaves focus alone when it had moved on', (
       tester,

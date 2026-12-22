@@ -265,144 +265,146 @@ class _CardState extends ConsumerState<_Card> {
         .where((c) => c.userId == state.chosen)
         .firstOrNull;
     final verb = eject ? 'Eject' : 'Time out';
-    return MouseRegion(
-      onEnter: (_) {
-        _hovered = true;
-        _syncEngaged();
-      },
-      onExit: (_) {
-        _hovered = false;
-        _syncEngaged();
-      },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): _controller.close,
+    return TextFieldTapRegion(
+      child: MouseRegion(
+        onEnter: (_) {
+          _hovered = true;
+          _syncEngaged();
         },
-        child: FocusScope(
-          node: _scope,
-          child: FocusTraversalGroup(
-            child: _Shell(
-              child: Padding(
-                key: SpokenConfirmPrompt.cardKey,
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(AppIcons.shield, color: tokens.accent),
-                                const SizedBox(width: AppSpacing.s8),
-                                Expanded(
-                                  child: Semantics(
-                                    liveRegion: true,
-                                    child: Text(
-                                      title,
-                                      style: AppText.body.copyWith(
-                                        color: tokens.textPrimary,
-                                        fontWeight: AppWeights.semi,
+        onExit: (_) {
+          _hovered = false;
+          _syncEngaged();
+        },
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): _controller.close,
+          },
+          child: FocusScope(
+            node: _scope,
+            child: FocusTraversalGroup(
+              child: _Shell(
+                child: Padding(
+                  key: SpokenConfirmPrompt.cardKey,
+                  padding: const EdgeInsets.all(AppSpacing.s16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(AppIcons.shield, color: tokens.accent),
+                                  const SizedBox(width: AppSpacing.s8),
+                                  Expanded(
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      child: Text(
+                                        title,
+                                        style: AppText.body.copyWith(
+                                          color: tokens.textPrimary,
+                                          fontWeight: AppWeights.semi,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.s4),
-                            Text(
-                              'Your microphone heard "${_spoken(request)}".',
-                              style: AppText.caption.copyWith(
-                                color: tokens.textSecondary,
+                                ],
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.s8),
-                            for (final person in request.candidates)
-                              SpokenConfirmRow(
-                                person: person,
-                                action: request.action,
-                                chosen: person.userId == state.chosen,
-                                onChoose: () =>
-                                    _controller.choose(person.userId),
-                              ),
-                            if (request.more)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: AppSpacing.s8,
+                              const SizedBox(height: AppSpacing.s4),
+                              Text(
+                                'Your microphone heard "${_spoken(request)}".',
+                                style: AppText.caption.copyWith(
+                                  color: tokens.textSecondary,
                                 ),
-                                child: Text(
-                                  'More people match. Open a profile to act on '
-                                  'someone else.',
-                                  style: AppText.caption.copyWith(
-                                    color: tokens.textSecondary,
+                              ),
+                              const SizedBox(height: AppSpacing.s8),
+                              for (final person in request.candidates)
+                                SpokenConfirmRow(
+                                  person: person,
+                                  action: request.action,
+                                  chosen: person.userId == state.chosen,
+                                  onChoose: () =>
+                                      _controller.choose(person.userId),
+                                ),
+                              if (request.more)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.s8,
+                                  ),
+                                  child: Text(
+                                    'More people match. Open a profile to act on '
+                                    'someone else.',
+                                    style: AppText.caption.copyWith(
+                                      color: tokens.textSecondary,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            const SizedBox(height: AppSpacing.s8),
-                            Text(
-                              body,
-                              style: AppText.body.copyWith(
-                                color: tokens.textPrimary,
-                              ),
-                            ),
-                            if (!AppTouchTargets.of(context))
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: AppSpacing.s8,
+                              const SizedBox(height: AppSpacing.s8),
+                              Text(
+                                body,
+                                style: AppText.body.copyWith(
+                                  color: tokens.textPrimary,
                                 ),
-                                child: Text(
-                                  'F6 to answer',
-                                  style: AppText.caption.copyWith(
-                                    color: tokens.textSecondary,
+                              ),
+                              if (!AppTouchTargets.of(context))
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.s8,
+                                  ),
+                                  child: Text(
+                                    'F6 to answer',
+                                    style: AppText.caption.copyWith(
+                                      color: tokens.textSecondary,
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    if (state.error case final error?) ...[
-                      const SizedBox(height: AppSpacing.s8),
-                      AppErrorState(
-                        message: error,
-                        retryLabel: 'Try again',
-                        onRetry: _controller.retry,
-                        dismissLabel: 'Close',
-                        onDismiss: _controller.close,
-                      ),
+                      if (state.error case final error?) ...[
+                        const SizedBox(height: AppSpacing.s8),
+                        AppErrorState(
+                          message: error,
+                          retryLabel: 'Try again',
+                          onRetry: _controller.retry,
+                          dismissLabel: 'Close',
+                          onDismiss: _controller.close,
+                        ),
+                      ],
+                      if (state.error == null) ...[
+                        const SizedBox(height: AppSpacing.s12),
+                        Row(
+                          children: [
+                            const Spacer(),
+                            AppButton(
+                              key: SpokenConfirmPrompt.cancelKey,
+                              label: 'Cancel',
+                              variant: AppButtonVariant.ghost,
+                              focusNode: _cancel,
+                              onPressed: _controller.close,
+                            ),
+                            const SizedBox(width: AppSpacing.s8),
+                            AppButton(
+                              key: SpokenConfirmPrompt.actionKey,
+                              label: verb,
+                              variant: AppButtonVariant.danger,
+                              busy: state.busy,
+                              disabled: chosen == null,
+                              semanticLabel: chosen == null
+                                  ? verb
+                                  : '$verb ${chosen.displayName}, '
+                                        '@${chosen.username}',
+                              onPressed: _controller.submit,
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                    if (state.error == null) ...[
-                      const SizedBox(height: AppSpacing.s12),
-                      Row(
-                        children: [
-                          const Spacer(),
-                          AppButton(
-                            key: SpokenConfirmPrompt.cancelKey,
-                            label: 'Cancel',
-                            variant: AppButtonVariant.ghost,
-                            focusNode: _cancel,
-                            onPressed: _controller.close,
-                          ),
-                          const SizedBox(width: AppSpacing.s8),
-                          AppButton(
-                            key: SpokenConfirmPrompt.actionKey,
-                            label: verb,
-                            variant: AppButtonVariant.danger,
-                            busy: state.busy,
-                            disabled: chosen == null,
-                            semanticLabel: chosen == null
-                                ? verb
-                                : '$verb ${chosen.displayName}, '
-                                      '@${chosen.username}',
-                            onPressed: _controller.submit,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
