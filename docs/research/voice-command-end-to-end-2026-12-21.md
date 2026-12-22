@@ -41,14 +41,14 @@ The two espeak voices are robotic and cost most of the misses; the six piper voi
 
 ## What changed in the parser
 
-- "hey" may also be written "hi", "k" or "case".
+- "hey" may also be written "hi", "k" or "case", only at the start of a line and with a command right after or nothing else said, like the dropped "hey".
+  "Say hi, space.", "Press K, space, play." and "In k-space, note that the centre holds" do nothing.
 - "Marcus", as the whole command, is "mark this".
-- A note drops a leading "this", "that" or "down": "note this, buy milk" keeps "buy milk".
-  "note this" with nothing after it is no note.
+- A note drops a leading "this" or "that" only when punctuation follows it: "note this, buy milk" keeps "buy milk", while "note this is important" and "note down payment due Friday" keep every word.
 - Not changed, because no safe rule exists: "Nope" for "note", "Mach nis" for "mark this", "case base" for the phrase, and "Renew" for "resume".
 
 Each line the model wrote in this run is in `voice-command-phrase-2026-12-21-fixture.json`, and `commands/tests.rs` replays it: every line that still holds the phrase and a command gives the command, and no ordinary line gives one.
-The 2026-11-22 fixture still passes with the wider "hey".
+The 2026-11-22 fixture still passes with the wider "hey" at the start of a line.
 
 ## Pause and play
 

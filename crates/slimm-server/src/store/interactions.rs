@@ -123,6 +123,28 @@ impl Store {
             .map(|s| (s, inserted)))
     }
 
+    /// Whether `bot`'s control `custom_id` was pressed in `channel` at or after `since`, by anyone.
+    pub async fn control_pressed_since(
+        &self,
+        (bot, channel): (UserId, ChannelId),
+        custom_id: &str,
+        since: i64,
+    ) -> anyhow::Result<bool> {
+        let found = sqlx::query(
+            "SELECT 1 FROM interactions
+             WHERE created_at >= ? AND bot_id = ? AND channel_id = ? AND custom_id = ? AND kind = ?
+             LIMIT 1",
+        )
+        .bind(since)
+        .bind(bot)
+        .bind(channel)
+        .bind(custom_id)
+        .bind(InteractionKind::CallControl.as_str())
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(found.is_some())
+    }
+
     /// A click still inside its answer window.
     pub async fn interaction(&self, id: InteractionId) -> anyhow::Result<Option<Interaction>> {
         let row = sqlx::query(

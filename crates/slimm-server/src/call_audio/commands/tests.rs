@@ -28,7 +28,7 @@ fn the_phrase_then_a_verb_is_a_command() {
 }
 
 #[test]
-fn a_hey_heard_as_hi_k_or_case_still_wakes() {
+fn a_hey_heard_as_hi_k_or_case_wakes_only_at_the_start_of_a_line() {
     let p = phrase();
     for line in [
         "case pace, mark this.",
@@ -36,6 +36,7 @@ fn a_hey_heard_as_hi_k_or_case_still_wakes() {
         "Hi space, mark that",
         "Hi space, note buy milk",
         "k space, pause stream",
+        "Okay so k space, mark that",
     ] {
         assert_ne!(parse(line, &p), Parsed::None, "{line}");
     }
@@ -46,6 +47,15 @@ fn a_hey_heard_as_hi_k_or_case_still_wakes() {
         "k, space it out, mark that",
         "just in case, mark that",
         "in case of space issues, pause the stream",
+        "In k-space, note that the centre holds the contrast.",
+        "Press K, space, play.",
+        "Then hit K, space, pause.",
+        "Use lower case, space, mark the end with a dot",
+        "In this case, spaces mark the end of a word",
+        "We put it in the case. Space.",
+        "Special K, space.",
+        "Say hi, space.",
+        "Say hi, space, mark that",
     ] {
         assert_eq!(parse(line, &p), Parsed::None, "{line}");
     }
@@ -286,21 +296,60 @@ fn a_name_for_mark_this_counts_only_alone() {
 }
 
 #[test]
-fn a_note_drops_a_leading_this_or_that() {
+fn a_note_drops_a_this_or_that_only_when_punctuation_follows_it() {
     let p = phrase();
     for (line, want) in [
         ("Hey space, note this, buy milk.", "buy milk"),
         (
-            "Hey Space, note that we ship on Friday",
+            "Hey Space, note that: we ship on Friday",
             "we ship on friday",
         ),
-        ("hey space note down call Ada", "call ada"),
+        ("hey space, note this. call Ada", "call ada"),
         ("hey space note buy milk", "buy milk"),
+        (
+            "hey space note down payment due Friday",
+            "down payment due friday",
+        ),
+        (
+            "hey space, note that guy owes me ten",
+            "that guy owes me ten",
+        ),
+        ("hey space, note this is important", "this is important"),
     ] {
         assert_eq!(parse(line, &p), Parsed::Note(want.into()), "{line}");
     }
-    assert_eq!(parse("Hey space, note this", &p), Parsed::None);
+    assert_eq!(
+        parse("Hey space, note this", &p),
+        Parsed::Note("this".into())
+    );
     assert_eq!(parse("Hey space, note that.", &p), Parsed::None);
+    assert_eq!(parse("Hey space, note this, ", &p), Parsed::None);
+}
+
+#[test]
+fn a_wake_and_a_cooldown_survive_the_lag_between_speech_and_the_line() {
+    let p = phrase();
+    let (session, who) = (uuid::Uuid::now_v7(), UserId::generate());
+    let mut ears = Listening::default();
+    assert_eq!(ears.hear((session, who), 0, "Hey space.", &p), Parsed::Wake);
+    ears.prune(8_000);
+    assert_eq!(
+        ears.hear((session, who), 2_000, "Mark that.", &p),
+        Parsed::Mark,
+        "pruned 8 s after the speech, before the line arrived"
+    );
+    ears.prune(8_000);
+    assert_eq!(
+        ears.hear((session, who), 3_000, "hey space mark that", &p),
+        Parsed::None,
+        "the cooldown outlives a prune on lagging wall time"
+    );
+    ears.prune(200_000);
+    assert_eq!(
+        ears.hear((session, who), 9_000, "hey space mark that", &p),
+        Parsed::Mark,
+        "and goes once it is long past"
+    );
 }
 
 #[derive(serde::Deserialize)]

@@ -12,6 +12,8 @@ use crate::permissions::Permissions;
 use crate::store::now_ms;
 use crate::watch_player::WatchPlayer;
 
+static PRESSING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Presses the control when the stream is in the state the command changes; says nothing otherwise.
 pub async fn act(state: &AppState, segment: &AcceptedSegment, action: StreamAction) {
     match try_act(state, segment, action).await {
@@ -27,6 +29,8 @@ async fn try_act(
     action: StreamAction,
 ) -> anyhow::Result<Option<String>> {
     let (channel, user) = (segment.channel, segment.user_id);
+    // One press at a time, so two lines handled together cannot both pass the check below.
+    let _one_at_a_time = PRESSING.lock().await;
     let Some(session) = state.store.watch_session(channel, now_ms()).await? else {
         return Ok(None);
     };
@@ -52,8 +56,17 @@ async fn try_act(
     let Some(entry) = play_pause_control(&controls, &hidden) else {
         return Ok(None);
     };
-    let pressed =
-        crate::http::use_call_control(state, user, (channel, session.bot_user_id), &entry).await;
+    let bot = (channel, session.bot_user_id);
+    // The control is a toggle and the session still says what it did before this press was reported back.
+    let reported = (session.bot_user_id, channel);
+    if state
+        .store
+        .control_pressed_since(reported, &entry, session.sampled_at)
+        .await?
+    {
+        return Ok(None);
+    }
+    let pressed = crate::http::use_call_control(state, user, bot, &entry).await;
     Ok(pressed.ok().map(|_| entry))
 }
 

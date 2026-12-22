@@ -20,7 +20,7 @@ const FILLERS: [&str; 5] = ["please", "um", "uh", "okay", "ok"];
 /// What can come before the phrase at the start of a line without it being part of a sentence.
 const LEAD_INS: [&str; 6] = ["please", "um", "uh", "okay", "ok", "so"];
 /// How a soft "hey" is written when it is dropped; taken only where a command follows or the line is the phrase.
-const SOFT_HEY: [&str; 4] = ["a", "ay", "eh", "8"];
+const SOFT_HEY: [&str; 7] = ["a", "ay", "eh", "8", "hi", "k", "case"];
 /// "clip" counts as a mark: it is what people say, and a mark is all this records.
 const MARK_VERBS: [&str; 3] = ["mark", "bookmark", "clip"];
 const RESERVED: [&str; 3] = ["mark", "note", "bookmark"];
@@ -35,8 +35,10 @@ const STREAM_NOUNS: [&str; 8] = [
     "stream", "movie", "film", "video", "show", "playback", "it", "party",
 ];
 const STREAM_DETERMINERS: [&str; 5] = ["the", "this", "that", "my", "our"];
-/// What a note may start with that is not part of the note.
-const NOTE_LEAD: [&str; 3] = ["this", "that", "down"];
+/// What a note may start with that is not part of the note, when punctuation follows it.
+const NOTE_LEAD: [&str; 2] = ["this", "that"];
+/// How long a wake or cooldown outlives its speech time: lines reach the server 4 to 8 s after it.
+const LINE_LAG_MS: i64 = 30_000;
 
 /// What a spoken command asks of the stream playing in the speaker's call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +107,7 @@ fn words(text: &str) -> Vec<String> {
 /// What whisper was measured to write for a short phrase word it misheard.
 fn aliases(want: &str) -> &'static [&'static str] {
     match want {
-        "hey" => &["pay", "hay", "hi", "k", "case"],
+        "hey" => &["pay", "hay"],
         _ => &[],
     }
 }
@@ -139,7 +141,7 @@ fn edits(a: &str, b: &str) -> usize {
 }
 
 /// The command in `rest`, the words after the phrase: one optional filler, then a verb.
-fn command(rest: &[String]) -> Parsed {
+fn command(rest: &[String], raw: &str) -> Parsed {
     let rest = match rest.first() {
         Some(first) if FILLERS.contains(&first.as_str()) => &rest[1..],
         _ => rest,
@@ -151,21 +153,38 @@ fn command(rest: &[String]) -> Parsed {
         return Parsed::Mark;
     }
     if verb == "note" {
-        return note(&rest[1..]);
+        return note(&rest[1..], raw);
     }
     stream(rest).map_or(Parsed::None, Parsed::Stream)
 }
 
-/// A note's text, without a leading "this" or "that"; nothing left is no note.
-fn note(text: &[String]) -> Parsed {
+/// A note's text, without a leading "this" or "that" that `raw` follows with punctuation; nothing left is no note.
+fn note(text: &[String], raw: &str) -> Parsed {
     let text = match text.first() {
-        Some(first) if NOTE_LEAD.contains(&first.as_str()) => &text[1..],
+        Some(first) if NOTE_LEAD.contains(&first.as_str()) && lead_ends_a_clause(raw, first) => {
+            &text[1..]
+        }
         _ => text,
     };
     if text.is_empty() {
         return Parsed::None;
     }
     Parsed::Note(text.join(" ").chars().take(MAX_NOTE_CHARS).collect())
+}
+
+/// Whether the word "note" in `raw` is followed by `lead` and then punctuation, as in "note this, buy milk".
+fn lead_ends_a_clause(raw: &str, lead: &str) -> bool {
+    let lower = raw.to_lowercase();
+    lower.match_indices("note").any(|(at, _)| {
+        let after = &lower[at + 4..];
+        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        boundary(lower[..at].chars().next_back())
+            && after
+                .trim_start()
+                .strip_prefix(lead)
+                .and_then(|rest| rest.chars().next())
+                .is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace())
+    })
 }
 
 /// A pause or play verb alone, or with one stream noun after it ("pause the movie", "play stream").
@@ -212,17 +231,17 @@ pub fn parse(text: &str, phrase: &WakePhrase) -> Parsed {
             .enumerate()
             .all(|(k, want)| close_enough(&words[i + k], want))
     }) else {
-        return soft_start(&words, phrase);
+        return soft_start(&words, phrase, text);
     };
     let rest = &words[end + n..];
     if rest.iter().all(|w| FILLERS.contains(&w.as_str())) {
         return Parsed::Wake;
     }
-    command(rest)
+    command(rest, text)
 }
 
 /// The phrase with a dropped "hey", at the start of a line after any lead-ins.
-fn soft_start(words: &[String], phrase: &WakePhrase) -> Parsed {
+fn soft_start(words: &[String], phrase: &WakePhrase, raw: &str) -> Parsed {
     if phrase.0.first().map(String::as_str) != Some("hey") {
         return Parsed::None;
     }
@@ -245,7 +264,7 @@ fn soft_start(words: &[String], phrase: &WakePhrase) -> Parsed {
     if rest.iter().all(|w| FILLERS.contains(&w.as_str())) {
         return Parsed::Wake;
     }
-    command(rest)
+    command(rest, raw)
 }
 
 /// Per speaker: who said only the phrase and until when, and when each last gave a command.
@@ -272,7 +291,7 @@ impl Listening {
                 return Parsed::Wake;
             }
             Parsed::None if self.armed.get(&key).is_some_and(|&until| at <= until) => {
-                command(&words(text))
+                command(&words(text), text)
             }
             other => other,
         };
@@ -293,8 +312,9 @@ impl Listening {
 
     /// Forgets wakes and cooldowns that ran out before `now`.
     pub fn prune(&mut self, now: i64) {
-        self.armed.retain(|_, until| *until >= now);
-        self.last.retain(|_, at| now - *at < COOLDOWN_MS);
+        self.armed.retain(|_, until| *until + LINE_LAG_MS >= now);
+        self.last
+            .retain(|_, at| now - *at < COOLDOWN_MS + LINE_LAG_MS);
     }
 }
 

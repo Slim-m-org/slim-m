@@ -227,7 +227,10 @@ async fn no_stream_or_a_speaker_off_the_call_is_no_press() {
 #[tokio::test]
 async fn with_several_bots_only_the_one_holding_the_stream_is_pressed() {
     let s = scene("spoken-stream-bots", 1).await;
-    let mut music = s.bot("music", controls(None)).await;
+    let other = json!({ "call_controls": [
+        { "id": "mp-playpause", "label": "Pause", "icon": "pause" },
+    ] });
+    let mut aardvark = s.bot("aardvark", other).await;
     let mut jelly = s.bot("jelly", controls(None)).await;
     s.stream(&jelly, true).await;
     let who = &s.rig.people[0];
@@ -235,9 +238,9 @@ async fn with_several_bots_only_the_one_holding_the_stream_is_pressed() {
 
     s.says(who, "Hey space, pause stream.");
     let frame = press(&mut jelly).await.expect("the bot holding the stream");
+    assert_eq!(frame["custom_id"], "jf-playpause");
     assert_eq!(frame["user_id"], who.id.to_string());
-    no_press(&mut music).await;
-    assert_ne!(music.id, jelly.id);
+    no_press(&mut aardvark).await;
 }
 
 #[tokio::test]
@@ -266,5 +269,145 @@ async fn talk_that_only_mentions_pausing_presses_nothing() {
 
     s.says(who, "Can you pause the stream for a second?");
     s.says(who, "Hey space, pause for a moment.");
+    no_press(&mut jelly).await;
+}
+
+#[tokio::test]
+async fn two_speakers_saying_pause_before_the_bot_reports_press_once() {
+    let s = scene("spoken-stream-twice", 2).await;
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    s.stream(&jelly, true).await;
+    let (a, b) = (&s.rig.people[0], &s.rig.people[1]);
+    s.on_the_call(a).await;
+    s.on_the_call(b).await;
+
+    s.says(a, "Hey space, pause stream.");
+    press(&mut jelly).await.expect("the first pause");
+    s.says(b, "Hey space, pause stream.");
+    no_press(&mut jelly).await;
+}
+
+#[tokio::test]
+async fn a_dock_press_then_the_late_spoken_line_press_once() {
+    let s = scene("spoken-stream-dock", 1).await;
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    s.stream(&jelly, true).await;
+    let who = &s.rig.people[0];
+    s.on_the_call(who).await;
+
+    let uri = format!(
+        "/channels/{}/bot-ui/{}/interactions",
+        s.rig.channel, jelly.id
+    );
+    let body = json!({ "id": uuid::Uuid::now_v7().to_string(), "surface": "call_control",
+                       "entry_id": "jf-playpause" });
+    let (status, _) = s.rig.call(who, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    press(&mut jelly).await.expect("the dock press");
+
+    s.says(who, "Hey space, pause stream.");
+    no_press(&mut jelly).await;
+}
+
+#[tokio::test]
+async fn a_play_after_the_bot_reported_its_pause_still_works() {
+    let s = scene("spoken-stream-report", 2).await;
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    s.stream(&jelly, true).await;
+    let (a, b) = (&s.rig.people[0], &s.rig.people[1]);
+    s.on_the_call(a).await;
+    s.on_the_call(b).await;
+
+    s.says(a, "Hey space, pause stream.");
+    press(&mut jelly).await.expect("the pause");
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    s.stream(&jelly, false).await;
+    s.says(b, "Hey space, play stream.");
+    let frame = press(&mut jelly).await.expect("a genuine play");
+    assert_eq!(frame["user_id"], b.id.to_string());
+}
+
+#[tokio::test]
+async fn a_member_who_is_timed_out_is_refused_as_on_the_dock() {
+    let s = scene("spoken-stream-timeout", 1).await;
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    s.stream(&jelly, true).await;
+    let who = &s.rig.people[0];
+    s.on_the_call(who).await;
+    s.rig
+        .store
+        .set_member_timeout(who.id, i64::MAX, None, s.rig.admin.id)
+        .await
+        .unwrap();
+
+    s.says(who, "Hey space, pause stream.");
+    no_press(&mut jelly).await;
+}
+
+#[tokio::test]
+async fn a_control_the_player_hides_is_not_pressed() {
+    let s = scene("spoken-stream-hidden", 1).await;
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    let uri = format!("/channels/{}/watch-session", s.rig.channel);
+    let mut film = film(true);
+    film["player"] = json!({ "hidden_control_ids": ["jf-playpause"] });
+    let (status, body) = s.rig.call(&jelly.who, "PUT", &uri, Some(film)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let who = &s.rig.people[0];
+    s.on_the_call(who).await;
+
+    s.says(who, "Hey space, pause stream.");
+    no_press(&mut jelly).await;
+}
+
+#[tokio::test]
+async fn a_bot_that_is_not_connected_is_not_pressed() {
+    let s = scene("spoken-stream-offline", 1).await;
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    s.stream(&jelly, true).await;
+    let who = &s.rig.people[0];
+    s.on_the_call(who).await;
+    jelly.ws.close(None).await.unwrap();
+    let hub = s.rig.state.hub.clone();
+    let bot = jelly.id;
+    wait_for("the bot to drop", || {
+        let gone = !hub.presence().is_connected(bot);
+        async move { gone.then_some(()) }
+    })
+    .await;
+
+    s.says(who, "Hey space, pause stream.");
+    tokio::time::sleep(SILENCE).await;
+    let pressed = s
+        .rig
+        .store
+        .control_pressed_since((jelly.id, s.rig.channel), "jf-playpause", 0)
+        .await
+        .unwrap();
+    assert!(!pressed, "an offline bot was pressed");
+}
+
+#[tokio::test]
+async fn a_call_that_started_before_the_switch_presses_nothing() {
+    let rig = Rig::start("spoken-stream-before", 1).await;
+    rig.store
+        .set_call_transcription(TranscriptionMode::Always)
+        .await
+        .unwrap();
+    let s = Scene {
+        addr: serve(rig.state.clone()).await,
+        rig,
+    };
+    let mut jelly = s.bot("jelly", controls(None)).await;
+    s.stream(&jelly, true).await;
+    let who = &s.rig.people[0];
+    s.on_the_call(who).await;
+    let body = json!({ "voice_commands": true });
+    s.rig
+        .call(&s.rig.admin, "PATCH", "/space/settings", Some(body))
+        .await;
+    tokio::time::sleep(REFRESH).await;
+
+    s.says(who, "Hey space, pause stream.");
     no_press(&mut jelly).await;
 }

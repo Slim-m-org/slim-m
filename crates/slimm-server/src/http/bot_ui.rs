@@ -141,6 +141,7 @@ pub(crate) async fn use_call_control(
     (channel_id, bot_id): (ChannelId, UserId),
     entry_id: &str,
 ) -> Result<(), ApiError> {
+    super::participant::require_participant(state, user_id).await?;
     let id = InteractionId::generate();
     let req = UseEntryRequest {
         id: id.to_string(),

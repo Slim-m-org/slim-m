@@ -10200,7 +10200,8 @@ paths:
         In `always` mode a member is told once, before their first call, not on
         every call (decision 0113); the acknowledgement is kept per member, so
         it holds across devices. `mode` is the Space's `call_transcription`.
-        Turning voice commands on makes it due again for everyone.
+        Turning voice commands on makes it due again for everyone. The client's
+        text names the commands: mark, note, and pause or play stream.
       responses:
         "200":
           description: The Space's mode and whether the caller acknowledged.
