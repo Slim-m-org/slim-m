@@ -194,4 +194,6 @@ fn small(word: &str) -> Option<u32> {
 }
 
 #[cfg(test)]
+mod measured;
+#[cfg(test)]
 mod tests;
