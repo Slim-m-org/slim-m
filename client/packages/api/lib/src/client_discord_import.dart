@@ -63,6 +63,15 @@ extension SlimmApiDiscordImport on SlimmApi {
     return DiscordImport.fromJson(json as Map<String, dynamic>);
   }
 
+  /// Takes the last copied server out again, after its name was typed. What
+  /// members wrote or claimed stays; [getDiscordImport] says how far it is.
+  Future<void> removeDiscordImport(String guildName) => send(
+        'POST',
+        '/discord-import/removal',
+        body: {'guild_name': guildName},
+        expectNoContent: true,
+      );
+
   /// Shows or hides the names and pictures of people who have no account here.
   Future<void> setDiscordImportNames({required bool shown}) => send(
         'PUT',

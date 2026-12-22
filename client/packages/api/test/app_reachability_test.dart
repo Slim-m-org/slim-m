@@ -51,6 +51,7 @@ const Map<String, String> _allowlist = {
   'pauseDiscordImport': _importScreens,
   'setDiscordImportNames': _importScreens,
   'eraseDiscordImportPerson': _importScreens,
+  'removeDiscordImport': _importScreens,
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
       'region it paints and follows the op stream (2026-11-27)',
   'canvasObject': 'one object by id for HTTP-only agents; the app already '

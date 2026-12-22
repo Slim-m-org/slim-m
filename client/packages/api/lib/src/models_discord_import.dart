@@ -22,7 +22,12 @@ enum DiscordImportState {
 enum DiscordImportCheck { counts, full, off }
 
 class DiscordImportOverview {
-  const DiscordImportOverview({required this.namesShown, this.import});
+  const DiscordImportOverview({
+    required this.namesShown,
+    this.import,
+    this.heldBack = const {},
+    this.removal,
+  });
 
   /// Whether people from Discord appear under their own names and pictures.
   final bool namesShown;
@@ -30,13 +35,76 @@ class DiscordImportOverview {
   /// The copy going on, or the last one; null when there never was one.
   final DiscordImport? import;
 
+  /// Per member the ids of roles they had on Discord that only an administrator gives.
+  final Map<String, List<String>> heldBack;
+
+  /// The removal of a copy that goes on, or the last one.
+  final DiscordImportRemoval? removal;
+
   factory DiscordImportOverview.fromJson(Map<String, dynamic> json) {
     final import = json['import'] as Map<String, dynamic>?;
+    final removal = json['removal'] as Map<String, dynamic>?;
     return DiscordImportOverview(
       namesShown: json['names_shown'] as bool,
       import: import == null ? null : DiscordImport.fromJson(import),
+      heldBack: {
+        for (final held in json['held_back'] as List<dynamic>? ?? const [])
+          (held as Map<String, dynamic>)['user_id'] as String:
+              (held['role_ids'] as List<dynamic>).cast<String>(),
+      },
+      removal: removal == null ? null : DiscordImportRemoval.fromJson(removal),
     );
   }
+}
+
+/// Taking a copied server out again. The counts grow while it goes on.
+class DiscordImportRemoval {
+  const DiscordImportRemoval({
+    required this.guildName,
+    required this.startedAt,
+    required this.messages,
+    required this.channels,
+    required this.roles,
+    required this.emoji,
+    required this.people,
+    required this.channelsKept,
+    required this.rolesKept,
+    required this.kept,
+    this.finishedAt,
+  });
+
+  final String guildName;
+  final int startedAt;
+
+  /// Null while it goes on.
+  final int? finishedAt;
+  final int messages;
+  final int channels;
+  final int roles;
+  final int emoji;
+  final int people;
+
+  /// Channels and threads that stay because members use them.
+  final int channelsKept;
+  final int rolesKept;
+
+  /// The first names of what stays, with `#` or `@` before each.
+  final List<String> kept;
+
+  factory DiscordImportRemoval.fromJson(Map<String, dynamic> json) =>
+      DiscordImportRemoval(
+        guildName: json['guild_name'] as String,
+        startedAt: json['started_at'] as int,
+        finishedAt: json['finished_at'] as int?,
+        messages: json['messages'] as int,
+        channels: json['channels'] as int,
+        roles: json['roles'] as int,
+        emoji: json['emoji'] as int,
+        people: json['people'] as int,
+        channelsKept: json['channels_kept'] as int,
+        rolesKept: json['roles_kept'] as int,
+        kept: (json['kept'] as List<dynamic>).cast<String>(),
+      );
 }
 
 class DiscordImport {
@@ -46,6 +114,7 @@ class DiscordImport {
     required this.phase,
     required this.botName,
     required this.space,
+    this.spaceConfirmed = false,
     required this.options,
     required this.progress,
     required this.createdAt,
@@ -67,6 +136,9 @@ class DiscordImport {
 
   /// The address the owner sees as the one that receives everything.
   final String space;
+
+  /// Whether that address was set on the server; otherwise the owner is warned.
+  final bool spaceConfirmed;
   final DiscordImportOptions options;
   final DiscordImportProgress progress;
   final int createdAt;
@@ -93,6 +165,7 @@ class DiscordImport {
       phase: json['phase'] as String,
       botName: json['bot_name'] as String,
       space: json['space'] as String,
+      spaceConfirmed: json['space_confirmed'] as bool? ?? false,
       options: DiscordImportOptions.fromJson(
         json['options'] as Map<String, dynamic>,
       ),
@@ -118,6 +191,7 @@ class DiscordImportOptions {
     this.privateThreads = true,
     this.files = true,
     this.avatars = true,
+    this.everyoneRights = false,
     this.check = DiscordImportCheck.counts,
   });
 
@@ -129,6 +203,9 @@ class DiscordImportOptions {
   final bool privateThreads;
   final bool files;
   final bool avatars;
+
+  /// Give everyone the rights they have on Discord in a space that is in use.
+  final bool everyoneRights;
   final DiscordImportCheck check;
 
   factory DiscordImportOptions.fromJson(Map<String, dynamic> json) =>
@@ -138,6 +215,7 @@ class DiscordImportOptions {
         privateThreads: json['private_threads'] as bool? ?? true,
         files: json['files'] as bool? ?? true,
         avatars: json['avatars'] as bool? ?? true,
+        everyoneRights: json['everyone_rights'] as bool? ?? false,
         check: DiscordImportCheck.values.firstWhere(
           (c) => c.name == json['check'],
           orElse: () => DiscordImportCheck.counts,
@@ -150,6 +228,7 @@ class DiscordImportOptions {
         'private_threads': privateThreads,
         'files': files,
         'avatars': avatars,
+        'everyone_rights': everyoneRights,
         'check': check.name,
       };
 }
@@ -250,6 +329,7 @@ class DiscordImportChannel {
     required this.kind,
     this.category,
     this.messages,
+    this.historyHidden = false,
   });
 
   /// Discord's id.
@@ -261,6 +341,9 @@ class DiscordImportChannel {
   final String? category;
   final int? messages;
 
+  /// Only administrators will see the copy until one of them opens it.
+  final bool historyHidden;
+
   factory DiscordImportChannel.fromJson(Map<String, dynamic> json) =>
       DiscordImportChannel(
         id: json['id'] as String,
@@ -268,5 +351,6 @@ class DiscordImportChannel {
         kind: json['kind'] as String,
         category: json['category'] as String?,
         messages: json['messages'] as int?,
+        historyHidden: json['history_hidden'] as bool? ?? false,
       );
 }

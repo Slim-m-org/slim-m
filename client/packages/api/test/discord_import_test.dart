@@ -80,6 +80,57 @@ void main() {
     expect((await api.getDiscordImport()).import, isNull);
   });
 
+  test('what waits for an administrator and what a removal left is read',
+      () async {
+    final api = testApi(
+      (_) async => http.Response(
+        jsonEncode({
+          'names_shown': true,
+          'import': null,
+          'held_back': [
+            {
+              'user_id': 'u1',
+              'role_ids': ['r1', 'r2'],
+            },
+          ],
+          'removal': {
+            'guild_name': 'Old server',
+            'started_at': 5,
+            'finished_at': null,
+            'messages': 10,
+            'channels': 2,
+            'roles': 1,
+            'emoji': 0,
+            'people': 3,
+            'channels_kept': 1,
+            'roles_kept': 0,
+            'kept': ['#general'],
+          },
+        }),
+        200,
+      ),
+    );
+    final overview = await api.getDiscordImport();
+    expect(overview.heldBack, {
+      'u1': ['r1', 'r2'],
+    });
+    expect(overview.removal!.finishedAt, isNull);
+    expect(overview.removal!.kept, ['#general']);
+  });
+
+  test('a removal carries the typed name', () async {
+    Object? sent;
+    final api = testApi((request) async {
+      sent = [request.url.path, jsonDecode(request.body)];
+      return http.Response('', 202);
+    });
+    await api.removeDiscordImport('Old server');
+    expect(sent, [
+      '/discord-import/removal',
+      {'guild_name': 'Old server'},
+    ]);
+  });
+
   test('starting sends every choice, going on sends none', () async {
     final sent = <Object?>[];
     final api = testApi((request) async {
@@ -98,6 +149,7 @@ void main() {
           'private_threads': true,
           'files': false,
           'avatars': true,
+          'everyone_rights': false,
           'check': 'counts',
         },
       },
