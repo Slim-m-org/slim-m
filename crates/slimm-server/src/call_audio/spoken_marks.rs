@@ -53,6 +53,7 @@ impl Ears {
                 spoken_stream::act(state, segment, action).await;
                 return;
             }
+            Parsed::Moderate(_) => return,
             Parsed::Wake => {
                 state.hub.publish(Event::VoiceCommandHeard {
                     user_id: segment.user_id,

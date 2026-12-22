@@ -7,6 +7,11 @@
 
 use std::collections::HashMap;
 
+pub use moderation::{Act, Order};
+
+pub mod moderation;
+pub mod names;
+
 /// The phrase a Space starts with.
 pub const DEFAULT_PHRASE: &str = "hey space";
 /// The longest note a command keeps, as for a typed note.
@@ -56,6 +61,8 @@ pub enum Parsed {
     Mark,
     Note(String),
     Stream(StreamAction),
+    /// "kick NAME" or "timeout NAME": only offered to the speaker, never acted on.
+    Moderate(Order),
 }
 
 /// A Space's wake phrase, normalised into words.
@@ -154,6 +161,9 @@ fn command(rest: &[String], raw: &str) -> Parsed {
     }
     if verb == "note" {
         return note(&rest[1..], raw);
+    }
+    if let Some(order) = moderation::order(rest) {
+        return Parsed::Moderate(order);
     }
     stream(rest).map_or(Parsed::None, Parsed::Stream)
 }
