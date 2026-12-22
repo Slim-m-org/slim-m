@@ -228,7 +228,7 @@ const spaceSettingsIndex = <SettingsEntry>[
     _voicePage,
     'Voice commands',
     description:
-        'After "hey space": mark, clip, note, pause or play the stream.',
+        'After "hey space": mark, clip, note, pause, play, kick or timeout.',
     keywords: ['wake phrase', 'mark', 'note', 'hey space', 'command'],
   ),
   SettingsEntry(
