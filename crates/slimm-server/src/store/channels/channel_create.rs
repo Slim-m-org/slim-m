@@ -6,8 +6,10 @@
 //! (fetch, rename, soft-delete), once the private-channel overwrite writes
 //! pushed that module past the file budget.
 
+use slimm_discord::ids::Kind;
 use sqlx::SqliteExecutor;
 
+use super::super::discord::ids::settle_number;
 use super::super::permissions::{everyone_role_id, set_overwrite};
 use super::super::{
     CANVAS_CHANNEL_KIND, Channel, Store, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND, now_ms,
@@ -276,6 +278,7 @@ pub(in crate::store) async fn insert_channel_in_tx(
     )
     .execute(&mut **tx)
     .await?;
+    settle_number(tx, Kind::Channel, id.0, now).await?;
     sqlx::query!(
         "INSERT INTO channel_seq_counters (channel_id, stream, next_seq)
          VALUES (?, 'message', 1), (?, 'canvas', 1)",

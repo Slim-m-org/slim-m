@@ -19,6 +19,7 @@ import '../../modules/providers/app_launch.dart';
 import '../providers/slash_command.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 import '../../messages/providers/typing_controller.dart';
+import '../providers/command_refused.dart';
 import '../../messages/widgets/attachment_picker.dart';
 import '../../../providers/server_info.dart';
 import 'composer_action_bar.dart';
@@ -401,7 +402,13 @@ class _ComposerState extends ConsumerState<Composer> {
     final handled = await done;
     if (mounted) setState(() {});
     if (handled) return;
-    await staging.sendReady(widget.onSend);
+    if (_commandError != null) setState(() => _commandError = null);
+    try {
+      await staging.sendReady(widget.onSend);
+    } on CommandRefused catch (refused) {
+      _reportCommandError(refused.reason);
+      return;
+    }
     if (mounted) {
       ref.read(messageSentSignalProvider.notifier).state++;
       setState(_mentionHelp.clear);

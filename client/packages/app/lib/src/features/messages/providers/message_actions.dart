@@ -30,6 +30,7 @@ import '../../channels/providers/slow_mode_controller.dart';
 export 'reaction_actions.dart' show hasReacted, setReaction;
 
 const _sendAction = 'send the message';
+const _commandAction = 'run the command';
 
 /// Casts (or changes) a vote, applied optimistically like a reaction, so the
 /// poll responds before the `poll.voted` frame confirms it.
@@ -374,6 +375,9 @@ Future<void> bulkDeleteMessagesAction(
 /// [onQueued] fires once the local row exists and before the request goes
 /// out, which is when a sender wants the transcript scrolled. The request
 /// waits for every send in [channelId] called before this one, see [ChannelSendQueue].
+///
+/// [onCommandRefused] is offered the text of a command that cannot run; the row goes away
+/// when it answers true, and is a failed send like any other when not.
 Future<void> sendOptimistically(
   ProviderReader read, {
   required String id,
@@ -386,6 +390,7 @@ Future<void> sendOptimistically(
   String? replyToId,
   bool mentionReply = true,
   VoidCallback? onQueued,
+  bool Function(String reason)? onCommandRefused,
 }) async {
   // Before the first await, so a local write that has to retry cannot let a later send overtake this one.
   final slot = read(channelSendQueueProvider).reserve(channelId);
@@ -432,9 +437,11 @@ Future<void> sendOptimistically(
       await _keepLocally(
         'store the sent message',
         stillSender,
-        () => store.applyMessage(sent),
+        () => sent.deleted ? store.discard(id) : store.applyMessage(sent),
       );
-      read(messageExtrasProvider.notifier).applyMessage(sent);
+      if (!sent.deleted) {
+        read(messageExtrasProvider.notifier).applyMessage(sent);
+      }
       // The device clock, since the countdown ticks on it; the server's `created_at` can sit minutes off a skewed device and pin the countdown.
       read(
         slowModeLastSentProvider.notifier,
@@ -442,6 +449,12 @@ Future<void> sendOptimistically(
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, _sendAction, e, stack);
       if (stillSender()) {
+        if (api.isCommandRefusal(e) &&
+            (onCommandRefused?.call(describeApiFailure(_commandAction, e)) ??
+                false)) {
+          await store.discardUnsent(id);
+          return;
+        }
         await store.markFailed(id, reason: _sendFailureReason(e));
         if (e is api.TransportException) {
           read(failedSendResenderProvider).request();

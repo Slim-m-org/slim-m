@@ -14,6 +14,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../routing/breakpoints.dart';
 import 'attachment_gallery.dart';
 import 'embed_card.dart';
+import 'message_buttons.dart';
 import 'message_row_identity.dart';
 import 'message_text.dart';
 
@@ -108,6 +109,11 @@ class EphemeralRow extends StatelessWidget {
               EmbedList(embeds: message.embeds),
               if (message.attachments.isNotEmpty)
                 MessageAttachments(attachments: message.attachments),
+              MessageButtons(
+                channelId: message.channelId,
+                messageId: message.id,
+                rows: message.components,
+              ),
               _Footer(onReport: onReport),
             ],
           ),

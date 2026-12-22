@@ -313,7 +313,11 @@ async fn image(
     Path(emoji_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let id = parse_id(&emoji_id)?;
+    image_of(&state, parse_id(&emoji_id)?).await
+}
+
+/// The image itself, for a caller some route already let in.
+pub(crate) async fn image_of(state: &AppState, id: EmojiId) -> Result<Response, ApiError> {
     let sha256 = state
         .store
         .custom_emoji_sha256(id)

@@ -23,7 +23,7 @@
 //! One audit row per target, never one per batch: the trail answers "what was
 //! done to this person", and a single row naming thirty subjects could not.
 
-use super::removals::remove_one;
+use super::removals::{Removal, remove_one};
 use super::timeouts::{Issue, TimeoutError, timeout_one};
 use super::{RemoveMemberError, Store, now_ms};
 use crate::ids::{SessionId, UserId};
@@ -41,8 +41,7 @@ impl Store {
     pub async fn bulk_remove_members(
         &self,
         user_ids: &[UserId],
-        removed_by: UserId,
-        reason: Option<&str>,
+        removal: Removal<'_>,
     ) -> Result<Vec<SessionId>, RemoveMemberError> {
         if user_ids.is_empty() {
             return Ok(Vec::new());
@@ -53,7 +52,7 @@ impl Store {
         let mut revoked = Vec::new();
         for user_id in user_ids {
             revoked.extend(
-                remove_one(&mut tx, *user_id, removed_by, reason, now)
+                remove_one(&mut tx, *user_id, removal, now)
                     .await?
                     .into_iter()
                     .flatten(),

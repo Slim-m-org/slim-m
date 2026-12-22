@@ -38,24 +38,27 @@ const _file = api.Attachment(
   size: 1800,
 );
 
-api.EphemeralMessage _message({String content = 'you have 500 chips'}) =>
-    api.EphemeralMessage(
-      id: 'e1',
-      channelId: 'c1',
-      authorId: 'bot-1',
-      authorDisplayName: 'Helper',
-      content: content,
-      inReplyToId: 'm1',
-      createdAt: 1,
-      attachments: const [_file],
-      embeds: const [
-        api.Embed(
-          title: 'Balance',
-          description: 'Updated a minute ago',
-          fields: [api.EmbedField(name: 'Chips', value: '500', inline: true)],
-        ),
-      ],
-    );
+api.EphemeralMessage _message({
+  String content = 'you have 500 chips',
+  List<api.ComponentRow> components = const [],
+}) => api.EphemeralMessage(
+  id: 'e1',
+  channelId: 'c1',
+  authorId: 'bot-1',
+  authorDisplayName: 'Helper',
+  content: content,
+  inReplyToId: 'm1',
+  createdAt: 1,
+  components: components,
+  attachments: const [_file],
+  embeds: const [
+    api.Embed(
+      title: 'Balance',
+      description: 'Updated a minute ago',
+      fields: [api.EmbedField(name: 'Chips', value: '500', inline: true)],
+    ),
+  ],
+);
 
 Future<List<http.Request>> _pump(
   WidgetTester tester,
@@ -174,6 +177,36 @@ void main() {
     expect(snapshot, contains('Balance'));
     expect(snapshot, contains('Chips: 500'));
     expect(snapshot, contains('balance.pdf'));
+  });
+
+  testWidgets('a button on a private answer is pressed like any other', (
+    tester,
+  ) async {
+    final sent = await _pump(
+      tester,
+      _message(
+        components: const [
+          api.ComponentRow(
+            buttons: [
+              api.MessageButton(
+                style: api.ComponentButtonStyle.primary,
+                label: 'Play',
+                customId: 'play',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await tester.tap(find.text('Play'));
+    await tester.pump();
+
+    final press = sent.singleWhere(
+      (r) => r.url.path == '/channels/c1/messages/e1/interactions',
+    );
+    expect(jsonDecode(press.body), containsPair('custom_id', 'play'));
+    await tester.pump(const Duration(minutes: 1));
   });
 
   test('a snapshot never outgrows what the server accepts', () {

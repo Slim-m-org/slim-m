@@ -134,7 +134,7 @@ impl VoiceService {
                     "room": room,
                     "identity": user_id.to_string(),
                     "permission": {
-                        "canSubscribe": true,
+                        "canSubscribe": grants.subscribe,
                         "canPublish": grants.publish,
                         "canPublishData": grants.publish_data,
                     },

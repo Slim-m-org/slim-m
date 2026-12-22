@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! A bot's message as Discord spells it, made into what the native routes take.
+
+use slimm_discord::component::Component;
+use slimm_discord::embed::Embed;
+use slimm_discord::error::{self, FieldErrors};
+use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::message::{
+    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, MessageBody, ReferenceBody,
+};
+use slimm_discord::text::{
+    AllowedMentions, DiscordToken, NativeNames, scan_discord, to_discord, to_native,
+    with_standard_emoji,
+};
+use uuid::Uuid;
+
+use super::extras::{Extras, Named};
+use super::fault::{Answer, Fault};
+use super::view::View;
+use crate::components::ComponentRow;
+use crate::ids::ChannelId;
+
+mod components;
+mod embeds;
+mod files;
+mod layout;
+
+pub(crate) use embeds::to_bodies as embed_bodies;
+pub(crate) use files::{Uploaded, native_ids, read, read_json};
+
+/// Discord's own limit for a bot's text.
+const CONTENT_MAX: usize = 2000;
+const FILES_MAX: usize = 10;
+
+/// What a body asks for. A field is `None` where the body did not name it, which matters to an edit.
+#[derive(Default)]
+pub(crate) struct Draft {
+    pub(crate) content: Option<String>,
+    pub(crate) embeds: Option<Vec<serde_json::Value>>,
+    pub(crate) components: Option<Vec<ComponentRow>>,
+    pub(crate) files: Vec<Uploaded>,
+    /// The files an edit keeps, when it says.
+    pub(crate) keep: Option<Vec<Snowflake>>,
+    pub(crate) extras: Extras,
+    pub(crate) named: Named,
+    pub(crate) reference: Option<Pointer>,
+    pub(crate) ephemeral: bool,
+}
+
+/// The message a new one replies to or forwards.
+pub(crate) enum Pointer {
+    Reply { to: Uuid, ping: bool },
+    Forward(Uuid),
+}
+
+impl Draft {
+    pub(crate) fn is_empty(&self) -> bool {
+        let none = |count: Option<usize>| count.unwrap_or(0) == 0;
+        self.content.as_deref().unwrap_or("").trim().is_empty()
+            && none(self.embeds.as_ref().map(Vec::len))
+            && none(self.components.as_ref().map(Vec::len))
+            && self.files.is_empty()
+            && !matches!(self.reference, Some(Pointer::Forward(_)))
+    }
+}
+
+/// Reads `body` for `channel`, with the files that came with it already uploaded.
+pub(crate) async fn draft(
+    view: &View,
+    channel: ChannelId,
+    mut body: MessageBody,
+    files: Vec<Uploaded>,
+) -> Answer<Draft> {
+    let mut wrong = FieldErrors::default();
+    let mut embeds = body.take_embeds();
+    let layout = body.has_flag(FLAG_COMPONENTS_V2);
+    check(&body, embeds.as_deref(), layout, &mut wrong);
+    wrong.done()?;
+
+    let mut draft = Draft {
+        ephemeral: body.has_flag(FLAG_EPHEMERAL),
+        named: Named {
+            content: body.content.is_some() || layout,
+            embeds: embeds.is_some() || layout,
+            components: body.components.is_some(),
+            flags: body.flags.is_some(),
+        },
+        ..Draft::default()
+    };
+    draft.extras.flags = body.flags.unwrap_or(0) & !(FLAG_EPHEMERAL | FLAG_LOADING);
+    draft.extras.nonce = body.nonce.take();
+    draft.keep = files::describe(&mut draft.extras, &files, body.attachments.as_deref());
+    draft.files = files;
+
+    let mut content = body.content.take();
+    let mut rows = body.components.take();
+    if layout && let Some(sent) = rows.take() {
+        let flat = layout::flatten(&sent);
+        draft.extras.layout = sent;
+        content = Some(flat.text);
+        embeds = Some(flat.pictures);
+        rows = Some(flat.rows);
+    }
+    let allowed = body.allowed_mentions.as_ref();
+    let names = names_for(view, content.as_deref(), embeds.as_deref()).await?;
+    if let Some(sent) = content {
+        let native = with_standard_emoji(&to_native(&sent, &names, allowed));
+        let back = view.names_in(std::iter::once(native.as_str())).await?;
+        if layout || to_discord(&native, &back) != sent {
+            draft.extras.keep_text(&sent, &native);
+        }
+        draft.content = Some(native);
+    }
+    if let Some(sent) = embeds {
+        let (native, kept) = embeds::to_bodies(sent, &names);
+        draft.embeds = Some(native);
+        draft.extras.embeds = kept;
+    }
+    if let Some(sent) = rows {
+        draft.components = Some(components::to_rows(view, sent, &mut draft.extras).await?);
+    }
+    if let Some(reference) = &body.message_reference {
+        draft.reference = pointer(view, channel, reference, allowed).await?;
+    }
+    Ok(draft)
+}
+
+/// Everything that is wrong at once, each at its own place, as Discord reports it.
+fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut FieldErrors) {
+    let embeds = embeds.unwrap_or_default();
+    if let Some(content) = &body.content {
+        wrong.length("content", content, 0, CONTENT_MAX);
+    }
+    if body.poll.as_ref().is_some_and(|poll| !poll.is_null()) {
+        let said = "This server does not take polls from bots yet.";
+        wrong.add("poll", "BASE_TYPE_BAD_VALUE", said);
+    }
+    let old_fields = !embeds.is_empty() || body.content.as_ref().is_some_and(|c| !c.is_empty());
+    if layout && old_fields {
+        let said = "The 'content' and 'embeds' fields cannot be used when using MessageFlags.IS_COMPONENTS_V2";
+        let code = "MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2";
+        wrong.add("", code, said);
+    }
+    embeds::check(embeds, wrong);
+    if let Some(components) = body.components.as_deref() {
+        match layout {
+            true => layout::check(components, wrong),
+            false => components::check(components, wrong),
+        }
+    }
+}
+
+/// Looks up every name the texts of a message mention by number.
+async fn names_for(
+    view: &View,
+    content: Option<&str>,
+    embeds: Option<&[Embed]>,
+) -> anyhow::Result<NativeNames> {
+    let mut texts: Vec<&str> = content.into_iter().collect();
+    for embed in embeds.unwrap_or_default() {
+        texts.extend(embeds::texts(embed));
+    }
+    native_names(view, &texts).await
+}
+
+async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<NativeNames> {
+    let mut names = NativeNames::default();
+    let ids = view.ids();
+    for (_, token) in texts.iter().flat_map(|text| scan_discord(text)) {
+        match token {
+            DiscordToken::User(id) if !names.users.contains_key(&id) => {
+                let Some(user) = ids.find_user(id).await? else {
+                    continue;
+                };
+                if let Some(person) = view.person(user).await? {
+                    names.users.insert(id, person.username.clone());
+                }
+            }
+            DiscordToken::Role(id) => {
+                let Some(role) = ids.find_role(id).await? else {
+                    continue;
+                };
+                let known = view.roles().await?.iter().find(|known| known.id == role);
+                names
+                    .roles
+                    .extend(known.map(|role| (id, role.name.clone())));
+            }
+            DiscordToken::Channel(id) => {
+                if let Some(channel) = ids.find_channel(id).await?
+                    && view.sees(channel).await?
+                {
+                    names.channels.insert(id, channel.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(names)
+}
+
+async fn pointer(
+    view: &View,
+    channel: ChannelId,
+    reference: &ReferenceBody,
+    allowed: Option<&AllowedMentions>,
+) -> Answer<Option<Pointer>> {
+    let Some(id) = reference.message_id else {
+        return Ok(None);
+    };
+    let found = view.ids().find(Kind::Message, id).await?;
+    if reference.kind == Some(1) {
+        let forward = found.ok_or(Fault::Code(error::UNKNOWN_MESSAGE))?;
+        return Ok(Some(Pointer::Forward(forward)));
+    }
+    let here = match found {
+        Some(id) => view.read_message(channel.0, id).await?.map(|_| id),
+        None => None,
+    };
+    match here {
+        // Unlike an absent `allowed_mentions`, one that says nothing about the reply keeps it silent.
+        Some(to) => Ok(Some(Pointer::Reply {
+            to,
+            ping: allowed.is_none_or(|a| a.replied_user.unwrap_or(false)),
+        })),
+        None if reference.fail_if_not_exists == Some(false) => Ok(None),
+        None => Err(Fault::Form(FieldErrors::one(
+            "message_reference",
+            "REPLIES_UNKNOWN_MESSAGE",
+            "Unknown message",
+        ))),
+    }
+}
+
+/// Every control inside `component` that a person can use.
+fn controls(component: &Component) -> Vec<&Component> {
+    let mut found = Vec::new();
+    component.walk(&mut |one| {
+        if one.kind == slimm_discord::component::BUTTON || one.is_select() {
+            found.push(one);
+        }
+    });
+    found
+}

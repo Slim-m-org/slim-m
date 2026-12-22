@@ -53,6 +53,7 @@ async fn speak(
         .union(Permissions::SPEAK);
     super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
     super::voice_grants::refuse_in_afk(&state, channel_id).await?;
+    super::voice_grants::refuse_if_muted(&state, ctx.user_id).await?;
 
     let text = req.text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {

@@ -176,6 +176,7 @@ export 'src/events.dart'
         MemberRoleChanged,
         JoinGateChanged,
         MemberTimeoutChanged,
+        VoiceSilenceChanged,
         MessageCreated,
         MessageDeleted,
         InteractionAnswered,

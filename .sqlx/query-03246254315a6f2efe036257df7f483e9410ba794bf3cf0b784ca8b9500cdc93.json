@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM member_roles WHERE user_id = ? AND role_id NOT IN\n           (SELECT id FROM roles WHERE managed_bot_id IS NOT NULL OR is_bots_role = 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "03246254315a6f2efe036257df7f483e9410ba794bf3cf0b784ca8b9500cdc93"
+}

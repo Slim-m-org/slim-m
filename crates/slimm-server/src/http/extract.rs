@@ -16,6 +16,7 @@ use serde::de::DeserializeOwned;
 
 use super::AppState;
 use super::error::ApiError;
+use super::in_process;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::ratelimit::{Class, RateLimiter};
@@ -38,6 +39,13 @@ impl FromRequestParts<AppState> for Authed {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        if let Some(inside) = in_process::acting_as(parts) {
+            let ctx = inside.ctx.clone();
+            if let Some(grant) = ctx.connector {
+                super::connector_gate::check(parts, grant)?;
+            }
+            return Ok(Authed(ctx));
+        }
         let token = parts
             .headers
             .get(AUTHORIZATION)
@@ -161,6 +169,9 @@ pub(crate) fn enforce(
     ctx: Option<&SessionContext>,
     class: Class,
 ) -> Result<(), ApiError> {
+    if in_process::is_free(parts, class) {
+        return Ok(());
+    }
     let key = limit_key(parts, ctx, &state.limiter);
     state.limiter.admit(class, &key).map_err(ApiError::from)
 }
@@ -173,6 +184,9 @@ pub(crate) fn enforce_weighted(
     class: Class,
     cost: f64,
 ) -> Result<(), ApiError> {
+    if in_process::is_free(parts, class) {
+        return Ok(());
+    }
     let key = limit_key(parts, Some(ctx), &state.limiter);
     state
         .limiter

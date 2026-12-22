@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! What a bot sent and slim-m has no place for, kept beside the message (migration 0321).
+//!
+//! Only the difference is kept. Text the native API could have changed since, by
+//! an edit or a moderation module, is used only while it still belongs to the
+//! stored message.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use slimm_discord::component::Component;
+use slimm_discord::embed::Embed;
+use slimm_discord::emoji::PartialEmoji;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Extras {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) text: Option<SentText>,
+    /// By embed, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) embeds: Vec<EmbedExtra>,
+    /// By `custom_id`, or the address of a link button.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) controls: BTreeMap<String, ControlExtra>,
+    /// The sent layout, for messages built from the newer components.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) layout: Vec<Component>,
+    /// An upload's alternative text, by the file's hash.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) descriptions: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(crate) flags: i64,
+    /// Which command or press this message answers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) interaction: Option<InteractionExtra>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) nonce: Option<Value>,
+}
+
+/// The text as sent, and the hash of the native text it became.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SentText {
+    pub(crate) sent: String,
+    stored: String,
+}
+
+/// An embed as sent, and the hash of the texts it was stored with.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct EmbedExtra {
+    pub(crate) sent: Embed,
+    stored: String,
+}
+
+impl EmbedExtra {
+    pub(crate) fn new(sent: Embed, native: &Embed) -> Self {
+        Self {
+            sent,
+            stored: embed_fingerprint(native),
+        }
+    }
+
+    /// Whether `native`, as read back, is still what was stored for it.
+    pub(crate) fn is_for(&self, native: &Embed) -> bool {
+        self.stored == embed_fingerprint(native)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct ControlExtra {
+    /// Discord's own style, where slim-m has no such colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) style: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) emoji: Option<PartialEmoji>,
+    /// The label as sent, where another is shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) label: Option<String>,
+    /// Set when the button was sent without a label.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_label: bool,
+    /// A menu other than a text menu, which slim-m shows as one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) kind: Option<u8>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) option_emoji: BTreeMap<String, PartialEmoji>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) option_labels: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) channel_types: Option<Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct InteractionExtra {
+    pub(crate) id: uuid::Uuid,
+    pub(crate) kind: u8,
+    pub(crate) user: uuid::Uuid,
+    /// The full command name, or empty for a press.
+    pub(crate) name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) message: Option<uuid::Uuid>,
+    /// For a filled-in form: what opened it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) origin: Option<Box<InteractionExtra>>,
+}
+
+/// Which parts an edit names; the others stay.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Named {
+    pub(crate) content: bool,
+    pub(crate) embeds: bool,
+    pub(crate) components: bool,
+    pub(crate) flags: bool,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(flags: &i64) -> bool {
+    *flags == 0
+}
+
+/// Trimmed, since the native API trims what it stores.
+fn fingerprint(text: &str) -> String {
+    crate::media::to_hex(&Sha256::digest(text.trim().as_bytes()))
+}
+
+fn embed_fingerprint(embed: &Embed) -> String {
+    let author = embed.author.as_ref().map(|author| &author.name);
+    let footer = embed.footer.as_ref().map(|footer| &footer.text);
+    let fields = embed
+        .fields
+        .iter()
+        .flat_map(|field| [&field.name, &field.value]);
+    let heads = [
+        embed.title.as_ref(),
+        embed.description.as_ref(),
+        author,
+        footer,
+    ];
+    let texts = heads.into_iter().flatten().chain(fields);
+    fingerprint(&texts.map(|text| text.trim()).collect::<Vec<_>>().join("\0"))
+}
+
+impl Extras {
+    pub(crate) fn read(body: &str) -> Self {
+        serde_json::from_str(body).unwrap_or_default()
+    }
+
+    /// The stored form, or `None` when there is nothing to keep.
+    pub(crate) fn write(&self) -> Option<String> {
+        (self != &Self::default()).then(|| serde_json::to_string(self).unwrap_or_default())
+    }
+
+    /// Keeps the text as sent, for as long as `native` is what is stored for it.
+    pub(crate) fn keep_text(&mut self, sent: &str, native: &str) {
+        self.text = Some(SentText {
+            sent: sent.to_owned(),
+            stored: fingerprint(native),
+        });
+    }
+
+    /// Takes the parts an edit named from `edit` and leaves the rest as they were.
+    pub(crate) fn replace(&mut self, edit: Extras, named: Named) {
+        if named.content {
+            self.text = edit.text;
+        }
+        if named.embeds {
+            self.embeds = edit.embeds;
+        }
+        if named.components {
+            (self.controls, self.layout) = (edit.controls, edit.layout);
+        }
+        if named.flags {
+            self.flags = edit.flags;
+        }
+    }
+
+    /// The text as sent, if `native` is still what it became.
+    pub(crate) fn text_of(&self, native: &str) -> Option<&str> {
+        let kept = self.text.as_ref()?;
+        (kept.stored == fingerprint(native)).then_some(kept.sent.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_kept_is_nothing_stored() {
+        assert_eq!(Extras::default().write(), None);
+    }
+
+    #[test]
+    fn an_edit_changes_only_what_it_names() {
+        let mut stored = Extras::default();
+        stored.keep_text("a", "b");
+        stored.flags = 4;
+        let named = Named {
+            flags: true,
+            ..Named::default()
+        };
+        stored.replace(Extras::default(), named);
+        assert_eq!((stored.flags, stored.text_of("b")), (0, Some("a")));
+    }
+
+    #[test]
+    fn text_changed_since_is_not_given_back() {
+        let mut extras = Extras::default();
+        extras.keep_text("<t:5>", "1970-01-01");
+        let read = Extras::read(&extras.write().unwrap());
+        assert_eq!(read.text_of("1970-01-01"), Some("<t:5>"));
+        assert_eq!(read.text_of("censored"), None);
+    }
+}

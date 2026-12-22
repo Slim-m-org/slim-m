@@ -4,7 +4,7 @@
 
 use super::token::{self, Claims, VideoGrant, unix_secs};
 use super::{
-    DEVICE_ATTRIBUTE, HOLDER_ATTRIBUTE, LISTENER_IDENTITY_PREFIX, RoomToken,
+    DEVICE_ATTRIBUTE, Grants, HOLDER_ATTRIBUTE, LISTENER_IDENTITY_PREFIX, RoomToken,
     SPEAKER_IDENTITY_PREFIX, TOKEN_TTL_SECS, VoiceDevice, VoiceError, VoiceService,
     room_for_channel,
 };
@@ -25,6 +25,19 @@ impl VoiceService {
         display_name: &str,
         device: impl Into<VoiceDevice>,
     ) -> Result<RoomToken, VoiceError> {
+        let grants = Grants::from_permissions(permissions);
+        self.mint_with(channel_id, user_id, grants, display_name, device)
+    }
+
+    /// [`Self::mint`] for somebody a moderator may have muted or deafened.
+    pub fn mint_with(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+        allowed: Grants,
+        display_name: &str,
+        device: impl Into<VoiceDevice>,
+    ) -> Result<RoomToken, VoiceError> {
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };
@@ -34,17 +47,15 @@ impl VoiceService {
         let holder = token::holder_tag(&enabled.api_secret, channel_id, device.device_id);
         let device = token::device_tag(&enabled.api_secret, channel_id, &device);
         let attributes = [(DEVICE_ATTRIBUTE, &*device), (HOLDER_ATTRIBUTE, &*holder)];
-        let can_publish = permissions.contains(Permissions::SPEAK);
-        let can_publish_data = permissions.contains(Permissions::USE_CANVAS);
         let now = unix_secs();
         let expires = now + TOKEN_TTL_SECS;
 
         let grants = VideoGrant {
             room: room.clone(),
             room_join: true,
-            can_subscribe: true,
-            can_publish,
-            can_publish_data,
+            can_subscribe: allowed.subscribe,
+            can_publish: allowed.publish,
+            can_publish_data: allowed.publish_data,
             // The display name is set below; no reason to let a client rewrite it mid-call.
             can_update_own_metadata: false,
             hidden: false,
@@ -71,7 +82,7 @@ impl VoiceService {
             room,
             token,
             expires_at: (expires as i64) * 1000,
-            can_publish,
+            can_publish: allowed.publish,
         })
     }
 

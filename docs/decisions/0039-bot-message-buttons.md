@@ -17,7 +17,7 @@ This record stacks on 0037, which fixed the private-reply half and explicitly le
   A button has a label, a style (`primary`, `secondary`, `danger`, `link`), a `custom_id` for the non-link styles, a `url` for link buttons and a `disabled` flag.
 - `POST /channels/{c}/messages/{m}/interactions` is a press.
   The presser chooses the interaction id, so a retry is the same press.
-- The bot receives an `interaction.created` frame over the ephemeral hub class.
+- The bot receives an `interaction.created` frame over the durable hub class (the ephemeral one until 2026-12-22).
   It answers with a private reply, a replacement of the buttons, or an explicit ack, and the presser receives `interaction.answered` when it does.
 - `PUT /channels/{c}/messages/{m}/components` replaces or clears the buttons on the bot's own message.
 
@@ -93,9 +93,14 @@ Silence can mean the bot is down, offline, slow or that the frame was lost, and 
 
 ### Delivery is best effort
 
-The press and its answer ride the ephemeral class, so a subscriber that lags past the channel capacity can lose one, and a bot that is offline never sees it.
+The answer to a press rides the ephemeral class, so a subscriber that lags past the channel capacity can lose one, and a bot that is offline never sees the press.
 That matches how the client treats it: pending, then a visible failure the member can retry.
-Nothing here needs a catch-up path, and putting it on the durable class would let one lagging bot close connections over something already time-boxed.
+Nothing here needs a catch-up path.
+
+The press itself rode the ephemeral class too, until 2026-12-22.
+That class is where cursors and drawing previews go, so a busy board made a bot skip presses and commands without a trace.
+It now rides the durable class: a bot that falls behind there loses its connection and knows it, and nobody else's connection is touched.
+Questions a command asks while it is being typed stay ephemeral, since the next key asks again.
 
 ## Client
 

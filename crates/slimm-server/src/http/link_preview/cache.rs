@@ -188,6 +188,9 @@ impl Cache {
         let now = now_ms();
         let mut images = lock(&self.images);
         sweep(&mut images, |c| c.inserted_at, now, MAX_ENTRIES);
+        images.remove(token);
+        // Before the insert: among images of the same millisecond the new one could go first.
+        make_room(&mut images, bytes.len());
         images.insert(
             token.to_owned(),
             CachedImage {
@@ -195,13 +198,12 @@ impl Cache {
                 inserted_at: now,
             },
         );
-        evict_over_byte_budget(&mut images);
     }
 }
 
-/// Drops the oldest images until the held bytes fit [`MAX_IMAGE_BYTES`].
-fn evict_over_byte_budget(images: &mut HashMap<String, CachedImage>) {
-    let mut total: usize = images.values().map(|c| c.bytes.len()).sum();
+/// Drops the oldest images until the held bytes and `more` fit [`MAX_IMAGE_BYTES`].
+fn make_room(images: &mut HashMap<String, CachedImage>, more: usize) {
+    let mut total = more + images.values().map(|c| c.bytes.len()).sum::<usize>();
     if total <= MAX_IMAGE_BYTES {
         return;
     }
@@ -415,7 +417,7 @@ mod tests {
         for i in 0..14 {
             images.insert(format!("t{i}"), image_at(chunk, now_ms() + i));
         }
-        evict_over_byte_budget(&mut images);
+        make_room(&mut images, 0);
         let held: usize = images.values().map(|c| c.bytes.len()).sum();
         assert!(held <= MAX_IMAGE_BYTES);
         assert!(!images.contains_key("t0") && !images.contains_key("t1"));

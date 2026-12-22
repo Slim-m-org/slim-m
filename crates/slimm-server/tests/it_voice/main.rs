@@ -73,6 +73,7 @@ mod voice_roster;
 mod voice_roster_tabs;
 mod voice_session_startup;
 mod voice_sessions;
+mod voice_silence;
 mod voice_sweep;
 mod voice_visibility_cache;
 mod watch_direct_play;

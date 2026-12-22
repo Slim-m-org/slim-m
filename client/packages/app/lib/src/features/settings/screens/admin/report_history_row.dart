@@ -116,6 +116,7 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
   api.AuditLogAction action,
 ) => switch (action) {
   api.AuditLogAction.remove => (AppBadgeVariant.warn, 'Removed'),
+  api.AuditLogAction.kick => (AppBadgeVariant.warn, 'Kicked'),
   api.AuditLogAction.restore => (AppBadgeVariant.tag, 'Restored'),
   api.AuditLogAction.timeout => (AppBadgeVariant.warn, 'Timed out'),
   api.AuditLogAction.timeoutCleared => (AppBadgeVariant.tag, 'Timeout cleared'),
@@ -149,6 +150,10 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
   api.AuditLogAction.nicknameClear => (AppBadgeVariant.tag, 'Nickname cleared'),
   api.AuditLogAction.voiceMove => (AppBadgeVariant.tag, 'Moved between calls'),
   api.AuditLogAction.voiceKick => (AppBadgeVariant.warn, 'Removed from a call'),
+  api.AuditLogAction.voiceSilence => (
+    AppBadgeVariant.warn,
+    'Muting in calls changed',
+  ),
   api.AuditLogAction.ownerHandoff => (AppBadgeVariant.tag, 'Became owner'),
   api.AuditLogAction.ownerTimeoutEnded => (
     AppBadgeVariant.tag,

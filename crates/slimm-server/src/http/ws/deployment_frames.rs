@@ -104,6 +104,7 @@ fn connector_withholds(ctx: &SessionContext, event: &Event) -> bool {
     match event {
         Event::PresenceChanged(_) => true,
         Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -176,6 +177,15 @@ fn broadcast_frame(event: Event) -> Result<ServerFrame, Box<Event>> {
             seq: None,
             user_id: user_id.to_string(),
             until,
+        },
+        Event::VoiceSilenceChanged {
+            user_id,
+            muted,
+            deafened,
+        } => ServerFrame::VoiceSilenceChanged {
+            user_id: user_id.to_string(),
+            muted,
+            deafened,
         },
         Event::JoinGateChanged { user_id } => ServerFrame::JoinGateChanged {
             user_id: user_id.map(|id| id.to_string()),

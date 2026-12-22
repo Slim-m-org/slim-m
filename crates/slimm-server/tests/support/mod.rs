@@ -62,7 +62,7 @@ pub mod openapi;
 /// The comment, string and char-literal scrubber the source-reading gates share.
 mod scrub;
 #[allow(unused_imports)]
-pub use self::scrub::{code_only, rust_files_under};
+pub use self::scrub::{code_only, function_around, in_comment, is_ident, rust_files_under};
 
 /// Picture bytes whose headers parse, for every upload that reads them.
 #[allow(dead_code)]

@@ -12,11 +12,12 @@ WORKDIR /build
 FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
+COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 # The server's manifest too, with stubs, so the workspace matches Cargo.lock; only the supervisor is built.
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
-RUN mkdir -p crates/slimm-supervisor/src crates/slimm-server/src crates/slimm-server/benches \
-    && touch crates/slimm-supervisor/src/lib.rs crates/slimm-server/src/lib.rs \
+RUN mkdir -p crates/slimm-discord/src crates/slimm-supervisor/src crates/slimm-server/src crates/slimm-server/benches \
+    && touch crates/slimm-discord/src/lib.rs crates/slimm-supervisor/src/lib.rs crates/slimm-server/src/lib.rs \
     && echo 'fn main() {}' \
         | tee crates/slimm-supervisor/src/main.rs crates/slimm-server/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_commands WHERE bot_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "0ed7680cccc044b3bf5c17dd3c0017cc2bed45f8b0a170ef4a24406f1c6c29e3"
+}

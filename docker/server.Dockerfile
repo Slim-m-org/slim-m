@@ -28,18 +28,20 @@ FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
+COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 # One stub per target the manifest declares (lib, bin, bench); a new target or workspace member needs its stub here.
-RUN mkdir -p crates/slimm-server/src crates/slimm-server/benches crates/slimm-supervisor/src \
-    && touch crates/slimm-server/src/lib.rs crates/slimm-supervisor/src/lib.rs \
+RUN mkdir -p crates/slimm-server/src crates/slimm-server/benches crates/slimm-discord/src crates/slimm-supervisor/src \
+    && touch crates/slimm-server/src/lib.rs crates/slimm-discord/src/lib.rs crates/slimm-supervisor/src/lib.rs \
     && echo 'fn main() {}' \
         | tee crates/slimm-server/src/main.rs crates/slimm-supervisor/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \
     && . /jemalloc.env \
     && cargo build --locked --release --bin slimm-server \
-    && cargo clean --release --package slimm-server
+    && cargo clean --release --package slimm-server --package slimm-discord
 
 FROM deps AS release
+COPY crates/slimm-discord/src crates/slimm-discord/src
 COPY crates/slimm-server/src crates/slimm-server/src
 COPY crates/slimm-server/migrations crates/slimm-server/migrations
 COPY .sqlx .sqlx

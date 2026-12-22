@@ -145,8 +145,9 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'roles',
     'Remove members',
-    description: 'Remove someone; they can rejoin with an invite.',
-    keywords: ['kick'],
+    description:
+        'Remove, time out, mute and rename people; those removed can return.',
+    keywords: ['kick', 'timeout', 'nickname'],
   ),
   SettingsEntry(
     'roles',

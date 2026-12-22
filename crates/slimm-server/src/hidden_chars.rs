@@ -114,6 +114,31 @@ pub(crate) fn is_pictographic(c: char) -> bool {
         | '\u{1F000}'..='\u{1FAFF}')
 }
 
+/// `text` as one line without hidden characters, joined emoji kept whole: for text from
+/// elsewhere that would be refused as a heading or a label.
+pub(crate) fn one_line(text: &str) -> String {
+    let mut line = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        let joins = c == ZWJ
+            && line.ends_with(|before| is_pictographic(before) || before == '\u{FE0F}')
+            && rest.peek().is_some_and(|after| is_pictographic(*after));
+        match c {
+            '\n' | '\r' | '\t' => line.push(' '),
+            _ if joins || !is_hidden_char(c) => line.push(c),
+            _ => {}
+        }
+    }
+    line
+}
+
+/// [`one_line`] for a control's label, where not even a joined emoji may hide anything.
+pub(crate) fn plain_label(text: &str) -> String {
+    let line = one_line(text);
+    let plain: String = line.chars().filter(|c| !is_hidden_char(*c)).collect();
+    plain.trim().to_owned()
+}
+
 /// True when `text` holds a hidden character that is not part of an emoji
 /// sequence or a mark run. A zero width joiner is allowed only between two emoji,
 /// tag characters only as the subdivision flag `U+1F3F4 tags... U+E007F`, and
@@ -156,7 +181,7 @@ pub(crate) fn hides_text_outside_emoji(text: &str) -> bool {
 mod tests {
     use super::{
         draws_nothing, fold_name, hides_text_outside_emoji, is_hidden_char, is_pictographic,
-        is_variation_selector, strip_reading_rewrites,
+        is_variation_selector, one_line, strip_reading_rewrites,
     };
 
     #[test]
@@ -178,6 +203,14 @@ mod tests {
         ] {
             assert!(!draws_nothing(drawn), "{drawn:?}");
         }
+    }
+
+    #[test]
+    fn foreign_text_becomes_one_plain_line() {
+        assert_eq!(one_line("a\nb\u{200B}c\u{202E}"), "a bc");
+        let joined = "\u{1F9D1}\u{200D}\u{1F4BB}";
+        assert_eq!(one_line(joined), joined);
+        assert!(!hides_text_outside_emoji(&one_line("x\u{200D}y")));
     }
 
     #[test]

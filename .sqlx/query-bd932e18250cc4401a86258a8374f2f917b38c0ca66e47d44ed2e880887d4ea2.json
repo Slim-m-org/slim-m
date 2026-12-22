@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!: UserId\", muted AS \"muted!: bool\",\n                      deafened AS \"deafened!: bool\" FROM voice_silences",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "voice_silences",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "muted!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "voice_silences",
+            "name": "muted"
+          }
+        }
+      },
+      {
+        "name": "deafened!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "voice_silences",
+            "name": "deafened"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bd932e18250cc4401a86258a8374f2f917b38c0ca66e47d44ed2e880887d4ea2"
+}

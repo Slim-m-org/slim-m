@@ -37,6 +37,7 @@ use crate::store::Edited;
 pub(crate) use self::message_dto::{AttachmentDto, CallDto, MessageDto, ReactionDto};
 pub(crate) use self::message_validation::parse_uuid;
 
+mod message_commands;
 pub(super) mod message_components;
 pub(super) mod message_dto;
 pub(super) mod message_enrich;
@@ -251,17 +252,24 @@ async fn edit(
         .next()
         .map(|(_, summary)| summary);
 
-    // An edit carries no attachment list, so nothing stands in for cleared text - unless the message forwards something.
-    let content = &*validate_content(&req.content, forwarded.is_some())?;
     // Built before the text changes, so a refused embed leaves the edit undone rather than half done.
     let mut replacement = embeds::honored_for_edit(&state, ctx.user_id, req.embeds).await?;
+    let carries_more = forwarded.is_some()
+        || self::message_kind::stands_without_text(
+            &state,
+            ctx.user_id,
+            message_id,
+            replacement.as_deref(),
+        )
+        .await?;
+    let content = &*validate_content(&req.content, carries_more)?;
     let draft = Draft {
         point: HookPoint::PreEdit,
         channel_id,
         actor: ctx.user_id,
         reply_to: message.reply_to_id,
         content: Some(content),
-        carries_more: forwarded.is_some(),
+        carries_more,
         own_module: None,
     };
     let mut fields = replacement

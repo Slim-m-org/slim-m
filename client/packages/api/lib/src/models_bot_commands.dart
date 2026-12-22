@@ -4,6 +4,7 @@
 library;
 
 import 'models_attachments.dart';
+import 'models_components.dart';
 import 'models_embeds.dart';
 
 /// One positional argument of a bot command; [choices] empty means free form.
@@ -136,6 +137,7 @@ class EphemeralMessage {
     required this.createdAt,
     this.attachments = const [],
     this.embeds = const [],
+    this.components = const [],
   });
 
   final String id;
@@ -149,6 +151,9 @@ class EphemeralMessage {
   /// Files that were already fetchable; the message itself owns no bytes.
   final List<Attachment> attachments;
   final List<Embed> embeds;
+
+  /// Buttons and menus only this account can use.
+  final List<ComponentRow> components;
 
   factory EphemeralMessage.fromJson(Map<String, dynamic> json) =>
       EphemeralMessage(
@@ -167,5 +172,6 @@ class EphemeralMessage {
                 ?.map((e) => Embed.fromJson(e as Map<String, dynamic>))
                 .toList(growable: false) ??
             const [],
+        components: ComponentRow.listFromJson(json['components']),
       );
 }

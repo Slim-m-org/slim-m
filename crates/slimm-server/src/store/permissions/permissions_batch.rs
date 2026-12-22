@@ -312,7 +312,7 @@ impl Store {
 
     /// Every overwrite on `channel_ids` in one built query (no array binding
     /// in SQLite), grouped by channel.
-    async fn overwrites_by_channel(
+    pub(super) async fn overwrites_by_channel(
         &self,
         channel_ids: impl Iterator<Item = ChannelId>,
     ) -> anyhow::Result<std::collections::HashMap<Uuid, Vec<ChannelOverwrite>>> {

@@ -35,7 +35,7 @@ pub enum Kind {
     Sticker = 11,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Snowflake(pub u64);
 
 impl Snowflake {
@@ -82,6 +82,32 @@ impl Snowflake {
 
     pub fn is_imported(self, id: Uuid, kind: Kind, key: &[u8; 32]) -> bool {
         self.imported_uuid(kind, key) == id
+    }
+}
+
+impl serde::Serialize for Snowflake {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_str(self)
+    }
+}
+
+/// Takes a string or a bare number: some libraries send ids unquoted.
+impl<'de> serde::Deserialize<'de> for Snowflake {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Digits;
+        impl serde::de::Visitor<'_> for Digits {
+            type Value = Snowflake;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a snowflake")
+            }
+            fn visit_u64<E: serde::de::Error>(self, id: u64) -> Result<Snowflake, E> {
+                Ok(Snowflake(id))
+            }
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Snowflake, E> {
+                Snowflake::parse(text).ok_or_else(|| E::custom("not a snowflake"))
+            }
+        }
+        from.deserialize_any(Digits)
     }
 }
 
@@ -143,6 +169,21 @@ mod tests {
     fn an_id_outside_discords_time_is_refused() {
         assert_eq!(Snowflake::from_uuid(Uuid::from_u128(0)), None);
         assert_eq!(Snowflake::from_uuid(Uuid::max()), None);
+    }
+
+    #[test]
+    fn json_writes_a_string_and_reads_a_string_or_a_number() {
+        assert_eq!(serde_json::to_string(&Snowflake(5)).unwrap(), "\"5\"");
+        assert_eq!(
+            serde_json::from_str::<Snowflake>("\"5\"").unwrap(),
+            Snowflake(5)
+        );
+        assert_eq!(
+            serde_json::from_str::<Snowflake>("5").unwrap(),
+            Snowflake(5)
+        );
+        assert!(serde_json::from_str::<Snowflake>("\"x\"").is_err());
+        assert!(serde_json::from_str::<Snowflake>("-5").is_err());
     }
 
     #[test]

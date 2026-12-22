@@ -556,6 +556,13 @@ They keep showing while you are offline: a live token is what discovery checks, 
 
 See `docs/decisions/0031-bot-command-registration.md` for the reasoning, including why this is advertisement rather than Discord's own interaction model.
 
+## Bots written for Discord
+
+A bot written against Discord's API can run here with the same token and only the address changed: `/api/v10` for requests and `/gateway` for live events.
+It registers its commands there and gets structured interactions back, so none of the prefix rules above apply to it.
+What it can use so far is listed in `docs/discord-compat/operations.md`, and how it works in `docs/discord-compat/design.md`.
+A new bot is better off with the native API this page describes, which covers more of slim-m.
+
 ## Answering yourself
 
 A bot that posts in a channel it also listens to will see its own message arrive as an event.

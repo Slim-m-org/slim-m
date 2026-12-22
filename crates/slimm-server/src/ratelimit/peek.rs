@@ -27,6 +27,20 @@ impl RateLimiter {
                 bucket.tokens + refilled < 1.0
             })
     }
+
+    /// What `key` has left in `class` right now, in tokens. Spends nothing.
+    pub fn remaining(&self, class: Class, key: &str) -> f64 {
+        let (burst, refill) = class.budget();
+        let state = match self.state.lock() {
+            Ok(state) => state,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let bucket = state.buckets.get(&(class, key.to_owned()));
+        bucket.map_or(burst, |bucket| {
+            let refilled = bucket.last.elapsed().as_secs_f64() * refill;
+            (bucket.tokens + refilled).min(burst)
+        })
+    }
 }
 
 #[cfg(test)]
@@ -67,6 +81,17 @@ mod tests {
         for _ in 0..burst as usize {
             assert!(limiter.check_at(Class::HelloFailure, "fresh", now));
         }
+    }
+
+    #[test]
+    fn remaining_counts_down_and_starts_full() {
+        let limiter = RateLimiter::new();
+        let (burst, _) = Class::HelloFailure.budget();
+        assert_eq!(limiter.remaining(Class::HelloFailure, "k"), burst);
+        limiter.check(Class::HelloFailure, "k");
+        let left = limiter.remaining(Class::HelloFailure, "k");
+        assert!((burst - 1.0..burst - 0.5).contains(&left), "{left}");
+        assert_eq!(limiter.remaining(Class::HelloFailure, "other"), burst);
     }
 
     #[test]

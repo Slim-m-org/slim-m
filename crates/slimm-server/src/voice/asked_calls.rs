@@ -18,9 +18,11 @@ use crate::permissions::Permissions;
 /// How long a mint is remembered, far past any call that still needs its grants compared.
 const FORGET_AFTER: Duration = Duration::from_secs(24 * 3600);
 
-/// What a participant may publish at the SFU: audio from Speak, data from Use Canvas.
+/// What a participant may do at the SFU: publish audio from Speak and data from Use Canvas,
+/// and hear the others unless a moderator deafened them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Grants {
+    pub subscribe: bool,
     pub publish: bool,
     pub publish_data: bool,
 }
@@ -28,6 +30,7 @@ pub struct Grants {
 impl Grants {
     pub fn from_permissions(permissions: Permissions) -> Self {
         Self {
+            subscribe: true,
             publish: permissions.contains(Permissions::SPEAK),
             publish_data: permissions.contains(Permissions::USE_CANVAS),
         }

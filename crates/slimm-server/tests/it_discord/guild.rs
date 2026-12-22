@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Reading the server, its people and the bot itself.
+
+use serde_json::{Value, json};
+
+use super::world::{World, number};
+
+#[tokio::test]
+async fn the_server_reads_as_a_guild_that_belongs_to_its_owner() {
+    let world = World::start("guild").await;
+    let guild = world
+        .get(&format!("/guilds/{}?with_counts=true", world.guild))
+        .await;
+    assert_eq!(guild["owner_id"], number(&world.app.admin.id.to_string()));
+    assert_ne!(guild["owner_id"], world.bot_id);
+    let mut roles = guild["roles"].as_array().unwrap().iter();
+    let everyone = roles.find(|role| role["id"] == world.guild).unwrap();
+    assert_eq!(everyone["name"], "@everyone");
+
+    let channels = world
+        .get(&format!("/guilds/{}/channels", world.guild))
+        .await;
+    let listed = channels.as_array().unwrap();
+    assert!(
+        listed
+            .iter()
+            .any(|one| one["id"] == world.general && one["name"] == "general")
+    );
+    let one = world.get(&format!("/channels/{}", world.general)).await;
+    assert_eq!(one["guild_id"], world.guild);
+    world.get(&format!("/guilds/{}/roles", world.guild)).await;
+    world
+        .get(&format!("/guilds/{0}/roles/{0}", world.guild))
+        .await;
+    let role = world.app.create_role("Fans", 0).await;
+    let counts = world
+        .get(&format!("/guilds/{}/roles/member-counts", world.guild))
+        .await;
+    assert_eq!(counts[number(&role)], 0);
+    world.get(&format!("/guilds/{}/emojis", world.guild)).await;
+    world
+        .get(&format!("/guilds/{}/threads/active", world.guild))
+        .await;
+}
+
+#[tokio::test]
+async fn people_are_listed_found_and_looked_up() {
+    let world = World::start("people").await;
+    let base = format!("/guilds/{}/members", world.guild);
+    let mut seen = Vec::new();
+    let mut after = "0".to_owned();
+    loop {
+        let page = world.get(&format!("{base}?limit=1&after={after}")).await;
+        let Some(one) = page.get(0) else { break };
+        after = one["user"]["id"].as_str().unwrap().to_owned();
+        seen.push(after.clone());
+    }
+    assert_eq!(seen.len(), 3);
+    let found = world
+        .get(&format!("{base}/search?query=memb&limit=5"))
+        .await;
+    assert_eq!(found[0]["user"]["id"], world.member_number());
+    let one = world
+        .get(&format!("{base}/{}", world.member_number()))
+        .await;
+    assert_eq!(one["user"]["username"], "member");
+    let user = world
+        .get(&format!("/users/{}", world.member_number()))
+        .await;
+    assert_eq!(user["id"], world.member_number());
+    world
+        .refused(("GET", &format!("{base}/123")), Value::Null, 404, 10013)
+        .await;
+}
+
+#[tokio::test]
+async fn the_bot_knows_itself_and_its_application() {
+    let world = World::start("self").await;
+    let own = world.get("/users/@me").await;
+    assert_eq!(
+        (&own["id"], &own["bot"]),
+        (&json!(world.bot_id), &json!(true))
+    );
+    let app = world.get("/applications/@me").await;
+    assert_eq!(app["id"], world.bot_id);
+    let gateway = world.get("/gateway/bot").await;
+    assert_eq!(gateway["shards"], 1);
+}
+
+const PICTURE: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+#[tokio::test]
+async fn a_bot_changes_its_name_and_picture() {
+    let world = World::start("rename").await;
+    let change = json!({"username": "Dice Goblin", "avatar": PICTURE});
+    let own = world.ok("PATCH", "/users/@me", change).await;
+    assert_eq!(own["username"], "Dice Goblin");
+    assert!(own["avatar"].is_string());
+    let seen = world
+        .member_reads(&format!("/users/{}", world.bot_uuid))
+        .await;
+    assert_eq!(seen["display_name"], "Dice Goblin");
+    let own = world
+        .ok("PATCH", "/users/@me", json!({"avatar": null}))
+        .await;
+    assert_eq!(
+        (&own["username"], &own["avatar"]),
+        (&json!("Dice Goblin"), &Value::Null)
+    );
+    world
+        .refused(
+            ("PATCH", "/users/@me"),
+            json!({"username": "x"}),
+            400,
+            50035,
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn a_private_conversation_opens_once_and_carries_messages() {
+    let world = World::start("dm").await;
+    let to = json!({"recipient_id": world.member_number()});
+    let first = world.ok("POST", "/users/@me/channels", to.clone()).await;
+    let again = world.ok("POST", "/users/@me/channels", to).await;
+    assert_eq!((&first["type"], &first["id"]), (&json!(1), &again["id"]));
+    let path = format!("/channels/{}/messages", first["id"].as_str().unwrap());
+    let sent = world.ok("POST", &path, json!({"content": "psst"})).await;
+    assert!(sent.get("guild_id").is_none());
+}

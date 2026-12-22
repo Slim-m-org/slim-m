@@ -128,6 +128,9 @@ ReportResolution? _resolutionOf(Object? raw) => switch (raw) {
 /// a newer server adds, so the feed keeps loading and shows a generic row.
 enum AuditLogAction {
   remove,
+
+  /// Put out until they sign in again.
+  kick,
   restore,
   timeout,
   timeoutCleared,
@@ -149,6 +152,9 @@ enum AuditLogAction {
   /// A moderator disconnected the subject from a call; the reason names the channel.
   voiceKick,
 
+  /// A moderator muted or deafened the subject in calls, or lifted it; the reason says which.
+  voiceSilence,
+
   /// Ownership passed to the subject; the server's own act, so the actor is null.
   ownerHandoff,
 
@@ -165,6 +171,7 @@ enum AuditLogAction {
 
   static AuditLogAction parse(String wire) => switch (wire) {
         'remove' => AuditLogAction.remove,
+        'kick' => AuditLogAction.kick,
         'restore' => AuditLogAction.restore,
         'timeout' => AuditLogAction.timeout,
         'timeout_cleared' => AuditLogAction.timeoutCleared,
@@ -183,6 +190,7 @@ enum AuditLogAction {
         'nickname_clear' => AuditLogAction.nicknameClear,
         'voice_move' => AuditLogAction.voiceMove,
         'voice_kick' => AuditLogAction.voiceKick,
+        'voice_silence' => AuditLogAction.voiceSilence,
         'owner_handoff' => AuditLogAction.ownerHandoff,
         'owner_timeout_ended' => AuditLogAction.ownerTimeoutEnded,
         'message_pin_changed' => AuditLogAction.messagePinChanged,

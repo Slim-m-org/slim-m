@@ -203,6 +203,13 @@ class MemberTimeoutChanged extends ServerEvent {
   final int? until;
 }
 
+/// A moderator muted or deafened a member in every call, or lifted it.
+class VoiceSilenceChanged extends ServerEvent {
+  const VoiceSilenceChanged({required this.userId});
+
+  final String userId;
+}
+
 /// A member accepted the rules ([userId]), or the join gate changed (null).
 /// Either can move what a waiting member may see.
 class JoinGateChanged extends ServerEvent {

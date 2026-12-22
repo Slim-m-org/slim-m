@@ -5,18 +5,20 @@
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::routing::post;
+use axum::routing::{post, put};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::AppState;
 use super::attachment_ids::parse_attachment_ids;
-use super::embeds::{EmbedDto, RawEmbed, build_embeds, resolve_tokens};
+use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds, resolve_tokens};
 use super::ephemeral_anchor::{Target, resolve};
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::message_dto::AttachmentDto;
+use super::messages::message_components::honored_for_send;
 use super::messages::{parse_uuid, validate_content};
+use crate::components::ComponentRow;
 use crate::ephemeral::EphemeralMessage;
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
@@ -31,6 +33,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/channels/{channelId}/ephemeral-messages",
             post(send_ephemeral),
+        )
+        .route(
+            "/channels/{channelId}/ephemeral-messages/{messageId}",
+            put(replace_ephemeral),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -49,6 +55,22 @@ struct SendEphemeralRequest {
     attachment_ids: Vec<String>,
     #[serde(default)]
     embeds: Vec<RawEmbed>,
+    /// Buttons and menus only the recipient sees and can use, for as long as an interaction lives.
+    #[serde(default)]
+    components: Vec<ComponentRow>,
+}
+
+/// The whole new form of a private message; its files stay as they are.
+#[derive(Deserialize)]
+struct ReplaceEphemeralRequest {
+    content: String,
+    #[serde(default)]
+    embeds: Vec<RawEmbed>,
+    #[serde(default)]
+    components: Vec<ComponentRow>,
+    /// The press on this message that the change answers, if any.
+    #[serde(default)]
+    interaction_id: Option<String>,
 }
 
 /// The wire shape of an ephemeral message, on the REST reply and the live frame.
@@ -63,6 +85,7 @@ pub(crate) struct EphemeralMessageDto {
     created_at: i64,
     attachments: Vec<AttachmentDto>,
     embeds: Vec<EmbedDto>,
+    components: Vec<ComponentRow>,
 }
 
 impl From<&EphemeralMessage> for EphemeralMessageDto {
@@ -82,6 +105,7 @@ impl From<&EphemeralMessage> for EphemeralMessageDto {
                 .map(AttachmentDto::from)
                 .collect(),
             embeds: m.embeds.iter().cloned().map(EmbedDto::from).collect(),
+            components: m.components.clone(),
         }
     }
 }
@@ -107,7 +131,8 @@ async fn send_ephemeral(
     };
     let attachment_ids = parse_attachment_ids(&req.attachment_ids)?;
     let embeds = build_embeds(req.embeds, &state.link_previews)?;
-    let carries_more = !attachment_ids.is_empty() || !embeds.is_empty();
+    let components = honored_for_send(&state, ctx.user_id, req.components).await?;
+    let carries_more = !attachment_ids.is_empty() || any_visible(&embeds) || !components.is_empty();
     let content = &*validate_content(&req.content, carries_more)?;
     if !state.store.is_bot(ctx.user_id).await? {
         return Err(ApiError::Forbidden);
@@ -160,13 +185,69 @@ async fn send_ephemeral(
             &state.link_previews,
             embeds.into_iter().map(Embed::from).collect(),
         ),
+        components,
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
+    let held = state.hub.private_messages();
+    held.hold(recipient_id, message.clone());
     state.hub.publish(Event::EphemeralMessage {
         recipient_id,
         message,
     });
     if let Some(press) = anchor.press {
+        // Already shown: a refusal now would make the bot send it twice.
+        let told = super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press);
+        if told.await.is_err() {
+            tracing::warn!("a press was answered but not marked so");
+        }
+    }
+    Ok(Json(dto))
+}
+
+/// The bot that sent a private message shows its recipient a new form of it, under the same id.
+/// Nobody else learns that either exists: every refusal is the same 404.
+async fn replace_ephemeral(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    Path((channel_id, message_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    Json(req): Json<ReplaceEphemeralRequest>,
+) -> Result<Json<EphemeralMessageDto>, ApiError> {
+    let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let id = MessageId(parse_uuid(&message_id)?);
+    let held = state.hub.private_messages();
+    let before = held.get(id).filter(|held| {
+        held.message.author_id == ctx.user_id && held.message.channel_id == channel_id
+    });
+    let before = before.ok_or(ApiError::NotFound("message not found"))?;
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    let may = |user, needed| state.store.has_permission(user, channel_id, needed);
+    if !may(ctx.user_id, needed).await?
+        || !may(before.recipient_id, Permissions::VIEW_CHANNEL).await?
+    {
+        return Err(ApiError::Forbidden);
+    }
+    let embeds = build_embeds(req.embeds, &state.link_previews)?;
+    let components = honored_for_send(&state, ctx.user_id, req.components).await?;
+    let carries_more =
+        !before.message.attachments.is_empty() || any_visible(&embeds) || !components.is_empty();
+    let content = validate_content(&req.content, carries_more)?.to_string();
+    let message = Arc::new(EphemeralMessage {
+        content,
+        embeds: resolve_tokens(
+            &state.link_previews,
+            embeds.into_iter().map(Embed::from).collect(),
+        ),
+        components,
+        ..EphemeralMessage::clone(&before.message)
+    });
+    let dto = EphemeralMessageDto::from(message.as_ref());
+    held.hold(before.recipient_id, message.clone());
+    state.hub.publish(Event::EphemeralMessage {
+        recipient_id: before.recipient_id,
+        message,
+    });
+    if let Some(press) = &req.interaction_id {
+        let press = InteractionId(parse_uuid(press)?);
         super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press).await?;
     }
     Ok(Json(dto))
