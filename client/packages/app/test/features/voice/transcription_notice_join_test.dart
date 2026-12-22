@@ -135,7 +135,9 @@ void main() {
         );
         await open(tester, notice, size: size);
         expect(
-          find.textContaining('Say "hey orbit, mark that" to mark a moment.'),
+          find.textContaining(
+            'Say "hey orbit, mark that" to mark a moment, or "pause stream" or "play stream" to control a stream.',
+          ),
           findsOneWidget,
         );
         await tester.tap(find.byKey(transcriptionNoticeCancelKey));

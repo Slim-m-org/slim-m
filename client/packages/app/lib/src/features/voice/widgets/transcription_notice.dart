@@ -31,7 +31,8 @@ Future<bool> confirmTranscriptionNotice(
       'What is said is written down and kept with the call, '
           'for members who may read it.',
       if (notice.voiceCommands)
-        'Say "${notice.phrase}, mark that" to mark a moment.',
+        'Say "${notice.phrase}, mark that" to mark a moment, '
+            'or "pause stream" or "play stream" to control a stream.',
     ].join(' '),
     confirmLabel: 'Join',
     confirmKey: transcriptionNoticeJoinKey,
