@@ -49,6 +49,7 @@ class Server:
     def __init__(self, args, fake: dict):
         self.args, self.fake, self.token, self.process = args, fake, None, None
         self.base = f"http://127.0.0.1:{args.port}"
+        self.refresh, self.renew_at, self.renewing = None, float("inf"), threading.Lock()
 
     def start(self) -> float:
         began = time.monotonic()
@@ -78,7 +79,16 @@ class Server:
         self.process.send_signal(signal.SIGKILL)
         self.process.wait()
 
+    def stay_signed_in(self):
+        """A session's token runs out after a quarter of an hour, a copy may take longer."""
+        with self.renewing:
+            if time.monotonic() > self.renew_at:
+                self.renew_at = float("inf")
+                self.ask("POST", "/auth/refresh", {"refresh_token": self.refresh})
+
     def ask(self, method: str, path: str, body=None):
+        if time.monotonic() > self.renew_at:
+            self.stay_signed_in()
         request = urllib.request.Request(self.base + path, method=method)
         if self.token:
             request.add_header("Authorization", f"Bearer {self.token}")
@@ -87,6 +97,9 @@ class Server:
             request.data = json.dumps(body).encode()
         with urllib.request.urlopen(request, timeout=60) as answer:
             raw = answer.read()
+        if path in ("/auth/register", "/auth/refresh"):
+            held = json.loads(raw)
+            self.token, self.refresh, self.renew_at = held["access_token"], held["refresh_token"], time.monotonic() + 300
         return json.loads(raw) if raw else None
 
     def peak_memory_mb(self) -> int:
@@ -118,7 +131,7 @@ class Talker(threading.Thread):
 
 def prepare(server: Server) -> str:
     account = {"username": "admin", "password": "only-for-a-speed-run", "device_name": "bench"}
-    server.token = server.ask("POST", "/auth/register", account)["access_token"]
+    server.ask("POST", "/auth/register", account)
     body = {"id": uuid7(), "name": "talk", "kind": "text"}
     return server.ask("POST", "/channels", body)["id"]
 
