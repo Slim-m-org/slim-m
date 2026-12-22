@@ -100,7 +100,11 @@ impl Imports {
             let source = &source;
             async move {
                 match channel.place {
-                    Place::Text | Place::Voice => source.count(channel.id.0).await.ok().flatten(),
+                    Place::Text | Place::Voice | Place::Forum => source
+                        .count(channel.id.0, (None, None))
+                        .await
+                        .ok()
+                        .flatten(),
                     _ => None,
                 }
             }

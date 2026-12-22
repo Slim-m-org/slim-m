@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::job::{Job, Stop, note};
 use crate::store::Store;
-use crate::store::discord_import::{ChannelState, Import, ImportState, Note};
+use crate::store::discord_import::{Import, ImportState, Note};
 
 /// Discord answers a hundred messages a second per channel.
 const PER_CHANNEL: f64 = 100.0;
@@ -73,19 +73,6 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         let detail = format!("{unanswered} replies to messages that are not on Discord any more");
         job.note("reply_without_original", "replies", &detail)
             .await?;
-    }
-    let raws = store.discord_channels(job.guild_column()).await?;
-    for channel in raws
-        .iter()
-        .filter(|c| c.state == ChannelState::Done && c.expected > 0 && !c.is_thread())
-    {
-        if channel.expected != channel.copied {
-            let detail = format!(
-                "Discord counted {}, {} are here",
-                channel.expected, channel.copied
-            );
-            job.note("count", &channel.name, &detail).await?;
-        }
     }
     for (_, name, why) in store.failed_discord_files(FAILED_FILES_SHOWN).await? {
         job.note("file_missing", &name, &why).await?;

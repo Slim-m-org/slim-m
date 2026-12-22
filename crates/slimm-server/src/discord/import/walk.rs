@@ -2,6 +2,7 @@
 //! The history of every channel: newest to oldest, one reader per channel, the
 //! largest first. The next page is on its way while one is written.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -11,13 +12,14 @@ use slimm_discord_reader::{Cursor, ReadError};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use super::family::{self, Families, head_of};
 use super::job::{Job, Stop, tally};
 use super::layout::chosen;
 use super::map::{Mapped, map};
-use super::{check, posts};
+use super::posts;
 use crate::ids::ChannelId;
 use crate::store::discord_import::{
-    ChannelRow, ChannelState, Note, Page, PersonRow, PlacedMessage,
+    ChannelRow, ChannelState, Note, Page, PersonRow, PlacedMessage, Uneven,
 };
 
 pub(super) const PAGE: usize = 100;
@@ -34,18 +36,19 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
         sizes?;
     }
     let turns = Arc::new(Semaphore::new(READERS));
+    let families = Arc::new(Families::default());
     let mut walks = JoinSet::new();
-    let open = store.discord_channels(job.guild_column()).await?;
-    for channel in open {
+    let mut open = store.discord_channels(job.guild_column()).await?;
+    open.retain(|channel| {
         let is_open = matches!(
             channel.state,
             ChannelState::Waiting | ChannelState::Reading | ChannelState::Checking
         );
         // An earlier copy may have begun one that is not wanted this time.
-        let holder = channel.parent.filter(|_| channel.is_thread());
-        if !is_open || channel.kind == 4 || !chosen(job, holder.unwrap_or(channel.snowflake)) {
-            continue;
-        }
+        is_open && channel.kind != 4 && chosen(job, head_of(channel))
+    });
+    open.iter().for_each(|channel| families.begin(channel));
+    for channel in open {
         // In order of size, so that the largest has begun before the smallest asks.
         let turn = loop {
             tokio::select! {
@@ -53,10 +56,14 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
                 Some(done) = walks.join_next() => flat(done)?,
             }
         };
-        let job = job.clone();
+        let (job, families) = (job.clone(), families.clone());
         walks.spawn(async move {
             let _turn = turn;
-            one(&job, channel).await
+            one(&job, &channel).await?;
+            if families.end(&channel) {
+                family::check(&job, head_of(&channel)).await?;
+            }
+            Ok(())
         });
     }
     while let Some(done) = walks.join_next().await {
@@ -75,7 +82,13 @@ fn flat(done: Result<Result<(), Stop>, tokio::task::JoinError>) -> Result<(), St
 /// Asks how large each channel is, for the order of the walk and the time left.
 async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
     let mut asked = JoinSet::new();
-    for channel in job.state.store.discord_channels(job.guild_column()).await? {
+    let all = job.state.store.discord_channels(job.guild_column()).await?;
+    // Discord counts the threads with their channel.
+    let mut in_threads: HashMap<Snowflake, i64> = HashMap::new();
+    for thread in all.iter().filter(|c| c.is_thread()) {
+        *in_threads.entry(head_of(thread)).or_default() += thread.expected;
+    }
+    for channel in all {
         let is_new = channel.state == ChannelState::Waiting && channel.expected == 0;
         if !is_new
             || channel.is_thread()
@@ -86,13 +99,14 @@ async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
             continue;
         }
         let job = job.clone();
+        let elsewhere = in_threads.get(&channel.snowflake).copied().unwrap_or(0);
         asked.spawn(async move {
             let id = channel.snowflake;
-            match job.source.count(id.0).await {
+            match job.source.count(id.0, (None, None)).await {
                 Ok(Some(count)) => Ok(job
                     .state
                     .store
-                    .expect_in_discord_channel(id, count as i64)
+                    .expect_in_discord_channel(id, (count as i64 - elsewhere).max(0))
                     .await?),
                 Err(err @ (ReadError::Ended(_) | ReadError::Token)) => Err(Stop::from(err)),
                 // Search may be off or still being built; the walk finds the size out itself.
@@ -106,43 +120,60 @@ async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
     Ok(())
 }
 
-async fn one(job: &Job, channel: ChannelRow) -> Result<(), Stop> {
+/// Everything about one channel but the check, which its whole family shares.
+async fn one(job: &Job, channel: &ChannelRow) -> Result<(), Stop> {
     let store = &job.state.store;
     let id = channel.snowflake;
     if channel.is_forum() {
-        posts::of_forum(job, &channel).await?;
+        posts::of_forum(job, channel).await?;
         store
-            .set_discord_channel_state(id, ChannelState::Done)
+            .set_discord_channel_state(id, ChannelState::Checking)
             .await?;
         return Ok(());
     }
     let result = async {
         if channel.state != ChannelState::Checking {
-            history(job, &channel).await?;
+            history(job, channel).await?;
             store
                 .set_discord_channel_state(id, ChannelState::Checking)
                 .await?;
         }
-        check::channel(job, &channel).await?;
-        pins(job, &channel).await?;
-        posts::of_loose_threads(job, &channel).await
+        if has_pins(job, id).await? {
+            pins(job, channel).await?;
+        }
+        posts::of_loose_threads(job, channel).await
     }
     .await;
+    settle(job, channel, result).await
+}
+
+/// Without one Discord leaves the time of the last pin out, which spares most threads a request.
+async fn has_pins(job: &Job, id: Snowflake) -> anyhow::Result<bool> {
+    let raw = job.state.store.discord_channel_raw(id).await?;
+    Ok(raw.is_none_or(|raw| raw["last_pin_timestamp"].is_string()))
+}
+
+/// A channel that cannot be read is noted and left; anything else stops the copy.
+pub(super) async fn settle(
+    job: &Job,
+    channel: &ChannelRow,
+    result: Result<(), Trouble>,
+) -> Result<(), Stop> {
     let (state, why) = match result {
-        Ok(()) => (ChannelState::Done, None),
+        Ok(()) => return Ok(()),
         Err(Trouble::Read(ReadError::Forbidden)) => {
-            (ChannelState::NoAccess, Some("the bot may not read it"))
+            (ChannelState::NoAccess, "the bot may not read it")
         }
-        Err(Trouble::Read(ReadError::NotFound)) => (
-            ChannelState::Gone,
-            Some("deleted on Discord during the copy"),
-        ),
+        Err(Trouble::Read(ReadError::NotFound)) => {
+            (ChannelState::Gone, "deleted on Discord during the copy")
+        }
         Err(trouble) => return Err(trouble.into()),
     };
-    if let Some(why) = why {
-        job.note("no_access", &channel.name, why).await?;
-    }
-    store.set_discord_channel_state(id, state).await?;
+    job.note("no_access", &channel.name, why).await?;
+    job.state
+        .store
+        .set_discord_channel_state(channel.snowflake, state)
+        .await?;
     Ok(())
 }
 
@@ -211,6 +242,8 @@ pub(super) struct Read {
     pub messages: Vec<PlacedMessage>,
     pub people: Vec<PersonRow>,
     pub notes: Vec<Note>,
+    /// Messages of the page that are not placed, and why.
+    pub uneven: Vec<(Snowflake, Uneven)>,
 }
 
 pub(super) fn read(job: &Job, page: &[Value]) -> Read {
@@ -218,9 +251,14 @@ pub(super) fn read(job: &Job, page: &[Value]) -> Read {
         messages: Vec::with_capacity(page.len()),
         people: Vec::new(),
         notes: Vec::new(),
+        uneven: Vec::new(),
     };
     let book = job.book.read().expect("nothing panics under this lock");
     for value in page {
+        let mut uneven = |why| {
+            read.uneven
+                .extend(inbound::id(&value["id"]).map(|id| (id, why)))
+        };
         match map(value, &book) {
             Some(Mapped::Placed(message, person)) => {
                 read.messages.push(*message);
@@ -234,18 +272,22 @@ pub(super) fn read(job: &Job, page: &[Value]) -> Read {
                 }
             }
             Some(Mapped::Blocked) => {
+                uneven(Uneven::LeftOut);
                 read.notes.push(tally(
                     "left_out_on_request",
                     "messages",
                     "their author asked to be left out",
                 ));
             }
-            Some(Mapped::Pointer) => {}
-            None => read.notes.push(tally(
-                "unreadable",
-                "messages",
-                "Discord sent something that is no message",
-            )),
+            Some(Mapped::Pointer) => uneven(Uneven::Pointer),
+            None => {
+                uneven(Uneven::Unreadable);
+                read.notes.push(tally(
+                    "unreadable",
+                    "messages",
+                    "Discord sent something that is no message",
+                ));
+            }
         }
     }
     drop(book);
@@ -273,6 +315,7 @@ async fn write(
         people: &read.people,
         before: Some(oldest),
         notes: &read.notes,
+        uneven: &read.uneven,
     };
     let written = job.state.store.write_discord_page(&page, &accounts).await?;
     remember(job, &read.people, &written.people);

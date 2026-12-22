@@ -154,7 +154,7 @@ pub struct Message {
     pub keep: Map<String, Value>,
 }
 
-const KNOWN: [&str; 29] = [
+const KNOWN: [&str; 30] = [
     "id",
     "channel_id",
     "guild_id",
@@ -173,6 +173,8 @@ const KNOWN: [&str; 29] = [
     "nonce",
     "pinned",
     "webhook_id",
+    // Kept with the webhook, which every message of one repeats.
+    "application_id",
     "type",
     "flags",
     "message_reference",

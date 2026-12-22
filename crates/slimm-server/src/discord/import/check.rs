@@ -4,63 +4,49 @@
 use serde_json::Value;
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound;
-use slimm_discord_reader::{Cursor, ReadError};
+use slimm_discord_reader::Cursor;
 use uuid::Uuid;
 
-use super::job::{Check, Job};
+use super::family::{EVERYTHING, Span, id_at};
+use super::job::Job;
 use super::walk::{self, Trouble};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::discord_import::{ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, SEQ_STEP};
+use crate::store::discord_import::{
+    ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, SEQ_STEP, written_at,
+};
 
 /// What a second reading of a channel put right.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct Repairs {
+pub(super) struct Repairs {
     added: usize,
     removed: usize,
     edited: usize,
     unplaced: usize,
 }
 
-pub(super) async fn channel(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
-    match job.options.check {
-        Check::Off => return Ok(()),
-        Check::Counts if counts_agree(job, channel).await? => return Ok(()),
-        Check::Counts | Check::Full => {}
+impl Repairs {
+    pub fn add(&mut self, more: Self) {
+        self.added += more.added;
+        self.removed += more.removed;
+        self.edited += more.edited;
+        self.unplaced += more.unplaced;
     }
-    let Some(channel_id) = channel.channel_id else {
-        return Ok(());
-    };
-    let repairs = read_again(job, channel, channel_id).await?;
-    if repairs != Repairs::default() {
-        let Repairs {
-            added,
-            removed,
-            edited,
-            unplaced,
-        } = repairs;
-        let detail = format!(
-            "after a second reading: {added} added, {removed} removed, {edited} edited, {unplaced} without room"
-        );
-        job.note("repaired", &channel.name, &detail).await?;
-    }
-    Ok(())
 }
 
-/// Only an equal count spares the second reading: Discord's own is not always exact,
-/// and a thread's line that points at its first message is counted there.
-async fn counts_agree(job: &Job, channel: &ChannelRow) -> Result<bool, Trouble> {
-    let count = match job.source.count(channel.snowflake.0).await {
-        Ok(count) => count,
-        Err(err @ (ReadError::Ended(_) | ReadError::Token)) => return Err(err.into()),
-        Err(_) => None,
-    };
-    let here = job
-        .state
-        .store
-        .discord_channel(channel.snowflake)
-        .await?
-        .map_or(0, |row| row.copied);
-    Ok(count == Some(here as u64))
+pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> anyhow::Result<()> {
+    if repairs == Repairs::default() {
+        return Ok(());
+    }
+    let Repairs {
+        added,
+        removed,
+        edited,
+        unplaced,
+    } = repairs;
+    let detail = format!(
+        "after a second reading: {added} added, {removed} removed, {edited} edited, {unplaced} without room"
+    );
+    job.note("repaired", &channel.name, &detail).await
 }
 
 struct Pass<'a> {
@@ -74,36 +60,52 @@ struct Pass<'a> {
     repairs: Repairs,
 }
 
-async fn read_again(
+/// Reads a stretch of a channel again and makes what is here equal to it.
+pub(super) async fn read_again(
     job: &Job,
     channel: &ChannelRow,
-    channel_id: ChannelId,
+    (from, until): Span,
 ) -> Result<Repairs, Trouble> {
+    let Some(channel_id) = channel.channel_id else {
+        return Ok(Repairs::default());
+    };
+    let store = &job.state.store;
+    let is_whole = until == EVERYTHING.1;
+    let above = match is_whole {
+        true => None,
+        false => store.first_discord_seq_from(channel_id, until).await?,
+    };
     let mut pass = Pass {
         job,
         channel,
         channel_id,
-        above: FIRST_LIVE_SEQ,
+        above: above.unwrap_or(FIRST_LIVE_SEQ),
         missing: Vec::new(),
         repairs: Repairs::default(),
     };
     let id = channel.snowflake;
-    let mut cursor = channel
-        .top
-        .map_or(Cursor::Newest, |top| Cursor::Before(top.0 + 1));
+    let mut cursor = match (is_whole, channel.top) {
+        (true, None) => Cursor::Newest,
+        (true, Some(top)) => Cursor::Before(top.0 + 1),
+        (false, _) => Cursor::Before(id_at(until)),
+    };
     loop {
         let page = job.patiently(|| job.source.page(id.0, cursor, 0)).await?;
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
         pass.page(&page).await?;
         match oldest {
-            // Until an empty page: what is not seen here is taken for deleted.
+            // Missing ones need the next that is here below them, or the end.
+            Some(oldest) if written_at(oldest) < from && pass.missing.is_empty() => break,
             Some(oldest) => cursor = Cursor::Before(oldest.0),
-            None => break,
+            // Only an empty page is the end: what is not seen here is taken for deleted.
+            None => {
+                pass.remove_between(0).await?;
+                let bottom = pass.above - (pass.missing.len() as i64 + 1) * SEQ_STEP;
+                pass.fill(bottom).await?;
+                break;
+            }
         }
     }
-    pass.remove_between(0).await?;
-    let bottom = pass.above - (pass.missing.len() as i64 + 1) * SEQ_STEP;
-    pass.fill(bottom).await?;
     Ok(pass.repairs)
 }
 
@@ -111,6 +113,9 @@ impl Pass<'_> {
     async fn page(&mut self, page: &[Value]) -> Result<(), Trouble> {
         let store = &self.job.state.store;
         let read = walk::read(self.job, page);
+        store
+            .note_uneven_discord_messages(&self.job.key, self.channel.snowflake, &read.uneven)
+            .await?;
         let ids: Vec<Uuid> = read.messages.iter().map(|m| m.id).collect();
         let held = store.held_discord_messages(&ids).await?;
         let known = walk::accounts(self.job, &read.messages);
@@ -165,7 +170,10 @@ impl Pass<'_> {
             .fill_discord_hole(&self.job.key, place, (below, self.above), &missing)
             .await?
         {
-            Some(added) => self.repairs.added += added,
+            Some(added) => {
+                self.repairs.added += added;
+                self.repairs.unplaced += missing.len() - added;
+            }
             None => self.repairs.unplaced += missing.len(),
         }
         self.job.new_files.notify_waiters();

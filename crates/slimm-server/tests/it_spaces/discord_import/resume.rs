@@ -112,3 +112,74 @@ async fn messages_that_come_and_go_during_the_walk_end_up_right() {
     side.done().await;
     side.assert_same().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_cleaning_up_takes_what_was_copied() {
+    let side = Side::new("import-sweeps", middle()).await;
+    let store = &side.state.store;
+    // Everything copied is far older than this Space keeps its own.
+    store.set_message_retention_days(1).await.unwrap();
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 10);
+    side.start(Options::default()).await;
+    let mut swept = 0;
+    while side.status().await.state == "running" {
+        swept += store.sweep_message_retention().await.unwrap().pruned.len();
+        store.sweep_orphaned_attachments().await.unwrap();
+        store.sweep_canvas_ops().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    side.done().await;
+    swept += store.sweep_message_retention().await.unwrap().pruned.len();
+    assert_eq!(swept, 0);
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn counting_finds_what_was_deleted_without_reading_everything_again() {
+    let spec = Spec {
+        messages: 20_000,
+        people: 200,
+        ..Spec::default()
+    };
+    let side = Side::new("import-counting", spec).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 5);
+    side.start(Options {
+        files: false,
+        avatars: false,
+        ..Options::default()
+    })
+    .await;
+    let world = side.fake.world();
+    let general = &world.channels[6];
+    let there = side.fake.visible(general);
+    let reached = there[there.len() / 2];
+    loop {
+        let left = side.held(general.id).await;
+        if left.first().is_some_and(|oldest| *oldest < reached) {
+            break;
+        }
+        assert_eq!(side.status().await.state, "running");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Both are copied already, so only a comparison can notice.
+    side.fake.delete(general.id, reached);
+    side.fake.delete(general.id, there[there.len() - 40]);
+    side.done().await;
+    side.assert_same().await;
+    let pages: u64 = side
+        .fake
+        .asked()
+        .iter()
+        .filter(|(route, _)| route.ends_with("/messages"))
+        .map(|(_, count)| count)
+        .sum();
+    let once = (world
+        .channels
+        .iter()
+        .map(|c| c.size.div_ceil(100))
+        .sum::<u64>())
+        + 60;
+    assert!(pages < once + 60, "{pages} pages for {once}");
+}

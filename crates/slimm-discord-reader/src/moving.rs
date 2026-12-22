@@ -206,9 +206,18 @@ impl Source for Move {
         ))
     }
 
-    fn count(&self, channel: u64) -> BoxFuture<'_, Result<Option<u64>, ReadError>> {
+    fn count(
+        &self,
+        channel: u64,
+        (from, before): (Option<u64>, Option<u64>),
+    ) -> BoxFuture<'_, Result<Option<u64>, ReadError>> {
+        // Both bounds leave out the id they name.
+        let from = from.map_or_else(String::new, |id| {
+            format!("&min_id={}", id.saturating_sub(1))
+        });
+        let before = before.map_or_else(String::new, |id| format!("&max_id={id}"));
         let path = format!(
-            "/guilds/{}/messages/search?channel_id={channel}&limit=1&include_nsfw=true",
+            "/guilds/{}/messages/search?channel_id={channel}&limit=1&include_nsfw=true{from}{before}",
             self.guild
         );
         Box::pin(async move { Ok(self.get(LISTS, path).await?["total_results"].as_u64()) })

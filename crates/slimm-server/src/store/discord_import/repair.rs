@@ -7,6 +7,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
+use super::counts::{Uneven, write_uneven};
 use super::pages::{PlacedMessage, Target, insert_messages};
 use super::to_column;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -91,10 +92,7 @@ impl Store {
             channel_id: channel.1,
         };
         let added = insert_messages(&mut tx, &target, &placed).await?;
-        // A line made here for a loose thread has no number on Discord and is not counted.
-        if messages.iter().any(|(message, _)| message.snowflake.0 != 0) {
-            count_copied(&mut tx, channel.0, added as i64).await?;
-        }
+        count_added(&mut tx, key, channel.0, (messages, added)).await?;
         tx.commit().await?;
         Ok(Some(added))
     }
@@ -128,9 +126,7 @@ impl Store {
             channel_id: channel.1,
         };
         let added = insert_messages(&mut tx, &target, &placed).await?;
-        if messages.iter().any(|(message, _)| message.snowflake.0 != 0) {
-            count_copied(&mut tx, channel.0, added as i64).await?;
-        }
+        count_added(&mut tx, key, channel.0, (messages, added)).await?;
         sqlx::query("UPDATE discord_channels SET top = ? WHERE snowflake = ?")
             .bind(to_column(top))
             .bind(to_column(channel.0))
@@ -195,6 +191,13 @@ impl Store {
                 .execute(&self.pool)
                 .await?;
         }
+        if let (Some(number), Some(of)) = (
+            Snowflake::from_uuid(id.0),
+            self.discord_number_of(channel).await?,
+        ) {
+            self.note_uneven_discord_messages(key, of, &[(number, Uneven::Gone)])
+                .await?;
+        }
         self.erase_discord_message(channel, id).await
     }
 
@@ -244,13 +247,25 @@ impl Store {
     }
 }
 
-async fn count_copied(
+/// A line made here for a loose thread has no number on Discord, so it is no copied message.
+async fn count_added(
     conn: &mut sqlx::SqliteConnection,
+    key: &[u8; 32],
     channel: Snowflake,
-    by: i64,
+    (messages, added): (&[(PlacedMessage, Option<UserId>)], usize),
 ) -> anyhow::Result<()> {
+    if added == 0 {
+        return Ok(());
+    }
+    if messages.iter().all(|(message, _)| message.snowflake.0 == 0) {
+        let made: Vec<_> = messages
+            .iter()
+            .filter_map(|(message, _)| Some((message.thread?, Uneven::Made)))
+            .collect();
+        return write_uneven(conn, key, channel, &made).await;
+    }
     sqlx::query("UPDATE discord_channels SET copied = copied + ? WHERE snowflake = ?")
-        .bind(by)
+        .bind(added as i64)
         .bind(to_column(channel))
         .execute(conn)
         .await?;

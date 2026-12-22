@@ -7,6 +7,7 @@
 mod blocks;
 mod channels;
 mod claims;
+mod counts;
 mod files;
 mod jobs;
 mod pages;
@@ -17,6 +18,7 @@ mod structure;
 
 pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
 pub(crate) use channels::{ChannelRow, ChannelState};
+pub(crate) use counts::Uneven;
 pub(crate) use files::{OpenFile, StoredFile};
 pub(crate) use jobs::{Import, ImportState, Note, Phase};
 pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};

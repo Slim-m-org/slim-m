@@ -36,9 +36,11 @@ fn every_field_may_be_missing_or_of_another_type() {
 
 #[test]
 fn what_is_not_known_yet_is_kept() {
-    let message = read(json!({ "from_the_future": { "a": 1 }, "tts": true, "flags": 4 }));
+    let message =
+        read(json!({ "from_the_future": { "a": 1 }, "tts": true, "actor": {}, "flags": 4 }));
     assert_eq!(message.keep["from_the_future"], json!({ "a": 1 }));
-    assert_eq!(message.keep["tts"], json!(true));
+    assert_eq!(message.keep["actor"], json!({}));
+    assert!(message.keep.get("tts").is_none());
     assert_eq!(message.keep["flags"], json!(4));
 }
 

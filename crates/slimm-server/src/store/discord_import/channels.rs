@@ -6,7 +6,7 @@ use sqlx::Row;
 use super::jobs::words;
 use super::{FIRST_LIVE_SEQ, SEQ_STEP, from_column, to_column};
 use crate::ids::ChannelId;
-use crate::store::Store;
+use crate::store::{Store, now_ms};
 use slimm_discord::ids::Snowflake;
 
 words!(ChannelState {
@@ -86,8 +86,8 @@ impl Store {
         for (channel, raw) in channels {
             sqlx::query(
                 "INSERT INTO discord_channels
-                     (snowflake, guild_id, channel_id, parent, kind, name, state, expected, top, next_seq, raw)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     (snowflake, guild_id, channel_id, parent, kind, name, state, expected, top, next_seq, raw, seen_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (snowflake) DO UPDATE SET
                      channel_id = COALESCE(discord_channels.channel_id, excluded.channel_id),
                      name = excluded.name, raw = excluded.raw,
@@ -106,6 +106,7 @@ impl Store {
             .bind(channel.top.map(to_column))
             .bind(FIRST_LIVE_SEQ - SEQ_STEP)
             .bind(raw)
+            .bind(now_ms())
             .execute(&mut *tx)
             .await?;
         }
@@ -124,16 +125,17 @@ impl Store {
         rows.iter().map(channel_of).collect()
     }
 
-    pub(crate) async fn discord_channel(
-        &self,
-        id: Snowflake,
-    ) -> anyhow::Result<Option<ChannelRow>> {
-        let sql = format!("SELECT {COLUMNS} FROM discord_channels WHERE snowflake = ?");
-        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(to_column(id))
-            .fetch_optional(&self.pool)
+    /// A channel with its threads, the channel first.
+    pub(crate) async fn discord_family(&self, head: Snowflake) -> anyhow::Result<Vec<ChannelRow>> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM discord_channels WHERE snowflake = ?1 OR parent = ?1
+              ORDER BY snowflake != ?1, snowflake"
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(to_column(head))
+            .fetch_all(&self.pool)
             .await?;
-        row.as_ref().map(channel_of).transpose()
+        rows.iter().map(channel_of).collect()
     }
 
     /// What Discord sent for a channel, for the parts slim-m has no column for.

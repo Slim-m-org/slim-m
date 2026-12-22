@@ -3,9 +3,10 @@
 
 use serde_json::{Value, json};
 
+use crate::messages::is_pinned;
 use crate::parts::emoji_name;
 use crate::seed::{iso, mix, ms_of};
-use crate::world::{Chan, World};
+use crate::world::{Chan, Form, World};
 
 /// Administrator, and a few of the sets real servers have.
 const ROLE_POWERS: [u64; 12] = [
@@ -163,7 +164,18 @@ pub fn channel_json(world: &World, chan: &Chan) -> Value {
         }
         _ => {}
     }
+    mark_pins(world, chan, &mut value);
     value
+}
+
+/// The time of the last pin; without one Discord leaves the field out.
+fn mark_pins(world: &World, chan: &Chan, value: &mut Value) {
+    let last = (0..chan.size)
+        .rev()
+        .find(|n| is_pinned(world, chan, *n) && !world.is_deleted(chan, *n));
+    if let Some(n) = last {
+        value["last_pin_timestamp"] = json!(iso(ms_of(world.id_at(chan, n)) + 3_600_000));
+    }
 }
 
 pub fn archived_at(world: &World, chan: &Chan) -> u64 {
@@ -172,22 +184,25 @@ pub fn archived_at(world: &World, chan: &Chan) -> u64 {
 
 fn thread_json(world: &World, chan: &Chan) -> Value {
     let roll = mix(&[chan.id]);
+    // The first message, or the line that points at it, is not counted.
+    let said = chan.size - u64::from(!matches!(chan.form, Form::Bare | Form::Private));
     let mut value = json!({
         "id": chan.id.to_string(), "type": chan.kind, "guild_id": world.guild.to_string(),
         "parent_id": chan.parent.map(|p| p.to_string()), "name": chan.name,
         "owner_id": world.people.id(roll % world.people.count).to_string(),
         "last_message_id": world.id_at(chan, chan.size - 1).to_string(),
-        "message_count": chan.size.min(50), "total_message_sent": chan.size, "member_count": 3,
+        "message_count": said, "total_message_sent": said, "member_count": 3,
         "rate_limit_per_user": 0, "flags": u8::from(roll.is_multiple_of(50)) * 2,
         "thread_metadata": {
             "archived": chan.archived, "locked": roll.is_multiple_of(6), "auto_archive_duration": 1440,
             "archive_timestamp": iso(archived_at(world, chan)), "create_timestamp": iso(ms_of(chan.id)),
         },
     });
+    mark_pins(world, chan, &mut value);
     if chan.kind == 12 {
         value["thread_metadata"]["invitable"] = json!(true);
     }
-    if chan.form == crate::world::Form::Post {
+    if chan.form == Form::Post {
         value["applied_tags"] = json!([if roll.is_multiple_of(2) { "11" } else { "12" }]);
     }
     value

@@ -216,18 +216,34 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
             "documents_indexed": 0, "retry_after": 0 });
         return (StatusCode::ACCEPTED, Json(body)).into_response();
     }
-    let mut total = 0;
-    for (key, value) in query
-        .unwrap_or_default()
+    let query = query.unwrap_or_default();
+    let asked: Vec<(&str, u64)> = query
         .split('&')
-        .filter_map(|p| p.split_once('='))
-    {
-        if key != "channel_id" {
-            continue;
-        }
-        let chan = value.parse().ok().and_then(|id| fake.world().channel(id));
-        total += chan.map_or(0, |chan| fake.visible(chan).len());
-    }
+        .filter_map(|part| part.split_once('='))
+        .filter_map(|(key, value)| Some((key, value.parse().ok()?)))
+        .collect();
+    let bound = |name| {
+        asked
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, id)| *id)
+    };
+    let (above, below) = (
+        bound("min_id").unwrap_or(0),
+        bound("max_id").unwrap_or(u64::MAX),
+    );
+    let is_asked = |id: u64| asked.contains(&("channel_id", id));
+    // A channel's threads are counted with it, as on Discord.
+    let total: usize = fake
+        .world()
+        .channels
+        .iter()
+        .filter(|c| is_asked(c.id) || (c.is_thread() && c.parent.is_some_and(is_asked)))
+        .map(|chan| {
+            let ids = fake.visible(chan);
+            ids.iter().filter(|id| **id > above && **id < below).count()
+        })
+        .sum();
     Json(json!({ "total_results": total, "messages": [], "doing_deep_historical_index": false }))
         .into_response()
 }

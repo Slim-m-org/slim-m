@@ -60,8 +60,9 @@ pub trait Source: Send + Sync + 'static {
     fn message(&self, channel: u64, message: u64) -> Answer<'_, Value>;
     /// Pins newest first with the time each was pinned.
     fn pins(&self, channel: u64, before: Option<String>) -> Answer<'_, Value>;
-    /// How many messages a channel holds, if Discord will say.
-    fn count(&self, channel: u64) -> Answer<'_, Option<u64>>;
+    /// How many messages a channel and its threads hold from one id on and before another,
+    /// if Discord will say. The answer runs about a minute late.
+    fn count(&self, channel: u64, within: (Option<u64>, Option<u64>)) -> Answer<'_, Option<u64>>;
     fn file(&self, address: String) -> Answer<'_, FileStream>;
     /// A picture by its path in the file store, such as `emojis/12.png`.
     fn picture(&self, path: String) -> Answer<'_, FileStream>;

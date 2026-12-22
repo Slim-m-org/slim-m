@@ -9,6 +9,7 @@ use slimm_discord::inbound_cards::Card;
 use sqlx::{QueryBuilder, Row, SqliteConnection};
 use uuid::Uuid;
 
+use super::counts::{Uneven, write_uneven};
 use super::jobs::{Note, write_notes};
 use super::people::save_person;
 use super::{PersonRow, SEQ_STEP, to_column};
@@ -69,6 +70,8 @@ pub(crate) struct Page<'a> {
     /// What the next page is older than; the same as before when this is the last.
     pub before: Option<Snowflake>,
     pub notes: &'a [Note],
+    /// Messages of the page that were not placed, and why.
+    pub uneven: &'a [(Snowflake, Uneven)],
 }
 
 #[derive(Debug, Default)]
@@ -133,6 +136,7 @@ impl Store {
         .bind(to_column(page.channel))
         .execute(&mut *tx)
         .await?;
+        write_uneven(&mut tx, page.key, page.channel, page.uneven).await?;
         write_notes(&mut tx, page.import, page.notes).await?;
         tx.commit().await?;
         Ok(Written { people })

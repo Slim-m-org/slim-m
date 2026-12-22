@@ -15,7 +15,7 @@ const WRITES: [&str; 4] = [
 ];
 
 /// A function that writes message state without filing an op, and why that is fine.
-const NO_OP_NEEDED: [(&str, &str, &str); 2] = [
+const NO_OP_NEEDED: [(&str, &str, &str); 6] = [
     (
         "store/account_deletion/bounded.rs",
         "clear_message_authorship",
@@ -25,6 +25,26 @@ const NO_OP_NEEDED: [(&str, &str, &str); 2] = [
         "store/account_deletion/bounded.rs",
         "clear_authored_content",
         "a forward's origin author id is never on the wire either",
+    ),
+    (
+        "store/discord_import/blocks.rs",
+        "empty_deleted_messages_of",
+        "only messages that are deleted already, which nobody is shown",
+    ),
+    (
+        "store/discord_import/claims.rs",
+        "move_claimed_messages",
+        "the old author stays an alias of the new one, so a cached row names the same person",
+    ),
+    (
+        "store/discord_import/pages.rs",
+        "link_replies",
+        "history that is still being copied; whoever reads it early sees the quote when they read it again",
+    ),
+    (
+        "store/discord_import/repair.rs",
+        "delete_discord_message",
+        "a copied forward keeps its words and only loses the link to a message that is gone",
     ),
 ];
 

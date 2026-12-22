@@ -7,6 +7,7 @@
 mod book;
 mod check;
 mod erase;
+mod family;
 mod files;
 mod job;
 mod layout;
