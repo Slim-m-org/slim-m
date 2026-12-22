@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_platform/platform.dart';
 
 import '../../features/accounts/providers/account_slot.dart';
+import '../../features/accounts/providers/notification_target.dart';
 import '../../features/modules/providers/running_game.dart';
 import '../../features/voice/providers/spoken_confirm.dart';
 import '../../providers/app_lifecycle.dart';
@@ -66,11 +67,20 @@ final desktopSpokenConfirmNotifierProvider = Provider<void>((ref) {
     lastAt = now;
     up = true;
     final eject = request.action == api.VoiceCommandAction.eject;
+    final origin = ref.read(accountSlotProvider)?.account?.origin;
+    // A click must reach the account that holds the card, not the one on screen.
+    final payload = ref.read(accountActiveProvider) || origin == null
+        ? null
+        : NotificationTarget(
+            origin: origin,
+            channelId: request.channelId,
+          ).encode();
     unawaited(
       notifications.show(
         eject ? ejectAlertText : timeOutAlertText,
         channel: LocalAlertChannel.calls,
         id: spokenConfirmAlertId,
+        payload: payload,
       ),
     );
     unawaited(taskbar.flash());

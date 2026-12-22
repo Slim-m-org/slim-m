@@ -10,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/desktop/providers/desktop_spoken_confirm_notifier.dart';
+import 'package:slimm_app/src/features/accounts/providers/account.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
+import 'package:slimm_app/src/features/accounts/providers/notification_target.dart';
 import 'package:slimm_app/src/features/modules/providers/running_game.dart';
 import 'package:slimm_app/src/features/voice/providers/spoken_confirm.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -50,7 +52,7 @@ void main() {
   late FakeTaskbarAttention taskbar;
   late ProviderContainer container;
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {AccountSlot? slot}) async {
     events = StreamController<api.ServerEvent>.broadcast();
     alerts = _Alerts();
     taskbar = FakeTaskbarAttention();
@@ -67,6 +69,7 @@ void main() {
           ),
         ),
         runningGameProvider.overrideWith(_Game.new),
+        if (slot != null) accountSlotProvider.overrideWithValue(slot),
         localNotificationsProvider.overrideWithValue(alerts),
         taskbarAttentionProvider.overrideWithValue(taskbar),
       ],
@@ -210,6 +213,37 @@ void main() {
     expect(alerts.cancelled, [
       {spokenConfirmAlertId},
     ]);
+    await finish(tester);
+  });
+
+  testWidgets('the alert for an account off screen names that account', (
+    tester,
+  ) async {
+    final slot = AccountSlot(
+      account: Account.forServer(
+        Uri.parse('https://b.example'),
+        dbFile: 'b.db',
+      ),
+      chooseServer: (_, _) => throw StateError('unused'),
+    );
+    await start(tester, slot: slot);
+    container.read(accountActiveProvider.notifier).state = false;
+    await tester.pump();
+    await say(tester);
+    final target = NotificationTarget.decode(alerts.payloads.single);
+    expect(target?.origin, 'https://b.example');
+    expect(target?.channelId, 'v1');
+    await finish(tester);
+  });
+
+  testWidgets('the alert for the account on screen carries no target', (
+    tester,
+  ) async {
+    await start(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    await say(tester);
+    expect(alerts.payloads, [null]);
     await finish(tester);
   });
 }
