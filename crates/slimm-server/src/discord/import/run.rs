@@ -21,6 +21,8 @@ const CLOCK_EVERY: Duration = Duration::from_secs(5);
 /// How often Discord is asked who owns the server now.
 const CONFIRM_EVERY: Duration = Duration::from_secs(60);
 
+const NO_ROOM: &str = "this server's disk is nearly full";
+
 /// An error of this server is tried again this often in a row, a little later each time.
 const TRIES: u32 = 5;
 /// Going on for this long makes the next error a new one.
@@ -67,6 +69,14 @@ async fn keep_watch(job: &Job) -> Stop {
         // Only the time left is worked out from it, so a busy moment is no reason to stop.
         if let Err(err) = job.state.store.add_discord_import_time(job.id, ms).await {
             tracing::warn!(error = %err, "the time a Discord import took was not written down");
+        }
+        // A later sweep removes what gets in before this is heard; the write itself asks again.
+        if let Err(err) = people::refresh_blocked(job).await {
+            tracing::warn!(error = %err, "a Discord import could not ask who wants to be left out");
+        }
+        // History alone can fill a disk, and then nobody here can write any more.
+        if job.state.media.has_free_floor() && job.state.media.below_free_floor(0, 0) {
+            return Stop::Later(NO_ROOM.to_owned());
         }
         if confirmed.elapsed() < CONFIRM_EVERY {
             continue;
@@ -156,7 +166,7 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         return Ok(());
     };
     let id = channel.snowflake;
-    let mut top = channel.top.unwrap_or_default();
+    let mut top = walk::newest_of(job, channel).await?;
     loop {
         let page = job
             .patiently(|| job.source.page(id.0, Cursor::After(top.0), u64::MAX))
@@ -184,7 +194,7 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         messages.reverse();
         job.state
             .store
-            .append_discord_messages(&job.key, (id, channel_id), &messages, newest)
+            .append_discord_messages(&job.key, (id, channel_id), &messages, Some(newest))
             .await?;
         job.new_files.notify_waiters();
         top = newest;

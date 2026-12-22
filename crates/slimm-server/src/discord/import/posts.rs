@@ -10,15 +10,13 @@ use super::job::{Job, note};
 use super::people::unnamed;
 use super::walk::Trouble;
 use crate::ids::UserId;
-use crate::store::discord_import::{
-    ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, SEQ_STEP, written_at,
-};
+use crate::store::discord_import::{ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, written_at};
 
-/// An id no message of Discord can have: a post's first message keeps the thread's own.
-fn made_up_id(job: &Job, thread: Snowflake) -> Uuid {
+/// An id nothing of Discord can have, for something made here because of `of`.
+pub(super) fn made_up_id(job: &Job, kind: Kind, of: Snowflake) -> Uuid {
     let mut key = job.key;
     key[0] ^= 0xff;
-    thread.imported_uuid(Kind::Message, &key)
+    of.imported_uuid(kind, &key)
 }
 
 /// One message per post, newest first, titled like the post.
@@ -70,7 +68,7 @@ async fn place(
             continue;
         };
         let message = PlacedMessage {
-            id: made_up_id(job, thread),
+            id: made_up_id(job, Kind::Message, thread),
             author: about.owner,
             content: words(&about),
             created_at: written_at(thread),
@@ -82,23 +80,21 @@ async fn place(
         let (below, above) = store
             .discord_neighbours(channel_id, message.created_at)
             .await?;
-        let placed = match (below, above) {
-            // Everything here is older, and some of it was said in slim-m.
-            (Some(low), None) if low >= FIRST_LIVE_SEQ => {
-                let top = parent.top.unwrap_or(thread);
-                store
-                    .append_discord_messages(&job.key, place, &[(message, author)], top)
-                    .await?
-            }
-            (low, high) => {
-                let high = high.unwrap_or(FIRST_LIVE_SEQ);
-                let low = low.unwrap_or(high - 2 * SEQ_STEP);
-                let fit = store
-                    .fill_discord_hole(&job.key, place, (low, high), &[(message, author)])
-                    .await?;
-                fit.unwrap_or(0)
-            }
-        };
+        let made = [(message, author)];
+        let is_after_all = above.is_none() && below.is_some_and(|low| low >= FIRST_LIVE_SEQ);
+        let mut placed = 0;
+        if !is_after_all {
+            let hole = (below, above.unwrap_or(FIRST_LIVE_SEQ));
+            placed = store
+                .fill_discord_hole(&job.key, place, hole, &made)
+                .await?;
+        }
+        // Between two messages of slim-m there is no number left, so it goes after them.
+        if placed == 0 {
+            placed = store
+                .append_discord_messages(&job.key, place, &made, None)
+                .await?;
+        }
         if placed == 0 {
             let missing = note(
                 "thread_unplaced",

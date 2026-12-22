@@ -7,6 +7,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
+use super::blocks::blocked_among;
 use super::{from_column, to_column};
 use crate::ids::UserId;
 use crate::limits::MAX_NAME_CHARS;
@@ -47,6 +48,11 @@ fn shown(name: &str) -> String {
     name
 }
 
+/// The name of an account that must not say who it stands for.
+fn hidden_username(user: UserId) -> String {
+    format!("{}@discord", user.0.simple())
+}
+
 /// Writes one person, or refreshes what is known about them, and returns their account.
 pub(super) async fn save_person(
     conn: &mut SqliteConnection,
@@ -64,13 +70,13 @@ pub(super) async fn save_person(
     .fetch_optional(&mut *conn)
     .await?;
     let user = known.unwrap_or(UserId(id.imported_uuid(Kind::User, key)));
-    let display = if names_shown || person.is_webhook || person.is_bot {
-        shown(&person.display_name)
-    } else {
-        HIDDEN_NAME.to_owned()
+    let is_shown = names_shown || person.is_webhook || person.is_bot;
+    let (username, display) = match is_shown {
+        true => (person.username.clone(), shown(&person.display_name)),
+        false => (hidden_username(user), HIDDEN_NAME.to_owned()),
     };
     if known.is_none() {
-        insert_account(conn, user, person, &display).await?;
+        insert_account(conn, user, person.snowflake, (&username, &display)).await?;
     } else {
         // A claimed account is its owner's; only the ones that stand for somebody follow Discord.
         sqlx::query(
@@ -78,17 +84,17 @@ pub(super) async fn save_person(
                 AND (display_name != ?1 OR username != ?2)",
         )
         .bind(&display)
-        .bind(&person.username)
+        .bind(&username)
         .bind(user)
-            .execute(&mut *conn)
-            .await?;
+        .execute(&mut *conn)
+        .await?;
     }
     sqlx::query(
         "INSERT INTO imported_people (user_id, snowflake, display_name, nickname, is_bot, is_webhook, joined_at,
-                                      roles, banned_reason, is_banned, avatar, keep)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                      roles, banned_reason, is_banned, avatar, keep, username)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id) DO UPDATE SET
-             display_name = excluded.display_name, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
+             display_name = excluded.display_name, username = excluded.username, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
              roles = CASE WHEN excluded.roles = '[]' THEN roles ELSE excluded.roles END,
              banned_reason = COALESCE(excluded.banned_reason, banned_reason),
              is_banned = MAX(excluded.is_banned, is_banned),
@@ -107,6 +113,7 @@ pub(super) async fn save_person(
     .bind(person.banned.is_some())
     .bind(&person.avatar)
     .bind(&person.keep)
+    .bind(&person.username)
     .execute(&mut *conn)
     .await?;
     Ok(user)
@@ -115,17 +122,17 @@ pub(super) async fn save_person(
 async fn insert_account(
     conn: &mut SqliteConnection,
     user: UserId,
-    person: &PersonRow,
-    display: &str,
+    snowflake: u64,
+    (username, display): (&str, &str),
 ) -> anyhow::Result<()> {
-    let created = Snowflake(person.snowflake).unix_ms() as i64;
+    let created = Snowflake(snowflake).unix_ms() as i64;
     // A name can be somebody else's by now: Discord gives names of deleted accounts away.
     let second = format!(
-        "{}-{}@discord",
-        person.username.trim_end_matches("@discord"),
-        person.snowflake
+        "{}-{snowflake}@discord",
+        username.trim_end_matches("@discord")
     );
-    for username in [&person.username, &second] {
+    // A webhook may be called anything, even that; nobody can guess the last one.
+    for username in [username, &second, &hidden_username(user)] {
         let made = sqlx::query(
             "INSERT INTO users (id, username, display_name, created_at, is_webhook) VALUES (?, ?, ?, ?, 1)
              ON CONFLICT DO NOTHING",
@@ -189,6 +196,7 @@ impl Store {
             .collect())
     }
 
+    /// Everybody but those who asked to be left out, so the answer can be shorter than `people`.
     pub(crate) async fn save_imported_people(
         &self,
         key: &[u8; 32],
@@ -196,8 +204,13 @@ impl Store {
     ) -> anyhow::Result<Vec<(Snowflake, UserId)>> {
         let shown = self.imported_names_shown().await?;
         let mut tx = self.begin_write().await?;
+        let ids = people.iter().map(|person| Snowflake(person.snowflake));
+        let blocked = blocked_among(&mut tx, key, ids).await?;
         let mut saved = Vec::with_capacity(people.len());
         for person in people {
+            if blocked.contains(&Snowflake(person.snowflake)) {
+                continue;
+            }
             let user = save_person(&mut tx, key, person, shown).await?;
             saved.push((Snowflake(person.snowflake), user));
         }
@@ -235,6 +248,15 @@ impl Store {
         .bind(shown)
         .bind(HIDDEN_NAME)
         .bind(now_ms())
+        .execute(&mut *tx)
+        .await?;
+        // On its own: a name that is taken by now must not keep the rest from changing.
+        sqlx::query(
+            "UPDATE OR IGNORE users SET username = CASE WHEN ?1 THEN p.username ELSE lower(hex(p.user_id)) || '@discord' END
+               FROM imported_people p
+              WHERE p.user_id = users.id AND users.is_webhook = 1 AND p.is_bot = 0 AND p.is_webhook = 0 AND p.username != ''",
+        )
+        .bind(shown)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

@@ -117,9 +117,11 @@ async fn save(job: &Job, rows: Vec<PersonRow>) -> anyhow::Result<()> {
         let _turn = job.writing.lock().await;
         let saved = job.state.store.save_imported_people(&job.key, part).await?;
         let mut book = job.book.write().expect("nothing panics under this lock");
-        for ((id, account), row) in saved.into_iter().zip(part) {
+        for (id, account) in saved {
             book.accounts.insert(id, account);
-            book.people.insert(id, row.display_name.clone());
+            if let Some(row) = part.iter().find(|row| row.snowflake == id.0) {
+                book.people.insert(id, row.display_name.clone());
+            }
         }
     }
     Ok(())
@@ -144,6 +146,14 @@ pub(super) async fn refresh_book(job: &Job) -> anyhow::Result<()> {
     for (id, emoji, name) in emoji {
         book.emoji.insert(id, KnownEmoji { id: emoji, name });
     }
+    Ok(())
+}
+
+/// Hears of people who asked to be left out while the copy runs.
+pub(super) async fn refresh_blocked(job: &Job) -> anyhow::Result<()> {
+    let blocked = job.state.store.blocked_people().await?;
+    let mut book = job.book.write().expect("nothing panics under this lock");
+    book.blocked = blocked;
     Ok(())
 }
 

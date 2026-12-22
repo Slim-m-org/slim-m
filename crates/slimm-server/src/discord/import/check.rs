@@ -11,9 +11,7 @@ use super::family::{EVERYTHING, Span, id_at};
 use super::job::Job;
 use super::walk::{self, Trouble};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::discord_import::{
-    ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, SEQ_STEP, written_at,
-};
+use crate::store::discord_import::{ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, written_at};
 
 /// What a second reading of a channel put right.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +53,8 @@ struct Pass<'a> {
     channel_id: ChannelId,
     /// The number of the last message found in both, from which the next hole counts down.
     above: i64,
+    /// Everything of Discord's below this and above the last one found was deleted there.
+    roof: i64,
     /// Missing ones since then, newest first.
     missing: Vec<(PlacedMessage, Option<UserId>)>,
     repairs: Repairs,
@@ -75,19 +75,21 @@ pub(super) async fn read_again(
         true => None,
         false => store.first_discord_seq_from(channel_id, until).await?,
     };
+    let above = above.unwrap_or(FIRST_LIVE_SEQ);
     let mut pass = Pass {
         job,
         channel,
         channel_id,
-        above: above.unwrap_or(FIRST_LIVE_SEQ),
+        above,
+        // What was caught up with later stands above the first live number.
+        roof: if is_whole { i64::MAX } else { above },
         missing: Vec::new(),
         repairs: Repairs::default(),
     };
     let id = channel.snowflake;
-    let mut cursor = match (is_whole, channel.top) {
-        (true, None) => Cursor::Newest,
-        (true, Some(top)) => Cursor::Before(top.0 + 1),
-        (false, _) => Cursor::Before(id_at(until)),
+    let mut cursor = match is_whole {
+        true => Cursor::Before(walk::newest_of(job, channel).await?.0 + 1),
+        false => Cursor::Before(id_at(until)),
     };
     loop {
         let page = job.patiently(|| job.source.page(id.0, cursor, 0)).await?;
@@ -100,8 +102,7 @@ pub(super) async fn read_again(
             // Only an empty page is the end: what is not seen here is taken for deleted.
             None => {
                 pass.remove_between(0).await?;
-                let bottom = pass.above - (pass.missing.len() as i64 + 1) * SEQ_STEP;
-                pass.fill(bottom).await?;
+                pass.fill(None).await?;
                 break;
             }
         }
@@ -143,8 +144,8 @@ impl Pass<'_> {
                 continue;
             };
             self.remove_between(here.seq).await?;
-            self.fill(here.seq).await?;
-            self.above = here.seq;
+            self.fill(Some(here.seq)).await?;
+            (self.above, self.roof) = (here.seq, here.seq);
             let changed = message
                 .edited_at
                 .filter(|at| here.edited_at.is_none_or(|known| known < *at));
@@ -158,7 +159,7 @@ impl Pass<'_> {
         Ok(())
     }
 
-    async fn fill(&mut self, below: i64) -> Result<(), Trouble> {
+    async fn fill(&mut self, below: Option<i64>) -> Result<(), Trouble> {
         if self.missing.is_empty() {
             return Ok(());
         }
@@ -166,16 +167,11 @@ impl Pass<'_> {
         let place = (self.channel.snowflake, self.channel_id);
         let _turn = self.job.writing.lock().await;
         let store = &self.job.state.store;
-        match store
+        let added = store
             .fill_discord_hole(&self.job.key, place, (below, self.above), &missing)
-            .await?
-        {
-            Some(added) => {
-                self.repairs.added += added;
-                self.repairs.unplaced += missing.len() - added;
-            }
-            None => self.repairs.unplaced += missing.len(),
-        }
+            .await?;
+        self.repairs.added += added;
+        self.repairs.unplaced += missing.len() - added;
         self.job.new_files.notify_waiters();
         Ok(())
     }
@@ -189,7 +185,7 @@ impl Pass<'_> {
                 .is_some_and(|s| s.is_imported(id.0, Kind::Message, &self.job.key))
         };
         let between = store
-            .discord_messages_between(self.channel_id, below, self.above)
+            .discord_messages_between(self.channel_id, below, self.roof)
             .await?;
         for id in between.into_iter().filter(is_copied) {
             let gone = store

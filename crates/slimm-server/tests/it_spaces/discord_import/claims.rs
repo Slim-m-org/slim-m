@@ -17,16 +17,7 @@ async fn copied(prefix: &str) -> Side {
         ..Spec::default()
     };
     let side = Side::new(prefix, spec).await;
-    // Nobody can leave a Space that has no administrator.
-    let rights = Permissions::ADMINISTRATOR;
-    let store = &side.state.store;
-    let role = store.create_role("keeper", rights, false).await.unwrap();
-    sqlx::query("INSERT INTO member_roles (user_id, role_id) VALUES (?, ?)")
-        .bind(side.admin)
-        .bind(role)
-        .execute(&side.pool)
-        .await
-        .unwrap();
+    side.with_keeper().await;
     side.begin_agreed().await;
     side.start(Options::default()).await;
     side.done().await;

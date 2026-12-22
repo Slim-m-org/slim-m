@@ -8,6 +8,7 @@ use slimm_discord::inbound_space::{Channel, Place, Rule};
 use slimm_discord::permissions::{VIEW_CHANNEL, to_slim};
 
 use super::job::{Job, note};
+use super::posts::made_up_id;
 use crate::limits::MAX_NAME_CHARS;
 use crate::store::discord_import::{ChannelRow, ChannelState, NewChannelRow, Note, written_at};
 
@@ -197,7 +198,7 @@ impl Layout {
 
     fn threads(&mut self, job: &Job, threads: &[Channel], after: i64) {
         let taken: HashSet<_> = self.channels.iter().map(|c| c.id).collect();
-        let private_id = Snowflake(job.guild.0).imported_uuid(Kind::Channel, &job.key);
+        let private_id = made_up_id(job, Kind::Channel, job.guild);
         let mut private = 0;
         for thread in threads {
             let parent = thread

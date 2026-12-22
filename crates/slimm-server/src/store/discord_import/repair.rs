@@ -9,7 +9,8 @@ use uuid::Uuid;
 
 use super::counts::{Uneven, write_uneven};
 use super::pages::{PlacedMessage, Target, insert_messages};
-use super::to_column;
+use super::places::{between, not_before};
+use super::{SEQ_STEP, to_column};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{MessageDeletion, Store, now_ms};
 
@@ -67,25 +68,34 @@ impl Store {
         .await?)
     }
 
-    /// Fits missing messages, newest first, between two numbers. `None` when there is no room.
+    /// Fits missing messages, newest first, in before the number `high`: after `low`, or down to
+    /// the oldest one here. Returns how many had room and were not here yet.
     pub(crate) async fn fill_discord_hole(
         &self,
         key: &[u8; 32],
         channel: (Snowflake, ChannelId),
-        (low, high): (i64, i64),
+        (low, high): (Option<i64>, i64),
         messages: &[(PlacedMessage, Option<UserId>)],
-    ) -> anyhow::Result<Option<usize>> {
-        let step = (high - low) / (messages.len() as i64 + 1);
-        if step < 1 {
-            return Ok(None);
-        }
-        let placed: Vec<_> = messages
-            .iter()
-            .enumerate()
-            .rev()
-            .map(|(n, (message, author))| (high - (n as i64 + 1) * step, message, *author))
-            .collect();
+    ) -> anyhow::Result<usize> {
         let mut tx = self.begin_write().await?;
+        let here: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT seq, created_at FROM messages WHERE channel_id = ? AND seq > ? AND seq < ? ORDER BY seq",
+        )
+        .bind(channel.1)
+        .bind(low.unwrap_or(0))
+        .bind(high)
+        .fetch_all(&mut *tx)
+        .await?;
+        let low = low.unwrap_or_else(|| {
+            let oldest = here.first().map_or(high, |(seq, _)| *seq);
+            oldest - (messages.len() as i64 + 1) * SEQ_STEP
+        });
+        let times: Vec<i64> = messages.iter().rev().map(|(m, _)| m.created_at).collect();
+        let placed: Vec<_> = between((low, high), &here, &times)
+            .into_iter()
+            .zip(messages.iter().rev())
+            .filter_map(|(seq, (message, author))| Some((seq?, message, *author)))
+            .collect();
         let target = Target {
             key,
             channel: channel.0,
@@ -94,16 +104,17 @@ impl Store {
         let added = insert_messages(&mut tx, &target, &placed).await?;
         count_added(&mut tx, key, channel.0, (messages, added)).await?;
         tx.commit().await?;
-        Ok(Some(added))
+        Ok(added)
     }
 
     /// Adds what was said since the walk began, oldest first, after everything that is here.
+    /// What was said here meanwhile keeps its place, so a message from before it shows its time.
     pub(crate) async fn append_discord_messages(
         &self,
         key: &[u8; 32],
         channel: (Snowflake, ChannelId),
         messages: &[(PlacedMessage, Option<UserId>)],
-        top: Snowflake,
+        top: Option<Snowflake>,
     ) -> anyhow::Result<usize> {
         let mut tx = self.begin_write().await?;
         let count = messages.len() as i64;
@@ -115,6 +126,21 @@ impl Store {
         .bind(channel.1)
         .fetch_one(&mut *tx)
         .await?;
+        let last: Option<i64> = sqlx::query_scalar(
+            "SELECT created_at FROM messages WHERE channel_id = ? ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(channel.1)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let mut floor = last.unwrap_or(i64::MIN);
+        let messages: Vec<_> = messages
+            .iter()
+            .map(|(message, author)| {
+                let message = not_before(message, floor);
+                floor = message.created_at;
+                (message, *author)
+            })
+            .collect();
         let placed: Vec<_> = messages
             .iter()
             .enumerate()
@@ -126,9 +152,9 @@ impl Store {
             channel_id: channel.1,
         };
         let added = insert_messages(&mut tx, &target, &placed).await?;
-        count_added(&mut tx, key, channel.0, (messages, added)).await?;
-        sqlx::query("UPDATE discord_channels SET top = ? WHERE snowflake = ?")
-            .bind(to_column(top))
+        count_added(&mut tx, key, channel.0, (&messages, added)).await?;
+        sqlx::query("UPDATE discord_channels SET top = COALESCE(?, top) WHERE snowflake = ?")
+            .bind(top.map(to_column))
             .bind(to_column(channel.0))
             .execute(&mut *tx)
             .await?;
@@ -230,15 +256,27 @@ impl Store {
         Ok(ids.into_iter().map(super::from_column).collect())
     }
 
-    /// The numbers of the copied messages right after and right before a moment.
+    /// The numbers of the messages right before and right after a moment, deleted ones too:
+    /// they still hold their place.
     pub(crate) async fn discord_neighbours(
         &self,
         channel: ChannelId,
         at: i64,
     ) -> anyhow::Result<(Option<i64>, Option<i64>)> {
+        // One index holds the live ones and another the deleted ones.
         Ok(sqlx::query_as(
-            "SELECT (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at <= ?2 AND deleted_at IS NULL ORDER BY created_at DESC, seq DESC LIMIT 1),
-                    (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at > ?2 AND deleted_at IS NULL ORDER BY created_at, seq LIMIT 1)",
+            "SELECT (SELECT MAX(seq) FROM (
+                         SELECT * FROM (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at <= ?2
+                             AND deleted_at IS NULL ORDER BY created_at DESC, seq DESC LIMIT 1)
+                         UNION ALL
+                         SELECT * FROM (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at <= ?2
+                             AND deleted_at IS NOT NULL ORDER BY created_at DESC, seq DESC LIMIT 1))),
+                    (SELECT MIN(seq) FROM (
+                         SELECT * FROM (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at > ?2
+                             AND deleted_at IS NULL ORDER BY created_at, seq LIMIT 1)
+                         UNION ALL
+                         SELECT * FROM (SELECT seq FROM messages WHERE channel_id = ?1 AND created_at > ?2
+                             AND deleted_at IS NOT NULL ORDER BY created_at, seq LIMIT 1)))",
         )
         .bind(channel)
         .bind(at)
@@ -257,7 +295,7 @@ async fn count_added(
     if added == 0 {
         return Ok(());
     }
-    if messages.iter().all(|(message, _)| message.snowflake.0 == 0) {
+    if messages.iter().all(|(message, _)| message.is_made_up()) {
         let made: Vec<_> = messages
             .iter()
             .filter_map(|(message, _)| Some((message.thread?, Uneven::Made)))

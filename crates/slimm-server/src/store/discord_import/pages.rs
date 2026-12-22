@@ -9,8 +9,10 @@ use slimm_discord::inbound_cards::Card;
 use sqlx::{QueryBuilder, Row, SqliteConnection};
 use uuid::Uuid;
 
+use super::blocks::blocked_among;
 use super::counts::{Uneven, write_uneven};
 use super::jobs::{Note, write_notes};
+use super::numbers::settle_numbers;
 use super::parts::insert_parts;
 use super::people::save_person;
 use super::{PersonRow, SEQ_STEP, to_column};
@@ -59,6 +61,13 @@ pub(crate) struct PlacedMessage {
     pub extras: Option<String>,
 }
 
+impl PlacedMessage {
+    /// A line written here so that a thread has something to hang off.
+    pub(super) fn is_made_up(&self) -> bool {
+        self.snowflake.0 == 0
+    }
+}
+
 pub(crate) struct Page<'a> {
     pub import: Uuid,
     pub key: &'a [u8; 32],
@@ -99,7 +108,10 @@ impl Store {
         let names_shown = self.imported_names_shown().await?;
         let mut tx = self.begin_write().await?;
         let mut people = Vec::with_capacity(page.people.len());
-        for person in page.people {
+        let ids = page.people.iter().map(|person| Snowflake(person.snowflake));
+        let blocked = blocked_among(&mut tx, page.key, ids).await?;
+        let welcome = |person: &&PersonRow| !blocked.contains(&Snowflake(person.snowflake));
+        for person in page.people.iter().filter(welcome) {
             let user = save_person(&mut tx, page.key, person, names_shown).await?;
             people.push((Snowflake(person.snowflake), user));
         }
@@ -153,16 +165,29 @@ pub(super) async fn insert_messages(
     target: &Target<'_>,
     placed: &[(i64, &PlacedMessage, Option<UserId>)],
 ) -> anyhow::Result<usize> {
+    // Asked where it is written: somebody may ask to be left out while their page is on its way.
+    let authors = placed.iter().filter_map(|(_, message, _)| message.author);
+    let blocked = blocked_among(conn, target.key, authors).await?;
+    let is_theirs = |message: &PlacedMessage| message.author.is_some_and(|a| blocked.contains(&a));
+    let (theirs, placed): (Vec<_>, Vec<_>) = placed
+        .iter()
+        .copied()
+        .partition(|(_, message, _)| is_theirs(message) && !message.is_made_up());
+    let left_out: Vec<_> = theirs
+        .iter()
+        .map(|(_, message, _)| (message.snowflake, Uneven::LeftOut))
+        .collect();
+    write_uneven(conn, target.key, target.channel, &left_out).await?;
     if placed.is_empty() {
         return Ok(0);
     }
     let mut query = QueryBuilder::new(
         "INSERT INTO messages (id, channel_id, author_id, seq, content, created_at, edited_at) ",
     );
-    query.push_values(placed, |mut row, (seq, message, author)| {
+    query.push_values(&placed, |mut row, (seq, message, author)| {
         row.push_bind(message.id)
             .push_bind(target.channel_id)
-            .push_bind(*author)
+            .push_bind(author.filter(|_| !is_theirs(message)))
             .push_bind(*seq)
             .push_bind(&message.content)
             .push_bind(message.created_at)
@@ -179,6 +204,8 @@ pub(super) async fn insert_messages(
         .map(|(_, message, _)| *message)
         .filter(|message| added.contains(&message.id))
         .collect();
+    let ids: Vec<Uuid> = kept.iter().map(|message| message.id).collect();
+    settle_numbers(conn, target.key, Kind::Message, &ids).await?;
     insert_parts(conn, target, &kept).await?;
     for message in &kept {
         if let Some(thread) = message.thread {

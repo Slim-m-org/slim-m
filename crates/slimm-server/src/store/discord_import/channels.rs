@@ -6,7 +6,7 @@ use sqlx::Row;
 use super::jobs::words;
 use super::{FIRST_LIVE_SEQ, SEQ_STEP, from_column, to_column};
 use crate::ids::ChannelId;
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 use slimm_discord::ids::Snowflake;
 
 words!(ChannelState {
@@ -76,21 +76,21 @@ fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
 }
 
 impl Store {
-    /// Remembers a channel; one that is known keeps its place in the walk.
+    /// Remembers channels that were listed at `seen_at`; one that is known keeps its place in the walk.
     pub(crate) async fn save_discord_channels(
         &self,
-        guild: i64,
+        (guild, seen_at): (i64, i64),
         channels: &[(ChannelRow, String)],
     ) -> anyhow::Result<()> {
         for part in channels.chunks(500) {
-            self.save_some_channels(guild, part).await?;
+            self.save_some_channels((guild, seen_at), part).await?;
         }
         Ok(())
     }
 
     async fn save_some_channels(
         &self,
-        guild: i64,
+        (guild, seen_at): (i64, i64),
         channels: &[(ChannelRow, String)],
     ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
@@ -117,7 +117,7 @@ impl Store {
             .bind(channel.top.map(to_column))
             .bind(FIRST_LIVE_SEQ - SEQ_STEP)
             .bind(raw)
-            .bind(now_ms())
+            .bind(seen_at)
             .execute(&mut *tx)
             .await?;
         }

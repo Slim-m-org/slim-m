@@ -219,7 +219,19 @@ async fn begin(
         return Err(ApiError::BadRequest("that is not a bot token"));
     }
     let guild = body.guild_id.as_deref().map(snowflake).transpose()?;
-    let space = request_origin(&parts).unwrap_or_default();
+    // The owner agrees to an address, so without one there is nothing to agree to.
+    let named = || {
+        Some(format!(
+            "{}://{}",
+            parts.uri.scheme_str()?,
+            parts.uri.authority()?
+        ))
+    };
+    let space = request_origin(&parts)
+        .or_else(named)
+        .ok_or(ApiError::BadRequest(
+            "the request does not name this Space's address",
+        ))?;
     let status = state
         .discord_imports
         .begin(&state, ctx.user_id, token, (&space, guild))

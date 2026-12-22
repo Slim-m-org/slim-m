@@ -11,6 +11,7 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::claims::account_of;
+use super::numbers::{settle_numbers, share_numbers, take_server_number};
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
 use crate::store::{Store, now_ms};
@@ -38,7 +39,6 @@ pub(crate) struct NewRole {
     pub snowflake: Snowflake,
     pub name: String,
     pub permissions: i64,
-    pub position: i64,
     pub color: Option<i64>,
     pub hoist: bool,
     pub mentionable: bool,
@@ -89,6 +89,15 @@ async fn write_rules(
     Ok(())
 }
 
+/// What stays the same for everything a server's channels are made from.
+pub(crate) struct Laying<'a> {
+    pub key: &'a [u8; 32],
+    /// Discord's number of the everyone role, and the one here.
+    pub everyone: (Snowflake, RoleId),
+    /// What was deleted here before this comes back; what an admin deletes during a copy does not.
+    pub since: i64,
+}
+
 /// A server can have tens of thousands of threads; nobody's message waits for all of them.
 const CHANNELS_AT_ONCE: usize = 50;
 
@@ -101,7 +110,7 @@ impl Store {
         )
     }
 
-    /// Adds the roles below the Space's own ones, which stay above them, and gives
+    /// Adds the roles, lowest first, below the Space's own ones, which stay above them, and gives
     /// everyone the rights they had on Discord the first time a server is copied.
     pub(crate) async fn place_discord_roles(
         &self,
@@ -111,69 +120,68 @@ impl Store {
         roles: &[NewRole],
     ) -> anyhow::Result<usize> {
         let mut tx = self.begin_write().await?;
-        let known: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM discord_id_overrides WHERE kind = ? AND snowflake = ?",
-        )
-        .bind(Kind::Role as i64)
-        .bind(to_column(guild))
-        .fetch_one(&mut *tx)
-        .await?;
-        if known == 0 {
-            sqlx::query("UPDATE roles SET position = position + ? WHERE is_everyone = 0")
-                .bind(roles.len() as i64)
-                .execute(&mut *tx)
-                .await?;
+        if take_server_number(&mut tx, guild).await? {
             sqlx::query("UPDATE roles SET permissions = ? WHERE is_everyone = 1")
                 .bind(everyone_rights)
                 .execute(&mut *tx)
                 .await?;
-            // The everyone role has the server's own number there.
-            sqlx::query(
-                "INSERT INTO discord_id_overrides (kind, snowflake, id)
-                 SELECT ?, ?, id FROM roles WHERE is_everyone = 1",
-            )
-            .bind(Kind::Role as i64)
-            .bind(to_column(guild))
-            .execute(&mut *tx)
-            .await?;
         }
-        let mut added = 0;
+        let mut new = Vec::new();
         for role in roles {
             let id = role.snowflake.imported_uuid(Kind::Role, key);
-            if known != 0 {
-                // One made on Discord since: it enters at the bottom, like a new role here.
-                sqlx::query(
-                    "UPDATE roles SET position = position + 1
-                      WHERE is_everyone = 0 AND NOT EXISTS (SELECT 1 FROM roles WHERE id = ?)",
-                )
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            // One that was placed before and is gone was deleted here, and stays so.
+            let was_placed: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM roles WHERE id = ?)
+                     OR EXISTS (SELECT 1 FROM discord_objects WHERE kind = 'role_here' AND snowflake = ?)",
+            )
+            .bind(id)
+            .bind(to_column(role.snowflake))
+            .fetch_one(&mut *tx)
+            .await?;
+            if !was_placed {
+                new.push((id, role));
             }
-            let done = sqlx::query(
+        }
+        if new.is_empty() {
+            tx.commit().await?;
+            return Ok(0);
+        }
+        // They enter at the bottom in their own order, like a new role here.
+        sqlx::query("UPDATE roles SET position = position + ? WHERE is_everyone = 0")
+            .bind(new.len() as i64)
+            .execute(&mut *tx)
+            .await?;
+        for (n, (id, role)) in new.iter().enumerate() {
+            sqlx::query(
                 "INSERT INTO roles (id, name, permissions, position, created_at, mentionable, hoist, color)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(id)
             .bind(&role.name)
             .bind(role.permissions)
-            .bind(if known == 0 { role.position } else { 1 })
+            .bind(n as i64 + 1)
             .bind(role.snowflake.unix_ms() as i64)
             .bind(role.mentionable)
             .bind(role.hoist)
             .bind(role.color)
             .execute(&mut *tx)
             .await?;
-            added += done.rows_affected() as usize;
+            sqlx::query(
+                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES ('role_here', ?, '{}') ON CONFLICT DO NOTHING",
+            )
+            .bind(to_column(role.snowflake))
+            .execute(&mut *tx)
+            .await?;
         }
+        let ids: Vec<Uuid> = new.iter().map(|(id, _)| *id).collect();
+        settle_numbers(&mut tx, key, Kind::Role, &ids).await?;
         tx.commit().await?;
-        Ok(added)
+        Ok(new.len())
     }
 
     pub(crate) async fn place_discord_categories(
         &self,
-        key: &[u8; 32],
-        everyone: (Snowflake, RoleId),
+        laying: &Laying<'_>,
         categories: &[NewChannelRow],
     ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
@@ -185,12 +193,13 @@ impl Store {
         for category in categories {
             let made = sqlx::query(
                 "INSERT INTO channel_categories (id, name, position, created_at) VALUES (?, ?, ?, ?)
-                 ON CONFLICT (id) DO UPDATE SET deleted_at = NULL WHERE deleted_at IS NOT NULL",
+                 ON CONFLICT (id) DO UPDATE SET deleted_at = NULL WHERE deleted_at < ?",
             )
             .bind(category.id)
             .bind(&category.name)
             .bind(offset + category.position)
             .bind(category.created_at)
+            .bind(laying.since)
             .execute(&mut *tx)
             .await?;
             if made.rows_affected() == 1 {
@@ -200,11 +209,13 @@ impl Store {
                     table,
                     category.id,
                     &category.rules,
-                    (everyone, key),
+                    (laying.everyone, laying.key),
                 )
                 .await?;
             }
         }
+        let ids: Vec<Uuid> = categories.iter().map(|category| category.id).collect();
+        settle_numbers(&mut tx, laying.key, Kind::Channel, &ids).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -212,8 +223,7 @@ impl Store {
     /// Makes the channels, each with its history counting down from the first live message.
     pub(crate) async fn place_discord_channels(
         &self,
-        key: &[u8; 32],
-        everyone: (Snowflake, RoleId),
+        laying: &Laying<'_>,
         channels: &[NewChannelRow],
     ) -> anyhow::Result<Vec<ChannelId>> {
         let offset: i64 = sqlx::query_scalar(
@@ -224,18 +234,14 @@ impl Store {
         .await?;
         let mut made = Vec::new();
         for part in channels.chunks(CHANNELS_AT_ONCE) {
-            made.extend(
-                self.place_some_channels(key, everyone, offset, part)
-                    .await?,
-            );
+            made.extend(self.place_some_channels(laying, offset, part).await?);
         }
         Ok(made)
     }
 
     async fn place_some_channels(
         &self,
-        key: &[u8; 32],
-        everyone: (Snowflake, RoleId),
+        laying: &Laying<'_>,
         offset: i64,
         channels: &[NewChannelRow],
     ) -> anyhow::Result<Vec<ChannelId>> {
@@ -248,7 +254,7 @@ impl Store {
                                        slow_mode_seconds, user_limit, permissions_synced)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (id) DO UPDATE SET deleted_at = NULL
-                     WHERE deleted_at IS NOT NULL AND (parent_message_id IS NOT NULL OR excluded.deleted_at IS NULL)",
+                     WHERE deleted_at < ? AND (parent_message_id IS NOT NULL OR excluded.deleted_at IS NULL)",
             )
             .bind(channel.id)
             .bind(&channel.name)
@@ -261,6 +267,7 @@ impl Store {
             .bind(channel.slow_mode)
             .bind(channel.user_limit)
             .bind(channel.synced)
+            .bind(laying.since)
             .execute(&mut *tx)
             .await?;
             if done.rows_affected() == 0 {
@@ -272,11 +279,19 @@ impl Store {
                 ("channel_overwrites", "channel_id"),
                 channel.id,
                 &channel.rules,
-                (everyone, key),
+                (laying.everyone, laying.key),
             )
             .await?;
             start_counting(&mut tx, ChannelId(channel.id), now).await?;
         }
+        let ids = |threads: bool| -> Vec<Uuid> {
+            let some = channels.iter().filter(|c| !threads || c.is_thread);
+            some.map(|c| c.id)
+                .filter(|id| made.contains(&ChannelId(*id)))
+                .collect()
+        };
+        settle_numbers(&mut tx, laying.key, Kind::Channel, &ids(false)).await?;
+        share_numbers(&mut tx, laying.key, &ids(true)).await?;
         tx.commit().await?;
         Ok(made)
     }

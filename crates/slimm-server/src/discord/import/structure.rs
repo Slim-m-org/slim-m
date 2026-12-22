@@ -14,7 +14,8 @@ use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
 use crate::hub::Event;
 use crate::permissions::Permissions;
-use crate::store::discord_import::NewRole;
+use crate::store::discord_import::{Laying, NewRole};
+use crate::store::now_ms;
 
 /// slim-m's role colours, in the order `rolePalette` in the client names them.
 const PALETTE: [u32; 10] = [
@@ -46,6 +47,8 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
     keep(job, "emoji", &raw["emojis"]).await?;
     keep(job, "sticker", &raw["stickers"]).await?;
     roles(job, &guild).await?;
+    // From before the list: whatever is said later is not history any more.
+    let seen_at = now_ms();
     let mut channels = job.patiently(|| job.source.channels()).await?;
     let read: Vec<Channel> = channels.iter().filter_map(Channel::read).collect();
     let (threads, raw_threads) = threads(job, &read).await?;
@@ -55,12 +58,19 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
         .filter_map(|value| Some((slimm_discord::inbound::id(&value["id"])?, value.to_string())))
         .collect();
     let rows = Layout::new(job, &read, &threads);
-    let everyone = (job.guild, job.everyone);
+    let laying = Laying {
+        key: &job.key,
+        everyone: (job.guild, job.everyone),
+        since: store
+            .discord_import(job.id)
+            .await?
+            .map_or(0, |import| import.created_at),
+    };
     store
-        .place_discord_categories(&job.key, everyone, &rows.categories)
+        .place_discord_categories(&laying, &rows.categories)
         .await?;
     let made = store
-        .place_discord_channels(&job.key, everyone, &rows.channels)
+        .place_discord_channels(&laying, &rows.channels)
         .await?;
     let known: Vec<_> = rows
         .known
@@ -74,7 +84,7 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
         })
         .collect();
     store
-        .save_discord_channels(job.guild_column(), &known)
+        .save_discord_channels((job.guild_column(), seen_at), &known)
         .await?;
     store.note_discord_import(job.id, &rows.notes).await?;
     {
@@ -195,7 +205,6 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
             snowflake: role.id,
             name: name_of(&role.name, "role"),
             permissions: to_slim(role.permissions, 0),
-            position: roles.len() as i64 + 1,
             color: role.color.map(nearest_color),
             hoist: role.hoist,
             mentionable: role.mentionable,

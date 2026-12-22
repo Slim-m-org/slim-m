@@ -203,15 +203,13 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         return Ok(was_read(job, channel.snowflake).await?);
     };
     let id = channel.snowflake;
-    // `top` itself is part of the history; a deleted one does no harm.
-    let start = channel
-        .before
-        .or(channel.top.map(|top| Snowflake(top.0 + 1)));
-    let cursor =
-        |before: Option<Snowflake>| before.map_or(Cursor::Newest, |id| Cursor::Before(id.0));
+    let start = match channel.before {
+        Some(before) => before,
+        None => Snowflake(newest_of(job, channel).await?.0 + 1),
+    };
     let mut left = (channel.expected - channel.copied).max(0) as u64;
     let mut page = job
-        .patiently(|| job.source.page(id.0, cursor(start), left))
+        .patiently(|| job.source.page(id.0, Cursor::Before(start.0), left))
         .await?;
     while let Some(oldest) = page.iter().filter_map(|m| inbound::id(&m["id"])).min() {
         left = left.saturating_sub(page.len() as u64);
@@ -221,12 +219,23 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         if is_last {
             return write.await;
         }
-        let ask = job.patiently(|| job.source.page(id.0, cursor(Some(oldest)), left));
+        let ask = job.patiently(|| job.source.page(id.0, Cursor::Before(oldest.0), left));
         let (written, next) = tokio::join!(write, ask);
         written?;
         page = next?;
     }
     Ok(was_read(job, id).await?)
+}
+
+/// Up to where a channel is history. What came later is appended, in the order it came among
+/// what is said here: a channel that was empty when it was first seen has no newest message.
+pub(super) async fn newest_of(job: &Job, channel: &ChannelRow) -> anyhow::Result<Snowflake> {
+    if let Some(top) = channel.top {
+        return Ok(top);
+    }
+    let store = &job.state.store;
+    let seen = store.discord_channel_seen_at(channel.snowflake).await?;
+    Ok(Snowflake(family::id_at(seen).saturating_sub(1)))
 }
 
 /// The check comes next; a last page says so itself.
@@ -348,11 +357,14 @@ pub(super) fn remember(
         return;
     }
     let mut book = job.book.write().expect("nothing panics under this lock");
-    for (row, (id, account)) in people.iter().zip(written) {
+    // Somebody who asked to be left out meanwhile is not among the written ones.
+    for (id, account) in written {
         book.accounts.insert(*id, *account);
-        book.people
-            .entry(*id)
-            .or_insert_with(|| row.display_name.clone());
+        if let Some(row) = people.iter().find(|row| row.snowflake == id.0) {
+            book.people
+                .entry(*id)
+                .or_insert_with(|| row.display_name.clone());
+        }
     }
 }
 

@@ -79,6 +79,19 @@ impl Side {
         }
     }
 
+    /// Makes the admin one: nobody's account can go from a Space that has no administrator.
+    pub async fn with_keeper(&self) {
+        let rights = Permissions::ADMINISTRATOR;
+        let store = &self.state.store;
+        let role = store.create_role("keeper", rights, false).await.unwrap();
+        sqlx::query("INSERT INTO member_roles (user_id, role_id) VALUES (?, ?)")
+            .bind(self.admin)
+            .bind(role)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+
     /// The same Space after its process died: nothing in memory is left.
     pub async fn restarted(&mut self) {
         self.imports().halt().await;

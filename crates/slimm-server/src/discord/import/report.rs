@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::job::{Job, Stop, note};
 use crate::store::Store;
-use crate::store::discord_import::{Import, ImportState, Note};
+use crate::store::discord_import::{Import, ImportState, Note, SAID_AT};
 
 /// Discord answers a hundred messages a second per channel.
 const PER_CHANNEL: f64 = 100.0;
@@ -78,6 +78,15 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         job.note("file_missing", &name, &why).await?;
     }
     for (part, count) in store.count_imported_extras().await? {
+        if part == SAID_AT {
+            let detail = "were said before something that was written here, and show the time of the message above them";
+            let late = Note {
+                count,
+                ..note("time_moved", "messages", detail)
+            };
+            store.note_discord_import(job.id, &[late]).await?;
+            continue;
+        }
         let kept = Note {
             count,
             ..note(

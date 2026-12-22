@@ -3,6 +3,7 @@
 
 mod api;
 mod claims;
+mod live;
 mod owner;
 mod parts;
 mod resume;

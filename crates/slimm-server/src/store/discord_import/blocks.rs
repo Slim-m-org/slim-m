@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! People who do not want to be here: a mark that recognises them without naming them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use slimm_discord::ids::Snowflake;
-use sqlx::SqliteConnection;
+use sqlx::{QueryBuilder, SqliteConnection};
 
 use super::from_column;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -18,6 +18,26 @@ pub(crate) fn person_tag(key: &[u8; 32], id: Snowflake) -> Vec<u8> {
     mac.update(b"blocked-person");
     mac.update(&id.0.to_be_bytes());
     mac.finalize().into_bytes().to_vec()
+}
+
+/// Which of these people asked to be left out.
+pub(super) async fn blocked_among(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    ids: impl Iterator<Item = Snowflake>,
+) -> anyhow::Result<HashSet<Snowflake>> {
+    let mut by_tag: HashMap<Vec<u8>, Snowflake> = ids.map(|id| (person_tag(key, id), id)).collect();
+    if by_tag.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut query = QueryBuilder::new("SELECT tag FROM imported_people_blocked WHERE tag IN (");
+    let mut list = query.separated(", ");
+    for tag in by_tag.keys() {
+        list.push_bind(tag.clone());
+    }
+    query.push(")");
+    let found: Vec<Vec<u8>> = query.build_query_scalar().fetch_all(&mut *conn).await?;
+    Ok(found.iter().filter_map(|tag| by_tag.remove(tag)).collect())
 }
 
 /// Everybody on Discord an account stands for: who it was made for, or who linked theirs.

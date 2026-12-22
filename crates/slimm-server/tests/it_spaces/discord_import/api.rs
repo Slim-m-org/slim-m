@@ -10,6 +10,9 @@ use slimm_server::permissions::Permissions;
 use super::world::Side;
 use crate::support::app::call_as;
 
+/// With the address, since that is what the server's owner is asked to agree to.
+const BEGIN: &str = "https://space.example/discord-import";
+
 /// Somebody signed in whose one role has these rights.
 async fn token_with(side: &Side, rights: Permissions) -> String {
     let store = &side.state.store;
@@ -80,22 +83,21 @@ async fn the_token_is_sealed_never_shown_and_deleted_at_the_end() {
     let (status, refused) = ask(
         &side,
         &token,
-        ("POST", "/discord-import"),
+        ("POST", BEGIN),
         json!({ "token": "not.the.token" }),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert!(!refused.to_string().contains("not.the.token"));
 
-    let (status, begun) = ask(
-        &side,
-        &token,
-        ("POST", "/discord-import"),
-        json!({ "token": TOKEN }),
-    )
-    .await;
+    let nameless = ("POST", "/discord-import");
+    let (status, _) = ask(&side, &token, nameless, json!({ "token": TOKEN })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, begun) = ask(&side, &token, ("POST", BEGIN), json!({ "token": TOKEN })).await;
     assert_eq!(status, StatusCode::CREATED, "{begun}");
     assert_eq!(begun["state"], "waiting");
+    assert_eq!(begun["space"], "https://space.example");
     let kept: String =
         sqlx::query_scalar("SELECT token FROM discord_imports WHERE token IS NOT NULL")
             .fetch_one(&side.pool)
