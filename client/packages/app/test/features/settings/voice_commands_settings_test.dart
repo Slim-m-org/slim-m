@@ -105,7 +105,7 @@ void main() {
     final patches = await _pump(tester, mode: 'always');
     expect(
       find.text(
-        'After "hey space": mark this, clip that (also marks), note ..., pause stream, play stream.',
+        'After "hey space": mark, clip, note, pause or play the stream.',
       ),
       findsOneWidget,
     );

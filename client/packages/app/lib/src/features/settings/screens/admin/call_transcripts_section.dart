@@ -285,7 +285,7 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
         SettingsSectionCard(
           title: 'Voice commands',
           description:
-              'After "$phrase": mark this, clip that (also marks), note ..., pause stream, play stream.',
+              'After "$phrase": mark, clip, note, pause or play the stream.',
           children: [
             SettingsToggleRow(
               label: voiceCommandsToggleLabel,
