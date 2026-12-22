@@ -25,6 +25,7 @@ mod canvas_toggle_migration;
 mod category_overwrite_cleanup_migration;
 mod channel_categories_backfill;
 mod clear_totp_cli;
+mod compat_reads_gate;
 mod concurrent_writes_never_lock;
 mod connector_cap_cost;
 mod cors;
