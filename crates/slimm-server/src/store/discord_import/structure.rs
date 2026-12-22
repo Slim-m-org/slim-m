@@ -89,6 +89,9 @@ async fn write_rules(
     Ok(())
 }
 
+/// A server can have tens of thousands of threads; nobody's message waits for all of them.
+const CHANNELS_AT_ONCE: usize = 50;
+
 impl Store {
     pub(crate) async fn imported_everyone_role(&self) -> anyhow::Result<RoleId> {
         Ok(
@@ -213,14 +216,31 @@ impl Store {
         everyone: (Snowflake, RoleId),
         channels: &[NewChannelRow],
     ) -> anyhow::Result<Vec<ChannelId>> {
-        let mut tx = self.begin_write().await?;
-        let now = now_ms();
         let offset: i64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(position), -1) + 1 FROM channels
               WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL",
         )
-        .fetch_one(&mut *tx)
+        .fetch_one(&self.pool)
         .await?;
+        let mut made = Vec::new();
+        for part in channels.chunks(CHANNELS_AT_ONCE) {
+            made.extend(
+                self.place_some_channels(key, everyone, offset, part)
+                    .await?,
+            );
+        }
+        Ok(made)
+    }
+
+    async fn place_some_channels(
+        &self,
+        key: &[u8; 32],
+        everyone: (Snowflake, RoleId),
+        offset: i64,
+        channels: &[NewChannelRow],
+    ) -> anyhow::Result<Vec<ChannelId>> {
+        let mut tx = self.begin_write().await?;
+        let now = now_ms();
         let mut made = Vec::new();
         for channel in channels {
             let done = sqlx::query(

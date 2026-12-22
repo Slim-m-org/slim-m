@@ -454,19 +454,30 @@ impl Store {
 
     /// Replies whose original was deleted on Discord: the number stays with the message.
     pub(crate) async fn settle_discord_replies(&self) -> anyhow::Result<i64> {
-        let mut tx = self.begin_write().await?;
-        sqlx::query(
-            "INSERT INTO imported_message_extras (message_id, body)
-             SELECT child, json_object('reply_to', CAST(parent AS TEXT)) FROM discord_import_replies WHERE true
-             ON CONFLICT DO UPDATE SET body = json_patch(body, excluded.body)",
-        )
-        .execute(&mut *tx)
-        .await?;
-        let settled = sqlx::query("DELETE FROM discord_import_replies")
+        let mut all = 0;
+        loop {
+            let mut tx = self.begin_write().await?;
+            sqlx::query(
+                "INSERT INTO imported_message_extras (message_id, body)
+                 SELECT child, json_object('reply_to', CAST(parent AS TEXT))
+                   FROM (SELECT child, parent FROM discord_import_replies ORDER BY child LIMIT 500) WHERE true
+                 ON CONFLICT DO UPDATE SET body = json_patch(body, excluded.body)",
+            )
             .execute(&mut *tx)
             .await?;
-        tx.commit().await?;
-        Ok(settled.rows_affected() as i64)
+            let settled = sqlx::query(
+                "DELETE FROM discord_import_replies WHERE child IN
+                   (SELECT child FROM discord_import_replies ORDER BY child LIMIT 500)",
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            tx.commit().await?;
+            all += settled as i64;
+            if settled < 500 {
+                return Ok(all);
+            }
+        }
     }
 }
 

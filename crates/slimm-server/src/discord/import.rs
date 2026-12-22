@@ -407,6 +407,13 @@ impl Imports {
     /// Writes down why a copy stopped; only something that may pass leaves it paused.
     async fn over(&self, state: &AppState, id: Uuid, stop: Stop) {
         let written = match &stop {
+            Stop::Here => {
+                let why = "this server had a problem; its log says more";
+                state
+                    .store
+                    .set_discord_import_state(id, ImportState::Paused, Some(why))
+                    .await
+            }
             Stop::Later(why) => {
                 state
                     .store
@@ -430,7 +437,7 @@ impl Imports {
         if let Err(err) = written {
             tracing::error!(error = %err, "a stopped Discord import could not be written down");
         }
-        if !matches!(stop, Stop::Later(_)) {
+        if !matches!(stop, Stop::Later(_) | Stop::Here) {
             self.forget(id).await;
         }
     }

@@ -21,8 +21,34 @@ const CLOCK_EVERY: Duration = Duration::from_secs(5);
 /// How often Discord is asked who owns the server now.
 const CONFIRM_EVERY: Duration = Duration::from_secs(60);
 
-/// Runs until it is done, or until the agreement ends.
+/// An error of this server is tried again this often in a row, a little later each time.
+const TRIES: u32 = 5;
+/// Going on for this long makes the next error a new one.
+const WENT_WELL: Duration = Duration::from_secs(10 * 60);
+
+/// Goes on by itself after an error of this server, since every step can run again.
 pub(super) async fn run(job: Arc<Job>) -> Result<(), Stop> {
+    let mut failed = 0;
+    loop {
+        let began = Instant::now();
+        let result = once(job.clone()).await;
+        if !matches!(result, Err(Stop::Here)) {
+            return result;
+        }
+        failed = if began.elapsed() < WENT_WELL {
+            failed + 1
+        } else {
+            1
+        };
+        if failed == TRIES {
+            return result;
+        }
+        tokio::time::sleep(Duration::from_secs(2) * failed).await;
+    }
+}
+
+/// Runs until it is done, or until the agreement ends.
+async fn once(job: Arc<Job>) -> Result<(), Stop> {
     job.source.confirm().await?;
     tokio::select! {
         done = steps(&job) => done,
@@ -38,8 +64,9 @@ async fn keep_watch(job: &Job) -> Stop {
         tokio::time::sleep(CLOCK_EVERY).await;
         let ms = since.elapsed().as_millis() as i64;
         since = Instant::now();
+        // Only the time left is worked out from it, so a busy moment is no reason to stop.
         if let Err(err) = job.state.store.add_discord_import_time(job.id, ms).await {
-            return err.into();
+            tracing::warn!(error = %err, "the time a Discord import took was not written down");
         }
         if confirmed.elapsed() < CONFIRM_EVERY {
             continue;

@@ -183,3 +183,18 @@ async fn counting_finds_what_was_deleted_without_reading_everything_again() {
         + 60;
     assert!(pages < once + 60, "{pages} pages for {once}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_that_is_busy_for_too_long_does_not_stop_the_copy() {
+    let side = Side::new("import-busy", middle()).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 200).await;
+    // Longer than a statement waits for its turn.
+    let hog = side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(5600)).await;
+    hog.rollback().await.unwrap();
+    side.done().await;
+    side.assert_same().await;
+}

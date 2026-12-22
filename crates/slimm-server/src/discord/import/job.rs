@@ -63,12 +63,14 @@ pub(super) enum Stop {
     Token,
     /// Something that may work later: the copy waits, paused.
     Later(String),
+    /// An error of this server, such as a database that was busy for too long.
+    Here,
 }
 
 impl From<anyhow::Error> for Stop {
     fn from(err: anyhow::Error) -> Self {
         tracing::error!(error = %err, "a Discord import stopped on an error of this server");
-        Self::Later("this server had a problem; its log says more".to_owned())
+        Self::Here
     }
 }
 

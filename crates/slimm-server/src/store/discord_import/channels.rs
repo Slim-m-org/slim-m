@@ -82,6 +82,17 @@ impl Store {
         guild: i64,
         channels: &[(ChannelRow, String)],
     ) -> anyhow::Result<()> {
+        for part in channels.chunks(500) {
+            self.save_some_channels(guild, part).await?;
+        }
+        Ok(())
+    }
+
+    async fn save_some_channels(
+        &self,
+        guild: i64,
+        channels: &[(ChannelRow, String)],
+    ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         for (channel, raw) in channels {
             sqlx::query(
