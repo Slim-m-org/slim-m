@@ -373,7 +373,9 @@ async fn decline(
         )
         .await;
         match state.voice.remove_participant(channel_id, caller_id).await {
-            Ok(()) | Err(VoiceError::Unavailable) => {}
+            // They may have still been on an earlier answered call, which their own hangup can no longer end.
+            Ok(()) => finish_call(&state, channel_id).await,
+            Err(VoiceError::Unavailable) => {}
             Err(VoiceError::Internal(err)) => {
                 tracing::warn!(error = %err, %channel_id, "failed to remove a caller after a declined ring");
             }

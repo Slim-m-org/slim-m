@@ -10,6 +10,7 @@ mod call_audio;
 mod call_audio_privacy;
 mod call_audio_resume;
 mod call_lengths;
+mod call_lengths_evicted;
 mod call_records;
 mod call_stats;
 mod call_stats_scale;

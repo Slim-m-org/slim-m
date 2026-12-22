@@ -248,10 +248,14 @@ pub async fn sweep_stale_call_rings_at(
         )
         .await;
         match voice.remove_participant(channel_id, caller_id).await {
-            Ok(()) => tracing::info!(
-                %channel_id,
-                "released a dm call room nobody answered before the ring timed out"
-            ),
+            Ok(()) => {
+                tracing::info!(
+                    %channel_id,
+                    "released a dm call room nobody answered before the ring timed out"
+                );
+                // They may have still been on an earlier answered call, which their own hangup can no longer end.
+                voice::finish_answered_call(store, hub, voice, channel_id).await;
+            }
             Err(voice::VoiceError::Unavailable) => {}
             Err(voice::VoiceError::Internal(err)) => tracing::warn!(
                 error = %err,

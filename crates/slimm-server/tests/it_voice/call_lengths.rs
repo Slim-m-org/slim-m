@@ -184,21 +184,21 @@ async fn the_edited_frame_of_a_finished_call_carries_its_length() {
 }
 
 /// Everyone in one DM, with Ava's call to Ben answered.
-struct Answered {
-    h: Harness,
-    ava: String,
-    ava_id: UserId,
-    ben: String,
-    ben_id: UserId,
-    channel: String,
+pub(super) struct Answered {
+    pub(super) h: Harness,
+    pub(super) ava: String,
+    pub(super) ava_id: UserId,
+    pub(super) ben: String,
+    pub(super) ben_id: UserId,
+    pub(super) channel: String,
 }
 
 impl Answered {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::on(harness().await).await
     }
 
-    async fn on(h: Harness) -> Self {
+    pub(super) async fn on(h: Harness) -> Self {
         let (ava, ava_id) = register(&h.store, "ava").await;
         let (ben, ben_id) = register(&h.store, "ben").await;
         let channel = open_dm(&h.app, &ava, &ben_id).await;
@@ -214,21 +214,21 @@ impl Answered {
         call
     }
 
-    async fn ring_and_answer(&self) {
+    pub(super) async fn ring_and_answer(&self) {
         let rang = ring(&self.h.app, &self.channel, &self.ava).await;
         assert_eq!(rang, StatusCode::OK);
         self.joins(&self.ben).await;
     }
 
-    async fn joins(&self, who: &str) {
+    pub(super) async fn joins(&self, who: &str) {
         beat(&self.h.app, "POST", &self.channel, who).await;
     }
 
-    async fn leaves(&self, who: &str) {
+    pub(super) async fn leaves(&self, who: &str) {
         beat(&self.h.app, "DELETE", &self.channel, who).await;
     }
 
-    fn channel_id(&self) -> ChannelId {
+    pub(super) fn channel_id(&self) -> ChannelId {
         ChannelId(self.channel.parse().unwrap())
     }
 
@@ -241,8 +241,8 @@ impl Answered {
     }
 
     /// Every record's length, oldest call first.
-    async fn lengths(&self) -> Vec<Option<i64>> {
-        let mut calls = calls_in(&self.h.app, &self.channel, &self.ben).await;
+    pub(super) async fn lengths(&self) -> Vec<Option<i64>> {
+        let mut calls = calls_in(&self.h.app, &self.channel, &self.ava).await;
         calls.sort_by_key(|m| m["seq"].as_i64());
         calls
             .iter()
@@ -251,7 +251,7 @@ impl Answered {
     }
 }
 
-const TALK: Duration = Duration::from_millis(60);
+pub(super) const TALK: Duration = Duration::from_millis(60);
 
 /// Ben leaves while Ava waits, and Ava rings him again: both calls were answered, so both have a length.
 #[tokio::test]
