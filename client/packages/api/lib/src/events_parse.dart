@@ -23,6 +23,7 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
       ),
     'voice.command_heard' when decoded['channel_id'] is String =>
       VoiceCommandHeard(channelId: decoded['channel_id'] as String),
+    'voice.command_confirm' => VoiceCommandConfirm.tryParse(decoded),
     _ => null,
   };
 }
