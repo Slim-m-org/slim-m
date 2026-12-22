@@ -166,7 +166,10 @@ class _Card extends ConsumerStatefulWidget {
 class _CardState extends ConsumerState<_Card> {
   final _scope = FocusScopeNode(debugLabel: 'spoken-confirm');
   final _cancel = FocusNode(debugLabel: 'spoken-confirm-cancel');
+  static _CardState? _live;
+
   FocusNode? _before;
+  bool _handedOff = false;
   bool _hovered = false;
   late final SpokenConfirmController _controller = ref.read(
     spokenConfirmProvider.notifier,
@@ -177,12 +180,28 @@ class _CardState extends ConsumerState<_Card> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
     _scope.addListener(_syncEngaged);
+    _takeFocusFromReplaced();
+  }
+
+  /// A replaced card that held focus passes it, and the place to give back, on.
+  void _takeFocusFromReplaced() {
+    final old = _live;
+    _live = this;
+    if (old == null || old == this || !old._scope.hasFocus) return;
+    old._handedOff = true;
+    _before = old._before;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _cancel.requestFocus();
+    });
   }
 
   @override
   void deactivate() {
     final before = _before;
-    if (_scope.hasFocus && before != null && before.context != null) {
+    if (!_handedOff &&
+        _scope.hasFocus &&
+        before != null &&
+        before.context != null) {
       before.requestFocus();
     }
     super.deactivate();
@@ -190,6 +209,7 @@ class _CardState extends ConsumerState<_Card> {
 
   @override
   void dispose() {
+    if (_live == this) _live = null;
     HardwareKeyboard.instance.removeHandler(_onKey);
     _scope.removeListener(_syncEngaged);
     _controller.setEngaged(false);

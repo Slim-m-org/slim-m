@@ -313,6 +313,30 @@ void main() {
     expect(find.text('Aida'), findsOneWidget);
   });
 
+  spokenTest('a command replacing the card keeps focus in the new card and '
+      'Escape then gives it back', (tester) async {
+    final rig = await pumpSpokenCard(tester);
+    await _arrive(tester, rig, spokenFrame());
+    await _ready(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+    await tester.pump();
+    await _arrive(
+      tester,
+      rig,
+      spokenFrame(people: const [('u2', 'Aida', 'aida')]),
+    );
+    expect(find.text('Aida'), findsOneWidget);
+    expect(rig.composer.hasPrimaryFocus, isFalse);
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'spoken-confirm-cancel',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(_card, findsNothing);
+    expect(rig.composer.hasPrimaryFocus, isTrue);
+  });
+
   spokenTest('a card on an account not on screen waits and is not ready', (
     tester,
   ) async {
