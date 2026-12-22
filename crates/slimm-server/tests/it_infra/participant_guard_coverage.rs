@@ -112,6 +112,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "PUT /messages/{message_id}/reactions/{emoji}",
             "POST /channels/{channel_id}/messages/{message_id}/thread",
             "POST /channels/{channelId}/ephemeral-messages",
+            "PUT /channels/{channelId}/ephemeral-messages/{messageId}",
             "PUT /channels/{channelId}/messages/{messageId}/components",
             "POST /channels/{channel_id}/messages/apps",
             "DELETE /channels/{channel_id}/messages/{message_id}/link-previews",

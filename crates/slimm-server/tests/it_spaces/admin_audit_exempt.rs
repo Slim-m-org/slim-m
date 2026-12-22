@@ -237,6 +237,16 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/blocks/{user_id}", OWN_DATA),
     (
         "POST",
+        "/channels/{channelId}/app-commands/{commandId}/run",
+        OWN_DATA,
+    ),
+    (
+        "POST",
+        "/channels/{channelId}/app-commands/{commandId}/suggestions",
+        OWN_DATA,
+    ),
+    (
+        "POST",
         "/channels/{channelId}/bot-ui/{botId}/interactions",
         OWN_DATA,
     ),
@@ -261,6 +271,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/channels/{channel_id}/canvas/cursor", OWN_DATA),
     ("DELETE", "/channels/{channel_id}/canvas/cursor", OWN_DATA),
     ("POST", "/channels/{channelId}/ephemeral-messages", OWN_DATA),
+    (
+        "PUT",
+        "/channels/{channelId}/ephemeral-messages/{messageId}",
+        OWN_DATA,
+    ),
     (
         "POST",
         "/channels/{channelId}/interactions/{interactionId}/ack",

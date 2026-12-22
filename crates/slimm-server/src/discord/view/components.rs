@@ -78,8 +78,8 @@ fn menu(select: Select, extras: &Extras) -> Component {
         custom_id: Some(select.custom_id),
         placeholder: select.placeholder,
         options: (kind == STRING_SELECT).then(|| options.collect()),
-        min_values: i64::try_from(select.min_values).ok(),
-        max_values: i64::try_from(select.max_values).ok(),
+        min_values: Some(select.min_values.into()),
+        max_values: Some(select.max_values.into()),
         disabled: select.disabled,
         ..Component::default()
     }

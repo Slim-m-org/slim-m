@@ -114,7 +114,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
             [
                 "channels",
                 "{}",
-                "permissions" | "thread-parent" | "bot-commands" | "bot-ui",
+                "permissions" | "thread-parent" | "app-commands" | "bot-commands" | "bot-ui",
             ],
         )
         | ("GET", ["bots", "{}", "commands"])

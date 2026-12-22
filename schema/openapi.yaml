@@ -21317,6 +21317,7 @@ components:
       properties:
         type:
           type: integer
+          format: int32
         name:
           type: string
         description:
@@ -21339,6 +21340,7 @@ components:
           type: array
           items:
             type: integer
+            format: int32
           description: Discord's channel types a channel option accepts.
         min_value:
           type: number
@@ -21346,8 +21348,10 @@ components:
           type: number
         min_length:
           type: integer
+          format: int32
         max_length:
           type: integer
+          format: int32
         name_localizations:
           type: object
           nullable: true
@@ -21379,6 +21383,7 @@ components:
           type: string
         type:
           type: integer
+          format: int32
         value:
           description: >-
             Text, a number or a boolean; a person, role or channel by its id.
