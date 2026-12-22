@@ -2138,6 +2138,7 @@
 "test/features/voice/space_video_limits_test.dart": 1.0,
 "test/features/voice/spoken_confirm_card_test.dart": 3.0,
 "test/features/voice/spoken_confirm_flow_test.dart": 3.0,
+"test/features/voice/spoken_confirm_focus_test.dart": 4.0,
 "test/features/voice/spoken_confirm_safety_test.dart": 4.0,
 "test/features/voice/stopped_share_restore_test.dart": 1.9,
 "test/features/voice/stream_control_strip_test.dart": 2.0,

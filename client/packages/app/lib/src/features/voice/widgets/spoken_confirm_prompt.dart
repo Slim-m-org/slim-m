@@ -167,7 +167,6 @@ class _CardState extends ConsumerState<_Card> {
   static _CardState? _live;
 
   FocusNode? _before;
-  bool _refocus = false;
   bool _handedOff = false;
   bool _hovered = false;
   late final SpokenConfirmController _controller = ref.read(
@@ -193,23 +192,11 @@ class _CardState extends ConsumerState<_Card> {
 
   /// Cancel when it is drawn, otherwise the first control left in the card.
   void _focusAnswer() {
-    if (_cancel.context != null) {
+    if (_cancel.parent != null) {
       _cancel.requestFocus();
     } else {
-      _scope.requestFocus();
-    }
-  }
-
-  @override
-  void didUpdateWidget(_Card old) {
-    super.didUpdateWidget(old);
-    final changed = (old.state.error != null) != (widget.state.error != null);
-    if (changed && _scope.hasFocus && !_refocus) {
-      _refocus = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _refocus = false;
-        if (mounted) _focusAnswer();
-      });
+      final first = ReadingOrderTraversalPolicy().findFirstFocus(_scope);
+      (first ?? _scope).requestFocus();
     }
   }
 
@@ -287,14 +274,13 @@ class _CardState extends ConsumerState<_Card> {
         _hovered = false;
         _syncEngaged();
       },
-      child: FocusScope(
-        node: _scope,
-        child: FocusTraversalGroup(
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape):
-                  _controller.close,
-            },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _controller.close,
+        },
+        child: FocusScope(
+          node: _scope,
+          child: FocusTraversalGroup(
             child: _Shell(
               child: Padding(
                 key: SpokenConfirmPrompt.cardKey,
