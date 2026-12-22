@@ -37,6 +37,7 @@ use crate::store::Edited;
 pub(crate) use self::message_dto::{AttachmentDto, CallDto, MessageDto, ReactionDto};
 pub(crate) use self::message_validation::parse_uuid;
 
+mod message_commands;
 pub(super) mod message_components;
 pub(super) mod message_dto;
 pub(super) mod message_enrich;

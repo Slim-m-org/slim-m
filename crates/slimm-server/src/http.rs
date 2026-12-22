@@ -18,6 +18,7 @@ use load_limits::{
 mod admin_alerts;
 pub mod admin_audit;
 mod analytics;
+mod app_commands;
 mod apps;
 mod asset_response;
 mod attachment_compress;
@@ -386,6 +387,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(read_states::routes())
         .merge(threads::routes())
         .merge(bots::routes())
+        .merge(app_commands::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
         .merge(ephemeral_messages::routes())

@@ -23,9 +23,9 @@ lopdf = { version = "0.42.0", default-features = false }
 # NFKC folding for role-name uniqueness; already in the lockfile through url.
 unicode-normalization = "0.1"
 slimm-discord = { path = "../slimm-discord" }
-# Forms with files on the Discord-shaped API; already in the lockfile through axum.
+# Forms with files on the Discord-shaped API: axum has no reader that outlives a request.
 multer = "3"
-# The Discord-shaped live connection's zlib stream; already in the lockfile through async-compression.
+# The Discord-shaped live connection's zlib stream; already in the lockfile through lopdf.
 flate2 = "1"
 # TCP_NOTSENT_LOWAT on accepted sockets; already in the lockfile through tokio.
 socket2 = { version = "0.6", features = ["all"] }

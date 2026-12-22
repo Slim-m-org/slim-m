@@ -15,6 +15,7 @@ pub(crate) mod answer;
 pub(crate) mod modal;
 mod payload;
 mod resolved;
+mod texts;
 
 pub(crate) use payload::payload;
 

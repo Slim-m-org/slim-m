@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Which registered commands one member may use in one channel.
+
+use std::collections::{HashMap, HashSet};
+
+use slimm_discord::command::{CHAT, Command};
+use slimm_discord::interaction::OptionValue;
+use slimm_discord::permissions;
+use uuid::Uuid;
+
+use super::may_use;
+use crate::discord::commands::wire;
+use crate::discord::ids::Ids;
+use crate::http::AppState;
+use crate::http::error::ApiError;
+use crate::ids::{ChannelId, UserId};
+use crate::permissions::Permissions;
+use crate::store::{CommandRun, DM_CHANNEL_KIND, StoredCommand};
+
+pub(super) struct Offer {
+    pub(super) id: Uuid,
+    pub(super) bot_id: UserId,
+    pub(super) bot_name: String,
+    pub(super) command: Command,
+    in_guild: bool,
+}
+
+impl Offer {
+    pub(super) fn run(&self, options: Vec<OptionValue>) -> CommandRun {
+        CommandRun {
+            id: self.id,
+            name: self.command.name.clone(),
+            kind: self.command.kind,
+            in_guild: self.in_guild,
+            options,
+            target_user: None,
+            target_message: None,
+        }
+    }
+}
+
+/// Everything on offer to `person` in `channel_id`; nothing where they may not write.
+pub(super) async fn offered(
+    state: &AppState,
+    person: UserId,
+    channel_id: ChannelId,
+) -> anyhow::Result<Vec<Offer>> {
+    let Some(rights) = may_use(state, person, channel_id).await? else {
+        return Ok(Vec::new());
+    };
+    let store = &state.store;
+    let Some(channel) = store.channel(channel_id).await? else {
+        return Ok(Vec::new());
+    };
+    let private = channel.kind == DM_CHANNEL_KIND;
+    let all = store.live_discord_commands().await?;
+    let names = bots_here(state, channel_id, &all).await?;
+    let mut taken = HashSet::new();
+    let mut offers = Vec::new();
+    for stored in all {
+        let Some(bot_name) = names.get(&stored.bot_id) else {
+            continue;
+        };
+        if private && stored.in_guild {
+            continue;
+        }
+        // The server's own come first, and hide a global one of the same name.
+        if !taken.insert((stored.bot_id, stored.kind, stored.name.clone())) {
+            continue;
+        }
+        let command = wire(Ids(store), &stored).await?;
+        if fits(&command, private) && allows(&command, rights) {
+            offers.push(Offer {
+                id: stored.id,
+                bot_id: stored.bot_id,
+                bot_name: bot_name.clone(),
+                in_guild: stored.in_guild,
+                command,
+            });
+        }
+    }
+    Ok(offers)
+}
+
+/// The names of the bots with commands that are members here, see the channel and are not timed out.
+async fn bots_here(
+    state: &AppState,
+    channel_id: ChannelId,
+    commands: &[StoredCommand],
+) -> anyhow::Result<HashMap<UserId, String>> {
+    let store = &state.store;
+    let mut bots: Vec<UserId> = commands.iter().map(|command| command.bot_id).collect();
+    bots.sort_unstable();
+    bots.dedup();
+    let silenced = store.timed_out_among_until(&bots).await?;
+    let mut names = HashMap::new();
+    for bot in bots.into_iter().filter(|bot| !silenced.contains_key(bot)) {
+        if store.is_member(bot).await?
+            && store
+                .has_permission(bot, channel_id, Permissions::VIEW_CHANNEL)
+                .await?
+            && let Some(profile) = store.user_profile(bot).await?
+        {
+            names.insert(bot, profile.display_name);
+        }
+    }
+    Ok(names)
+}
+
+/// Whether the bot meant the command for this kind of place.
+fn fits(command: &Command, private: bool) -> bool {
+    const GUILD: u64 = 0;
+    const BOT_DM: u64 = 1;
+    let place = if private { BOT_DM } else { GUILD };
+    match command.contexts.as_ref().and_then(|list| list.as_array()) {
+        Some(list) => list.iter().any(|one| one.as_u64() == Some(place)),
+        None => !private || command.dm_permission,
+    }
+}
+
+/// Holds a member to the rights the bot set for the command, as Discord does by default.
+fn allows(command: &Command, rights: Permissions) -> bool {
+    let Some(needed) = command.default_member_permissions.as_deref() else {
+        return true;
+    };
+    let held = permissions::resolved(rights.bits());
+    if held & permissions::ADMINISTRATOR != 0 {
+        return true;
+    }
+    match needed.parse::<u64>() {
+        // Zero is Discord's way to say administrators only.
+        Ok(0) | Err(_) => false,
+        Ok(needed) => held & needed == needed,
+    }
+}
+
+pub(super) async fn find(
+    state: &AppState,
+    person: UserId,
+    channel_id: ChannelId,
+    id: Uuid,
+) -> Result<Offer, ApiError> {
+    let offers = offered(state, person, channel_id).await?;
+    let found = offers.into_iter().find(|offer| offer.id == id);
+    found.ok_or(ApiError::NotFound("command not found"))
+}
+
+/// The typed commands called `name`, of which only one should answer.
+pub(super) async fn named(
+    state: &AppState,
+    person: UserId,
+    channel_id: ChannelId,
+    name: &str,
+) -> anyhow::Result<Option<Offer>> {
+    let name = name.to_lowercase();
+    let offers = offered(state, person, channel_id).await?;
+    let mut fitting = offers
+        .into_iter()
+        .filter(|offer| offer.command.kind == CHAT && offer.command.name == name);
+    Ok(fitting.next())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_command_keeps_to_its_places_and_its_people() {
+        let command = |value| serde_json::from_value::<Command>(value).unwrap();
+        assert!(fits(&command(json!({"contexts": [0]})), false));
+        assert!(!fits(&command(json!({"contexts": [0]})), true));
+        assert!(!fits(&command(json!({"dm_permission": false})), true));
+        let member = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+        let ban = command(json!({"default_member_permissions": "4"}));
+        assert!(!allows(&ban, member));
+        assert!(allows(&command(json!({})), member));
+        assert!(!allows(
+            &command(json!({"default_member_permissions": "0"})),
+            member
+        ));
+    }
+}

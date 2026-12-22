@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Commands bots registered through the Discord-compatible API, as a member meets them:
+//! which there are, running one, and asking its bot for suggestions while typing.
+//! See docs/discord-compat/design.md.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::routing::{get, post};
+use serde::{Deserialize, Serialize};
+use slimm_discord::command::{CHAT, Choice, CommandOption, MESSAGE, USER, check};
+use slimm_discord::interaction::OptionValue;
+use uuid::Uuid;
+
+use super::AppState;
+use super::error::ApiError;
+use super::extract::{AUTHED_READ, AuthedLimited, INTERACTION, Json};
+use super::interactions::{InteractionDto, record_and_publish};
+use super::messages::parse_uuid;
+use super::participant::Participant;
+use crate::hub::Event;
+use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
+use crate::permissions::Permissions;
+use crate::store::{CommandRun, Interaction, InteractionInput, InteractionKind, now_ms};
+
+mod discovery;
+mod offers;
+mod typed;
+mod values;
+
+pub(super) use discovery::composer_hints;
+use offers::{Offer, find, offered};
+pub(super) use typed::typed;
+
+/// A command's options are a few short values.
+const BODY_LIMIT: usize = 64 * 1024;
+/// How long a bot may take to suggest something, as on Discord.
+const SUGGESTION_WAIT: Duration = Duration::from_secs(3);
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/channels/{channelId}/app-commands", get(list))
+        .route(
+            "/channels/{channelId}/app-commands/{commandId}/run",
+            post(run),
+        )
+        .route(
+            "/channels/{channelId}/app-commands/{commandId}/suggestions",
+            post(suggest),
+        )
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+/// One command on offer. `options` is as the bot registered it, in Discord's form.
+#[derive(Serialize)]
+struct AppCommandDto {
+    id: Uuid,
+    bot_user_id: Uuid,
+    bot_display_name: String,
+    /// `chat`, `user` or `message`: typed, or picked from the menu of a person or a message.
+    kind: &'static str,
+    name: String,
+    description: String,
+    options: Vec<CommandOption>,
+    /// The bot has no live socket, so running the command gets no answer.
+    offline: bool,
+}
+
+impl AppCommandDto {
+    fn new(state: &AppState, offer: Offer) -> Self {
+        Self {
+            id: offer.id,
+            bot_user_id: offer.bot_id.0,
+            bot_display_name: offer.bot_name,
+            kind: match offer.command.kind {
+                USER => "user",
+                MESSAGE => "message",
+                _ => "chat",
+            },
+            name: offer.command.name,
+            description: offer.command.description,
+            options: offer.command.options,
+            offline: !state.hub.presence().is_connected(offer.bot_id),
+        }
+    }
+}
+
+/// Empty for a caller who cannot see the channel, so this is no oracle for whether it exists.
+async fn list(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    Path(channel_id): Path<String>,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<AppCommandDto>>, ApiError> {
+    let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let offers = offered(&state, ctx.user_id, channel_id).await?;
+    let shown = offers
+        .into_iter()
+        .map(|offer| AppCommandDto::new(&state, offer));
+    Ok(Json(shown.collect()))
+}
+
+#[derive(Deserialize)]
+struct RunRequest {
+    /// Chosen by the client, so a retried run is the same run.
+    id: String,
+    /// Filled-in options in Discord's nested form; people, roles and channels by their own id.
+    #[serde(default)]
+    options: Vec<OptionValue>,
+    /// The person or message a context menu command was used on.
+    #[serde(default)]
+    target_id: Option<String>,
+}
+
+async fn run(
+    Participant(ctx): Participant<INTERACTION>,
+    Path((channel_id, command_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    Json(req): Json<RunRequest>,
+) -> Result<Json<InteractionDto>, ApiError> {
+    let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let offer = find(&state, ctx.user_id, channel_id, parse_uuid(&command_id)?).await?;
+    let id = InteractionId(parse_uuid(&req.id)?);
+    let options = values::from_client(&state, (ctx.user_id, channel_id), req.options).await?;
+    check(&offer.command, &options, false).map_err(refused)?;
+    let mut run = offer.run(options);
+    let target = req.target_id.as_deref().map(parse_uuid).transpose()?;
+    match (offer.command.kind, target) {
+        (CHAT, None) => {}
+        (USER, Some(id)) if state.store.is_member(UserId(id)).await? => {
+            run.target_user = Some(UserId(id));
+        }
+        (MESSAGE, Some(id)) => {
+            let message = state.store.message(MessageId(id)).await?;
+            let here = message.filter(|message| message.channel_id == channel_id);
+            run.target_message = Some(here.ok_or(ApiError::NotFound("message not found"))?.id);
+        }
+        _ => return Err(ApiError::BadRequest("target_id does not fit this command")),
+    }
+    start(&state, (ctx.user_id, channel_id, id), &offer, run).await
+}
+
+fn refused(said: slimm_discord::command::Refused) -> ApiError {
+    ApiError::BadRequestDetail(said.0)
+}
+
+/// Hands a command to its bot as one interaction, once however often it is sent.
+async fn start(
+    state: &AppState,
+    (person, channel_id, id): (UserId, ChannelId, InteractionId),
+    offer: &Offer,
+    run: CommandRun,
+) -> Result<Json<InteractionDto>, ApiError> {
+    let profile = state.store.user_profile(person).await?;
+    let display_name = profile.ok_or(ApiError::Forbidden)?.display_name;
+    let fresh = interaction(offer, (person, channel_id, id), InteractionKind::Command);
+    let input = InteractionInput {
+        command: Some(run),
+        ..InteractionInput::default()
+    };
+    record_and_publish(state, fresh, display_name, input).await
+}
+
+fn interaction(
+    offer: &Offer,
+    (clicker_id, channel_id, id): (UserId, ChannelId, InteractionId),
+    kind: InteractionKind,
+) -> Interaction {
+    Interaction {
+        id,
+        bot_id: offer.bot_id,
+        clicker_id,
+        channel_id,
+        message_id: None,
+        custom_id: offer.command.name.clone(),
+        kind,
+        option_id: None,
+        created_at: now_ms(),
+        answered: false,
+    }
+}
+
+#[derive(Deserialize)]
+struct SuggestRequest {
+    /// The options so far; the one being typed has `focused` set.
+    options: Vec<OptionValue>,
+}
+
+#[derive(Serialize)]
+struct SuggestionsDto {
+    choices: Vec<Choice>,
+}
+
+/// Asks the bot what could stand in the option being typed. No answer in time is an empty list.
+async fn suggest(
+    Participant(ctx): Participant<AUTHED_READ>,
+    Path((channel_id, command_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    Json(req): Json<SuggestRequest>,
+) -> Result<Json<SuggestionsDto>, ApiError> {
+    let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let offer = find(&state, ctx.user_id, channel_id, parse_uuid(&command_id)?).await?;
+    let options = values::from_client(&state, (ctx.user_id, channel_id), req.options).await?;
+    check(&offer.command, &options, true).map_err(refused)?;
+    if !has_open_question(&offer.command.options, &options) {
+        return Err(ApiError::BadRequest(
+            "no option with suggestions is focused",
+        ));
+    }
+    let id = InteractionId(Uuid::now_v7());
+    let place = (ctx.user_id, channel_id, id);
+    let asked = interaction(&offer, place, InteractionKind::Autocomplete);
+    let mut question = state.hub.suggestions().ask(asked.clone());
+    state.hub.publish(Event::InteractionCreated {
+        interaction: Arc::new(asked),
+        clicker_display_name: String::new(),
+        input: Arc::new(InteractionInput {
+            command: Some(offer.run(options)),
+            ..InteractionInput::default()
+        }),
+    });
+    let choices = tokio::time::timeout(SUGGESTION_WAIT, &mut question.answer).await;
+    let choices = choices.ok().and_then(Result::ok).unwrap_or_default();
+    Ok(Json(SuggestionsDto { choices }))
+}
+
+/// Whether the focused option, at whatever depth, is one the bot makes suggestions for.
+fn has_open_question(wanted: &[CommandOption], given: &[OptionValue]) -> bool {
+    given.iter().any(|one| {
+        let spec = wanted.iter().find(|spec| spec.name == one.name);
+        spec.is_some_and(|spec| match one.options.as_deref() {
+            Some(inner) => has_open_question(&spec.options, inner),
+            None => one.focused && spec.autocomplete,
+        })
+    })
+}
+
+/// Whether `person` may be offered anything in `channel_id` at all.
+async fn may_use(
+    state: &AppState,
+    person: UserId,
+    channel_id: ChannelId,
+) -> anyhow::Result<Option<Permissions>> {
+    let rights = state
+        .store
+        .permissions_in_channel(person, channel_id)
+        .await?;
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    let may = rights.contains(needed) && !state.store.is_bot(person).await?;
+    Ok(may.then_some(rights))
+}

@@ -169,7 +169,9 @@ async fn command(
     channel: ChannelId,
 ) -> anyhow::Result<InteractionData> {
     let mut finder = Finder::new(view, channel);
-    finder.options(&run.options).await?;
+    let mut options = run.options.clone();
+    super::texts::to_discord_texts(view, &mut options).await?;
+    finder.options(&options).await?;
     let mut target = None;
     if let Some(user) = run.target_user {
         target = Some(finder.user(user).await?);
@@ -181,7 +183,7 @@ async fn command(
         id: Some(view.ids().out(Kind::Command, run.id).await?),
         name: Some(run.name.clone()),
         kind: Some(run.kind),
-        options: run.options.clone(),
+        options,
         guild_id: match run.in_guild {
             true => Some(view.guild_id().await?),
             false => None,

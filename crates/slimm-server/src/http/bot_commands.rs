@@ -195,10 +195,19 @@ async fn list_channel_commands(
     if !caller_permissions.contains(Permissions::VIEW_CHANNEL) {
         return Ok(Json(Vec::new()));
     }
-    let commands = state
+    let mut commands = state
         .store
         .visible_bot_commands(channel_id, caller_permissions)
         .await?;
+    let known = commands.len();
+    for hint in super::app_commands::composer_hints(&state, ctx.user_id, channel_id).await? {
+        let same = |one: &VisibleBotCommand| {
+            one.prefix == hint.prefix && one.command.name.eq_ignore_ascii_case(&hint.command.name)
+        };
+        if !commands[..known].iter().any(same) {
+            commands.push(hint);
+        }
+    }
     let mut bot_ids: Vec<UserId> = commands.iter().map(|c| c.bot_user_id).collect();
     bot_ids.sort_unstable();
     bot_ids.dedup();

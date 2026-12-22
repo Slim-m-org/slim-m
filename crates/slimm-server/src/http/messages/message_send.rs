@@ -7,6 +7,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 
 use super::super::AppState;
+use super::super::app_commands;
 use super::super::attachment_ids::parse_attachment_ids;
 use super::super::channel_slow_mode::enforce_slow_mode;
 use super::super::embeds;
@@ -107,6 +108,12 @@ pub(super) async fn send(
         }
         None => None,
     };
+    // A command typed as text goes to its bot instead of the channel.
+    let plain = !stored_already && !carries_more && reply_to_id.is_none();
+    let command = match plain {
+        true => app_commands::typed(&state, ctx.user_id, channel_id, content).await?,
+        false => None,
+    };
     // A retry stores no new text, but may still store the embeds or buttons its first attempt did not.
     let draft = Draft {
         point: HookPoint::PreSend,
@@ -141,6 +148,12 @@ pub(super) async fn send(
         .await?;
 
     if !sent.fresh && state.store.message_is_deleted(id).await? {
+        return Ok(Json(sent.message.into()));
+    }
+
+    if let Some(command) = command.filter(|_| sent.fresh) {
+        super::message_commands::take_back(&state, &sent.message, ctx.user_id).await?;
+        command.start(&state, ctx.user_id, channel_id).await?;
         return Ok(Json(sent.message.into()));
     }
 
