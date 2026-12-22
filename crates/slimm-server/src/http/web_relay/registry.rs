@@ -20,6 +20,8 @@ use crate::ids::{ChannelId, SessionId, UserId};
 
 /// Rooms one module may hold at once.
 pub(super) const MAX_ROOMS_PER_MODULE: usize = 64;
+/// Seats one member may hold across every room and module at once.
+pub(super) const MAX_SEATS_PER_MEMBER: usize = 4;
 /// Connections the whole deployment may hold open.
 pub(super) const MAX_CONNECTIONS: usize = 256;
 /// Frames waiting for one connection before it is closed for being too slow.
@@ -274,6 +276,14 @@ impl Relay {
         });
         if let Some(old) = held {
             inner.remove(&key, &old, "replaced");
+        }
+        let seats_held: usize = inner
+            .rooms
+            .values()
+            .map(|r| r.seats.iter().filter(|s| s.user == grant.user).count())
+            .sum();
+        if seats_held >= MAX_SEATS_PER_MEMBER {
+            return Err("room_full");
         }
         if !inner.rooms.contains_key(&key) {
             let rooms = inner

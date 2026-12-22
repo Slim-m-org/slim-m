@@ -36,6 +36,11 @@ impl View {
 
 pub(super) const MIN_INK_PX: f64 = 1.5;
 const EDGE_LINE: f64 = 2.5;
+const SHAPE_OUTLINE: f64 = 2.0;
+/// Outlines and strokes cost the rasteriser about this many fill pixels per pixel of ink.
+const INK_WEIGHT: f64 = 20.0;
+/// A resampled picture costs about this many fill pixels per pixel it covers.
+const PICTURE_WEIGHT: f64 = 16.0;
 
 pub(super) fn n(value: f64) -> String {
     let mut s = format!("{value:.2}");
@@ -43,6 +48,11 @@ pub(super) fn n(value: f64) -> String {
         s.truncate(s.trim_end_matches('0').trim_end_matches('.').len());
     }
     if s == "-0" { "0".to_owned() } else { s }
+}
+
+/// The two characters XML 1.0 forbids that are not controls.
+fn is_not_xml(c: char) -> bool {
+    matches!(c, '\u{FFFE}' | '\u{FFFF}')
 }
 
 pub(super) fn escape(raw: &str) -> String {
@@ -55,7 +65,7 @@ pub(super) fn escape(raw: &str) -> String {
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
             '\t' | '\n' | '\r' => out.push(' '),
-            c if c.is_control() => {}
+            c if c.is_control() || is_not_xml(c) => {}
             c => out.push(c),
         }
     }
@@ -81,6 +91,54 @@ impl Writer {
             && b.x + b.w >= self.view.min_x
             && b.y <= self.view.max_y()
             && b.y + b.h >= self.view.min_y
+    }
+
+    /// Pool cost of `length` world units of line `width` wide, capped at the whole view.
+    fn ink(&self, length: f64, width: f64) -> f64 {
+        let v = &self.view;
+        let view_area = v.w * v.h * v.scale * v.scale;
+        let ink = length * width.max(MIN_INK_PX / v.scale) * v.scale * v.scale;
+        ink.min(view_area) * INK_WEIGHT
+    }
+
+    /// The pool cost of the item inside the region: weighted ink for strokes and outlines, the box for fills, plus a weighted picture.
+    fn pixels_of(&self, item: &Item) -> u64 {
+        let (b, v) = (item.bx, &self.view);
+        let across = (b.x + b.w).min(v.min_x + v.w) - b.x.max(v.min_x);
+        let down = (b.y + b.h).min(v.max_y()) - b.y.max(v.min_y);
+        let area = across.max(0.0) * down.max(0.0) * v.scale * v.scale;
+        let cost = match &item.kind {
+            Kind::Stroke { points, width, .. } => {
+                let width = f64::from(*width);
+                let joins = (width * v.scale).powi(2).min(v.w * v.h * v.scale * v.scale);
+                let segments: f64 = points
+                    .windows(4)
+                    .step_by(2)
+                    .map(|w| {
+                        self.ink(f64::from(w[2] - w[0]).hypot(f64::from(w[3] - w[1])), width)
+                            + joins
+                    })
+                    .sum();
+                segments.max(1.0)
+            }
+            Kind::Shape { .. } => area.min(self.ink(2.0 * (b.w + b.h), SHAPE_OUTLINE)),
+            Kind::Image {
+                picture: Some(pic), ..
+            } => area * PICTURE_WEIGHT + pic.pixels as f64,
+            _ => area,
+        };
+        cost.ceil() as u64
+    }
+
+    /// Draws an item that overlaps the region while the pixel pool lasts; past it the item is left out.
+    fn paint(&mut self, item: &Item) {
+        if !self.overlaps(item.bx) {
+            return;
+        }
+        let cost = self.pixels_of(item);
+        if self.work.take_pixels(cost) {
+            self.item(item);
+        }
     }
 
     fn has_room(&mut self) -> bool {
@@ -119,6 +177,13 @@ pub fn write(scene: &Scene, view: &View, cancel: &Cancel) -> Result<Written, Can
         palette::BACKGROUND.hex(),
     );
     w.board_frame();
+    for frame in &scene.frames {
+        cancel.check()?;
+        if !w.has_room() {
+            break;
+        }
+        w.paint(frame);
+    }
     for edge in &scene.edges {
         cancel.check()?;
         if !w.has_room() {
@@ -131,9 +196,7 @@ pub fn write(scene: &Scene, view: &View, cancel: &Cancel) -> Result<Written, Can
         if !w.has_room() {
             break;
         }
-        if w.overlaps(item.bx) {
-            w.item(item);
-        }
+        w.paint(item);
     }
     w.out.push_str("</svg>");
     Ok(Written {
@@ -165,7 +228,15 @@ impl Writer {
         else {
             return;
         };
-        if !self.overlaps(route.bounds()) {
+        let bounds = route.bounds();
+        if !self.overlaps(bounds) {
+            return;
+        }
+        let length = (bounds.w + bounds.h).max(1.0);
+        if !self
+            .work
+            .take_pixels(self.ink(length, EDGE_LINE).ceil() as u64)
+        {
             return;
         }
         let colour = edge.colour.hex();
@@ -211,6 +282,7 @@ impl Writer {
             Kind::Text { .. } => "text",
             Kind::Shape { .. } => "shape",
             Kind::Image { .. } => "image",
+            Kind::Frame { .. } => "frame",
             Kind::Placeholder { .. } => "placeholder",
         };
         let _ = write!(self.out, r#"<g data-id="{}" data-kind="{kind}">"#, item.id);
@@ -236,6 +308,11 @@ impl Writer {
                 picture: Some(pic), ..
             } => self.image(b, pic),
             Kind::Image { picture: None, .. } => self.placeholder(b, "image"),
+            Kind::Frame {
+                fill,
+                opacity,
+                title,
+            } => self.frame(b, *fill, *opacity, title.as_deref()),
             Kind::Placeholder { label } => self.placeholder(b, label),
         }
         self.out.push_str("</g>");
@@ -301,7 +378,7 @@ impl Writer {
     }
 
     fn shape(&mut self, b: Bx, shape: ShapeKind, flip: (bool, bool)) {
-        let outline = (2.0_f64).max(MIN_INK_PX / self.view.scale);
+        let outline = SHAPE_OUTLINE.max(MIN_INK_PX / self.view.scale);
         let style = format!(
             r#"fill="none" stroke="{}" stroke-width="{}""#,
             palette::SHAPE.hex(),

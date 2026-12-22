@@ -298,8 +298,16 @@ pub(crate) async fn resolved_mentions(
 
     if !role_names.is_empty() {
         let viewers: HashSet<UserId> = viewers.iter().copied().collect();
+        // A webhook never reaches a role, mentionable or not (decision 0030).
+        let by_webhook = match mass_authority {
+            Some(holder) => store
+                .user_profile(holder)
+                .await?
+                .is_some_and(|profile| profile.is_webhook),
+            None => false,
+        };
         for role in store.roles_for_names(&role_names).await? {
-            if !(role.mentionable || mention_everyone_held) {
+            if by_webhook || !(role.mentionable || mention_everyone_held) {
                 continue;
             }
             let members = store.members_with_role(role.id).await?;

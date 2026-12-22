@@ -47,6 +47,7 @@ pub(super) mod canvas_comments;
 pub(super) mod canvas_edges;
 pub(super) mod canvas_edit;
 pub(super) mod canvas_export;
+mod canvas_export_comments;
 mod canvas_export_copy;
 pub(super) mod canvas_frames;
 pub(super) mod canvas_geometry;

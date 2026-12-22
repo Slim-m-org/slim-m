@@ -3,6 +3,7 @@
 
 use super::canvas_batch::ensure_room;
 use super::canvas_clear::{ClearInTx, clear_in_tx};
+use super::canvas_export_comments::copy_comments;
 use super::canvas_export_copy::{attach_edges, copy_objects, copy_side_rows, plan_copy};
 use super::canvas_ops_apply::current_canvas_seq;
 use super::canvas_ops_write::{ClearScope, SubmitOpError, SubmittedOp};
@@ -179,6 +180,7 @@ impl Store {
         ensure_room(&mut tx, request.id, plan.order.len() as i64).await?;
         let edges = copy_objects(&mut tx, request.id, &plan, now).await?;
         attach_edges(&mut tx, request.id, &edges).await?;
+        copy_comments(&mut tx, request.id).await?;
         copy_side_rows(&mut tx, request.id).await?;
         let clear_op = match request.clear_source {
             true => Some(clear_source(self, &mut tx, &request, &plan.dropped).await?),

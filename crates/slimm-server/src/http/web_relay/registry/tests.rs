@@ -53,6 +53,41 @@ fn a_module_holds_at_most_64_rooms() {
 }
 
 #[test]
+fn one_member_holds_at_most_a_few_seats_across_rooms() {
+    let relay = Relay::default();
+    let (user, session) = (UserId::generate(), SessionId::generate());
+    let mine = |module: &str| Grant {
+        user,
+        session,
+        channel: ChannelId::generate(),
+        module_id: module.to_owned(),
+    };
+    let mut held = Vec::new();
+    for _ in 0..MAX_SEATS_PER_MEMBER {
+        held.push(seat(&relay, &mine("arena")));
+    }
+    let (conn, _handle) = relay.new_conn();
+    let refused = relay.join(&mine("other"), who("p"), 8, conn);
+    assert_eq!(refused.err(), Some("room_full"));
+    let (conn, _handle) = relay.new_conn();
+    assert!(
+        relay
+            .join(&grant("arena", ChannelId::generate()), who("q"), 8, conn)
+            .is_ok(),
+        "another member still gets a room"
+    );
+}
+
+#[test]
+fn rejoining_a_room_does_not_count_twice() {
+    let relay = Relay::default();
+    let g = grant("arena", ChannelId::generate());
+    for _ in 0..(MAX_SEATS_PER_MEMBER * 2) {
+        seat(&relay, &g);
+    }
+}
+
+#[test]
 fn a_peer_that_cannot_keep_up_is_closed_and_the_rest_carry_on() {
     let relay = Relay::default();
     let channel = ChannelId::generate();

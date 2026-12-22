@@ -103,6 +103,7 @@ mod web_app_messages;
 mod web_app_saves;
 mod web_app_socket;
 mod web_app_store;
+mod web_app_sweep_plan;
 mod web_apps;
 mod web_apps_hardening;
 mod web_apps_install;

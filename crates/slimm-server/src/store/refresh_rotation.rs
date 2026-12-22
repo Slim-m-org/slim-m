@@ -282,35 +282,32 @@ impl Store {
 }
 
 /// Retires the child a pending token issued earlier, and every token rotated
-/// from it, so a later use of any of them is a replay of a retired token.
+/// from it however deep, so a later use of any of them is a replay of a retired token.
 ///
-/// Bounded because a chain this deep means a loop in the data, not a client.
+/// The walk follows `successor_hash` and stops on its own at a token with no successor or on a
+/// loop, because a holder of the pending token can grow the chain as long as they like.
 async fn retire_superseded_chain(
     conn: &mut SqliteConnection,
     first: Option<String>,
     now: i64,
 ) -> anyhow::Result<()> {
-    const MAX_CHAIN: usize = 64;
-    let mut next = first;
-    for _ in 0..MAX_CHAIN {
-        let Some(hash) = next else {
-            break;
-        };
-        sqlx::query!(
-            "UPDATE refresh_tokens SET retired_at = COALESCE(retired_at, ?) WHERE token_hash = ?",
-            now,
-            hash
-        )
-        .execute(&mut *conn)
-        .await?;
-        next = sqlx::query_scalar!(
-            "SELECT successor_hash FROM refresh_tokens WHERE token_hash = ?",
-            hash
-        )
-        .fetch_optional(&mut *conn)
-        .await?
-        .flatten();
-    }
+    let Some(first) = first else {
+        return Ok(());
+    };
+    sqlx::query!(
+        "WITH RECURSIVE chain(hash) AS (
+             SELECT ?
+             UNION
+             SELECT r.successor_hash FROM refresh_tokens r JOIN chain ON r.token_hash = chain.hash
+             WHERE r.successor_hash IS NOT NULL
+         )
+         UPDATE refresh_tokens SET retired_at = COALESCE(retired_at, ?)
+         WHERE token_hash IN (SELECT hash FROM chain)",
+        first,
+        now
+    )
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

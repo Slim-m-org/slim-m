@@ -21,4 +21,4 @@ pub const MAX_OBJECTS: usize = 5_000;
 pub const MAX_OFF_REGION_ENDS: usize = 500;
 
 /// Bumped when drawing changes, so a cached picture of the old drawing is not served as current.
-pub const RENDER_VERSION: u32 = 1;
+pub const RENDER_VERSION: u32 = 2;

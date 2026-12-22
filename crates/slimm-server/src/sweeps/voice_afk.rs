@@ -33,14 +33,17 @@ pub async fn afk_pass_at(store: &Store, voice: &VoiceService, hub: &Hub, now: In
             return;
         }
     };
-    if settings.timeout_minutes == 0 {
-        voice.afk().clear();
-        return;
-    }
+    let off = settings.timeout_minutes == 0;
     for (user, channel, _) in voice.afk().tracked() {
         if !voice.has_heartbeat(user, channel) || Some(channel) == settings.channel_id {
             voice.afk().forget(user, channel);
+        } else if off {
+            // Kept with a fresh clock, so a timeout turned on mid-call counts from then.
+            voice.afk().touch_at(user, channel, now);
         }
+    }
+    if off {
+        return;
     }
     let timeout = Duration::from_secs(settings.timeout_minutes as u64 * 60);
     for (user, channel) in voice.afk().overdue_at(timeout, now) {

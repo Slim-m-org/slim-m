@@ -279,7 +279,7 @@ async fn a_board_past_the_object_cap_draws_the_topmost_and_says_it_cut() {
     assert_eq!(answer.text().matches("data-kind=\"shape\"").count(), 5_000);
 }
 
-fn solid_png(side: u32, rgb: [u8; 3]) -> Vec<u8> {
+pub(crate) fn solid_png(side: u32, rgb: [u8; 3]) -> Vec<u8> {
     let mut bytes = Vec::new();
     image::RgbImage::from_pixel(side, side, image::Rgb(rgb))
         .write_to(
@@ -290,7 +290,7 @@ fn solid_png(side: u32, rgb: [u8; 3]) -> Vec<u8> {
     bytes
 }
 
-async fn upload(rig: &crate::canvas_edges::Rig, token: &str, bytes: Vec<u8>) -> String {
+pub(crate) async fn upload(rig: &crate::canvas_edges::Rig, token: &str, bytes: Vec<u8>) -> String {
     let request = Request::builder()
         .method("POST")
         .uri("/attachments?filename=pic.png")
@@ -451,7 +451,15 @@ fn the_rasteriser_reads_no_file_a_picture_href_names() {
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><image x="0" y="0" width="20" height="20" href="{}"/></svg>"#,
         path.display()
     );
-    let png = slimm_server::canvas_render::raster::png(&svg, 20, 20).unwrap();
+    let png = slimm_server::canvas_render::raster::png(
+        &svg,
+        20,
+        20,
+        &slimm_server::canvas_render::budget::Cancel::new(
+            std::time::Instant::now() + std::time::Duration::from_secs(60),
+        ),
+    )
+    .unwrap();
     let pixel = image::load_from_memory(&png)
         .unwrap()
         .to_rgba8()
@@ -487,4 +495,45 @@ async fn a_picture_whose_file_cannot_be_read_is_a_box_and_leaves_a_log_line() {
         "{text}"
     );
     assert!(text.contains(&attachment), "{text}");
+}
+
+fn noise_png(side: u32, seed: u32) -> Vec<u8> {
+    let mut state = seed.wrapping_mul(2_654_435_761) | 1;
+    let image = image::RgbImage::from_fn(side, side, |_, _| {
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state >> 24) as u8
+        };
+        image::Rgb([next(), next(), next()])
+    });
+    let mut bytes = Vec::new();
+    image
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn pictures_left_out_for_the_byte_total_mark_the_render_cut() {
+    let _turn = SERIAL.lock().await;
+    let rig = rig().await;
+    for seed in 1..=9 {
+        let attachment = upload(&rig, &rig.root, noise_png(1400, seed)).await;
+        rig.quick(
+            "image",
+            (0.0, 0.0, 600.0, 600.0),
+            json!({ "attachment": attachment }),
+        )
+        .await;
+    }
+    let answer = rig.render(&format!("{REGION}&format=svg")).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+    let embedded = answer.text().matches("<image ").count();
+    assert!((1..9).contains(&embedded), "{embedded}");
+    assert_eq!(answer.header("x-canvas-truncated"), "true");
 }

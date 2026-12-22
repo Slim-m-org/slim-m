@@ -157,6 +157,7 @@ async fn serve(
     let presence_guard = signals::PresenceGuard::connect(
         state.hub.clone(),
         state.store.clone(),
+        state.push.clone(),
         ctx.user_id,
         ctx.device_id,
         reported_active.unwrap_or(true),

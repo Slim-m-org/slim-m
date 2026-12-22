@@ -109,7 +109,7 @@ pub(super) async fn install_manifest(
     repo: Option<&str>,
     actor: crate::ids::UserId,
 ) -> Result<InstalledModuleDto, ApiError> {
-    let _changing = state.dock.lock_changes().await;
+    let changing = state.dock.lock_changes().await;
     let id = manifest.id.as_str();
     if manifest.version != req.version {
         return Err(ApiError::Conflict(
@@ -126,7 +126,7 @@ pub(super) async fn install_manifest(
         ));
     }
     if manifest.connector.is_some() {
-        return super::dock_connector::install(state, manifest, req, repo, actor).await;
+        return super::dock_connector::install(state, manifest, req, repo, actor, changing).await;
     }
     let installed_before = state.store.installed_module(id).await?;
     super::dock_connector::refuse_replacing_connector(installed_before.as_ref())?;

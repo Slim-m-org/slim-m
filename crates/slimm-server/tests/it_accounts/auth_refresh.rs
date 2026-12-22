@@ -389,6 +389,27 @@ async fn two_claimants_of_one_pending_token_end_with_one_live_chain() {
     );
 }
 
+/// A thief who rotates far past any bound without confirming still ends up dead.
+#[tokio::test]
+async fn a_retry_retires_a_branch_however_deep_the_earlier_claimant_rotated() {
+    let (store, _auth, user_id, _guard) = with_alice().await;
+    let original = store.open_session(user_id, "laptop").await.unwrap();
+
+    let mut tip = rotate(&store, &original.refresh_token).await;
+    for _ in 0..70 {
+        tip = rotate(&store, &tip.refresh_token).await;
+    }
+    let _real = rotate(&store, &original.refresh_token).await;
+
+    assert!(
+        matches!(
+            store.rotate_refresh(&tip.refresh_token).await.unwrap(),
+            RefreshOutcome::Reused(_)
+        ),
+        "the deep branch is not a second live chain"
+    );
+}
+
 /// Presenting the superseded child is reuse, so the real client is signed out
 /// with the thief: nobody is left holding a credential for the stolen family.
 #[tokio::test]

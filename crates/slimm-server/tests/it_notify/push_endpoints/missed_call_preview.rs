@@ -18,7 +18,11 @@ use crate::push_endpoints::harness::{
 };
 use crate::push_endpoints::missed_call::{join, open_dm, voice};
 
-async fn register_with_content(app: &axum::Router, token: &str, push_token: &str) -> SecretKey {
+pub(crate) async fn register_with_content(
+    app: &axum::Router,
+    token: &str,
+    push_token: &str,
+) -> SecretKey {
     let secret = SecretKey::generate(&mut OsRng);
     let response = app
         .clone()

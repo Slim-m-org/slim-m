@@ -92,6 +92,33 @@ impl Writer {
         self.lines_in_view(&lines, (b.x + pad, b.y + pad), face, words.ink);
     }
 
+    /// A frame's wash, border and one-line title.
+    pub(super) fn frame(&mut self, b: Bx, fill: Rgb, opacity: f32, title: Option<&str>) {
+        let _ = write!(
+            self.out,
+            r#"<rect x="{}" y="{}" width="{}" height="{}" rx="6" fill="{}" fill-opacity="{opacity}" stroke="{}" stroke-opacity="0.4" stroke-width="1.5"/>"#,
+            n(b.x),
+            n(b.y),
+            n(b.w),
+            n(b.h),
+            fill.hex(),
+            fill.hex(),
+        );
+        let Some(title) = title else { return };
+        let pad = f64::from(NOTE_PAD);
+        if b.w <= pad * 2.0
+            || f64::from(LABEL_SIZE) * self.view.scale < MIN_TEXT_PX
+            || !self.work.take_chars(title.len())
+        {
+            return;
+        }
+        let shown = text::wrap(title, LABEL_SIZE, (b.w - pad * 2.0) as f32, 1);
+        if let Some(line) = shown.first() {
+            let face = (LABEL_SIZE, LABEL_LINE_HEIGHT);
+            self.text_line(line, b.x + pad, b.y + pad, face, palette::EDGE_INK);
+        }
+    }
+
     pub(super) fn text_box(&mut self, b: Bx, words: &Words) {
         let pad = f64::from(TEXT_PAD);
         if b.w <= pad * 2.0

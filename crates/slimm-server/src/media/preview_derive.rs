@@ -287,6 +287,10 @@ pub(super) fn decode(bytes: &[u8]) -> Option<(DynamicImage, Orientation)> {
     limits.max_alloc = Some(DECODE_ALLOC_LIMIT);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().ok()?;
+    // The decoder's own limit does not cover a PNG raster, so the size it will fill is checked here.
+    if decoder.total_bytes() > DECODE_ALLOC_LIMIT {
+        return None;
+    }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let full = DynamicImage::from_decoder(decoder).ok()?;
     Some((full, orientation))
@@ -333,6 +337,39 @@ fn encode(img: &DynamicImage, try_lossless: bool) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn png_chunk(out: &mut Vec<u8>, name: &[u8; 4], body: &[u8]) {
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        out.extend_from_slice(name);
+        out.extend_from_slice(body);
+        let mut crc = flate2::Crc::new();
+        crc.update(name);
+        crc.update(body);
+        out.extend_from_slice(&crc.sum().to_be_bytes());
+    }
+
+    /// A flat 16-bit RGBA PNG: tiny as a file, `side * side * 8` bytes as a raster.
+    fn flat_rgba16_png(side: u32) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        let row = vec![0u8; side as usize * 8 + 1];
+        for _ in 0..side {
+            zlib.write_all(&row).unwrap();
+        }
+        let mut header = [side.to_be_bytes(), side.to_be_bytes()].concat();
+        header.extend_from_slice(&[16, 6, 0, 0, 0]);
+        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+        png_chunk(&mut out, b"IHDR", &header);
+        png_chunk(&mut out, b"IDAT", &zlib.finish().unwrap());
+        png_chunk(&mut out, b"IEND", &[]);
+        out
+    }
+
+    #[test]
+    fn a_png_whose_raster_passes_the_decode_cap_is_not_decoded() {
+        assert!(decode(&flat_rgba16_png(1000)).is_some());
+        assert!(decode(&flat_rgba16_png(5200)).is_none());
+    }
 
     fn jpeg_header(marker: u8, width: u16, height: u16) -> Vec<u8> {
         let mut out = vec![0xFF, 0xD8, 0xFF, marker, 0, 11, 8];

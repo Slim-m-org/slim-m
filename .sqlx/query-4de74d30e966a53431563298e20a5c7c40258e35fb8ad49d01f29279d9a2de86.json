@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH RECURSIVE chain(hash) AS (\n             SELECT ?\n             UNION\n             SELECT r.successor_hash FROM refresh_tokens r JOIN chain ON r.token_hash = chain.hash\n             WHERE r.successor_hash IS NOT NULL\n         )\n         UPDATE refresh_tokens SET retired_at = COALESCE(retired_at, ?)\n         WHERE token_hash IN (SELECT hash FROM chain)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4de74d30e966a53431563298e20a5c7c40258e35fb8ad49d01f29279d9a2de86"
+}

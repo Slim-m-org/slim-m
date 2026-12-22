@@ -1410,6 +1410,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteAvatar
       tags: [users]
@@ -1510,6 +1512,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteBanner
       tags: [users]
@@ -2738,6 +2742,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteSpaceBanner
       tags: [space]
@@ -2863,6 +2869,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteSpaceIcon
       tags: [space]
@@ -9455,8 +9463,9 @@ paths:
         order, props, author and creation time. A connector's two ends point at
         the copies; one that lost an end, and a module tile whose module is not
         installed, are left behind and counted in `skipped`. Images share the
-        stored bytes, locks and tile scenes are copied (a scene's refresh timers
-        are not), and the call's media tiles are not.
+        stored bytes, locks, tile scenes and comment threads (with their
+        mentions and resolved state, and no notification) are copied; a scene's
+        refresh timers and the call's media tiles are not.
 
 
         With `clear_source` the source is cleared in the same transaction, so
@@ -10770,7 +10779,8 @@ paths:
         space's AFK timeout (`GET /space/afk`). A report with `speaking`
         false starts the caller's silence clock if it is not already running,
         which is how a client says it will report speech; one with `speaking`
-        true resets it. A client sends one when it joins and then at most
+        true resets it. A client sends one when it joins, repeats a quiet one
+        about every minute while connected, and sends a speaking one at most
         about every ten seconds while speaking. A member who never reports is
         never moved or disconnected for silence. Needs VIEW_CHANNEL and
         CONNECT, on a voice channel or a direct message. A no-op when the
@@ -14898,7 +14908,8 @@ paths:
         Decision 0149. Needs `VIEW_CHANNEL`; a direct message is never a place
         to play (404). One entry per enabled module whose `web.app` an admin
         approved and whose declared permission the caller holds, ordered by
-        title. `playing` is how many are connected to that app's room here now.
+        title. `playing` is how many are connected to that app's room here now,
+        leaving out members who appear offline.
       responses:
         "200":
           description: The apps on offer.
@@ -19113,13 +19124,13 @@ components:
                 format: int32
               players:
                 type: array
-                description: User ids connected now, at most `max_players`.
+                description: User ids connected now, at most `max_players`; members who appear offline are left out.
                 items:
                   type: string
               started_at:
                 type: integer
                 format: int64
-                description: Unix ms the current or most recent session began; absent when none ran since the server started.
+                description: Unix ms the current or most recent session began; absent when none ran since the server started, or when only members who appear offline are playing.
               last_ended_at:
                 type: integer
                 format: int64

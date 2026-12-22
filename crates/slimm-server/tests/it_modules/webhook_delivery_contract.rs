@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use slimm_server::config::Config;
 use slimm_server::db;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
-use slimm_server::store::{NewMessage, Store};
+use slimm_server::permissions::Permissions;
+use slimm_server::store::{NewMessage, RoleChanges, Store};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -103,6 +104,44 @@ async fn delivery_mentions_bob(name: &str, body: Value) -> bool {
 async fn an_unrestricted_delivery_mentions_the_named_member() {
     let body = json!({ "content": "paging @bob" });
     assert!(delivery_mentions_bob("slimm-whd-mention-open", body).await);
+}
+
+/// Whether a webhook delivery carrying `body` mentions bob through a mentionable role he holds.
+async fn delivery_mentions_bob_by_role(name: &str, body: Value) -> bool {
+    let (store, _guard) = new_store(name).await;
+    let (_root, channel_id, admin_id, bob_token, bob) = fixture(&store).await;
+    let role = store
+        .create_role("On Call", Permissions::NONE, false)
+        .await
+        .unwrap();
+    let opened = RoleChanges {
+        mentionable: Some(true),
+        ..RoleChanges::default()
+    };
+    store.update_role(role, opened).await.unwrap();
+    store.assign_role(bob, role).await.unwrap();
+    let minted = store
+        .create_webhook(channel_id, "alerts", admin_id)
+        .await
+        .unwrap();
+    let app = app(store);
+    let path = format!("/webhooks/{}/{}", minted.webhook.id, minted.token);
+    let posted = app
+        .clone()
+        .oneshot(deliver(&path, None, body))
+        .await
+        .unwrap();
+    assert_eq!(posted.status(), StatusCode::NO_CONTENT);
+    mentions_bob(&app, &bob_token, channel_id).await
+}
+
+#[tokio::test]
+async fn a_webhook_never_reaches_a_mentionable_role() {
+    let body = json!({ "content": "@[On Call] disk is full" });
+    assert!(!delivery_mentions_bob_by_role("slimm-whd-role-open", body).await);
+    let body =
+        json!({ "content": "@[On Call] disk is full", "allowed_mentions": { "parse": ["users"] } });
+    assert!(!delivery_mentions_bob_by_role("slimm-whd-role-users", body).await);
 }
 
 #[tokio::test]

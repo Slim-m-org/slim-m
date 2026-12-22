@@ -133,6 +133,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     );
     addListener((s) => _foreground.rejoining(s.rejoining));
     addListener(_speakingReport.onState);
+    _heartbeat.onBeat = _speakingReport.repeatQuiet;
     _watchCallOwnership();
     _endCallRequests = _callLifecycle.endCallRequests.listen((_) {
       if (state.channelId != null) unawaited(leave());

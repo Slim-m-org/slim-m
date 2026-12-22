@@ -373,7 +373,7 @@ pub use watch_sessions::{
     WATCH_SESSION_TTL_MS, WatchProvider, WatchSample, WatchSession, WatchSessionWrite,
     WatchWriteOutcome,
 };
-pub use web_app_messages::WebAppMessage;
+pub use web_app_messages::{REMOVABLE_WEB_APP_MESSAGES_SQL, WebAppMessage};
 pub use webhooks::{NewWebhook, Webhook, WebhookContext};
 
 /// Largest number of ids to bind into one `IN (...)` list, for the batched

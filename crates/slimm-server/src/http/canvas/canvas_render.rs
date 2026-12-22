@@ -38,6 +38,8 @@ const MAX_PICTURES: usize = 48;
 /// The most bytes one embedded picture may be.
 const MAX_PICTURE_BYTES: u64 = 1_500_000;
 const MAX_PICTURE_SIDE: u32 = 4_096;
+/// The most picture bytes one render holds, about what the SVG cap can embed after base64.
+const MAX_PICTURE_TOTAL: usize = 6_000_000;
 
 static SLOTS: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(CONCURRENT_RENDERS)));
@@ -259,7 +261,8 @@ async fn picture(state: &AppState, viewer: UserId, hex: &str, wanted: u32) -> Op
         .ok()?;
     Some(Picture {
         mime: header.content_type,
-        bytes,
+        bytes: bytes.into(),
+        pixels: u64::from(header.width) * u64::from(header.height),
     })
 }
 
@@ -268,31 +271,38 @@ fn unreadable(attachment: &str, stage: &str, err: &dyn std::fmt::Debug) {
     tracing::warn!(attachment, stage, error = ?err, "a canvas picture could not be read");
 }
 
-/// Every picture the objects name that the viewer may see, by attachment; the rest are left out.
+/// Every picture the objects name that the viewer may see, by attachment, and whether the caps or the time left one out.
 async fn pictures(
     state: &AppState,
     viewer: UserId,
     objects: &[CanvasObject],
     scale: f64,
-) -> HashMap<String, Picture> {
-    let mut found = HashMap::new();
+) -> (HashMap<String, Picture>, bool) {
+    let mut found: HashMap<String, Picture> = HashMap::new();
+    let mut held = 0;
+    let mut skipped = false;
     let work = async {
         for object in objects.iter().filter(|o| o.kind == "image") {
             let Some(hex) = scene::image_attachments(std::slice::from_ref(object)).pop() else {
                 continue;
             };
-            if found.contains_key(&hex) || found.len() >= MAX_PICTURES {
+            if found.contains_key(&hex) {
+                continue;
+            }
+            if found.len() >= MAX_PICTURES || held >= MAX_PICTURE_TOTAL {
+                skipped = true;
                 continue;
             }
             let wanted = (object.w.max(object.h) * scale).ceil().clamp(1.0, 4096.0) as u32;
             if let Some(picture) = picture(state, viewer, &hex, wanted).await {
+                held += picture.bytes.len();
                 found.insert(hex, picture);
             }
         }
     };
     let budget = Duration::from_millis(PICTURE_BUDGET_MS.load(Ordering::Relaxed));
-    let _ = tokio::time::timeout(budget, work).await;
-    found
+    let timed_out = tokio::time::timeout(budget, work).await.is_err();
+    (found, skipped || timed_out)
 }
 
 /// Why a drawing job ended without a picture.
@@ -303,8 +313,8 @@ enum Failed {
 
 /// Draws the scene on the blocking pool and says whether the budget cut it.
 ///
-/// The job polls its own deadline and a stop flag, so past the deadline it ends at its next check
-/// and gives its slot back; the request does not wait on it longer than the deadline either.
+/// The job polls its deadline while it writes and between the objects it rasterises, and the pixels
+/// it paints and decodes are budgeted so no one object runs long. The request does not wait longer than the deadline.
 async fn draw(
     permit: OwnedSemaphorePermit,
     scene: Scene,
@@ -322,7 +332,10 @@ async fn draw(
             Format::Svg => written.svg.into_bytes(),
             Format::Png => {
                 let (width, height) = view.pixels();
-                raster::png(&written.svg, width, height).map_err(Failed::Raster)?
+                raster::png(&written.svg, width, height, &cancel).map_err(|err| match err {
+                    raster::RasterError::Cancelled => Failed::Stopped,
+                    other => Failed::Raster(other),
+                })?
             }
         };
         Ok((bytes, written.truncated))
@@ -392,12 +405,12 @@ async fn render(
     }
     let permit = SLOTS.clone().try_acquire_owned().map_err(|_| busy())?;
     let read = read_board(&state, channel_id, &view).await?;
-    let pictures = pictures(&state, ctx.user_id, &read.objects, view.scale).await;
+    let (pictures, skipped) = pictures(&state, ctx.user_id, &read.objects, view.scale).await;
     let scene = Scene::build(&read.objects, &read.ends, &pictures);
     let (bytes, cut) = draw(permit, scene, view, format).await?;
 
     let mut response = ([(header::CONTENT_TYPE, format.content_type())], bytes).into_response();
-    if read.truncated || cut {
+    if read.truncated || cut || skipped {
         response
             .headers_mut()
             .insert("x-canvas-truncated", HeaderValue::from_static("true"));

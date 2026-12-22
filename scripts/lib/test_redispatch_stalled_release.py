@@ -81,6 +81,38 @@ class DecideTest(unittest.TestCase):
         self.assertFalse(decide([], {})[0])
 
 
+class ServerReleaseVerifyTest(unittest.TestCase):
+    """A server release builds its web image only after verify-web-ci too."""
+
+    REQUIRED = ["check", "test and web build"]
+    CHECKS = [{"name": n, "status": "completed", "conclusion": "success", "started_at": "1"}
+              for n in REQUIRED]
+
+    def jobs(self, server, web):
+        return [{"name": "verify-server-ci / verify", "conclusion": server},
+                {"name": "verify-web-ci / verify", "conclusion": web}]
+
+    def decide(self, jobs):
+        return mod.decide("server", "server-v1.0.0", SHA, 3600, [run()], {1: jobs}, self.CHECKS, self.REQUIRED)
+
+    def test_a_failed_web_verify_is_redispatched_though_the_server_verify_passed(self):
+        self.assertTrue(self.decide(self.jobs("success", "timed_out"))[0])
+
+    def test_both_verifies_passing_means_the_builds_ran(self):
+        self.assertEqual(self.decide(self.jobs("success", "success")),
+                         (False, "verify passed, so the builds ran"))
+
+    def test_a_skipped_web_verify_is_not_a_pass(self):
+        self.assertEqual(mod.verify_conclusion(self.jobs("success", "skipped"), "server"), "skipped")
+
+    def test_the_required_checks_cover_both_verify_jobs(self):
+        text = (ROOT / ".github/workflows/release.yml").read_text()
+        names = mod.required_for(text, "server")
+        self.assertIn("check", names)
+        self.assertIn("test and web build", names)
+        self.assertEqual(len(names), len(set(names)))
+
+
 class ComponentTagTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

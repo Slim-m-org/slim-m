@@ -129,8 +129,11 @@ pub(super) async fn after_store_install(
     runner: &HostRun,
     module_id: &str,
     spec: &HostRunSpec,
+    changing: tokio::sync::MutexGuard<'_, ()>,
 ) -> Result<(), ApiError> {
     let record = state.store.upsert_host_run(module_id, spec).await?;
+    // The image pull can take minutes; other modules' changes must not wait behind it.
+    drop(changing);
     runner.forget_crashes(module_id);
     lifecycle::after_install(state, runner, &record).await;
     Ok(())
@@ -351,7 +354,9 @@ pub(super) async fn before_enable(state: &AppState, id: &str) -> Result<(), ApiE
     if state.store.host_run(id).await?.is_none() {
         return Ok(());
     }
-    state.dock.host_run().ok_or(NOT_SET_UP)?.require_available()
+    let runner = state.dock.host_run().ok_or(NOT_SET_UP)?;
+    runner.require_available()?;
+    lifecycle::clear_breaker(state, &runner, id).await
 }
 
 /// Enable starts the container; disable stops it, though the zero ceiling already holds.

@@ -171,16 +171,27 @@ def _sync_unrecorded(src, dest, backup_root, facts, tally):
     reason = _unrecorded_problem(src, size, sealed)
     if reason:
         return (LIVE_DAMAGED if held else DAMAGED_SOURCE), f"{label} {reason}"
-    if held and (size is not None or _same_bytes(src, dest)):
+    unreadable = held and _unreadable(dest)
+    if held and not unreadable and (size is not None or _same_bytes(src, dest)):
         tally["already_present"] += 1
         return None
-    if held and ledger and not (sealed and sealed_format.problem(dest)):
+    if held and ledger and not unreadable and not (sealed and sealed_format.problem(dest)):
         return LIVE_DAMAGED, (f"{label} differs from the mirror copy and has no recorded sha256 "
                               "to tell a change from damage, so the mirror keeps its copy")
     _set_aside_current(dest, backup_root, None, sealed, tally)
     atomic_copy.copy(src, dest)
     tally["copied"] += 1
     return None
+
+
+def _unreadable(path):
+    """Whether the copy at `path` cannot be read at all, which makes it damaged and safe to replace."""
+    try:
+        with path.open("rb") as handle:
+            handle.read(1)
+    except OSError:
+        return True
+    return False
 
 
 def _same_bytes(first, second):
@@ -217,10 +228,14 @@ def _set_aside_current(dest, backup_root, recorded, sealed, tally):
     """Moves the copy `dest` holds into versions/, unless it is damaged, so no snapshot that recorded it loses it."""
     if not dest.is_file():
         return
-    if dest.name == recorded or (sealed and sealed_format.problem(dest)):
+    if dest.name == recorded or (sealed and sealed_format.problem(dest)) or _unreadable(dest):
         tally["repaired"] += 1
         return
-    older = version_path(backup_root, file_digest.sha256_of_file(dest)[0])
+    try:
+        older = version_path(backup_root, file_digest.sha256_of_file(dest)[0])
+    except OSError:
+        tally["repaired"] += 1
+        return
     older.parent.mkdir(exist_ok=True)
     os.replace(dest, older)
     tally["kept_older"] += 1

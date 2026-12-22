@@ -17,6 +17,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, READ, RateLimited, WRITE, limit_key};
 use super::participant::Participant;
 use super::web_relay::{self, Grant};
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::now_ms;
 
@@ -66,6 +67,14 @@ async fn list(
     let channel = web_relay::channel(&state, ctx.user_id, &channel).await?;
     let apps = state.store.list_module_web_apps().await?;
     let rooms = state.dock.web_relay().sessions_in(channel);
+    let seated: Vec<UserId> = rooms
+        .values()
+        .flat_map(|r| r.players.iter().copied())
+        .collect();
+    let visibilities = state.store.presence_visibility_many(&seated).await?;
+    let hidden = |id: &UserId| {
+        *id != ctx.user_id && visibilities.get(id) == Some(&crate::presence::Visibility::Hidden)
+    };
     let mut out = Vec::new();
     for module in state.store.list_installed_modules().await? {
         let Some(app) = apps.get(&module.id) else {
@@ -79,11 +88,15 @@ async fn list(
         }
         let room = rooms.get(&module.id);
         let players: Vec<String> = room
-            .map(|r| r.players.iter().map(ToString::to_string).collect())
+            .map(|r| {
+                let shown = r.players.iter().filter(|id| !hidden(id));
+                shown.map(ToString::to_string).collect()
+            })
             .unwrap_or_default();
+        let only_hidden = players.is_empty() && room.is_some_and(|r| !r.players.is_empty());
         out.push(WebAppDto {
             playing: u32::try_from(players.len()).unwrap_or(u32::MAX),
-            started_at: room.and_then(|r| r.started_at_ms),
+            started_at: room.and_then(|r| r.started_at_ms).filter(|_| !only_hidden),
             last_ended_at: room.and_then(|r| r.last_ended_at_ms),
             players,
             module_id: module.id,

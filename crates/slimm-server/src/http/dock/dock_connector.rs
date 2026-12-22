@@ -37,6 +37,7 @@ pub(super) async fn install(
     req: &InstallRequest,
     repo: Option<&str>,
     actor: UserId,
+    changing: tokio::sync::MutexGuard<'_, ()>,
 ) -> Result<InstalledModuleDto, ApiError> {
     let Some(connector) = &manifest.connector else {
         return Err(ApiError::Internal);
@@ -124,7 +125,8 @@ pub(super) async fn install(
     let role_after = managed_role(state, installed.module.bot_user_id).await?;
     announce_roles_changed(state, role_before.into_iter().chain(role_after));
     if let Some((runner, spec)) = host_run {
-        super::dock_host_run::after_store_install(state, &runner, &manifest.id, &spec).await?;
+        super::dock_host_run::after_store_install(state, &runner, &manifest.id, &spec, changing)
+            .await?;
         return Ok(InstalledModuleDto::from(installed.module));
     }
     let switched = super::dock_host_run::no_longer_host_run(state, &manifest.id, actor).await?;

@@ -57,6 +57,12 @@ def _vacuum_into(source, dest):
         raise sqlite3.OperationalError("the file changed while it was copied")
 
 
+def _drop_sealed_twin(dest):
+    """A fresh plain copy must not sit beside an older encrypted one, which a restore would prefer."""
+    for suffix in (".age", ".age.sha256"):
+        Path(f"{dest}{suffix}").unlink(missing_ok=True)
+
+
 def backup_modules(modules_dir, backup_root):
     dest_dir = Path(backup_root, "modules")
     sources = module_files(modules_dir)
@@ -70,6 +76,7 @@ def backup_modules(modules_dir, backup_root):
             partial.unlink(missing_ok=True)
             _vacuum_into(source, partial)
             partial.replace(dest)
+            _drop_sealed_twin(dest)
             copied.append(source.name)
         except sqlite3.Error as error:
             failed.append(f"{source.name}: {error}")

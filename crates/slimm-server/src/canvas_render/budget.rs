@@ -13,6 +13,11 @@ pub const MAX_TEXT_CHARS: usize = 120_000;
 /// The most stroke points one render writes, across every object.
 pub const MAX_POINTS: usize = 300_000;
 
+/// The most weighted pixels one render may paint or decode, across every object; the weights make a pixel of ink or picture cost what it takes to draw, and the rasteriser also stops between objects.
+///
+/// One picture over the largest output is 64 million, so this fits that and the decode of a 4K original.
+pub const MAX_PIXELS: u64 = 73_000_000;
+
 /// Stops a render when its deadline passes or its request gives up.
 #[derive(Debug)]
 pub struct Cancel {
@@ -51,6 +56,7 @@ pub struct Work {
     pub lines: usize,
     pub chars: usize,
     pub points: usize,
+    pub pixels: u64,
     pub truncated: bool,
 }
 
@@ -60,6 +66,7 @@ impl Default for Work {
             lines: MAX_TEXT_LINES,
             chars: MAX_TEXT_CHARS,
             points: MAX_POINTS,
+            pixels: MAX_PIXELS,
             truncated: false,
         }
     }
@@ -77,6 +84,16 @@ impl Work {
 
     pub fn take_points(&mut self, n: usize) -> bool {
         self.take(n, |w| &mut w.points)
+    }
+
+    /// Takes `n` painted or decoded pixels, or marks the render cut and refuses.
+    pub fn take_pixels(&mut self, n: u64) -> bool {
+        if self.pixels < n {
+            self.truncated = true;
+            return false;
+        }
+        self.pixels -= n;
+        true
     }
 
     fn take(&mut self, n: usize, pool: fn(&mut Self) -> &mut usize) -> bool {

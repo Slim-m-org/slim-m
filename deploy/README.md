@@ -289,7 +289,9 @@ age-keygen -y backup-identity.txt > deploy/age/backup-recipients.txt
 
 Then set `SLIMM_BACKUP_AGE_RECIPIENTS=/age/backup-recipients.txt` in `.env` and run `docker compose up -d`.
 From the next run the database snapshot and each module data file are written as `*.age` beside a `*.age.sha256` that holds the ciphertext's digest at the moment it was written, and no plain copy of either stays on the backup disk.
-The snapshot is first built in a private `.staging/` directory under the backup directory and removed when the run ends.
+The snapshot is first built in a private `.staging/` directory under the backup directory and removed when the run ends; the next run also removes what a killed run left there once it is older than six hours.
+Before it is sealed, that plain snapshot gets the same checks as a restore drill against the media mirror, so a file the database references but the backup lacks fails the run, with no identity needed.
+Turning encryption off again is safe: restores and the drill go by the newest snapshot, and a plain module copy replaces its encrypted one.
 Old plain snapshots are not touched: the run warns about them, and you delete them once an encrypted one has been restored.
 Attachments, avatars and the other media mirrors stay plain for now; they follow when stored media is sealed, and the backup is only as private as the disk it sits on until then.
 Each encrypted snapshot is written with a file list beside it (`*.age.files.json.gz`) naming the files it references and their digests, which the mirror already shows, so pruning works without the identity.
@@ -381,6 +383,7 @@ A picture from before the server recorded it is compared with the mirror's copy 
 A file the server changes during the run is looked up in a second snapshot, which replaces the first when the change was real.
 Checking reads every mirrored attachment and its live copy once per run.
 A run that finishes but finds database rows with no file behind them, or a damaged live file, exits 3, where a run that could not back something up exits 1.
+With encryption on, exit 4 means the backup was written but the check found files it lacks.
 Nothing is deleted from the mirror's attachments and avatars by this script unless you pass `--prune-mirror`, and every copy is an independent one (never a hardlink to the live file) - a backup that could still be corrupted by whatever corrupts the original is not a backup.
 Pass `--keep N` to prune older database snapshots; every run removes the versions no retained snapshot references, and `--prune-mirror` the mirror files too.
 Run it on a schedule (cron, systemd timer) the same way you would Litestream.

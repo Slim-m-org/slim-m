@@ -6,6 +6,7 @@ client/chrome-tests-vm-only.txt names logic tests kept off it on purpose, each
 with a reason, so a file left out is a recorded decision rather than an
 oversight that nobody can tell apart from one.
 """
+import re
 import unittest
 from pathlib import Path
 
@@ -45,12 +46,39 @@ def problems(chrome: list[str], vm_only: dict[str, str], exists) -> list[str]:
     return found
 
 
+BROWSER_ONLY = re.compile(r"""^@TestOn\(\s*['"]browser['"]\s*\)""", re.M)
+
+
+def browser_only_files(packages: Path) -> list[str]:
+    """Every test under packages/ that only runs in a browser, as <package>/test/<path>."""
+    found = []
+    for path in sorted(packages.glob("*/test/**/*_test.dart")):
+        if BROWSER_ONLY.search(path.read_text(encoding="utf-8")):
+            found.append(path.relative_to(packages).as_posix())
+    return found
+
+
 class ChromeTestListsTest(unittest.TestCase):
     def test_the_real_lists_are_consistent(self):
         chrome = chrome_entries(CHROME_LIST.read_text(encoding="utf-8"))
         vm_only = vm_only_entries(VM_ONLY_LIST.read_text(encoding="utf-8"))
         packages = CLIENT / "packages"
         self.assertEqual(problems(chrome, vm_only, lambda p: (packages / p).is_file()), [])
+
+    def test_every_browser_only_test_is_on_the_chrome_list(self):
+        chrome = set(chrome_entries(CHROME_LIST.read_text(encoding="utf-8")))
+        missing = [p for p in browser_only_files(CLIENT / "packages") if p not in chrome]
+        self.assertEqual(missing, [], "browser-only tests run on no VM shard, so they must be listed")
+
+    def test_a_browser_only_file_is_found_by_its_annotation(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            test_dir = Path(tmp, "app", "test")
+            test_dir.mkdir(parents=True)
+            (test_dir / "web_test.dart").write_text("@TestOn('browser')\nlibrary;\n")
+            (test_dir / "vm_test.dart").write_text("void main() {}\n")
+            self.assertEqual(browser_only_files(Path(tmp)), ["app/test/web_test.dart"])
 
     def test_a_file_on_both_lists_is_reported(self):
         self.assertEqual(

@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import backup_modules
@@ -25,6 +26,8 @@ HEADER = b"age-encryption.org/v1"
 STAGING = ".staging"
 # What a view leaves out: scratch space and the encrypted trees it rebuilds.
 NOT_LINKED = {"db", "modules", "restore-drill", STAGING}
+# A scratch copy younger than this may belong to a run still going.
+STALE_SCRATCH_AGE_S = 6 * 60 * 60
 
 
 class AgeError(Exception):
@@ -52,11 +55,11 @@ def encrypt(source, dest, recipients_file):
     partial = dest.with_name(f".{dest.name}.partial")
     try:
         _age("--encrypt", "-R", recipients_file, "-o", partial, source)
+        digest = file_digest.sha256_of_file(partial)[0]
+        digest_path(dest).write_text(f"{digest}  {dest.name}\n")
         os.replace(partial, dest)
     finally:
         partial.unlink(missing_ok=True)
-    digest = file_digest.sha256_of_file(dest)[0]
-    digest_path(dest).write_text(f"{digest}  {dest.name}\n")
     return digest
 
 
@@ -106,6 +109,27 @@ def plaintext_snapshots(backup_root):
     return sorted(Path(backup_root, "db").glob("slimm-*.db"))
 
 
+def newest_snapshot(backup_root):
+    """The latest snapshot of either kind, by the timestamp in its name."""
+    both = [*plaintext_snapshots(backup_root), *encrypted_snapshots(backup_root)]
+    return max(both, key=lambda path: path.name.removesuffix(SUFFIX), default=None)
+
+
+def needs_identity(backup_root, which="newest"):
+    """Whether opening `which` ("newest", "all" or one snapshot path) means decrypting something."""
+    if isinstance(which, Path):
+        return which.name.endswith(SUFFIX)
+    if which == "all":
+        return is_encrypted(backup_root)
+    newest = newest_snapshot(backup_root)
+    return newest is not None and newest.name.endswith(SUFFIX)
+
+
+def needs_view(backup_root, which, identity_file):
+    """Whether the restore needs a decrypted view: a sealed snapshot, or sealed module files and an identity."""
+    return needs_identity(backup_root, which) or bool(identity_file and encrypted_modules(backup_root))
+
+
 def seal_modules(staging_root, backup_root, recipients_file):
     """Encrypts the staged module files into the mirror and drops any plain copy of them."""
     sealed = []
@@ -121,6 +145,7 @@ def seal_modules(staging_root, backup_root, recipients_file):
 @contextlib.contextmanager
 def staging(backup_root, name):
     """A private scratch directory for the plain snapshot, gone when the run ends."""
+    sweep_stale(backup_root)
     root = Path(backup_root, STAGING)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / name
@@ -131,6 +156,27 @@ def staging(backup_root, name):
         shutil.rmtree(path, ignore_errors=True)
         with contextlib.suppress(OSError):
             root.rmdir()
+
+
+def _is_stale(path, cutoff):
+    try:
+        return path.stat().st_mtime < cutoff
+    except OSError:
+        return False
+
+
+def sweep_stale(backup_root):
+    """Removes what a killed run left: plain staged copies, half-written ciphertext, decrypted views."""
+    cutoff = time.time() - STALE_SCRATCH_AGE_S
+    root = Path(backup_root)
+    leftovers = [*Path(root, STAGING).glob("*"), *root.glob("restore-drill/.age-view-*"),
+                 *root.glob("db/.*.partial"), *root.glob("modules/.*.partial")]
+    for path in leftovers:
+        if _is_stale(path, cutoff):
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
 
 
 def drill(backup_root):

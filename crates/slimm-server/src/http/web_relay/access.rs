@@ -112,7 +112,9 @@ pub(super) async fn still_allowed(state: &AppState, grant: &Grant) -> Result<Web
         .await
         .map_err(|err| match err {
             ApiError::NotFound(_) | ApiError::Conflict(_) => Denied::Gone("module_off"),
-            ApiError::Forbidden => Denied::Gone("removed"),
+            ApiError::Forbidden | ApiError::ForbiddenBecause(_) | ApiError::TimedOut { .. } => {
+                Denied::Gone("removed")
+            }
             _ => Denied::Unknown,
         })
 }

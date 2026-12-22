@@ -139,19 +139,32 @@ pub(crate) async fn after_install(state: &AppState, runner: &HostRun, record: &H
     runner.nudge();
 }
 
-/// Enabling clears the crash breaker and any refusal; the monitor starts it.
+/// Enabling clears the crash breaker and any refusal, ahead of the wait on a monitor pass so a
+/// request cut short by the timeout cannot leave the connector enabled but never started.
+pub(crate) async fn clear_breaker(
+    state: &AppState,
+    runner: &HostRun,
+    module_id: &str,
+) -> Result<(), ApiError> {
+    runner.forget_crashes(module_id);
+    state
+        .store
+        .set_host_run_crash_disabled(module_id, None)
+        .await?;
+    Ok(())
+}
+
+/// After enabling, starts the container; the monitor takes over from there.
 pub(crate) async fn after_enable(
     state: &AppState,
     runner: &HostRun,
     module_id: &str,
 ) -> Result<(), ApiError> {
     let _pass = runner.pause_monitor().await;
-    runner.forget_crashes(module_id);
-    state
-        .store
-        .set_host_run_crash_disabled(module_id, None)
-        .await?;
-    if let Some(record) = state.store.host_run(module_id).await? {
+    // Read under the gate: a disable that ran while this waited must not be undone.
+    if let Some(record) = state.store.host_run(module_id).await?
+        && record.enabled
+    {
         let result = match runner.client.list().await {
             Ok(listed) => {
                 let found = listed.iter().find(|c| c.id == record.run_id);

@@ -199,3 +199,46 @@ fn a_rotated_tiff_graphic_is_stored_upright_as_a_png() {
     assert_eq!(out.content_type, "image/png");
     assert_eq!(output_size(&out), (48, 64));
 }
+
+#[test]
+fn many_pointers_to_one_gps_ifd_walk_it_once() {
+    let mut w = Writer::new(true);
+    w.ifd(&[(0x8825, 4, 1, 6158); 512], 0);
+    w.ifd(&[(0x0001, 1, 5000, 0); 512], 0);
+    w.out.resize(12_308 + 5_000, 0);
+    let ranges = exif::location_ranges(&w.out).unwrap();
+    assert!(ranges.len() < 10, "{}", ranges.len());
+    assert!(container_strip::strip(Kind::Tiff, &w.out, Metadata::RemoveLocation).is_some());
+}
+
+#[test]
+fn entries_that_overlap_one_value_are_not_copied_once_each_into_a_rebuilt_block() {
+    let mut w = Writer::new(true);
+    w.ifd(&[(0x0100, 1, 5000, 0); 512], 0);
+    w.out.resize(10_000, 0);
+    assert!(exif::without_location(&w.out, rewrite()).is_none());
+}
+
+fn rewrite() -> exif::Rewrite {
+    exif::Rewrite {
+        orientation: None,
+        dimensions: None,
+    }
+}
+
+#[test]
+fn one_unreadable_entry_does_not_cost_the_rest_of_the_block() {
+    let mut w = Writer::new(true);
+    w.ifd(
+        &[
+            (0x0110, 2, 9, 50),
+            (0x013B, 2, 900_000, 60),
+            (0x8825, 4, 1, 100),
+        ],
+        0,
+    );
+    w.out.extend_from_slice(b"Camera X\0");
+    w.out.resize(400, 0);
+    let rebuilt = exif::without_location(&w.out, rewrite()).expect("the readable entries are kept");
+    assert!(contains(&rebuilt, b"Camera X\0"));
+}

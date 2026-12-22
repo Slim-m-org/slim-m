@@ -29,6 +29,9 @@ pub const ANNOTATION: Rgb = Rgb(0xE8, 0x6A, 0x5C);
 /// The opacity a note without `fill_opacity` has always had.
 pub const NOTE_TINT: f32 = 0.18;
 
+/// The fill a frame without `fill_opacity` shows, as in the app.
+pub const FRAME_TINT: f32 = 0.06;
+
 /// Minimum contrast an automatic note ink keeps against what is behind it.
 const MIN_CONTRAST: f32 = 4.5;
 

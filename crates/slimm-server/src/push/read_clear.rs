@@ -4,7 +4,7 @@
 //!
 //! The envelope names the channel and nothing else: no sender, no text, no count.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -23,31 +23,83 @@ pub(super) const DEFAULT_WINDOW: Duration = Duration::from_secs(3);
 /// A read in flight, keyed by whose it is, where, and which device did the reading.
 type Key = (UserId, ChannelId, DeviceId);
 
+/// Whose channel a notification can sit under, whichever device did the reading.
+type Pair = (UserId, ChannelId);
+
+/// Past this many remembered pairs the memory is dropped, which only costs one extra push each.
+const MAX_CLEARED: usize = 50_000;
+
+#[derive(Default)]
+struct State {
+    /// Reads collecting into a push, with whether a notification went out while they waited.
+    pending: HashMap<Key, bool>,
+    /// Pairs whose last read push went out, with no notification, lifecycle report or closed socket since.
+    cleared: HashSet<Pair>,
+}
+
 /// Trailing coalescing: the first read opens a window, and the push goes out when it closes.
+///
+/// A pair already cleared sends nothing, since no device holds a notification or a badge to take down.
+/// A restart forgets that, so an unknown pair still sends one read.
 pub(super) struct ReadClearGate {
     pub(super) window: Duration,
-    pending: Mutex<HashSet<Key>>,
+    state: Mutex<State>,
 }
 
 impl ReadClearGate {
     pub(super) fn new(window: Duration) -> Self {
         Self {
             window,
-            pending: Mutex::new(HashSet::new()),
+            state: Mutex::new(State::default()),
         }
     }
 
     /// True when this read opened a window, false when one is already collecting it.
     pub(super) fn open(&self, key: Key) -> bool {
-        self.lock().insert(key)
+        self.lock().pending.insert(key, false).is_none()
     }
 
-    pub(super) fn close(&self, key: &Key) {
-        self.lock().remove(key);
+    /// Ends the window and answers whether the push should go out.
+    ///
+    /// Decided here and not when the read arrives: the notification a read answers is pushed by a
+    /// task that may still be running then. A pair already cleared with nothing sent since has
+    /// no notification on any device, so nothing goes.
+    pub(super) fn close(&self, key: &Key) -> bool {
+        let mut state = self.lock();
+        let notified = state.pending.remove(key).unwrap_or(true);
+        let pair = (key.0, key.1);
+        if notified {
+            return true;
+        }
+        if !state.cleared.insert(pair) {
+            return false;
+        }
+        if state.cleared.len() > MAX_CLEARED {
+            state.cleared.clear();
+            state.cleared.insert(pair);
+        }
+        true
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<Key>> {
-        self.pending
+    /// A notification is about to reach `user_id`'s devices under `channel_id`, so a read must clear it.
+    pub(super) fn notified(&self, user_id: UserId, channel_id: ChannelId) {
+        let mut state = self.lock();
+        state.cleared.remove(&(user_id, channel_id));
+        for (key, notified) in &mut state.pending {
+            if key.0 == user_id && key.1 == channel_id {
+                *notified = true;
+            }
+        }
+    }
+
+    /// Forgets what `user_id` has cleared: an open phone counts unread channels into its own badge,
+    /// so a channel nobody was notified about may need clearing there again.
+    pub(super) fn forget_user(&self, user_id: UserId) {
+        self.lock().cleared.retain(|pair| pair.0 != user_id);
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -71,12 +123,15 @@ pub(super) async fn deliver(
     key: Key,
 ) {
     tokio::time::sleep(gate.window).await;
-    gate.close(&key);
+    if !gate.close(&key) {
+        return;
+    }
     let (user_id, channel_id, origin) = key;
     let targets = match store.push_targets(&[user_id]).await {
         Ok(targets) => targets,
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to load a read's push targets");
+            gate.notified(user_id, channel_id);
             return;
         }
     };
@@ -99,5 +154,65 @@ pub(super) async fn deliver(
     if messages.is_empty() {
         return;
     }
-    dispatch::send_and_prune(&enabled, &store, &messages, "read").await;
+    let delivered = dispatch::send_and_prune(&enabled, &store, &messages, "read").await;
+    // A clear that never arrived leaves the notification up, so the next read must try again.
+    if !delivered.is_some_and(|users| users.contains(&user_id)) {
+        gate.notified(user_id, channel_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key() -> Key {
+        (
+            UserId::generate(),
+            ChannelId::generate(),
+            DeviceId::generate(),
+        )
+    }
+
+    #[test]
+    fn a_pair_with_no_notification_since_its_last_read_sends_once() {
+        let gate = ReadClearGate::new(Duration::ZERO);
+        let first = key();
+        assert!(gate.open(first));
+        assert!(gate.close(&first), "an unknown pair sends one read");
+        let again = (first.0, first.1, DeviceId::generate());
+        assert!(gate.open(again));
+        assert!(!gate.close(&again), "nothing was pushed since");
+    }
+
+    #[test]
+    fn a_notification_in_the_window_or_after_it_makes_the_next_read_send() {
+        let gate = ReadClearGate::new(Duration::ZERO);
+        let first = key();
+        gate.open(first);
+        gate.notified(first.0, first.1);
+        assert!(gate.close(&first), "pushed while the read waited");
+
+        let second = (first.0, first.1, DeviceId::generate());
+        gate.open(second);
+        assert!(gate.close(&second));
+        gate.notified(first.0, first.1);
+        let third = (first.0, first.1, DeviceId::generate());
+        gate.open(third);
+        assert!(gate.close(&third), "pushed after the last clear");
+    }
+
+    #[test]
+    fn forgetting_a_user_makes_only_their_next_read_send() {
+        let gate = ReadClearGate::new(Duration::ZERO);
+        let (theirs, other) = (key(), key());
+        for key in [theirs, other] {
+            gate.open(key);
+            assert!(gate.close(&key));
+        }
+        gate.forget_user(theirs.0);
+        gate.open(theirs);
+        assert!(gate.close(&theirs));
+        gate.open(other);
+        assert!(!gate.close(&other));
+    }
 }

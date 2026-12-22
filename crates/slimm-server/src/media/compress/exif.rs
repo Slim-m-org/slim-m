@@ -6,6 +6,8 @@
 //! lays out a fresh file, so a removed block (GPS, thumbnail, maker note) leaves
 //! no bytes behind: nothing is "zeroed in place".
 
+use std::collections::HashSet;
+
 const TAG_ORIENTATION: u16 = 0x0112;
 const TAG_EXIF_IFD: u16 = 0x8769;
 const TAG_GPS_IFD: u16 = 0x8825;
@@ -199,23 +201,45 @@ fn ifd_chain(tiff: &Tiff) -> Option<Vec<(usize, Vec<Entry>)>> {
 }
 
 /// The byte ranges of a TIFF file that hold a GPS block, an XMP packet or IPTC data in any of its IFDs, for a file that is blanked where it sits.
+///
+/// `None` when the walk finds more ranges than [`MAX_RANGES`], which only a crafted file does.
 pub fn location_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
     let tiff = Tiff::parse(file)?;
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for (_, entries) in ifd_chain(&tiff)? {
         for entry in &entries {
             match entry.tag {
                 TAG_GPS_IFD => {
                     let at = tiff.u32_of(&entry.field) as usize;
-                    let _ = blank_ifd(&tiff, at, false, &mut out);
+                    let _ = blank_ifd(&tiff, at, false, (&mut seen, &mut out));
                 }
                 0x02BC | 0x83BB => out.extend(value_range(&tiff, entry)),
                 _ => {}
             }
+            if out.len() > MAX_RANGES {
+                return None;
+            }
         }
     }
     out.retain(|r| r.end <= file.len());
-    Some(out)
+    Some(merged(out))
+}
+
+/// The most ranges one TIFF walk may collect; a real file has a handful.
+const MAX_RANGES: usize = 100_000;
+
+/// `ranges` sorted with the overlapping ones joined, so blanking them touches each byte once.
+fn merged(mut ranges: Vec<std::ops::Range<usize>>) -> Vec<std::ops::Range<usize>> {
+    ranges.sort_by_key(|r| r.start);
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    for range in ranges {
+        match out.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => out.push(range),
+        }
+    }
+    out
 }
 
 /// IFD tags that describe the camera, the author or the shoot rather than the pixels.
@@ -229,6 +253,7 @@ const BLANK_IFD0: &[u16] = &[
 pub fn metadata_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
     let tiff = Tiff::parse(file)?;
     let mut out = location_ranges(file)?;
+    let mut seen = HashSet::new();
     for (ifd_at, entries) in ifd_chain(&tiff)? {
         for (i, entry) in entries.iter().enumerate() {
             if BLANK_IFD0.contains(&entry.tag) {
@@ -239,29 +264,40 @@ pub fn metadata_ranges(file: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
                     out.push(field..field + 4);
                 }
             } else if entry.tag == TAG_EXIF_IFD {
-                let _ = blank_ifd(&tiff, tiff.u32_of(&entry.field) as usize, true, &mut out);
+                let at = tiff.u32_of(&entry.field) as usize;
+                let _ = blank_ifd(&tiff, at, true, (&mut seen, &mut out));
+            }
+            if out.len() > MAX_RANGES {
+                return None;
             }
         }
     }
     out.retain(|r| r.end <= file.len());
-    Some(out)
+    Some(merged(out))
 }
 
 /// An IFD with its entries and their out-of-line values, and the interop IFD when `exif` is set.
 ///
 /// An interop IFD never nests, so only the Exif IFD follows 0xA005, which bounds the walk. A
 /// sub-IFD that does not parse blanks nothing and leaves the ranges found so far in `out`.
+///
+/// `walk` is the offsets already blanked and the ranges so far; an offset reached twice is walked once.
 fn blank_ifd(
     tiff: &Tiff,
     at: usize,
     exif: bool,
-    out: &mut Vec<std::ops::Range<usize>>,
+    walk: (&mut HashSet<usize>, &mut Vec<std::ops::Range<usize>>),
 ) -> Option<()> {
+    let (seen, out) = walk;
+    if !seen.insert(at) {
+        return Some(());
+    }
     let entries = tiff.entries(at)?;
     for entry in &entries {
         out.extend(value_range(tiff, entry));
         if exif && entry.tag == 0xA005 {
-            let _ = blank_ifd(tiff, tiff.u32_of(&entry.field) as usize, false, out);
+            let at = tiff.u32_of(&entry.field) as usize;
+            let _ = blank_ifd(tiff, at, false, (&mut *seen, &mut *out));
         }
     }
     out.push(at..at.checked_add(2 + entries.len() * 12 + 4)?);
@@ -372,15 +408,24 @@ pub fn without_location(raw: &[u8], rewrite: Rewrite) -> Option<Vec<u8>> {
         .find(|e| e.tag == TAG_EXIF_IFD)
         .and_then(|e| tiff.entries(tiff.u32_of(&e.field) as usize))
         .unwrap_or_default();
-    let ifd0 = kept(&tiff, &ifd0_entries, DROP_IFD0, rewrite);
-    let exif = kept(&tiff, &exif_entries, DROP_EXIF, rewrite);
+    let mut room = tiff.data.len();
+    let ifd0 = kept(&tiff, &ifd0_entries, DROP_IFD0, rewrite, &mut room)?;
+    let exif = kept(&tiff, &exif_entries, DROP_EXIF, rewrite, &mut room)?;
     Some(layout(&tiff, ifd0, exif))
 }
 
 type Kept = Vec<(Entry, Option<Vec<u8>>)>;
 
 /// The entries to carry over; one whose value cannot be read is left out rather than failing the rebuild.
-fn kept(tiff: &Tiff, entries: &[Entry], drop: &[u16], rewrite: Rewrite) -> Kept {
+///
+/// `None` when the values copied would pass `room`, which only overlapping entries can do.
+fn kept(
+    tiff: &Tiff,
+    entries: &[Entry],
+    drop: &[u16],
+    rewrite: Rewrite,
+    room: &mut usize,
+) -> Option<Kept> {
     let mut out = Vec::new();
     for e in entries.iter().filter(|e| !drop.contains(&e.tag)) {
         let mut entry = *e;
@@ -399,16 +444,17 @@ fn kept(tiff: &Tiff, entries: &[Entry], drop: &[u16], rewrite: Rewrite) -> Kept 
             continue;
         };
         let payload = if len > 4 {
-            match tiff.value_bytes(e) {
-                Some(bytes) => Some(bytes),
-                None => continue,
-            }
+            let Some(bytes) = tiff.value_bytes(e) else {
+                continue;
+            };
+            *room = room.checked_sub(len)?;
+            Some(bytes)
         } else {
             None
         };
         out.push((entry, payload));
     }
-    out
+    Some(out)
 }
 
 fn layout(tiff: &Tiff, mut ifd0: Kept, mut exif: Kept) -> Vec<u8> {

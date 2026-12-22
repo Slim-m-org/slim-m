@@ -333,7 +333,7 @@ Details, in [ci-details.md](ci-details.md#web-image): Spotify client id.
 Builds `docker/backup.Dockerfile` into `ghcr.io/<owner>/slim-m-backup`, the image the compose `backup` and `restore` services run: `python:3.13-slim` (pinned by digest) plus `age` and `age-keygen`, fetched with `ADD --checksum` for each architecture, so a changed release asset fails the build instead of shipping.
 The scripts are not in the image; compose mounts `./scripts`, so the image only changes when the Python base or the age release does.
 It has the same shape as `web-image`: one image per architecture on a native runner (no QEMU), pushed by digest, then merged and cosign-signed keylessly, with a check that both digests exist.
-`main-builds` calls it with `sha-<commit>`, `main` and `latest` when its Dockerfile or workflow changes, and `release` calls it after `server-image-merge` with the server version as the only tag, which is the tag compose asks for through `SLIMM_VERSION`.
+`main-builds` calls it with `sha-<commit>`, `main` and `latest` when its Dockerfile or workflow changes, and `release` calls it after `server-image-merge` and `verify-server-ci` (not `verify-web-ci`, since it holds nothing from the client) with the server version as the only tag, which is the tag compose asks for through `SLIMM_VERSION`.
 `scripts/lib/test_backup_image.py` checks that compose names it, that both checksums and one age version are pinned, and that the workflow merges by digest and signs.
 
 ## copr-publish
