@@ -47,10 +47,7 @@ impl Ids<'_> {
 
     /// A thread carries the number of the message it hangs off.
     pub(crate) async fn channel(self, id: ChannelId) -> anyhow::Result<Snowflake> {
-        match self.0.parent_message_of(id.0).await? {
-            Some(parent) => self.message(MessageId(parent)).await,
-            None => self.out(Kind::Channel, id.0).await,
-        }
+        self.0.discord_channel_number(id.0).await
     }
 
     /// The snowflake of any object, by the rule or its stored exception.

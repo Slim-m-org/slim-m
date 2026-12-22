@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Channels, categories, threads and roles.
 
-use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::json;
 use slimm_discord::channel::Channel;
-use slimm_discord::ids::Snowflake;
 
 use super::super::session::Session;
 use super::Told;
@@ -13,7 +12,7 @@ use crate::discord::view::View;
 use crate::ids::{ChannelId, RoleId};
 
 /// A new message is told by its own event, not by a change of its channel.
-fn same(one: &Channel, other: &Channel) -> bool {
+fn same(one: &Arc<Channel>, other: &Arc<Channel>) -> bool {
     let still = |channel: &Channel| Channel {
         last_message_id: None,
         message_count: None,
@@ -21,7 +20,7 @@ fn same(one: &Channel, other: &Channel) -> bool {
         member_count: None,
         ..channel.clone()
     };
-    still(one) == still(other)
+    Arc::ptr_eq(one, other) || one == other || still(one) == still(other)
 }
 
 /// Where a channel is told of: threads have events of their own.
@@ -30,24 +29,30 @@ fn name(channel: &Channel, [plain, thread]: [&'static str; 2]) -> &'static str {
 }
 
 impl Session {
+    /// The channels, categories and threads the bot sees.
+    pub(in crate::discord::gateway) async fn places(
+        &self,
+        view: &View,
+        is_start: bool,
+    ) -> anyhow::Result<(Vec<Arc<Channel>>, Vec<Arc<Channel>>)> {
+        let all = self.discord.sessions.shared.places(view, is_start).await?;
+        match all.get() {
+            Some(all) => view.seen_of(all).await,
+            None => anyhow::bail!("the list of channels was read and is not there"),
+        }
+    }
+
     /// Compares what the bot sees now with what it was told, so a channel that comes into
     /// sight appears and one that goes out of sight is gone, whatever the reason.
     pub(super) async fn channel_changes(&mut self, view: &View) -> anyhow::Result<Vec<Told>> {
-        let mut now: BTreeMap<Snowflake, Channel> = BTreeMap::new();
-        for channel in view
-            .guild_channels()
-            .await?
-            .into_iter()
-            .chain(view.guild_threads().await?)
-        {
-            now.insert(channel.id, channel);
-        }
-        let before = std::mem::replace(&mut self.translator.channels, now);
+        let (channels, threads) = self.places(view, false).await?;
+        let before = std::mem::take(&mut self.translator.channels);
+        self.translator.remember(&channels, &threads);
         let mut told = Vec::new();
         for (id, gone) in &before {
             if !self.translator.channels.contains_key(id) {
                 let event = name(gone, ["CHANNEL_DELETE", "THREAD_DELETE"]);
-                told.push(Told::new(event, serde_json::to_value(gone)?));
+                told.push(Told::new(event, serde_json::to_value(&**gone)?));
             }
         }
         for (id, channel) in &self.translator.channels {
@@ -58,7 +63,7 @@ impl Session {
                 }
                 Some(_) => continue,
             };
-            told.push(Told::new(event, serde_json::to_value(channel)?));
+            told.push(Told::new(event, serde_json::to_value(&**channel)?));
         }
         Ok(told)
     }
@@ -78,7 +83,9 @@ impl Session {
         }
         let mut data = serde_json::to_value(&channel)?;
         data["newly_created"] = json!(true);
-        self.translator.channels.insert(channel.id, channel);
+        self.translator
+            .channels
+            .insert(channel.id, Arc::new(channel));
         Ok(vec![Told::new("THREAD_CREATE", data)])
     }
 }

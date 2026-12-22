@@ -2,6 +2,7 @@
 //! Native events as Discord's. What a bot may see was decided before, by the native filter.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use slimm_discord::channel::Channel;
@@ -10,7 +11,7 @@ use slimm_discord::ids::Snowflake;
 use super::session::Session;
 use crate::discord::view::View;
 use crate::http::ws::bridge::{EventFilter, Shown};
-use crate::hub::{Event, RoleChange};
+use crate::hub::{Event, RoleChange, moves_places};
 use crate::ids::UserId;
 
 mod bans;
@@ -30,7 +31,7 @@ pub(super) enum Outcome {
 pub(super) struct Translator {
     filter: EventFilter,
     /// Every channel, category and thread the bot was last told of.
-    channels: BTreeMap<Snowflake, Channel>,
+    channels: BTreeMap<Snowflake, Arc<Channel>>,
 }
 
 /// One of Discord's events. Every one is about the server unless `private` says otherwise.
@@ -60,7 +61,7 @@ impl Told {
 }
 
 impl Translator {
-    pub(super) fn remember(&mut self, channels: &[Channel], threads: &[Channel]) {
+    pub(super) fn remember(&mut self, channels: &[Arc<Channel>], threads: &[Arc<Channel>]) {
         let all = channels.iter().chain(threads);
         self.channels = all.map(|one| (one.id, one.clone())).collect();
     }
@@ -70,7 +71,7 @@ impl Session {
     pub(super) async fn translate(&mut self, event: Event) -> anyhow::Result<Outcome> {
         let (app, ctx) = (self.discord.app.clone(), self.native.ctx().clone());
         let shown = self.translator.filter.show(&app, &ctx, event.clone()).await;
-        let view = self.view();
+        let view = self.view().sharing(self.discord.sessions.shared.of(&event));
         let told = match shown {
             Shown::Frame(frame) => {
                 if self.is_own_removal(&event) {
@@ -81,7 +82,7 @@ impl Session {
                 self.told(&view, &event, frame).await?
             }
             // A channel can also go out of sight, of which the native filter says nothing.
-            Shown::Nothing if moves_channels(&event) => self.channel_changes(&view).await?,
+            Shown::Nothing if self.may_see_others(&event) => self.channel_changes(&view).await?,
             Shown::Nothing => return Ok(Outcome::Go),
             Shown::Unknown => return Ok(Outcome::Restart),
         };
@@ -154,29 +155,22 @@ impl Session {
             }
             _ => Vec::new(),
         };
-        if moves_channels(event) {
+        if self.may_see_others(event) {
             told.extend(self.channel_changes(view).await?);
         }
         Ok(told)
+    }
+
+    /// Whether the bot may see other channels after this, or the same ones changed.
+    fn may_see_others(&self, event: &Event) -> bool {
+        match event {
+            Event::MemberRoleChanged { user_id, .. } => self.is_own(*user_id),
+            event => moves_places(event),
+        }
     }
 
     /// Whether `user` is this bot.
     fn is_own(&self, user: UserId) -> bool {
         self.native.ctx().user_id == user
     }
-}
-
-/// Events after which the bot may see other channels, or the same ones changed.
-fn moves_channels(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::RoleChanged { .. }
-            | Event::MemberRoleChanged { .. }
-            | Event::OwnerChanged(_)
-            | Event::OverwriteChanged { .. }
-            | Event::ChannelCreated(..)
-            | Event::ChannelUpdated(..)
-            | Event::ChannelDeleted { .. }
-            | Event::CategoryChanged
-    )
 }

@@ -7,7 +7,7 @@
 //! a number of the server's own. Everything else is settled when its number is first asked for.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
 use sqlx::SqliteConnection;
@@ -30,11 +30,15 @@ const DELETED_KEPT_MS: i64 = 60 * 60 * 1000;
 
 /// Numbers asked for lately. They never change, so an entry is never wrong.
 #[derive(Default)]
-pub(in crate::store) struct Numbers(Mutex<[HashMap<(Kind, Uuid), Snowflake>; 2]>);
+pub(in crate::store) struct Numbers {
+    known: Mutex<[HashMap<(Kind, Uuid), Snowflake>; 2]>,
+    /// There is one everyone role for good, once there is one.
+    everyone: OnceLock<Uuid>,
+}
 
 impl Numbers {
     fn get(&self, key: (Kind, Uuid)) -> Option<Snowflake> {
-        let mut both = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut both = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = both[0].get(&key) {
             return Some(*found);
         }
@@ -44,7 +48,7 @@ impl Numbers {
     }
 
     fn put(&self, key: (Kind, Uuid), number: Snowflake) {
-        let mut both = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut both = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         keep(&mut both, key, number);
     }
 }
@@ -257,6 +261,20 @@ impl Store {
         Ok(number)
     }
 
+    /// The number of a channel, or for a thread that of the message it hangs off.
+    pub async fn discord_channel_number(&self, id: Uuid) -> anyhow::Result<Snowflake> {
+        let key = (Kind::Channel, id);
+        if let Some(known) = self.discord_numbers.get(key) {
+            return Ok(known);
+        }
+        let Some(parent) = self.parent_message_of(id).await? else {
+            return self.discord_number(Kind::Channel, id).await;
+        };
+        let number = self.discord_number(Kind::Message, parent).await?;
+        self.discord_numbers.put(key, number);
+        Ok(number)
+    }
+
     /// The object a number names.
     pub async fn discord_object(
         &self,
@@ -327,11 +345,16 @@ impl Store {
 
     /// The everyone role, whose number is the server's. `None` until the Space is claimed.
     pub async fn everyone_role_id(&self) -> anyhow::Result<Option<Uuid>> {
-        Ok(
-            sqlx::query_scalar("SELECT id FROM roles WHERE is_everyone = 1")
-                .fetch_optional(&self.pool)
-                .await?,
-        )
+        if let Some(known) = self.discord_numbers.everyone.get() {
+            return Ok(Some(*known));
+        }
+        let found: Option<Uuid> = sqlx::query_scalar("SELECT id FROM roles WHERE is_everyone = 1")
+            .fetch_optional(&self.pool)
+            .await?;
+        if let Some(found) = found {
+            let _ = self.discord_numbers.everyone.set(found);
+        }
+        Ok(found)
     }
 }
 
@@ -348,7 +371,7 @@ mod tests {
             assert_eq!(numbers.get(key(0)), Some(Snowflake(0)), "used all along");
         }
         assert_eq!(numbers.get(key(1)), None);
-        let both = numbers.0.lock().unwrap();
+        let both = numbers.known.lock().unwrap();
         assert!(both[0].len() + both[1].len() <= 2 * REMEMBERED);
     }
 }

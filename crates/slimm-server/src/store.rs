@@ -300,8 +300,8 @@ pub use modules::{
 };
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
-pub use permissions::ChannelOverwrite;
 pub use permissions::permissions_preview::RolePreview;
+pub use permissions::{ChannelOverwrite, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
@@ -431,6 +431,7 @@ pub struct Store {
     attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
     derived_keys: Arc<deployment_identity::DerivedKeys>,
     discord_numbers: Arc<discord::ids::Numbers>,
+    discord_commands: Arc<discord::commands::CommandList>,
 }
 
 impl Store {
@@ -447,6 +448,7 @@ impl Store {
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),
             discord_numbers: Arc::default(),
+            discord_commands: Arc::default(),
         }
     }
 

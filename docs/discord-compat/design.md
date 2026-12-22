@@ -52,6 +52,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 ## Rules of the bot API
 
 - One path: a call is translated and sent through the native router in the same process. Permission checks, rate limits, the audit log and live events are therefore the native ones, and a bot sees nothing here that it would not see there.
+  There is one exception: a channel carries its permission overwrites for every bot that sees the channel, as on Discord, because libraries compute permissions from them. The native API shows them only to those who may manage them.
 - A channel the bot cannot see and a channel that never was are the same answer (403, code 50001).
 - The permissions of a member, on interactions, members and channels, are computed from the roles and overwrites of the moment. Bits that have no counterpart here follow the nearest one that has.
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
@@ -60,6 +61,14 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
 - The server pings every connection, because a bot's own heartbeat does not keep every proxy in between awake.
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
+- A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
+  A bot that needs the file later reads the message again, as on Discord.
+- A bot may start 1000 sessions a day and 8 within five seconds, and hold 16.
+  `/gateway/bot` announces the same numbers.
+  The whole member list needs the members intent and is sent once in 30 seconds; without the intent nothing is sent at all, as on Discord.
+- An event is read and translated once for all bots that hear of it.
+  What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
+- A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
 
 ## The link

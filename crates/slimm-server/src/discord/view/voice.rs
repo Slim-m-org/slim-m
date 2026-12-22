@@ -33,6 +33,7 @@ impl View {
     /// What moderators withhold from this member in calls.
     pub(crate) async fn silence(&self, user: UserId) -> anyhow::Result<VoiceSilence> {
         let all = self
+            .common
             .silences
             .get_or_try_init(|| self.store().voice_silences());
         Ok(all.await?.get(&user).copied().unwrap_or_default())

@@ -10,7 +10,7 @@ use slimm_discord::time::iso;
 use super::super::session::Session;
 use super::Told;
 use crate::discord::native::dto::Message;
-use crate::discord::view::View;
+use crate::discord::view::{ToldMessage, View};
 use crate::hub::{MessageEvent, ReactionMoved};
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -91,7 +91,7 @@ async fn changed(
     channel: ChannelId,
     id: MessageId,
 ) -> anyhow::Result<Vec<Told>> {
-    match view.read_message(channel.0, id.0).await? {
+    match view.read_changed(channel.0, id.0).await? {
         Some(message) => Ok(vec![whole(session, view, "MESSAGE_UPDATE", message).await?]),
         None => Ok(Vec::new()),
     }
@@ -103,18 +103,19 @@ async fn whole(
     name: &'static str,
     message: Message,
 ) -> anyhow::Result<Told> {
-    let guild = view.guild_of(message.channel_id).await?;
     let author = message.author_id.map(UserId);
     let speaks_to_bot = message.mentions_me || author.is_some_and(|id| session.is_own(id));
-    let mut wire = view.message(message).await?;
+    let ToldMessage {
+        mut wire,
+        guild,
+        member,
+    } = view.told(&message).await?;
     let may_read = session.terms.intents & intent::MESSAGE_CONTENT != 0;
     if guild.is_some() && !may_read && !speaks_to_bot {
         blank(&mut wire);
     }
     let mut data = serde_json::to_value(&wire)?;
-    if let (Some(_), Some(author)) = (guild, author)
-        && let Some(member) = view.member(author).await?
-    {
+    if let Some(member) = member {
         data["member"] = serde_json::to_value(member.without_user())?;
     }
     Ok(Told::new(name, data).within(guild))

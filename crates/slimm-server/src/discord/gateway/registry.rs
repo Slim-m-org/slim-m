@@ -62,6 +62,7 @@ pub(crate) struct Sessions {
     all: Arc<Mutex<All>>,
     /// Bytes held for bots by all sessions together, see `line`.
     pub(super) held: Arc<AtomicUsize>,
+    pub(super) shared: Arc<super::shared::Shared>,
 }
 
 impl All {

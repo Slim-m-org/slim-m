@@ -34,10 +34,10 @@ pub(super) async fn open(session: &mut Session, shard: [u32; 2], large: u64) -> 
         "_trace": [],
     });
     session.tell("READY", ready, false)?;
-    let mut opening = view.guild_create(usize::try_from(large)?).await?;
-    session
-        .translator
-        .remember(&opening.channels, &opening.threads);
+    let (channels, threads) = session.places(&view, true).await?;
+    session.translator.remember(&channels, &threads);
+    let seen = (&*channels, &*threads);
+    let mut opening = view.guild_create(usize::try_from(large)?, seen).await?;
     if session.terms.intents & slimm_discord::gateway::intent::GUILD_PRESENCES != 0 {
         let ids = opening
             .members

@@ -47,15 +47,34 @@ pub(super) async fn offered(
     person: UserId,
     channel_id: ChannelId,
 ) -> anyhow::Result<Vec<Offer>> {
+    offered_as(state, person, channel_id, None).await
+}
+
+/// [`offered`], or of it only what has this `name`.
+async fn offered_as(
+    state: &AppState,
+    person: UserId,
+    channel_id: ChannelId,
+    name: Option<&str>,
+) -> anyhow::Result<Vec<Offer>> {
+    let store = &state.store;
+    let registered = store.all_discord_commands().await?;
+    let mut all: Vec<&StoredCommand> = registered
+        .iter()
+        .filter(|one| name.is_none_or(|name| one.name == name))
+        .collect();
+    if all.is_empty() {
+        return Ok(Vec::new());
+    }
     let Some(rights) = may_use(state, person, channel_id).await? else {
         return Ok(Vec::new());
     };
-    let store = &state.store;
     let Some(channel) = store.channel(channel_id).await? else {
         return Ok(Vec::new());
     };
     let private = channel.kind == DM_CHANNEL_KIND;
-    let all = store.live_discord_commands().await?;
+    let working = store.bots_with_discord_commands().await?;
+    all.retain(|one| working.contains(&one.bot_id));
     let names = bots_here(state, channel_id, &all).await?;
     let mut taken = HashSet::new();
     let mut fitting = Vec::new();
@@ -70,19 +89,19 @@ pub(super) async fn offered(
         if !taken.insert((stored.bot_id, stored.kind, stored.name.clone())) {
             continue;
         }
-        let command = wire(Ids(store), &stored).await?;
+        let command = wire(Ids(store), stored).await?;
         if fits(&command, private) {
             fitting.push((stored, bot_name.clone(), command));
         }
     }
     // Settled before the person's own rights: what they may not run must not run elsewhere.
-    let holders = holders(fitting.iter().map(|(stored, ..)| stored));
+    let holders = holders(fitting.iter().map(|(stored, ..)| *stored));
     let allowed = fitting
         .into_iter()
         .filter(|(_, _, command)| allows(command, rights));
     let offers = allowed.map(|(stored, bot_name, command)| Offer {
         id: stored.id,
-        by_name: holders.get(&(stored.kind, stored.name)) == Some(&stored.bot_id),
+        by_name: holders.get(&(stored.kind, stored.name.clone())) == Some(&stored.bot_id),
         bot_id: stored.bot_id,
         bot_name,
         in_guild: stored.in_guild,
@@ -111,7 +130,7 @@ fn holders<'a>(
 async fn bots_here(
     state: &AppState,
     channel_id: ChannelId,
-    commands: &[StoredCommand],
+    commands: &[&StoredCommand],
 ) -> anyhow::Result<HashMap<UserId, String>> {
     let store = &state.store;
     let mut bots: Vec<UserId> = commands.iter().map(|command| command.bot_id).collect();
@@ -165,7 +184,9 @@ pub(super) async fn find(
     channel_id: ChannelId,
     id: Uuid,
 ) -> Result<Offer, ApiError> {
-    let offers = offered(state, person, channel_id).await?;
+    let known = state.store.discord_command(id).await?;
+    let known = known.ok_or(ApiError::NotFound("command not found"))?;
+    let offers = offered_as(state, person, channel_id, Some(&known.name)).await?;
     let found = offers.into_iter().find(|offer| offer.id == id);
     found.ok_or(ApiError::NotFound("command not found"))
 }
@@ -190,7 +211,7 @@ pub(super) async fn named(
         Some(bot) => bot == offer.bot_id,
         None => offer.by_name,
     };
-    let offers = offered(state, person, channel_id).await?;
+    let offers = offered_as(state, person, channel_id, Some(name)).await?;
     let mut fitting = offers.into_iter().filter(|offer| {
         offer.command.kind == CHAT && offer.command.name == name && asked_for(offer)
     });

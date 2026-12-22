@@ -60,14 +60,34 @@ impl View {
         let page = self.page(list.iter().chain(parents.values())).await?;
         let mut wire = Vec::with_capacity(list.len());
         for message in &list {
-            let mut one = self.one(message, &page).await?;
-            if let Some(parent) = message.reply_to_id {
-                one.referenced_message = Some(match parents.get(&parent) {
-                    Some(parent) => Some(Box::new(self.one(parent, &page).await?)),
-                    None => None,
-                });
-            }
-            wire.push(one);
+            let parent = message.reply_to_id.and_then(|id| parents.get(&id));
+            wire.push(self.replying(message, parent, &page).await?);
+        }
+        Ok(wire)
+    }
+
+    /// One message whose `parent` was read already.
+    pub(super) async fn with_parent(
+        &self,
+        message: &Message,
+        parent: Option<&Message>,
+    ) -> anyhow::Result<WireMessage> {
+        let page = self.page(std::iter::once(message).chain(parent)).await?;
+        self.replying(message, parent, &page).await
+    }
+
+    async fn replying(
+        &self,
+        message: &Message,
+        parent: Option<&Message>,
+        page: &Page,
+    ) -> anyhow::Result<WireMessage> {
+        let mut wire = self.one(message, page).await?;
+        if message.reply_to_id.is_some() {
+            wire.referenced_message = Some(match parent {
+                Some(parent) => Some(Box::new(self.one(parent, page).await?)),
+                None => None,
+            });
         }
         Ok(wire)
     }
@@ -350,7 +370,7 @@ impl View {
         }
     }
 
-    async fn reactions(&self, message: &Message) -> anyhow::Result<Vec<Reaction>> {
+    pub(super) async fn reactions(&self, message: &Message) -> anyhow::Result<Vec<Reaction>> {
         let mut all = Vec::new();
         for one in &message.reactions {
             let emoji = self.reaction_emoji(&one.emoji).await?;

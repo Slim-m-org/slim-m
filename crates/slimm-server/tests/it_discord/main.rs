@@ -22,6 +22,7 @@ mod messages;
 mod numbers;
 mod private_answers;
 mod role_edit;
+mod shared;
 mod socket;
 mod tokens;
 mod typed_commands;

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Commands registered through the Discord-compatible API.
 
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
 use uuid::Uuid;
 
 use crate::ids::UserId;
@@ -29,6 +33,32 @@ pub struct NewCommand {
     pub body: String,
 }
 
+/// Every registered command, read once until one of them changes.
+#[derive(Default)]
+pub(in crate::store) struct CommandList {
+    changes: AtomicU64,
+    /// The list as read after that many changes.
+    read: Mutex<Option<(u64, Arc<Vec<StoredCommand>>)>>,
+}
+
+impl CommandList {
+    /// To be called once a change is committed.
+    fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::Release);
+    }
+
+    fn at(&self, changes: u64) -> Option<Arc<Vec<StoredCommand>>> {
+        let read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        let (when, list) = read.as_ref()?;
+        (*when == changes).then(|| list.clone())
+    }
+
+    fn keep(&self, changes: u64, list: &Arc<Vec<StoredCommand>>) {
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        *read = Some((changes, list.clone()));
+    }
+}
+
 const COLUMNS: &str = "id, bot_id, in_guild, kind, name, body, version, created_at";
 
 impl Store {
@@ -55,18 +85,30 @@ impl Store {
             .await?)
     }
 
-    /// Every command of a bot whose token still works, the server's own before the global ones.
-    pub async fn live_discord_commands(&self) -> anyhow::Result<Vec<StoredCommand>> {
-        let sql = format!(
-            "SELECT {COLUMNS} FROM discord_commands c
-             WHERE EXISTS (SELECT 1 FROM bot_tokens t JOIN users u ON u.id = t.bot_user_id
-                           WHERE t.bot_user_id = c.bot_id AND t.revoked_at IS NULL
-                             AND u.deleted_at IS NULL)
-             ORDER BY in_guild DESC, id"
-        );
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .fetch_all(&self.pool)
-            .await?)
+    /// Every command anybody registered, the server's own before the global ones.
+    pub(crate) async fn all_discord_commands(&self) -> anyhow::Result<Arc<Vec<StoredCommand>>> {
+        // Counted before the list is read: a change in between makes the next caller read again.
+        let changes = self.discord_commands.changes.load(Ordering::Acquire);
+        if let Some(known) = self.discord_commands.at(changes) {
+            return Ok(known);
+        }
+        let sql = format!("SELECT {COLUMNS} FROM discord_commands ORDER BY in_guild DESC, id");
+        let list = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+        let list = Arc::new(list.fetch_all(&self.pool).await?);
+        self.discord_commands.keep(changes, &list);
+        Ok(list)
+    }
+
+    /// The bots among them whose token still works.
+    pub(crate) async fn bots_with_discord_commands(&self) -> anyhow::Result<HashSet<UserId>> {
+        let bots: Vec<UserId> = sqlx::query_scalar(
+            "SELECT DISTINCT t.bot_user_id FROM bot_tokens t JOIN users u ON u.id = t.bot_user_id
+             WHERE t.revoked_at IS NULL AND u.deleted_at IS NULL
+               AND EXISTS (SELECT 1 FROM discord_commands c WHERE c.bot_id = t.bot_user_id)",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(bots.into_iter().collect())
     }
 
     /// Creates the command, or replaces the one of the same kind and name, keeping its id.
@@ -80,6 +122,7 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let (stored, fresh) = put(&mut tx, bot_id, in_guild, new).await?;
         tx.commit().await?;
+        self.discord_commands.changed();
         Ok((stored, fresh))
     }
 
@@ -109,6 +152,7 @@ impl Store {
         }
         gone.build().execute(&mut *tx).await?;
         tx.commit().await?;
+        self.discord_commands.changed();
         Ok(stored)
     }
 
@@ -127,6 +171,7 @@ impl Store {
         .bind(now_ms())
         .execute(&self.pool)
         .await?;
+        self.discord_commands.changed();
         Ok(done.rows_affected() == 1)
     }
 
@@ -135,6 +180,7 @@ impl Store {
             .bind(id)
             .execute(&self.pool)
             .await?;
+        self.discord_commands.changed();
         Ok(())
     }
 }

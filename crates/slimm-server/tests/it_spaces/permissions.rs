@@ -8,7 +8,7 @@ use slimm_server::permissions::Permissions;
 use slimm_server::store::{NewMessage, Store};
 
 use crate::support;
-async fn store() -> (Store, support::TestDbGuard) {
+pub async fn store() -> (Store, support::TestDbGuard) {
     let (path, guard) = support::TestDbGuard::new("slimm-perm-test");
     let config = Config {
         port: 0,
@@ -20,9 +20,9 @@ async fn store() -> (Store, support::TestDbGuard) {
     (Store::new(pool), guard)
 }
 
-const VIEW: Permissions = Permissions::VIEW_CHANNEL;
-const SEND: Permissions = Permissions::SEND_MESSAGES;
-const NONE: Permissions = Permissions::NONE;
+pub const VIEW: Permissions = Permissions::VIEW_CHANNEL;
+pub const SEND: Permissions = Permissions::SEND_MESSAGES;
+pub const NONE: Permissions = Permissions::NONE;
 
 #[tokio::test]
 async fn deny_by_default_with_no_roles() {

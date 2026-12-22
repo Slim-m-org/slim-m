@@ -62,7 +62,7 @@ pub use event::{
     SpokenConfirm, VoiceRemovalReason,
 };
 use event_class::is_ephemeral;
-pub(crate) use event_class::moves_permissions;
+pub(crate) use event_class::{moves_permissions, moves_places};
 pub use event_util::{CastBallot, ReactionMoved};
 pub(crate) use handshake::MAX_PENDING_PER_ADDRESS;
 pub use handshake::{PendingGuard, UserSocketGuard};
@@ -123,6 +123,7 @@ pub struct Hub {
     private_messages: PrivateMessages,
     suggestions: Suggestions,
     permissions_epoch: Arc<AtomicU64>,
+    places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
     idle_poll_interval: Duration,
     memory_guard: Arc<MemoryGuard>,
@@ -163,6 +164,7 @@ impl Hub {
             private_messages: PrivateMessages::default(),
             suggestions: Suggestions::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
+            places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
             idle_poll_interval: IDLE_POLL_INTERVAL,
             memory_guard: Arc::new(MemoryGuard::new()),
@@ -252,6 +254,9 @@ impl Hub {
         if may_move_permissions && moves_permissions(&event) {
             self.permissions_epoch.fetch_add(1, Ordering::Release);
         }
+        if moves_places(&event) {
+            self.places_epoch.fetch_add(1, Ordering::Release);
+        }
         if is_ephemeral(&event) {
             let _ = self.ephemeral_sender.send(event);
         } else {
@@ -312,6 +317,12 @@ impl Hub {
     /// of these.
     pub fn permissions_epoch(&self) -> u64 {
         self.permissions_epoch.load(Ordering::Acquire)
+    }
+
+    /// Like [`Self::permissions_epoch`], for a cached list of channels, categories and their
+    /// overwrites.
+    pub(crate) fn places_epoch(&self) -> u64 {
+        self.places_epoch.load(Ordering::Acquire)
     }
 
     /// Moves whenever anyone's block list changes, so a connection's cached

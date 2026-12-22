@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The Space as Discord's one server.
 
+use std::sync::Arc;
+
+use slimm_discord::channel::Channel;
 use slimm_discord::guild::{Guild, GuildCreate};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::member::Member;
@@ -56,7 +59,11 @@ impl View {
 
     /// The opening event. Everybody is listed up to `large` members, as a library asks for;
     /// past that only the bot itself is, and the library requests the rest.
-    pub(crate) async fn guild_create(&self, large: usize) -> anyhow::Result<GuildCreate> {
+    pub(crate) async fn guild_create(
+        &self,
+        large: usize,
+        (channels, threads): (&[Arc<Channel>], &[Arc<Channel>]),
+    ) -> anyhow::Result<GuildCreate> {
         let count = self.store().member_count().await?;
         let is_large = usize::try_from(count).unwrap_or(usize::MAX) > large;
         let members = match is_large {
@@ -71,8 +78,8 @@ impl View {
             large: is_large,
             member_count: count,
             members,
-            channels: self.guild_channels().await?,
-            threads: self.guild_threads().await?,
+            channels: channels.iter().map(|one| (**one).clone()).collect(),
+            threads: threads.iter().map(|one| (**one).clone()).collect(),
             voice_states: self.voice_states().await?,
             ..GuildCreate::default()
         })

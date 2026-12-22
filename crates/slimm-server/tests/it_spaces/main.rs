@@ -72,6 +72,7 @@ mod owner_roles;
 mod permissions;
 mod permissions_in_channels_dms;
 mod permissions_overwrite_targets;
+mod permissions_shared;
 mod removal_minted_credentials;
 mod reorder_commit;
 mod replay_idempotency;

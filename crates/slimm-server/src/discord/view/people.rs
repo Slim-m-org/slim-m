@@ -36,12 +36,12 @@ impl View {
         let mut unknown: Vec<Uuid> = ids.into_iter().collect();
         unknown.sort_unstable();
         unknown.dedup();
-        unknown.retain(|id| !self.known_people().contains_key(id));
+        unknown.retain(|id| !self.common.people().contains_key(id));
         for chunk in unknown.chunks(PEOPLE_PER_CALL) {
             let list: Vec<String> = chunk.iter().map(Uuid::to_string).collect();
             let path = format!("/users?ids={}", list.join(","));
             let found: Vec<Person> = self.native.get(&path).await?;
-            let mut known = self.known_people();
+            let mut known = self.common.people();
             known.extend(chunk.iter().map(|id| (*id, None)));
             known.extend(found.into_iter().map(|p| (p.id, Some(Arc::new(p)))));
         }
@@ -51,12 +51,12 @@ impl View {
     /// Puts people read elsewhere, such as the member list, at hand.
     pub(crate) fn met(&self, people: impl IntoIterator<Item = Person>) {
         let people = people.into_iter().map(|p| (p.id, Some(Arc::new(p))));
-        self.known_people().extend(people);
+        self.common.people().extend(people);
     }
 
     pub(crate) async fn person(&self, id: UserId) -> anyhow::Result<Option<Arc<Person>>> {
         self.meet([id.0]).await?;
-        Ok(self.known_people().get(&id.0).cloned().flatten())
+        Ok(self.common.people().get(&id.0).cloned().flatten())
     }
 
     pub(crate) async fn user(&self, id: UserId) -> anyhow::Result<Option<User>> {
@@ -137,6 +137,12 @@ impl View {
 
     /// `None` for a webhook, for someone removed, and for an account that is gone.
     pub(crate) async fn member(&self, id: UserId) -> anyhow::Result<Option<Member>> {
+        let known = self.common.member(id);
+        let member = known.get_or_try_init(|| self.read_member(id));
+        Ok(member.await?.clone())
+    }
+
+    async fn read_member(&self, id: UserId) -> anyhow::Result<Option<Member>> {
         let Some(person) = self.person(id).await? else {
             return Ok(None);
         };

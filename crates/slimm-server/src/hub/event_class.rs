@@ -115,6 +115,22 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
     }
 }
 
+/// Whether a channel, a category or somebody's sight of one may have changed.
+pub(crate) fn moves_places(event: &Event) -> bool {
+    match event {
+        Event::RoleChanged { .. }
+        | Event::MemberRoleChanged { .. }
+        | Event::OwnerChanged(_)
+        | Event::OverwriteChanged { .. }
+        | Event::ChannelCreated(..)
+        | Event::ChannelUpdated(..)
+        | Event::ChannelDeleted { .. }
+        | Event::CategoryChanged => true,
+        Event::Stamped { event, .. } => moves_places(event),
+        _ => false,
+    }
+}
+
 /// Whether this event belongs on the ephemeral channel rather than the
 /// durable one - see [`crate::hub`]'s own doc comment for what that split means.
 ///
@@ -173,6 +189,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
+        | Event::CommandTaken { .. }
         | Event::TypingStarted { .. }
         | Event::TypingStopped { .. }
         | Event::PresenceChanged(_)
@@ -189,7 +206,6 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::OwnerChanged(_)
         | Event::OverwriteChanged { .. }
         | Event::ChannelCreated(..)
-        | Event::CommandTaken { .. }
         | Event::ChannelUpdated(..)
         | Event::ChannelDeleted { .. }
         | Event::CategoryChanged

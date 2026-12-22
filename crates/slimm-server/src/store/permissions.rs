@@ -15,9 +15,11 @@ pub(super) mod connector_cap;
 pub(super) mod permissions_batch;
 pub(super) mod permissions_preview;
 pub(super) mod permissions_resolve;
+mod permissions_shared;
 
 pub use channel_overwrites::ChannelOverwrite;
 pub(super) use channel_overwrites::{everyone_role_id, set_overwrite};
+pub use permissions_shared::SharedOverwrites;
 
 /// A user's roles, resolved once and reused by every permission read path.
 pub(super) struct RoleContext {

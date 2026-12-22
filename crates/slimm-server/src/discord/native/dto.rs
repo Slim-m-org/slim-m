@@ -28,7 +28,7 @@ pub(crate) struct Person {
     pub(crate) is_webhook: bool,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub(crate) struct Message {
     pub(crate) id: Uuid,
     pub(crate) channel_id: Uuid,
@@ -53,7 +53,7 @@ pub(crate) struct Message {
     pub(crate) components: Vec<ComponentRow>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct Forwarded {
     pub(crate) message_id: Uuid,
     pub(crate) channel_id: Uuid,
@@ -61,7 +61,7 @@ pub(crate) struct Forwarded {
     pub(crate) content: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct Reaction {
     pub(crate) emoji: String,
     pub(crate) count: i64,
@@ -69,7 +69,7 @@ pub(crate) struct Reaction {
     pub(crate) reacted: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct Attachment {
     /// The hex sha256 of its bytes.
     pub(crate) id: String,
@@ -84,7 +84,7 @@ pub(crate) struct Attachment {
     pub(crate) waveform: Option<Vec<u8>>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct Poll {
     pub(crate) question: String,
     pub(crate) options: Vec<PollOption>,
@@ -94,7 +94,7 @@ pub(crate) struct Poll {
     pub(crate) closed: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct PollOption {
     pub(crate) position: i64,
     pub(crate) label: String,
