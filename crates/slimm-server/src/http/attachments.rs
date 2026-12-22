@@ -27,7 +27,7 @@ use super::attachment_preview::Served;
 use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited, Json, Query, UPLOAD, user_limit_key};
 use super::message_dto::AttachmentDto;
-use super::storage_room::{reserve_room, room_for};
+use super::storage_room::{Incoming, reserve_room, room_for};
 use super::upload_errors::storage_error;
 use crate::media::{self, StreamError};
 use crate::store::AttachmentSummary;
@@ -130,13 +130,14 @@ async fn upload(
         return Err(err);
     }
     // The true streamed size no Content-Length can hide; a refusal drops the temp.
-    let mut reservation = match reserve_room(&state, pending.size() as i64, None).await {
-        Ok(reservation) => reservation,
-        Err(err) => {
-            pending.abandon().await.ok();
-            return Err(err);
-        }
-    };
+    let mut reservation =
+        match reserve_room(&state, Incoming::on_volume(pending.size() as i64), None).await {
+            Ok(reservation) => reservation,
+            Err(err) => {
+                pending.abandon().await.ok();
+                return Err(err);
+            }
+        };
 
     let filename = media::sanitize_display_filename(params.filename.as_deref().unwrap_or("file"));
     if let Some(replacement) = super::attachment_compress::prepare(
@@ -161,8 +162,12 @@ async fn upload(
     let sha256 = media::from_hex(&hex_id).expect("a hex id from sha256 is well-formed hex");
 
     // Bytes before the metadata row; see the ordering note on this function.
+    let prepared = pending
+        .prepare()
+        .await
+        .map_err(|err| storage_error(err, "failed to check a streamed attachment"))?;
     let placing = state.media.blob_guard().await;
-    pending
+    prepared
         .commit()
         .await
         .map_err(|err| storage_error(err, "failed to store a streamed attachment"))?;

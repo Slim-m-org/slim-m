@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Comment threads pinned to canvas objects; see migration `0226_canvas_comments.sql`.
 
+use std::collections::HashMap;
+
 use sqlx::SqliteConnection;
 
 use super::super::{Store, now_ms};
@@ -93,20 +95,47 @@ impl Store {
         }
         let version = canvas_state_head(&mut tx, channel_id).await?;
         let resolved = is_resolved(&mut tx, object_id).await?;
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id AS "id: CanvasCommentId" FROM canvas_comments
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id: CanvasCommentId", channel_id AS "channel_id: ChannelId",
+                      object_id AS "object_id: CanvasObjectId", author_id AS "author_id: UserId",
+                      body, created_at, edited_at
+               FROM canvas_comments
                WHERE object_id = ? AND deleted_at IS NULL ORDER BY id"#,
             object_id
         )
         .fetch_all(&mut *tx)
         .await?;
-        let mut comments = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(comment) = load(&mut tx, id).await? {
-                comments.push(comment);
-            }
-        }
+        let mentioned = sqlx::query!(
+            r#"SELECT m.comment_id AS "comment_id: CanvasCommentId", m.user_id AS "user_id: UserId"
+               FROM canvas_comment_mentions m
+               JOIN canvas_comments c ON c.id = m.comment_id
+               WHERE c.object_id = ? AND c.deleted_at IS NULL
+               ORDER BY m.comment_id, m.user_id"#,
+            object_id
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         tx.commit().await?;
+        let mut mentions: HashMap<CanvasCommentId, Vec<UserId>> = HashMap::new();
+        for row in mentioned {
+            mentions
+                .entry(row.comment_id)
+                .or_default()
+                .push(row.user_id);
+        }
+        let comments = rows
+            .into_iter()
+            .map(|row| CanvasComment {
+                mentions: mentions.remove(&row.id).unwrap_or_default(),
+                id: row.id,
+                channel_id: row.channel_id,
+                object_id: row.object_id,
+                author_id: row.author_id,
+                body: row.body,
+                created_at: row.created_at,
+                edited_at: row.edited_at,
+            })
+            .collect();
         Ok(Some(CanvasCommentThread {
             version,
             resolved,

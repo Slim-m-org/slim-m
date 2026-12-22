@@ -118,8 +118,17 @@ def _choose_snapshot(args, backup_root):
 
 def _copy_into_place(source, dest, partial):
     """A cut-off copy never sits under the real name, and the file it replaces survives until the rename."""
-    shutil.copy2(source, partial)
+    _copy_whole(source, partial)
     os.replace(partial, dest)
+
+
+def _copy_whole(source, partial):
+    """Copies to `partial`, or leaves nothing of it behind when the copy fails (a full disk, say)."""
+    try:
+        shutil.copy2(source, partial)
+    except BaseException:
+        Path(partial).unlink(missing_ok=True)
+        raise
 
 
 def _copy_media(plan):
@@ -149,21 +158,38 @@ def _copy_modules(plan, modules_dir, stamp):
     for source in plan.modules:
         dest = modules_dir / source.name
         partial = modules_dir / f".{source.name}.restoring"
-        shutil.copy2(source, partial)
+        _copy_whole(source, partial)
         moved += _move_aside(dest, stamp)
         os.replace(partial, dest)
     return len(plan.modules), moved
 
 
-def _place_key(key_file, data_dir):
-    """Lands the key whole under its name, over a key file this user may not write in place."""
+def _same_key(placed, key_file):
+    """Whether both files hold one key; a placed key this user cannot read counts as different, so it is kept."""
+    try:
+        return placed.samefile(key_file) or placed.read_bytes() == Path(key_file).read_bytes()
+    except OSError:
+        return False
+
+
+def _place_key(key_file, data_dir, stamp):
+    """Lands the key whole under its name, over a key file this user may not write in place.
+
+    A different key already on the volume is kept beside it, and its new name is returned.
+    """
     dest = Path(data_dir, KEY_FILE)
-    if dest.exists() and dest.samefile(key_file):
-        return
+    kept = None
+    if dest.exists():
+        if _same_key(dest, key_file):
+            return None
+        kept = Path(f"{dest}.before-restore-{stamp}")
     partial = dest.with_name(PARTIAL_PREFIX + KEY_FILE)
     shutil.copyfile(key_file, partial)
     partial.chmod(0o600)
+    if kept:
+        dest.rename(kept)
     os.replace(partial, dest)
+    return kept.name if kept else None
 
 
 def _give_to(owner, data_dir):
@@ -330,12 +356,18 @@ def _run(args, backup_root):
 
     data_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    partial = data_dir / ".slimm.db.restoring"
+    _copy_whole(snapshot, partial)
     moved = _move_aside(database, stamp)
-    _copy_into_place(snapshot, database, data_dir / ".slimm.db.restoring")
+    if moved:
+        print(f"the database that was here is kept as {', '.join(moved)}")
+    os.replace(partial, database)
     media = _copy_media(plan)
     modules, moved_modules = _copy_modules(plan, data_dir / "modules", stamp)
     if args.data_key_file and not args.key_in_environment:
-        _place_key(args.data_key_file, data_dir)
+        kept_key = _place_key(args.data_key_file, data_dir, stamp)
+        if kept_key:
+            print(f"the data key that was here is kept as {kept_key}")
     revoke = args.force if args.revoke_sessions is None else args.revoke_sessions
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
     owned = _give_to(args.owner, data_dir)
@@ -346,7 +378,6 @@ def _run(args, backup_root):
           f"module data files: {modules} copied")
     _report_kept_and_gaps(plan)
     if moved:
-        print(f"the database that was here is kept as {', '.join(moved)}")
         if restore_key.is_sealed(database):
             print("warning: that moved copy may hold the raw server identity seed from before it "
                   "was sealed, readable by anyone who can read the data volume. Delete it once "

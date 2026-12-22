@@ -64,4 +64,8 @@ def verdict(results):
         return 1, "\n".join(lines)
     if not ran:
         return 1, "FAIL: no scenario ran, so the filter matched nothing or every match was skipped"
+    skipped = [r["name"] for r in results if r["ok"] is None]
+    if skipped:
+        lines = [f"PASS: every scenario that ran; {len(skipped)} skipped:"]
+        return 0, "\n".join(lines + [f"  - {name}" for name in skipped])
     return 0, "PASS: every scenario, checked against the server as well as the UI."

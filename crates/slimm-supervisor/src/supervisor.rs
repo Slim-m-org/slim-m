@@ -35,11 +35,11 @@ pub struct Supervisor {
     verbs: Mutex<()>,
     /// One readiness refresh at a time: they share one probe network name.
     refreshing: Mutex<()>,
-    /// One volume measurement at a time: the helper container has one name per connector.
-    measuring: Mutex<()>,
+    /// One lock per connector's volume measurement, whose helper container has one name per connector.
+    measuring: std::sync::Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>,
     volumes: RwLock<std::collections::HashMap<String, volumes::Usage>>,
-    /// Volume checks in a row that could not read the sizes; see `volumes::check_volumes`.
-    blind_checks: std::sync::atomic::AtomicU32,
+    /// Per connector, the running checks in a row that could not read its size; see `volumes::check_volumes`.
+    blind_checks: std::sync::Mutex<std::collections::HashMap<String, u32>>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -67,9 +67,9 @@ impl Supervisor {
             readiness: RwLock::new(None),
             verbs: Mutex::new(()),
             refreshing: Mutex::new(()),
-            measuring: Mutex::new(()),
+            measuring: Default::default(),
             volumes: RwLock::new(Default::default()),
-            blind_checks: std::sync::atomic::AtomicU32::new(0),
+            blind_checks: Default::default(),
         })
     }
 
@@ -259,9 +259,14 @@ impl Supervisor {
     }
 
     pub async fn remove(&self, id: &str, keep_volume: bool) -> Result<(), ApiError> {
+        let names = self.names(id);
+        let _no_measurement = match keep_volume {
+            true => None,
+            false => Some(self.measuring_lock(&names).lock_owned().await),
+        };
         let _guard = self.verbs.lock().await;
         self.remember_usage(id, None).await;
-        self.teardown(&self.names(id), keep_volume).await
+        self.teardown(&names, keep_volume).await
     }
 
     pub async fn list(&self) -> Result<Vec<ConnectorState>, ApiError> {

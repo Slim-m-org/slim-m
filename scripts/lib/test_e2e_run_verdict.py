@@ -43,6 +43,13 @@ class Verdict(unittest.TestCase):
         self.assertEqual([r["ok"] for r in results], [True, None])
         self.assertEqual(e2e_run.verdict(results)[0], 0)
 
+    def test_a_pass_names_what_it_skipped(self):
+        code, message = e2e_run.verdict(_run([("a", _ok), ("b opt in", _skip)]))
+        self.assertEqual(code, 0)
+        self.assertIn("1 skipped", message)
+        self.assertIn("  - b opt in", message)
+        self.assertNotIn("every scenario,", message)
+
     def test_a_run_of_only_skips_fails(self):
         self.assertEqual(e2e_run.verdict(_run([("b opt in", _skip)]))[0], 1)
 

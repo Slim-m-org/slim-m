@@ -118,6 +118,45 @@ class LinuxUninstallScript(unittest.TestCase):
         self.assertEqual(self._uninstall(home, "--remove-data").returncode, 0)
         self.assertFalse((home / ".local/share/top.npcserver.slimm").exists())
 
+    def test_remove_data_deletes_the_media_caches_too(self):
+        home = self._installed()
+        cache = home / ".cache/top.npcserver.slimm"
+        cache.mkdir(parents=True)
+        (cache / "avatar").write_text("x")
+        self.assertEqual(self._uninstall(home).returncode, 0)
+        self.assertTrue((cache / "avatar").exists(), "kept without --remove-data")
+        home = self._installed()
+        cache = home / ".cache/top.npcserver.slimm"
+        cache.mkdir(parents=True)
+        (cache / "avatar").write_text("x")
+        self.assertEqual(self._uninstall(home, "--remove-data").returncode, 0)
+        self.assertFalse(cache.exists())
+
+    def test_a_copy_still_running_from_the_install_is_stopped(self):
+        home = self._installed()
+        running = home / ".local/share/slim-m/sleeper"
+        shutil.copy("/bin/sleep", running)
+        child = subprocess.Popen([str(running), "60"])
+        try:
+            self.assertEqual(self._uninstall(home).returncode, 0)
+            self.assertIsNotNone(child.wait(timeout=10))
+        finally:
+            child.kill()
+
+    def test_a_running_copy_is_stopped_when_the_home_folder_is_behind_a_link(self):
+        home = self._installed()
+        linked = home.with_name("linked-home")
+        linked.symlink_to(home)
+        running = home / ".local/share/slim-m/sleeper"
+        shutil.copy("/bin/sleep", running)
+        child = subprocess.Popen([str(running), "60"])
+        try:
+            self.assertEqual(self._uninstall(linked, "--remove-data").returncode, 0)
+            self.assertIsNotNone(child.wait(timeout=10))
+        finally:
+            child.kill()
+            child.wait()
+
     def test_remove_data_leaves_other_files_in_the_shared_folder(self):
         home = self._installed()
         shared = home / ".local/share/top.npcserver"

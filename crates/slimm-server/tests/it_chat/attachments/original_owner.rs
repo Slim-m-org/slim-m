@@ -6,7 +6,9 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::attachments::compression::{Space, configure, phone_photo, space, upload_as};
+use crate::attachments::compression::{
+    Space, configure, phone_photo, space, space_with, upload_as,
+};
 use crate::attachments::fixtures::*;
 
 /// The photo with a comment segment after the start marker: other pixels-identical bytes.
@@ -173,4 +175,33 @@ async fn a_message_by_another_uploader_of_the_same_bytes_offers_no_original() {
     let message = send_with(&space, &bob, &channel, id).await;
     let original = &message["attachments"][0]["original"];
     assert!(original.is_null(), "{message}");
+}
+
+#[tokio::test]
+async fn a_stray_original_left_by_a_crash_does_not_replace_a_later_uploads_original() {
+    let media = slimm_server::media::Media::for_tests();
+    let space = space_with(media.clone()).await;
+    configure(
+        &space,
+        json!({"enabled": true, "keep_original": false, "metadata": "keep"}),
+    )
+    .await;
+    let first = upload_as(&space, "IMG_A.jpg", photo_commented("alice")).await;
+    let id = first["id"].as_str().unwrap();
+    media
+        .write_original(id, b"left by a crash".to_vec())
+        .await
+        .unwrap();
+    configure(
+        &space,
+        json!({"enabled": true, "keep_original": true, "metadata": "keep"}),
+    )
+    .await;
+
+    let second = upload_as(&space, "IMG_B.jpg", photo_commented("bob")).await;
+    assert_eq!(second["id"], first["id"], "the photos must share one row");
+
+    let (status, original) = fetch_as(&space, &space.member, id, "?original=true").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(original.windows(3).any(|w| w == b"bob"));
 }

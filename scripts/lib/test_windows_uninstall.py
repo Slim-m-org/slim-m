@@ -46,6 +46,26 @@ def routine(name: str) -> str:
     return text[start.start():start.end() + end.end()]
 
 
+class PowerShellUninstallSurvivesHeldFiles(unittest.TestCase):
+    """packaging/windows/uninstall.ps1 ran under ErrorActionPreference Stop, so one held file ended it."""
+
+    TEXT = (ROOT / "packaging" / "windows" / "uninstall.ps1").read_text()
+
+    def test_the_webview_helpers_of_the_install_are_stopped(self):
+        self.assertIn("msedgewebview2.exe", self.TEXT)
+        self.assertLess(self.TEXT.index("msedgewebview2.exe"), self.TEXT.index("Remove-Item -Recurse -Force $root"))
+
+    def test_removing_the_install_folder_is_retried_and_cannot_end_the_script(self):
+        removal = self.TEXT[self.TEXT.index("$leftover = $null"):self.TEXT.index("if ($RemoveData)")]
+        self.assertIn("for ($try", removal)
+        self.assertRegex(removal, r"try \{ Remove-Item .*-ErrorAction Stop")
+        self.assertIn("catch", removal)
+
+    def test_the_data_removal_comes_after_that_loop_and_is_not_gated_on_it(self):
+        self.assertLess(self.TEXT.index("$leftover = $null"), self.TEXT.index("if ($RemoveData)"))
+        self.assertNotIn("Test-Path $root) { Remove-Item", self.TEXT)
+
+
 class NotificationIdentityGoesOnUninstall(unittest.TestCase):
     def test_both_keys_are_removed_and_never_created(self):
         for subkey in (

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET last_online_at = MAX(COALESCE(last_online_at, 0), ?) WHERE id = ? AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8ee0b8397470fcdea0d51ad3d02f7b4616d56ef6a81f6556fca5cfde978544c9"
+}

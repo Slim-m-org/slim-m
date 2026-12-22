@@ -30,7 +30,7 @@ impl RecentJoins {
     pub fn record(&self, channel: ChannelId, now: i64) {
         let mut minted = self.lock();
         if minted.len() >= PRUNE_ABOVE {
-            minted.retain(|_, at| now - *at < JOIN_GRACE_MS);
+            minted.retain(|_, at| (0..JOIN_GRACE_MS).contains(&(now - *at)));
         }
         minted.insert(channel, now);
     }
@@ -39,7 +39,7 @@ impl RecentJoins {
     pub fn pending_at(&self, channel: ChannelId, now: i64) -> bool {
         self.lock()
             .get(&channel)
-            .is_some_and(|at| now - *at < JOIN_GRACE_MS)
+            .is_some_and(|at| (0..JOIN_GRACE_MS).contains(&(now - *at)))
     }
 }
 
@@ -56,5 +56,13 @@ mod tests {
         assert!(joins.pending_at(channel, 1_000 + JOIN_GRACE_MS - 1));
         assert!(!joins.pending_at(channel, 1_000 + JOIN_GRACE_MS));
         assert!(!joins.pending_at(ChannelId::generate(), 1_000));
+    }
+
+    #[test]
+    fn a_token_stamped_after_a_clock_stepped_back_is_not_pending() {
+        let joins = RecentJoins::default();
+        let channel = ChannelId::generate();
+        joins.record(channel, 10_000_000);
+        assert!(!joins.pending_at(channel, 1_000));
     }
 }

@@ -58,9 +58,9 @@ async fn fit_with(
     bytes: Vec<u8>,
     work: impl FnOnce(Vec<u8>) -> Vec<u8> + Send + 'static,
 ) -> anyhow::Result<Vec<u8>> {
-    tokio::task::spawn_blocking(move || work(bytes))
+    crate::http::panic_guard::spawn_blocking_contained(move || work(bytes))
         .await
-        .map_err(|err| anyhow::anyhow!("profile image resize task failed: {err}"))
+        .map_err(|_| anyhow::anyhow!("profile image resize panicked"))
 }
 
 fn shrink(bytes: Vec<u8>, max_side: u32) -> Vec<u8> {
@@ -139,6 +139,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_panicking_resize_is_an_error_not_an_empty_picture() {
+        crate::http::panic_guard::install_hook();
         let result = fit_with(png(10), |_| panic!("decoder blew up")).await;
         assert!(result.is_err());
     }

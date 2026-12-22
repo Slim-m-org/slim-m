@@ -25,6 +25,7 @@ mod filenames;
 mod fixtures;
 mod forward_links;
 mod location_strip;
+mod location_strip_busy;
 mod message_filenames;
 mod original_owner;
 mod overwrite_allow;

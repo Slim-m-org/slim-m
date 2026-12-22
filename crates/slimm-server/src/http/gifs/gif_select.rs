@@ -10,11 +10,12 @@ use super::MAX_DOWNLOAD_BYTES;
 use super::filename::{extension_for, is_gif_content_type, slug_filename};
 use super::require_attach_files;
 use crate::http::AppState;
-use crate::http::attachments::effective_attachment_max;
 use crate::http::error::ApiError;
 use crate::http::extract::{AuthedLimited, GIF, Json, user_limit_key};
 use crate::http::message_dto::AttachmentDto;
-use crate::http::storage_room::reserve_room;
+use crate::http::storage_room::{Incoming, reserve_room};
+use crate::http::trial_accounts::attachment_max_for;
+use crate::ids::UserId;
 use crate::media;
 use crate::ratelimit::Class;
 use crate::store::AttachmentSummary;
@@ -41,7 +42,7 @@ pub(super) async fn select(
 ) -> Result<(StatusCode, Json<AttachmentDto>), ApiError> {
     require_attach_files(&state, ctx.user_id, req.channel_id.as_deref()).await?;
     charge_select(&state, ctx.user_id)?;
-    let max_bytes = download_cap(&state).await?;
+    let max_bytes = download_cap(&state, ctx.user_id).await?;
     let (bytes, title) = if req.for_stamp {
         state.gifs.download_for_stamp(&req.id, max_bytes).await?
     } else {
@@ -52,7 +53,7 @@ pub(super) async fn select(
 }
 
 /// A select stores bytes like an upload does, so it is charged against the upload budget too.
-pub(crate) fn charge_select(state: &AppState, user_id: crate::ids::UserId) -> Result<(), ApiError> {
+pub(crate) fn charge_select(state: &AppState, user_id: UserId) -> Result<(), ApiError> {
     state
         .limiter
         .admit(Class::GifSelect, &user_limit_key(user_id))
@@ -60,25 +61,25 @@ pub(crate) fn charge_select(state: &AppState, user_id: crate::ids::UserId) -> Re
 }
 
 /// The most a select may download: the provider sanity bound, lowered to the admin's attachment cap.
-pub(crate) async fn download_cap(state: &AppState) -> Result<u64, ApiError> {
-    Ok(MAX_DOWNLOAD_BYTES.min(effective_attachment_max(state).await?))
+pub(crate) async fn download_cap(state: &AppState, user_id: UserId) -> Result<u64, ApiError> {
+    Ok(MAX_DOWNLOAD_BYTES.min(attachment_max_for(state, user_id).await?))
 }
 
 /// Stores downloaded GIF bytes as an ordinary attachment owned by `user_id`.
 pub(crate) async fn store_gif(
     state: &AppState,
-    user_id: crate::ids::UserId,
+    user_id: UserId,
     bytes: Vec<u8>,
     title: &str,
 ) -> Result<AttachmentDto, ApiError> {
-    if bytes.len() as u64 > effective_attachment_max(state).await? {
+    if bytes.len() as u64 > attachment_max_for(state, user_id).await? {
         return Err(ApiError::BadRequest("gif is too large to attach"));
     }
     // Anything but a GIF, webp or mp4 is the provider's doing, never the caller's own token.
     let content_type = media::sniff_content_type(&bytes)
         .filter(|content_type| is_gif_content_type(content_type))
         .ok_or(ApiError::Unavailable)?;
-    let reservation = reserve_room(state, bytes.len() as i64, None).await?;
+    let reservation = reserve_room(state, Incoming::unwritten(bytes.len() as i64), None).await?;
     // Named after the provider's title (slugged, falling back to "gif"), so a saved GIF is findable later rather than a wall of identical "gif.gif".
     let filename = format!("{}.{}", slug_filename(title), extension_for(content_type));
 

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.comment_id AS \"comment_id: CanvasCommentId\", m.user_id AS \"user_id: UserId\"\n               FROM canvas_comment_mentions m\n               JOIN canvas_comments c ON c.id = m.comment_id\n               WHERE c.object_id = ? AND c.deleted_at IS NULL\n               ORDER BY m.comment_id, m.user_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "comment_id: CanvasCommentId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comment_mentions",
+            "name": "comment_id"
+          }
+        }
+      },
+      {
+        "name": "user_id: UserId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comment_mentions",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6d899e6a297cb301318ab56d1159515cd216aaebafed673bb24651b78d4090a4"
+}

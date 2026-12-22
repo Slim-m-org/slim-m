@@ -31,6 +31,10 @@ pub mod discord_link;
 #[allow(dead_code)]
 pub mod steam;
 
+/// A request dropped after its write committed, and the events the hub announced.
+#[allow(dead_code)]
+pub mod dropped;
+
 /// Bounded polling for an effect that lands asynchronously.
 #[allow(dead_code)]
 pub mod wait;

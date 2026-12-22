@@ -85,5 +85,8 @@ async fn update(
         channel_id,
     };
     state.store.set_afk_settings(settings).await?;
+    // The voice access watch wakes on permission events only, so people already on a call are pushed here.
+    let state = state.clone();
+    tokio::spawn(async move { super::voice::voice_access::evict_who_lost_access(&state).await });
     Ok(Json(settings.into()))
 }

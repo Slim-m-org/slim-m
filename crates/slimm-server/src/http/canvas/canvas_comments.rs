@@ -11,13 +11,15 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::middleware::from_fn;
+use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
 
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS, Json};
 use super::super::messages::{parse_uuid, validate_content};
+use super::super::post_commit::run_to_completion;
 use super::canvas_write::{canvas_read_access, ensure_may_draw};
 use crate::hub::{CanvasEvent, CommentChange, Event};
 use crate::ids::{CanvasCommentId, CanvasObjectId, ChannelId, UserId};
@@ -29,15 +31,19 @@ pub fn routes() -> Router<AppState> {
         .route("/channels/{channel_id}/canvas/comment-counts", get(counts))
         .route(
             "/channels/{channel_id}/canvas/objects/{object_id}/comments",
-            get(list).post(create),
+            get(list).merge(post(create).layer(from_fn(run_to_completion))),
         )
         .route(
             "/channels/{channel_id}/canvas/objects/{object_id}/comments/{comment_id}",
-            axum::routing::patch(edit).delete(remove),
+            axum::routing::patch(edit)
+                .delete(remove)
+                .layer(from_fn(run_to_completion)),
         )
         .route(
             "/channels/{channel_id}/canvas/objects/{object_id}/comment-resolution",
-            put(resolve).delete(reopen),
+            put(resolve)
+                .delete(reopen)
+                .layer(from_fn(run_to_completion)),
         )
 }
 

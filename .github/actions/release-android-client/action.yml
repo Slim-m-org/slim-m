@@ -34,7 +34,6 @@ runs:
         distribution: temurin
         # The LTS the Android Gradle Plugin supports; local builds match.
         java-version: "21"
-        cache: gradle
 
     - uses: ./.github/actions/gradle-mirror
 

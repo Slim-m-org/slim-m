@@ -227,3 +227,35 @@ async fn an_object_placed_on_the_copy_after_a_raise_lands_on_top() {
     let order: Vec<CanvasObjectId> = rig.rows(id).await.into_iter().map(|r| r.id).collect();
     assert_eq!(order.last(), Some(&placed), "the new note paints last");
 }
+
+#[tokio::test]
+async fn a_board_left_with_more_connections_on_one_object_than_the_limit_still_exports() {
+    let rig = Rig::new().await;
+    let a = rig.place("note", json!({ "text": "a" })).await;
+    let b = rig.place("note", json!({ "text": "b" })).await;
+    let props =
+        json!({ "from": { "object_id": a.to_string() }, "to": { "object_id": b.to_string() } });
+    let mut first = None;
+    for _ in 0..slimm_server::canvas_edge::MAX_EDGES_PER_OBJECT {
+        first.get_or_insert(rig.place("edge", props.clone()).await);
+    }
+    let erased = first.unwrap();
+    sqlx::query("UPDATE canvas_objects SET deleted_at = 1 WHERE id = ?")
+        .bind(erased)
+        .execute(&rig.pool)
+        .await
+        .unwrap();
+    rig.place("edge", props).await;
+    sqlx::query("UPDATE canvas_objects SET deleted_at = NULL WHERE id = ?")
+        .bind(erased)
+        .execute(&rig.pool)
+        .await
+        .unwrap();
+
+    let id = ChannelId::generate();
+    let (status, body) = rig.export(Rig::body(id, "copy")).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let limit = slimm_server::canvas_edge::MAX_EDGES_PER_OBJECT;
+    assert_eq!(body["copied"], 2 + limit + 1);
+}

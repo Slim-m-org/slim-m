@@ -80,7 +80,7 @@ pub async fn handler(
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    let _turn = control
+    let turn = control
         .speech_turn()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -91,15 +91,26 @@ pub async fn handler(
     if speech.samples.is_empty() || speech.duration() > MAX_SPEECH {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    speaker
-        .stage
-        .perform(&request.livekit_url, &request.token, &speech)
-        .await
-        .map_err(|why| {
+    // Its own task, so a dropped request neither skips leaving the room nor frees the permit early.
+    let stage = Arc::clone(&speaker.stage);
+    let performed = tokio::spawn(async move {
+        let played = stage
+            .perform(&request.livekit_url, &request.token, &speech)
+            .await;
+        drop(turn);
+        played
+    });
+    match performed.await {
+        Ok(Ok(())) => Ok(StatusCode::NO_CONTENT),
+        Ok(Err(why)) => {
             tracing::warn!(%why, "could not speak into the room");
-            StatusCode::BAD_GATEWAY
-        })?;
-    Ok(StatusCode::NO_CONTENT)
+            Err(StatusCode::BAD_GATEWAY)
+        }
+        Err(why) => {
+            tracing::warn!(%why, "the speech task ended early");
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
 }
 
 #[cfg(test)]

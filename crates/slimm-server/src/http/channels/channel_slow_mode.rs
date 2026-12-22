@@ -59,9 +59,13 @@ pub(crate) async fn enforce_slow_mode(
         return Ok(None);
     }
     let window_ms = seconds * 1000;
-    if let Some(last_sent_at) = state.store.last_message_at(channel_id, author_id).await?
+    let now = now_ms();
+    if let Some(last_sent_at) = state
+        .store
+        .last_message_at(channel_id, author_id, now)
+        .await?
         && let Some(retry_after_seconds) =
-            slow_mode_retry_after_seconds(window_ms, last_sent_at, now_ms())
+            slow_mode_retry_after_seconds(window_ms, last_sent_at, now)
     {
         return Err(ApiError::SlowMode {
             retry_after_seconds,

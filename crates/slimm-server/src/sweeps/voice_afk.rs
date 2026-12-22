@@ -89,13 +89,14 @@ async fn act(
         AfkAction::Move => move_destination(store, voice, user, from).await,
         AfkAction::Disconnect => None,
     };
+    // Tracking stays until the SFU lets them go, so the next pass tries again.
+    if let Err(err) = voice.remove_from_room(from, user).await {
+        tracing::warn!(?err, %from, "could not take an idle member out of their call");
+        return;
+    }
     voice.afk().forget(user, from);
     if voice.forget_heartbeat_reporting_removed(user, from) {
         hub.publish(Event::VoiceActivityChanged { channel_id: from });
-    }
-    if let Err(err) = voice.remove_participant(from, user).await {
-        tracing::warn!(?err, %from, "could not take an idle member out of their call");
-        return;
     }
     let moved = destination.is_some();
     match destination {

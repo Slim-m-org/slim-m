@@ -5520,6 +5520,8 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "507":
           $ref: "#/components/responses/InsufficientStorage"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /attachments/uploads:
     post:
@@ -5717,6 +5719,8 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "507":
           $ref: "#/components/responses/InsufficientStorage"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /attachments/{attachmentId}:
     parameters:
@@ -8714,10 +8718,13 @@ paths:
         does not overlap the board is a 400. `scale` is output pixels per world unit, 0.1 to 4; left
         out it is 1, lowered so the output is at most 4 million pixels, and given it is a 400 when the
         output would be larger. At most 5000 objects are drawn, the topmost first when a region holds
-        more, and `X-Canvas-Truncated: true` says so.
+        more, and `X-Canvas-Truncated: true` says so. A picture left out because the render ran out of
+        room, time or memory for it, or because it could not be read, is drawn as a box and sets the
+        same header. When asking again may draw it (time, memory or a failed read), the answer also has
+        no `ETag`, so a repeat draws the board again.
 
 
-        The answer carries `ETag`, built from the board's canvas `seq` and the request, so a repeat
+        Otherwise the answer carries `ETag`, built from the board's canvas `seq` and the request, so a repeat
         with `If-None-Match` is a `304` until the board changes, and `Cache-Control: private,
         max-age=0, must-revalidate`. `X-Canvas-Region` (`min_x,min_y,max_x,max_y` as drawn),
         `X-Canvas-Scale` and `X-Canvas-Seq` say what was drawn. A render that takes more than two
@@ -8788,7 +8795,7 @@ paths:
               schema:
                 type: string
             X-Canvas-Truncated:
-              description: Present, `true`, when the region held more than 5000 objects or more work than one render may spend (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG); the rest is a box or left out.
+              description: Present, `true`, when the region held more than 5000 objects or more work than one render may spend (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG), or when a picture was left out for lack of room, time or memory or after a failed read; the rest is a box or left out.
               schema:
                 type: string
           content:
@@ -16059,8 +16066,11 @@ paths:
       description: >
         Needs no bearer token; the link is the credential. Answers the same
         bytes as `getAttachment` or `downloadExport`, honours a single
-        `Range`, and always sends `Content-Disposition: attachment`. A link
-        that is expired, altered or no longer permitted answers 404.
+        `Range`, and always sends `Content-Disposition: attachment` and a
+        strong `ETag`. A link that is expired, altered or no longer permitted
+        answers 404, except that for a few hours past its expiry a request
+        whose `Range` starts after the first byte still resumes the file, and
+        an `If-Range` that no longer matches the `ETag` gets the whole file.
       security: []
       parameters:
         - name: Range

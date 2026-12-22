@@ -39,6 +39,8 @@ mod discord_link;
 mod discord_link_avatar;
 mod display_name_trim;
 mod download_links;
+mod download_links_resume;
+mod dropped_routes;
 mod favorites;
 mod identity;
 mod identity_for_rest_clients;

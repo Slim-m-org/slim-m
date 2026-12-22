@@ -22,6 +22,11 @@ pub enum ReissueError {
     NoSuchBot,
     /// A removed bot gets its token back with the member, not before.
     Removed,
+    /// The swap committed but reading the bot back failed; the sessions it revoked still need announcing.
+    ReadBack {
+        revoked: Vec<SessionId>,
+        error: anyhow::Error,
+    },
     Internal(anyhow::Error),
 }
 
@@ -80,12 +85,16 @@ impl Store {
         .await?;
         tx.commit().await?;
 
-        let bot = self
-            .list_bots(true)
-            .await?
-            .into_iter()
-            .find(|b| b.user_id == bot_id)
-            .ok_or(ReissueError::NoSuchBot)?;
+        let listed = match self.list_bots(true).await {
+            Ok(listed) => listed,
+            Err(error) => return Err(ReissueError::ReadBack { revoked, error }),
+        };
+        let Some(bot) = listed.into_iter().find(|b| b.user_id == bot_id) else {
+            return Err(ReissueError::ReadBack {
+                revoked,
+                error: anyhow::anyhow!("a reissued bot is missing from the list"),
+            });
+        };
         Ok(ReissuedToken {
             bot,
             token,

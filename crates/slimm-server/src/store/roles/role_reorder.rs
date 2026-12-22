@@ -216,9 +216,9 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
         }
+        // Read inside the write, so no fallible await sits between the commit and the announcement.
+        let roles = super::roles_in(&mut *tx).await?;
         tx.commit().await?;
-
-        let roles = self.list_roles().await?;
         Ok(RoleReorderOutcome { roles, moved })
     }
 }

@@ -239,7 +239,9 @@ GET /channels/{channelId}/canvas/render?min_x=0&min_y=0&max_x=1200&max_y=800&sca
 - The headers say what was drawn: `X-Canvas-Region` (`min_x,min_y,max_x,max_y` after clamping), `X-Canvas-Scale` and `X-Canvas-Seq`.
   `X-Canvas-Seq` is a valid `after_seq` for the op feed.
   `X-Canvas-Truncated: true` means the region held more than 5000 objects, or more text, strokes or pictures than one render may draw (6000 text lines, 120000 characters of text, 300000 stroke points, 8 MiB of SVG), so some objects are boxes or are left out; ask for a smaller region to see them.
+  It is also set when a picture could not be loaded in time, or could not be read, and is drawn as a box.
 - `ETag` follows the board's `seq`, so send it back as `If-None-Match` and an unchanged board answers `304` with no body.
+  It is missing when a picture was left out for a reason that may pass, so your next request draws the board again.
 
 It is a layout aid, not a screenshot.
 Notes show their markdown as plain text, custom emoji and glyphs the font lacks are not drawn, and a module tile, a stamp or a kind the server does not know is a labelled box.

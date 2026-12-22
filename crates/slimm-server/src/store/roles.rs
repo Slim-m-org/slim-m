@@ -136,6 +136,23 @@ impl From<anyhow::Error> for CreateRoleError {
     }
 }
 
+/// [`Store::list_roles`] on any connection, so a write can read its own result before it commits.
+async fn roles_in<'e>(db: impl sqlx::SqliteExecutor<'e>) -> Result<Vec<Role>, sqlx::Error> {
+    sqlx::query_as!(
+        Role,
+        r#"SELECT id AS "id!: RoleId", name AS "name!",
+                      permissions AS "permissions!: Permissions",
+                      is_everyone AS "is_everyone!: bool",
+                      mentionable AS "mentionable!: bool", created_at AS "created_at!",
+                      managed_bot_id AS "managed_bot_id: UserId",
+                      is_bots_role AS "is_bots_role!: bool",
+                      position AS "position!: i64", hoist AS "hoist!: bool", color
+               FROM roles ORDER BY position DESC, created_at"#
+    )
+    .fetch_all(db)
+    .await
+}
+
 impl Store {
     /// Creates a role. Exactly one role carries `is_everyone`; that base role
     /// applies to every member whether or not they hold it explicitly. A partial
@@ -271,20 +288,7 @@ impl Store {
 
     /// Every role, highest position first.
     pub async fn list_roles(&self) -> anyhow::Result<Vec<Role>> {
-        let rows = sqlx::query_as!(
-            Role,
-            r#"SELECT id AS "id!: RoleId", name AS "name!",
-                      permissions AS "permissions!: Permissions",
-                      is_everyone AS "is_everyone!: bool",
-                      mentionable AS "mentionable!: bool", created_at AS "created_at!",
-                      managed_bot_id AS "managed_bot_id: UserId",
-                      is_bots_role AS "is_bots_role!: bool",
-                      position AS "position!: i64", hoist AS "hoist!: bool", color
-               FROM roles ORDER BY position DESC, created_at"#
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows)
+        Ok(roles_in(&self.pool).await?)
     }
 
     /// Fetches one role by id.

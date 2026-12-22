@@ -75,11 +75,11 @@ pub use image_header::{
 };
 pub use names::{from_hex, rfc5987_encode, sanitize_display_filename, sanitize_filename, to_hex};
 pub use profile_image::{AVATAR_SIDE, BANNER_SIDE, FitError, fit_profile_image};
-pub use stream::{PendingAttachment, StreamError};
+pub use stream::{PendingAttachment, PreparedAttachment, StreamError};
 pub use upload_session::{
-    AppendError, Completing, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, Opened,
-    UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE, UPLOAD_SESSION_TTL,
-    UploadMeta, Uploads,
+    AppendError, Completing, FinishedUpload, MAX_OPEN_SESSIONS_PER_USER, Opened, PreparedSession,
+    Reserved, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE,
+    UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
 
 /// Largest attachment a single upload may store, for [`Media::for_tests`],
@@ -117,7 +117,7 @@ pub struct Media {
     /// Serializes ceiling checks, so two uploads cannot both read the same stale total.
     admission: Arc<tokio::sync::Mutex<()>>,
     /// Bytes reserved by [`Media::reserve`] and not yet released.
-    reserved: Arc<std::sync::atomic::AtomicU64>,
+    held: Arc<admission::Held>,
     /// Held while bytes are placed with their row, or a row's absence is
     /// checked and its bytes unlinked; see `crate::blobs`.
     blobs: Arc<tokio::sync::Mutex<()>>,
@@ -181,7 +181,7 @@ impl Media {
         Ok(Self {
             uploads: Uploads::new(uploads_dir, attachments_dir.clone()),
             admission: Arc::default(),
-            reserved: Arc::default(),
+            held: Arc::default(),
             blobs: Arc::default(),
             profile_pictures: Arc::default(),
             unproven_pictures: Arc::default(),
@@ -259,9 +259,14 @@ impl Media {
 
     /// True when storing `incoming` more bytes would leave the volume under its free-space floor.
     pub fn below_free_floor(&self, incoming: u64, pending: u64) -> bool {
-        let Some((free, total)) = crate::capacity::host::disk_bytes(&self.attachments_dir) else {
+        let Some(disk) = crate::capacity::host::disk_bytes(&self.attachments_dir) else {
             return false;
         };
+        self.floor_breached(disk, incoming, pending)
+    }
+
+    /// [`below_free_floor`](Self::below_free_floor) for a given `(free, total)` figure of the volume.
+    fn floor_breached(&self, (free, total): (u64, u64), incoming: u64, pending: u64) -> bool {
         let floor = match self.free_floor {
             FreeFloor::Off => return false,
             FreeFloor::Auto => (total / 50).max(AUTO_FREE_FLOOR_MIN_BYTES),
@@ -275,22 +280,31 @@ impl Media {
         self.admission.lock().await
     }
 
-    /// Holds `bytes` against the ceiling until the returned guard drops.
-    pub fn reserve(&self, bytes: u64) -> Reservation {
-        Reservation::new(self.reserved.clone(), bytes)
+    /// Holds `stored` bytes against the ceiling, and the `unwritten` ones of them against the
+    /// free-space floor, until the returned guard drops.
+    pub fn reserve(&self, stored: u64, unwritten: u64) -> Reservation {
+        Reservation::new(self.held.clone(), stored, unwritten)
     }
 
     /// Reservations plus open resumable sessions other than `exclude`.
-    pub async fn pending_bytes(&self, exclude: Option<Uuid>, now_ms: i64) -> std::io::Result<u64> {
+    pub async fn pending_bytes(
+        &self,
+        exclude: Option<Uuid>,
+        now_ms: i64,
+    ) -> std::io::Result<Reserved> {
         let sessions = self.uploads.reserved_bytes(exclude, now_ms).await?;
-        let held = self.reserved.load(std::sync::atomic::Ordering::SeqCst);
-        Ok(sessions.saturating_add(held))
+        let (stored, unwritten) = self.held.bytes();
+        Ok(sessions.with(stored, unwritten))
     }
 
     /// Whether any upload holds room right now: a request streaming one, or a session still
     /// receiving parts.
     pub async fn uploads_in_progress(&self) -> io::Result<bool> {
-        Ok(self.pending_bytes(None, crate::store::now_ms()).await? > 0)
+        Ok(self
+            .pending_bytes(None, crate::store::now_ms())
+            .await?
+            .declared
+            > 0)
     }
 
     /// Overrides the total upload time, so a test of the cut need not wait
@@ -402,6 +416,52 @@ async fn remove(path: PathBuf) -> io::Result<()> {
     })
     .await
     .unwrap_or_else(|e| Err(io::Error::other(e)))
+}
+
+#[cfg(test)]
+mod free_floor_tests {
+    use super::*;
+
+    const GIB: u64 = 1 << 30;
+
+    fn media_with_floor(bytes: u64) -> Media {
+        Media::for_tests().with_min_free_bytes(Some(bytes))
+    }
+
+    #[test]
+    fn only_bytes_not_yet_written_count_against_the_floor() {
+        let media = media_with_floor(2 * GIB);
+        let volume = (3 * GIB, 100 * GIB);
+        assert!(media.floor_breached(volume, GIB + 1, 0));
+        assert!(!media.floor_breached(volume, 0, 0));
+        assert!(!media.floor_breached(volume, GIB / 2, 0));
+    }
+
+    #[test]
+    fn what_open_sessions_still_have_to_write_is_what_the_floor_subtracts() {
+        let media = media_with_floor(2 * GIB);
+        let volume = (2_600_000_000, 100 * GIB);
+        assert!(media.floor_breached(volume, 0, GIB));
+        assert!(!media.floor_breached(volume, 0, 100_000_000));
+    }
+
+    #[tokio::test]
+    async fn a_held_file_already_on_the_volume_is_not_charged_to_the_floor_again() {
+        let media = media_with_floor(2 * GIB);
+        let received = media.reserve(GIB, 0);
+        let coming = media.reserve(30, 20);
+        let pending = media.pending_bytes(None, 0).await.unwrap();
+        assert_eq!((pending.declared, pending.unwritten), (GIB + 30, 20));
+        drop((received, coming));
+        let pending = media.pending_bytes(None, 0).await.unwrap();
+        assert_eq!((pending.declared, pending.unwritten), (0, 0));
+    }
+
+    #[test]
+    fn a_floor_that_is_off_never_refuses() {
+        let media = Media::for_tests().with_min_free_bytes(Some(0));
+        assert!(!media.floor_breached((0, GIB), GIB, GIB));
+    }
 }
 
 #[cfg(test)]

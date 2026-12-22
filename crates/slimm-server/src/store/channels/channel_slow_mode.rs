@@ -67,17 +67,20 @@ impl Store {
 
     /// When `author_id` last sent a message in `channel_id`, deleted ones included
     /// (deleting a message must not reopen the window), or `None` if they never
-    /// have. Backed by `messages_author_channel_sent` (0099).
+    /// have. A stamp after `now` came from a clock since set back and is ignored.
+    /// Backed by `messages_author_channel_sent` (0099).
     pub(crate) async fn last_message_at(
         &self,
         channel_id: ChannelId,
         author_id: UserId,
+        now: i64,
     ) -> anyhow::Result<Option<i64>> {
         let last = sqlx::query_scalar!(
             r#"SELECT MAX(created_at) AS "created_at: i64" FROM messages
-               WHERE channel_id = ? AND author_id = ?"#,
+               WHERE channel_id = ? AND author_id = ? AND created_at <= ?"#,
             channel_id,
-            author_id
+            author_id,
+            now
         )
         .fetch_one(&self.pool)
         .await?;
@@ -88,8 +91,9 @@ impl Store {
 /// Whole seconds a send must still wait, rounded up so a client that waits the reported time is
 /// never refused twice, or `None` once `window_ms` has elapsed since `last_sent_at`.
 pub fn slow_mode_retry_after_seconds(window_ms: i64, last_sent_at: i64, now: i64) -> Option<i64> {
+    // A send stamped later than now came from a clock since set back, so it no longer holds anyone.
     let remaining_ms = window_ms - (now - last_sent_at);
-    (remaining_ms > 0).then(|| ((remaining_ms + 999) / 1000).max(1))
+    (last_sent_at <= now && remaining_ms > 0).then(|| ((remaining_ms + 999) / 1000).max(1))
 }
 
 /// The in-transaction half of slow mode: reads the author's last send on the writer's own
@@ -103,11 +107,31 @@ pub(in crate::store) async fn retry_after_in_tx(
 ) -> Result<Option<i64>, sqlx::Error> {
     let last = sqlx::query_scalar!(
         r#"SELECT MAX(created_at) AS "created_at: i64" FROM messages
-           WHERE channel_id = ? AND author_id = ?"#,
+           WHERE channel_id = ? AND author_id = ? AND created_at <= ?"#,
         channel_id,
-        author_id
+        author_id,
+        now
     )
     .fetch_one(&mut **tx)
     .await?;
     Ok(last.and_then(|last| slow_mode_retry_after_seconds(window_ms, last, now)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slow_mode_retry_after_seconds;
+
+    #[test]
+    fn a_wait_rounds_up_and_ends_with_the_window() {
+        assert_eq!(slow_mode_retry_after_seconds(5_000, 1_000, 2_500), Some(4));
+        assert_eq!(slow_mode_retry_after_seconds(5_000, 1_000, 6_000), None);
+    }
+
+    #[test]
+    fn a_send_stamped_after_a_clock_stepped_back_holds_nobody() {
+        assert_eq!(
+            slow_mode_retry_after_seconds(5_000, 10_000_000, 1_000),
+            None
+        );
+    }
 }

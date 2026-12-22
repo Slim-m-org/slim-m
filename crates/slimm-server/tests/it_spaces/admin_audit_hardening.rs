@@ -14,15 +14,15 @@ use tower::ServiceExt;
 use crate::support;
 use support::app::{app, json_body};
 
-struct Deployment {
-    store: Store,
-    admin: UserId,
-    admin_token: String,
-    general: ChannelId,
+pub(super) struct Deployment {
+    pub(super) store: Store,
+    pub(super) admin: UserId,
+    pub(super) admin_token: String,
+    pub(super) general: ChannelId,
     _guard: support::TestDbGuard,
 }
 
-async fn deployment(prefix: &str) -> Deployment {
+pub(super) async fn deployment(prefix: &str) -> Deployment {
     let (store, guard) = support::new_store(prefix).await;
     let view_send = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     store
@@ -54,14 +54,18 @@ async fn token(store: &Store, user: UserId) -> String {
         .access_token
 }
 
-async fn member_with(store: &Store, name: &str, permissions: Permissions) -> (UserId, String) {
+pub(super) async fn member_with(
+    store: &Store,
+    name: &str,
+    permissions: Permissions,
+) -> (UserId, String) {
     let role = store.create_role(name, permissions, false).await.unwrap();
     let user = store.create_user(name, name).await.unwrap();
     store.assign_role(user.id, role).await.unwrap();
     (user.id, token(store, user.id).await)
 }
 
-fn json_request(method: &str, uri: &str, token: &str, body: &Value) -> Request<Body> {
+pub(super) fn json_request(method: &str, uri: &str, token: &str, body: &Value) -> Request<Body> {
     Request::builder()
         .method(method)
         .uri(uri)
@@ -71,7 +75,7 @@ fn json_request(method: &str, uri: &str, token: &str, body: &Value) -> Request<B
         .unwrap()
 }
 
-fn bare(method: &str, uri: &str, token: &str) -> Request<Body> {
+pub(super) fn bare(method: &str, uri: &str, token: &str) -> Request<Body> {
     Request::builder()
         .method(method)
         .uri(uri)
@@ -80,7 +84,7 @@ fn bare(method: &str, uri: &str, token: &str) -> Request<Body> {
         .unwrap()
 }
 
-async fn log(router: &Router, token: &str) -> Vec<Value> {
+pub(super) async fn log(router: &Router, token: &str) -> Vec<Value> {
     let response = router
         .clone()
         .oneshot(bare("GET", "/space/audit-log", token))
@@ -90,7 +94,7 @@ async fn log(router: &Router, token: &str) -> Vec<Value> {
     json_body(response).await.as_array().unwrap().clone()
 }
 
-async fn new_role(router: &Router, token: &str) -> String {
+pub(super) async fn new_role(router: &Router, token: &str) -> String {
     let created = router
         .clone()
         .oneshot(json_request(
@@ -156,6 +160,38 @@ async fn a_replayed_delete_writes_one_row_and_two_deletes_write_two() {
         .filter(|e| e["action"] == "channel.delete")
         .collect();
     assert_eq!(deletes.len(), 2, "{entries:?}");
+}
+
+#[tokio::test]
+async fn a_delete_after_an_upload_that_undid_the_first_delete_is_recorded_again() {
+    let d = deployment("slimm-audit-replay-upload").await;
+    let router = app(d.store.clone());
+    let upload = || {
+        Request::builder()
+            .method("POST")
+            .uri("/space/icon")
+            .header("authorization", format!("Bearer {}", d.admin_token))
+            .header("content-type", "application/octet-stream")
+            .body(Body::from(support::images::small_png()))
+            .unwrap()
+    };
+
+    for step in ["DELETE", "POST", "DELETE"] {
+        let request = match step {
+            "POST" => upload(),
+            _ => bare(step, "/space/icon", &d.admin_token),
+        };
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert!(
+            response.status().is_success(),
+            "{step}: {}",
+            response.status()
+        );
+    }
+
+    let entries = log(&router, &d.admin_token).await;
+    let clears = entries.iter().filter(|e| e["action"] == "space.icon_clear");
+    assert_eq!(clears.count(), 2, "{entries:?}");
 }
 
 #[tokio::test]
@@ -422,85 +458,4 @@ async fn pruning_drops_rows_older_than_the_cutoff_from_both_logs() {
     assert_eq!(d.store.prune_audit_logs(i64::MAX).await.unwrap(), 2);
     assert!(audit_rows(&d.store).await.is_empty());
     let _ = author;
-}
-
-#[tokio::test]
-async fn two_different_puts_to_one_target_write_two_rows() {
-    let d = deployment("slimm-audit-different-puts").await;
-    let router = app(d.store.clone());
-    let role_id = new_role(&router, &d.admin_token).await;
-    let channel = d.store.create_channel("gated", "text").await.unwrap().id;
-    let uri = format!("/channels/{channel}/overwrites/role/{role_id}");
-
-    for allow in [4, 2, 2] {
-        let put = json_request(
-            "PUT",
-            &uri,
-            &d.admin_token,
-            &json!({ "allow": allow, "deny": 0 }),
-        );
-        let status = router.clone().oneshot(put).await.unwrap().status();
-        assert!(status.is_success(), "{status}");
-    }
-
-    let entries = log(&router, &d.admin_token).await;
-    let puts = entries
-        .iter()
-        .filter(|e| e["action"] == "channel.overwrite_set")
-        .count();
-    assert_eq!(puts, 2, "{entries:?}");
-}
-
-#[tokio::test]
-async fn an_overwrite_toggled_back_to_an_earlier_value_still_writes_its_row() {
-    let d = deployment("slimm-audit-toggle-puts").await;
-    let router = app(d.store.clone());
-    let role_id = new_role(&router, &d.admin_token).await;
-    let channel = d.store.create_channel("gated", "text").await.unwrap().id;
-    let uri = format!("/channels/{channel}/overwrites/role/{role_id}");
-
-    for allow in [4, 2, 4] {
-        let put = json_request(
-            "PUT",
-            &uri,
-            &d.admin_token,
-            &json!({ "allow": allow, "deny": 0 }),
-        );
-        let status = router.clone().oneshot(put).await.unwrap().status();
-        assert!(status.is_success(), "{status}");
-    }
-
-    let entries = log(&router, &d.admin_token).await;
-    let puts = entries
-        .iter()
-        .filter(|e| e["action"] == "channel.overwrite_set")
-        .count();
-    assert_eq!(puts, 3, "{entries:?}");
-}
-
-#[tokio::test]
-async fn assign_unassign_assign_of_one_role_writes_three_rows() {
-    let d = deployment("slimm-audit-assign-cycle").await;
-    let router = app(d.store.clone());
-    let role_id = new_role(&router, &d.admin_token).await;
-    let (member, _) = member_with(&d.store, "target", Permissions::NONE).await;
-    let uri = format!("/members/{member}/roles/{role_id}");
-
-    for method in ["PUT", "DELETE", "PUT"] {
-        let status = router
-            .clone()
-            .oneshot(bare(method, &uri, &d.admin_token))
-            .await
-            .unwrap()
-            .status();
-        assert!(status.is_success(), "{status}");
-    }
-
-    let entries = log(&router, &d.admin_token).await;
-    let actions: Vec<_> = entries
-        .iter()
-        .map(|e| e["action"].as_str().unwrap())
-        .filter(|a| a.starts_with("role.") && *a != "role.create")
-        .collect();
-    assert_eq!(actions.len(), 3, "{entries:?}");
 }

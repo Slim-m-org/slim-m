@@ -20,6 +20,7 @@ use sha2::Sha256;
 use uuid::Uuid;
 
 use super::AppState;
+use super::attachment_range;
 use super::attachments::{self, FetchParams};
 use super::data_exports;
 use super::error::ApiError;
@@ -30,6 +31,9 @@ use crate::store::now_ms;
 
 /// Long enough for the browser to follow the link, short enough that a copied one is of little use.
 const LINK_TTL_MS: i64 = 60 * 1000;
+
+/// How long past its expiry a link still serves the rest of a file a browser is resuming.
+const RESUME_GRACE_MS: i64 = 6 * 60 * 60 * 1000;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -68,14 +72,43 @@ fn seal(key: &[u8; 32], claims: &Claims) -> String {
     format!("{payload}.{tag}")
 }
 
-fn open(key: &[u8; 32], token: &str, now: i64) -> Option<Claims> {
+/// The claims of a correctly signed link, expired or not.
+fn verify(key: &[u8; 32], token: &str) -> Option<Claims> {
     let (payload, tag) = token.split_once('.')?;
     let tag = URL_SAFE_NO_PAD.decode(tag).ok()?;
     let mut mac = <Hmac<Sha256>>::new_from_slice(key).ok()?;
     mac.update(payload.as_bytes());
     mac.verify_slice(&tag).ok()?;
-    let claims: Claims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
-    (claims.expires_at > now).then_some(claims)
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()
+}
+
+/// The claims of a link that has not expired.
+#[cfg(test)]
+fn open(key: &[u8; 32], token: &str, now: i64) -> Option<Claims> {
+    verify(key, token).filter(|claims| claims.expires_at > now)
+}
+
+/// Whether a request carries on past the first byte, as a browser resuming a download does.
+fn resumes_mid_file(headers: &HeaderMap) -> bool {
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    attachment_range::starts_mid_file(range)
+}
+
+impl Target {
+    /// A strong validator: attachments are stored by their hash, and an export's file never changes once built.
+    fn etag(&self) -> String {
+        match self {
+            Self::Attachment { id, original } => format!("\"{id}-{}\"", u8::from(*original)),
+            Self::Export { id } => format!("\"export-{id}\""),
+        }
+    }
+}
+
+/// Whether an `If-Range` precondition, when sent, still names this file.
+fn if_range_holds(headers: &HeaderMap, etag: &str) -> bool {
+    headers
+        .get(header::IF_RANGE)
+        .is_none_or(|value| value.to_str().is_ok_and(|sent| sent == etag))
 }
 
 #[derive(Serialize)]
@@ -125,7 +158,21 @@ async fn redeem(
 ) -> Result<Response, ApiError> {
     enforce(&state, &parts, None, Class::Asset)?;
     let key = state.store.download_link_key().await?;
-    let claims = open(&key, &token, now_ms()).ok_or(ApiError::NotFound("download link expired"))?;
+    let expired = || ApiError::NotFound("download link expired");
+    let claims = verify(&key, &token).ok_or_else(expired)?;
+    let etag = claims.target.etag();
+    let held = if_range_holds(&headers, &etag);
+    // A link is for one minute, except to carry on a download that has already started.
+    let now = now_ms();
+    let resuming = held && resumes_mid_file(&headers);
+    if claims.expires_at <= now && !(resuming && claims.expires_at + RESUME_GRACE_MS > now) {
+        return Err(expired());
+    }
+    // A changed file is sent whole instead of from the middle of the old one.
+    let mut headers = headers;
+    if !held {
+        headers.remove(header::RANGE);
+    }
     let user_id = UserId(
         Uuid::parse_str(&claims.user).map_err(|_| ApiError::NotFound("download link expired"))?,
     );
@@ -148,6 +195,9 @@ async fn redeem(
         Target::Export { id } => data_exports::serve_for(&state, user_id, &id, &headers).await?,
     };
     force_attachment(&mut response);
+    if let Ok(tag) = HeaderValue::from_str(&etag) {
+        response.headers_mut().insert(header::ETAG, tag);
+    }
     Ok(super::download_slots::hold_until_sent(slot, response))
 }
 

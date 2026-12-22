@@ -3,6 +3,7 @@
 //! and lists whoever a test seated in the room.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -25,9 +26,16 @@ pub struct RecordingRoomService {
     roster: Arc<Mutex<Vec<Value>>>,
     rooms: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     listing_delay: Arc<Mutex<Duration>>,
+    update_delay: Arc<Mutex<Duration>>,
+    failing_removals: Arc<AtomicBool>,
 }
 
 impl RecordingRoomService {
+    /// Makes every `RemoveParticipant` answer a server error until turned off.
+    pub fn fail_removals(&self, failing: bool) {
+        self.failing_removals.store(failing, Ordering::SeqCst);
+    }
+
     /// Makes these users the room's participants, each with a session id derived from its user id.
     pub fn seat(&self, users: &[UserId]) {
         *self.roster.lock().unwrap() = participants(users);
@@ -80,6 +88,11 @@ impl RecordingRoomService {
         *self.listing_delay.lock().unwrap() = delay;
     }
 
+    /// Makes every later `UpdateParticipant` answer only `delay` after it was recorded.
+    pub fn delay_updates(&self, delay: Duration) {
+        *self.update_delay.lock().unwrap() = delay;
+    }
+
     /// Like [`Self::seat`], with `sharers` publishing a screen share.
     pub fn seat_sharing(&self, users: &[UserId], sharers: &[UserId]) {
         *self.roster.lock().unwrap() = users
@@ -129,6 +142,9 @@ async fn remove_participant(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
 ) -> StatusCode {
+    if recorder.failing_removals.load(Ordering::SeqCst) {
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    }
     recorder.removed.lock().unwrap().push(body);
     StatusCode::OK
 }
@@ -138,6 +154,8 @@ async fn update_participant(
     Json(body): Json<Value>,
 ) -> StatusCode {
     recorder.updates.lock().unwrap().push(body);
+    let delay = *recorder.update_delay.lock().unwrap();
+    tokio::time::sleep(delay).await;
     StatusCode::OK
 }
 

@@ -78,9 +78,9 @@ impl Store {
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, CreateAppSurfaceError> {
         let AppLaunch { module_id, command } = launch;
-        let now = now_ms();
-        // Reads the message before deciding what to write; see Store::begin_write.
+        // Read after the lock so a send that committed while we queued is not in the future.
         let mut tx = self.begin_write().await?;
+        let now = now_ms();
 
         match probe_id(&mut tx, channel_id, author_id, id).await? {
             IdProbe::Free => {}

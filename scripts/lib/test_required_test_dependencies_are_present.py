@@ -17,6 +17,7 @@ PROBES = {
     "numpy": lambda: importlib.util.find_spec("numpy") is not None,
     "rpmdev-vercmp": lambda: shutil.which("rpmdev-vercmp") is not None,
     "g++": lambda: shutil.which("g++") is not None,
+    "age": lambda: shutil.which("age") is not None and shutil.which("age-keygen") is not None,
 }
 
 

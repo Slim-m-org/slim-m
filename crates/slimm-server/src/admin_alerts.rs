@@ -117,6 +117,26 @@ impl Notifier {
         Ok(())
     }
 
+    /// Rewrites the text of an alert that stays open and tells open apps to refetch it, with no new push.
+    pub async fn try_refresh(
+        &self,
+        kind: AlertKind,
+        subject: &str,
+        detail: &str,
+    ) -> anyhow::Result<()> {
+        let now = now_ms();
+        let raised = self
+            .store
+            .raise_admin_alert(kind.as_str(), subject, detail, now)
+            .await?;
+        self.hub.publish(Event::AdminAlertsChanged);
+        if matches!(raised, Raised::Opened) {
+            self.push_if_allowed(kind, subject, kind.title(), detail, now)
+                .await;
+        }
+        Ok(())
+    }
+
     /// Closes the condition and, when its opening was pushed, says it recovered.
     pub async fn try_resolve(&self, kind: AlertKind, subject: &str) -> anyhow::Result<()> {
         let now = now_ms();

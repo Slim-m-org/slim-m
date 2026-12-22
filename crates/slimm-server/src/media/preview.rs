@@ -127,6 +127,16 @@ impl Previews {
             .ok_or(NoMemory::Busy)
     }
 
+    /// Whether `bytes` of decode memory could ever be had, however long a request waits.
+    pub fn decode_fits(&self, bytes: u64) -> bool {
+        self.budget.can_ever_admit(bytes)
+    }
+
+    /// Decode memory of `bytes` for work outside the preview gate, held until dropped; `None` when none opened within `wait`.
+    pub async fn reserve_decode(&self, bytes: u64, wait: Duration) -> Option<OwnedSemaphorePermit> {
+        self.budget.admit_within(bytes, wait).await
+    }
+
     fn blob(&self, hex: &str, variant: Variant, bucket: u32) -> BlobRef {
         let name = OwnedName::content(hex, &format!(".{}{bucket}", variant.tag()));
         BlobRef::new(self.dir.clone(), name, self.sealing.clone())

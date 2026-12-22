@@ -75,13 +75,14 @@ impl Debounce {
         let mut last_fired = self.lock();
         let key = (channel_id, user_id);
         let suppressed = last_fired.get(&key).is_some_and(|window| {
-            now - window.opened_at < self.window_ms && (window.by_mention || !mention)
+            (0..self.window_ms).contains(&(now - window.opened_at))
+                && (window.by_mention || !mention)
         });
         if suppressed {
             return None;
         }
         if last_fired.len() >= PRUNE_ABOVE {
-            last_fired.retain(|_, window| now - window.opened_at < self.window_ms);
+            last_fired.retain(|_, window| (0..self.window_ms).contains(&(now - window.opened_at)));
         }
         last_fired.insert(
             key,
@@ -149,6 +150,18 @@ mod tests {
             debounce.try_fire_at(channel, bob, 1_000, false).is_some(),
             "the window has fully elapsed"
         );
+    }
+
+    #[test]
+    fn a_window_opened_before_a_clock_stepped_back_does_not_suppress() {
+        let debounce = Debounce::new(1_000);
+        let (channel, bob) = (ChannelId::generate(), user());
+        assert!(
+            debounce
+                .try_fire_at(channel, bob, 10_000_000, false)
+                .is_some()
+        );
+        assert!(debounce.try_fire_at(channel, bob, 5_000, false).is_some());
     }
 
     #[test]

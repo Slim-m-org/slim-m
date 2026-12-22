@@ -369,3 +369,49 @@ async fn a_thread_of_a_channel_without_slow_mode_is_unlimited() {
         assert_eq!(sent.status(), StatusCode::OK);
     }
 }
+
+/// A message stamped in the future by a clock since corrected must not hide the member's newer posts.
+#[tokio::test]
+async fn slow_mode_follows_the_latest_send_before_now_after_a_clock_step_back() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-slow-mode-clock-back").await;
+    store
+        .create_role(
+            "everyone",
+            Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES),
+            true,
+        )
+        .await
+        .unwrap();
+    let channel = store.create_channel("general", "text").await.unwrap();
+    store
+        .update_channel_slow_mode(channel.id, 60)
+        .await
+        .unwrap();
+    let app = app(store.clone());
+    let token = register(&store, "alice").await;
+    let uri = format!("/channels/{}/messages", channel.id);
+
+    let early = app
+        .clone()
+        .oneshot(send(&uri, &token, "one"))
+        .await
+        .unwrap();
+    assert_eq!(early.status(), StatusCode::OK);
+    sqlx::query("UPDATE messages SET created_at = created_at + 10800000")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let after_step = app
+        .clone()
+        .oneshot(send(&uri, &token, "two"))
+        .await
+        .unwrap();
+    assert_eq!(after_step.status(), StatusCode::OK);
+    let again = app.oneshot(send(&uri, &token, "three")).await.unwrap();
+    assert_eq!(
+        again.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "the newest send at or before now decides, not the stamp from the future"
+    );
+}

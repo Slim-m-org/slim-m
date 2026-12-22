@@ -65,21 +65,35 @@ struct Fresh {
     temp: PathBuf,
     /// The keys it is sealed under, or `None` for a plain copy.
     keys: Option<Arc<BlobKeys>>,
+    /// Its placement when already hashed, so settling it does not read the file again.
+    placement: Option<Placement>,
 }
 
-/// Moves the finished file `temp`, sealed under `keys` when they are given, to its content name.
-pub(super) async fn place_temp(
+/// A finished copy checked and hashed ahead of the blob guard, so only the placing is under it.
+pub(super) struct Prepared {
+    fresh: Fresh,
+    dir: PathBuf,
+    sha256_hex: String,
+    content: ContentKind,
+    kind: Name,
+}
+
+/// Checks the finished file `temp` and hashes it when sealed, which a large file makes slow.
+pub(super) async fn prepare_temp(
     temp: PathBuf,
-    target: ContentTarget<'_>,
+    target: &ContentTarget<'_>,
     keys: Option<&BlobKeys>,
     (kind, plain_len): (Name, u64),
-    ledger: &BlobLedger,
-) -> io::Result<()> {
-    if let Some(keys) = keys
-        && target.name().keyed(keys).is_none()
-    {
-        return Err(io::Error::other("a sealed upload needs a content name"));
-    }
+) -> io::Result<Prepared> {
+    let keyed = match keys {
+        Some(keys) => Some(
+            target
+                .name()
+                .keyed(keys)
+                .ok_or_else(|| io::Error::other("a sealed upload needs a content name"))?,
+        ),
+        None => None,
+    };
     let expected = if keys.is_some() {
         sealed_len(plain_len)
     } else {
@@ -97,12 +111,40 @@ pub(super) async fn place_temp(
         }
     })
     .await?;
-    let keys = keys.cloned().map(Arc::new);
-    let fresh = Fresh {
-        temp,
-        keys: keys.clone(),
+    let hashed = temp.clone();
+    let placement = match keyed {
+        Some(name) => Some(blocking(move || placement_at(&hashed, name)).await?),
+        None => None,
     };
-    settle(fresh, &target, keys, kind, ledger).await
+    Ok(Prepared {
+        fresh: Fresh {
+            temp,
+            keys: keys.cloned().map(Arc::new),
+            placement,
+        },
+        dir: target.dir.clone(),
+        sha256_hex: target.sha256_hex.to_owned(),
+        content: target.kind,
+        kind,
+    })
+}
+
+/// Settles a copy [`prepare_temp`] made ready, under the guard that serializes placing.
+pub(super) async fn place_prepared(prepared: Prepared, ledger: &BlobLedger) -> io::Result<()> {
+    let Prepared {
+        fresh,
+        dir,
+        sha256_hex,
+        content,
+        kind,
+    } = prepared;
+    let target = ContentTarget {
+        dir,
+        sha256_hex: &sha256_hex,
+        kind: content,
+    };
+    let naming = fresh.keys.clone();
+    settle(fresh, &target, naming, kind, ledger).await
 }
 
 /// Writes a whole content blob in the format sealing calls for, recording the change.
@@ -122,6 +164,7 @@ pub(super) async fn write_content(
     let fresh = Fresh {
         temp: temp.clone(),
         keys,
+        placement: None,
     };
     let kind = match target.kind {
         ContentKind::Attachment => Name::Content,
@@ -179,8 +222,13 @@ async fn settle(
             Ok(())
         }
         (Stored::Replace, Some(_), Some(keyed)) => {
-            let (temp, stored_name) = (fresh.temp.clone(), keyed.clone());
-            let placement = blocking(move || placement_at(&temp, stored_name)).await?;
+            let placement = match fresh.placement {
+                Some(placement) => placement,
+                None => {
+                    let (temp, stored_name) = (fresh.temp.clone(), keyed.clone());
+                    blocking(move || placement_at(&temp, stored_name)).await?
+                }
+            };
             let (temp, dest) = (fresh.temp, dir.join(keyed));
             // A row being replaced goes first, so a crash leaves it over a file that never opened.
             if row.is_some() {
@@ -278,27 +326,36 @@ async fn record(
 /// The sealed copy is written and recorded before the plain one goes, so a reader racing this
 /// finds one or the other, and a backup at any moment finds the blob. It is put in place under
 /// `placing`, the lock every other content write holds, so the two never settle one name at once.
+/// The copy is hashed before that lock is taken, since a large file makes the hash slow.
 pub(super) async fn seal_existing(
     target: ContentTarget<'_>,
     keys: Arc<BlobKeys>,
     ledger: &BlobLedger,
     placing: &tokio::sync::Mutex<()>,
 ) -> io::Result<Option<u64>> {
-    if target.name().keyed(&keys).is_none() {
-        return Err(io::Error::other("only a content name can be sealed"));
-    }
+    let keyed = target
+        .name()
+        .keyed(&keys)
+        .ok_or_else(|| io::Error::other("only a content name can be sealed"))?;
     let plain = target.dir.join(target.name().plain());
     let (dir, sealer) = (target.dir.clone(), keys.clone());
     let sealed = blocking(move || seal_file(&plain, &dir, &sealer)).await?;
     let Some((temp, plain_len)) = sealed else {
         return Ok(None);
     };
-    let fresh = Fresh {
-        temp: temp.clone(),
-        keys: Some(keys.clone()),
-    };
-    let _placing = placing.lock().await;
-    if let Err(err) = settle(fresh, &target, Some(keys), Name::Content, ledger).await {
+    let hashed = temp.clone();
+    let settled = async {
+        let placement = blocking(move || placement_at(&hashed, keyed)).await?;
+        let fresh = Fresh {
+            temp: temp.clone(),
+            keys: Some(keys.clone()),
+            placement: Some(placement),
+        };
+        let _placing = placing.lock().await;
+        settle(fresh, &target, Some(keys), Name::Content, ledger).await
+    }
+    .await;
+    if let Err(err) = settled {
         let _ = blocking(move || remove_file(&temp)).await;
         return Err(err);
     }
@@ -346,3 +403,7 @@ pub(super) fn seal_file(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "content_place/tests.rs"]
+mod tests;

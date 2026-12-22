@@ -286,7 +286,7 @@ impl Store {
                  username = ?, display_name = 'Deleted User',
                  status_text = NULL, pronouns = NULL, about = NULL,
                  profile_color = NULL, profile_color_rgb = NULL,
-                 avatar_updated_at = NULL, banner_updated_at = NULL
+                 avatar_updated_at = NULL, banner_updated_at = NULL, last_online_at = NULL
              WHERE id = ?",
             now,
             tombstone,

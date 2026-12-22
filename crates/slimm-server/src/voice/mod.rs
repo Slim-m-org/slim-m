@@ -171,6 +171,8 @@ pub struct VoiceService {
     recent_joins: RecentJoins,
     /// Ephemeral like its siblings; see `voice::open_calls`'s own doc.
     open_calls: OpenCalls,
+    /// Held across a whole re-check of who may stay, so each one sees the grants the last one pushed.
+    access_pass: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 struct Enabled {
@@ -200,6 +202,7 @@ impl VoiceService {
             afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
             open_calls: OpenCalls::default(),
+            access_pass: std::sync::Arc::default(),
         }
     }
 
@@ -265,6 +268,11 @@ impl VoiceService {
     /// The answered DM call each channel has going.
     pub fn open_calls(&self) -> &OpenCalls {
         &self.open_calls
+    }
+
+    /// Waits for any running re-check of who may stay on a call, and keeps others out until dropped.
+    pub async fn access_pass(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.access_pass.lock().await
     }
 
     /// When join tokens were last minted per channel.

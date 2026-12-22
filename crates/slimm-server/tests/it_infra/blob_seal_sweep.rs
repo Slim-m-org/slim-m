@@ -165,7 +165,7 @@ async fn the_sweep_waits_for_uploads_and_for_room_on_the_backup_target() {
     media.sealing().set_enabled(true);
     let mut state = SweepState::default();
 
-    let upload = media.reserve(10);
+    let upload = media.reserve(10, 10);
     assert_eq!(
         run_blob_seal_pass(&store, &media, &settings(None), &mut state)
             .await

@@ -23,6 +23,7 @@ on:
       # Client tests compare against these server fixtures, the emoji names, the wording and layout docs and the packaging files.
       - "crates/slimm-server/tests/fixtures/**"
       - "crates/slimm-server/src/emoji/**"
+      - "schema/test-vectors/**"
       - "docs/design/wording.md"
       - "docs/design/desktop-vs-mobile.md"
       - "packaging/rpm/**"
@@ -62,6 +63,7 @@ on:
       # Client tests compare against these server fixtures, the emoji names, the wording and layout docs and the packaging files.
       - "crates/slimm-server/tests/fixtures/**"
       - "crates/slimm-server/src/emoji/**"
+      - "schema/test-vectors/**"
       - "docs/design/wording.md"
       - "docs/design/desktop-vs-mobile.md"
       - "packaging/rpm/**"

@@ -399,16 +399,25 @@ async fn update(
             .await?
             .ok_or(ApiError::NotFound("channel not found"))?
     };
-    if req.voice_enabled == Some(false) {
-        end_voice_room(&state, channel_id).await;
-    }
-    let restricted = state.store.channel_restricted(channel_id).await?;
+    // Read after the change has committed, so a failure must not stop the announcement or the call's end.
+    let restricted = state
+        .store
+        .channel_restricted(channel_id)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::warn!(%err, channel = %channel_id, "updated, but could not read its visibility");
+            true
+        });
     state
         .hub
         .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
     // After the publish, so clients already know the board is shut when its roster is dropped.
     if req.canvas_enabled == Some(false) {
         state.hub.canvas_viewers().close_channel(channel_id);
+    }
+    // Last, so a slow SFU delays nobody's news of the change.
+    if req.voice_enabled == Some(false) {
+        end_voice_room(&state, channel_id).await;
     }
     Ok(Json(ChannelDto::with_restricted(channel, restricted)))
 }
@@ -438,11 +447,14 @@ async fn delete(
 
     match state.store.delete_channel(channel_id).await {
         Ok(deleted) => {
-            end_voice_room(&state, channel_id).await;
             super::module_rooms::end_channel(&state, channel_id);
             // Only a genuine delete is worth publishing; a retry changes nothing.
             if deleted {
                 state.hub.publish(Event::ChannelDeleted { channel_id });
+            }
+            // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
+            end_voice_room(&state, channel_id).await;
+            if deleted {
                 forget_transcripts_in_background(&state, channel_id);
             }
             Ok(StatusCode::NO_CONTENT)

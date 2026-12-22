@@ -36,51 +36,60 @@ enum ByteRange {
     Unsatisfiable,
 }
 
-/// Resolves a `Range` request-header value against `total`, following RFC 9110:
-/// only `bytes` units, a single range, and anything malformed or multi-range
-/// falls back to a full response rather than an error.
-fn parse_range(header: Option<&str>, total: u64) -> ByteRange {
-    let Some(spec) = header.and_then(|h| h.trim().strip_prefix("bytes=")) else {
-        return ByteRange::Full;
-    };
+/// The one range a `Range` value names, before the length of the body is known.
+enum RangeSpec {
+    /// `-N`: the final N bytes.
+    Suffix(u64),
+    /// `start-` or `start-end`, inclusive.
+    From { start: u64, end: Option<u64> },
+}
+
+/// Reads a `Range` value following RFC 9110: only `bytes` units and a single range. `None` for
+/// anything else, which falls back to a full response rather than an error.
+fn parse_spec(header: Option<&str>) -> Option<RangeSpec> {
+    let spec = header?.trim().strip_prefix("bytes=")?;
     // A comma means multiple ranges; serve the whole body, not a multipart/byteranges response.
     if spec.contains(',') {
-        return ByteRange::Full;
+        return None;
     }
-    let Some((raw_start, raw_end)) = spec.split_once('-') else {
+    let (start, end) = spec.split_once('-')?;
+    match (start.trim(), end.trim()) {
+        ("", suffix) => suffix.parse().ok().map(RangeSpec::Suffix),
+        (start, end) => Some(RangeSpec::From {
+            start: start.parse().ok()?,
+            end: match end {
+                "" => None,
+                end => Some(end.parse().ok()?),
+            },
+        }),
+    }
+}
+
+/// Resolves a `Range` request-header value against `total`.
+fn parse_range(header: Option<&str>, total: u64) -> ByteRange {
+    let Some(spec) = parse_spec(header) else {
         return ByteRange::Full;
     };
-    let (start, end) = match (raw_start.trim(), raw_end.trim()) {
-        ("", "") => return ByteRange::Full,
-        // `-N`: the final N bytes. N == 0 requests nothing satisfiable.
-        ("", suffix) => {
-            let Ok(len) = suffix.parse::<u64>() else {
-                return ByteRange::Full;
-            };
-            if len == 0 || total == 0 {
-                return ByteRange::Unsatisfiable;
-            }
-            (total.saturating_sub(len), total - 1)
-        }
-        // `start-`: from start to the end of the body.
-        (start, "") => {
-            let Ok(start) = start.parse::<u64>() else {
-                return ByteRange::Full;
-            };
-            (start, total.saturating_sub(1))
-        }
-        // `start-end`, end clamped into the body.
-        (start, end) => {
-            let (Ok(start), Ok(end)) = (start.parse::<u64>(), end.parse::<u64>()) else {
-                return ByteRange::Full;
-            };
-            (start, end.min(total.saturating_sub(1)))
-        }
+    let last = total.saturating_sub(1);
+    let (start, end) = match spec {
+        // The final 0 bytes request nothing satisfiable.
+        RangeSpec::Suffix(0) => return ByteRange::Unsatisfiable,
+        RangeSpec::Suffix(len) => (total.saturating_sub(len), last),
+        RangeSpec::From { start, end } => (start, end.map_or(last, |end| end.min(last))),
     };
     if total == 0 || start >= total || start > end {
         return ByteRange::Unsatisfiable;
     }
     ByteRange::Partial { start, end }
+}
+
+/// Whether a `Range` value asks for one range from a given byte past the first, so that no file is
+/// ever answered whole for it: a suffix, several ranges or a malformed value can be.
+pub(super) fn starts_mid_file(header: Option<&str>) -> bool {
+    matches!(
+        parse_spec(header),
+        Some(RangeSpec::From { start, end }) if start > 0 && end.is_none_or(|end| end >= start)
+    )
 }
 
 /// Streams an open attachment file as the response, honouring a single

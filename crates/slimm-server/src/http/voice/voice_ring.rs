@@ -22,6 +22,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
@@ -30,6 +31,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, enforce};
 use super::super::messages::parse_uuid;
+use super::super::post_commit::run_to_completion;
 use crate::hub::Event;
 use crate::ids::{CallRingId, ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -43,7 +45,10 @@ const BODY_LIMIT: usize = 64 * 1024;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/channels/{channel_id}/voice/ring", post(ring))
-        .route("/channels/{channel_id}/voice/ring/decline", post(decline))
+        .route(
+            "/channels/{channel_id}/voice/ring/decline",
+            post(decline).layer(from_fn(run_to_completion)),
+        )
         .route("/voice/rings/incoming", get(incoming))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }

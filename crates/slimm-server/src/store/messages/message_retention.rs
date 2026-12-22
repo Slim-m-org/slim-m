@@ -336,8 +336,8 @@ impl Store {
         let mut batches = 0;
         for channel in windowed {
             let cutoff = now - channel.days * DAY_MS;
+            // Only a batch that deleted something spends budget, so channels with nothing old cost none.
             while batches < OP_FLOOR_BATCHES_PER_TICK {
-                batches += 1;
                 let batch = sqlx::query!(
                     r#"DELETE FROM message_ops WHERE (channel_id, seq) IN (
                            SELECT channel_id, seq FROM message_ops
@@ -352,6 +352,7 @@ impl Store {
                 .await?
                 .rows_affected();
                 reclaimed += batch;
+                batches += usize::from(batch > 0);
                 if batch < OP_FLOOR_SWEEP_BATCH as u64 {
                     break;
                 }

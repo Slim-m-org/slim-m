@@ -18,12 +18,12 @@ use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use super::blob_ledger::BlobLedger;
 use super::blob_store::{Sealing, UploadedFile};
-use super::content_place::{ContentKind, ContentTarget, place_temp};
+use super::content_place::{ContentKind, ContentTarget, Prepared, place_prepared, prepare_temp};
 use super::durable::Name;
 use super::sealed_blob::BlobKeys;
 use crate::store::VoiceInfo;
@@ -103,6 +103,31 @@ pub struct FinishedUpload {
     pub hex_id: String,
     pub size: u64,
     pub sniff_prefix: Vec<u8>,
+}
+
+/// A finished session whose bytes are checked and hashed, waiting to be placed.
+pub struct PreparedSession {
+    copy: Prepared,
+    dir: PathBuf,
+}
+
+/// What open sessions claim: their declared sizes, and the part of those not yet received.
+///
+/// The free-space floor is read off the volume, which the received parts already lowered, so it
+/// is charged only `unwritten`; the total-bytes ceiling counts the whole `declared`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reserved {
+    pub declared: u64,
+    pub unwritten: u64,
+}
+
+impl Reserved {
+    pub fn with(self, declared: u64, unwritten: u64) -> Self {
+        Self {
+            declared: self.declared.saturating_add(declared),
+            unwritten: self.unwritten.saturating_add(unwritten),
+        }
+    }
 }
 
 /// Handle to the sessions directory; cheap to clone.
@@ -239,9 +264,9 @@ impl Uploads {
         blocking(move || read_status(&dir)).await
     }
 
-    /// Declared bytes of every unexpired session except `exclude`, leaving out
-    /// a session that has gone [`UPLOAD_SESSION_IDLE`] without receiving a byte.
-    pub async fn reserved_bytes(&self, exclude: Option<Uuid>, now_ms: i64) -> io::Result<u64> {
+    /// Every unexpired session except `exclude`, leaving out a session that has gone
+    /// [`UPLOAD_SESSION_IDLE`] without receiving a byte.
+    pub async fn reserved_bytes(&self, exclude: Option<Uuid>, now_ms: i64) -> io::Result<Reserved> {
         let dir = self.dir.clone();
         let cutoff = now_ms - UPLOAD_SESSION_TTL.as_millis() as i64;
         let idle_cutoff = now_ms - UPLOAD_SESSION_IDLE.as_millis() as i64;
@@ -259,7 +284,13 @@ impl Uploads {
                     let active = writing || last_activity_ms(path, meta) >= idle_cutoff;
                     meta.created_at >= cutoff && active && (own.is_none() || own != exclude)
                 })
-                .fold(0u64, |sum, (_, meta)| sum.saturating_add(meta.size)))
+                .fold(Reserved::default(), |sum, (path, meta)| {
+                    let received = read_status(&path)
+                        .ok()
+                        .flatten()
+                        .map_or(0, |(_, held)| held);
+                    sum.with(meta.size, meta.size.saturating_sub(received))
+                }))
         })
         .await
     }
@@ -331,9 +362,13 @@ impl Uploads {
             }
             return outcome.map(|()| offset + written);
         }
+        // Positioned, not appending, so a write a dropped part left pending lands where its bytes belong.
         let mut file = tokio::fs::OpenOptions::new()
-            .append(true)
+            .write(true)
             .open(dir.join(DATA_FILE))
+            .await
+            .map_err(AppendError::Io)?;
+        file.seek(std::io::SeekFrom::Start(offset))
             .await
             .map_err(AppendError::Io)?;
         let mut body = std::pin::pin!(body);
@@ -383,24 +418,42 @@ impl Uploads {
     /// Moves a finished session's bytes to their content name, or drops
     /// them when those bytes are already stored, then removes the session.
     pub async fn place(&self, id: Uuid, hex_id: &str) -> io::Result<()> {
-        self.place_named(id, hex_id, ContentKind::Attachment, Name::Content)
+        let prepared = self.prepare(id, hex_id).await?;
+        self.place_prepared(prepared).await
+    }
+
+    /// Seals and hashes a finished session ahead of [`place_prepared`](Self::place_prepared), so a
+    /// caller holding the blob guard for the placing does not also hold it for reading the file.
+    pub async fn prepare(&self, id: Uuid, hex_id: &str) -> io::Result<PreparedSession> {
+        self.prepare_named(id, hex_id, ContentKind::Attachment, Name::Content)
             .await
     }
 
-    /// [`place`](Self::place) as the kept original of attachment `sha256_hex`, a name several
+    /// Places a session [`prepare`](Self::prepare) made ready, then removes the session.
+    pub async fn place_prepared(&self, prepared: PreparedSession) -> io::Result<()> {
+        let PreparedSession { copy, dir } = prepared;
+        place_prepared(copy, &self.ledger).await?;
+        blocking(move || remove_dir(&dir)).await
+    }
+
+    /// [`prepare`](Self::prepare) as the kept original of attachment `sha256_hex`, a name several
     /// uploads can map to, where a file already there stays.
-    pub async fn place_as_original_of(&self, id: Uuid, sha256_hex: &str) -> io::Result<()> {
-        self.place_named(id, sha256_hex, ContentKind::Original, Name::Shared)
+    pub async fn prepare_as_original_of(
+        &self,
+        id: Uuid,
+        sha256_hex: &str,
+    ) -> io::Result<PreparedSession> {
+        self.prepare_named(id, sha256_hex, ContentKind::Original, Name::Shared)
             .await
     }
 
-    async fn place_named(
+    async fn prepare_named(
         &self,
         id: Uuid,
         sha256_hex: &str,
         content: ContentKind,
         kind: Name,
-    ) -> io::Result<()> {
+    ) -> io::Result<PreparedSession> {
         self.lock_running().remove(&id);
         let dir = self.session_dir(id);
         let status_dir = dir.clone();
@@ -425,15 +478,8 @@ impl Uploads {
             sha256_hex,
             kind: content,
         };
-        place_temp(
-            source,
-            target,
-            keys.as_deref(),
-            (kind, meta.size),
-            &self.ledger,
-        )
-        .await?;
-        blocking(move || remove_dir(&dir)).await
+        let copy = prepare_temp(source, &target, keys.as_deref(), (kind, meta.size)).await?;
+        Ok(PreparedSession { copy, dir })
     }
 
     /// Moves session `dir` into the sealed format when it is plain and sealing is on, so no byte
@@ -468,5 +514,7 @@ fn session_id(path: &std::path::Path) -> Option<Uuid> {
         .and_then(|n| Uuid::parse_str(n).ok())
 }
 
+#[cfg(test)]
+mod prepared_tests;
 #[cfg(test)]
 mod tests;

@@ -244,7 +244,7 @@ The operator sets the deployment policy in Space settings, under Invites, Two-fa
 | --- | --- |
 | Nobody new can turn it on (`off`) | New enrolments are refused. A factor someone already enabled is still enforced. |
 | Anyone who wants to (`optional`, the default) | Members choose. |
-| Required of admins (`required_for_elevated`) | Reported to the client only. The server does not enforce it yet (decision 0048). |
+| Required of admins (`required_for_elevated`) | An administrator without a second factor is refused deployment-wide admin actions until they turn one on. Sign-in and enrolment still work. Bots, and moderators without the administrator permission, are not asked (decision 0048). |
 
 Five wrong codes in a row lock the factor for 15 minutes.
 A code works once, within 30 seconds either side of the current step.
@@ -409,8 +409,8 @@ Its own permissions are granted to roles by you, and nobody holds them implicitl
 Its host capabilities are approved per install, in switches that start off.
 The Private network switch lets `net.fetch` reach your whole home network, minus this server, the container's own networks, docker bridge networks, your docker host once its LAN address is listed in `SLIMM_DOCKER_HOST_ADDRESS` or `SLIMM_DIRECT_ADDRESSES`, and anything in `SLIMM_MODULE_LAN_DENY`.
 The server cannot learn the docker host's LAN address from inside its container, so set `SLIMM_DOCKER_HOST_ADDRESS` before approving Private network.
-There are two, `kv.store` (private key-value storage, small and capped) and `message.post` (post as the person who ran the module, in the channel they ran it from).
-A new build of a module's wasm loses its `message.post` approval and needs it approved again; `kv.store` carries over.
+The list is in [modules/building-modules.md](modules/building-modules.md#host-capabilities); `kv.store` is private key-value storage, small and capped, and `message.post` posts as the person who ran the module, in the channel they ran it from.
+A new build of a module's wasm needs every capability approved again except `kv.store` and `room.state`.
 A module with no approval can compute from its input and nothing else.
 Each run is also bounded by memory, wall-clock and fuel limits.
 The defaults are 16 MB, 1 second and 50 million fuel, a manifest may raise them, and the host caps them at 256 MB, 10 seconds and 2 billion fuel.
@@ -442,6 +442,10 @@ Setting a bot's permissions to none today keeps every deny its role carried, as 
 ## Backups and restore
 
 Three things need backing up: the SQLite database, the media directory and the module data files.
+The data volume of a connector, only for one that declares a volume, is a fourth, and `scripts/backup.py` does not copy it.
+Its name is `slimm-v-<instance>-<run id>`, where the last part is a generated run id and not the connector's id, so look the exact name up first with `docker volume ls --filter label=org.slim-m.managed-by=slimm-supervisor --filter label=org.slim-m.role=volume`.
+Stop its connector, then copy it with `docker run --rm --mount type=volume,src=<name>,dst=/from,readonly -v "$PWD":/to alpine tar -C /from -czf /to/connector.tar.gz .`.
+Check the archive with `tar -tzf connector.tar.gz`, because a wrong name makes Docker create an empty volume and the copy still succeeds.
 Litestream, if you enable it, streams only the database.
 `scripts/backup.py` takes a consistent snapshot of the database, mirrors every file it references (attachments, avatars, the space banner and icon, profile banners, linked-account pictures and kept originals), and copies each module data file with `VACUUM INTO`, with `--keep N` to prune old database snapshots.
 `scripts/restore-drill.py` restores the newest snapshot to a scratch path, runs `PRAGMA integrity_check`, checks every referenced file is in the mirror, by the sha256 the snapshot recorded wherever it recorded one, and runs `PRAGMA integrity_check` on every module data file in the mirror.

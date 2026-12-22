@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::Request;
@@ -198,4 +199,33 @@ async fn the_status_route_says_whether_a_voice_is_set_up() {
     );
     let on = control(Some(speaker(Fixed(1), Broken)));
     assert_eq!(get(on, "wrong").await, StatusCode::UNAUTHORIZED);
+}
+
+/// Takes a moment, then notes it finished.
+struct Slow(Arc<std::sync::atomic::AtomicBool>);
+impl Stage for Slow {
+    fn perform<'a>(&'a self, _: &'a str, _: &'a str, _: &'a Speech) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_request_still_lets_the_stage_finish_and_leave() {
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let control = control(Some(speaker(Fixed(1600), Slow(Arc::clone(&done)))));
+    let waited = tokio::time::timeout(
+        Duration::from_millis(50),
+        post(control, SECRET, body("hello")),
+    )
+    .await;
+    assert!(
+        waited.is_err(),
+        "the request was still running when dropped"
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(done.load(std::sync::atomic::Ordering::SeqCst));
 }

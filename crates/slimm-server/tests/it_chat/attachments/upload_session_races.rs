@@ -292,3 +292,27 @@ async fn a_completion_that_claims_the_session_just_after_another_finished_it_ans
     );
     assert_eq!(second_body["id"], first_body["id"]);
 }
+
+#[tokio::test]
+async fn a_write_a_dropped_part_left_pending_cannot_push_the_next_part_out_of_place() {
+    let m = member(media_for_test()).await;
+    let id = open(&m, 64).await;
+    let (request, feed) = fed_part(&m, &id);
+    let app = m.app.clone();
+    let part = tokio::spawn(async move { send(&app, request).await });
+    feed.send(Bytes::from_static(b"AAAA")).await.unwrap();
+    feed.send(Bytes::from_static(b"CCCC")).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let data = session_dir(&m, &id).join("data");
+    let mut late = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&data)
+        .unwrap();
+    std::io::Write::write_all(&mut late, b"ZZ").unwrap();
+    feed.send(Bytes::from_static(b"BBBB")).await.unwrap();
+    drop(feed);
+
+    part.await.unwrap();
+    assert_eq!(std::fs::read(&data).unwrap(), b"AAAACCCCBBBB");
+}

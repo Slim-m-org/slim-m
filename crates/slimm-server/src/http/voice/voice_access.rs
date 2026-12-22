@@ -56,7 +56,11 @@ async fn watch(state: AppState, mut events: Receiver<Event>) {
 
 /// Removes from the SFU everyone on a call who no longer holds View and Connect in its channel,
 /// and pushes the new Speak and Use Canvas grants of everyone who stays.
+///
+/// Passes run one at a time: one that overlapped another's push would compare against grants
+/// the SFU is about to replace, and send nothing.
 pub async fn evict_who_lost_access(state: &AppState) {
+    let _pass = state.voice.access_pass().await;
     let mut lost = Vec::new();
     let mut staying = Vec::new();
     for (user_id, channel_id) in on_a_call(state) {

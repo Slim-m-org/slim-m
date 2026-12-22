@@ -72,7 +72,7 @@ A connector is not a member using the app, so its token is held to a table first
 
 - A disabled connector reaches `GET /connectors/me`, which answers 409, and nothing else.
 - A person's own routes are never a connector's: account, sign-in, devices, push, notifications, favorites, saved messages, blocks, reports, invites, exports, diagnostics, presence and read states answer 403.
-- Opening and listing DMs needs `send_messages`, uploads need `attach_files`, a channel's voice routes need `connect`, and directory reads (members, users, channels, categories, emoji, the soundboard, the Space's settings) need `view_channel`.
+- Opening and listing DMs needs `send_messages`, uploads and file downloads, including signed download links, need `attach_files`, a channel's voice routes need `connect`, and directory reads (members, users, channels, categories, emoji, the soundboard, the Space's settings) need `view_channel`.
 - `GET /me`, `POST /auth/ws-ticket`, `PUT /bots/commands` and `PUT /bots/ui` work with no approval, so a connector can open its socket and register its commands.
 - The generic bot routes (`/bots/{id}/token`, `/revoke`, `/permissions`, `/prefix`) answer 404 for a connector's principal; its token belongs to the Dock.
 The answer is not pushed when an admin changes a setting, so a connector reads it again when it needs to.

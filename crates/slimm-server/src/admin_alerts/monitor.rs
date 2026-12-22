@@ -2,7 +2,7 @@
 //! The background watcher: every [`TICK`] it looks at LiveKit, the disk, the sweeps, the backup
 //! status, the push relay and the module breaker, and opens or closes the matching alerts.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -54,7 +54,8 @@ pub struct Monitor {
     media: crate::media::Media,
     settings: MonitorSettings,
     livekit: LivekitWatch,
-    open: HashSet<(AlertKind, String)>,
+    /// The sentence each open alert carries, so a changed one is written again.
+    open: HashMap<(AlertKind, String), String>,
     /// Conditions this process has confirmed closed, so only the first look writes a resolve.
     closed: HashSet<(AlertKind, String)>,
 }
@@ -69,7 +70,7 @@ impl Monitor {
             media: state.media.clone(),
             settings,
             livekit: LivekitWatch::default(),
-            open: HashSet::new(),
+            open: HashMap::new(),
             closed: HashSet::new(),
         }
     }
@@ -200,15 +201,24 @@ impl Monitor {
     async fn settle(&mut self, kind: AlertKind, subject: &str, problem: Option<String>) {
         let key = (kind, subject.to_owned());
         match problem {
-            Some(detail) if !self.open.contains(&key) => {
-                match self.notifier.try_raise(kind, subject, &detail).await {
+            Some(detail) => match self.open.get(&key) {
+                None => match self.notifier.try_raise(kind, subject, &detail).await {
                     Ok(()) => {
                         self.closed.remove(&key);
-                        self.open.insert(key);
+                        self.open.insert(key, detail);
                     }
                     Err(err) => warn_unsettled(kind, "raise", &err),
+                },
+                Some(written) if *written != detail && rewrites_changed_detail(kind) => {
+                    match self.notifier.try_refresh(kind, subject, &detail).await {
+                        Ok(()) => {
+                            self.open.insert(key, detail);
+                        }
+                        Err(err) => warn_unsettled(kind, "refresh", &err),
+                    }
                 }
-            }
+                Some(_) => {}
+            },
             None if !self.closed.contains(&key) => {
                 match self.notifier.try_resolve(kind, subject).await {
                     Ok(()) => {
@@ -221,6 +231,11 @@ impl Monitor {
             _ => {}
         }
     }
+}
+
+/// Whether a new sentence for an open alert is worth a write: not for the ones that carry a number that moves every tick.
+fn rewrites_changed_detail(kind: AlertKind) -> bool {
+    matches!(kind, AlertKind::Backup | AlertKind::DataKey)
 }
 
 fn warn_unsettled(kind: AlertKind, action: &str, err: &anyhow::Error) {

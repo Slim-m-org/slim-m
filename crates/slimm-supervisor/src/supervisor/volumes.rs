@@ -4,7 +4,6 @@
 //! over (decision 0134, amendment of 2026-11-23).
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -57,6 +56,7 @@ impl Supervisor {
             return Ok(None);
         };
         let bytes = self.allocated_bytes(&self.names(id), limit_mib).await?;
+        self.forget_blind(id);
         let usage = Usage { bytes, limit_mib };
         self.remember_usage(id, Some(usage)).await;
         Ok(Some(usage))
@@ -75,18 +75,22 @@ impl Supervisor {
     }
 
     /// Measures every connector volume and stops each running connector that is over its ceiling.
-    /// A volume that could not be measured counts as blind; after enough blind checks in a row
-    /// the connectors that could not be measured are stopped, since their size is unknown.
+    /// A running connector whose volume could not be measured counts a blind check of its own;
+    /// after enough in a row it is stopped, since its size is unknown. A stopped connector never
+    /// counts, and a measured one starts again from zero.
     /// A failing stop is logged and the sweep goes on; the first error is returned at the end.
     pub async fn check_volumes(&self) -> Result<(), ApiError> {
         let mut first_error = None;
         let mut blind = Vec::new();
+        let mut seen = Vec::new();
         for item in self.connector_containers().await? {
             let Some((id, limit_mib, running)) = volume_holder(&item) else {
                 continue;
             };
+            seen.push(id.to_owned());
             match self.allocated_bytes(&self.names(id), limit_mib).await {
                 Ok(bytes) => {
+                    self.forget_blind(id);
                     let usage = Usage { bytes, limit_mib };
                     self.remember_usage(id, Some(usage)).await;
                     if usage.over() && running {
@@ -105,21 +109,32 @@ impl Supervisor {
                 }
             }
         }
-        if first_error.is_none() {
-            self.blind_checks.store(0, Ordering::Relaxed);
-        } else {
-            let checks = self.blind_checks.fetch_add(1, Ordering::Relaxed) + 1;
+        self.blind_checks
+            .lock()
+            .unwrap()
+            .retain(|id, _| seen.contains(id));
+        for (id, reason) in blind {
+            let checks = self.count_blind(&id);
             if checks >= BLIND_CHECKS_BEFORE_STOPPING {
-                for (id, reason) in blind {
-                    println!(
-                        "{}",
-                        serde_json::json!({"volume": "unmeasurable", "connector": id, "checks": checks, "reason": reason})
-                    );
-                    self.stop_noting(&id, &mut first_error).await;
-                }
+                println!(
+                    "{}",
+                    serde_json::json!({"volume": "unmeasurable", "connector": id, "checks": checks, "reason": reason})
+                );
+                self.stop_noting(&id, &mut first_error).await;
             }
         }
         first_error.map_or(Ok(()), Err)
+    }
+
+    fn forget_blind(&self, id: &str) {
+        self.blind_checks.lock().unwrap().remove(id);
+    }
+
+    fn count_blind(&self, id: &str) -> u32 {
+        let mut counts = self.blind_checks.lock().unwrap();
+        let checks = counts.entry(id.to_owned()).or_insert(0);
+        *checks += 1;
+        *checks
     }
 
     async fn stop_noting(&self, id: &str, first_error: &mut Option<ApiError>) {

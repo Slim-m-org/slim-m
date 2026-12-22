@@ -40,6 +40,7 @@ A tarball run from anywhere else, the rpm and the flatpak never replace themselv
 This removes the versions, the `~/.local/bin/slim-m` link, the desktop entry, the icons and the start-on-login entry in `~/.config/autostart`.
 Your data stays unless you add `--remove-data`.
 The app keeps it under `~/.local/share/top.npcserver.slimm`, and a remembered sign-in lives there too, in a file only your account can read (decision 0042).
+The cached avatars, photos and link previews live in `~/.cache/top.npcserver.slimm`, and `--remove-data` deletes them as well.
 The start-on-login entry also names the executable in `TryExec`, so a session skips it once the binary is gone.
 
 ## What it needs from the system

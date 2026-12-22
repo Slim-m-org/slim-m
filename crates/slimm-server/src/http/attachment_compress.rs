@@ -9,10 +9,12 @@ use uuid::Uuid;
 use super::AppState;
 use super::error::ApiError;
 use super::panic_guard;
-use super::storage_room::reserve_room;
+use super::storage_room::{Incoming, reserve_room};
 use crate::ids::UserId;
 use crate::media::compress::{self, Compressed, Policy};
-use crate::media::{self, PendingAttachment, UploadedFile, Uploads};
+use crate::media::{
+    self, PendingAttachment, PreparedAttachment, PreparedSession, UploadedFile, Uploads,
+};
 use crate::store::{AttachmentSummary, KeptOriginal};
 
 /// Where the bytes as uploaded wait, until they are kept as the original or dropped.
@@ -22,11 +24,16 @@ pub(super) enum Received {
 }
 
 impl Received {
-    async fn keep_as_original_of(self, hex_id: &str) -> std::io::Result<()> {
-        match self {
-            Self::Pending(pending) => pending.commit_as_original_of(hex_id).await,
-            Self::Session(uploads, id) => uploads.place_as_original_of(id, hex_id).await,
-        }
+    /// Hashes the bytes ahead of keeping them as the original of `hex_id`, so that a large file
+    /// is not read while the blob guard is held.
+    async fn prepare_as_original_of(self, hex_id: &str) -> std::io::Result<Ready> {
+        Ok(match self {
+            Self::Pending(pending) => Ready::Pending(pending.prepare_as_original_of(hex_id).await?),
+            Self::Session(uploads, id) => {
+                let copy = uploads.prepare_as_original_of(id, hex_id).await?;
+                Ready::Session(uploads, id, copy)
+            }
+        })
     }
 
     /// The session whose declared size is already counted, so storing its bytes is not charged twice.
@@ -41,6 +48,32 @@ impl Received {
         match self {
             Self::Pending(pending) => pending.abandon().await,
             Self::Session(uploads, id) => uploads.discard(id).await,
+        }
+    }
+}
+
+/// The received bytes once the blob guard is about to be taken.
+enum Ready {
+    Pending(PreparedAttachment),
+    Session(Uploads, Uuid, PreparedSession),
+    /// Not to be kept as they are, so never hashed.
+    Unneeded(Received),
+}
+
+impl Ready {
+    async fn keep(self) -> std::io::Result<()> {
+        match self {
+            Self::Pending(prepared) => prepared.commit().await,
+            Self::Session(uploads, _, copy) => uploads.place_prepared(copy).await,
+            Self::Unneeded(received) => received.discard().await,
+        }
+    }
+
+    async fn discard(self) -> std::io::Result<()> {
+        match self {
+            Self::Pending(prepared) => prepared.abandon().await,
+            Self::Session(uploads, id, _) => uploads.discard(id).await,
+            Self::Unneeded(received) => received.discard().await,
         }
     }
 }
@@ -94,7 +127,7 @@ pub(super) async fn prepare(
     let kept = compressed.is_some() && settings.keep_original;
     let prepared = match compressed {
         Some(prepared) => prepared,
-        None => match strip_only(state, received, size, prefix, policy.metadata).await {
+        None => match strip_only(state, received, size, prefix, policy.metadata).await? {
             Some(compressed) => Prepared {
                 compressed,
                 original_bytes: None,
@@ -181,31 +214,48 @@ async fn compress_upload(
 }
 
 /// The upload with only its metadata removed, for a photo that was not compressed.
+///
+/// A photo the memory budget could hold but has no room for right now is refused as busy, so
+/// the sender retries instead of the photo being stored with the position it was told to drop.
 async fn strip_only(
     state: &AppState,
     received: &UploadedFile,
     size: u64,
     prefix: &[u8],
     metadata: compress::Metadata,
-) -> Option<Compressed> {
-    let kind = compress::Kind::sniff(prefix)?;
+) -> Result<Option<Compressed>, ApiError> {
+    let Some(kind) = compress::Kind::sniff(prefix) else {
+        return Ok(None);
+    };
     if metadata == compress::Metadata::Keep || size > compress::MAX_SOURCE_BYTES {
-        return None;
+        return Ok(None);
     }
-    let Some(_slot) = state.media.admit_memory(size.saturating_mul(2)).await else {
+    let estimate = size.saturating_mul(2);
+    let Some(_slot) = state.media.admit_memory(estimate).await else {
+        if state.media.memory_fits(estimate) {
+            tracing::warn!(
+                size,
+                "no room right now to remove an upload's metadata; asking for a retry"
+            );
+            return Err(ApiError::Unavailable);
+        }
         tracing::warn!(
             size,
-            "no room to remove an upload's metadata; storing it as sent"
+            "an upload is too big for the memory budget to remove its metadata; storing it as sent"
         );
-        return None;
+        return Ok(None);
     };
-    let bytes = read_upload(received).await?;
-    panic_guard::spawn_blocking_contained(move || compress::strip_only(kind, &bytes, metadata))
-        .await
-        .unwrap_or_else(|err| {
-            tracing::error!(error = ?err, "removing an upload's metadata panicked; storing it as sent");
-            None
-        })
+    let Some(bytes) = read_upload(received).await else {
+        return Ok(None);
+    };
+    Ok(
+        panic_guard::spawn_blocking_contained(move || compress::strip_only(kind, &bytes, metadata))
+            .await
+            .unwrap_or_else(|err| {
+                tracing::error!(error = ?err, "removing an upload's metadata panicked; storing it as sent");
+                None
+            }),
+    )
 }
 
 const MIB: u64 = 1024 * 1024;
@@ -268,7 +318,13 @@ impl Replacement {
         let size = i64::try_from(compressed.bytes.len()).unwrap_or(i64::MAX);
         let kept = original.as_ref().map_or(0, |o| o.size);
         let exclude = received.session_id();
-        let _reservation = match reserve_room(state, size.saturating_add(kept), exclude).await {
+        let _reservation = match reserve_room(
+            state,
+            Incoming::partly_written(size.saturating_add(kept), size),
+            exclude,
+        )
+        .await
+        {
             Ok(reservation) => reservation,
             Err(err) => {
                 // A refused session stays, so the client can complete it again once there is room.
@@ -279,10 +335,25 @@ impl Replacement {
             }
         };
         let sha256 = media::from_hex(&hex_id).expect("a hex id from sha256 is well-formed hex");
+        let failed = |err| {
+            super::upload_errors::storage_error(err, "failed to store a compressed attachment")
+        };
+        let received = if original.is_some() && original_bytes.is_none() {
+            received
+                .prepare_as_original_of(&hex_id)
+                .await
+                .map_err(failed)?
+        } else {
+            Ready::Unneeded(received)
+        };
         let placing = state.media.blob_guard().await;
         let keep_new =
             original.is_some() && !state.store.attachment_keeps_original(&sha256).await?;
         let stored = async {
+            if keep_new {
+                // No recorded original, so a file under that name is a leftover of a crashed upload.
+                state.media.remove_original(&hex_id).await?;
+            }
             state
                 .media
                 .write_attachment(&hex_id, compressed.bytes)
@@ -292,14 +363,12 @@ impl Replacement {
                     state.media.write_original(&hex_id, bytes).await?;
                     received.discard().await
                 }
-                (true, None) => received.keep_as_original_of(&hex_id).await,
+                (true, None) => received.keep().await,
                 (false, _) => received.discard().await,
             }
         }
         .await;
-        stored.map_err(|err| {
-            super::upload_errors::storage_error(err, "failed to store a compressed attachment")
-        })?;
+        stored.map_err(failed)?;
         match &original {
             Some(original) if keep_new => {
                 state

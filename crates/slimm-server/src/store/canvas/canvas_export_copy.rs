@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 use sqlx::QueryBuilder;
 
-use super::canvas_edges::{resolve_edge, set_hull, write_ends};
+use super::canvas_edges::{EdgeCap, resolve_edge, set_hull, write_ends};
 use super::canvas_tile_scenes::{MODULE_TILE_KIND, ModuleTileRef};
 use super::channel_key;
 use crate::canvas_edge::attached_ids;
@@ -305,7 +305,7 @@ pub(super) async fn attach_edges(
     edges: &[CopiedEdge],
 ) -> anyhow::Result<()> {
     for edge in edges {
-        let resolved = resolve_edge(tx, target, edge.id, &edge.props)
+        let resolved = resolve_edge(tx, (target, edge.id), &edge.props, EdgeCap::Skip)
             .await
             .map_err(|err| anyhow::anyhow!("an exported edge could not be attached: {err:?}"))?;
         write_ends(tx, edge.id, &resolved).await?;

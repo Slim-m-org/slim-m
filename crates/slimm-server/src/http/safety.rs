@@ -10,6 +10,7 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,7 @@ use super::ephemeral_report;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::post_commit::run_to_completion;
 use super::viewable_message::viewable_message;
 use super::voice::voice_ring::finish_call;
 use crate::hub::Event;
@@ -71,7 +73,10 @@ fn is_hidden_reason_char(c: char) -> bool {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/devices", get(list_devices))
-        .route("/devices/{device_id}", delete(remove_device))
+        .route(
+            "/devices/{device_id}",
+            delete(remove_device).layer(from_fn(run_to_completion)),
+        )
         .route("/blocks", get(list_blocks))
         .route("/blocks/{user_id}", post(block).delete(unblock))
         .route("/reports", post(file_report))

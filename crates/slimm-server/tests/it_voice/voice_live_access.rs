@@ -244,6 +244,96 @@ async fn a_change_that_leaves_the_grants_alone_pushes_nothing() {
     assert!(!pushed, "the member's grants did not change");
 }
 
+impl Call {
+    async fn close_board(&self) {
+        let uri = format!("/channels/{}", self.channel);
+        let body = Some(json!({ "canvas_enabled": false }));
+        let (status, body) = call_as(&self.router, "PATCH", &uri, &self.admin.token, body).await;
+        assert!(status.is_success(), "{status} {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_change_on_a_closed_board_call_does_not_hand_back_the_data_grant() {
+    let call = Call::start(true).await;
+    call.close_board().await;
+    call.mint_token(&call.member.token).await;
+    call.mint_token(&call.admin.token).await;
+    let before = call.grant_updates(call.member.id).len();
+
+    call.overwrite(
+        "member",
+        call.member.id,
+        Permissions::NONE,
+        Permissions::ADD_REACTIONS,
+    )
+    .await;
+
+    let pushed = holds_within(Duration::from_millis(400), || {
+        call.grant_updates(call.member.id).len() > before
+    })
+    .await;
+    assert!(!pushed, "the token already withheld the data grant");
+}
+
+#[tokio::test]
+async fn making_a_call_the_afk_channel_mutes_the_people_already_in_it() {
+    let call = Call::start(false).await;
+    call.mint_token(&call.member.token).await;
+    let body = Some(json!({
+        "timeout_minutes": 15,
+        "action": "move",
+        "channel_id": call.channel,
+    }));
+
+    let (status, body) =
+        call_as(&call.router, "PATCH", "/space/afk", &call.admin.token, body).await;
+    assert!(status.is_success(), "{status} {body}");
+
+    wait_until("the member is muted", || {
+        call.last_publish_grant(call.member.id) == Some(false)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn clearing_the_afk_channel_while_its_mute_is_in_flight_unmutes_the_call() {
+    let call = Call::start(false).await;
+    call.mint_token(&call.member.token).await;
+    call.recorder.delay_updates(Duration::from_millis(800));
+    let afk = |channel: Option<&str>| {
+        Some(json!({ "timeout_minutes": 15, "action": "move", "channel_id": channel }))
+    };
+
+    call.admin("PATCH", "/space/afk", afk(Some(&call.channel)))
+        .await;
+    wait_until("the mute is sent", || {
+        call.last_publish_grant(call.member.id) == Some(false)
+    })
+    .await;
+    call.admin("PATCH", "/space/afk", afk(None)).await;
+
+    wait_until("the member may speak again", || {
+        call.last_publish_grant(call.member.id) == Some(true)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn closing_the_board_mid_call_takes_the_data_grant_away() {
+    let call = Call::start(true).await;
+    call.mint_token(&call.member.token).await;
+
+    call.close_board().await;
+
+    wait_until("the data grant is withdrawn", || {
+        call.grant_updates(call.member.id)
+            .last()
+            .is_some_and(|p| p["canPublishData"] == false && p["canPublish"] == true)
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_kick_writes_a_moderation_entry_and_a_self_kick_does_not() {
     let call = Call::start(false).await;

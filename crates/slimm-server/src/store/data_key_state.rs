@@ -135,6 +135,7 @@ impl Store {
     /// hold the raw seed. Safe to call whenever the answer may have changed.
     pub async fn seal_identity_seed_if_recoverable(&self) -> anyhow::Result<SealOutcome> {
         if seed::is_sealed(&self.pool).await? {
+            seed::settle_owed_truncation(&self.pool).await?;
             return Ok(SealOutcome::NothingToSeal);
         }
         if !self.data_key_recoverable().await? {

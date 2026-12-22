@@ -294,6 +294,23 @@ async fn someone_who_may_not_speak_in_the_call_cannot_play() {
 }
 
 #[tokio::test]
+async fn nobody_plays_a_clip_in_the_afk_channel() {
+    let rig = rig().await;
+    let member = rig.member("member").await;
+    rig.room.seat(&[member.id]);
+    let id = rig.clip("honk").await;
+    rig.store
+        .set_afk_settings(slimm_server::store::AfkSettings {
+            channel_id: Some(rig.channel_id),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let (status, _) = rig.play(&member.token, &id).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn one_play_per_person_every_three_seconds() {
     let rig = rig().await;
     let member = rig.member("member").await;
