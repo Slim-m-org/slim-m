@@ -22,7 +22,7 @@ pub(crate) use voice::{
 };
 pub use voice::{
     sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
-    sweep_stale_voice_calls_at,
+    sweep_stale_voice_calls_at, sweep_voice_calls,
 };
 pub use voice_afk::afk_pass_at;
 pub(crate) use voice_afk::spawn_afk_sweep;

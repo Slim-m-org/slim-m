@@ -109,17 +109,38 @@ pub(crate) async fn finish_answered_call(
     voice: &VoiceService,
     channel_id: ChannelId,
 ) {
-    if !voice
-        .in_call_at(channel_id, std::time::Instant::now())
-        .is_empty()
-    {
+    if voice.anyone_on_call(channel_id) {
         return;
     }
-    let Some(open) = voice.open_calls().take(channel_id) else {
-        return;
-    };
-    let length = (now_ms() - open.answered_at_ms).max(0);
-    match store.set_call_duration(open.message_id, length).await {
+    if let Some(open) = voice.open_calls().take(channel_id) {
+        store_length(store, hub, channel_id, open, now_ms()).await;
+    }
+}
+
+/// Opens the answered call `open`, giving the one it takes over from its length up to here.
+pub(crate) async fn begin_answered_call(
+    store: &Store,
+    hub: &Hub,
+    voice: &VoiceService,
+    channel_id: ChannelId,
+    open: OpenCall,
+) {
+    if let Some(before) = voice.open_calls().begin(channel_id, open) {
+        store_length(store, hub, channel_id, before, open.answered_at_ms).await;
+    }
+    // Everyone may have left while the record was being written, with no later leave to finish it.
+    finish_answered_call(store, hub, voice, channel_id).await;
+}
+
+async fn store_length(
+    store: &Store,
+    hub: &Hub,
+    channel_id: ChannelId,
+    call: OpenCall,
+    ended_at_ms: i64,
+) {
+    let length = (ended_at_ms - call.answered_at_ms).max(0);
+    match store.set_call_duration(call.message_id, length).await {
         Ok(Some(done)) => hub.publish(Event::Message(MessageEvent::Edited {
             message: Arc::new(done.message),
             op_seq: done.op_seq,

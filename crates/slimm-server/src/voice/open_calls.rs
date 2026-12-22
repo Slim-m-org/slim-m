@@ -21,9 +21,11 @@ pub struct OpenCalls {
 }
 
 impl OpenCalls {
-    /// Notes that `channel_id` has a call going whose record is `call`.
-    pub fn begin(&self, channel_id: ChannelId, call: OpenCall) {
-        self.lock().insert(channel_id, call);
+    /// Notes that `channel_id` has a call going whose record is `call`, handing back the one it
+    /// takes over from: answered again before everyone had left.
+    #[must_use]
+    pub fn begin(&self, channel_id: ChannelId, call: OpenCall) -> Option<OpenCall> {
+        self.lock().insert(channel_id, call)
     }
 
     /// Takes the call going in `channel_id`, so only the end that finds it finishes it.

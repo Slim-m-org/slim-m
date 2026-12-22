@@ -20,15 +20,20 @@ pub(crate) fn spawn_call_sweep(store: store::Store, voice: voice::VoiceService, 
         let voice = voice.clone();
         let hub = hub.clone();
         async move {
-            let stale = sweep_stale_voice_calls(&voice, &hub).await;
-            let channels: std::collections::BTreeSet<_> = stale.iter().map(|(_, c)| *c).collect();
-            for channel_id in channels {
-                voice::finish_answered_call(&store, &hub, &voice, channel_id).await;
-            }
-            crate::voice_session_sweeps::close_stale_sessions(&store, &hub, &stale).await;
-            crate::voice_session_sweeps::retry_deferred_reopens(&store, &voice).await;
+            sweep_voice_calls(&store, &voice, &hub).await;
         }
     });
+}
+
+/// One pass of [`spawn_call_sweep`]: evicts stale calls, then ends what they were the last on.
+pub async fn sweep_voice_calls(store: &Store, voice: &voice::VoiceService, hub: &hub::Hub) {
+    let stale = sweep_stale_voice_calls(voice, hub).await;
+    let channels: std::collections::BTreeSet<_> = stale.iter().map(|(_, c)| *c).collect();
+    for channel_id in channels {
+        voice::finish_answered_call(store, hub, voice, channel_id).await;
+    }
+    crate::voice_session_sweeps::close_stale_sessions(store, hub, &stale).await;
+    crate::voice_session_sweeps::retry_deferred_reopens(store, voice).await;
 }
 
 /// How often call history past its retention is deleted (decision 0066).

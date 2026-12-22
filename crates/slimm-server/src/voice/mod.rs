@@ -60,7 +60,9 @@ mod watch_viewing;
 mod webhook;
 pub use afk::AfkTracker;
 pub use asked_calls::{AskedCalls, Grants};
-pub(crate) use call_record::{finish_answered_call, push_if_heard, record_finished_call};
+pub(crate) use call_record::{
+    begin_answered_call, finish_answered_call, push_if_heard, record_finished_call,
+};
 use heartbeat::{CallHeartbeats, IN_CALL_WITHIN};
 pub use in_call::Listing;
 pub use live_state::RoomLiveState;
@@ -376,6 +378,17 @@ impl VoiceService {
             .into_iter()
             .filter(|user| !self.live_state.has_left(channel_id, *user))
             .collect()
+    }
+
+    /// Whether `channel_id`'s call still has someone on it: a heartbeat not yet given up on, however
+    /// late, and no leave from the SFU since.
+    pub fn anyone_on_call(&self, channel_id: ChannelId) -> bool {
+        self.heartbeats
+            .sessions()
+            .into_iter()
+            .any(|(user, channel)| {
+                channel == channel_id && !self.live_state.has_left(channel, user)
+            })
     }
 
     /// [`Self::record_heartbeat_reporting_new`] with an explicit clock, so a test can put a

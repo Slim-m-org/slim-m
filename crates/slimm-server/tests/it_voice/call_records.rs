@@ -24,16 +24,16 @@ use tower::ServiceExt;
 use crate::support;
 use support::app::{json_body, register_token_id as register, request_bare as request};
 
-struct Harness {
-    app: Router,
-    state: slimm_server::http::AppState,
-    store: Store,
-    voice: VoiceService,
-    hub: Hub,
+pub(super) struct Harness {
+    pub(super) app: Router,
+    pub(super) state: slimm_server::http::AppState,
+    pub(super) store: Store,
+    pub(super) voice: VoiceService,
+    pub(super) hub: Hub,
     _guard: support::TestDbGuard,
 }
 
-async fn harness() -> Harness {
+pub(super) async fn harness() -> Harness {
     let (path, guard) = support::TestDbGuard::new("slimm-call-records-test");
     let config = Config {
         port: 0,
@@ -63,7 +63,7 @@ async fn harness() -> Harness {
     }
 }
 
-async fn open_dm(app: &Router, token: &str, target_id: &str) -> String {
+pub(super) async fn open_dm(app: &Router, token: &str, target_id: &str) -> String {
     let response = app
         .clone()
         .oneshot(request("POST", &format!("/dms/{target_id}"), Some(token)))
@@ -77,7 +77,7 @@ async fn open_dm(app: &Router, token: &str, target_id: &str) -> String {
 }
 
 /// The caller joins the call first: a ring only goes out once they are in it.
-async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
+pub(super) async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
     app.clone()
         .oneshot(request(
             "POST",
@@ -99,7 +99,7 @@ async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
 
 /// Every call record in a channel, read the way a client reads them: off the
 /// ordinary message list, not a route of its own.
-async fn calls_in(app: &Router, channel_id: &str, token: &str) -> Vec<Value> {
+pub(super) async fn calls_in(app: &Router, channel_id: &str, token: &str) -> Vec<Value> {
     let response = app
         .clone()
         .oneshot(request(
@@ -351,170 +351,4 @@ async fn the_callers_own_call_record_arrives_read() {
         announced |= matches!(event, slimm_server::hub::Event::ReadStateChanged { user_id, .. } if user_id == alice);
     }
     assert!(announced, "the caller's other devices were not told");
-}
-
-async fn beat(app: &Router, method: &str, channel_id: &str, token: &str) {
-    let response = app
-        .clone()
-        .oneshot(request(
-            method,
-            &format!("/channels/{channel_id}/voice/heartbeat"),
-            Some(token),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::NO_CONTENT);
-}
-
-/// Ava rings, Ben answers, they talk, and both hang up: the row left in the transcript
-/// must say how long that took, and the DM's live connections must be told.
-#[tokio::test]
-async fn an_answered_call_gets_its_length_when_the_last_member_leaves() {
-    let h = harness().await;
-    let (ava_token, _) = register(&h.store, "ava").await;
-    let (ben_token, ben_id) = register(&h.store, "ben").await;
-    let channel_id = open_dm(&h.app, &ava_token, &ben_id).await;
-    assert_eq!(ring(&h.app, &channel_id, &ava_token).await, StatusCode::OK);
-    beat(&h.app, "POST", &channel_id, &ben_token).await;
-    let mut events = h.hub.subscribe();
-    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
-
-    beat(&h.app, "DELETE", &channel_id, &ava_token).await;
-    let still = calls_in(&h.app, &channel_id, &ben_token).await;
-    assert!(
-        still[0]["call"]["duration_ms"].is_null(),
-        "Ben is still on the call, so it has not ended"
-    );
-    beat(&h.app, "DELETE", &channel_id, &ben_token).await;
-
-    let calls = calls_in(&h.app, &channel_id, &ben_token).await;
-    let length = calls[0]["call"]["duration_ms"].as_i64();
-    assert!(length.is_some_and(|ms| ms >= 60), "stored: {length:?}");
-    let mut told = None;
-    while let Ok(event) = events.try_recv() {
-        if let slimm_server::hub::Event::Message(slimm_server::hub::MessageEvent::Edited {
-            call: Some(call),
-            ..
-        }) = event
-        {
-            told = call.duration_ms;
-        }
-    }
-    assert_eq!(told, length, "the DM was told the record changed");
-}
-
-/// A second end, or a shorter length arriving late, must not rewrite the stored one.
-#[tokio::test]
-async fn a_later_end_never_shrinks_a_stored_length() {
-    let h = harness().await;
-    let (ava_token, _) = register(&h.store, "ava").await;
-    let (ben_token, ben_id) = register(&h.store, "ben").await;
-    let channel_id = open_dm(&h.app, &ava_token, &ben_id).await;
-    assert_eq!(ring(&h.app, &channel_id, &ava_token).await, StatusCode::OK);
-    beat(&h.app, "POST", &channel_id, &ben_token).await;
-    beat(&h.app, "DELETE", &channel_id, &ava_token).await;
-    beat(&h.app, "DELETE", &channel_id, &ben_token).await;
-    let calls = calls_in(&h.app, &channel_id, &ben_token).await;
-    let message_id = slimm_server::ids::MessageId(
-        uuid::Uuid::parse_str(calls[0]["id"].as_str().unwrap()).unwrap(),
-    );
-    let stored = calls[0]["call"]["duration_ms"].as_i64().unwrap();
-
-    assert!(
-        h.store
-            .set_call_duration(message_id, stored + 5_000)
-            .await
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        h.store
-            .set_call_duration(message_id, 1)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    beat(&h.app, "DELETE", &channel_id, &ben_token).await;
-    let after = calls_in(&h.app, &channel_id, &ben_token).await;
-    assert_eq!(after[0]["call"]["duration_ms"], stored + 5_000);
-}
-
-async fn sfu_reports(app: &Router, event: &str, channel_id: &str, who: &str) {
-    let body = serde_json::json!({
-        "event": event,
-        "room": { "name": format!("channel-{channel_id}") },
-        "participant": { "identity": who, "sid": format!("PA_{who}") },
-    });
-    let signed = support::livekit_webhook::webhook_request(
-        body,
-        "APItestkey",
-        "a-test-secret-of-at-least-32-characters",
-    );
-    let status = app.clone().oneshot(signed).await.unwrap().status();
-    assert_eq!(status, StatusCode::NO_CONTENT);
-}
-
-/// Closing the app leaves no hangup request; the SFU's leave webhook is what ends the call then.
-#[tokio::test]
-async fn the_sfu_reporting_the_last_leave_gives_the_call_its_length() {
-    let h = harness().await;
-    let (ava_token, ava_id) = register(&h.store, "ava").await;
-    let (ben_token, ben_id) = register(&h.store, "ben").await;
-    let channel_id = open_dm(&h.app, &ava_token, &ben_id).await;
-    assert_eq!(ring(&h.app, &channel_id, &ava_token).await, StatusCode::OK);
-    beat(&h.app, "POST", &channel_id, &ben_token).await;
-
-    for who in [&ava_id, &ben_id] {
-        sfu_reports(&h.app, "participant_left", &channel_id, who).await;
-    }
-
-    support::wait::wait_for("the call's length to be stored", || async {
-        let calls = calls_in(&h.app, &channel_id, &ben_token).await;
-        calls[0]["call"]["duration_ms"].as_i64()
-    })
-    .await;
-}
-
-/// A callee who answers and drops at once can have their first beat land after the SFU saw both
-/// leave; no later leave comes, and an open call left behind would lend its start to the next one.
-#[tokio::test]
-async fn a_call_everyone_left_before_its_answer_was_recorded_is_finished_at_once() {
-    let h = harness().await;
-    let (ava_token, ava_id) = register(&h.store, "ava").await;
-    let (ben_token, ben_id) = register(&h.store, "ben").await;
-    let channel_id = open_dm(&h.app, &ava_token, &ben_id).await;
-    assert_eq!(ring(&h.app, &channel_id, &ava_token).await, StatusCode::OK);
-    for who in [&ava_id, &ben_id] {
-        sfu_reports(&h.app, "participant_joined", &channel_id, who).await;
-        sfu_reports(&h.app, "participant_left", &channel_id, who).await;
-    }
-
-    beat(&h.app, "POST", &channel_id, &ben_token).await;
-
-    let calls = calls_in(&h.app, &channel_id, &ben_token).await;
-    assert_eq!(calls[0]["call"]["outcome"], "answered");
-    assert!(calls[0]["call"]["duration_ms"].as_i64().is_some());
-}
-
-/// A client that saw the call answered only learns its length from this frame.
-#[tokio::test]
-async fn the_edited_frame_of_a_finished_call_carries_its_length() {
-    let h = harness().await;
-    let (ava_token, _) = register(&h.store, "ava").await;
-    let (ben_token, ben_id) = register(&h.store, "ben").await;
-    let channel_id = open_dm(&h.app, &ava_token, &ben_id).await;
-    assert_eq!(ring(&h.app, &channel_id, &ava_token).await, StatusCode::OK);
-    beat(&h.app, "POST", &channel_id, &ben_token).await;
-    let ctx = h.store.authenticate(&ben_token).await.unwrap().unwrap();
-    let (ticket, _) = h.store.mint_ws_ticket(&ctx).await.unwrap();
-    let addr = support::ws::serve(h.state.clone()).await;
-    let mut ben = support::ws::connect(addr, &ticket).await;
-
-    beat(&h.app, "DELETE", &channel_id, &ava_token).await;
-    beat(&h.app, "DELETE", &channel_id, &ben_token).await;
-
-    let frame = support::ws::read_frame_of_type(&mut ben, "message.edited").await;
-    assert_eq!(frame["message"]["call"]["outcome"], "answered");
-    assert!(frame["message"]["call"]["duration_ms"].as_i64().is_some());
-    assert!(frame["message"]["edited_at"].is_null(), "nobody edited it");
 }

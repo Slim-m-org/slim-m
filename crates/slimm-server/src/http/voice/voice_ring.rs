@@ -402,9 +402,8 @@ pub(crate) async fn record_call(
     )
     .await;
     if let Some(open) = open {
-        state.voice.open_calls().begin(channel_id, open);
-        // Everyone may have left while the record was being written, with no later leave to finish it.
-        finish_call(state, channel_id).await;
+        crate::voice::begin_answered_call(&state.store, &state.hub, &state.voice, channel_id, open)
+            .await;
     }
 }
 

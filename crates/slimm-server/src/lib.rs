@@ -83,6 +83,7 @@ pub use sweeps::{
     run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_token_sweep_pass,
     run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush, sweep_stale_call_rings,
     sweep_stale_call_rings_at, sweep_stale_voice_calls, sweep_stale_voice_calls_at,
+    sweep_voice_calls,
 };
 pub use voice_session_sweeps::{
     close_stale_sessions, reconcile_on_startup, reopen_deferred, retry_deferred_reopens,
