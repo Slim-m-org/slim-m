@@ -35,7 +35,8 @@ type Place = At<(Snowflake, String, String)>;
 impl Visit {
     async fn draft(&self, request: Request) -> Answer<Draft> {
         let channel = self.interaction.channel_id;
-        let (body, files) = read::<MessageBody>(request, &self.native, channel).await?;
+        let (body, files) =
+            read::<MessageBody>(request, (&self.discord, &self.native), channel).await?;
         draft(&self.view, channel, body, files).await
     }
 

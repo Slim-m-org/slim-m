@@ -55,8 +55,12 @@ async fn answer(
     if number(interaction.wire_id) != id {
         return Err(error::UNKNOWN_INTERACTION.into());
     }
-    let (callback, files) =
-        read::<Callback>(request, &visit.native, interaction.channel_id).await?;
+    let (callback, files) = read::<Callback>(
+        request,
+        (&visit.discord, &visit.native),
+        interaction.channel_id,
+    )
+    .await?;
     let kind = callback.kind;
     if visit.is_question() {
         return suggest(&visit, callback).map(IntoResponse::into_response);

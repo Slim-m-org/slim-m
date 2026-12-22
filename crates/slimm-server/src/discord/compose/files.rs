@@ -4,15 +4,20 @@
 //! A file goes straight on to the native upload route while it arrives, so it
 //! is never held in memory and meets the same checks as anybody's upload.
 
+use std::task::Poll;
+
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::header::{CONTENT_TYPE, HeaderMap};
+use futures_util::{Stream, StreamExt};
+use multer::{Constraints, SizeLimit};
 use serde::de::DeserializeOwned;
 use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
 
 use super::FILES_MAX;
+use crate::discord::Discord;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::dto::Attachment;
@@ -21,6 +26,9 @@ use crate::ids::ChannelId;
 
 /// Far above any body the native routes would take.
 const JSON_MAX: usize = 1024 * 1024;
+const BODY_FIELD: &str = "payload_json";
+/// Room for the JSON and the lines between the parts, beside the files themselves.
+const FORM_EXTRA: u64 = 2 * 1024 * 1024;
 const SPOILER: &str = "SPOILER_";
 
 /// A stored file, and the part of the form it came in.
@@ -46,17 +54,28 @@ fn boundary(headers: &HeaderMap) -> Option<String> {
 /// The body as `T`, whichever of the two ways it was sent, and its files.
 pub(crate) async fn read<T: DeserializeOwned + Default>(
     request: Request,
-    native: &Native,
+    (discord, native): (&Discord, &Native),
     channel: ChannelId,
 ) -> Answer<(T, Vec<Uploaded>)> {
     let Some(boundary) = boundary(request.headers()) else {
         return Ok((read_json(request).await?, Vec::new()));
     };
-    let mut form = multer::Multipart::new(request.into_body().into_data_stream(), boundary);
+    // Every file is held to its own limit by the native upload; this bounds the form around them.
+    let files = (FILES_MAX as u64).saturating_mul(discord.app.media.max_attachment_bytes());
+    let limits = SizeLimit::new()
+        .whole_stream(files.saturating_add(FORM_EXTRA))
+        .for_field(BODY_FIELD, JSON_MAX as u64);
+    let stream = one_at_a_time(request.into_body());
+    let limits = Constraints::new().size_limit(limits);
+    let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
     let (mut body, mut files) = (None, Vec::new());
     while let Some(part) = form.next_field().await.map_err(broken_form)? {
         let name = part.name().unwrap_or_default().to_owned();
-        if name == "payload_json" {
+        if name == BODY_FIELD {
+            if body.is_some() {
+                let said = "This field can be sent once.";
+                return Err(FieldErrors::one(BODY_FIELD, "FORM_TYPE_INVALID", said).into());
+            }
             body = Some(parse(&part.bytes().await.map_err(broken_form)?)?);
             continue;
         }
@@ -73,6 +92,22 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
     }
     files.sort_by_key(|file: &Uploaded| file.index);
     Ok((body.unwrap_or_default(), files))
+}
+
+/// The form's reader takes whatever is ready before it looks at any of it, so a fast sender
+/// would get everything held in memory; this has never more than one piece ready.
+fn one_at_a_time(body: Body) -> impl Stream<Item = Result<Bytes, axum::Error>> + Send + 'static {
+    let mut pieces = body.into_data_stream();
+    let mut is_next = true;
+    futures_util::stream::poll_fn(move |cx| {
+        if !std::mem::replace(&mut is_next, true) {
+            cx.waker().wake_by_ref();
+            return Poll::Pending;
+        }
+        let piece = pieces.poll_next_unpin(cx);
+        is_next = piece.is_pending();
+        piece
+    })
 }
 
 /// A body that can only be JSON. An empty one reads as all fields left out.
@@ -92,8 +127,12 @@ fn parse<T: DeserializeOwned>(body: &Bytes) -> Answer<T> {
     })
 }
 
-fn broken_form(_: multer::Error) -> Fault {
-    FieldErrors::one("", "FORM_TYPE_INVALID", "The form could not be read").into()
+fn broken_form(error: multer::Error) -> Fault {
+    use multer::Error::{FieldSizeExceeded, StreamSizeExceeded};
+    match error {
+        FieldSizeExceeded { .. } | StreamSizeExceeded { .. } => error::FILE_TOO_LARGE.into(),
+        _ => FieldErrors::one("", "FORM_TYPE_INVALID", "The form could not be read").into(),
+    }
 }
 
 async fn upload(
@@ -108,18 +147,31 @@ async fn upload(
         segment(shown)
     );
     // A form's part cannot be sent on by itself, so its pieces go through a channel.
-    let (pieces, mut waiting) = tokio::sync::mpsc::channel::<Result<Bytes, multer::Error>>(2);
+    let (pieces, mut waiting) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(2);
     let body = futures_util::stream::poll_fn(move |cx| waiting.poll_recv(cx));
     let request = Request::post(path).body(Body::from_stream(body));
     let request = request.map_err(|error| Fault::Broken(error.into()))?;
     let feed = async move {
-        while let Some(piece) = part.chunk().await.transpose() {
-            if pieces.send(piece).await.is_err() {
-                break;
+        loop {
+            match part.chunk().await {
+                Ok(Some(piece)) => {
+                    if pieces.send(Ok(piece)).await.is_err() {
+                        return Ok(());
+                    }
+                }
+                Ok(None) => return Ok(()),
+                Err(broken) => {
+                    let _ = pieces
+                        .send(Err(std::io::ErrorKind::InvalidData.into()))
+                        .await;
+                    return Err(broken_form(broken));
+                }
             }
         }
     };
-    let (reply, ()) = tokio::join!(native.raw(request), feed);
+    let (reply, fed) = tokio::join!(native.raw(request), feed);
+    // What is wrong with the form says more than what the upload made of the rest.
+    fed?;
     let stored = serde_json::from_slice(&reply?).map_err(|error| Fault::Broken(error.into()))?;
     Ok(Uploaded {
         index,

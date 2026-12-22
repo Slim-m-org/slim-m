@@ -117,7 +117,8 @@ async fn send(
     request: Request,
 ) -> Answer<Json<Message>> {
     let channel = caller.channel(channel).await?.id;
-    let (body, files) = read::<MessageBody>(request, &caller.native, channel).await?;
+    let (body, files) =
+        read::<MessageBody>(request, (&caller.discord, &caller.native), channel).await?;
     let draft = draft(&caller.view, channel, body, files).await?;
     let sent = caller.bot().send(channel, draft, None).await?;
     Ok(Json(caller.view.message(sent).await?))
@@ -129,7 +130,8 @@ async fn edit(
     request: Request,
 ) -> Answer<Json<Message>> {
     let place = caller.place(channel, message).await?;
-    let (body, files) = read::<MessageBody>(request, &caller.native, place.0).await?;
+    let (body, files) =
+        read::<MessageBody>(request, (&caller.discord, &caller.native), place.0).await?;
     let draft = draft(&caller.view, place.0, body, files).await?;
     let changed = caller.bot().edit(place, draft, None).await?;
     Ok(Json(caller.view.message(changed).await?))
