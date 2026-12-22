@@ -153,6 +153,51 @@ async fn the_speaker_gets_one_frame_and_nothing_is_done() {
 
     assert!(s.sfu.removed.lock().unwrap().is_empty());
     assert!(s.rig.store.member_timeout(alex.id).await.unwrap().is_none());
+    let history = s.rig.store.moderation_history(None, &[], 50).await.unwrap();
+    assert!(history.is_empty());
+}
+
+#[tokio::test]
+async fn a_speaker_who_is_no_longer_on_the_call_gets_no_names() {
+    let s = scene("spoken-mod-left", 0).await;
+    let alex = s.member("alex", "Alex").await;
+    let admin = s.rig.admin.clone();
+    let mut ws = s.socket(&admin).await;
+    s.on_the_call(&admin, &[&alex]).await;
+    s.seat(&[alex.id]);
+
+    s.says(&admin, "Hey space, kick Alex");
+    assert!(
+        wait_for_frame(&mut ws, FRAME, Duration::from_secs(2))
+            .await
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_slow_sfu_does_not_hold_up_the_lines_after_a_kick() {
+    let s = scene("spoken-mod-slow", 0).await;
+    let alex = s.member("alex", "Alex").await;
+    let admin = s.rig.admin.clone();
+    let mut ws = s.socket(&admin).await;
+    s.on_the_call(&admin, &[&alex]).await;
+    s.sfu.delay_listing(Duration::from_secs(3));
+    let session = s.rig.session_id();
+    let who = admin.id.to_string();
+    let id = slimm_server::ids::CallTranscriptId(session.parse().unwrap());
+
+    s.says(&admin, "Hey space, kick Alex");
+    s.rig
+        .listener
+        .segment_at((&session, &who), "Hey space, mark that", (8_000, 9_500));
+    let stored = wait_for("the mark before the SFU answers", || {
+        let store = s.rig.store.clone();
+        async move { (!store.call_transcript_marks(id).await.unwrap().is_empty()).then_some(()) }
+    });
+    tokio::time::timeout(Duration::from_millis(1_500), stored)
+        .await
+        .expect("the mark waited for the SFU");
+    confirm(&mut ws).await;
 }
 
 #[tokio::test]
