@@ -17,7 +17,7 @@ use uuid::Uuid;
 use super::line::{Out, line};
 use super::packing::{Packed, Packing};
 use super::registry::NotNow;
-use super::session::{Order, Session, Terms};
+use super::session::{Heard, Order, Session, Terms};
 use super::{presence, ready};
 use crate::discord::Discord;
 use crate::discord::ids::Ids;
@@ -231,10 +231,11 @@ async fn admit(
 /// `None` when the bot starts too often and has to wait a little.
 async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step<Option<Attached>> {
     // Before anything is read, so that nothing falls between the picture and the events.
-    let events = (
-        discord.app.hub.subscribe(),
-        discord.app.hub.subscribe_ephemeral(),
-    );
+    let heard = Heard {
+        durable: discord.app.hub.subscribe(),
+        fleeting: discord.app.hub.subscribe_ephemeral(),
+        numbers: discord.app.hub.watch_numbers(),
+    };
     let (ctx, native, online) = admit(discord, opening, &asked.token).await?;
     match discord
         .sessions
@@ -272,7 +273,7 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         presence::apply(discord, &native, wanted).await;
     }
     let id = terms.id.clone();
-    let mut session = Session::new((discord.clone(), native.clone()), terms, events);
+    let mut session = Session::new((discord.clone(), native.clone()), terms, heard);
     let large = asked.large_threshold.unwrap_or(LARGE).clamp(50, 250);
     ready::open(&mut session, shard, large)
         .await

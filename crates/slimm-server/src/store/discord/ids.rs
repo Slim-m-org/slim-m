@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Which number stands for which object. The rule is `slimm_discord::ids`; the table holds
-//! the exceptions, and an exception is only ever added, never changed.
+//! the exceptions.
 //!
 //! Where a client may choose the id, the number is settled in the transaction that stores the
 //! row ([`settle_number`]): one that is taken, or says another time than the row has, gets a
@@ -8,10 +8,16 @@
 //! Everything else is settled when its number is first asked for.
 //!
 //! An exception stays for good, also when its object is gone. Dropping it would hand the number
-//! its id spells to a row that never had it, and a deleted message's row stays anyway.
+//! its id spells to a row that never had it, and a deleted message's row stays anyway. The one
+//! that goes is a person's who deletes their account: it says who they are on Discord. Nobody
+//! else can come by it that way, because the server makes the ids of people.
+//!
+//! A number changes in two cases only: the server's at its first copy, and a person's who links
+//! their Discord account ([`Store::pass_discord_number`]). After either,
+//! `AppState::discord_renumbered` has to be called.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
 use sqlx::SqliteConnection;
@@ -29,28 +35,53 @@ const SKEW_MS: u64 = 5 * 60 * 1000;
 /// More ids than this in one millisecond are no accident; the rest get their own numbers.
 const CROWD: i64 = 64;
 
-/// Numbers asked for lately. They never change, so an entry is never wrong.
+/// Numbers asked for lately, in two halves.
+#[derive(Default)]
+struct Known {
+    halves: [HashMap<(Kind, Uuid), Snowflake>; 2],
+    /// How often all of it was forgotten.
+    forgotten: u64,
+}
+
 #[derive(Default)]
 pub(in crate::store) struct Numbers {
-    known: Mutex<[HashMap<(Kind, Uuid), Snowflake>; 2]>,
+    known: Mutex<Known>,
     /// There is one everyone role for good, once there is one.
     everyone: OnceLock<Uuid>,
 }
 
 impl Numbers {
     fn get(&self, key: (Kind, Uuid)) -> Option<Snowflake> {
-        let mut both = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = both[0].get(&key) {
+        let mut known = self.known();
+        if let Some(found) = known.halves[0].get(&key) {
             return Some(*found);
         }
-        let found = both[1].remove(&key)?;
-        keep(&mut both, key, found);
+        let found = known.halves[1].remove(&key)?;
+        keep(&mut known.halves, key, found);
         Some(found)
     }
 
-    fn put(&self, key: (Kind, Uuid), number: Snowflake) {
-        let mut both = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        keep(&mut both, key, number);
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// To be asked before a number is read, for [`Self::put`].
+    fn forgotten(&self) -> u64 {
+        self.known().forgotten
+    }
+
+    /// Remembers a number, unless all were forgotten since it was read: it may be an old one.
+    fn put(&self, key: (Kind, Uuid), number: Snowflake, forgotten: u64) {
+        let mut known = self.known();
+        if known.forgotten == forgotten {
+            keep(&mut known.halves, key, number);
+        }
+    }
+
+    fn forget(&self) {
+        let mut known = self.known();
+        known.halves = Default::default();
+        known.forgotten += 1;
     }
 }
 
@@ -134,6 +165,14 @@ async fn holder(
         }
     }
     Ok(None)
+}
+
+/// The account whose number `user` goes by. For one that was copied from Discord and claimed
+/// since, that is the member who claimed it, for as long as messages still name the copy.
+///
+/// The import fills this in: its table `imported_people_claims` says who claimed whom.
+async fn account_behind(_conn: &mut SqliteConnection, user: Uuid) -> anyhow::Result<Uuid> {
+    Ok(user)
 }
 
 /// The number `id` has already, if nothing has to be written for it.
@@ -246,12 +285,18 @@ pub(in crate::store) async fn settle_number(
 }
 
 impl Store {
-    /// The number `id` goes by, for good.
+    /// The number `id` goes by.
     pub async fn discord_number(&self, kind: Kind, id: Uuid) -> anyhow::Result<Snowflake> {
         if let Some(known) = self.discord_numbers.get((kind, id)) {
             return Ok(known);
         }
+        let forgotten = self.discord_numbers.forgotten();
+        let key = (kind, id);
         let mut conn = self.pool.acquire().await?;
+        let id = match kind {
+            Kind::User => account_behind(&mut conn, id).await?,
+            _ => id,
+        };
         let known = settled(&mut conn, kind, id).await?;
         drop(conn);
         let number = match known {
@@ -267,21 +312,29 @@ impl Store {
                 number
             }
         };
-        self.discord_numbers.put((kind, id), number);
+        self.discord_numbers.put(key, number, forgotten);
         Ok(number)
     }
 
-    /// The number of a channel, or for a thread that of the message it hangs off.
+    /// The number of a channel, or for a thread that of the message it hangs off. A copied
+    /// thread has one written down: its first message may have been made here.
     pub async fn discord_channel_number(&self, id: Uuid) -> anyhow::Result<Snowflake> {
         let key = (Kind::Channel, id);
         if let Some(known) = self.discord_numbers.get(key) {
             return Ok(known);
         }
-        let Some(parent) = self.parent_message_of(id).await? else {
-            return self.discord_number(Kind::Channel, id).await;
+        let forgotten = self.discord_numbers.forgotten();
+        let mut conn = self.pool.acquire().await?;
+        let own = override_of(&mut conn, Kind::Channel, id).await?;
+        drop(conn);
+        let number = match own {
+            Some(own) => own,
+            None => match self.parent_message_of(id).await? {
+                Some(parent) => self.discord_number(Kind::Message, parent).await?,
+                None => return self.discord_number(Kind::Channel, id).await,
+            },
         };
-        let number = self.discord_number(Kind::Message, parent).await?;
-        self.discord_numbers.put(key, number);
+        self.discord_numbers.put(key, number, forgotten);
         Ok(number)
     }
 
@@ -303,6 +356,7 @@ impl Store {
         number: Snowflake,
         id: Uuid,
     ) -> anyhow::Result<bool> {
+        let forgotten = self.discord_numbers.forgotten();
         let mut tx = self.begin_write().await?;
         if override_of(&mut tx, kind, id).await? == Some(number) {
             return Ok(true);
@@ -311,9 +365,37 @@ impl Store {
             is_free(&mut tx, kind, number, id).await? && add(&mut tx, kind, number, id).await?;
         tx.commit().await?;
         if added {
-            self.discord_numbers.put((kind, id), number);
+            self.discord_numbers.put((kind, id), number, forgotten);
         }
         Ok(added)
+    }
+
+    /// Hands the number of `from` to `to`, in the caller's transaction, for a person who turns
+    /// out to be the one an account was copied for. The number `to` had is given up, and `from`
+    /// has none of its own any more; see [`account_behind`]. `None`, and nothing changes, when `from` never
+    /// had a number. [`Store::forget_discord_numbers`] is due once this is committed.
+    pub async fn pass_discord_number(
+        conn: &mut SqliteConnection,
+        kind: Kind,
+        from: Uuid,
+        to: Uuid,
+    ) -> anyhow::Result<Option<Snowflake>> {
+        let Some(number) = settled(conn, kind, from).await? else {
+            return Ok(None);
+        };
+        sqlx::query("DELETE FROM discord_id_overrides WHERE kind = ? AND id IN (?, ?)")
+            .bind(kind as i64)
+            .bind(from)
+            .bind(to)
+            .execute(&mut *conn)
+            .await?;
+        anyhow::ensure!(add(conn, kind, number, to).await?, "{number} is taken");
+        Ok(Some(number))
+    }
+
+    /// Reads every number again when it is next asked for.
+    pub fn forget_discord_numbers(&self) {
+        self.discord_numbers.forget();
     }
 
     /// The live thread opened on message `parent`.
@@ -360,11 +442,26 @@ mod tests {
         let numbers = Numbers::default();
         let key = |n: usize| (Kind::Message, Uuid::from_u128(n as u128));
         for n in 0..REMEMBERED * 5 {
-            numbers.put(key(n), Snowflake(n as u64));
+            numbers.put(key(n), Snowflake(n as u64), 0);
             assert_eq!(numbers.get(key(0)), Some(Snowflake(0)), "used all along");
         }
         assert_eq!(numbers.get(key(1)), None);
-        let both = numbers.known.lock().unwrap();
-        assert!(both[0].len() + both[1].len() <= 2 * REMEMBERED);
+        let kept: usize = numbers.known().halves.iter().map(HashMap::len).sum();
+        assert!(kept <= 2 * REMEMBERED);
+    }
+
+    /// One session reads a number, it changes, and only then the first one remembers it.
+    #[test]
+    fn a_number_read_before_the_change_is_not_remembered_after_it() {
+        let numbers = Numbers::default();
+        let key = (Kind::User, Uuid::from_u128(1));
+        numbers.put(key, Snowflake(1), numbers.forgotten());
+        let late = numbers.forgotten();
+        numbers.forget();
+        assert_eq!(numbers.get(key), None);
+        numbers.put(key, Snowflake(1), late);
+        assert_eq!(numbers.get(key), None);
+        numbers.put(key, Snowflake(2), numbers.forgotten());
+        assert_eq!(numbers.get(key), Some(Snowflake(2)));
     }
 }

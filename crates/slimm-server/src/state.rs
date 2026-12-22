@@ -5,7 +5,7 @@ use crate::auth::Auth;
 use crate::call_audio::CallAudio;
 use crate::code_runner::CodeRunner;
 use crate::http::{dock, gifs, link_preview};
-use crate::hub::Hub;
+use crate::hub::{Hub, Renumbered};
 use crate::media::Media;
 use crate::push::PushSender;
 use crate::ratelimit::RateLimiter;
@@ -30,4 +30,13 @@ pub struct AppState {
     pub code_runner: CodeRunner,
     pub call_audio: CallAudio,
     pub tts: TtsService,
+}
+
+impl AppState {
+    /// To be called once a transaction is committed that gave the server or a person another
+    /// Discord number: nothing remembers the old one, and bots start their sessions anew.
+    pub fn discord_renumbered(&self, what: Renumbered) {
+        self.store.forget_discord_numbers();
+        self.hub.renumbered(what);
+    }
 }

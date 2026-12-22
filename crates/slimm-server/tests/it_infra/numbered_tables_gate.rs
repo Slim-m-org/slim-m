@@ -32,6 +32,9 @@ const MAKES_ITS_OWN: [(&str, &str, &str); 7] = [
     ("store/voice_rooms.rs", "open_voice_room", "channels"),
 ];
 
+/// The helper for one row, and the one of the import for a page of them.
+const SETTLES: [&str; 2] = ["settle_number(", "settle_numbers("];
+
 struct Insert {
     file: String,
     function: String,
@@ -85,7 +88,7 @@ fn an_insert_with_a_chosen_id_settles_its_number() {
                 continue;
             }
             assert!(
-                insert.code.contains("settle_number("),
+                SETTLES.iter().any(|call| insert.code.contains(call)),
                 "{site}: call settle_number in the same transaction"
             );
             settled += 1;

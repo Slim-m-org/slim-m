@@ -53,6 +53,7 @@ mod handshake;
 mod listening_bots;
 mod memory_guard;
 mod moderation_seq;
+mod renumbering;
 mod screen_annotation;
 mod screen_consent;
 mod voice_nudge;
@@ -70,6 +71,7 @@ pub use listening_bots::{Listening, ListeningBots};
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};
 use moderation_seq::{ModerationClock, is_moderation};
+pub use renumbering::{Outdated, Renumbered};
 pub use screen_annotation::{ScreenAnnotationEvent, ScreenAnnotationKind, Stamp, StampContent};
 pub use screen_consent::ScreenConsent;
 
@@ -124,6 +126,7 @@ pub struct Hub {
     private_messages: PrivateMessages,
     suggestions: Suggestions,
     listening_bots: ListeningBots,
+    renumbering: renumbering::Renumbering,
     permissions_epoch: Arc<AtomicU64>,
     places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
@@ -166,6 +169,7 @@ impl Hub {
             private_messages: PrivateMessages::default(),
             suggestions: Suggestions::default(),
             listening_bots: ListeningBots::default(),
+            renumbering: renumbering::Renumbering::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),

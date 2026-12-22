@@ -103,6 +103,14 @@ impl Sessions {
         Ok(())
     }
 
+    /// A start that this server makes necessary does not count towards the day.
+    pub(super) fn give_back_start(&self, bot: UserId) {
+        let mut all = self.all();
+        if let Some(habits) = all.habits.get_mut(&bot) {
+            habits.started = habits.started.saturating_sub(1);
+        }
+    }
+
     /// How often `bot` may still identify, and how long until it has its whole day again.
     pub(crate) fn starts_left(&self, bot: UserId, now: Instant) -> (u32, Duration) {
         let mut all = self.all();

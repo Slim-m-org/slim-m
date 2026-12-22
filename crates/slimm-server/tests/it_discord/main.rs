@@ -23,6 +23,7 @@ mod messages;
 mod numbers;
 mod numbers_of_places;
 mod private_answers;
+mod renumbered;
 mod role_edit;
 mod shared;
 mod socket;

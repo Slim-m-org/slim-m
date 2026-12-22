@@ -17,7 +17,7 @@ use crate::discord::fault::Fault;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::view::View;
-use crate::hub::{Event, Listening};
+use crate::hub::{Event, Listening, Outdated};
 
 /// How long a session waits for a bot whose connection broke.
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -49,23 +49,25 @@ pub(super) struct Terms {
     pub(super) origin: Origin,
 }
 
+/// What a session follows. All of it is made before the session reads anything.
+pub(super) struct Heard {
+    pub(super) durable: broadcast::Receiver<Event>,
+    pub(super) fleeting: broadcast::Receiver<Event>,
+    pub(super) numbers: Outdated,
+}
+
 pub(super) struct Session {
     pub(super) discord: Discord,
     pub(super) native: Native,
     pub(super) terms: Terms,
-    pub(super) durable: broadcast::Receiver<Event>,
-    pub(super) fleeting: broadcast::Receiver<Event>,
+    heard: Heard,
     pub(super) translator: Translator,
     line: Line,
     _listening: Listening,
 }
 
 impl Session {
-    pub(super) fn new(
-        (discord, native): (Discord, Native),
-        terms: Terms,
-        (durable, fleeting): (broadcast::Receiver<Event>, broadcast::Receiver<Event>),
-    ) -> Self {
+    pub(super) fn new((discord, native): (Discord, Native), terms: Terms, heard: Heard) -> Self {
         let bot = native.ctx().user_id;
         let share = discord.sessions.held.share_of(bot);
         let bots = discord.app.hub.listening_bots();
@@ -77,8 +79,7 @@ impl Session {
             discord,
             native,
             terms,
-            durable,
-            fleeting,
+            heard,
         }
     }
 
@@ -144,11 +145,16 @@ impl Session {
                     }
                     continue;
                 }
-                event = self.durable.recv() => match event {
+                () = self.heard.numbers.passed() => {
+                    let bot = self.native.ctx().user_id;
+                    self.discord.sessions.give_back_start(bot);
+                    return Some(Out::Restart);
+                }
+                event = self.heard.durable.recv() => match event {
                     Ok(event) => event.into_inner(),
                     Err(RecvError::Lagged(_) | RecvError::Closed) => return Some(Out::Restart),
                 },
-                event = self.fleeting.recv() => match event {
+                event = self.heard.fleeting.recv() => match event {
                     // Of these only questions while typing concern a bot here.
                     Ok(event @ Event::InteractionCreated { .. }) => event,
                     Ok(_) | Err(RecvError::Lagged(_)) => continue,
