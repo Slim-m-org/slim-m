@@ -16,7 +16,7 @@ Discord's documents are `discord/discord-api-docs` at 5d4d536 (`developers/topic
 | Handshake | Identify, Ready (`ssrc`, `ip`, `port`, `modes`), IP discovery over UDP, Select Protocol, Session Description (`mode`, `secret_key`, `dave_protocol_version`). | "Establishing a Voice Websocket Connection" and on |
 | IP discovery | 74 bytes out, 74 bytes back, big endian, naming the SSRC. The address in the answer is only ever sent back in Select Protocol. | "IP Discovery"; the four libraries |
 | Encryption | `aead_xchacha20_poly1305_rtpsize` is required, `aead_aes256_gcm_rtpsize` preferred; the rest ended on 2024-11-18. discord.py 2.7.1 knows only the first of the two. | "Transport Encryption Modes"; `voice_client.py` supported_modes |
-| Nonce | 32 bits, counted up, big endian in all four libraries, appended to the packet. | `Networking.ts`, `voice_client.py`, `CryptoAdapter.java`, Koe |
+| Nonce | 32 bits, counted up from a small number, appended to the packet. Big endian in discord.js, discord.py and JDA, little endian in Koe and disgo. | `Networking.ts`, `voice_client.py`, `CryptoAdapter.java`, Koe `AEADXChaCha20Poly1305RTPSizeEncryptionMode.java`, disgo `encryption_modes.go` |
 | Heartbeat | Interval from Hello; since version 8 with `seq_ack`, and the answer carries `t`. discord.py never waits longer than 5 seconds. | "Heartbeating"; `gateway.py` |
 | Speaking | Opcode 5 before the first packet, and to a bot once per person with their SSRC. Five silence frames `F8 FF FE` end a stretch of sound. | "Speaking", "Voice Data Interpolation" |
 | Resume | Opcode 7 with `seq_ack`; numbered messages that were missed are sent again. | "Buffered Resume" |
@@ -62,11 +62,11 @@ The Go SDK is LiveKit's own and shares its WebRTC library with the LiveKit serve
 bot -- wss 443 --> proxy --> server /gateway/voice --> bridge   (signalling)
 bot -- UDP 50101 ------------------------------------> bridge   (sound)
 bridge -- WebRTC --> LiveKit                                    (sound)
-server -- WebSocket with a secret --> bridge /v1/control        (who may do what)
+server -- WebSocket with a secret --> bridge /v1/call           (who may do what)
 ```
 
 - The server answers `/gateway/voice` on the address the bot already uses, so the proxy needs no new rule and no second certificate.
-- It checks the voice token there, and only then opens a pipe to the bridge. A stranger never gets past the server on this path.
+- It sends Hello itself, reads Identify or Resume and checks the voice token, and only then opens a pipe to the bridge. A stranger never gets past the server on this path.
 - The bridge never dials the server, and takes connections only with the shared secret. It holds no bot token, no database and no LiveKit key, only one short-lived room token per call.
 
 ### Rights
@@ -75,7 +75,7 @@ server -- WebSocket with a secret --> bridge /v1/control        (who may do what
 - The room token carries the native grants. LiveKit itself drops a track that may not be published.
 - The server calls the native heartbeat for the bot every 15 seconds; it refuses and evicts when View or Connect is gone.
 - A change during the call (role, overwrite, server mute, AFK room) is pushed to LiveKit by the native code. The same push goes to the bridge, which stops the bot's sound at once, publishes again when the right returns, and goes by the stricter of the two until both agree.
-- The bridge ends every call it has when it loses the control connection for 10 seconds, because nobody could tell it of a change any more.
+- The server keeps one connection to the bridge per call. When it drops, that call ends, because nobody could tell the bridge of a change any more.
 
 ### Sound
 
@@ -100,6 +100,7 @@ server -- WebSocket with a secret --> bridge /v1/control        (who may do what
 - **A return address that is proven.** A bot could name somebody else's address and have a call's sound sent there. So the port in the discovery answer is not the real one but a code made from the address and a secret, and Select Protocol has to bring it back. Libraries only copy it, so none notices. One wrong code ends the call.
 - **One bot cannot send as another.** Each call has its own random 256-bit key. A packet counts only if it opens with the key of the call its SSRC names, and the header is part of what is authenticated.
 - **Nothing twice.** Nonces are checked against a window, so a recorded packet cannot be played again.
+- **No nonce twice.** Discord's protocol has one key for both directions. The bridge counts in a range that no bot reaches in more than a year, in either byte order, and ends the call before its own range runs out.
 - **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 8 signalling connections a minute per call, 25 people sent to one bot at the same time.
 - **Keys** live only in memory and are never logged.
 
