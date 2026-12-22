@@ -72,6 +72,7 @@ class SpokenRig {
     this.requests,
     this.flags,
     this.composer,
+    this.other,
   );
 
   final ProviderContainer container;
@@ -81,6 +82,9 @@ class SpokenRig {
 
   /// The focus node of the page's composer.
   final FocusNode composer;
+
+  /// A second place focus can be, beside the composer.
+  final FocusNode other;
 
   void send(api.VoiceCommandConfirm frame) => events.add(frame);
 }
@@ -111,6 +115,7 @@ Future<SpokenRig> pumpSpokenCard(
   Size size = const Size(1280, 800),
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  double keyboard = 0,
   bool accessible = false,
   Map<String, api.UserProfile> profiles = const {},
   List<Override> extra = const [],
@@ -132,6 +137,8 @@ Future<SpokenRig> pumpSpokenCard(
   final flagsProvider = StateProvider<VoiceFlags>((ref) => flags);
   final composer = FocusNode();
   addTearDown(composer.dispose);
+  final other = FocusNode(debugLabel: 'spoken-test-other');
+  addTearDown(other.dispose);
   final container = ProviderContainer(
     overrides: [
       syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
@@ -199,23 +206,27 @@ Future<SpokenRig> pumpSpokenCard(
             data: MediaQueryData.fromView(View.of(context)).copyWith(
               textScaler: TextScaler.linear(textScale),
               accessibleNavigation: accessible,
+              viewInsets: EdgeInsets.only(bottom: keyboard),
             ),
             child: appChromeBuilder(context, child),
           ),
-          home: Scaffold(body: _Page(focus: composer)),
+          home: Scaffold(
+            body: _Page(focus: composer, other: other),
+          ),
         ),
       ),
     ),
   );
   await tester.pump();
-  return SpokenRig(container, events, requests, flagsProvider, composer);
+  return SpokenRig(container, events, requests, flagsProvider, composer, other);
 }
 
 /// A page whose composer holds focus, as it does while a moderator types.
 class _Page extends StatefulWidget {
-  const _Page({required this.focus});
+  const _Page({required this.focus, required this.other});
 
   final FocusNode focus;
+  final FocusNode other;
 
   @override
   State<_Page> createState() => _PageState();
@@ -233,11 +244,17 @@ class _PageState extends State<_Page> {
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.bottomCenter,
-    child: TextField(
-      key: composerKey,
-      controller: _text,
-      focusNode: widget.focus,
-      autofocus: true,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Focus(focusNode: widget.other, child: const SizedBox.shrink()),
+        TextField(
+          key: composerKey,
+          controller: _text,
+          focusNode: widget.focus,
+          autofocus: true,
+        ),
+      ],
     ),
   );
 }

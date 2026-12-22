@@ -7,13 +7,11 @@
 /// game's keys and a half-typed message are never caught by it.
 library;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
-import 'package:slimm_platform/platform.dart' show isDesktopHost;
 
 import '../providers/spoken_confirm.dart';
 import 'spoken_confirm_row.dart';
@@ -169,6 +167,7 @@ class _CardState extends ConsumerState<_Card> {
   static _CardState? _live;
 
   FocusNode? _before;
+  bool _refocus = false;
   bool _handedOff = false;
   bool _hovered = false;
   late final SpokenConfirmController _controller = ref.read(
@@ -180,7 +179,38 @@ class _CardState extends ConsumerState<_Card> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
     _scope.addListener(_syncEngaged);
+    FocusManager.instance.addListener(_trackOutside);
+    _trackOutside();
     _takeFocusFromReplaced();
+  }
+
+  /// Remembers the last place focus was outside the card, however it got in.
+  void _trackOutside() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || focus.context == null || _scope.hasFocus) return;
+    _before = focus;
+  }
+
+  /// Cancel when it is drawn, otherwise the first control left in the card.
+  void _focusAnswer() {
+    if (_cancel.context != null) {
+      _cancel.requestFocus();
+    } else {
+      _scope.requestFocus();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Card old) {
+    super.didUpdateWidget(old);
+    final changed = (old.state.error != null) != (widget.state.error != null);
+    if (changed && _scope.hasFocus && !_refocus) {
+      _refocus = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _refocus = false;
+        if (mounted) _focusAnswer();
+      });
+    }
   }
 
   /// A replaced card that held focus passes it, and the place to give back, on.
@@ -191,7 +221,7 @@ class _CardState extends ConsumerState<_Card> {
     old._handedOff = true;
     _before = old._before;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _cancel.requestFocus();
+      if (mounted) _focusAnswer();
     });
   }
 
@@ -211,6 +241,7 @@ class _CardState extends ConsumerState<_Card> {
   void dispose() {
     if (_live == this) _live = null;
     HardwareKeyboard.instance.removeHandler(_onKey);
+    FocusManager.instance.removeListener(_trackOutside);
     _scope.removeListener(_syncEngaged);
     _controller.setEngaged(false);
     _scope.dispose();
@@ -222,8 +253,7 @@ class _CardState extends ConsumerState<_Card> {
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.f6) {
       return false;
     }
-    if (!_scope.hasFocus) _before = FocusManager.instance.primaryFocus;
-    _cancel.requestFocus();
+    _focusAnswer();
     return true;
   }
 
@@ -274,76 +304,78 @@ class _CardState extends ConsumerState<_Card> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        padding: EdgeInsets.zero,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(AppIcons.shield, color: tokens.accent),
-                              const SizedBox(width: AppSpacing.s8),
-                              Expanded(
-                                child: Semantics(
-                                  liveRegion: true,
-                                  child: Text(
-                                    title,
-                                    style: AppText.body.copyWith(
-                                      color: tokens.textPrimary,
-                                      fontWeight: AppWeights.semi,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(AppIcons.shield, color: tokens.accent),
+                                const SizedBox(width: AppSpacing.s8),
+                                Expanded(
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      title,
+                                      style: AppText.body.copyWith(
+                                        color: tokens.textPrimary,
+                                        fontWeight: AppWeights.semi,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.s4),
-                          Text(
-                            'Your microphone heard "${_spoken(request)}".',
-                            style: AppText.caption.copyWith(
-                              color: tokens.textSecondary,
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.s8),
-                          for (final person in request.candidates)
-                            SpokenConfirmRow(
-                              person: person,
-                              action: request.action,
-                              chosen: person.userId == state.chosen,
-                              onChoose: () => _controller.choose(person.userId),
-                            ),
-                          if (request.more)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: AppSpacing.s8,
+                            const SizedBox(height: AppSpacing.s4),
+                            Text(
+                              'Your microphone heard "${_spoken(request)}".',
+                              style: AppText.caption.copyWith(
+                                color: tokens.textSecondary,
                               ),
-                              child: Text(
-                                'More people match. Open a profile to act on '
-                                'someone else.',
-                                style: AppText.caption.copyWith(
-                                  color: tokens.textSecondary,
+                            ),
+                            const SizedBox(height: AppSpacing.s8),
+                            for (final person in request.candidates)
+                              SpokenConfirmRow(
+                                person: person,
+                                action: request.action,
+                                chosen: person.userId == state.chosen,
+                                onChoose: () =>
+                                    _controller.choose(person.userId),
+                              ),
+                            if (request.more)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.s8,
+                                ),
+                                child: Text(
+                                  'More people match. Open a profile to act on '
+                                  'someone else.',
+                                  style: AppText.caption.copyWith(
+                                    color: tokens.textSecondary,
+                                  ),
                                 ),
                               ),
-                            ),
-                          const SizedBox(height: AppSpacing.s8),
-                          Text(
-                            body,
-                            style: AppText.body.copyWith(
-                              color: tokens.textPrimary,
-                            ),
-                          ),
-                          if (kIsWeb || isDesktopHost)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: AppSpacing.s8,
+                            const SizedBox(height: AppSpacing.s8),
+                            Text(
+                              body,
+                              style: AppText.body.copyWith(
+                                color: tokens.textPrimary,
                               ),
-                              child: Text(
-                                'F6 to answer',
-                                style: AppText.caption.copyWith(
-                                  color: tokens.textSecondary,
+                            ),
+                            if (!AppTouchTargets.of(context))
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.s8,
+                                ),
+                                child: Text(
+                                  'F6 to answer',
+                                  style: AppText.caption.copyWith(
+                                    color: tokens.textSecondary,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     if (state.error case final error?) ...[
@@ -356,32 +388,34 @@ class _CardState extends ConsumerState<_Card> {
                         onDismiss: _controller.close,
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.s12),
-                    Row(
-                      children: [
-                        const Spacer(),
-                        AppButton(
-                          key: SpokenConfirmPrompt.cancelKey,
-                          label: 'Cancel',
-                          variant: AppButtonVariant.ghost,
-                          focusNode: _cancel,
-                          onPressed: _controller.close,
-                        ),
-                        const SizedBox(width: AppSpacing.s8),
-                        AppButton(
-                          key: SpokenConfirmPrompt.actionKey,
-                          label: verb,
-                          variant: AppButtonVariant.danger,
-                          busy: state.busy,
-                          disabled: chosen == null,
-                          semanticLabel: chosen == null
-                              ? verb
-                              : '$verb ${chosen.displayName}, '
-                                    '@${chosen.username}',
-                          onPressed: _controller.submit,
-                        ),
-                      ],
-                    ),
+                    if (state.error == null) ...[
+                      const SizedBox(height: AppSpacing.s12),
+                      Row(
+                        children: [
+                          const Spacer(),
+                          AppButton(
+                            key: SpokenConfirmPrompt.cancelKey,
+                            label: 'Cancel',
+                            variant: AppButtonVariant.ghost,
+                            focusNode: _cancel,
+                            onPressed: _controller.close,
+                          ),
+                          const SizedBox(width: AppSpacing.s8),
+                          AppButton(
+                            key: SpokenConfirmPrompt.actionKey,
+                            label: verb,
+                            variant: AppButtonVariant.danger,
+                            busy: state.busy,
+                            disabled: chosen == null,
+                            semanticLabel: chosen == null
+                                ? verb
+                                : '$verb ${chosen.displayName}, '
+                                      '@${chosen.username}',
+                            onPressed: _controller.submit,
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
