@@ -218,7 +218,8 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
   }
 
   void clearChoice() {
-    if (state.chosen != null) state = state.copyWith(clearChosen: true);
+    if (state.chosen == null || state.busy) return;
+    state = state.copyWith(clearChosen: true, clearError: true);
   }
 
   Future<void> submit() async {

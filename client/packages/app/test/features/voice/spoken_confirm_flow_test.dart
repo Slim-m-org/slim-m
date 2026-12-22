@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
+import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/voice/providers/call_audio_ask.dart';
 import 'package:slimm_app/src/features/voice/providers/call_mini_player.dart';
 import 'package:slimm_app/src/features/voice/providers/dm_call_ring_controller.dart';
@@ -266,6 +267,50 @@ void main() {
     await tester.pump();
     expect(rig.requests, hasLength(1));
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  spokenTest('a failed press whose row then turns disabled drops the stale '
+      'error and takes the next command', (tester) async {
+    final late = StateProvider<bool>((ref) => false);
+    final rig = await pumpSpokenCard(
+      tester,
+      fail: true,
+      extra: [
+        userProfileProvider.overrideWith(
+          (ref, id) async => spokenProfile(
+            id,
+            timedOutUntil: ref.watch(late) ? 4102444800000 : null,
+          ),
+        ),
+      ],
+    );
+    await _arrive(
+      tester,
+      rig,
+      spokenFrame(action: api.VoiceCommandAction.timeOut),
+    );
+    await _ready(tester);
+    await tester.tap(find.text('Ada Lovelace'));
+    await tester.pump();
+    await tester.tap(_action);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Try again'), findsOneWidget);
+    rig.container.read(late.notifier).state = true;
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Try again'), findsNothing);
+    expect(rig.container.read(spokenConfirmProvider).error, isNull);
+    await _arrive(
+      tester,
+      rig,
+      spokenFrame(
+        action: api.VoiceCommandAction.timeOut,
+        people: const [('u2', 'Aida', 'aida')],
+      ),
+    );
+    expect(find.text('Aida'), findsOneWidget);
   });
 
   spokenTest('a card on an account not on screen waits and is not ready', (
