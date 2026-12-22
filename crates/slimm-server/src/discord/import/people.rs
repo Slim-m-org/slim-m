@@ -153,7 +153,7 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
     let Some(guild) = Guild::read(&raw) else {
         return Ok(());
     };
-    let missing: Vec<Emoji> = {
+    let mut missing: Vec<Emoji> = {
         let book = job.book.read().expect("nothing panics under this lock");
         guild
             .emoji
@@ -161,28 +161,30 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
             .filter(|e| !book.emoji.contains_key(&e.id))
             .collect()
     };
-    futures_util::stream::iter(missing)
+    // Fetched together but placed by age, so that the same one always gets the number.
+    missing.sort_by_key(|emoji| emoji.id);
+    let mut pictures = futures_util::stream::iter(missing)
         .map(|emoji| async move {
-            match place_emoji(job, &emoji).await {
-                Ok(None) => Ok(()),
-                Ok(Some(why)) => Ok(job.note("emoji_left_out", &emoji.name, &why).await?),
-                Err(err) => Err(err),
-            }
+            let end = if emoji.animated { "gif" } else { "png" };
+            let path = format!("emojis/{}.{end}", emoji.id);
+            (picture(job, &path, MAX_IMAGE_BYTES).await, emoji)
         })
-        .buffer_unordered(AT_ONCE)
-        .try_collect::<()>()
-        .await?;
+        .buffered(AT_ONCE);
+    while let Some((fetched, emoji)) = pictures.next().await {
+        let left_out = match fetched? {
+            Ok(bytes) => place_emoji(job, &emoji, bytes).await?,
+            Err(why) => Some(why),
+        };
+        if let Some(why) = left_out {
+            job.note("emoji_left_out", &emoji.name, &why).await?;
+        }
+    }
     refresh_book(job).await?;
     Ok(())
 }
 
 /// `None` when it is here now, else why it is not.
-async fn place_emoji(job: &Job, emoji: &Emoji) -> Result<Option<String>, Stop> {
-    let end = if emoji.animated { "gif" } else { "png" };
-    let bytes = match picture(job, &format!("emojis/{}.{end}", emoji.id), MAX_IMAGE_BYTES).await? {
-        Ok(bytes) => bytes,
-        Err(why) => return Ok(Some(why)),
-    };
+async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<String>, Stop> {
     let sha256 = Sha256::digest(&bytes).to_vec();
     // Two names that differ in case alone, or one the Space has already, get a number.
     for n in 1..100 {
