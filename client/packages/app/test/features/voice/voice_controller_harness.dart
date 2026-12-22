@@ -17,6 +17,7 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/diagnostics/debug_log.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/call_foreground_keeper.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_auto_rejoin.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -25,6 +26,7 @@ import 'package:slimm_platform/platform.dart';
 import 'package:slimm_platform/testing.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/fake_sync.dart';
 import '../../support/fake_voice.dart';
 import 'fake_voice_session.dart';
 
@@ -209,6 +211,7 @@ class VoiceHarness {
             now: now,
           ),
         ),
+        syncControllerProvider.overrideWith(NoopSyncController.new),
         ...extraOverrides,
       ],
     );

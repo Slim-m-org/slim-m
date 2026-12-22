@@ -45,6 +45,24 @@ class PictureInPictureGate extends ConsumerWidget {
   }
 }
 
+/// Draws [child] only while the app itself is on screen, so chrome laid over the routed tree
+/// never covers the floating video, which a picture-in-picture window cannot tap away.
+///
+/// The child stays mounted, so an ask or a toast still open comes back when the window closes.
+class HiddenInPictureInPicture extends ConsumerWidget {
+  const HiddenInPictureInPicture({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final floating = ref.watch(
+      pictureInPictureFeedProvider.select((feed) => feed != null),
+    );
+    return Visibility(visible: !floating, maintainState: true, child: child);
+  }
+}
+
 class _FloatingFeed extends ConsumerWidget {
   const _FloatingFeed({required this.feed});
 

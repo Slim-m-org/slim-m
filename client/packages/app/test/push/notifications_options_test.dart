@@ -21,6 +21,9 @@ class _FakeNotifications implements LocalNotifications {
   final channels = <LocalAlertChannel>[];
 
   @override
+  Future<bool?> notificationsEnabled() async => null;
+
+  @override
   Future<void> show(
     String text, {
     required LocalAlertChannel channel,

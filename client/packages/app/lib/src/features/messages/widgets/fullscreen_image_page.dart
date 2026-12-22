@@ -23,6 +23,7 @@ import '../../../providers/bounded_image_decode.dart';
 import '../../../widgets/animation_gate.dart';
 import '../providers/attachment_preview_bytes.dart';
 import '../../../widgets/image_decode.dart';
+import 'image_natural_size.dart';
 
 /// The longest side a still decodes to on the web. A 12000 px square decoded whole draws black there, past the texture size a browser's GPU takes.
 const int kWebStillMaxEdge = 4096;
@@ -38,6 +39,34 @@ int? fullscreenDecodeEdge({
   return web ? math.max(screen, kWebStillMaxEdge) : null;
 }
 
+/// How far past its own pixels a small image may be drawn.
+const double kFullscreenMaxUpscale = 2;
+
+/// The box [natural] is drawn in inside [available]: the whole window for a
+/// big image, at most [kFullscreenMaxUpscale] times its pixels for a small one.
+///
+/// A preview the server shrank to one of its buckets says nothing about the
+/// original's size, so only a size outside the buckets (or a known original)
+/// is capped.
+Size fullscreenPaintBox(
+  Size natural,
+  Size available, {
+  required bool original,
+}) {
+  final shrunk = attachmentPreviewBuckets.contains(
+    math.max(natural.width, natural.height).round(),
+  );
+  if (natural.isEmpty || (!original && shrunk)) return available;
+  final scale = math.min(
+    math.min(
+      available.width / natural.width,
+      available.height / natural.height,
+    ),
+    kFullscreenMaxUpscale,
+  );
+  return Size(natural.width * scale, natural.height * scale);
+}
+
 class FullscreenImagePage extends StatefulWidget {
   const FullscreenImagePage({
     super.key,
@@ -46,7 +75,11 @@ class FullscreenImagePage extends StatefulWidget {
     required this.onDismiss,
     required this.onZoomChanged,
     this.heroTag,
+    this.isOriginal = true,
   });
+
+  /// False while [bytes] is the inline preview, whose size is not the original's.
+  final bool isOriginal;
 
   final String filename;
   final Uint8List bytes;
@@ -142,21 +175,44 @@ class _FullscreenImagePageState extends State<FullscreenImagePage> {
         child: InteractiveViewer(
           transformationController: _transform,
           maxScale: _maxScale,
-          child: _maybeHero(
-            AnimationGate(
-              child: Image(
-                image: _decoded(context),
-                // The inline preview hands over to the original without a blank frame.
-                gaplessPlayback: true,
-                fit: BoxFit.contain,
-                semanticLabel: widget.filename,
-                // The inline thumbnail already tried and failed to decode these same bytes; see the viewer's own doc comment.
-                errorBuilder: (context, error, stackTrace) =>
-                    FullscreenDecodeFailure(filename: widget.filename),
+          child: _maybeHero(_image(context)),
+        ),
+      ),
+    );
+  }
+
+  Widget _image(BuildContext context) {
+    final provider = _decoded(context);
+    return ImageNaturalSize(
+      image: provider,
+      builder: (context, natural, current) => LayoutBuilder(
+        builder: (context, constraints) {
+          final available = constraints.biggest;
+          final box = natural == null
+              ? available
+              : fullscreenPaintBox(
+                  natural,
+                  available,
+                  original: widget.isOriginal && current,
+                );
+          return Center(
+            child: SizedBox.fromSize(
+              size: box,
+              child: AnimationGate(
+                child: Image(
+                  image: provider,
+                  // The inline preview hands over to the original without a blank frame.
+                  gaplessPlayback: true,
+                  fit: BoxFit.contain,
+                  semanticLabel: widget.filename,
+                  // The inline thumbnail already tried and failed to decode these same bytes; see the viewer's own doc comment.
+                  errorBuilder: (context, error, stackTrace) =>
+                      FullscreenDecodeFailure(filename: widget.filename),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

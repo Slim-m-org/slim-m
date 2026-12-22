@@ -52,7 +52,8 @@ class _LaunchCoverState extends State<LaunchCover> {
                 duration: duration,
                 curve: AppMotion.exit,
                 onEnd: _gone,
-                child: widget.cover,
+                // The splash's focus nodes outlive its render objects for the frame it leaves; traversal must not read them.
+                child: FocusScope(skipTraversal: true, child: widget.cover),
               ),
             ),
         ],

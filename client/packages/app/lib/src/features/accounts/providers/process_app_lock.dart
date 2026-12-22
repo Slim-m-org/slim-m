@@ -38,6 +38,11 @@ AppLockController createProcessAppLock(
             .read(appLockPreferenceProvider.notifier)
             .set(false);
       },
+      onNoScreenLock: () {
+        final container = onScreen()?.container;
+        if (container == null) return;
+        container.read(appLockNoScreenLockNoticeProvider.notifier).state = true;
+      },
       releaseShield: () async {
         await onScreen()?.container
             .read(appLockWindowChannelProvider)

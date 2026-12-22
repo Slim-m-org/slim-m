@@ -95,7 +95,7 @@ class CallHeaderLine extends ConsumerWidget {
         ],
         if (ref.watch(_transcribed(channelId))) ...[
           Text(' · ', style: facts),
-          const _TranscribedMark(),
+          CallTranscribedMark(channelId: channelId),
         ],
         if (ref.watch(callMarkChipProvider(channelId)) != null) ...[
           Text(' · ', style: facts),
@@ -159,14 +159,17 @@ bool _isTranscribed(CallAudioModel model) {
 ProviderListenable<bool> _transcribed(String channelId) =>
     callAudioProvider(channelId).select(_isTranscribed);
 
-/// A recording light rather than a banner: the words are a hover away.
-class _TranscribedMark extends StatelessWidget {
-  const _TranscribedMark();
+/// A recording light rather than a banner: the words are a hover away. Empty while off.
+class CallTranscribedMark extends ConsumerWidget {
+  const CallTranscribedMark({super.key, required this.channelId});
+
+  final String channelId;
 
   static const message = 'This call is being transcribed';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(_transcribed(channelId))) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Tooltip(
       message: message,

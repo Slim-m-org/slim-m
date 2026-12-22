@@ -68,6 +68,7 @@ class MainActivity : FlutterFragmentActivity() {
         pictureInPicture.attach(flutterEngine.dartExecutor.binaryMessenger)
         bluetoothPermission.attach(flutterEngine.dartExecutor.binaryMessenger)
         UploadKeepAliveChannel(applicationContext).attach(flutterEngine.dartExecutor.binaryMessenger)
+        NotificationSettingsChannel(this).attach(flutterEngine.dartExecutor.binaryMessenger)
         // The Play build has no install permission and Play updates it, so it leaves the sideload updater out.
         if (BuildConfig.SIDELOAD_UPDATER) {
             ApkInstallChannel(this).attach(flutterEngine.dartExecutor.binaryMessenger)

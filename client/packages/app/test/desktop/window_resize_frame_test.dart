@@ -202,6 +202,24 @@ void main() {
       expect(find.byKey(const ValueKey(ResizeEdge.top)), findsNothing);
     });
 
+    testWidgets(
+      'leaving full screen then un-maximizing natively brings handles back',
+      (tester) async {
+        final port = FakeDesktopWindowPort()
+          ..maximized = true
+          ..fullScreen = true;
+        await _pump(tester, port);
+
+        port
+          ..maximized = false
+          ..fullScreen = false
+          ..emit(DesktopWindowEventKind.leaveFullScreen);
+        await _flushPortEvent(tester);
+
+        expect(find.byKey(const ValueKey(ResizeEdge.top)), findsOneWidget);
+      },
+    );
+
     testWidgets('leaving full screen brings every handle back', (tester) async {
       final port = FakeDesktopWindowPort()..fullScreen = true;
       await _pump(tester, port);

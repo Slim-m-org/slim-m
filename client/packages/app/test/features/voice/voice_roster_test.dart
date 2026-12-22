@@ -183,14 +183,15 @@ void main() {
     });
   });
 
-  test(
-    'this account on another device is kept out of the roster but exposed',
-    () {
+  for (final said in [false, null]) {
+    final server = said == null ? ' by a server without this_device' : '';
+    test('this account on another device is kept out of the roster but exposed'
+        '$server', () {
       fakeAsync((async) {
         final container = _containerWith(
           MockClient(
             (_) async => _roster([
-              {'user_id': 'u-me', 'display_name': 'Me', 'this_device': false},
+              {'user_id': 'u-me', 'display_name': 'Me', 'this_device': ?said},
               {'user_id': 'u1', 'display_name': 'Alice'},
             ]),
           ),
@@ -214,8 +215,8 @@ void main() {
         );
         sub.close();
       });
-    },
-  );
+    });
+  }
 
   test('this device\'s own leftover is not another device', () {
     fakeAsync((async) {

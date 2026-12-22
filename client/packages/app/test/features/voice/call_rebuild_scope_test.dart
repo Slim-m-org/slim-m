@@ -123,7 +123,7 @@ void main() {
 
     expect(rebuilt['CallHeaderLine'], isNull);
     expect(rebuilt['CallStageLayout'], isNull);
-    expect(rebuilt['PoorConnectionBanner'], isNull);
+    expect(rebuilt['CallStageNotice'], isNull);
     await call.leave();
   });
 

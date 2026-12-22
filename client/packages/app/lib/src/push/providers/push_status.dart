@@ -47,6 +47,6 @@ extension PushStatusLabel on PushStatus {
     PushStatus.serverError => 'Could not reach the server',
     PushStatus.registered => 'Registered for notifications',
     PushStatus.registeredNotificationsBlocked =>
-      'Registered, but notifications are blocked in system settings',
+      'Notifications are blocked in system settings',
   };
 }

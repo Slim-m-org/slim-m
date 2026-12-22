@@ -87,7 +87,10 @@ class RosterGapTracker {
     for (final id in ids) {
       _since.putIfAbsent(id, () => now);
     }
-    final listed = server.any((p) => p.userId == selfId && p.thisDevice);
+    // An older server cannot say which device it lists, which is no sign it lost this one.
+    final listed = server.any(
+      (p) => p.userId == selfId && p.thisDevice != false,
+    );
     if (selfId == null || listed) {
       _selfMissingSince = null;
     } else {

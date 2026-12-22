@@ -62,7 +62,8 @@ const int paletteMessagePage = 25;
 const paletteSearchDebounce = Duration(milliseconds: 250);
 
 /// Opens the palette over whatever is on screen and restores focus to
-/// wherever it was once the palette closes. Message search covers every
+/// wherever it was once the palette closes, unless that would bring back an
+/// on-screen keyboard the person had hidden. Message search covers every
 /// channel the caller can view unless [scope] names one as an `in:` chip;
 /// that conversation, or else the open channel, is passed through only so a
 /// hit in it jumps in place instead of navigating to itself.
@@ -70,7 +71,11 @@ Future<void> openCommandPalette(
   BuildContext context, {
   SearchFilter? scope,
 }) async {
-  final previousFocus = FocusManager.instance.primaryFocus;
+  // Read before the drop, which only takes effect later.
+  final previousFocus = onScreenKeyboardWasHidden(context)
+      ? null
+      : FocusManager.instance.primaryFocus;
+  dropFocusFromHiddenKeyboard(context);
   final channelId = scope?.channelId ?? selectedChannelId(context);
 
   await showGeneralDialog<void>(

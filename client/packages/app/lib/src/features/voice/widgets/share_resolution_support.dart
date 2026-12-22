@@ -5,7 +5,7 @@
 /// only promises a sharpness that cannot arrive.
 library;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,10 +34,13 @@ int? maxShareHeight({
       : display;
 }
 
+/// A scaled or zoomed browser reports a height a pixel or two short of the real one.
+const _roundingSlack = 2;
+
 /// The lowest tier is always offered, so a small screen still has a choice.
 bool shareResolutionSupported(ScreenShareResolution tier, int? maxHeight) =>
     maxHeight == null ||
-    tier.height <= maxHeight ||
+    tier.height <= maxHeight + _roundingSlack ||
     tier == ScreenShareResolution.values.first;
 
 /// [chosen], or the tallest supported tier when the choice is out of reach.
@@ -60,9 +63,16 @@ String? shareResolutionNote(int? maxHeight) =>
     ? 'Your largest display is ${maxHeight}p.'
     : null;
 
+/// A display's height in real pixels. A browser reports CSS pixels, which a scaled screen makes smaller than the picture it holds; a zoomed-out page's ratio below 1 must not shrink it, as the size is read once.
+int displayPixelHeight({
+  required double height,
+  required double pixelRatio,
+  bool isWeb = kIsWeb,
+}) => (isWeb ? height * (pixelRatio < 1 ? 1 : pixelRatio) : height).round();
+
 List<int> _displayHeights() => [
   for (final d in WidgetsBinding.instance.platformDispatcher.displays)
-    d.size.height.round(),
+    displayPixelHeight(height: d.size.height, pixelRatio: d.devicePixelRatio),
 ];
 
 /// Rebuilds the display list when a monitor is plugged or unplugged.

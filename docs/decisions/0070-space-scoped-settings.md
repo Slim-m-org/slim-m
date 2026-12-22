@@ -76,6 +76,7 @@ A Space added later starts from the same old values, which is the closest thing 
 | Splash on and duration | `slimm.performance.desktop_splash_*` | Device | startup of the app |
 | Start on login, automatic updates, update dismissed | various | Device | the install |
 | App lock | `slimm.security.app_lock` | Device | the machine |
+| App lock gave up notice | `slimm.security.app_lock_gave_up` | Device | the machine |
 | Window geometry, rail width, collapsed categories | various | Device | the window |
 | Recent emoji, canvas camera memory | various | Device | convenience memory |
 | What's new seen, first launch flag, first-run hints | various | Device | the install |

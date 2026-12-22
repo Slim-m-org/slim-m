@@ -156,6 +156,38 @@ void main() {
     expect(container.read(appLockControllerProvider), isFalse);
   });
 
+  testWidgets('a cancelled prompt says nothing failed and has one button', (
+    tester,
+  ) async {
+    final channel = _FakeBiometricAuthChannel(
+      result: BiometricAuthResult.cancelled,
+    );
+    final container = await _lockedContainer(tester, channel);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('slim-m is locked'), findsOneWidget);
+    expect(find.textContaining("Couldn't confirm"), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('Unlock'), findsOneWidget);
+    expect(container.read(appLockControllerProvider), isTrue);
+  });
+
+  testWidgets('a real failure shows its text with no second button', (
+    tester,
+  ) async {
+    final channel = _FakeBiometricAuthChannel(
+      result: BiometricAuthResult.failure,
+    );
+    await _lockedContainer(tester, channel);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text("Couldn't confirm it was you."), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('Unlock'), findsOneWidget);
+  });
+
   testWidgets(
     'never locks someone out: a device that can no longer check an owner '
     'unlocks on its own and turns the setting back off',

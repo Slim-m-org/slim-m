@@ -82,4 +82,72 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'the view taking focus in the frame the splash goes finds no dead node'
+      '${reduced ? ' (reduced motion)' : ''}',
+      (tester) async {
+        var announce = false;
+        var announced = 0;
+        Widget app(String label, {Widget? probe}) => MaterialApp(
+          home: Column(
+            children: [
+              TextButton(onPressed: () {}, child: Text(label)),
+              TextButton(onPressed: () {}, child: Text('$label two')),
+              ?probe,
+            ],
+          ),
+        );
+        // Builds after the cover left the tree, in the same frame.
+        void Function(VoidCallback)? rebuildProbe;
+        Widget probe() => StatefulBuilder(
+          builder: (context, setState) {
+            rebuildProbe = setState;
+            if (announce) {
+              announce = false;
+              announced++;
+              tester.binding.handleViewFocusChanged(
+                ViewFocusEvent(
+                  viewId: tester.view.viewId,
+                  state: ViewFocusState.focused,
+                  direction: ViewFocusDirection.forward,
+                ),
+              );
+            }
+            return const SizedBox.shrink();
+          },
+        );
+        Widget tree(bool covered) => MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: LaunchCover(
+            covered: covered,
+            cover: app('splash'),
+            child: app('home', probe: probe()),
+          ),
+        );
+        await tester.pumpWidget(tree(true));
+        await tester.pump();
+
+        if (reduced) {
+          announce = true;
+          await tester.pumpWidget(tree(false));
+        } else {
+          await tester.pumpWidget(tree(false));
+          // Runs after the fade's own tick, so both rebuild when the fade ends.
+          tester.binding.scheduleFrameCallback((_) {
+            announce = true;
+            rebuildProbe!(() {});
+          });
+          await tester.pump(const Duration(milliseconds: 1));
+          await tester.pump(const Duration(seconds: 1));
+        }
+        await tester.pump();
+
+        expect(announced, 1, reason: 'the focus event was delivered');
+        expect(find.text('splash'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

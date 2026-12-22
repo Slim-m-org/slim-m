@@ -66,7 +66,10 @@ class VideoControlsBar extends StatelessWidget {
     );
     final muted = volume <= 0;
     // Phones have hardware volume keys; a pointer has nothing else to turn it down with.
-    final showVolumeSlider = !AppTouchTargets.of(context);
+    final touch = AppTouchTargets.of(context);
+    final showVolumeSlider = !touch;
+    final time =
+        '${formatPlaybackTime(position)} / -${formatPlaybackTime(remaining)}';
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -100,70 +103,103 @@ class VideoControlsBar extends StatelessWidget {
                   semanticLabel: 'Seek',
                 ),
               ),
-              Row(
-                children: [
-                  AppIconButton(
-                    icon: playing ? AppIcons.pause : AppIcons.play,
-                    semanticLabel: playing ? 'Pause' : 'Play',
-                    variant: AppIconButtonVariant.ghost,
-                    onPressed: onPlayPause,
-                  ),
-                  Flexible(
-                    child: Text(
-                      '${formatPlaybackTime(position)} / '
-                      '-${formatPlaybackTime(remaining)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: timeStyle,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (onSave case final save?)
-                    saving
-                        ? const Padding(
-                            padding: EdgeInsets.all(AppSpacing.s8),
-                            child: AppSpinner(size: AppSpinnerSize.sm),
-                          )
-                        : AppIconButton(
-                            icon: AppIcons.download,
-                            semanticLabel: 'Save video',
-                            tooltip: 'Save',
-                            variant: AppIconButtonVariant.ghost,
-                            onPressed: save,
-                          ),
-                  AppIconButton(
-                    icon: muted ? AppIcons.speakerOff : AppIcons.speaker,
-                    semanticLabel: muted ? 'Unmute' : 'Mute',
-                    variant: AppIconButtonVariant.ghost,
-                    onPressed: onToggleMute,
-                  ),
-                  if (showVolumeSlider)
-                    SizedBox(
-                      width: kVideoVolumeSliderWidth,
-                      child: SwipeToReplyOptOut(
-                        child: AppSlider(
-                          value: volume.clamp(0, 100),
-                          max: 100,
-                          keyStep: 5,
-                          onChanged: onVolume,
-                          semanticLabel: 'Volume',
-                        ),
-                      ),
-                    ),
-                  AppIconButton(
-                    icon: isFullscreen ? AppIcons.collapse : AppIcons.expand,
-                    semanticLabel: isFullscreen
-                        ? 'Exit full screen'
-                        : 'Full screen',
-                    variant: AppIconButtonVariant.ghost,
-                    onPressed: onToggleFullscreen,
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, box) => _buttonRow(
+                  context,
+                  timeStyle: timeStyle,
+                  time: time,
+                  showSave: !touch || _saveFits(context, box, time, timeStyle),
+                  showVolumeSlider: showVolumeSlider,
+                  muted: muted,
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Whether the full time still shows beside a save button on a touch bar.
+  bool _saveFits(
+    BuildContext context,
+    BoxConstraints box,
+    String time,
+    TextStyle style,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: time, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    const buttons = 4 * AppSizes.rowTouch;
+    return box.maxWidth - buttons >= painter.width;
+  }
+
+  Widget _buttonRow(
+    BuildContext context, {
+    required TextStyle timeStyle,
+    required String time,
+    required bool showSave,
+    required bool showVolumeSlider,
+    required bool muted,
+  }) {
+    return Row(
+      children: [
+        AppIconButton(
+          icon: playing ? AppIcons.pause : AppIcons.play,
+          semanticLabel: playing ? 'Pause' : 'Play',
+          variant: AppIconButtonVariant.ghost,
+          onPressed: onPlayPause,
+        ),
+        Expanded(
+          child: Text(
+            time,
+            maxLines: 1,
+            overflow: TextOverflow.clip,
+            style: timeStyle,
+          ),
+        ),
+        if (showSave && onSave != null)
+          saving
+              ? const Padding(
+                  padding: EdgeInsets.all(AppSpacing.s8),
+                  child: AppSpinner(size: AppSpinnerSize.sm),
+                )
+              : AppIconButton(
+                  icon: AppIcons.download,
+                  semanticLabel: 'Save video',
+                  tooltip: 'Save',
+                  variant: AppIconButtonVariant.ghost,
+                  onPressed: onSave,
+                ),
+        AppIconButton(
+          icon: muted ? AppIcons.speakerOff : AppIcons.speaker,
+          semanticLabel: muted ? 'Unmute' : 'Mute',
+          variant: AppIconButtonVariant.ghost,
+          onPressed: onToggleMute,
+        ),
+        if (showVolumeSlider)
+          SizedBox(
+            width: kVideoVolumeSliderWidth,
+            child: SwipeToReplyOptOut(
+              child: AppSlider(
+                value: volume.clamp(0, 100),
+                max: 100,
+                keyStep: 5,
+                onChanged: onVolume,
+                semanticLabel: 'Volume',
+              ),
+            ),
+          ),
+        AppIconButton(
+          icon: isFullscreen ? AppIcons.collapse : AppIcons.expand,
+          semanticLabel: isFullscreen ? 'Exit full screen' : 'Full screen',
+          variant: AppIconButtonVariant.ghost,
+          onPressed: onToggleFullscreen,
+        ),
+      ],
     );
   }
 }

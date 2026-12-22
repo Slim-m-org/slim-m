@@ -6,7 +6,6 @@
 # lower or drop its entry. A new file gets no entry; take a ProviderContainer
 # (ProviderScope.containerOf(context, listen: false)) before the first await.
 client/packages/app/lib/src/desktop/update_action.dart 4
-client/packages/app/lib/src/desktop/update_available_banner.dart 3
 client/packages/app/lib/src/features/auth/screens/sign_in_connect.dart
 client/packages/app/lib/src/features/auth/widgets/client_too_old_gate.dart 2
 client/packages/app/lib/src/features/auth/widgets/invite_preview_image.dart

@@ -156,6 +156,34 @@ class AppButton extends StatefulWidget {
   final String? semanticLabel;
   final FocusNode? focusNode;
 
+  /// How wide a button with only [label] is when nothing squeezes it, for a parent that must choose before it lays one out.
+  static double widthOf(
+    BuildContext context,
+    String label, {
+    AppButtonSize size = AppButtonSize.md,
+    AppButtonVariant variant = AppButtonVariant.secondary,
+  }) {
+    final metrics = _metricsFor(size);
+    final look = _lookFor(variant, Theme.of(context).extension<AppTokens>()!);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context)
+            .style
+            .merge(metrics.textStyle)
+            .copyWith(fontWeight: look.weight),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final text = painter.width;
+    painter.dispose();
+    return text + (metrics.horizontalPadding + _borderWidth) * 2;
+  }
+
+  static const double _borderWidth = 1;
+
   @override
   State<AppButton> createState() => _AppButtonState();
 }
@@ -241,7 +269,10 @@ class _AppButtonState extends State<AppButton> with PressTracking {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: look.background,
-        border: Border.all(color: look.border),
+        border: Border.all(
+          color: look.border,
+          width: AppButton._borderWidth,
+        ),
         borderRadius: BorderRadius.circular(AppRadii.control),
       ),
       foregroundDecoration: _focused

@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -82,4 +83,29 @@ void main() {
     expect(find.byType(ChannelKindIcon), findsOneWidget);
     expect(find.byType(UserAvatar), findsNothing);
   });
+
+  testWidgets('a DM has no pins button, a text channel does', (tester) async {
+    await _pump(tester, _channel('dm', peer: 'user-priya'));
+    expect(find.byIcon(AppIcons.pin), findsNothing);
+  });
+
+  testWidgets('a text channel keeps its pins button', (tester) async {
+    await _pump(tester, _channel('text'));
+    expect(find.byIcon(AppIcons.pin), findsOneWidget);
+  });
+
+  for (final width in [320.0, 360.0]) {
+    testWidgets('a DM keeps the person\'s name readable at $width wide', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pump(tester, _channel('dm', peer: 'user-priya'));
+
+      final name = tester.renderObject<RenderParagraph>(find.text('Priya'));
+      expect(name.size.width, greaterThanOrEqualTo(44));
+      if (width >= 360) expect(name.didExceedMaxLines, isFalse);
+    });
+  }
 }

@@ -7,6 +7,9 @@
 library;
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,5 +289,99 @@ void main() {
         expect(container.read(appLockPreferenceProvider), isFalse);
       },
     );
+  });
+
+  group('system back while locked', () {
+    Future<List<MethodCall>> record() async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            calls.add(call);
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      return calls;
+    }
+
+    test(
+      'on Android it is swallowed and sends the app to the background',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final calls = await record();
+        final container = _container(session: SessionStore(tokens: _tokens));
+        await container.read(appLockPreferenceProvider.notifier).set(true);
+        container.read(appLockControllerProvider.notifier).armOnLaunch();
+
+        final handled = await container
+            .read(appLockControllerProvider.notifier)
+            .didPopRoute();
+
+        expect(handled, isTrue);
+        expect(calls.map((c) => c.method), contains('SystemNavigator.pop'));
+      },
+    );
+
+    test('unlocked, it is left to the router', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final calls = await record();
+      final container = _container(session: SessionStore(tokens: _tokens));
+
+      final handled = await container
+          .read(appLockControllerProvider.notifier)
+          .didPopRoute();
+
+      expect(handled, isFalse);
+      expect(calls, isEmpty);
+    });
+  });
+
+  test('giving up for want of a screen lock leaves a notice', () async {
+    final container = _container(
+      session: SessionStore(tokens: _tokens),
+      channel: _FakeBiometricAuthChannel(available: false),
+    );
+    await container.read(appLockPreferenceProvider.notifier).set(true);
+    container.read(appLockControllerProvider.notifier).armOnLaunch();
+
+    await container.read(appLockControllerProvider.notifier).unlock();
+
+    expect(container.read(appLockNoScreenLockNoticeProvider), isTrue);
+  });
+
+  group('the no screen lock notice', () {
+    Future<ProviderContainer> launch() async {
+      final container = _container();
+      await container.read(appLockPreferenceProvider.notifier).restore();
+      return container;
+    }
+
+    Future<void> setNotice(ProviderContainer c, bool value) async {
+      c.read(appLockNoScreenLockNoticeProvider.notifier).state = value;
+      await Future<void>.delayed(Duration.zero);
+      await c.read(preferencesProvider.future);
+    }
+
+    test('is still there after the app restarts', () async {
+      await setNotice(await launch(), true);
+
+      final next = await launch();
+
+      expect(next.read(appLockNoScreenLockNoticeProvider), isTrue);
+    });
+
+    test('is gone after a restart once it was dismissed', () async {
+      final first = await launch();
+      await setNotice(first, true);
+      await setNotice(first, false);
+
+      final next = await launch();
+
+      expect(next.read(appLockNoScreenLockNoticeProvider), isFalse);
+    });
   });
 }

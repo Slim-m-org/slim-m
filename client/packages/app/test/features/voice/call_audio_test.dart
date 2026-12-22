@@ -432,7 +432,10 @@ void main() {
     ) async {
       final rig = await _pump(
         tester,
-        () => const CallAudioBanner(channelId: 'c1'),
+        () => Consumer(
+          builder: (_, ref, _) =>
+              callAudioEndedNotice(ref, 'c1')?.child ?? const SizedBox.shrink(),
+        ),
       );
       expect(find.byKey(const ValueKey('call-audio-ended')), findsNothing);
       rig.events.add(_frame(null, ended: 'declined'));

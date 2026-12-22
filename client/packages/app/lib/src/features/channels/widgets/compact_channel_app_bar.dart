@@ -126,7 +126,9 @@ class CompactChannelAppBar extends ConsumerWidget
               isDm: isDm,
             ),
           ),
-        if (!isVoice || voiceChatOpen) _PinsAction(channelId: channelId),
+        // A DM cannot hold pins; the server refuses them there.
+        if (!isDm && (!isVoice || voiceChatOpen))
+          _PinsAction(channelId: channelId),
         if (!isVoice) _ThreadsAction(channelId: channelId),
         DmCallButton(channelId: channelId),
         CanvasOpenButton(channelId: channelId, isVoice: isVoice, isDm: isDm),

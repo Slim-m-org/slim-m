@@ -120,6 +120,7 @@ void main() {
       session.screenShareOutcome = ScreenShareOutcome.stopped;
       await tester.tap(cancel);
       await tester.pump();
+      await tester.pump(AppMotion.base * 2);
 
       expect(controller.state.awaitingBroadcast, isFalse);
       expect(copy, findsNothing);

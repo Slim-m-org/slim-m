@@ -11,6 +11,7 @@ import 'package:slimm_app/src/features/voice/providers/mic_failure_advice.dart';
 import 'package:slimm_app/src/features/voice/providers/mic_failure_providers.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/mic_failure_banner.dart';
+import 'package:slimm_app/src/widgets/status_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -84,7 +85,7 @@ void main() {
     );
   });
 
-  group('MicFailureBanner', () {
+  group('micFailureNotice', () {
     Future<List<Uri>> pump(
       WidgetTester tester,
       MicFailureReason? reason,
@@ -101,7 +102,13 @@ void main() {
           ],
           child: MaterialApp(
             theme: buildTheme(Brightness.light, AppTokens.light),
-            home: const Scaffold(body: MicFailureBanner()),
+            home: Scaffold(
+              body: Consumer(
+                builder: (_, ref, _) =>
+                    micFailureNotice(ref, (_) => () {})?.child ??
+                    const SizedBox.shrink(),
+              ),
+            ),
           ),
         ),
       );
@@ -139,7 +146,8 @@ void main() {
 
     testWidgets('nothing shows while the microphone works', (tester) async {
       await pump(tester, null);
-      expect(find.byType(AppErrorState), findsNothing);
+      expect(find.byKey(StatusPill.dismissKey), findsNothing);
+      expect(find.textContaining('microphone'), findsNothing);
     });
   });
 

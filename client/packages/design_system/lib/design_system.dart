@@ -26,6 +26,7 @@ export 'src/components/forms.dart';
 export 'src/components/surfaces.dart';
 export 'src/high_contrast.dart';
 export 'src/mention_colours.dart';
+export 'src/on_screen_keyboard.dart';
 export 'src/row_hover.dart';
 export 'src/theme_backdrop.dart';
 export 'src/stable_index.dart';

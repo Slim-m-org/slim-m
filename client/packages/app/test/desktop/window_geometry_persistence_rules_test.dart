@@ -47,6 +47,7 @@ DesktopWindowController _controller(
 )..start();
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('display server detection', () {
     test('Wayland is read from the session type or the display', () {
       expect(isWaylandSession({'XDG_SESSION_TYPE': 'wayland'}), isTrue);

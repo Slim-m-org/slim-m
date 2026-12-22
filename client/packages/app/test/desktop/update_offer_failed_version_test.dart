@@ -106,7 +106,7 @@ void main() {
       failed: '0.89.0',
     );
     expect(container.read(inSessionUpdateProvider)?.version, '0.90.0');
-    expect(find.text('Version 0.90.0 is available.'), findsOneWidget);
+    expect(find.textContaining('0.90.0 is available'), findsOneWidget);
   });
 
   test('the poll behind the menu and badge applies the same rule', () async {

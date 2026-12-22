@@ -23,15 +23,19 @@ import '../../support/auto_watch_prefs.dart';
 import '../../support/menu_gestures.dart';
 import 'voice_controller_harness.dart';
 
-VoiceParticipant _p(String id, {bool sharing = true, bool local = false}) =>
-    VoiceParticipant(
-      identity: id,
-      name: id,
-      isLocal: local,
-      isSpeaking: false,
-      isMuted: false,
-      isScreenSharing: sharing,
-    );
+VoiceParticipant _p(
+  String id, {
+  bool sharing = true,
+  bool local = false,
+  bool muted = false,
+}) => VoiceParticipant(
+  identity: id,
+  name: id,
+  isLocal: local,
+  isSpeaking: false,
+  isMuted: muted,
+  isScreenSharing: sharing,
+);
 
 const _wide = Size(1200, 900);
 const _ultrawide = Size(2400, 900);
@@ -189,6 +193,25 @@ void main() {
     expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
     final peer = _area(tester, _tile('a'));
     expect((peer - _area(tester, _tile('me'))).abs() / peer, lessThan(0.01));
+    await _leave(call);
+  });
+
+  testWidgets('a muted sharer carries a mic-off mark on the share caption', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final call = await _connected(tester, [_p('a', muted: true)], _wide);
+    final mark = find.descendant(
+      of: find.byKey(_stage('a')),
+      matching: find.byIcon(AppIcons.micOff),
+    );
+    expect(mark, findsOneWidget, reason: 'seen without a hover');
+
+    call.session.emitParticipants([_p('a')]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(mark, findsNothing);
+    handle.dispose();
     await _leave(call);
   });
 

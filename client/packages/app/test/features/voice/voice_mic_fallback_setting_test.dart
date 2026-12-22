@@ -4,9 +4,9 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:slimm_app/src/features/voice/providers/mic_failure_providers.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_settings_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/mic_failure_banner.dart';
@@ -64,12 +64,14 @@ void main() {
     final session = FakeSettingsSession()..micFallbackNotice = 'Desk mic';
     await tester.pumpWidget(
       wrap(
-        const MicFailureBanner(),
+        Consumer(
+          builder: (_, ref, _) =>
+              micSwitchedNotice(ref)?.child ?? const SizedBox.shrink(),
+        ),
         overrides: [
           voiceControllerProvider.overrideWith(
             (ref) => VoiceController(ref, session: session),
           ),
-          micFailureProvider.overrideWith((ref) => const Stream.empty()),
         ],
       ),
     );

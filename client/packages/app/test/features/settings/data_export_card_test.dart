@@ -185,6 +185,16 @@ AppButton _button(WidgetTester tester, String label) =>
     tester.widget<AppButton>(find.widgetWithText(AppButton, label));
 
 void main() {
+  testWidgets('the member card has its own heading above the download row', (
+    tester,
+  ) async {
+    await _pump(tester, _Server());
+
+    final heading = tester.getTopLeft(find.text('Your data'));
+    final row = tester.getTopLeft(find.text('Download my data'));
+    expect(heading.dy, lessThan(row.dy));
+  });
+
   testWidgets(
     'idle: one action, and starting asks for the password and says what is in it',
     (tester) async {

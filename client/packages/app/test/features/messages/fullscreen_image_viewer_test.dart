@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -344,4 +345,173 @@ void main() {
       expect(find.text('Could not open holiday.png.'), findsOneWidget);
     },
   );
+
+  group('a small image is not stretched to the window', () {
+    Future<Uint8List> solid(int w, int h) async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(
+        Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+        ui.Paint()..color = const Color(0xFF3366CC),
+      );
+      final image = await recorder.endRecording().toImage(w, h);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    }
+
+    Future<Size> paintedSize(
+      WidgetTester tester,
+      Uint8List bytes, {
+      bool isOriginal = true,
+    }) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: buildTheme(Brightness.dark, AppTokens.dark),
+              home: Scaffold(
+                body: FullscreenImagePage(
+                  filename: 'small.png',
+                  bytes: bytes,
+                  isOriginal: isOriginal,
+                  onDismiss: () {},
+                  onZoomChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+      await tester.pump();
+      return tester.getSize(find.bySubtype<Image>());
+    }
+
+    testWidgets('a 400x300 original is drawn at most twice its size', (
+      tester,
+    ) async {
+      final bytes = await tester.runAsync(() => solid(400, 300));
+      final painted = await paintedSize(tester, bytes!);
+      expect(painted.width, lessThanOrEqualTo(800));
+      expect(painted.width / painted.height, closeTo(4 / 3, 0.01));
+    });
+
+    testWidgets('a large original still fills the window', (tester) async {
+      final bytes = await tester.runAsync(() => solid(3000, 2000));
+      final painted = await paintedSize(tester, bytes!);
+      expect(painted.height, closeTo(900, 1));
+    });
+
+    testWidgets('a preview at a server bucket size is not capped', (
+      tester,
+    ) async {
+      final bytes = await tester.runAsync(() => solid(320, 240));
+      final painted = await paintedSize(tester, bytes!, isOriginal: false);
+      expect(painted.height, closeTo(900, 1));
+    });
+
+    testWidgets('the original keeps the preview box until it has decoded', (
+      tester,
+    ) async {
+      final preview = await tester.runAsync(() => solid(320, 213));
+      final original = await tester.runAsync(() => solid(3000, 2000));
+      tester.view.physicalSize = const Size(1100, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Widget page(Uint8List bytes, bool isOriginal) => ProviderScope(
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: Scaffold(
+            body: FullscreenImagePage(
+              filename: 'big.png',
+              bytes: bytes,
+              isOriginal: isOriginal,
+              onDismiss: () {},
+              onZoomChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await tester.pumpWidget(page(preview!, false));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpWidget(page(original!, true));
+
+      expect(tester.getSize(find.bySubtype<Image>()).height, closeTo(780, 1));
+    });
+  });
+
+  testWidgets('a small image flies to the box it ends in', (tester) async {
+    final bytes = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(
+        const Rect.fromLTWH(0, 0, 300, 200),
+        ui.Paint()..color = const Color(0xFF3366CC),
+      );
+      final image = await recorder.endRecording().toImage(300, 200);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    tester.view.physicalSize = const Size(1100, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          navigatorKey: navigator,
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: const Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: EdgeInsets.all(40),
+                child: Hero(
+                  tag: 'thumb',
+                  child: SizedBox(width: 60, height: 40),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    unawaited(
+      navigator.currentState!.push(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 160),
+          pageBuilder: (context, _, _) => Scaffold(
+            body: FullscreenImagePage(
+              filename: 'small.png',
+              bytes: bytes!,
+              heroTag: 'thumb',
+              onDismiss: () {},
+              onZoomChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    final flying = tester.getRect(find.bySubtype<Image>());
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+    final landed = tester.getRect(find.bySubtype<Image>());
+
+    expect(flying.right, lessThanOrEqualTo(1100));
+    expect(flying.bottom, lessThanOrEqualTo(780));
+    expect((flying.center - landed.center).distance, lessThan(30));
+  });
 }

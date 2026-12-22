@@ -30,6 +30,9 @@ class FakeDesktopWindowPort implements DesktopWindowPort {
   bool minimized = false;
   int isMinimizedCalls = 0;
 
+  /// Holds every isMinimized answer until it completes.
+  Future<void>? minimizedGate;
+
   /// What the plugin throws instead of answering, as a broken channel would.
   Object? minimizedQueryError;
 
@@ -37,6 +40,7 @@ class FakeDesktopWindowPort implements DesktopWindowPort {
   Future<bool> isMinimized() async {
     isMinimizedCalls++;
     if (!queryable) throw const WindowNotQueryable();
+    await minimizedGate;
     if (minimizedQueryError case final error?) throw error;
     return minimized;
   }

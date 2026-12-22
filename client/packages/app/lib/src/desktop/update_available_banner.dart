@@ -26,17 +26,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show LogTag, reportFailure;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/providers.dart';
-import '../widgets/confirm_dialog.dart';
+import 'apk_update_action.dart';
 import 'self_update/android_apk_update.dart';
 import 'self_update/play_install.dart';
 import 'self_update/play_update.dart';
-import 'update_action.dart' show inACall;
 import 'update_check.dart';
 import 'update_watch.dart';
 
@@ -81,7 +78,7 @@ class UpdateAvailableBanner extends ConsumerWidget {
               variant: AppButtonVariant.ghost,
               onPressed: busy
                   ? null
-                  : () => unawaited(_updateApk(context, ref, update)),
+                  : () => unawaited(updateApk(context, ref, update)),
             ),
           AppIconButton(
             icon: AppIcons.dismiss,
@@ -92,48 +89,6 @@ class UpdateAvailableBanner extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  /// Downloads, verifies and offers the apk to the installer; anything that
-  /// stops it, an older release with no apk in its manifest included, opens
-  /// the release page instead so the button always gets somewhere.
-  Future<void> _updateApk(
-    BuildContext context,
-    WidgetRef ref,
-    ClientUpdate update,
-  ) async {
-    if (inACall(ref) && !await _confirmDropCall(context)) return;
-    final busy = ref.read(apkUpdateBusyProvider.notifier);
-    final run = ref.read(apkUpdateRunnerProvider);
-    busy.state = true;
-    try {
-      final info = await ref.read(appInfoProvider.future);
-      if (await run(info.version) == null) await _openRelease(update);
-    } catch (error, stack) {
-      reportFailure(LogTag.platform, 'update the apk', error, stack);
-      await _openRelease(update);
-    } finally {
-      busy.state = false;
-    }
-  }
-
-  Future<bool> _confirmDropCall(BuildContext context) => confirmChoice(
-    context,
-    title: 'Update during a call?',
-    message:
-        'Installing the update restarts slim-m and ends your call. '
-        'Update now, or wait until the call is over.',
-    confirmLabel: 'Update now',
-    cancelLabel: 'Not now',
-  );
-
-  /// Opens the release page, where the apk is attached. Best-effort like
-  /// every other step in this path: a device with nothing registered for the
-  /// url does nothing rather than throwing into a banner.
-  Future<void> _openRelease(ClientUpdate update) async {
-    final uri = Uri.tryParse(update.releaseUrl);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Future<void> _dismiss(WidgetRef ref, ClientUpdate update) async {

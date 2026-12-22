@@ -158,6 +158,9 @@ void main() {
       roster.failing = true;
       await call.advance(kRosterGapPoll);
       await call.advance(kRosterGapStale - kRosterGapPoll);
+      // It fades out.
+      await tester.pump();
+      await tester.pump(AppMotion.base * 2);
       expect(find.textContaining('The call server lost you'), findsNothing);
     } finally {
       call.dispose();

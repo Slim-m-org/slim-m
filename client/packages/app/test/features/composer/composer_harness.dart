@@ -339,6 +339,7 @@ Widget composerHarness({
         brightness,
         brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
       ).copyWith(platform: platform),
+      builder: (context, child) => OnScreenKeyboardWatch(child: child!),
       home: Scaffold(
         body: RepaintBoundary(
           key: snapshotBoundary,

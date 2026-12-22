@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,13 +16,17 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/desktop/desktop_window_shell.dart';
 import 'package:slimm_app/src/features/voice/providers/dm_call_ring_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/ring_cover.dart';
+import 'package:slimm_app/src/providers/app_lock_controller.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/routing/router.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/voice/screens/dm_call_pane.dart';
+import 'package:slimm_app/src/features/voice/widgets/incoming_call_back_guard.dart';
 import 'package:slimm_app/src/features/voice/widgets/incoming_call_overlay.dart';
+import 'package:slimm_app/src/widgets/app_lock_gate.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
@@ -52,6 +57,28 @@ class _TestDmCallRingController extends DmCallRingController {
   }
 }
 
+/// The lock, set by hand; only [state] matters to what sits under the lock screen.
+class _Lock extends StateNotifier<bool> implements AppLockController {
+  _Lock() : super(false);
+
+  void set(bool locked) => state = locked;
+
+  @override
+  Future<UnlockOutcome> tryUnlock({String reason = ''}) async =>
+      UnlockOutcome.cancelled;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+/// The app sets this too, so a pushed page shows in the location.
+void _reflectPushes() {
+  final before = GoRouter.optionURLReflectsImperativeAPIs;
+  GoRouter.optionURLReflectsImperativeAPIs = true;
+  addTearDown(() => GoRouter.optionURLReflectsImperativeAPIs = before);
+}
+
 GoRouter _router(Widget home) => GoRouter(
   initialLocation: '/channels',
   routes: [
@@ -64,15 +91,16 @@ GoRouter _router(Widget home) => GoRouter(
 );
 
 String _where(GoRouter router) =>
-    router.routerDelegate.currentConfiguration.uri.toString();
+    router.routeInformationProvider.value.uri.toString();
 
 class _Setup {
-  _Setup(this.container, this.events, this.ring, this.router);
+  _Setup(this.container, this.events, this.ring, this.router, this.lock);
 
   final ProviderContainer container;
   final StreamController<api.ServerEvent> events;
   final _TestDmCallRingController ring;
   final GoRouter router;
+  final _Lock lock;
 }
 
 Future<_Setup> _pump(
@@ -89,9 +117,11 @@ Future<_Setup> _pump(
   final events = StreamController<api.ServerEvent>.broadcast();
   addTearDown(events.close);
   late _TestDmCallRingController ringController;
+  final lock = _Lock();
 
   final container = ProviderContainer(
     overrides: [
+      appLockControllerProvider.overrideWith((ref) => lock),
       if (shell != null) desktopWindowShellProvider.overrideWithValue(shell),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
@@ -127,14 +157,18 @@ Future<_Setup> _pump(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.light, AppTokens.light),
         routerConfig: router,
-        builder: (context, child) =>
-            Stack(children: [child!, const IncomingCallOverlay()]),
+        // The gate and the guard above the router, as appChromeBuilder mounts them.
+        builder: (context, child) => AppLockGate(
+          child: IncomingCallBackGuard(
+            child: Stack(children: [child!, const IncomingCallOverlay()]),
+          ),
+        ),
       ),
     ),
   );
   await tester.pump();
 
-  return _Setup(container, events, ringController, router);
+  return _Setup(container, events, ringController, router, lock);
 }
 
 Future<void> _frames(WidgetTester tester) async {
@@ -150,6 +184,22 @@ void _emitRing(_Setup s) => s.events.add(
     callerId: 'caller-1',
   ),
 );
+
+List<String> _readOut(WidgetTester tester) {
+  final labels = <String>[];
+  void visit(SemanticsNode node) {
+    if (node.label.isNotEmpty) labels.add(node.label);
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+  );
+  return labels;
+}
 
 void main() {
   testWidgets('nothing renders while no ring is incoming', (tester) async {
@@ -224,6 +274,29 @@ void main() {
     expect(s.ring.declineCalls, 1);
     expect(find.text('Incoming call'), findsNothing);
   });
+
+  for (final lockedFirst in [true, false]) {
+    final when = lockedFirst ? 'before' : 'after';
+    testWidgets('Escape on the lock screen leaves a ring alone, locked $when', (
+      tester,
+    ) async {
+      final s = await _pump(tester);
+      if (lockedFirst) s.lock.set(true);
+      _emitRing(s);
+      await _frames(tester);
+      s.lock.set(true);
+      await _frames(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(s.ring.declineCalls, 0);
+
+      s.lock.set(false);
+      await _frames(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(s.ring.declineCalls, 1);
+    });
+  }
 
   testWidgets('a ring leaves the keyboard with an open dialog or palette', (
     tester,
@@ -349,5 +422,100 @@ void main() {
 
     expect(port.showCalls, 0);
     expect(port.focusCalls, 0);
+  });
+
+  testWidgets('system back during a full-screen ring changes nothing', (
+    tester,
+  ) async {
+    _reflectPushes();
+    final s = await _pump(tester, width: 400);
+    unawaited(s.router.push(Routes.channel('dm-9')));
+    await tester.pump(const Duration(milliseconds: 400));
+    _emitRing(s);
+    await tester.pump();
+    await _frames(tester);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await _frames(tester);
+
+    expect(_where(s.router), Routes.channel('dm-9'));
+    expect(find.text('Alice'), findsOneWidget);
+    expect(s.ring.declineCalls, 0);
+
+    s.container.read(dmCallRingControllerProvider.notifier).dismissIncoming();
+    await _frames(tester);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await _frames(tester);
+    expect(_where(s.router), '/channels');
+  });
+
+  testWidgets(
+    'a full-screen ring on the channel list keeps back with Flutter',
+    (tester) async {
+      final handles = <bool>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+            handles.add(call.arguments as bool);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final s = await _pump(tester, width: 400);
+      await tester.pump();
+      expect(handles.isEmpty || handles.last == false, isTrue);
+
+      _emitRing(s);
+      await tester.pump();
+      await _frames(tester);
+      expect(handles.last, isTrue);
+      expect(s.container.read(ringCoverProvider).covering, isTrue);
+
+      s.container.read(dmCallRingControllerProvider.notifier).dismissIncoming();
+      await _frames(tester);
+      expect(handles.last, isFalse);
+    },
+  );
+
+  testWidgets('system back is left to the app under a wide ring card', (
+    tester,
+  ) async {
+    _reflectPushes();
+    final s = await _pump(tester, width: 1200);
+    unawaited(s.router.push(Routes.channel('dm-9')));
+    await tester.pump(const Duration(milliseconds: 400));
+    _emitRing(s);
+    await tester.pump();
+    await _frames(tester);
+
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+
+    expect(_where(s.router), '/channels');
+  });
+
+  testWidgets('a full-screen ring reads as one caller and two buttons', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final s = await _pump(
+      tester,
+      width: 400,
+      home: const Text('page behind the ring'),
+    );
+    _emitRing(s);
+    await tester.pump();
+    await _frames(tester);
+
+    expect(_readOut(tester), ['Incoming call from Alice', 'Decline', 'Accept']);
+    semantics.dispose();
   });
 }

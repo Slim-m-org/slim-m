@@ -6,6 +6,7 @@ import 'package:slimm_platform/platform.dart';
 
 import '../../../routing/routes.dart' show desktopPane;
 
+import '../../voice/providers/share_cursor_support.dart';
 import 'settings_index.dart';
 
 const voiceSettingsIndex = <SettingsEntry>[
@@ -115,6 +116,8 @@ const voiceSettingsIndex = <SettingsEntry>[
     'Show my cursor',
     description: 'Viewers see your mouse pointer in the share.',
     keywords: ['mouse', 'pointer', 'cursor', 'hide', 'screen share', 'game'],
+    conditional: true,
+    available: shareCursorOffered,
   ),
   SettingsEntry(
     'voice',

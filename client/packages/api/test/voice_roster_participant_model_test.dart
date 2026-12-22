@@ -45,6 +45,18 @@ void main() {
     expect(older.isDeafened, isFalse);
   });
 
+  test('this_device decodes, and a server that cannot say leaves it null', () {
+    bool? decoded(Map<String, dynamic> extra) =>
+        VoiceRosterParticipant.fromJson({
+          'user_id': 'u1',
+          'display_name': 'Alice',
+          ...extra,
+        }).thisDevice;
+    expect(decoded({'this_device': true}), isTrue);
+    expect(decoded({'this_device': false}), isFalse);
+    expect(decoded({}), isNull);
+  });
+
   test('call_age_ms decodes to a Duration, and absence is null', () {
     final withAge = VoiceRoster.fromJson({
       'participants': <dynamic>[],

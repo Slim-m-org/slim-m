@@ -26,6 +26,8 @@ const _alice = api.VoiceRosterParticipant(
   displayName: 'Alice',
 );
 
+const _long = Duration(minutes: 5);
+
 CallRosterGap _at(
   RosterGapTracker tracker,
   Duration after,
@@ -54,6 +56,19 @@ void main() {
         ]);
       },
     );
+
+    test('a server that cannot say which device it lists counts this one', () {
+      final tracker = RosterGapTracker();
+      final roster = [
+        api.VoiceRosterParticipant.fromJson(const {
+          'user_id': _me,
+          'display_name': 'Bob',
+        }),
+      ];
+      for (final at in [Duration.zero, kRosterGapConfirm, _long]) {
+        expect(_at(tracker, at, roster).selfMissing, isFalse);
+      }
+    });
 
     test('an ordinary join the call delivers in time never shows', () {
       final tracker = RosterGapTracker();
@@ -92,6 +107,7 @@ void main() {
       const elsewhere = api.VoiceRosterParticipant(
         userId: _me,
         displayName: 'Bob',
+        thisDevice: false,
       );
       _at(tracker, Duration.zero, [elsewhere]);
       expect(_at(tracker, kRosterGapConfirm, [elsewhere]).selfMissing, isTrue);

@@ -29,6 +29,7 @@ Widget _harness({
   VoidCallback? onSave,
   Duration autoHideDelay = kVideoControlsAutoHide,
   double height = 180,
+  double width = 320,
 }) {
   return AppTouchTargets(
     enabled: touchGestures,
@@ -36,7 +37,7 @@ Widget _harness({
       theme: buildTheme(Brightness.light, AppTokens.light),
       home: Scaffold(
         body: SizedBox(
-          width: 320,
+          width: width,
           height: height,
           child: VideoPlaybackControls(
             player: player,
@@ -254,6 +255,49 @@ void main() {
     expect(fake.toggles, 1);
   });
 
+  testWidgets(
+    'a mouse click on the centre play button plays in a narrow window',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fake = _TogglePlayer();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 270,
+              child: VideoPlaybackControls(
+                player: fake,
+                isFullscreen: false,
+                onToggleFullscreen: () {},
+                child: const ColoredBox(color: Colors.black),
+              ),
+            ),
+          ),
+        ),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(700, 500));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(240, 135));
+      await tester.pump();
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pump();
+      final centre = tester.getCenter(find.bySemanticsLabel('Play').first);
+
+      await mouse.moveTo(centre);
+      await tester.pump();
+      await mouse.down(centre);
+      await mouse.up();
+      await tester.pump();
+
+      expect(fake.toggles, 1);
+    },
+  );
+
   testWidgets('the bar hides when the window loses focus', (tester) async {
     await tester.pumpWidget(_harness(player: player));
     expect(_barOpacity(tester), 1);
@@ -287,7 +331,9 @@ void main() {
     await tester.pumpWidget(_harness(player: player));
     expect(find.bySemanticsLabel('Save video'), findsNothing);
 
-    await tester.pumpWidget(_harness(player: player, onSave: () => saved++));
+    await tester.pumpWidget(
+      _harness(player: player, onSave: () => saved++, width: 420),
+    );
     await tester.tap(find.bySemanticsLabel('Save video'));
     expect(saved, 1);
   });

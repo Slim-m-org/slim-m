@@ -27,8 +27,12 @@ Widget _harness(Widget child, ProviderContainer container) =>
       ),
     );
 
-/// The voice API, with this account listed in the rosters of [occupied], as this device's own connection in [mine].
-http.Client _api(Set<String> occupied, {Set<String> mine = const {}}) {
+/// The voice API, with this account listed in the rosters of [occupied], as this device's own connection in [mine]; an [older] server cannot say which device it is.
+http.Client _api(
+  Set<String> occupied, {
+  Set<String> mine = const {},
+  bool older = false,
+}) {
   final base = voiceApi();
   return MockClient((request) async {
     final path = request.url.path;
@@ -44,7 +48,7 @@ http.Client _api(Set<String> occupied, {Set<String> mine = const {}}) {
               {
                 'user_id': tokens.userId,
                 'display_name': 'Me',
-                'this_device': mine.contains(channel),
+                if (!older) 'this_device': mine.contains(channel),
               },
           ],
         }),
@@ -64,8 +68,10 @@ void main() {
     FakeSession session,
     Set<String> occupied, {
     Set<String> mine = const {},
+    bool older = false,
   }) {
-    return harness.controllerWith(session, _api(occupied, mine: mine));
+    final api = _api(occupied, mine: mine, older: older);
+    return harness.controllerWith(session, api);
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -80,21 +86,24 @@ void main() {
     harness.container.dispose();
   }
 
-  testWidgets('arriving at the channel this account is in elsewhere asks '
-      'before joining', (tester) async {
-    final session = FakeSession();
-    final controller = setUpController(session, {'channel-1'});
+  for (final older in [false, true]) {
+    final server = older ? ', on a server without this_device' : '';
+    testWidgets('arriving at the channel this account is in elsewhere asks '
+        'before joining$server', (tester) async {
+      final session = FakeSession();
+      final controller = setUpController(session, {'channel-1'}, older: older);
 
-    await tester.pumpWidget(
-      _harness(const VoiceScreen(channelId: 'channel-1'), harness.container),
-    );
-    await settle(tester);
+      await tester.pumpWidget(
+        _harness(const VoiceScreen(channelId: 'channel-1'), harness.container),
+      );
+      await settle(tester);
 
-    expect(find.text('Join here'), findsOneWidget);
-    expect(controller.state.channelId, isNull);
-    expect(session.askedForMicrophoneOnJoin, isNull);
-    await unmount(tester);
-  });
+      expect(find.text('Join here'), findsOneWidget);
+      expect(controller.state.channelId, isNull);
+      expect(session.askedForMicrophoneOnJoin, isNull);
+      await unmount(tester);
+    });
+  }
 
   testWidgets('arriving while in another channel elsewhere asks before '
       'joining', (tester) async {

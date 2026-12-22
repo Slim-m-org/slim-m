@@ -2,7 +2,8 @@
 /// The name a picked library photo is attached under.
 library;
 
-final _generated = RegExp(r'^[0-9a-f]{16,}$', caseSensitive: false);
+// A content hash, or the bare media id the Android photo picker hands out.
+final _generated = RegExp(r'^([0-9a-f]{16,}|\d{6,})$', caseSensitive: false);
 
 /// [title] when the library gave a readable one, else "Photo 2026-12-01 21.14"
 /// from when it was taken, keeping the extension of [cacheName].

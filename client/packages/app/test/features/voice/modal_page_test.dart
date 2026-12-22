@@ -11,6 +11,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -123,6 +124,21 @@ Future<Page<void>> _pageFor(
   return page;
 }
 
+/// The labels a screen reader is handed, from the compiled tree: a finder also sees nodes it never receives.
+List<String> _readOut(WidgetTester tester) {
+  final labels = <String>[];
+  bool visit(SemanticsNode node) {
+    if (node.label.isNotEmpty) labels.add(node.label);
+    node.visitChildren(visit);
+    return true;
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+  );
+  return labels;
+}
+
 void main() {
   testWidgets('a phone gives the screen the whole window', (tester) async {
     await _open(tester, _phone);
@@ -161,6 +177,33 @@ void main() {
     final route = ModalRoute.of(tester.element(find.byKey(_screenKey)))!;
     expect(route.opaque, isFalse);
     expect(route.barrierDismissible, isTrue);
+  });
+
+  group('for a screen reader', () {
+    testWidgets(
+      'a phone page has no full-screen Dismiss button and hides the page behind',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await _open(tester, _phone);
+
+        expect(_readOut(tester), isNot(contains('Dismiss')));
+        expect(_readOut(tester), isNot(contains('open')));
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'a desktop panel keeps its dismiss barrier',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await _open(tester, _desktop);
+
+        expect(_readOut(tester), contains('Dismiss'));
+        semantics.dispose();
+      },
+    );
   });
 
   group('the compact call strip', () {

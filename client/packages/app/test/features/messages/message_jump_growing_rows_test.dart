@@ -3,6 +3,8 @@
 /// reactions) do not leave it scrolling by itself, and the target stays on screen.
 library;
 
+import 'dart:io' show sleep;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,28 +158,41 @@ Future<void> _expectSettles(
   await tester.pump(const Duration(seconds: 4));
 }
 
+void _growingRows({required bool slow}) {
+  testWidgets(
+    slow
+        ? 'a slow machine does not end the hold before the rows grow'
+        : 'rows that grow after the jump do not keep the list moving',
+    (tester) async {
+      final rig = await _mount(tester);
+      await _expectSettles(
+        tester,
+        rig,
+        _target,
+        each: (frame) {
+          // Real time passes while the test clock does not, as on a loaded runner.
+          if (slow && frame == 18) sleep(const Duration(seconds: 3));
+          if (frame == 20) {
+            rig.messages.value = _messages({
+              for (var n = 52; n <= 70; n += 2) n,
+            });
+          }
+          if (frame == 40) {
+            rig.messages.value = _messages({
+              for (var n = 50; n <= 80; n++)
+                if (n != 60) n,
+            });
+          }
+        },
+      );
+    },
+  );
+}
+
 void main() {
-  testWidgets('rows that grow after the jump do not keep the list moving', (
-    tester,
-  ) async {
-    final rig = await _mount(tester);
-    await _expectSettles(
-      tester,
-      rig,
-      _target,
-      each: (frame) {
-        if (frame == 20) {
-          rig.messages.value = _messages({for (var n = 52; n <= 70; n += 2) n});
-        }
-        if (frame == 40) {
-          rig.messages.value = _messages({
-            for (var n = 50; n <= 80; n++)
-              if (n != 60) n,
-          });
-        }
-      },
-    );
-  });
+  for (final slow in [false, true]) {
+    _growingRows(slow: slow);
+  }
 
   testWidgets('a target near the oldest end settles while older rows load', (
     tester,

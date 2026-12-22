@@ -9,9 +9,12 @@ import 'dart:async';
 
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../features/accounts/providers/account_host.dart';
 import '../features/voice/providers/voice_controller.dart';
 import '../features/voice/providers/voice_screen_share.dart';
+import '../providers/app_lifecycle.dart' show appVisibleProvider;
 
 class OwnWindowShareGuard {
   OwnWindowShareGuard({
@@ -50,4 +53,12 @@ class OwnWindowShareGuard {
 
   /// Passes the window's visibility on to the call's share watch.
   void onScreenChanged(bool onScreen) => _share()?.noteWindowHidden(!onScreen);
+
+  /// Follows the app's visible state, which also covers a minimise no window event reports.
+  ProviderSubscription<bool> follow(ProviderContainer container) =>
+      container.listen(
+        appVisibleProvider,
+        (_, visible) => onScreenChanged(visible),
+        fireImmediately: true,
+      );
 }

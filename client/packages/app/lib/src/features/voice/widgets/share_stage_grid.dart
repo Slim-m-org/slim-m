@@ -96,6 +96,7 @@ Widget _stageTile(
   key: ValueKey('share-stage-${sharer.identity}'),
   sharerName: sharer.name,
   isLocal: sharer.isLocal,
+  sharerMuted: !sharer.isLocal && sharer.isMuted,
   popOutIdentity: sharer.identity,
   annotateSharerId: sharer.isLocal ? null : sharer.identity,
   previewMarksOf: sharer.isLocal ? sharer.identity : null,

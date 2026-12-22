@@ -68,7 +68,11 @@ class ScreenShareStage extends ConsumerStatefulWidget {
     this.stripQuality,
     this.personItems,
     this.onStopSharing,
+    this.sharerMuted = false,
   });
+
+  /// Whether the sharer, who has no tile of their own, is muted; viewers have nothing else to tell by.
+  final bool sharerMuted;
 
   /// Stops the viewer's own share from a button on the stage, since a phone has no hover on the dock's; null for a peer's.
   final VoidCallback? onStopSharing;
@@ -246,12 +250,13 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
             alignment: Alignment.bottomLeft,
             child: caption
                 ? RevealFade(
-                    revealed: revealed || widget.isLocal,
+                    revealed: revealed || widget.isLocal || widget.sharerMuted,
                     child: MediaLabelChip(
                       icon: AppIcons.screenShare,
                       label: widget.isLocal
                           ? 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}'
                           : "${widget.sharerName}'s screen",
+                      mutedMark: widget.sharerMuted,
                     ),
                   )
                 : const SizedBox.shrink(),

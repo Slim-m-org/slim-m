@@ -58,4 +58,41 @@ void main() {
       await teardownFixture(tester, fixture.container, fixture.db);
     },
   );
+
+  testWidgets('back first steps out of a focused tile and keeps fullscreen', (
+    tester,
+  ) async {
+    final fixture = await fixtureContainer(
+      extraOverrides: [
+        canvasOpenProvider.overrideWith((ref) => 'c-general'),
+        canvasFullscreenProvider.overrideWith((ref) => 'c-general'),
+      ],
+    );
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: fixture.container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          routerConfig: fixtureRouter('/channels/c-general'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final container = fixture.container;
+    container.read(canvasFocusedTileProvider.notifier).state = (
+      channelId: 'c-general',
+      tileKey: 'screen:user-ada',
+    );
+    await tester.pump();
+
+    await _back(tester);
+    expect(container.read(canvasFocusedTileProvider), isNull);
+    expect(container.read(canvasFullscreenProvider), 'c-general');
+
+    await teardownFixture(tester, fixture.container, fixture.db);
+  });
 }

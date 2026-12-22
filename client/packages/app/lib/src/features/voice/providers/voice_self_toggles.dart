@@ -47,6 +47,7 @@ class VoiceSelfToggles {
       error: error,
       clearError: error == null,
     );
+    if (!got) _devices.noteRefused();
   }
 
   /// Toggles local playback of everyone else's audio; independent of muting.

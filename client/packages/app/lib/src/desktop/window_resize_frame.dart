@@ -85,6 +85,23 @@ class _WindowResizeFrameState extends State<WindowResizeFrame> {
     }
   }
 
+  /// Re-reads only the maximized flag, for an event whose own meaning is not enough.
+  Future<void> _syncMaximized() async {
+    if (!widget.port.windowQueryable) return;
+    try {
+      final maximized = await widget.port.isMaximized();
+      if (!mounted) return;
+      setState(() => _maximized = maximized);
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.platform,
+        'Could not tell whether the window is maximized; keeping the resize frame as it was',
+        error,
+        stack,
+      );
+    }
+  }
+
   void _onEvent(DesktopWindowEventKind event) {
     switch (event) {
       case DesktopWindowEventKind.maximize:
@@ -95,6 +112,8 @@ class _WindowResizeFrameState extends State<WindowResizeFrame> {
         setState(() => _fullScreen = true);
       case DesktopWindowEventKind.leaveFullScreen:
         setState(() => _fullScreen = false);
+        // Windows reports this instead of unmaximize after a maximized window left full screen.
+        unawaited(_syncMaximized());
       case DesktopWindowEventKind.show:
         unawaited(_syncRunState());
       default:

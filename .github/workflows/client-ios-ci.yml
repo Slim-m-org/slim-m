@@ -43,6 +43,7 @@ on:
       - ".github/actions/native-hooks-diagnose/**"
       - ".github/actions/select-xcode/**"
       - "scripts/select-xcode.sh"
+      - "scripts/ios-xctest.sh"
       # A release-please version bump is deliberately NOT excluded:
       # verify-release-checks.yml gates the client publish jobs on this
       # workflow's checks being present on the release commit, so it must run
@@ -60,6 +61,7 @@ on:
       - ".github/actions/native-hooks-diagnose/**"
       - ".github/actions/select-xcode/**"
       - "scripts/select-xcode.sh"
+      - "scripts/ios-xctest.sh"
       # A release-please version bump is deliberately NOT excluded:
       # verify-release-checks.yml gates the client publish jobs on this
       # workflow's checks being present on the release commit, so it must run
@@ -101,6 +103,7 @@ jobs:
               - '.github/workflows/client-ios-ci.yml'
               - '.github/actions/select-xcode/**'
               - 'scripts/select-xcode.sh'
+              - 'scripts/ios-xctest.sh'
 
   # A source file that compiles cleanly on its own but is never added to a
   # target's Sources build phase is skipped by xcodebuild with no error and
@@ -293,28 +296,19 @@ jobs:
 
       # From the build's .xctestrun (reopening the workspace cost up to 2.5 minutes), on the one booted simulator, with no parallel clones.
       - name: run xctest
-        timeout-minutes: 30
-        run: |
-          set -euo pipefail
-          xctestrun=$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 4 -path '*/Build/Products/*.xctestrun' -print -quit)
-          if [ -z "$xctestrun" ]; then
-            echo "::error::build-for-testing wrote no .xctestrun"
-            exit 1
-          fi
-          xcodebuild test-without-building \
-            -xctestrun "$xctestrun" \
-            -destination "id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:RunnerTests \
-            -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/RunnerTests.xcresult" \
-            | tee "$RUNNER_TEMP/xctest.log" | xcpretty \
-            || { code=${PIPESTATUS[0]}; echo "raw xcodebuild output, last 200 lines:"; tail -n 200 "$RUNNER_TEMP/xctest.log"; exit "$code"; }
+        timeout-minutes: 25
+        env:
+          SIM_UDID: ${{ steps.sim.outputs.udid }}
+        run: scripts/ios-xctest.sh
 
       # xcpretty drops Xcode 26's test lines, so a failing test showed its name and never its message.
       - name: print the failing tests' messages
         if: failure()
         run: |
-          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/RunnerTests.xcresult" \
-            | jq -r '.testFailures[]? | "::error::\(.targetName // "") \(.testName): \(.failureText)"' || true
+          for bundle in "$RUNNER_TEMP"/RunnerTests*.xcresult; do
+            [ -d "$bundle" ] || continue
+            xcrun xcresulttool get test-results summary --path "$bundle" \
+              | jq -r '.testFailures[]? | "::error::\(.targetName // "") \(.testName): \(.failureText)"' || true
+          done
 
       - {if: failure(), uses: ./.github/actions/native-hooks-diagnose}

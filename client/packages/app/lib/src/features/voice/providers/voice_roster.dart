@@ -313,7 +313,9 @@ class _RosterPoller {
       if (_controller.isClosed) return;
       if (selfId != null) {
         onSelf(
-          roster.where((p) => p.userId == selfId && !p.thisDevice).firstOrNull,
+          roster
+              .where((p) => p.userId == selfId && p.thisDevice != true)
+              .firstOrNull,
         );
       }
       final age = snapshot.callAge;

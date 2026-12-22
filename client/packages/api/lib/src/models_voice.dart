@@ -58,7 +58,7 @@ class VoiceRosterParticipant {
     this.hasVideo = false,
     this.isMuted = false,
     this.isDeafened = false,
-    this.thisDevice = false,
+    this.thisDevice,
   });
 
   final String userId;
@@ -71,8 +71,8 @@ class VoiceRosterParticipant {
 
   final bool isDeafened;
 
-  /// The caller's own connection from this device, which a reload or crash can leave behind; never another device's call.
-  final bool thisDevice;
+  /// The caller's own connection from this device, which a reload or crash can leave behind; never another device's call. Null from a server that predates the field and so cannot say.
+  final bool? thisDevice;
 
   factory VoiceRosterParticipant.fromJson(Map<String, dynamic> json) =>
       VoiceRosterParticipant(
@@ -82,7 +82,7 @@ class VoiceRosterParticipant {
         hasVideo: json['has_video'] as bool? ?? false,
         isMuted: json['is_muted'] as bool? ?? false,
         isDeafened: json['is_deafened'] as bool? ?? false,
-        thisDevice: json['this_device'] as bool? ?? false,
+        thisDevice: json['this_device'] as bool?,
       );
 }
 

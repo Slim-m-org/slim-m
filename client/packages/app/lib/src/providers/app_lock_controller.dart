@@ -20,6 +20,8 @@ library;
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_platform/platform.dart';
@@ -44,6 +46,7 @@ class AppLockHost {
     required this.channel,
     required this.disable,
     this.releaseShield = _noShield,
+    this.onNoScreenLock = _noNotice,
   });
 
   final bool Function() enabled;
@@ -53,7 +56,11 @@ class AppLockHost {
   final Future<void> Function() disable;
   final Future<void> Function() releaseShield;
 
+  /// Called when the lock gave up because the phone has no screen lock any more.
+  final void Function() onNoScreenLock;
+
   static Future<void> _noShield() async {}
+  static void _noNotice() {}
 
   /// A host over one container's own session and preference.
   factory AppLockHost.forRef(Ref ref) => AppLockHost(
@@ -67,8 +74,13 @@ class AppLockHost {
     disable: () => ref.read(appLockPreferenceProvider.notifier).set(false),
     releaseShield: () =>
         ref.read(appLockWindowChannelProvider).releasePrivacyShield(),
+    onNoScreenLock: () =>
+        ref.read(appLockNoScreenLockNoticeProvider.notifier).state = true,
   );
 }
+
+/// How one unlock attempt ended.
+enum UnlockOutcome { unlocked, cancelled, failed }
 
 class AppLockController extends StateNotifier<bool>
     with WidgetsBindingObserver {
@@ -155,14 +167,20 @@ class AppLockController extends StateNotifier<bool>
     }
   }
 
-  /// Swallows system back while locked, so it cannot pop the routed page
-  /// beneath the lock screen.
+  /// While locked, system back cannot pop the routed page beneath the lock
+  /// screen; on Android it sends the app to the background instead.
   ///
   /// Registered before the `Router`'s own back dispatcher (this exists from
   /// bootstrap, the router mounts later), and observers are asked in
   /// registration order until one answers true.
   @override
-  Future<bool> didPopRoute() async => state;
+  Future<bool> didPopRoute() async {
+    if (!state) return false;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(SystemNavigator.pop());
+    }
+    return true;
+  }
 
   /// Asks the platform to confirm the device owner. Returns whether slim-m
   /// is unlocked afterward - true on a real success, and also true on the
@@ -172,31 +190,38 @@ class AppLockController extends StateNotifier<bool>
   /// preference back off, so the settings row stops claiming a protection this
   /// device can no longer provide. An error while asking is not that case: it
   /// stays locked and the user can retry.
-  Future<bool> unlock({String reason = 'Unlock slim-m'}) async {
+  Future<bool> unlock({String reason = 'Unlock slim-m'}) async =>
+      await tryUnlock(reason: reason) == UnlockOutcome.unlocked;
+
+  /// [unlock] with the reason it stayed locked, so a cancelled prompt can read differently from a failed one.
+  Future<UnlockOutcome> tryUnlock({String reason = 'Unlock slim-m'}) async {
     final channel = _host.channel();
     switch (await channel.checkSupport()) {
       case BiometricSupport.unsupported:
         await _giveUpAndUnlock();
-        return true;
+        return UnlockOutcome.unlocked;
       case BiometricSupport.error:
-        return false;
+        return UnlockOutcome.failed;
       case BiometricSupport.supported:
         break;
     }
     switch (await channel.authenticate(reason)) {
       case BiometricAuthResult.success:
         state = false;
-        return true;
+        return UnlockOutcome.unlocked;
       case BiometricAuthResult.unavailable:
         await _giveUpAndUnlock();
-        return true;
+        return UnlockOutcome.unlocked;
+      case BiometricAuthResult.cancelled:
+        return UnlockOutcome.cancelled;
       case BiometricAuthResult.failure:
-        return false;
+        return UnlockOutcome.failed;
     }
   }
 
   Future<void> _giveUpAndUnlock() async {
     await _host.disable();
+    _host.onNoScreenLock();
     state = false;
   }
 

@@ -17,6 +17,7 @@ import '../../../desktop/providers/desktop_message_text_settings.dart';
 import '../../modules/providers/module_sound_settings.dart';
 import '../providers/notification_sound_settings.dart';
 import '../../../providers/app_badge_sync.dart';
+import '../../../push/providers/notification_settings_opener.dart';
 import '../../../push/providers/push_controller.dart';
 import '../../voice/widgets/call_sounds_card.dart';
 import 'notification_troubleshooting_card.dart' show TestNotificationRow;
@@ -65,6 +66,11 @@ class NotificationsSection extends ConsumerWidget {
             label: status.label,
             warn: style.warn,
             bell: style.bell,
+            onOpenSettings:
+                status == PushStatus.registeredNotificationsBlocked &&
+                    canOpenNotificationSettings
+                ? ref.read(notificationSettingsOpenerProvider)
+                : null,
           ),
         ],
         SettingsSectionCard(

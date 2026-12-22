@@ -26,7 +26,6 @@ class LocalScreenSharePendingBanner extends ConsumerWidget {
     sticky: true,
     icon: AppIcons.screenShare,
     message: 'Start the broadcast to share.',
-    margin: const EdgeInsets.only(top: AppSpacing.s12),
     action: AppButton(
       key: cancelKey,
       size: AppButtonSize.sm,

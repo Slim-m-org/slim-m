@@ -49,20 +49,50 @@ class TestNotificationRow extends ConsumerStatefulWidget {
 class _TestNotificationRowState extends ConsumerState<TestNotificationRow> {
   bool _sending = false;
   String? _error;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _clearWhenUnblocked);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _blocked() async =>
+      ref.read(pushControllerProvider) ==
+          PushStatus.registeredNotificationsBlocked ||
+      await ref.read(localNotificationsProvider).notificationsEnabled() ==
+          false;
+
+  /// The person can lift the block in system settings and come back to this row.
+  Future<void> _clearWhenUnblocked() async {
+    if (_error != _blockedSentence || await _blocked()) return;
+    if (mounted && _error == _blockedSentence) setState(() => _error = null);
+  }
 
   Future<void> _send() async {
+    final notifications = ref.read(localNotificationsProvider);
+    final blocked = await _blocked();
+    if (!mounted) return;
+    if (blocked) {
+      setState(() => _error = _blockedSentence);
+      return;
+    }
     setState(() {
       _sending = true;
       _error = null;
     });
     try {
-      await ref
-          .read(localNotificationsProvider)
-          .show(
-            'Test notification - if you can see this, slim-m can '
-            'reach your notifications.',
-            channel: LocalAlertChannel.messages,
-          );
+      await notifications.show(
+        'Test notification - if you can see this, slim-m can '
+        'reach your notifications.',
+        channel: LocalAlertChannel.messages,
+      );
       if (!mounted) return;
       ref.read(toastsProvider.notifier).show('Test notification sent.');
     } catch (e, stack) {
@@ -78,12 +108,16 @@ class _TestNotificationRowState extends ConsumerState<TestNotificationRow> {
     }
   }
 
+  static const _blockedSentence =
+      'Notifications are blocked for slim-m in system settings.';
+
   static const _failureSentence =
       'Could not show the test notification. Check that your system allows '
       'notifications from slim-m.';
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(pushControllerProvider, (_, _) => _clearWhenUnblocked());
     final error = _error;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

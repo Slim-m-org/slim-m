@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_app/src/desktop/close_behavior.dart';
 import 'package:slimm_app/src/desktop/desktop_window_port.dart';
 import 'package:slimm_app/src/desktop/title_bar.dart';
+import 'package:slimm_app/src/desktop/window_maximized_tracker.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -102,4 +103,25 @@ void main() {
     expect(find.bySemanticsLabel('Restore'), findsOneWidget);
     handle.dispose();
   });
+
+  test(
+    'leaving full screen re-reads maximized, since no unmaximize follows',
+    () async {
+      final port = FakeDesktopWindowPort()
+        ..maximized = true
+        ..fullScreen = true;
+      final tracker = WindowMaximizedTracker(port);
+      await Future<void>.delayed(Duration.zero);
+      expect(tracker.maximized, isTrue);
+
+      port
+        ..maximized = false
+        ..fullScreen = false
+        ..emit(DesktopWindowEventKind.leaveFullScreen);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(tracker.maximized, isFalse);
+      tracker.dispose();
+    },
+  );
 }
