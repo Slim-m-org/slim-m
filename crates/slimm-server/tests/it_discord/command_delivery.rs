@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::interactions::{Stage, stage, stage_in};
 use super::socket::{EVERYTHING, Live, listen};
 use super::support::app::TestApp;
-use super::support::ws::connect;
+use super::support::ws::{connect, read_frame};
 use super::world::{PLAIN, World, make_bot, number};
 
 /// Sends `text` as the member under `id`; the status and the refusal's code.
@@ -82,6 +82,82 @@ async fn a_bot_on_the_native_socket_alone_hears_no_command() {
     let _native = connect(listen(&world).await, &ticket).await;
     assert_eq!(is_offered_as_away(&world).await, [true; 2]);
     assert_eq!(say(&world, Uuid::now_v7(), "/roll").await, refused());
+}
+
+/// With both connections open the command goes to the Discord-shaped one alone.
+#[tokio::test]
+async fn a_bots_native_socket_is_not_sent_the_command_either() {
+    let command = json!({"name": "roll", "description": "x"});
+    let mut stage = stage("delivery-both", command).await;
+    let store = &stage.world.app.store;
+    let context = store.authenticate_bot(&stage.world.bot).await.unwrap();
+    let ticket = store.mint_ws_ticket(&context.unwrap()).await.unwrap().0;
+    let mut native = connect(listen(&stage.world).await, &ticket).await;
+    assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+    stage.interaction().await;
+    let member = stage.world.app.member.token.clone();
+    stage.world.person_says(&member, "after it").await;
+    loop {
+        let frame = read_frame(&mut native).await;
+        assert_ne!(frame["type"], "interaction.created", "{frame}");
+        if frame["type"] == "message.created" {
+            break;
+        }
+    }
+}
+
+/// Signs in with a new process, and says what commands that one is given.
+async fn commands_of_a_new_process(world: &World, shard: [u32; 2]) -> (Live, Vec<Value>) {
+    let mut new = Live::open(listen(world).await, "").await;
+    new.identify_as(&world.bot, EVERYTHING, shard).await;
+    let mut given = Vec::new();
+    let quiet = std::time::Duration::from_millis(700);
+    while let Ok(Some(frame)) = tokio::time::timeout(quiet, new.frame()).await {
+        if frame["t"] == "INTERACTION_CREATE" {
+            given.push(frame["d"].clone());
+        }
+    }
+    (new, given)
+}
+
+/// The bot's process dies without a word, somebody runs its command, and a new process signs in.
+#[tokio::test]
+async fn a_command_waits_for_a_bots_new_process() {
+    let command = json!({"name": "roll", "description": "x"});
+    let Stage { world, live, .. } = stage("delivery-anew", command).await;
+    live.cut();
+    let id = Uuid::now_v7();
+    assert_eq!(say(&world, id, "/roll").await.0, 200);
+    let (new, given) = commands_of_a_new_process(&world, [0, 1]).await;
+    assert_eq!(given.len(), 1, "{given:?}");
+    assert_eq!(given[0]["data"]["name"], "roll");
+    // It may have been what killed the bot, so nobody gets it a third time.
+    new.cut();
+    let (_, again) = commands_of_a_new_process(&world, [0, 1]).await;
+    assert_eq!(again, Vec::<Value>::new());
+}
+
+/// What the bot has answered, or has seen by its own word, was not lost with its process.
+#[tokio::test]
+async fn a_new_process_is_not_given_what_the_old_one_had() {
+    let command = json!({"name": "roll", "description": "x"});
+    let mut stage = stage("delivery-had", command).await;
+    assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+    let seen = stage.interaction().await;
+    let beat = json!({"op": 1, "d": stage.live.seen});
+    stage.live.send(beat).await;
+    stage.live.op(11).await;
+    assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+    let answered = stage.interaction().await;
+    let done = stage.answer(&answered, json!({"type": 5})).await;
+    assert!(done.status.is_success(), "{}", done.body);
+    assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+    let lost = stage.interaction().await;
+    let Stage { world, live, .. } = stage;
+    live.cut();
+    let (_, given) = commands_of_a_new_process(&world, [0, 1]).await;
+    let ids: Vec<&Value> = given.iter().map(|one| &one["id"]).collect();
+    assert_eq!(ids, [&lost["id"]], "seen: {seen}");
 }
 
 /// The first try stored the command and broke off; by the second the bot has taken it back.

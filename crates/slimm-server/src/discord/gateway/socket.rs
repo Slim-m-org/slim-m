@@ -183,6 +183,9 @@ async fn incoming(wire: &mut Wire, attached: &Attached, frame: Frame) -> Step<()
                 .hub
                 .presence()
                 .touch(attached.ctx.user_id);
+            if let Some(seq) = frame.d.as_u64() {
+                let _ = attached.orders.try_send(Order::Seen(seq));
+            }
             wire.control(op::HEARTBEAT_ACK, Value::Null).await
         }
         op::PRESENCE_UPDATE => {

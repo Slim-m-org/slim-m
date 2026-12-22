@@ -41,6 +41,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A snowflake is looked up by its kind and an index range over one millisecond, then compared. No table with a row per message.
 - `discord_id_overrides (kind, snowflake, id)` holds the exceptions and wins over the rule: a person who claimed their Discord account, an id outside Discord's time range, and the second of two objects of one kind that would share a number.
 - Every row whose id a client may choose is settled by `settle_number`, or by `settle_numbers` for a page of an import, inside the transaction that stores it: when its number is taken, it gets one of its own.
+  Channels, categories and roles from before that are settled by `settle_old_discord_numbers` when the server starts, and of two that share a number the older one keeps it.
   Channels and messages are held against each other too, because a thread is found by the number of its message.
   `tests/it_infra/numbered_tables_gate.rs` names those tables, and a new table with a Discord number fails there until it is listed.
 - A number that was given stays, also after a message is deleted, because its row stays too.
@@ -48,10 +49,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
   Nobody else can come by it, because the server makes the ids of people.
   The running server forgets it within six hours.
 - Two numbers can change: the Space's own at the first copy, and a person's when they claim their Discord account.
-  `pass_discord_number` hands a copied account's number to the member inside the claim's transaction.
+  `pass_discord_number(conn, number, copy, to)` hands a copied account's number to the member inside the claim's transaction, also when somebody else had claimed that copy before; that person goes by their own id again.
   Until the copy's messages have moved, the copy goes by the member's number too; `account_behind` in `store/discord/ids.rs` is where the import says who claimed whom.
   After the commit `discord_renumbered` has to be called: it forgets the remembered numbers and has the bots' sessions start anew.
-  For the Space's number that happens at once, for people ten minutes after the first claim, so that a hundred claims are one restart; new messages carry the new number right away.
+  For the Space's number that happens at once, for people ten minutes after the first claim, so that a hundred claims are one restart, and spread over two minutes more, so that not every bot starts in one moment; new messages carry the new number right away.
   Such a restart does not count towards a bot's 1000 a day.
 - A thread goes by its own stored number if it has one, and otherwise by that of its first message.
 - The everyone role has the Space's own number, and a thread has the number of the message it hangs off, as on Discord.
@@ -104,7 +105,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
   When it runs out, the bot that holds most loses its oldest events and has to start a new session; the others notice nothing.
 - A command, a press or a form is refused when the bot has no session here, and otherwise it arrives.
   A session that can still be resumed counts, for the two minutes it may be: the bot gets the command when it comes back.
-  Only a session that has to start anew in just that time loses it.
+  A bot whose process died identifies instead, and its new session is handed what the old one still had: every command, press and form it neither answered nor confirmed by a heartbeat, for as long as its token works (15 minutes).
+  Each is handed on once only, because it may be what the bot died of.
+  A bot can therefore get one twice when it dies between getting it and answering it; Discord would have lost it.
   A bot that says goodbye (close code 1000 or 1001) ends its session at once.
 - Answers to an interaction are not among the bot's 50 calls a second, as on Discord; each interaction has a limit of its own.
 - An event is read and translated once for all bots that hear of it.

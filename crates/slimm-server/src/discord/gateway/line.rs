@@ -97,6 +97,11 @@ impl Line {
         Ok(())
     }
 
+    /// The number of the last frame.
+    pub(super) fn seq(&self) -> u64 {
+        self.seq
+    }
+
     /// Sends again what the bot has not seen, and that this was all of it.
     /// False when some of it is no longer kept.
     pub(super) fn attach(&mut self, out: mpsc::Sender<Out>, before: Option<u64>) -> bool {
