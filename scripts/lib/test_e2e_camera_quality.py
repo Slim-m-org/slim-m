@@ -75,6 +75,31 @@ class ProblemsTest(unittest.TestCase):
         self.assertTrue(any("froze" in p for p in cq.problems("720p", window([180, 360, 720], freezes=1))))
 
 
+class LastingProblemsTest(unittest.TestCase):
+    def measured(self, *windows):
+        """Runs the check over the given windows; returns (row, problems, windows used)."""
+        left = list(enumerate(windows))
+        row, found = cq.lasting_problems("1080p", lambda: left.pop(0))
+        return row, found, len(windows) - len(left)
+
+    def test_a_clean_window_is_measured_once(self):
+        good = window([180, 360, 1080])
+        self.assertEqual(self.measured(good, good), (0, [], 1))
+
+    def test_one_freeze_that_does_not_come_back_passes(self):
+        self.assertEqual(self.measured(window([180, 360, 1080], freezes=1), window([180, 360, 1080])), (1, [], 2))
+
+    def test_a_problem_in_both_windows_fails(self):
+        slow = window([180, 360, 1080], fps=20)
+        _, found, used = self.measured(slow, slow)
+        self.assertEqual(used, 2)
+        self.assertTrue(any("encoded" in p for p in found))
+
+    def test_a_different_problem_in_the_second_window_still_fails(self):
+        _, found, _ = self.measured(window([180, 360, 1080], freezes=1), window([180, 360, 720]))
+        self.assertTrue(any("layers" in p for p in found))
+
+
 class CpuLimitTest(unittest.TestCase):
     def test_a_cpu_limited_sender_may_shrink_every_layer_and_its_rate(self):
         shrunk = window([120, 240, 720], fps=20, viewer=20, limit="cpu")
