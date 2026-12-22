@@ -105,6 +105,19 @@ impl FakeListener {
         );
     }
 
+    /// [`Self::segment`] with its own times, in milliseconds from the session's start.
+    pub fn segment_at(
+        &self,
+        (session, identity): (&str, &str),
+        text: &str,
+        (start, end): (i64, i64),
+    ) {
+        self.say(
+            json!({"type":"segment","session":session,"identity":identity,
+            "start_ms":start,"end_ms":end,"text":text,"language":"en"}),
+        );
+    }
+
     pub fn started(&self, session: &str) {
         self.say(json!({"type":"started","session":session}));
     }

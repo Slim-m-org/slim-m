@@ -102,6 +102,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
+        | Event::VoiceCommandConfirm(_)
         | Event::VoiceSessionClosed { .. }
         | Event::Stamped { .. } => return None,
     })

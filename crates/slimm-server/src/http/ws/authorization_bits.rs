@@ -106,6 +106,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
+        | Event::VoiceCommandConfirm(_)
         | Event::VoiceSessionClosed { .. }
         | Event::Stamped { .. } => None,
     }

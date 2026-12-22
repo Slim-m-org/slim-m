@@ -7,6 +7,8 @@
 use super::AcceptedSegment;
 use super::commands::{Listening, Parsed, WakePhrase};
 use super::marks;
+use super::recent_names::RecentNames;
+use super::spoken_moderation;
 use super::spoken_stream;
 use crate::http::AppState;
 use crate::hub::Event;
@@ -18,6 +20,7 @@ use crate::store::{MarkKind, MarkSource, NewMark, now_ms};
 pub struct Ears {
     listening: Listening,
     phrase: Option<WakePhrase>,
+    recent: RecentNames,
 }
 
 impl Ears {
@@ -33,6 +36,11 @@ impl Ears {
             Err(err) => tracing::warn!(%err, "could not read voice commands"),
         }
         self.listening.prune(now_ms());
+        if self.phrase.is_some() {
+            spoken_moderation::note_present(state, &mut self.recent).await;
+        } else {
+            self.recent = RecentNames::default();
+        }
     }
 
     pub async fn heard(&mut self, state: &AppState, segment: &AcceptedSegment) {
@@ -53,7 +61,14 @@ impl Ears {
                 spoken_stream::act(state, segment, action).await;
                 return;
             }
-            Parsed::Moderate(_) => return,
+            Parsed::Moderate(order) => {
+                let (state, segment) = (state.clone(), segment.clone());
+                let recent = self.recent.near(segment.channel, segment.start_ms);
+                tokio::spawn(async move {
+                    spoken_moderation::offer(&state, &segment, order, recent).await;
+                });
+                return;
+            }
             Parsed::Wake => {
                 state.hub.publish(Event::VoiceCommandHeard {
                     user_id: segment.user_id,
