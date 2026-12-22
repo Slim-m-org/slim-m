@@ -19,6 +19,7 @@ use crate::http::load_limits::{INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_infligh
 use crate::state::AppState;
 
 pub(crate) mod cdn;
+pub(crate) mod channel_extras;
 pub(crate) mod commands;
 pub(crate) mod compose;
 pub(crate) mod door;

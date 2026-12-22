@@ -29,6 +29,7 @@ pub const UNKNOWN_APPLICATION: Code = code(10_002, "Unknown Application", 404);
 pub const UNKNOWN_CHANNEL: Code = code(10_003, "Unknown Channel", 404);
 pub const UNKNOWN_GUILD: Code = code(10_004, "Unknown Guild", 404);
 pub const UNKNOWN_INVITE: Code = code(10_006, "Unknown Invite", 404);
+pub const UNKNOWN_OVERWRITE: Code = code(10_009, "Unknown Overwrite", 404);
 pub const UNKNOWN_MEMBER: Code = code(10_007, "Unknown Member", 404);
 pub const UNKNOWN_MESSAGE: Code = code(10_008, "Unknown Message", 404);
 pub const UNKNOWN_ROLE: Code = code(10_011, "Unknown Role", 404);
@@ -76,6 +77,11 @@ pub const INVALID_WEBHOOK_TOKEN: Code = code(50_027, "Invalid Webhook Token", 40
 pub const BULK_DELETE_TOO_OLD: Code = code(
     50_034,
     "You can only bulk delete messages that are under 14 days old.",
+    400,
+);
+pub const REQUIRED_CHANNEL: Code = code(
+    50_074,
+    "Cannot delete a channel required for Community guilds",
     400,
 );
 pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);

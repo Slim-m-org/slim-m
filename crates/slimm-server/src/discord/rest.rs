@@ -19,6 +19,8 @@ use crate::http::load_limits::{
 mod application;
 mod bans;
 mod caller;
+mod channel_edit;
+mod channel_order;
 mod channels;
 mod commands;
 mod followups;
@@ -31,9 +33,11 @@ mod member_edit;
 mod member_roles;
 mod members;
 mod messages;
+mod overwrites;
 mod pins;
 mod reactions;
 mod role_edit;
+mod spot;
 mod users;
 mod visit;
 mod voice_states;
@@ -45,6 +49,8 @@ fn area() -> Router<Discord> {
     Router::new()
         .merge(application::routes())
         .merge(bans::routes())
+        .merge(channel_edit::routes())
+        .merge(channel_order::routes())
         .merge(channels::routes())
         .merge(commands::routes())
         .merge(followups::routes())
@@ -56,6 +62,7 @@ fn area() -> Router<Discord> {
         .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
+        .merge(overwrites::routes())
         .merge(pins::routes())
         .merge(reactions::routes())
         .merge(role_edit::routes())

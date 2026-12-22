@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Channels, categories, threads and private conversations.
 
+use std::collections::HashSet;
+
 use serde_json::Value;
 use slimm_discord::channel::{
-    CATEGORY, Channel as WireChannel, DM, GROUP_DM, OVERWRITE_MEMBER, OVERWRITE_ROLE, Overwrite,
-    PUBLIC_THREAD, TEXT, ThreadMetadata, VOICE,
+    CATEGORY, Channel as WireChannel, DM, FORUM, GROUP_DM, OVERWRITE_MEMBER, OVERWRITE_ROLE,
+    Overwrite, PUBLIC_THREAD, TEXT, ThreadMetadata, VOICE,
 };
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::permissions;
@@ -12,8 +14,12 @@ use slimm_discord::time::iso;
 use uuid::Uuid;
 
 use super::View;
-use crate::ids::{ChannelId, RoleId, UserId};
-use crate::store::{Channel, ChannelCategory, DM_CHANNEL_KIND, VOICE_CHANNEL_KIND};
+use crate::discord::channel_extras::ChannelExtras;
+use crate::ids::{ChannelCategoryId, ChannelId, RoleId, UserId};
+use crate::permissions::Permissions;
+use crate::store::{
+    Channel, ChannelCategory, ChannelOverwrite, DM_CHANNEL_KIND, VOICE_CHANNEL_KIND,
+};
 
 const VOICE_BITRATE: i64 = 64_000;
 /// A thread's last week without a word, which is as long as Discord lets one stay open.
@@ -37,16 +43,25 @@ impl View {
             Some(category) => Some(self.ids().out(Kind::Channel, category.0).await?),
             None => None,
         };
+        let extras = self.store().discord_channel_extras(channel.id).await?;
+        let extras = ChannelExtras::read(extras.as_deref());
+        let kind = match (voice, extras.forum) {
+            (true, _) => VOICE,
+            (false, true) => FORUM,
+            (false, false) => TEXT,
+        };
+        let overwrites = self.store().channel_overwrites(channel.id).await?;
         Ok(WireChannel {
             guild_id: Some(self.guild_id().await?),
             name: Some(channel.name.clone()),
-            topic: channel.topic.clone(),
+            topic: extras.topic_of(channel.topic.as_deref()),
+            nsfw: extras.nsfw,
             position: Some(channel.position),
-            permission_overwrites: Some(self.overwrites(channel.id).await?),
+            permission_overwrites: Some(self.overwrites(overwrites).await?),
             parent_id: parent,
             bitrate: voice.then_some(VOICE_BITRATE),
             user_limit: voice.then_some(channel.room.user_limit),
-            ..self.bare(channel, if voice { VOICE } else { TEXT }).await?
+            ..self.bare(channel, kind).await?
         })
     }
 
@@ -139,9 +154,9 @@ impl View {
     }
 
     /// Who is let in or kept out, which libraries need to work out anyone's rights in a channel.
-    async fn overwrites(&self, channel: ChannelId) -> anyhow::Result<Vec<Overwrite>> {
-        let mut all = Vec::new();
-        for one in self.store().channel_overwrites(channel).await? {
+    async fn overwrites(&self, rows: Vec<ChannelOverwrite>) -> anyhow::Result<Vec<Overwrite>> {
+        let mut all = Vec::with_capacity(rows.len());
+        for one in rows {
             let (id, kind) = match one.target_type.as_str() {
                 "role" => (
                     self.ids().role(RoleId(one.target_id)).await?,
@@ -163,47 +178,72 @@ impl View {
     }
 
     pub(crate) async fn category(&self, category: &ChannelCategory) -> anyhow::Result<WireChannel> {
+        let overwrites = self.store().category_overwrites(category.id).await?;
         Ok(WireChannel {
             id: self.ids().out(Kind::Channel, category.id.0).await?,
             kind: CATEGORY,
             guild_id: Some(self.guild_id().await?),
             name: Some(category.name.clone()),
             position: Some(category.position),
-            permission_overwrites: Some(Vec::new()),
+            permission_overwrites: Some(self.overwrites(overwrites).await?),
             ..WireChannel::default()
         })
     }
 
-    /// The category with this number, if the bot sees a channel in it.
-    pub(crate) async fn category_at(&self, id: Snowflake) -> anyhow::Result<Option<WireChannel>> {
+    /// The categories this bot is shown: each that holds a channel it sees, and, while it may
+    /// manage channels, each whose own rows let it look in, as natively.
+    pub(crate) async fn categories(&self) -> anyhow::Result<Vec<ChannelCategory>> {
+        let held = self.visible().await?.iter();
+        let held = held.filter_map(|(c, _)| c.category_id).collect();
+        let shown = self.with_managed(held).await?;
+        let all = self.store().list_categories().await?;
+        Ok(all.into_iter().filter(|c| shown.contains(&c.id)).collect())
+    }
+
+    /// `held` and the categories this bot sees without seeing anything in them.
+    pub(super) async fn with_managed(
+        &self,
+        mut held: HashSet<ChannelCategoryId>,
+    ) -> anyhow::Result<HashSet<ChannelCategoryId>> {
+        let rights = self.store().base_permissions(self.bot()).await?;
+        if rights.contains(Permissions::ADMINISTRATOR) {
+            let all = self.store().list_categories().await?;
+            held.extend(all.iter().map(|category| category.id));
+        } else if rights.contains(Permissions::MANAGE_CHANNELS) {
+            held.extend(self.store().categories_viewable_by(self.bot()).await?);
+        }
+        Ok(held)
+    }
+
+    /// The category with this number, if the bot is shown it.
+    pub(crate) async fn category_at(
+        &self,
+        id: Snowflake,
+    ) -> anyhow::Result<Option<ChannelCategory>> {
         let Some(found) = self.ids().find(Kind::Channel, id).await? else {
             return Ok(None);
         };
-        let shown = self.guild_channels().await?;
-        let known = self.store().list_categories().await?;
-        let is_category = known.iter().any(|category| category.id.0 == found);
-        Ok(shown.into_iter().find(|one| is_category && one.id == id))
+        let shown = self.categories().await?;
+        Ok(shown.into_iter().find(|category| category.id.0 == found))
     }
 
-    /// The server's channels and the categories that hold any of them, without threads and
-    /// private conversations. A category with nothing visible in it is as hidden as its channels.
+    /// The server's channels and the categories this bot is shown, without threads and
+    /// private conversations.
     pub(crate) async fn guild_channels(&self) -> anyhow::Result<Vec<WireChannel>> {
         let mut all = Vec::new();
-        let visible = self.visible().await?;
-        for category in self.store().list_categories().await? {
-            if visible
-                .iter()
-                .any(|(c, _)| c.category_id == Some(category.id))
-            {
-                all.push(self.category(&category).await?);
-            }
+        for category in self.categories().await? {
+            all.push(self.category(&category).await?);
         }
-        for (channel, _) in visible {
-            if !is_private(channel) && channel.parent_message_id.is_none() {
-                all.push(self.channel(channel).await?);
-            }
+        for channel in self.server_channels().await? {
+            all.push(self.channel(channel).await?);
         }
         Ok(all)
+    }
+
+    /// The channels this bot sees, without categories, threads and private conversations.
+    pub(crate) async fn server_channels(&self) -> anyhow::Result<impl Iterator<Item = &Channel>> {
+        let all = self.visible().await?.iter().map(|(channel, _)| channel);
+        Ok(all.filter(|one| !is_private(one) && one.parent_message_id.is_none()))
     }
 
     /// The live threads in the channels this bot sees.

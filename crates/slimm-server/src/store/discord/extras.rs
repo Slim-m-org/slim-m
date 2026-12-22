@@ -7,7 +7,7 @@ use crate::ids::MessageId;
 use crate::store::{MAX_IDS_PER_QUERY, Store, now_ms};
 
 /// How long extras may wait for a message that was then never sent.
-const UNSENT_AFTER_MS: i64 = 60 * 60 * 1000;
+pub(super) const UNSENT_AFTER_MS: i64 = 60 * 60 * 1000;
 
 impl Store {
     /// Stores or replaces what belongs to `message_id`; `None` drops it.

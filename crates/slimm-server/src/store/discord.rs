@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What the Discord-compatible API keeps beside the native tables.
 
+mod channel_extras;
 pub(crate) mod commands;
 pub(crate) mod extras;
 pub(crate) mod ids;

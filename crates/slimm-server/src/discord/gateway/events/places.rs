@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use slimm_discord::channel::Channel;
+use slimm_discord::channel::{CATEGORY, Channel};
 
 use super::super::session::Session;
 use super::Told;
@@ -55,7 +55,15 @@ impl Session {
                 told.push(Told::new(event, serde_json::to_value(&**gone)?));
             }
         }
-        for (id, channel) in &self.translator.channels {
+        // A category before what is in it, and a channel before its threads.
+        let rank = |channel: &Channel| match channel.kind {
+            CATEGORY => 0,
+            _ if channel.is_thread() => 2,
+            _ => 1,
+        };
+        let mut now: Vec<_> = self.translator.channels.iter().collect();
+        now.sort_by_key(|(_, channel)| rank(channel));
+        for (id, channel) in now {
             let event = match before.get(id) {
                 None => name(channel, ["CHANNEL_CREATE", "THREAD_CREATE"]),
                 Some(old) if !same(old, channel) => {

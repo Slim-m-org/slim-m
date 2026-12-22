@@ -64,8 +64,7 @@ impl View {
         })
     }
 
-    /// What this bot sees of `all`: channels with the categories that hold any of them, and
-    /// threads.
+    /// What this bot sees of `all`: channels, categories and threads.
     pub(crate) async fn seen_of(
         &self,
         all: &Places,
@@ -79,6 +78,7 @@ impl View {
             .filter(seen)
             .filter_map(|p| p.category)
             .collect();
+        let held = self.with_managed(held).await?;
         let categories = all.categories.iter().filter(|(id, _)| held.contains(id));
         let channels = all.channels.iter().filter(seen).map(|p| p.shown.clone());
         let places = categories.map(|(_, shown)| shown.clone()).chain(channels);

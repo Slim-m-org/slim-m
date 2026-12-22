@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-59 done, 20 partly, 166 missing.
+63 done, 22 partly, 160 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -42,8 +42,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_application_role_connections_metadata | `GET /applications/{application_id}/role-connections/metadata` | missing |
 | update_application_role_connections_metadata | `PUT /applications/{application_id}/role-connections/metadata` | missing |
 | get_channel | `GET /channels/{channel_id}` | done |
-| update_channel | `PATCH /channels/{channel_id}` | missing |
-| delete_channel | `DELETE /channels/{channel_id}` | missing |
+| update_channel | `PATCH /channels/{channel_id}` | partly: no bitrate, region or tags |
+| delete_channel | `DELETE /channels/{channel_id}` | done |
 | follow_channel | `POST /channels/{channel_id}/followers` | missing |
 | list_channel_invites | `GET /channels/{channel_id}/invites` | missing |
 | create_channel_invite | `POST /channels/{channel_id}/invites` | missing |
@@ -66,8 +66,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | create_thread_from_message | `POST /channels/{channel_id}/messages/{message_id}/threads` | missing |
 | get_channel_member_permissions | `GET /channels/{channel_id}/permissions/member/{user_id}` | missing |
 | get_channel_role_permissions | `GET /channels/{channel_id}/permissions/role/{role_id}` | missing |
-| set_channel_permission_overwrite | `PUT /channels/{channel_id}/permissions/{overwrite_id}` | missing |
-| delete_channel_permission_overwrite | `DELETE /channels/{channel_id}/permissions/{overwrite_id}` | missing |
+| set_channel_permission_overwrite | `PUT /channels/{channel_id}/permissions/{overwrite_id}` | done |
+| delete_channel_permission_overwrite | `DELETE /channels/{channel_id}/permissions/{overwrite_id}` | done |
 | deprecated_list_pins | `GET /channels/{channel_id}/pins` | done |
 | deprecated_create_pin | `PUT /channels/{channel_id}/pins/{message_id}` | done |
 | deprecated_delete_pin | `DELETE /channels/{channel_id}/pins/{message_id}` | done |
@@ -108,8 +108,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | unban_user_from_guild | `DELETE /guilds/{guild_id}/bans/{user_id}` | done |
 | bulk_ban_users_from_guild | `POST /guilds/{guild_id}/bulk-ban` | done |
 | list_guild_channels | `GET /guilds/{guild_id}/channels` | done |
-| create_guild_channel | `POST /guilds/{guild_id}/channels` | missing |
-| bulk_update_guild_channels | `PATCH /guilds/{guild_id}/channels` | missing |
+| create_guild_channel | `POST /guilds/{guild_id}/channels` | partly: text, voice, category and forum, no bitrate or tags |
+| bulk_update_guild_channels | `PATCH /guilds/{guild_id}/channels` | done |
 | list_guild_emojis | `GET /guilds/{guild_id}/emojis` | done |
 | create_guild_emoji | `POST /guilds/{guild_id}/emojis` | missing |
 | get_guild_emoji | `GET /guilds/{guild_id}/emojis/{emoji_id}` | done |
@@ -271,3 +271,15 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Pruning** needs Manage Server beside Kick Members, because it shows who was away for how long.
 - **A server mute or deafening** also stops the camera and the screen, and a deafened person sees no shared screen, because the media server knows only "may send" and "may receive". Both hold until they are lifted, as on Discord.
 - **There are no stages**, so asking for or giving the floor is always refused.
+- **Channel names** are at most 64 characters long, and a longer one is cut. Text channels are named as there, in small letters with dashes.
+- **A topic** is one line of 256 characters here. Bots read back what they sent, up to Discord's 1024 characters and with its line breaks, until a person changes the topic.
+- **The age mark** (`nsfw`) is kept for bots and does nothing else, because this server has no such mark.
+- **Bitrate, region, video quality, tags and the default archive time** are taken and left out. The answer shows what holds.
+- **Announcement channels, stages and directories** do not exist, so making one is an invalid `type`, as on a server that is no community. A forum is a text channel that bots see as a forum; every post is a message with a thread.
+- **Overwrites.** What is allowed and denied at once is allowed, as there. Two things differ in how they add up: when one of a person's roles allows something in a channel and another denies it, the denial wins here and the permission wins there. And several of Discord's permissions are one here, so allowing or denying one of them shows the others with it (for example Send Messages with Embed Links and Attach Files).
+- **Whom an overwrite may be about.** In a channel that exists, a bot writes overwrites only for roles and people below its highest role (50013); Discord has no such rule. A new channel may name anybody, the owner included, so a ticket opened for an administrator works. One that is sent back unchanged is never refused.
+- **A bot's overwrite for itself** gives it the view and what everybody has. The rest it holds by its roles already, and natively nobody may turn that into something that outlasts the role.
+- **Making a channel with overwrites** needs Manage Roles beside Manage Channels. Without overwrites it takes over those of its category, as there.
+- **Places.** Text and voice channels share one order in a category here. A bot that numbers them apart, as the libraries do, moves each kind within the places of its kind.
+- **The last channel** cannot be deleted (50074).
+- **An empty category** is shown to a bot that manages channels, as to a person who does. Others see a category once they see a channel in it.

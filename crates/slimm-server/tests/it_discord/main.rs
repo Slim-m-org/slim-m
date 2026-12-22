@@ -6,6 +6,7 @@
 mod support;
 
 mod bans;
+mod channel_edit;
 mod command_delivery;
 mod commands;
 mod coverage;
@@ -22,6 +23,7 @@ mod member_edit;
 mod messages;
 mod numbers;
 mod numbers_of_places;
+mod overwrites;
 mod private_answers;
 mod renumbered;
 mod role_edit;

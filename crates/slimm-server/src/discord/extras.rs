@@ -55,6 +55,20 @@ pub(crate) struct EmbedExtra {
     stored: String,
 }
 
+impl SentText {
+    pub(crate) fn new(sent: &str, native: &str) -> Self {
+        Self {
+            sent: sent.to_owned(),
+            stored: fingerprint(native),
+        }
+    }
+
+    /// The text as sent, if `native` is still what it became.
+    pub(crate) fn of(&self, native: &str) -> Option<&str> {
+        (self.stored == fingerprint(native)).then_some(self.sent.as_str())
+    }
+}
+
 impl EmbedExtra {
     pub(crate) fn new(sent: Embed, native: &Embed) -> Self {
         Self {
@@ -160,10 +174,7 @@ impl Extras {
 
     /// Keeps the text as sent, for as long as `native` is what is stored for it.
     pub(crate) fn keep_text(&mut self, sent: &str, native: &str) {
-        self.text = Some(SentText {
-            sent: sent.to_owned(),
-            stored: fingerprint(native),
-        });
+        self.text = Some(SentText::new(sent, native));
     }
 
     /// Takes the parts an edit named from `edit` and leaves the rest as they were.
@@ -184,8 +195,7 @@ impl Extras {
 
     /// The text as sent, if `native` is still what it became.
     pub(crate) fn text_of(&self, native: &str) -> Option<&str> {
-        let kept = self.text.as_ref()?;
-        (kept.stored == fingerprint(native)).then_some(kept.sent.as_str())
+        self.text.as_ref()?.of(native)
     }
 }
 
