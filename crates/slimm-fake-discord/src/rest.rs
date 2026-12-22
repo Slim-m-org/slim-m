@@ -173,6 +173,7 @@ pub fn router(fake: Fake) -> Router {
     let api = Router::new()
         .route("/users/@me", get(guild::me))
         .route("/applications/@me", get(guild::application))
+        .route("/gateway/bot", get(guild::gateway))
         .route("/applications/{app}/commands", post(interactions::register))
         .route(
             "/applications/{app}/guilds/{guild}/commands",
@@ -210,7 +211,7 @@ pub fn router(fake: Fake) -> Router {
         .layer(from_fn_with_state(fake.clone(), guarded));
     Router::new()
         .nest("/api/v10", api)
-        .route("/gateway", get(crate::gateway::connect))
+        .route("/gateway/", get(crate::gateway::connect))
         .route("/_faults", post(control::faults))
         .route("/_asked", get(control::asked))
         .route("/_agree", post(control::agree))

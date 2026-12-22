@@ -26,6 +26,17 @@ pub async fn application(State(fake): State<Fake>) -> Json<Value> {
     Json(json!({ "id": id, "name": "mover", "flags": (1 << 15) | (1 << 19), "bot_public": false }))
 }
 
+pub async fn gateway(State(fake): State<Fake>) -> Json<Value> {
+    let base = fake
+        .base()
+        .split('|')
+        .next()
+        .unwrap_or("")
+        .replacen("http", "ws", 1);
+    Json(json!({ "url": format!("{base}/gateway"), "shards": 1,
+        "session_start_limit": { "total": 1000, "remaining": 999, "reset_after": 14_400_000, "max_concurrency": 1 } }))
+}
+
 /// Refuses when the server is not this one, or the bot was thrown out.
 fn is_ours(fake: &Fake, guild: u64) -> Result<(), Box<Response>> {
     if guild == fake.world().guild && !fake.is_removed() {

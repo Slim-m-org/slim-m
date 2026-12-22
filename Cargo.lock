@@ -3008,6 +3008,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "slimm-discord-reader"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "reqwest",
+ "serde_json",
+ "sha2 0.10.9",
+ "slimm-fake-discord",
+ "tokio",
+ "tokio-tungstenite 0.29.0",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "slimm-fake-discord"
 version = "0.1.0"
 dependencies = [

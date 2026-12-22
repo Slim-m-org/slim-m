@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! One bot: its token, its limits and its line to Discord.
+
+use std::fmt;
+use std::sync::{Arc, Weak};
+
+use serde_json::Value;
+use tokio::sync::{broadcast, oneshot};
+
+use crate::consent::{Agreement, Consents, Offer};
+use crate::error::ReadError;
+use crate::fair::Lane;
+use crate::files::Files;
+use crate::http::Http;
+use crate::moving::Move;
+use crate::source::{Event, Source};
+use crate::{command, gateway};
+
+/// Requests that belong to no move, and that everything else waits for.
+pub(crate) const FIRST: Lane = Lane {
+    moving: 0,
+    weight: u64::MAX,
+};
+
+#[derive(Clone)]
+pub struct Token(String);
+
+impl Token {
+    pub fn new(token: &str) -> Self {
+        let token = token.trim();
+        Self(
+            token
+                .strip_prefix("Bot ")
+                .unwrap_or(token)
+                .trim()
+                .to_owned(),
+        )
+    }
+
+    pub(crate) fn header(&self) -> String {
+        format!("Bot {}", self.0)
+    }
+
+    pub(crate) fn bare(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Token(..)")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub api: String,
+    /// Where pictures live.
+    pub cdn: String,
+    /// Every place an attachment's address may point to.
+    pub file_origins: Vec<String>,
+    /// Discord allows fifty a second per bot; a few stay free for the link.
+    pub per_second: u32,
+    /// Look at this server only: everything about another one is dropped unread.
+    pub only_guild: Option<u64>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            api: "https://discord.com/api/v10".to_owned(),
+            cdn: "https://cdn.discordapp.com".to_owned(),
+            file_origins: ["https://cdn.discordapp.com", "https://media.discordapp.net"]
+                .map(str::to_owned)
+                .to_vec(),
+            per_second: 45,
+            only_guild: None,
+        }
+    }
+}
+
+/// The bot itself, and the two switches in the developer portal a copy needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bot {
+    pub id: u64,
+    pub application: u64,
+    pub name: String,
+    pub reads_members: bool,
+    pub reads_content: bool,
+}
+
+pub struct Reader {
+    pub(crate) http: Http,
+    pub(crate) files: Files,
+    pub(crate) config: Config,
+    pub(crate) consents: Consents,
+    pub(crate) events: broadcast::Sender<Arc<Event>>,
+    bot: Bot,
+    gateway: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+pub(crate) fn id_of(value: &Value) -> Option<u64> {
+    value.as_str()?.parse().ok()
+}
+
+impl Reader {
+    /// Signs the bot in, offers its `/move` command and starts listening.
+    pub async fn connect(token: Token, config: Config) -> Result<Arc<Self>, ReadError> {
+        let http = Http::new(token, &config)?;
+        let me = http.get(FIRST, "/users/@me").await?;
+        let about = http.get(FIRST, "/applications/@me").await?;
+        let flags = about["flags"].as_u64().unwrap_or(0);
+        let broken = || ReadError::Unavailable("the bot has no id".to_owned());
+        let bot = Bot {
+            id: id_of(&me["id"]).ok_or_else(broken)?,
+            application: id_of(&about["id"]).ok_or_else(broken)?,
+            name: me["username"].as_str().unwrap_or("bot").to_owned(),
+            reads_members: flags & (1 << 14 | 1 << 15) != 0,
+            reads_content: flags & (1 << 18 | 1 << 19) != 0,
+        };
+        let reader = Arc::new(Self {
+            files: Files::new(&config.file_origins)?,
+            http,
+            consents: Consents::default(),
+            events: broadcast::channel(4096).0,
+            bot,
+            config,
+            gateway: std::sync::Mutex::new(None),
+        });
+        command::register(&reader).await?;
+        let task = tokio::spawn(gateway::listen(Arc::downgrade(&reader)));
+        *reader
+            .gateway
+            .lock()
+            .expect("nothing panics under this lock") = Some(task);
+        Ok(reader)
+    }
+
+    pub fn bot(&self) -> &Bot {
+        &self.bot
+    }
+
+    /// Waits for a server's owner to answer `offer`; dropping the receiver takes it back.
+    pub fn offer(&self, offer: Offer) -> oneshot::Receiver<Agreement> {
+        self.consents.offer(offer)
+    }
+
+    /// Goes on under an agreement given earlier, after asking Discord who owns the server now.
+    pub async fn open(
+        self: &Arc<Self>,
+        agreement: &Agreement,
+    ) -> Result<Arc<dyn Source>, ReadError> {
+        if self
+            .config
+            .only_guild
+            .is_some_and(|only| only != agreement.guild)
+        {
+            return Err(ReadError::Forbidden);
+        }
+        let end = self.consents.hold(agreement);
+        let moving = Arc::new(Move::new(self.clone(), agreement, end));
+        moving.confirm().await?;
+        Ok(moving)
+    }
+
+    /// The server as it is now; reads no channel.
+    pub(crate) async fn owner_now(&self, guild: u64) -> Result<(u64, Value), ReadError> {
+        let value = self.http.get(FIRST, &format!("/guilds/{guild}")).await?;
+        let owner = id_of(&value["owner_id"]);
+        Ok((owner.ok_or(ReadError::NotFound)?, value))
+    }
+
+    pub(crate) fn upgrade(weak: &Weak<Self>) -> Option<Arc<Self>> {
+        weak.upgrade()
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        if let Some(task) = self.gateway.lock().ok().and_then(|mut task| task.take()) {
+            task.abort();
+        }
+    }
+}

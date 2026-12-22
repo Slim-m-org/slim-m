@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The bot's `/move` command. Who asks is compared with the server's owner as
+//! Discord names it at that moment, never with a role or a permission.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use reqwest::Method;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::error::{End, ReadError};
+use crate::reader::{FIRST, Reader, id_of};
+
+const EPHEMERAL: u32 = 64;
+const REPLY: u8 = 4;
+const UPDATE: u8 = 7;
+const AGREE: &str = "move:agree:";
+const DECLINE: &str = "move:decline:";
+/// Another Space may use the same bot and know the code, so its answer goes first.
+const UNKNOWN_CODE_PAUSE: Duration = Duration::from_millis(1500);
+
+const NOT_OWNER: &str = "Only the owner of this server can move it. Administrators cannot.";
+const UNKNOWN_CODE: &str =
+    "This code is not known here or has run out. Get a new one in the settings of your Space.";
+const FAILED: &str = "Discord did not say who owns this server. Try again in a moment.";
+
+pub async fn register(reader: &Arc<Reader>) -> Result<(), ReadError> {
+    let command = json!({
+        "name": "move",
+        "type": 1,
+        "description": "Copy this server into a slim-m Space. Only for the server's owner.",
+        "default_member_permissions": "8",
+        "contexts": [0],
+        "options": [
+            { "type": 1, "name": "start", "description": "Agree to a copy with the code your Space shows.",
+              "options": [{ "type": 3, "name": "code", "description": "The code from your Space.", "required": true }] },
+            { "type": 1, "name": "stop", "description": "Stop the copy and the link to your Space." },
+        ],
+    });
+    let app = reader.bot().application;
+    let path = match reader.config.only_guild {
+        Some(guild) => format!("/applications/{app}/guilds/{guild}/commands"),
+        None => format!("/applications/{app}/commands"),
+    };
+    reader
+        .http
+        .send(Method::POST, FIRST, &path, Some(&command))
+        .await?;
+    Ok(())
+}
+
+/// What one press or command answers with.
+struct Said {
+    kind: u8,
+    text: String,
+    button: Option<Uuid>,
+}
+
+impl Said {
+    fn new(kind: u8, text: impl Into<String>) -> Self {
+        Self {
+            kind,
+            text: text.into(),
+            button: None,
+        }
+    }
+
+    fn body(self) -> Value {
+        let components = self.button.map_or_else(|| json!([]), |button| {
+            json!([{ "type": 1, "components": [
+                { "type": 2, "style": 3, "label": "Copy this server", "custom_id": format!("{AGREE}{button}") },
+                { "type": 2, "style": 2, "label": "Cancel", "custom_id": format!("{DECLINE}{button}") },
+            ] }])
+        });
+        json!({ "type": self.kind, "data": {
+            "content": self.text, "flags": EPHEMERAL, "components": components,
+            "allowed_mentions": { "parse": [] },
+        } })
+    }
+}
+
+/// Answers one interaction; anything that is not about `/move` is left alone.
+pub async fn answer(reader: Arc<Reader>, event: Value) {
+    let Some(said) = decide(&reader, &event).await else {
+        return;
+    };
+    let (Some(id), Some(token)) = (event["id"].as_str(), event["token"].as_str()) else {
+        return;
+    };
+    if !id.bytes().all(|b| b.is_ascii_digit())
+        || !token.bytes().all(|b| b.is_ascii_graphic() && b != b'/')
+    {
+        return;
+    }
+    let path = format!("/interactions/{id}/{token}/callback");
+    // Refused when another Space that uses this bot answered first, which is fine.
+    let _ = reader
+        .http
+        .send(Method::POST, FIRST, &path, Some(&said.body()))
+        .await;
+}
+
+async fn decide(reader: &Arc<Reader>, event: &Value) -> Option<Said> {
+    let guild = id_of(&event["guild_id"])?;
+    let user = id_of(&event["member"]["user"]["id"])?;
+    let data = &event["data"];
+    match event["type"].as_u64()? {
+        2 if data["name"] == "move" => {
+            let sub = &data["options"][0];
+            let owner = match reader.owner_now(guild).await {
+                Ok((owner, server)) if owner == user => server,
+                Ok(_) => return Some(Said::new(REPLY, NOT_OWNER)),
+                Err(_) => return Some(Said::new(REPLY, FAILED)),
+            };
+            match sub["name"].as_str()? {
+                "start" => Some(start(reader, guild, user, &owner, sub).await),
+                "stop" => Some(stop(reader, guild)),
+                _ => None,
+            }
+        }
+        3 => {
+            let id = data["custom_id"].as_str()?;
+            if let Some(button) = id.strip_prefix(DECLINE).and_then(|b| b.parse().ok()) {
+                reader.consents.decline(button);
+                return Some(Said::new(UPDATE, "Nothing was copied."));
+            }
+            let button = id.strip_prefix(AGREE)?.parse().ok()?;
+            Some(pressed(reader, guild, user, button).await)
+        }
+        _ => None,
+    }
+}
+
+async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub: &Value) -> Said {
+    let code = sub["options"][0]["value"].as_str().unwrap_or_default();
+    let Some((space, button)) = reader.consents.ask(code, guild, user) else {
+        tokio::time::sleep(UNKNOWN_CODE_PAUSE).await;
+        return Said::new(REPLY, UNKNOWN_CODE);
+    };
+    let name = server["name"]
+        .as_str()
+        .unwrap_or("this server")
+        .replace(['*', '`'], "");
+    Said {
+        kind: REPLY,
+        button: Some(button),
+        text: format!(
+            "Copy **{name}** to `{}`?\nIt receives the channels, roles, emoji, members, bans, files and every \
+             message this bot can read. Stop it at any time with `/move stop`.",
+            space.replace('`', "")
+        ),
+    }
+}
+
+/// The owner is asked for again: the server may have changed hands since the command.
+async fn pressed(reader: &Arc<Reader>, guild: u64, user: u64, button: Uuid) -> Said {
+    match reader.owner_now(guild).await {
+        Ok((owner, _)) if owner == user => {}
+        Ok(_) => return Said::new(UPDATE, NOT_OWNER),
+        Err(_) => return Said::new(REPLY, FAILED),
+    }
+    match reader.consents.agree(button, guild, user) {
+        Some(agreement) => Said::new(
+            UPDATE,
+            format!(
+                "Agreed. `{}` can start now. Stop it with `/move stop`.",
+                agreement.space.replace('`', "")
+            ),
+        ),
+        None => Said::new(UPDATE, UNKNOWN_CODE),
+    }
+}
+
+fn stop(reader: &Arc<Reader>, guild: u64) -> Said {
+    let text = if reader.consents.end(guild, End::Stopped) {
+        "Stopped. Nothing more is read from this server."
+    } else {
+        "No copy is running for this server."
+    };
+    Said::new(REPLY, text)
+}
