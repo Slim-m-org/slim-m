@@ -3189,6 +3189,124 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/thread-lock:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    put:
+      operationId: setThreadLock
+      tags: [channels]
+      summary: Lock or unlock a thread.
+      description: >
+        A locked thread takes no message and no file but from those who hold
+        MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
+        gone from every permission answer about the thread. Requires that same
+        bit. Setting what is already set changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked]
+              properties:
+                locked:
+                  type: boolean
+      responses:
+        "204":
+          description: The thread is as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listThreadMembers
+      tags: [channels]
+      summary: Who is in a thread.
+      description: >
+        The author of the message it hangs off, everybody who wrote in it and
+        whoever was asked in, less those who left and did not write since.
+        They are told of its replies. Being in a thread shows nobody what they
+        could not see already. Requires VIEW_CHANNEL.
+      responses:
+        "200":
+          description: The people in the thread, by when they joined it.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ThreadMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: addThreadMember
+      tags: [channels]
+      summary: Join a thread, or bring somebody into it.
+      description: >
+        Joining needs VIEW_CHANNEL, bringing in somebody else SEND_MESSAGES as
+        well. They have to see the thread already; one who does not answers
+        404 like one who is no member.
+      responses:
+        "204":
+          description: They are in the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: removeThreadMember
+      tags: [channels]
+      summary: Leave a thread, or take somebody out of it.
+      description: >
+        Taking out somebody else needs MANAGE_CHANNELS. Whoever is out is not
+        told of replies until they write in the thread or are brought back.
+      responses:
+        "204":
+          description: They are out of the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels/{channelId}/threads:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
@@ -25546,6 +25664,18 @@ components:
           description: >-
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
+
+    ThreadMember:
+      type: object
+      required: [user_id, joined_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        joined_at:
+          type: integer
+          format: int64
+          description: When they came in or first wrote, in epoch milliseconds.
 
     ThreadListItem:
       description: >-

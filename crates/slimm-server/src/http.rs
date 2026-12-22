@@ -203,6 +203,7 @@ mod surface_lock;
 mod surface_state;
 mod sync;
 mod sync_ops;
+mod thread_care;
 mod threads;
 mod totp;
 mod transport_check;
@@ -391,6 +392,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(uplink_test::routes())
         .merge(sync::routes())
         .merge(read_states::routes())
+        .merge(thread_care::routes())
         .merge(threads::routes())
         .merge(bots::routes())
         .merge(app_commands::routes())

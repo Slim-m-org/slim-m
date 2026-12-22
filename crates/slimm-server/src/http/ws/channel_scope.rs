@@ -92,6 +92,8 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::ThreadChanged { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)

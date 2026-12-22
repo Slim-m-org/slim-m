@@ -50,4 +50,35 @@ extension SlimmApiThreads on SlimmApi {
         .map((row) => ThreadListItem.fromJson(row as Map<String, dynamic>))
         .toList(growable: false);
   }
+
+  /// Locks or unlocks the thread [channelId]: while locked, only holders of
+  /// MANAGE_CHANNELS write in it. Requires that bit.
+  Future<void> setThreadLock(String channelId, {required bool locked}) => send(
+        'PUT',
+        '/channels/$channelId/thread-lock',
+        body: {'locked': locked},
+        expectNoContent: true,
+      );
+
+  /// Who is in the thread [channelId] and so told of its replies.
+  Future<List<ThreadMember>> listThreadMembers(String channelId) async {
+    final json = await send('GET', '/channels/$channelId/thread-members');
+    return (json as List<dynamic>)
+        .map((row) => ThreadMember.fromJson(row as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
+  /// Joins the thread [channelId], or brings in somebody who sees it already.
+  Future<void> addThreadMember(String channelId, String userId) => send(
+        'PUT',
+        '/channels/$channelId/thread-members/$userId',
+        expectNoContent: true,
+      );
+
+  /// Leaves the thread [channelId]; taking out another needs MANAGE_CHANNELS.
+  Future<void> removeThreadMember(String channelId, String userId) => send(
+        'DELETE',
+        '/channels/$channelId/thread-members/$userId',
+        expectNoContent: true,
+      );
 }

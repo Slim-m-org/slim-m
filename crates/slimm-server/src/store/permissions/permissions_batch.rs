@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::super::Store;
 use super::super::member_gate::MemberGate;
+use super::super::thread_care::lock_deny;
 use super::super::timeouts::TIMEOUT_DENY;
 use super::connector_cap::{CAP_COLUMN, TRIAL_COLUMN, effective_for};
 use super::{ChannelOverwrite, RoleContext};
@@ -69,6 +70,10 @@ impl Store {
         let requested = channel_id;
         let Some(channel) = self.channel(channel_id).await? else {
             return Ok(Vec::new());
+        };
+        let locked = match channel.parent_message_id {
+            Some(_) => self.thread_is_locked(channel.id).await?,
+            None => false,
         };
         // A thread has no overwrites of its own; see `permission_channel`.
         let Some(channel) = self.permission_channel(channel).await? else {
@@ -174,9 +179,9 @@ impl Store {
         let mut viewers = Vec::new();
         for &user_id in candidates {
             let context = contexts.get(&user_id.0).unwrap_or(&unknown);
-            let perms = context
-                .evaluate_for(user_id, &overwrites)
-                .permissions
+            let held = context.evaluate_for(user_id, &overwrites).permissions;
+            let perms = held
+                .remove(lock_deny(held, locked))
                 .remove(deny_for(user_id));
             if perms.contains(needed) {
                 viewers.push(user_id);
@@ -420,12 +425,16 @@ impl Store {
         resolved_ids.dedup();
         let by_channel = self.overwrites_by_channel(resolved_ids.into_iter()).await?;
 
+        let threads = ordinary.iter().filter(|(id, channel)| *id != channel.id);
+        let threads: Vec<ChannelId> = threads.map(|(id, _)| *id).collect();
+        let locked = self.locked_among(&threads).await?;
+
         let empty = Vec::new();
         for (requested_id, channel) in ordinary {
             let overwrites = by_channel.get(&channel.id.0).unwrap_or(&empty);
-            let perms = roles
-                .evaluate_for(user_id, overwrites)
-                .permissions
+            let held = roles.evaluate_for(user_id, overwrites).permissions;
+            let perms = held
+                .remove(lock_deny(held, locked.contains(&requested_id)))
                 .remove(timeout_deny)
                 .remove(gate.deny_in(Some(requested_id)));
             result.insert(requested_id, mask_unless_viewable(perms));

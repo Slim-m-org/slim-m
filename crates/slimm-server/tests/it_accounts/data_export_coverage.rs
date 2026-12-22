@@ -279,6 +279,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(SPACE_RECORD),
     ),
     ("space_settings", "owner_id", Fate::Excluded(SPACE_RECORD)),
+    ("thread_members", "user_id", Fate::Excluded(DERIVED)),
     ("totp_challenges", "user_id", Fate::Excluded(CREDENTIAL)),
     ("totp_recovery_codes", "user_id", Fate::Excluded(CREDENTIAL)),
     (

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The parts of a channel that only the Discord-compatible API understands.
+//! The parts of a channel that only the Discord-compatible API understands. Those of a thread
+//! are kept under the message it hangs off.
 
 use super::extras::UNSENT_AFTER_MS;
 use crate::ids::ChannelId;
@@ -44,7 +45,9 @@ impl Store {
     pub async fn sweep_discord_channel_extras(&self) -> anyhow::Result<u64> {
         let gone = sqlx::query(
             "DELETE FROM discord_channel_extras WHERE created_at < ? AND NOT EXISTS
-             (SELECT 1 FROM channels WHERE id = channel_id AND deleted_at IS NULL)",
+             (SELECT 1 FROM channels WHERE id = channel_id AND deleted_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM channels
+                 WHERE parent_message_id = channel_id AND deleted_at IS NULL)",
         )
         .bind(now_ms() - UNSENT_AFTER_MS)
         .execute(&self.pool)

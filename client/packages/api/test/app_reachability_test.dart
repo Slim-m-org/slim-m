@@ -88,6 +88,18 @@ const Map<String, String> _allowlist = {
       '"delete this author\'s recent messages" as a single action yet. Same '
       'shape bulkDeleteMessages itself carried in this allowlist until MOD13 '
       'built the multi-select that finally called it',
+  'setThreadLock':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'listThreadMembers':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'addThreadMember':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'removeThreadMember':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
   'uploadAttachmentStream': 'the single-request half of '
       'uploadAttachmentAuto, which is what the composer calls: it picks this '
       'for small files and for servers without upload sessions, so the app '

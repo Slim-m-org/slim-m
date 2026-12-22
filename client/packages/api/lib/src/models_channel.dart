@@ -359,6 +359,21 @@ class ThreadListItem {
       );
 }
 
+/// Somebody in a thread, from [SlimmApiThreads.listThreadMembers].
+class ThreadMember {
+  const ThreadMember({required this.userId, required this.joinedAt});
+
+  final String userId;
+
+  /// When they came in or first wrote, in epoch milliseconds.
+  final int joinedAt;
+
+  factory ThreadMember.fromJson(Map<String, dynamic> json) => ThreadMember(
+        userId: json['user_id'] as String,
+        joinedAt: json['joined_at'] as int,
+      );
+}
+
 /// One rail section's ordered contents, as a drag produces: the category it
 /// names (null for the implicit uncategorised section) and every channel now
 /// filed under it, in display order. The request shape

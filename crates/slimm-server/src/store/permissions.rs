@@ -7,6 +7,7 @@
 use uuid::Uuid;
 
 use super::Store;
+use super::thread_care::lock_deny;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::{Overwrite, Permissions, evaluate};
 
@@ -322,6 +323,10 @@ impl Store {
         user_id: UserId,
         channel: super::Channel,
     ) -> anyhow::Result<Permissions> {
+        let locked = match channel.parent_message_id {
+            Some(_) => self.thread_is_locked(channel.id).await?,
+            None => false,
+        };
         // A thread never has overwrites of its own; see `permission_channel`.
         let Some(channel) = self.permission_channel(channel).await? else {
             return Ok(Permissions::NONE);
@@ -334,7 +339,8 @@ impl Store {
 
         let roles = self.load_roles(user_id).await?;
         let overwrites = self.channel_overwrites(channel_id).await?;
-        Ok(roles.evaluate_for(user_id, &overwrites).permissions)
+        let held = roles.evaluate_for(user_id, &overwrites).permissions;
+        Ok(held.remove(lock_deny(held, locked)))
     }
 
     /// What `user_id` would hold in a channel synced with `category`: its

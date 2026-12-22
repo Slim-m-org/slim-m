@@ -73,6 +73,7 @@ mod retention_publish_burst;
 mod send_dropped_request;
 mod send_retry_repairs;
 mod space_link_previews;
+mod thread_care;
 mod thread_listing;
 mod thread_parent;
 mod thread_reply_count;
