@@ -19,6 +19,7 @@ use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::require_participant;
 use super::post_commit::run_to_completion;
+use super::voice::voice_ring::finish_call;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -214,7 +215,8 @@ async fn leave(
         .remove_participant(channel_id, ctx.user_id)
         .await
     {
-        Ok(()) | Err(VoiceError::Unavailable) => {}
+        Ok(()) => finish_call(&state, channel_id).await,
+        Err(VoiceError::Unavailable) => {}
         Err(VoiceError::Internal(err)) => {
             tracing::warn!(%err, %channel_id, "could not remove a leaver from a group call");
         }

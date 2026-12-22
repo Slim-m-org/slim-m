@@ -19650,7 +19650,9 @@ components:
             labelled as the module's (the same footer and origin record as
             message.post), instead of returning it. The response then carries
             `message_id` and no `output`. Needs `channel_id`; the caller needs
-            view and send permission there. A failed run posts nothing.
+            view and send permission there. A failed run posts nothing. Output
+            too long for one message is posted cut, ending in a line that says
+            so; without `post_output` it is returned whole.
         reply_to_id:
           type: string
           description: The message a posted output replies to; only with `post_output`.
@@ -24010,9 +24012,12 @@ components:
           format: int64
           nullable: true
           description: >-
-            How long the longest-present listed participant has been in the
-            room, in milliseconds - the call's age. An age rather than a start
-            time so every client reads the same length whatever its clock says.
+            How long the call has been going, in milliseconds: since the room
+            last went from empty to occupied, so it holds when the person who
+            started it leaves and rejoins. Counted from when the longest-present
+            listed participant joined, moved back through the recorded joins and
+            leaves of those there before them. An age rather than a start time
+            so every client reads the same length whatever its clock says.
             Null when nobody is listed.
 
     VoiceRosterParticipant:
@@ -24527,7 +24532,7 @@ components:
             - $ref: "#/components/schemas/CallStatsFillers"
         languages:
           type: array
-          description: Ranked by talk time. Small ones are folded into `other`.
+          description: Ranked by talk time. Ones under a minute are folded into `other`.
           items:
             $ref: "#/components/schemas/CallStatsLanguage"
         vocabulary:
@@ -25245,6 +25250,12 @@ components:
           description: >
             On an `edit`, present and true when the message's link-preview
             cards were removed. Applies even when `content` is absent.
+        call:
+          $ref: "#/components/schemas/CallRecord"
+          description: >
+            On an `edit` of a message that records a call, the call as it is
+            now: its length is stored when the call ends, as an edit. Absent
+            on every other op.
 
     ClientFrame:
       description: A frame sent by the client over the WebSocket.
@@ -26686,7 +26697,13 @@ components:
             This edit's place in the channel's message-op stream, a different
             sequence from `seq`. Absent from a server with no op stream.
         message:
-          $ref: "#/components/schemas/Message"
+          allOf:
+            - $ref: "#/components/schemas/Message"
+          description: >
+            The edited message. For a DM call record this frame is also how a
+            finished call's length arrives: `call.duration_ms` is set once the
+            last participant has left, and the message's content and
+            `edited_at` do not change.
 
     MessageDeleted:
       type: object

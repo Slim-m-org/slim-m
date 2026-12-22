@@ -19,6 +19,8 @@ use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::messages::validate_content;
 use super::module_hooks::{Action, Draft, HookPoint, check_permission, intercept};
+use super::module_output_fit::fit;
+use crate::hidden_chars::strip_reading_rewrites;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::module_runtime::{
@@ -195,6 +197,7 @@ pub(super) fn surface_posting_as(
         mass_authority: module.bot_user_id,
         channel,
         reply_to: None,
+        cut_to_fit: false,
     }))
 }
 
@@ -217,6 +220,7 @@ pub(crate) async fn post_command_output(
         mass_authority: module.bot_user_id,
         channel,
         reply_to,
+        cut_to_fit: true,
     }
     .post_async(None, content)
     .await
@@ -336,6 +340,8 @@ struct ChannelPoster {
     channel: ChannelId,
     /// The message a slash command's output answers, if the member was replying.
     reply_to: Option<MessageId>,
+    /// A command's output is cut to a message's length; a module's own post that long is refused.
+    cut_to_fit: bool,
 }
 
 impl MessagePoster for ChannelPoster {
@@ -386,9 +392,13 @@ impl ChannelPoster {
         if hides_text(content) {
             return Err(PostRefused("content contains hidden characters"));
         }
-        let expanded =
-            super::module_mentions::expand(state, &self.module_id, channel_id, content).await;
-        let tokened = expanded.named;
+        let content = strip_reading_rewrites(content);
+        let mut expanded =
+            super::module_mentions::expand(state, &self.module_id, channel_id, &content).await;
+        if self.cut_to_fit {
+            expanded = fit(expanded);
+        }
+        let tokened = expanded.named();
         let content = &*validate_content(&expanded.text, false)
             .map_err(|_| PostRefused("content is empty or too long"))?;
         let slow_mode_window_ms = enforce_slow_mode(state, channel_id, self.user_id)

@@ -115,6 +115,7 @@ pub(crate) mod module_host;
 mod module_logs;
 mod module_mentions;
 mod module_net;
+mod module_output_fit;
 mod module_panels;
 pub mod module_rooms;
 mod module_run;

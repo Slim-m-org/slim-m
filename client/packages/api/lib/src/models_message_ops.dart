@@ -12,6 +12,8 @@
 /// A sibling of `models.dart`, which holds `ScopeCursor` and `ScopeDelta`.
 library;
 
+import 'models_call_record.dart';
+
 /// One row of the message op stream.
 ///
 /// No op carries an actor, on any kind, ever. The live `message.deleted` frame
@@ -42,6 +44,9 @@ sealed class MessageOp {
           editedAt: json['edited_at'] as int?,
           forwardedRemoved: json['forwarded_removed'] as bool? ?? false,
           linkPreviewsRemoved: json['link_previews_removed'] as bool? ?? false,
+          call: json['call'] == null
+              ? null
+              : CallRecord.fromJson(json['call'] as Map<String, dynamic>),
         ),
       'delete' => MessageDeleteOp(
           seq: seq,
@@ -74,6 +79,7 @@ class MessageEditOp extends MessageOp {
     required this.editedAt,
     this.forwardedRemoved = false,
     this.linkPreviewsRemoved = false,
+    this.call,
   });
 
   final String? content;
@@ -86,6 +92,9 @@ class MessageEditOp extends MessageOp {
   /// The message's link-preview cards were removed; hide them even when
   /// [content] is absent.
   final bool linkPreviewsRemoved;
+
+  /// The call the message records, as it is now: its length arrives as an edit.
+  final CallRecord? call;
 }
 
 /// A message was deleted.

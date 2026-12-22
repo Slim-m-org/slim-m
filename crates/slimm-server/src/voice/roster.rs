@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::ids::{ChannelId, UserId};
+use crate::store::{Store, VoiceEvent};
 
 use super::webhook::is_screen_share_source;
 use super::{VoiceError, VoiceService, room_for_channel};
@@ -59,17 +60,26 @@ struct CachedRoster {
     participants: Vec<RoomParticipant>,
 }
 
-type Slot = Arc<tokio::sync::Mutex<Option<CachedRoster>>>;
+struct CachedEvents {
+    fetched: Instant,
+    events: Arc<Vec<VoiceEvent>>,
+}
 
-/// Roster reads shared per channel: concurrent and repeated polls make one SFU call.
+#[derive(Default)]
+struct Slot {
+    roster: tokio::sync::Mutex<Option<CachedRoster>>,
+    events: tokio::sync::Mutex<Option<CachedEvents>>,
+}
+
+/// Roster reads shared per channel: concurrent and repeated polls make one SFU call and one history read.
 #[derive(Clone, Default)]
 pub struct RosterCache {
-    entries: Arc<Mutex<HashMap<ChannelId, Slot>>>,
+    entries: Arc<Mutex<HashMap<ChannelId, Arc<Slot>>>>,
     epoch: Arc<AtomicU64>,
 }
 
 impl RosterCache {
-    fn slot(&self, channel_id: ChannelId) -> Slot {
+    fn slot(&self, channel_id: ChannelId) -> Arc<Slot> {
         let mut entries = self
             .entries
             .lock()
@@ -85,6 +95,26 @@ impl RosterCache {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         entries.remove(&channel_id);
+    }
+
+    /// The channel's recorded voice events, read once per [`ROSTER_TTL`] however many viewers poll:
+    /// a busy channel holds thousands, and a stale read only delays a new call's start by that long.
+    pub async fn voice_events(
+        &self,
+        store: &Store,
+        channel_id: ChannelId,
+    ) -> anyhow::Result<Arc<Vec<VoiceEvent>>> {
+        let slot = self.slot(channel_id);
+        let mut held = slot.events.lock().await;
+        if let Some(cached) = held.as_ref().filter(|c| c.fetched.elapsed() < ROSTER_TTL) {
+            return Ok(cached.events.clone());
+        }
+        let events = Arc::new(store.voice_events(channel_id).await?);
+        *held = Some(CachedEvents {
+            fetched: Instant::now(),
+            events: events.clone(),
+        });
+        Ok(events)
     }
 }
 
@@ -175,7 +205,7 @@ impl VoiceService {
         channel_id: ChannelId,
     ) -> Result<Vec<RoomParticipant>, VoiceError> {
         let slot = self.roster_cache.slot(channel_id);
-        let mut held = slot.lock().await;
+        let mut held = slot.roster.lock().await;
         if let Some(cached) = held.as_ref().filter(|c| c.fetched.elapsed() < ROSTER_TTL) {
             return Ok(cached.participants.clone());
         }

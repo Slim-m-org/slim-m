@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use sqlx::{QueryBuilder, Row, Sqlite, Transaction};
 
-use super::super::Store;
+use super::super::{CallRecord, Store};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// One page of a channel's message op stream, with the head it was read
@@ -57,6 +57,8 @@ pub struct MessageOpEntry {
     /// The message's link-preview cards were removed, joined at read time like
     /// `forwarded_removed`. Only ever true on an `edit`.
     pub link_previews_removed: bool,
+    /// The finished call the message records, joined at read time: its length arrives as an edit.
+    pub call: Option<CallRecord>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,12 +159,16 @@ impl Store {
                       o.created_at AS "created_at!: i64",
                       m.content AS "content?: String", m.edited_at AS "edited_at?: i64",
                       (f.origin_removed_at IS NOT NULL) AS "forwarded_removed!: bool",
-                      (s.message_id IS NOT NULL) AS "link_previews_removed!: bool"
+                      (s.message_id IS NOT NULL) AS "link_previews_removed!: bool",
+                      c.outcome AS "call_outcome?: String", c.caller_id AS "call_caller_id?: UserId",
+                      c.duration_ms AS "call_duration_ms?: i64",
+                      c.created_at AS "call_created_at?: i64"
                FROM message_ops o
                LEFT JOIN messages m
                  ON m.id = o.message_id AND o.kind = 'edit' AND m.deleted_at IS NULL
                LEFT JOIN message_forwards f ON f.message_id = m.id
                LEFT JOIN message_link_preview_suppressions s ON s.message_id = m.id
+               LEFT JOIN call_records c ON c.message_id = m.id
                WHERE o.channel_id = ? AND o.seq > ?
                ORDER BY o.seq ASC
                LIMIT ?"#,
@@ -177,6 +183,13 @@ impl Store {
         let ops = rows
             .into_iter()
             .filter_map(|row| {
+                let recorded = row.call_outcome.zip(row.call_created_at);
+                let call = recorded.map(|(outcome, created_at)| CallRecord {
+                    caller_id: row.call_caller_id,
+                    outcome,
+                    duration_ms: row.call_duration_ms,
+                    created_at,
+                });
                 Some(MessageOpEntry {
                     seq: row.seq,
                     message_id: row.message_id,
@@ -187,6 +200,7 @@ impl Store {
                     edited_at: row.edited_at,
                     forwarded_removed: row.forwarded_removed,
                     link_previews_removed: row.link_previews_removed,
+                    call,
                 })
             })
             .collect();

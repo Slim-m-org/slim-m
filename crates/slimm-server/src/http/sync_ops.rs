@@ -13,6 +13,7 @@
 use serde::Serialize;
 
 use super::AppState;
+use super::messages::CallDto;
 use crate::ids::ChannelId;
 use crate::store::{MessageOpEntry, MessageOpKind};
 
@@ -50,6 +51,8 @@ pub(super) struct MessageOpDto {
     pub forwarded_removed: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub link_previews_removed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call: Option<CallDto>,
 }
 
 /// What the ops half contributed to one scope.
@@ -170,6 +173,7 @@ fn dto_from(entry: MessageOpEntry) -> MessageOpDto {
         edited_at,
         forwarded_removed: entry.forwarded_removed,
         link_previews_removed: entry.link_previews_removed,
+        call: entry.call.map(CallDto::from),
     }
 }
 
@@ -229,6 +233,7 @@ mod tests {
             edited_at: Some(seq),
             forwarded_removed: false,
             link_previews_removed: false,
+            call: None,
         }
     }
 
@@ -242,6 +247,7 @@ mod tests {
             edited_at: None,
             forwarded_removed: false,
             link_previews_removed: false,
+            call: None,
         }
     }
 

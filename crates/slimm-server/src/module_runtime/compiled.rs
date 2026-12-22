@@ -27,7 +27,7 @@ fn engine() -> &'static Engine {
     ENGINE.get_or_init(|| {
         let mut config = Config::default();
         config.consume_fuel(true);
-        // wasmi 2.0.2 still fails a lazily translated call when a fuel slice ends mid-translation (tests_lazy.rs).
+        // wasmi before 2.0.6 fails a lazily translated call when a fuel slice ends mid-translation (tests_lazy.rs).
         config.compilation_mode(wasmi::CompilationMode::Eager);
         Engine::new(&config)
     })

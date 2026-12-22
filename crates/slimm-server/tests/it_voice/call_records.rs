@@ -24,15 +24,20 @@ use tower::ServiceExt;
 use crate::support;
 use support::app::{json_body, register_token_id as register, request_bare as request};
 
-struct Harness {
-    app: Router,
-    store: Store,
-    voice: VoiceService,
-    hub: Hub,
+pub(super) struct Harness {
+    pub(super) app: Router,
+    pub(super) state: slimm_server::http::AppState,
+    pub(super) store: Store,
+    pub(super) voice: VoiceService,
+    pub(super) hub: Hub,
     _guard: support::TestDbGuard,
 }
 
-async fn harness() -> Harness {
+pub(super) async fn harness() -> Harness {
+    harness_with_sfu("wss://livekit.example.com").await
+}
+
+pub(super) async fn harness_with_sfu(url: &str) -> Harness {
     let (path, guard) = support::TestDbGuard::new("slimm-call-records-test");
     let config = Config {
         port: 0,
@@ -42,18 +47,16 @@ async fn harness() -> Harness {
     };
     let pool = db::connect(&config).await.expect("connect + migrate");
     let store = Store::new(pool);
-    let voice = VoiceService::for_test(
-        "wss://livekit.example.com",
-        "APItestkey",
-        "a-test-secret-of-at-least-32-characters",
-    );
+    let voice =
+        VoiceService::for_test(url, "APItestkey", "a-test-secret-of-at-least-32-characters");
     let hub = Hub::new();
-    let app = support::app::builder(store.clone())
+    let state = support::app::builder(store.clone())
         .hub(hub.clone())
         .voice(voice.clone())
-        .router();
+        .build();
     Harness {
-        app,
+        app: slimm_server::http::router(state.clone()),
+        state,
         store,
         voice,
         hub,
@@ -61,7 +64,7 @@ async fn harness() -> Harness {
     }
 }
 
-async fn open_dm(app: &Router, token: &str, target_id: &str) -> String {
+pub(super) async fn open_dm(app: &Router, token: &str, target_id: &str) -> String {
     let response = app
         .clone()
         .oneshot(request("POST", &format!("/dms/{target_id}"), Some(token)))
@@ -75,7 +78,7 @@ async fn open_dm(app: &Router, token: &str, target_id: &str) -> String {
 }
 
 /// The caller joins the call first: a ring only goes out once they are in it.
-async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
+pub(super) async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
     app.clone()
         .oneshot(request(
             "POST",
@@ -97,7 +100,7 @@ async fn ring(app: &Router, channel_id: &str, token: &str) -> StatusCode {
 
 /// Every call record in a channel, read the way a client reads them: off the
 /// ordinary message list, not a route of its own.
-async fn calls_in(app: &Router, channel_id: &str, token: &str) -> Vec<Value> {
+pub(super) async fn calls_in(app: &Router, channel_id: &str, token: &str) -> Vec<Value> {
     let response = app
         .clone()
         .oneshot(request(

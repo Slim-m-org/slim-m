@@ -236,5 +236,30 @@ void main() {
       expect(flagged.linkPreviewsRemoved, isTrue);
       expect(plain.linkPreviewsRemoved, isFalse);
     });
+
+    test('an edit op carries the call its message records, or none', () {
+      final ended = MessageOp.fromJson({
+        'seq': 3,
+        'kind': 'edit',
+        'message_id': 'm1',
+        'created_at': 1,
+        'content': '',
+        'call': {
+          'caller_id': 'u1',
+          'outcome': 'answered',
+          'duration_ms': 61000,
+        },
+      }) as MessageEditOp;
+      final plain = MessageOp.fromJson({
+        'seq': 4,
+        'kind': 'edit',
+        'message_id': 'm1',
+        'created_at': 1,
+      }) as MessageEditOp;
+
+      expect(ended.call!.outcome, CallOutcome.answered);
+      expect(ended.call!.durationMs, 61000);
+      expect(plain.call, isNull);
+    });
   });
 }

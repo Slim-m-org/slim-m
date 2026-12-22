@@ -317,6 +317,7 @@ class SyncCatchUp {
       return _OpsStep.proceed;
     }
     if (delta.ops.isEmpty) return _OpsStep.proceed;
+    _ref.read(messageExtrasProvider.notifier).applyCallOps(delta.ops);
     final outcome = await applyOps(store, delta.channelId, delta.ops);
     if (!isCurrent()) return _OpsStep.stale;
     if (outcome != OpsOutcome.needsReset) return _OpsStep.proceed;

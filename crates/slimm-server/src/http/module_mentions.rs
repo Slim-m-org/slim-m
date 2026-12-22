@@ -7,6 +7,7 @@
 //! [`UNRESOLVED`]; a malformed one stays the literal text it wrote.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use super::AppState;
 use super::module_caller::{caller_name, module_caller_id};
@@ -25,8 +26,18 @@ const ID_LEN: usize = 64;
 /// A post's content with its tokens written out, and the members those tokens named.
 pub(super) struct Expanded {
     pub text: String,
-    /// Exactly the members whose caller ids the tokens held, whatever name they were written as.
-    pub named: Vec<UserId>,
+    /// Where in `text` each member whose caller id a token held was written, in order.
+    pub written: Vec<(Range<usize>, UserId)>,
+}
+
+impl Expanded {
+    /// Exactly the members the tokens named, whatever name they were written as.
+    pub(super) fn named(&self) -> Vec<UserId> {
+        let mut named: Vec<UserId> = self.written.iter().map(|(_, user)| *user).collect();
+        named.sort();
+        named.dedup();
+        named
+    }
 }
 
 /// `content` with each usable token written as `@username`, or as a name that is not a mention.
@@ -40,7 +51,7 @@ pub(super) async fn expand(
     if tokens.is_empty() {
         return Expanded {
             text: content.to_owned(),
-            named: Vec::new(),
+            written: Vec::new(),
         };
     }
     let shown = match resolve(state, module_id, channel, &tokens).await {
@@ -50,11 +61,7 @@ pub(super) async fn expand(
             HashMap::new()
         }
     };
-    let named = shown.values().map(|(user, _)| *user).collect();
-    Expanded {
-        text: splice(content, &tokens, &shown),
-        named,
-    }
+    splice(content, &tokens, &shown)
 }
 
 struct Token<'a> {
@@ -138,23 +145,27 @@ fn splice(
     content: &str,
     tokens: &[Token<'_>],
     shown: &HashMap<String, (UserId, String)>,
-) -> String {
+) -> Expanded {
     let mut out = String::with_capacity(content.len());
+    let mut written = Vec::new();
     let mut copied = 0;
     for (index, token) in tokens.iter().enumerate() {
-        let text = (index < MAX_TOKEN_MENTIONS)
+        let named = (index < MAX_TOKEN_MENTIONS)
             .then(|| shown.get(&token.id.to_ascii_lowercase()))
-            .flatten()
-            .map_or(UNRESOLVED, |(_, text)| text.as_str());
+            .flatten();
         out.push_str(&content[copied..token.start]);
-        out.push_str(text);
+        let start = out.len();
+        out.push_str(named.map_or(UNRESOLVED, |(_, text)| text.as_str()));
+        if let Some((user, _)) = named {
+            written.push((start..out.len(), *user));
+        }
         if runs_on(&content[token.end..]) {
             out.push(' ');
         }
         copied = token.end;
     }
     out.push_str(&content[copied..]);
-    out
+    Expanded { text: out, written }
 }
 
 /// Whether the text after a mention would read as part of the username.
@@ -200,7 +211,9 @@ mod tests {
         );
         let tokens = find_tokens(&text);
         let shown = HashMap::from([(id('a'), (UserId::generate(), "@ada".to_owned()))]);
-        assert_eq!(splice(&text, &tokens, &shown), "@ada and a member!");
+        let out = splice(&text, &tokens, &shown);
+        assert_eq!(out.text, "@ada and a member!");
+        assert_eq!(out.written, [(0..4, shown[&id('a')].0)]);
     }
 
     #[test]
@@ -208,7 +221,7 @@ mod tests {
         let one = format!("{{{{mention:{}}}}}", id('a'));
         let text = vec![one.clone(); MAX_TOKEN_MENTIONS + 2].join(",");
         let shown = HashMap::from([(id('a'), (UserId::generate(), "@ada".to_owned()))]);
-        let out = splice(&text, &find_tokens(&text), &shown);
+        let out = splice(&text, &find_tokens(&text), &shown).text;
         assert_eq!(out.matches("@ada").count(), MAX_TOKEN_MENTIONS);
         assert_eq!(out.matches(UNRESOLVED).count(), 2);
         assert!(!out.contains("mention:"), "{out}");
@@ -217,7 +230,7 @@ mod tests {
     #[test]
     fn a_malformed_token_stays_literal_beside_an_unresolved_one() {
         let text = format!("{{{{mention:abc}}}} {{{{mention:{}}}}}x", id('c'));
-        let out = splice(&text, &find_tokens(&text), &HashMap::new());
+        let out = splice(&text, &find_tokens(&text), &HashMap::new()).text;
         assert_eq!(out, "{{mention:abc}} a member x");
     }
 
@@ -232,6 +245,9 @@ mod tests {
     fn text_that_would_join_the_name_gets_a_space() {
         let text = format!("{{{{mention:{}}}}}x {{{{mention:{}}}}}.", id('a'), id('a'));
         let shown = HashMap::from([(id('a'), (UserId::generate(), "@ada".to_owned()))]);
-        assert_eq!(splice(&text, &find_tokens(&text), &shown), "@ada x @ada.");
+        assert_eq!(
+            splice(&text, &find_tokens(&text), &shown).text,
+            "@ada x @ada."
+        );
     }
 }

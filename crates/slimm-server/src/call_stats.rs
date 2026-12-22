@@ -12,9 +12,8 @@ const DAY_MS: i64 = 86_400_000;
 const MINUTE_MS: i64 = 60_000;
 /// Talk time under which a pace says nothing.
 const PACE_MIN_MS: i64 = MINUTE_MS;
-/// A language below both of these goes into "other".
-const OWN_LANGUAGE_SHARE: f64 = 0.05;
-const OWN_LANGUAGE_MS: i64 = 2 * MINUTE_MS;
+/// Talk time under which a language goes into "other", since a few misheard seconds name one too.
+const OWN_LANGUAGE_MS: i64 = MINUTE_MS;
 /// A window up to this long is bucketed by day, a longer one by week.
 pub const DAY_BUCKET_LIMIT_DAYS: i64 = 92;
 pub const OTHER: &str = "other";
@@ -282,8 +281,7 @@ impl Tally {
         let mut own = Vec::new();
         let mut other = Language::default();
         for (code, lang) in &self.languages {
-            let share = lang.talk_ms as f64 / self.talk_ms.max(1) as f64;
-            if code.is_empty() || share < OWN_LANGUAGE_SHARE || lang.talk_ms < OWN_LANGUAGE_MS {
+            if code.is_empty() || lang.talk_ms < OWN_LANGUAGE_MS {
                 other.talk_ms += lang.talk_ms;
                 other.units += lang.units;
             } else {

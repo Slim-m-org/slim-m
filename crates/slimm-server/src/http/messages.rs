@@ -34,7 +34,7 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::Edited;
 
-pub(crate) use self::message_dto::{AttachmentDto, MessageDto, ReactionDto};
+pub(crate) use self::message_dto::{AttachmentDto, CallDto, MessageDto, ReactionDto};
 pub(crate) use self::message_validation::parse_uuid;
 
 pub(super) mod message_components;
@@ -51,7 +51,7 @@ mod message_send;
 pub(super) mod message_validation;
 pub(super) mod messages_bulk;
 pub(super) mod messages_bulk_window;
-pub(super) use self::message_validation::validate_content;
+pub(super) use self::message_validation::{MESSAGE_MAX_CHARS, validate_content};
 
 /// Message bodies carry one text field; cap it generously but bounded.
 const MESSAGE_BODY_LIMIT: usize = 64 * 1024;
@@ -300,6 +300,7 @@ async fn edit(
                 message: Arc::new(message.clone()),
                 op_seq,
                 forwarded: forwarded.clone().map(Arc::new),
+                call: None,
                 lookups: Default::default(),
             }));
             // A bare MessageEdited frame cannot shrink a client's cached runs (message_extras.dart), so this is the only signal that does.

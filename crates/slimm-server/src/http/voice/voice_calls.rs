@@ -15,7 +15,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, Json, Query, enforce};
 use super::super::messages::parse_uuid;
-use crate::call_history::{Call, segment};
+use crate::call_history::{Call, began_at, segment};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::Visibility;
@@ -213,4 +213,23 @@ async fn hidden_from(
         .into_iter()
         .filter(|id| visibilities.get(id) == Some(&Visibility::Hidden))
         .collect())
+}
+
+/// When the call going on in `channel_id` began, from `earliest_join` of those `viewer` is shown
+/// and the recorded history, so it holds when the starter leaves.
+pub(super) async fn call_start(
+    state: &AppState,
+    viewer: UserId,
+    channel_id: ChannelId,
+    earliest_join: i64,
+) -> Result<i64, ApiError> {
+    let cache = state.voice.roster_cache();
+    let all = cache.voice_events(&state.store, channel_id).await?;
+    // Leaving hidden people out can only start it later, so there is nobody to look up.
+    if began_at(all.iter(), earliest_join) == earliest_join {
+        return Ok(earliest_join);
+    }
+    let hidden = hidden_from(state, viewer, &all).await?;
+    let shown = all.iter().filter(|e| !hidden.contains(&e.user_id));
+    Ok(began_at(shown, earliest_join))
 }

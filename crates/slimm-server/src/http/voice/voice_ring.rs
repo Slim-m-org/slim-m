@@ -373,7 +373,9 @@ async fn decline(
         )
         .await;
         match state.voice.remove_participant(channel_id, caller_id).await {
-            Ok(()) | Err(VoiceError::Unavailable) => {}
+            // They may have still been on an earlier answered call, which their own hangup can no longer end.
+            Ok(()) => finish_call(&state, channel_id).await,
+            Err(VoiceError::Unavailable) => {}
             Err(VoiceError::Internal(err)) => {
                 tracing::warn!(error = %err, %channel_id, "failed to remove a caller after a declined ring");
             }
@@ -382,7 +384,8 @@ async fn decline(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// [`crate::voice::record_finished_call`] for a handler holding the whole `AppState`.
+/// [`crate::voice::record_finished_call`] for a handler holding the whole `AppState`, which also
+/// remembers an answered call so [`finish_call`] can give its record a length.
 pub(crate) async fn record_call(
     state: &AppState,
     channel_id: ChannelId,
@@ -390,7 +393,7 @@ pub(crate) async fn record_call(
     caller_id: crate::ids::UserId,
     outcome: CallRingOutcome,
 ) {
-    crate::voice::record_finished_call(
+    let open = crate::voice::record_finished_call(
         &state.store,
         &state.hub,
         &state.push,
@@ -400,4 +403,13 @@ pub(crate) async fn record_call(
         outcome,
     )
     .await;
+    if let Some(open) = open {
+        crate::voice::begin_answered_call(&state.store, &state.hub, &state.voice, channel_id, open)
+            .await;
+    }
+}
+
+/// [`crate::voice::finish_answered_call`] for a handler holding the whole `AppState`.
+pub(crate) async fn finish_call(state: &AppState, channel_id: ChannelId) {
+    crate::voice::finish_answered_call(&state.store, &state.hub, &state.voice, channel_id).await;
 }

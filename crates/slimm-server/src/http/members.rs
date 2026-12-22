@@ -32,6 +32,7 @@ use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::role_ladder::Ladder;
 use super::safety::validate_reason;
+use super::voice::voice_ring::finish_call;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -485,8 +486,9 @@ pub(super) async fn evict_from_rooms(state: &AppState, target: UserId, voice_roo
     stream::iter(rooms)
         .for_each_concurrent(ROOM_EVICT_CONCURRENCY, |channel_id| async move {
             match state.voice.remove_participant(channel_id, target).await {
+                Ok(()) => finish_call(state, channel_id).await,
                 // No SFU configured at all: there is no call to evict anyone from.
-                Ok(()) | Err(VoiceError::Unavailable) => {}
+                Err(VoiceError::Unavailable) => {}
                 Err(VoiceError::Internal(err)) => {
                     tracing::warn!(%err, "could not evict a moderated member from voice");
                 }

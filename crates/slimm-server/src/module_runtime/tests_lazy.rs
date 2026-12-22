@@ -61,7 +61,7 @@ fn run_on_a_lazy_engine(iterations: u32) -> Result<i64, RunError> {
     call_sliced(&mut store, &run, (0, 0), (&mut budget, deadline))
 }
 
-/// wasmi 0.51.5 panicked resuming here; 2.0.2 fails the call with a fuel error instead, so the engine stays eager.
+/// wasmi 0.51.5 panicked resuming here and 2.0.2 failed the call with a fuel error, so the engine was made eager.
 #[tokio::test]
 async fn a_run_resumed_after_a_fuel_slice_reaches_its_indirect_call() {
     for iterations in SWEEP.step_by(10_000) {
@@ -71,7 +71,7 @@ async fn a_run_resumed_after_a_fuel_slice_reaches_its_indirect_call() {
 }
 
 /// The wasmi version the ignored test below was last run against.
-const LAZY_CHECKED_WITH: &str = "2.0.2";
+const LAZY_CHECKED_WITH: &str = "2.0.6";
 
 /// Fails on a wasmi upgrade until the ignored lazy test has been run against the new version.
 #[test]
@@ -95,7 +95,7 @@ fn the_lazy_compilation_check_names_the_wasmi_the_lockfile_pins() {
 
 /// Run by hand after a wasmi upgrade: when it passes, lazy translation is safe and `compiled.rs` can drop `Eager`.
 #[test]
-#[ignore = "wasmi 2.0.2 fails a lazily translated call whose slice ends mid-translation"]
+#[ignore = "run by hand after a wasmi upgrade; it passes on 2.0.6"]
 fn a_lazy_engine_survives_a_slice_ending_mid_translation() {
     for iterations in SWEEP.step_by(10_000) {
         let out = run_on_a_lazy_engine(iterations);

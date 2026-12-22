@@ -25,6 +25,7 @@ api.Message _message(
   String? threadChannelId,
   int? threadReplyCount,
   bool mentionsMe = false,
+  api.CallRecord? call,
 }) {
   final base = channelMessage(seq);
   return api.Message(
@@ -40,6 +41,7 @@ api.Message _message(
     threadChannelId: threadChannelId,
     threadReplyCount: threadReplyCount,
     mentionsMe: mentionsMe,
+    call: call,
   );
 }
 
@@ -128,4 +130,21 @@ void main() {
       expect(extras.extrasFor('m1').mentionsMe, isFalse);
     },
   );
+
+  test('a page read before a call ended does not take its length back', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final extras = container.read(messageExtrasProvider.notifier);
+    const going = api.CallRecord(outcome: api.CallOutcome.answered);
+    const ended = api.CallRecord(
+      outcome: api.CallOutcome.answered,
+      durationMs: 61000,
+    );
+
+    extras.applyMessages([_message(1, call: going)]);
+    extras.applyMessage(_message(1, call: ended));
+    extras.applyMessages([_message(1, call: going)]);
+
+    expect(extras.extrasFor('m1').call?.durationMs, 61000);
+  });
 }
