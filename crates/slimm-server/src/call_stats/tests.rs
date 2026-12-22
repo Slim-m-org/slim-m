@@ -80,6 +80,26 @@ fn a_fixture_gives_hand_computed_numbers() {
 }
 
 #[test]
+fn a_few_minutes_of_a_language_are_named_however_much_was_said_in_another() {
+    let lines = [
+        line(1, "2026-10-24T10:00:00Z", 6000, Some("en"), "a long talk"),
+        line(1, "2026-10-24T12:00:00Z", 180, Some("es"), "hola a todos"),
+        line(1, "2026-10-24T12:10:00Z", 59, Some("fr"), "bonjour"),
+        line(1, "2026-10-24T12:20:00Z", 300, None, "no language heard"),
+    ];
+    let stats = tally("UTC", &lines).finish(false);
+    let codes: Vec<_> = stats
+        .languages
+        .iter()
+        .map(|l| (l.code.as_str(), l.talk_ms))
+        .collect();
+    assert_eq!(
+        codes,
+        [("en", 6_000_000), ("es", 180_000), ("other", 359_000)]
+    );
+}
+
+#[test]
 fn a_short_stretch_of_talk_has_no_pace_and_a_japanese_line_counts_characters() {
     let one = [line(
         1,

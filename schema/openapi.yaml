@@ -24528,7 +24528,7 @@ components:
             - $ref: "#/components/schemas/CallStatsFillers"
         languages:
           type: array
-          description: Ranked by talk time. Small ones are folded into `other`.
+          description: Ranked by talk time. Ones under a minute are folded into `other`.
           items:
             $ref: "#/components/schemas/CallStatsLanguage"
         vocabulary:
