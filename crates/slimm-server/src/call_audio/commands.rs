@@ -158,10 +158,13 @@ fn command(rest: &[String], raw: &str) -> Parsed {
     stream(rest).map_or(Parsed::None, Parsed::Stream)
 }
 
-/// A note's text, without a leading "this" or "that" that `raw` follows with punctuation; nothing left is no note.
+/// A note's text, without a leading "this" or "that" that ends its clause in `raw`; nothing left is no note.
 fn note(text: &[String], raw: &str) -> Parsed {
     let text = match text.first() {
-        Some(first) if NOTE_LEAD.contains(&first.as_str()) && lead_ends_a_clause(raw, first) => {
+        Some(first)
+            if NOTE_LEAD.contains(&first.as_str())
+                && (text.len() == 1 || lead_ends_a_clause(raw, first)) =>
+        {
             &text[1..]
         }
         _ => text,
@@ -183,7 +186,9 @@ fn lead_ends_a_clause(raw: &str, lead: &str) -> bool {
                 .trim_start()
                 .strip_prefix(lead)
                 .and_then(|rest| rest.chars().next())
-                .is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace())
+                .is_some_and(|c| {
+                    !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\'' | '\u{2019}')
+                })
     })
 }
 

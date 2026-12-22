@@ -315,13 +315,12 @@ fn a_note_drops_a_this_or_that_only_when_punctuation_follows_it() {
             "that guy owes me ten",
         ),
         ("hey space, note this is important", "this is important"),
+        ("hey space, note that's Bob's number", "that s bob s number"),
+        ("hey space, note that\u{2019}s fine", "that s fine"),
     ] {
         assert_eq!(parse(line, &p), Parsed::Note(want.into()), "{line}");
     }
-    assert_eq!(
-        parse("Hey space, note this", &p),
-        Parsed::Note("this".into())
-    );
+    assert_eq!(parse("Hey space, note this", &p), Parsed::None);
     assert_eq!(parse("Hey space, note that.", &p), Parsed::None);
     assert_eq!(parse("Hey space, note this, ", &p), Parsed::None);
 }
@@ -332,21 +331,21 @@ fn a_wake_and_a_cooldown_survive_the_lag_between_speech_and_the_line() {
     let (session, who) = (uuid::Uuid::now_v7(), UserId::generate());
     let mut ears = Listening::default();
     assert_eq!(ears.hear((session, who), 0, "Hey space.", &p), Parsed::Wake);
-    ears.prune(8_000);
+    ears.prune(12_000);
     assert_eq!(
-        ears.hear((session, who), 2_000, "Mark that.", &p),
+        ears.hear((session, who), 8_000, "Mark that.", &p),
         Parsed::Mark,
-        "pruned 8 s after the speech, before the line arrived"
+        "pruned past the wake's end, before a line said within it arrived"
     );
-    ears.prune(8_000);
+    ears.prune(14_000);
     assert_eq!(
-        ears.hear((session, who), 3_000, "hey space mark that", &p),
+        ears.hear((session, who), 9_000, "hey space mark that", &p),
         Parsed::None,
         "the cooldown outlives a prune on lagging wall time"
     );
     ears.prune(200_000);
     assert_eq!(
-        ears.hear((session, who), 9_000, "hey space mark that", &p),
+        ears.hear((session, who), 10_000, "hey space mark that", &p),
         Parsed::Mark,
         "and goes once it is long past"
     );
