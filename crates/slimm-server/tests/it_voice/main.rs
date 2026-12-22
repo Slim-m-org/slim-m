@@ -44,6 +44,7 @@ mod uplink_test;
 mod video_limits;
 mod voice;
 mod voice_access_revoked;
+mod voice_call_age;
 mod voice_call_history;
 mod voice_deafened;
 mod voice_dm;

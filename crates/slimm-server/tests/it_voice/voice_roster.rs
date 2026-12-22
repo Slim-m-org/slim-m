@@ -22,7 +22,7 @@ use tower::ServiceExt;
 use crate::support;
 use support::app::{json_body, request_bare as request};
 
-fn app(store: Store, voice: VoiceService) -> Router {
+pub(crate) fn app(store: Store, voice: VoiceService) -> Router {
     support::app::builder(store).voice(voice).router()
 }
 
@@ -38,7 +38,7 @@ fn patch_request(uri: &str, token: &str, body: Value) -> Request<Body> {
 
 /// A member with a session, built through the store: these tests are about
 /// the roster route, not the registration route.
-async fn member(store: &Store, username: &str) -> (String, String) {
+pub(crate) async fn member(store: &Store, username: &str) -> (String, String) {
     let account = store
         .create_account(username, username, "not-a-real-hash")
         .await
@@ -54,7 +54,7 @@ async fn member(store: &Store, username: &str) -> (String, String) {
 
 /// Answers every `ListParticipants` call with a fixed body, so the shape and
 /// filtering logic get exercised against a real, if canned, response.
-async fn spawn_room_service(participants: Value) -> String {
+pub(crate) async fn spawn_room_service(participants: Value) -> String {
     async fn answer(State(body): State<Value>) -> Json<Value> {
         Json(body)
     }
@@ -85,7 +85,7 @@ fn unreachable_url() -> String {
     "http://127.0.0.1:1".to_owned()
 }
 
-fn voice_at(url: &str) -> VoiceService {
+pub(crate) fn voice_at(url: &str) -> VoiceService {
     VoiceService::for_test(url, "APItestkey", "a-test-secret-of-at-least-32-characters")
 }
 
