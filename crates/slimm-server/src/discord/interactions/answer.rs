@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::cause;
 use crate::discord::compose::{Draft, native_ids};
-use crate::discord::fault::{Answer, OrUnknown};
+use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::posting::{Bot, files_are_fixed};
 use crate::discord::view::View;
 use crate::ids::{ChannelId, MessageId};
@@ -21,6 +21,12 @@ use crate::store::Interaction;
 pub(crate) struct Answering<'a> {
     pub(crate) bot: Bot<'a>,
     pub(crate) interaction: &'a Interaction,
+}
+
+/// A message that is out. Failing to show it to the bot does not take it back.
+pub(crate) struct Posted {
+    pub(crate) id: MessageId,
+    pub(crate) shown: Answer<WireMessage>,
 }
 
 #[derive(Deserialize)]
@@ -51,21 +57,22 @@ impl<'a> Answering<'a> {
     }
 
     /// `promised` is the id a public message was announced under before it existed.
-    pub(crate) async fn send(
-        self,
-        mut draft: Draft,
-        promised: Option<Uuid>,
-    ) -> Answer<(MessageId, WireMessage)> {
+    pub(crate) async fn send(self, mut draft: Draft, promised: Option<Uuid>) -> Answer<Posted> {
         draft.extras.interaction = Some(cause(self.view().store(), self.interaction).await?);
         if draft.ephemeral {
             return self.send_private(draft).await;
         }
         let sent = self.bot.send(self.channel(), draft, promised).await?;
-        self.acknowledge().await?;
-        Ok((MessageId(sent.id), self.view().message(sent).await?))
+        // Sent is sent: only the wait of the person's control depends on this.
+        if self.acknowledge().await.is_err() {
+            tracing::warn!("an interaction was answered but not marked so");
+        }
+        let id = MessageId(sent.id);
+        let shown = self.view().message(sent).await.map_err(Fault::from);
+        Ok(Posted { id, shown })
     }
 
-    async fn send_private(self, draft: Draft) -> Answer<(MessageId, WireMessage)> {
+    async fn send_private(self, draft: Draft) -> Answer<Posted> {
         if draft.is_empty() {
             return Err(error::EMPTY_MESSAGE.into());
         }
@@ -95,7 +102,8 @@ impl<'a> Answering<'a> {
         let id = MessageId(made.id);
         let held = self.view().discord.app.hub.private_messages();
         held.set_extras(id, draft.extras.write());
-        Ok((id, self.private(id).await?))
+        let shown = self.private(id).await;
+        Ok(Posted { id, shown })
     }
 
     async fn private(self, id: MessageId) -> Answer<WireMessage> {

@@ -195,7 +195,11 @@ async fn send_ephemeral(
         message,
     });
     if let Some(press) = anchor.press {
-        super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press).await?;
+        // Already shown: a refusal now would make the bot send it twice.
+        let told = super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press);
+        if told.await.is_err() {
+            tracing::warn!("a press was answered but not marked so");
+        }
     }
     Ok(Json(dto))
 }

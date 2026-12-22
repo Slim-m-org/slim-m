@@ -57,9 +57,9 @@ impl Visit {
         let (store, id) = (self.view.store(), self.interaction.id);
         let (promised, ephemeral) = promise;
         draft.ephemeral = ephemeral;
-        let (made, message) = self.answering().send(draft, Some(promised)).await?;
-        store.set_discord_original(id, Some(made)).await?;
-        Ok(Json(message))
+        let posted = self.answering().send(draft, Some(promised)).await?;
+        store.set_discord_original(id, Some(posted.id)).await?;
+        posted.shown.map(Json)
     }
 
     async fn find(&self, name: &str) -> Answer<MessageId> {
@@ -99,13 +99,13 @@ async fn send(
     if let Some(promise) = visit.promise().await? {
         return visit.keep(promise, draft).await;
     }
-    let (_, message) = visit.answering().send(draft, None).await?;
+    let posted = visit.answering().send(draft, None).await?;
     visit
         .view
         .store()
         .count_discord_followup(visit.interaction.id)
         .await?;
-    Ok(Json(message))
+    posted.shown.map(Json)
 }
 
 async fn one(At((_, _, name)): Place, visit: Visit) -> Answer<Json<Message>> {

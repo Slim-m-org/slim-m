@@ -125,10 +125,12 @@ async fn first(visit: &Visit, callback: Callback, files: Vec<Uploaded>) -> Answe
         reply::MESSAGE => {
             let body: MessageBody = data(&callback)?;
             let draft = draft(view, interaction.channel_id, body, files).await?;
-            let (id, message) = answering.send(draft, None).await?;
+            let posted = answering.send(draft, None).await?;
+            // Before anything else can fail: this is what keeps the claim from being given back.
+            let id = posted.id;
             store.set_discord_original(interaction.id, Some(id)).await?;
             Ok(Done {
-                message: Some((message, id)),
+                message: Some((posted.shown?, id)),
             })
         }
         reply::DEFERRED_MESSAGE => {
