@@ -81,7 +81,7 @@ impl Visit {
         let extras = self.view.extras_of(found).await?;
         let answers = extras
             .interaction
-            .is_some_and(|by| by.id == self.interaction.id.0);
+            .is_some_and(|by| by.id == self.interaction.wire_id);
         match answers || self.interaction.message_id == Some(found) {
             true => Ok(found),
             false => Err(error::UNKNOWN_MESSAGE.into()),

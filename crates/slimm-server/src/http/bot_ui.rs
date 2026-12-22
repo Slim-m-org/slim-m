@@ -8,6 +8,7 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::AppState;
 use super::error::ApiError;
@@ -253,6 +254,7 @@ async fn perform_use(
         kind,
         option_id,
         created_at: now_ms(),
+        wire_id: Uuid::now_v7(),
         answered: false,
     };
     record_and_publish(state, fresh, display_name, InteractionInput::default()).await

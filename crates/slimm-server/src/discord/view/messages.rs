@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 use slimm_discord::attachment::Attachment;
 use slimm_discord::emoji::Reaction;
-use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::ids::Snowflake;
 use slimm_discord::interaction;
 use slimm_discord::message::{
     FLAG_COMPONENTS_V2, FLAG_HAS_THREAD, FLAG_VOICE_MESSAGE, Message as WireMessage, Reference,
@@ -324,7 +324,7 @@ impl View {
     }
 
     async fn cause(&self, cause: &InteractionExtra) -> anyhow::Result<Value> {
-        let id = self.ids().out(Kind::Interaction, cause.id).await?;
+        let id = crate::discord::interactions::number(cause.id);
         let user = self.user_or_gone(UserId(cause.user)).await?;
         let mut metadata = json!({
             "id": id, "type": cause.kind, "user": user,

@@ -22,5 +22,6 @@ mod private_answers;
 mod role_edit;
 mod socket;
 mod typed_commands;
+mod tokens;
 mod voice;
 mod world;

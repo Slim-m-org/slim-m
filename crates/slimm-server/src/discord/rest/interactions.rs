@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use slimm_discord::error::{self, FieldErrors};
-use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::ids::Snowflake;
 use slimm_discord::interaction::{Callback, Modal, Suggestions, reply};
 use slimm_discord::message::{FLAG_EPHEMERAL, Message, MessageBody};
 use uuid::Uuid;
@@ -21,7 +21,7 @@ use crate::discord::Discord;
 use crate::discord::compose::{Uploaded, draft, read};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::interactions::answer::Answering;
-use crate::discord::interactions::{modal, wire_kind};
+use crate::discord::interactions::{modal, number, wire_kind};
 use crate::http::ws::bridge::type_in;
 use crate::ids::MessageId;
 
@@ -52,7 +52,7 @@ async fn answer(
 ) -> Answer<Response> {
     let interaction = &visit.interaction;
     let view = &visit.view;
-    if view.ids().out(Kind::Interaction, interaction.id.0).await? != id {
+    if number(interaction.wire_id) != id {
         return Err(error::UNKNOWN_INTERACTION.into());
     }
     let (callback, files) =

@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::post;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::AppState;
 use super::ephemeral_anchor::Anchor;
@@ -97,6 +98,7 @@ async fn click(
         kind,
         option_id: None,
         created_at: now_ms(),
+        wire_id: Uuid::now_v7(),
         answered: false,
     };
     record_and_publish(&state, fresh, display_name, input).await

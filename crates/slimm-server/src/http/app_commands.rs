@@ -177,6 +177,7 @@ fn interaction(
         kind,
         option_id: None,
         created_at: now_ms(),
+        wire_id: Uuid::now_v7(),
         answered: false,
     }
 }
@@ -210,7 +211,11 @@ async fn suggest(
     }
     let id = InteractionId(Uuid::now_v7());
     let place = (ctx.user_id, channel_id, id);
-    let asked = interaction(&offer, place, InteractionKind::Autocomplete);
+    // Never stored, so the server's own id is the only one it has.
+    let asked = Interaction {
+        wire_id: id.0,
+        ..interaction(&offer, place, InteractionKind::Autocomplete)
+    };
     let mut question = state.hub.suggestions().ask(asked.clone());
     state.hub.publish(Event::InteractionCreated {
         interaction: Arc::new(asked),

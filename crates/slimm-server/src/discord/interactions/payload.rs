@@ -8,7 +8,7 @@ use slimm_discord::interaction::{Interaction as Wire, InteractionData, Modal, Re
 use slimm_discord::permissions;
 
 use super::resolved::Finder;
-use super::{token, wire_kind};
+use super::{Pass, number, wire_kind};
 use crate::discord::view::View;
 use crate::ids::ChannelId;
 use crate::store::{Channel, CommandRun, Interaction, InteractionInput, InteractionKind};
@@ -43,10 +43,10 @@ pub(crate) async fn payload(
     let mut shown = serde_json::to_value(&place)?;
     shown["permissions"] = Value::from(theirs.clone());
     let mut wire = Wire {
-        id: view.ids().out(Kind::Interaction, interaction.id.0).await?,
+        id: number(interaction.wire_id),
         application_id: bot,
         kind,
-        token: token(&store.discord_key().await?, interaction.id),
+        token: Pass::of(interaction).token(&store.discord_key().await?),
         version: 1,
         guild_id: place.guild_id,
         channel_id: Some(place.id),
