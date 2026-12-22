@@ -45,6 +45,7 @@ export 'invite_pending.dart';
 import 'features/accounts/providers/account_host.dart';
 import 'features/accounts/providers/account.dart' show originOf;
 import 'features/accounts/providers/account_providers.dart';
+import 'browser_back_guard.dart';
 import 'callback_route_guard.dart';
 import 'discord_link_callback.dart';
 import 'invite_link.dart';
@@ -132,6 +133,7 @@ class DeepLinkListener {
       container,
     );
     WidgetsBinding.instance.addObserver(listener._guard);
+    WidgetsBinding.instance.addObserver(listener._browserBack);
     listener._subs = [
       for (final links in [container.read(deepLinkUrisProvider), forwarded])
         links.listen(
@@ -152,10 +154,14 @@ class DeepLinkListener {
   /// The account on screen when there is no host to ask.
   final ProviderContainer _home;
   final _guard = CallbackRouteGuard();
+  late final _browserBack = BrowserBackGuard(
+    () => _host?.active?.container ?? _home,
+  );
   late final List<StreamSubscription<Uri>> _subs;
 
   void dispose() {
     WidgetsBinding.instance.removeObserver(_guard);
+    WidgetsBinding.instance.removeObserver(_browserBack);
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }

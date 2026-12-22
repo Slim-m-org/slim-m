@@ -28,14 +28,23 @@ enum WebSessionMode {
 /// A SameSite=Strict cookie only travels to the page's own origin, and a browser only keeps a Secure one over https.
 WebSessionMode webSessionModeFor(Uri server, {bool isWeb = kIsWeb, Uri? page}) {
   if (!isWeb) return WebSessionMode.native;
+  return webSessionMemoryReasonFor(server, page: page) == null
+      ? WebSessionMode.cookie
+      : WebSessionMode.memory;
+}
+
+/// Why a browser keeps no session for a server: its address differs from the page's, or the page is not https.
+enum WebSessionMemoryReason { otherOrigin, insecurePage }
+
+/// The reason [server] gets [WebSessionMode.memory] from a page at [page], null when a cookie can be kept.
+WebSessionMemoryReason? webSessionMemoryReasonFor(Uri server, {Uri? page}) {
   final at = page ?? Uri.base;
   final sameOrigin =
       server.scheme == at.scheme &&
       server.host == at.host &&
       server.port == at.port;
-  return sameOrigin && _isSecureContext(at)
-      ? WebSessionMode.cookie
-      : WebSessionMode.memory;
+  if (!sameOrigin) return WebSessionMemoryReason.otherOrigin;
+  return _isSecureContext(at) ? null : WebSessionMemoryReason.insecurePage;
 }
 
 /// https only: Safari does not keep a Secure cookie from http://localhost, so loopback falls back to [WebSessionMode.memory].
@@ -44,6 +53,9 @@ bool _isSecureContext(Uri page) => page.scheme == 'https';
 final webSessionModeProvider = Provider<WebSessionMode>(
   (ref) => webSessionModeFor(ref.watch(serverUrlProvider)),
 );
+
+/// The page this client runs on, or null where it is not a browser.
+final webPageProvider = Provider<Uri?>((ref) => kIsWeb ? Uri.base : null);
 
 /// What goes under a session's key-store handle, or null when nothing may.
 String? sessionToStore(WebSessionMode mode, TokenPair tokens) => switch (mode) {

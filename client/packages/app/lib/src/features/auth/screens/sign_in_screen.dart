@@ -437,7 +437,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 : identityStatus,
             error: _addressExpanded ? null : serverError,
           ),
-          const SignInReasonNotices(),
+          SignInReasonNotices(server: probeTarget(_server.text)),
           if (_addressExpanded)
             SignInServerField(
               controller: _server,

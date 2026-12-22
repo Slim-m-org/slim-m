@@ -139,12 +139,8 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
     }
 
     router.addGlobalRoute(onPointer);
-    final until = DateTime.now().add(_hold + _fadeOut);
     void check(Duration _) {
-      if (!mounted ||
-          _arrived ||
-          readerMoved ||
-          DateTime.now().isAfter(until)) {
+      if (!mounted || _arrived || readerMoved) {
         router.removeGlobalRoute(onPointer);
         return;
       }

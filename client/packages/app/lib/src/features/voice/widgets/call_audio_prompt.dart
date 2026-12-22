@@ -14,7 +14,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -23,6 +22,7 @@ import '../../members/providers/presence_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../providers/call_audio.dart';
 import '../providers/call_audio_ask.dart';
+import 'overlay_escape.dart';
 
 export '../providers/call_audio_ask.dart' show callAudioDismissedProvider;
 
@@ -130,104 +130,101 @@ class _PromptBody extends ConsumerWidget {
     final controller = ref.read(callAudioProvider(channelId).notifier);
     final model = ref.watch(callAudioProvider(channelId));
     final buttonSize = compact ? AppButtonSize.lg : AppButtonSize.md;
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-      child: Focus(
-        autofocus: true,
-        child: Padding(
-          key: CallAudioPrompt.cardKey,
-          padding: EdgeInsets.all(compact ? AppSpacing.s24 : AppSpacing.s16),
-          child: Column(
-            mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (compact) const Spacer(),
-              Row(
-                children: [
-                  Icon(AppIcons.callAudio, color: tokens.accent),
-                  const SizedBox(width: AppSpacing.s8),
-                  Expanded(
-                    child: Text(
-                      session.isServerTranscript
-                          ? 'Transcribe this call?'
-                          : 'Let ${session.moduleName} hear this call?',
-                      style: AppText.body.copyWith(
-                        color: tokens.textPrimary,
-                        fontWeight: AppWeights.semi,
-                      ),
+    return OverlayEscape(
+      onEscape: onClose,
+      child: Padding(
+        key: CallAudioPrompt.cardKey,
+        padding: EdgeInsets.all(compact ? AppSpacing.s24 : AppSpacing.s16),
+        child: Column(
+          mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (compact) const Spacer(),
+            Row(
+              children: [
+                Icon(AppIcons.callAudio, color: tokens.accent),
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: Text(
+                    session.isServerTranscript
+                        ? 'Transcribe this call?'
+                        : 'Let ${session.moduleName} hear this call?',
+                    style: AppText.body.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: AppWeights.semi,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                '${asker?.displayName ?? 'Someone'} asked. '
-                '${session.isServerTranscript ? 'The server writes it down.' : 'These are the module\'s own words.'}',
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
-              ),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                session.purpose,
-                style: AppText.body.copyWith(color: tokens.textPrimary),
-              ),
-              const SizedBox(height: AppSpacing.s4),
-              Text(
-                'It keeps: ${session.keeps}',
-                style: AppText.body.copyWith(color: tokens.textSecondary),
-              ),
-              if (hidden) ...[
-                const SizedBox(height: AppSpacing.s8),
-                Text(
-                  session.isServerTranscript
-                      ? 'Your presence is hidden. You are still named in the '
-                            'transcript.'
-                      : 'Your presence is hidden. The module will see that you '
-                            'were in this call.',
-                  key: CallAudioPrompt.hiddenNoteKey,
-                  style: AppText.body.copyWith(color: tokens.warnText),
                 ),
               ],
-              if (!session.isOn) ...[
-                const SizedBox(height: AppSpacing.s8),
-                _Countdown(expiresAtMs: session.expiresAtMs),
-              ],
-              if (model.error case final error?) ...[
-                const SizedBox(height: AppSpacing.s8),
-                AppErrorState(message: error),
-              ],
-              if (compact)
-                const Spacer()
-              else
-                const SizedBox(height: AppSpacing.s16),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      key: CallAudioPrompt.notNowKey,
-                      label: 'Not now',
-                      size: buttonSize,
-                      variant: AppButtonVariant.ghost,
-                      full: true,
-                      disabled: model.busy,
-                      onPressed: () => controller.answer(allow: false),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.s8),
-                  Expanded(
-                    child: AppButton(
-                      key: CallAudioPrompt.allowKey,
-                      label: 'Allow',
-                      size: buttonSize,
-                      variant: AppButtonVariant.primary,
-                      full: true,
-                      disabled: model.busy,
-                      onPressed: () => controller.answer(allow: true),
-                    ),
-                  ),
-                ],
+            ),
+            const SizedBox(height: AppSpacing.s8),
+            Text(
+              '${asker?.displayName ?? 'Someone'} asked. '
+              '${session.isServerTranscript ? 'The server writes it down.' : 'These are the module\'s own words.'}',
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.s8),
+            Text(
+              session.purpose,
+              style: AppText.body.copyWith(color: tokens.textPrimary),
+            ),
+            const SizedBox(height: AppSpacing.s4),
+            Text(
+              'It keeps: ${session.keeps}',
+              style: AppText.body.copyWith(color: tokens.textSecondary),
+            ),
+            if (hidden) ...[
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                session.isServerTranscript
+                    ? 'Your presence is hidden. You are still named in the '
+                          'transcript.'
+                    : 'Your presence is hidden. The module will see that you '
+                          'were in this call.',
+                key: CallAudioPrompt.hiddenNoteKey,
+                style: AppText.body.copyWith(color: tokens.warnText),
               ),
             ],
-          ),
+            if (!session.isOn) ...[
+              const SizedBox(height: AppSpacing.s8),
+              _Countdown(expiresAtMs: session.expiresAtMs),
+            ],
+            if (model.error case final error?) ...[
+              const SizedBox(height: AppSpacing.s8),
+              AppErrorState(message: error),
+            ],
+            if (compact)
+              const Spacer()
+            else
+              const SizedBox(height: AppSpacing.s16),
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    key: CallAudioPrompt.notNowKey,
+                    label: 'Not now',
+                    size: buttonSize,
+                    variant: AppButtonVariant.ghost,
+                    full: true,
+                    disabled: model.busy,
+                    onPressed: () => controller.answer(allow: false),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: AppButton(
+                    key: CallAudioPrompt.allowKey,
+                    label: 'Allow',
+                    size: buttonSize,
+                    variant: AppButtonVariant.primary,
+                    full: true,
+                    disabled: model.busy,
+                    onPressed: () => controller.answer(allow: true),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

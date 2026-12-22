@@ -154,15 +154,16 @@ class SettingsDetailRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 2,
       children: [
-        Row(
+        Wrap(
           spacing: AppSpacing.s8,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Flexible(
-              child: Text(
-                title,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(color: tokens.textPrimary),
-              ),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.ui.copyWith(color: tokens.textPrimary),
             ),
             ?badge,
           ],

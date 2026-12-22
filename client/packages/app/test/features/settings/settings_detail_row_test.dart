@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_detail_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_empty.dart';
@@ -31,6 +32,30 @@ void main() {
     expect(find.text('Desktop 1.0 · active now'), findsOneWidget);
     expect(find.text('trailing'), findsOneWidget);
     expect(tester.getSize(find.byType(SettingsIconTile)), const Size(32, 32));
+  });
+
+  testWidgets('a long title stops at two lines instead of growing the row', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 260,
+          child: SettingsDetailRow(
+            title: List.filled(30, 'Deployment').join(' '),
+            icon: AppIcons.deviceLaptop,
+          ),
+        ),
+      ),
+    );
+
+    final box = tester.renderObject<RenderParagraph>(
+      find.textContaining('Deployment'),
+    );
+    expect(box.size.height, lessThanOrEqualTo(2 * 24.0));
+    expect(box.didExceedMaxLines, isTrue);
   });
 
   testWidgets('a dimmed row fades only its icon, never its text', (
@@ -147,5 +172,25 @@ void main() {
     final (wideTitle, wide) = await place(700);
     expect(wide.dy, lessThan(wideTitle.dy + 30));
     expect(wide.dx, greaterThan(wideTitle.dx));
+  });
+
+  testWidgets('a badge that has no room moves under the title instead of '
+      'squeezing it', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pump(
+      tester,
+      const SettingsDetailRow(
+        title: 'Two-factor authentication',
+        badge: AppBadge(variant: AppBadgeVariant.warn, label: 'Off'),
+        trailing: SizedBox(width: 48, height: 24),
+      ),
+    );
+
+    final title = tester.getRect(find.text('Two-factor authentication'));
+    final badge = tester.getRect(find.text('OFF'));
+    expect(badge.top, greaterThanOrEqualTo(title.bottom));
+    expect(title.width, greaterThan(100));
   });
 }

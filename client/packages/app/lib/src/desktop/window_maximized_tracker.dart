@@ -26,6 +26,7 @@ class WindowMaximizedTracker extends ChangeNotifier {
   void _onEvent(DesktopWindowEventKind event) {
     if (event == DesktopWindowEventKind.maximize ||
         event == DesktopWindowEventKind.unmaximize ||
+        event == DesktopWindowEventKind.leaveFullScreen ||
         event == DesktopWindowEventKind.show) {
       unawaited(refresh());
     }

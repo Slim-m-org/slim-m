@@ -198,11 +198,12 @@ class ChannelHeader extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpacing.s4,
             children: [
-              HeaderIconAction(
-                icon: AppIcons.pin,
-                label: 'Pinned messages',
-                onPressed: () => showPinnedMessagesSheet(context, channelId),
-              ),
+              if (!isDm)
+                HeaderIconAction(
+                  icon: AppIcons.pin,
+                  label: 'Pinned messages',
+                  onPressed: () => showPinnedMessagesSheet(context, channelId),
+                ),
               if (!isVoice)
                 HeaderIconAction(
                   icon: AppIcons.thread,

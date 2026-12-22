@@ -16,10 +16,12 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/auto_watch_prefs.dart';
+import '../../support/fake_sync.dart';
 import '../../support/menu_gestures.dart';
 import 'voice_controller_harness.dart';
 
@@ -104,6 +106,22 @@ const _shareView = Key('fake-share-view-a');
 const _cameraView = Key('fake-camera-view-b');
 
 void main() {
+  testWidgets('the harness never starts a real sync, even after a real wait', (
+    tester,
+  ) async {
+    autoWatchPrefs(shares: false);
+    final call = await _call(tester, [_p('me', local: true)]);
+    // A real sync start fails on the platform channel and arms a retry timer.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    expect(
+      call.container.read(syncControllerProvider.notifier),
+      isA<NoopSyncController>(),
+    );
+    await call.leave();
+  });
+
   for (final (name, size) in [('desktop', _desktop), ('phone', _phone)]) {
     group('at $name width', () {
       testWidgets('a share starts as a 16:9 grey box beside its sharer', (

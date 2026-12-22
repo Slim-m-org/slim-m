@@ -60,6 +60,7 @@ bool _loggedFromDesktop(ProviderContainer container) => container
 late DesktopWindowShell shell;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => shell = shellFor(null));
   setUp(() {
     SharedPreferences.setMockInitialValues({});

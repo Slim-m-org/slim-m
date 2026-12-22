@@ -2,14 +2,13 @@
 /// Says when the server's list of who is in the call disagrees with what this device's call delivered.
 library;
 
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../widgets/status_banner.dart';
+import '../../../widgets/status_pill.dart';
 import '../providers/call_roster_gap.dart';
+import 'call_notice.dart';
 
-/// What the banner says about [pending]; null when nobody is pending.
+/// What the notice says about [pending]; null when nobody is pending.
 String? pendingPeersLine(List<PendingPeer> pending) => switch (pending) {
   [] => null,
   [final one] => '${one.name} is in the call but not connected to you yet.',
@@ -18,25 +17,31 @@ String? pendingPeersLine(List<PendingPeer> pending) => switch (pending) {
   _ => '${pending.length} people are in the call but not connected to you yet.',
 };
 
-/// The gap as a banner, or [child] while there is none; one banner at a time (rule 6).
-class CallGapBanner extends ConsumerWidget {
-  const CallGapBanner({super.key, required this.child});
+/// The server lost this device while its call still looks fine here.
+const CallNotice lostByServerNotice = (
+  id: 'lost-by-server',
+  child: StatusPill(
+    severity: BannerSeverity.warning,
+    icon: AppIcons.connectionPoor,
+    message: 'The call server lost you. Others may not hear you right now.',
+  ),
+);
 
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final gap = ref.watch(callRosterGapProvider);
-    final message = gap.selfMissing
-        ? "The call server lost you. Others may not hear you right now."
-        : pendingPeersLine(gap.connecting);
-    if (message == null) return child;
-    return StatusBanner(
+/// People the server lists who have not reached this device yet; null with nobody pending.
+CallNotice? pendingPeersNotice(
+  List<PendingPeer> pending,
+  CloseCallNotice close,
+) {
+  final message = pendingPeersLine(pending);
+  if (message == null) return null;
+  final id = 'pending:$message';
+  return (
+    id: id,
+    child: StatusPill(
       severity: BannerSeverity.warning,
-      sticky: true,
       icon: AppIcons.connectionPoor,
       message: message,
-      margin: const EdgeInsets.only(top: AppSpacing.s12),
-    );
-  }
+      onDismiss: close(id),
+    ),
+  );
 }

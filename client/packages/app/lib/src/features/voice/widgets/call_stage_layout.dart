@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The in-call surface: a header, the banners, and one stage that fits every
-/// share, camera and audio-only person into the room that is left.
+/// The in-call surface: a header with its notice slot, what the room is
+/// watching, and one stage that fits every share, camera and audio-only person
+/// into the room that is left.
 ///
 /// The fit lives in `../layout/stage_fit.dart` and is placed by
 /// [CallStageFitView]; see decision 0114. A share's pin lives in
@@ -12,28 +13,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
-import '../../../widgets/status_banner.dart';
 import '../../modules/providers/call_scene_choice.dart';
 import '../../modules/providers/module_rooms.dart';
-import '../../modules/widgets/call_scene_launcher.dart';
 import '../../modules/widgets/call_scene_stage.dart';
 import '../providers/direct_play_provider.dart';
 import '../providers/call_mini_player.dart';
 import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
-import '../providers/voice_health.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/call_roster_gap.dart';
 import 'call_audio_banner.dart';
 import 'call_captions_strip.dart';
-import 'call_gap_banner.dart';
-import 'call_header_facts.dart';
 import 'call_stage_fit_view.dart';
-import 'local_screen_share_banner.dart';
-import 'mic_failure_banner.dart';
-import 'poor_connection_banner.dart';
-import 'voice_reconnect_banner.dart';
+import 'call_stage_notice.dart';
 import 'direct_play_stage.dart';
 import 'watch_session_bar.dart';
 import 'youtube_watch_stage.dart';
@@ -130,45 +123,22 @@ class CallStageLayout extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.s16,
-        AppSpacing.s16,
+        AppSpacing.s4,
         AppSpacing.s16,
         AppSpacing.s16 + dockClearance,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _CallHeader(channelId: voice.channelId, isDm: isDm),
-          // One banner at a time: the reconnect notice already says why the stage is quiet.
-          if (voice.rejoining || voice.reconnecting)
-            VoiceReconnectBanner(
-              mediaDown:
-                  voice.rejoining ||
-                  gap.selfMissing ||
-                  ref.watch(voiceRestartingProvider),
-              signalSilent: ref.watch(
-                voiceLinkProvider.select((l) => l?.signalSilent ?? false),
-              ),
-            )
-          else
-            const CallGapBanner(child: PoorConnectionBanner()),
+          CallStageNotice(channelId: voice.channelId, isDm: isDm),
           if (!isDm && voice.channelId != null)
             WatchSessionGate(
               channelId: voice.channelId!,
               participantIds: [for (final p in participants) p.identity],
             ),
-          // A live share has no banner: the share control and the stage caption say it (decision 0047, point 8).
-          if (voice.awaitingBroadcast) const LocalScreenSharePendingBanner(),
           if (!isDm && voice.channelId != null)
             CallAudioBanner(channelId: voice.channelId!),
-          if (voice.error != null && !voice.rejoining && !voice.reconnecting)
-            StatusBanner(
-              severity: BannerSeverity.error,
-              sticky: true,
-              message: voice.error!,
-              margin: const EdgeInsets.only(top: AppSpacing.s12),
-            ),
-          const MicFailureBanner(),
-          const SizedBox(height: AppSpacing.s12),
+          const SizedBox(height: AppSpacing.s8),
           Expanded(
             child: CallStageFitView(
               participants: withPendingPeers(participants, gap.connecting),
@@ -234,24 +204,3 @@ List<VoiceParticipant> withPendingPeers(
             presence: CallPresence.connecting,
           ),
       ];
-
-class _CallHeader extends StatelessWidget {
-  const _CallHeader({required this.channelId, required this.isDm});
-
-  final String? channelId;
-  final bool isDm;
-
-  @override
-  Widget build(BuildContext context) {
-    final channelId = this.channelId;
-    if (channelId == null) return const SizedBox.shrink();
-    final facts = CallHeaderLine(channelId: channelId, showTitle: false);
-    if (isDm) return facts;
-    return Row(
-      children: [
-        Expanded(child: facts),
-        CallSceneLauncher(channelId: channelId),
-      ],
-    );
-  }
-}

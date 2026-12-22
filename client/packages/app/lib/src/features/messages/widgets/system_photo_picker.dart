@@ -15,6 +15,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
+import '../../composer/widgets/photo_name.dart';
+
 export 'picked_copies_none.dart' if (dart.library.io) 'picked_copies_io.dart';
 
 /// Whether this host has it; a provider so tests can pick a platform.
@@ -34,7 +36,8 @@ bool hasSystemPhotoPicker() =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 Future<List<PlatformFile>> _pickFromSystem(
-  PickedCopyLog log, {
+  PickedCopyLog log,
+  Map<String, int> made, {
   required bool videos,
   required bool multiple,
 }) async {
@@ -54,14 +57,60 @@ Future<List<PlatformFile>> _pickFromSystem(
     ],
   };
   log.record(files.map((f) => f.path));
-  return [for (final f in files) _PickedXFile(f)];
+  final names = libraryNames(
+    [for (final f in files) f.name],
+    DateTime.now(),
+    made,
+  );
+  return [
+    for (var i = 0; i < files.length; i++) _PickedXFile(files[i], names[i]),
+  ];
+}
+
+const _videoExtensions = {'mp4', 'mov', 'm4v', 'webm', '3gp', 'mkv'};
+
+/// The names [picked] are attached under: the picker's own, unless it is only a media id.
+///
+/// Two that land on the same name are numbered, so neither tile hides the other;
+/// [made] counts the made-up names and is kept from one pick to the next.
+@visibleForTesting
+List<String> libraryNames(
+  List<String> picked,
+  DateTime now,
+  Map<String, int> made,
+) {
+  final kept = <String, int>{};
+  String numbered(String name) {
+    final shown = readablePhotoName(
+      title: _mediaId.hasMatch(name) ? null : name,
+      cacheName: name,
+      taken: now,
+      isVideo: _videoExtensions.contains(name.split('.').last.toLowerCase()),
+    );
+    return _numbered(shown, shown == name ? kept : made);
+  }
+
+  return [for (final name in picked) numbered(name)];
+}
+
+/// A name of only digits is a media id, however short.
+final _mediaId = RegExp(r'^\d+(\.[^.]*)?$');
+
+String _numbered(String name, Map<String, int> seen) {
+  final count = seen.update(name, (n) => n + 1, ifAbsent: () => 1);
+  if (count == 1) return name;
+  final dot = name.lastIndexOf('.');
+  final stem = dot > 0 ? name.substring(0, dot) : name;
+  final extension = dot > 0 ? name.substring(dot) : '';
+  return '$stem $count$extension';
 }
 
 /// Injectable because `image_picker` has no implementation under test.
 final systemPhotoPickerProvider = Provider<SystemPhotoPicker>((ref) {
   final log = ref.watch(pickedCopyLogProvider);
+  final made = <String, int>{};
   return ({required bool videos, required bool multiple}) =>
-      _pickFromSystem(log, videos: videos, multiple: multiple);
+      _pickFromSystem(log, made, videos: videos, multiple: multiple);
 });
 
 /// The paths the photo picker copied, so they can be deleted once unread.
@@ -81,12 +130,12 @@ class PickedCopyLog {
 final pickedCopyLogProvider = Provider<PickedCopyLog>((ref) => PickedCopyLog());
 
 final class _PickedXFile extends PlatformFile {
-  _PickedXFile(this._file);
+  _PickedXFile(this._file, this.name);
 
   final XFile _file;
 
   @override
-  String get name => _file.name;
+  final String name;
 
   @override
   Uri get uri => Uri.file(_file.path);

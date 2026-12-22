@@ -29,7 +29,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_platform/platform.dart' show InstallFormat;
 
+import '../desktop/apk_update_action.dart';
+import '../desktop/self_update/android_apk_update.dart';
 import '../desktop/self_update/play_install.dart';
 import '../desktop/self_update/play_update.dart';
 import '../desktop/startup_screen.dart';
@@ -82,9 +85,7 @@ class _UpdateStatusRowsState extends ConsumerState<UpdateStatusRows> {
         ref.read(inSessionUpdateProvider.notifier).state = update;
       }
       setState(() {
-        _result = update == null
-            ? 'You are on the latest version.'
-            : 'Version ${update.version} is available.';
+        _result = update == null ? 'You are on the latest version.' : null;
       });
     } catch (error, stack) {
       reportFailure(LogTag.platform, 'check for an update', error, stack);
@@ -147,6 +148,10 @@ class _UpdateStatusRowsState extends ConsumerState<UpdateStatusRows> {
     );
   }
 
+  String _hint(InstallFormat format) => format == InstallFormat.apk
+      ? 'Tap Update to install it.'
+      : updateActionHint(format);
+
   String _versionLabel(PackageInfo i) => switch (i) {
     PackageInfo(version: '') => 'Version unknown',
     PackageInfo(buildNumber: '') => 'Version ${i.version}',
@@ -168,12 +173,20 @@ class _UpdateStatusRowsState extends ConsumerState<UpdateStatusRows> {
       if (fromPlay) 'Updates come from Google Play.',
       if (update != null && installed != null)
         '${update.version} is available. You have $installed. '
-            '${updateActionHint(update.format)}',
-      ?_result,
+            '${_hint(update.format)}',
+      if (update == null) ?_result,
     ];
 
     final identity = _identity(tokens, info, status);
-    final button = checks
+    final apkBusy = ref.watch(apkUpdateBusyProvider);
+    final button = checks && update?.format == InstallFormat.apk
+        ? AppButton(
+            label: apkBusy ? 'Downloading...' : 'Update',
+            onPressed: apkBusy
+                ? null
+                : () => unawaited(updateApk(context, ref, update!)),
+          )
+        : checks
         ? AppButton(
             label: _checking ? 'Checking…' : 'Check for updates',
             onPressed: _checking ? null : () => unawaited(_checkNow()),

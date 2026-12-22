@@ -19,7 +19,7 @@ class DataExportCopy {
 
   final api.ExportKind kind;
 
-  /// Null when the pane heading already names the card.
+  /// The card's heading; null only where the pane heading already names the card.
   final String? title;
   final String? description;
   final String rowTitle;
@@ -32,6 +32,7 @@ class DataExportCopy {
 
   static const member = DataExportCopy(
     kind: api.ExportKind.member,
+    title: 'Your data',
     rowTitle: 'Download my data',
     rowDetail: 'Messages, reactions, saved items, notes and uploads.',
     startLabel: 'Prepare download...',

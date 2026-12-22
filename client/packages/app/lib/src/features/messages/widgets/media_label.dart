@@ -105,10 +105,14 @@ class MediaLabelChip extends StatelessWidget {
     required this.label,
     required this.icon,
     this.iconColor,
+    this.mutedMark = false,
   });
 
   final String label;
   final IconData icon;
+
+  /// A mic-off glyph after the label, for a person who is muted.
+  final bool mutedMark;
 
   /// Defaults to the accent, which is how a live mic or share reads.
   final Color? iconColor;
@@ -138,6 +142,17 @@ class MediaLabelChip extends StatelessWidget {
               style: AppText.caption.copyWith(color: tokens.textPrimary),
             ),
           ),
+          if (mutedMark) ...[
+            const SizedBox(width: 4),
+            Semantics(
+              label: 'Muted',
+              child: Icon(
+                AppIcons.micOff,
+                size: 12,
+                color: tokens.textSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );

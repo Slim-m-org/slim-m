@@ -12,6 +12,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/desktop/self_update/android_apk_update.dart';
 import 'package:slimm_app/src/desktop/update_check.dart';
 import 'package:slimm_app/src/desktop/update_watch.dart';
 import 'package:slimm_app/src/features/channels/widgets/rail_footer_controls.dart';
@@ -132,6 +133,39 @@ void main() {
       expect(find.text('You are on the latest version.'), findsOneWidget);
     });
 
+    testWidgets('an old nothing found answer goes once an update turns up', (
+      tester,
+    ) async {
+      late ProviderContainer container;
+      await tester.pumpWidget(
+        _hosting(
+          Consumer(
+            builder: (context, ref, _) {
+              container = ProviderScope.containerOf(context);
+              return UpdateStatusRows(
+                check: ({client, required currentVersion, format}) async =>
+                    null,
+                shouldRun: () => true,
+              );
+            },
+          ),
+          [_appInfo()],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Check for updates'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('You are on the latest version.'), findsOneWidget);
+
+      container.read(inSessionUpdateProvider.notifier).state = _update;
+      await tester.pump();
+
+      expect(find.text('You are on the latest version.'), findsNothing);
+      expect(find.textContaining('0.79.0 is available'), findsOneWidget);
+    });
+
     testWidgets('the manual check ignores a dismissal', (tester) async {
       late ProviderContainer container;
       await tester.pumpWidget(
@@ -164,7 +198,7 @@ void main() {
             'someone who presses Check is asking; answering "up to date" '
             'because they dismissed the banner earlier would be a lie',
       );
-      expect(find.text('Version 0.79.0 is available.'), findsOneWidget);
+      expect(find.textContaining('0.79.0 is available'), findsOneWidget);
     });
 
     testWidgets('is absent where the check never runs', (tester) async {
@@ -209,6 +243,48 @@ void main() {
       await tester.pump();
 
       expect(find.text('Version unknown'), findsOneWidget);
+    });
+  });
+
+  group('the About pane on a sideloaded apk', () {
+    const apkUpdate = ClientUpdate(
+      version: '0.148.0',
+      releaseUrl: 'https://example.invalid/release',
+      format: InstallFormat.apk,
+    );
+
+    testWidgets('says the new version once and offers Update', (tester) async {
+      final ran = <String>[];
+      await tester.pumpWidget(
+        _hosting(
+          UpdateStatusRows(
+            check: ({client, required currentVersion, format}) async =>
+                apkUpdate,
+            shouldRun: () => true,
+          ),
+          [
+            _appInfo(),
+            apkUpdateRunnerProvider.overrideWithValue((version) async {
+              ran.add(version);
+              return ApkInstallOutcome.started;
+            }),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.text('Check for updates'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.textContaining('0.148.0 is available'), findsOneWidget);
+      expect(find.text('Check for updates'), findsNothing);
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(ran, ['0.78.0']);
     });
   });
 }

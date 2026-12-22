@@ -20,7 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config_source import strip_comments  # noqa: E402
 from test_windows_builds_do_not_run_under_bash import jobs, steps  # noqa: E402
 
-WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github" / "workflows"
+SCRIPTS = ROOT / "scripts"
 RUN_KEY = re.compile(r"^(\s*)(- )?run:\s*(.*)$")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
 
@@ -58,8 +60,11 @@ def run_script(step: str) -> str | None:
 
 
 def step_scripts(needle: str) -> dict[str, str]:
-    """{workflow: step name: script} for every run step whose code mentions [needle]."""
+    """{workflow: step name: script} for every run step, and `scripts/x.sh`: script for every shell script, whose code mentions [needle]."""
     found = {}
+    for path in sorted(SCRIPTS.glob("*.sh")):
+        if re.search(needle, strip_comments(path.read_text())):
+            found[f"scripts/{path.name}"] = path.read_text()
     for path in sorted(WORKFLOWS.glob("*.yml")):
         for job in jobs(path.read_text()).values():
             for step in steps(job):

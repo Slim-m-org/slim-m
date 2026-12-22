@@ -12,6 +12,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
 import 'encoder_verdict.dart';
+import 'mic_refusals.dart';
 import 'noise_suppression.dart';
 import 'space_video_limits.dart';
 import 'voice_processing.dart';
@@ -293,5 +294,6 @@ class VoiceInputSettings {
     _access.state = _current.copyWith(
       microphoneEnabled: got ? heldOpen : _current.microphoneEnabled,
     );
+    if (!got) noteMicRefused(_ref);
   }
 }

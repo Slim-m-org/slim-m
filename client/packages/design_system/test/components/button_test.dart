@@ -20,6 +20,36 @@ void main() {
       expect(find.bySemanticsLabel('Save'), findsOneWidget);
     });
 
+    for (final size in AppButtonSize.values) {
+      testWidgets('widthOf is the width a ${size.name} button really takes', (
+        tester,
+      ) async {
+        for (final variant in AppButtonVariant.values) {
+          await _pump(
+            tester,
+            MediaQuery.withClampedTextScaling(
+              minScaleFactor: 1.7,
+              child: AppButton(
+                key: const Key('button'),
+                label: 'Open settings',
+                size: size,
+                variant: variant,
+                onPressed: () {},
+              ),
+            ),
+          );
+          final said = AppButton.widthOf(
+            tester.element(find.text('Open settings')),
+            'Open settings',
+            size: size,
+            variant: variant,
+          );
+          final taken = tester.getSize(find.byKey(const Key('button'))).width;
+          expect(said, closeTo(taken, 1), reason: variant.name);
+        }
+      });
+    }
+
     testWidgets('a trailing icon sits after the label', (tester) async {
       await _pump(
         tester,

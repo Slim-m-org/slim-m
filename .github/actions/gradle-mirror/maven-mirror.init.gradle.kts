@@ -10,9 +10,9 @@ fun RepositoryHandler.preferMirror() {
     val first = maven {
         name = "MavenCentralMirror"
         url = uri(mirror)
-        // Marker POMs and Google's own artifacts differ from Central's copies, and dependency verification pins the originals.
+        // Marker POMs and Google's own artifacts differ from Central's copies, and verification pins the originals; only the kotlin.android marker is identical and wanted.
         content {
-            excludeModuleByRegex(".*", ".*\\.gradle\\.plugin")
+            excludeModuleByRegex("(?!org\\.jetbrains\\.kotlin\\.android$).*", ".*\\.gradle\\.plugin")
             excludeGroupByRegex("com\\.android(\\..*)?")
             excludeGroupByRegex("androidx(\\..*)?")
             excludeGroupByRegex("com\\.google\\.(android|firebase|gms|mlkit)(\\..*)?")

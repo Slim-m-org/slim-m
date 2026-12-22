@@ -7,17 +7,24 @@
 /// disabled: a control that can never do anything is worse than no control.
 library;
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_platform/platform.dart'
-    show isWindowsHost, supportsBiometricLock;
+    show BiometricSupport, isWindowsHost, supportsBiometricLock;
 
+import '../../../providers/app_lock_controller.dart'
+    show biometricAuthChannelProvider;
 import '../../../providers/app_lock_preference.dart';
+import 'app_lock_notice_banner_host.dart' show appLockGaveUpMessage;
 import 'settings_section_header.dart';
 import 'settings_detail_row.dart';
 
-class AppLockSection extends ConsumerWidget {
+class AppLockSection extends ConsumerStatefulWidget {
   const AppLockSection({super.key, this.supported, this.windows});
 
   /// Injectable for tests, which otherwise run on whatever host the suite
@@ -28,25 +35,80 @@ class AppLockSection extends ConsumerWidget {
   final bool? windows;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!(supported ?? supportsBiometricLock)) return const SizedBox.shrink();
+  ConsumerState<AppLockSection> createState() => _AppLockSectionState();
+}
+
+class _AppLockSectionState extends ConsumerState<AppLockSection> {
+  String? _error;
+
+  String get _noLockMessage => (widget.windows ?? isWindowsHost)
+      ? 'Set up a Windows PIN first.'
+      : 'Set a screen lock on this device first.';
+
+  Future<void> _toggle(bool next) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (!next) {
+      setState(() => _error = null);
+      await container.read(appLockPreferenceProvider.notifier).set(false);
+      return;
+    }
+    final BiometricSupport support;
+    try {
+      support = await container
+          .read(biometricAuthChannelProvider)
+          .checkSupport();
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.auth,
+        'App lock support check failed',
+        error,
+        stack,
+      );
+      if (!mounted) return;
+      setState(() => _error = 'Could not check this device. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    if (support != BiometricSupport.supported) {
+      setState(
+        () => _error = support == BiometricSupport.unsupported
+            ? _noLockMessage
+            : 'Could not check this device. Try again.',
+      );
+      return;
+    }
+    setState(() => _error = null);
+    container.read(appLockNoScreenLockNoticeProvider.notifier).state = false;
+    await container.read(appLockPreferenceProvider.notifier).set(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!(widget.supported ?? supportsBiometricLock)) {
+      return const SizedBox.shrink();
+    }
 
     final enabled = ref.watch(appLockPreferenceProvider);
-    final onWindows = windows ?? isWindowsHost;
+    final lostLock = ref.watch(appLockNoScreenLockNoticeProvider);
+    final onWindows = widget.windows ?? isWindowsHost;
+    final onAndroid =
+        !onWindows && defaultTargetPlatform == TargetPlatform.android;
+    final label = onWindows
+        ? 'Require Windows Hello or PIN'
+        : onAndroid
+        ? 'Require fingerprint or screen lock'
+        : 'Require Face ID or fingerprint';
     return SettingsSectionCard(
       title: 'App lock',
       description: 'Locks slim-m on this device, separate from your password.',
       children: [
         SettingsDetailRow(
-          title: onWindows
-              ? 'Require Windows Hello or PIN'
-              : 'Require Face ID or fingerprint',
-          badge: onWindows
-              ? null
-              : const AppBadge(
-                  variant: AppBadgeVariant.tag,
-                  label: 'Phones only',
-                ),
+          title: label,
+          error: _error ?? (lostLock && !enabled ? appLockGaveUpMessage : null),
+          onErrorDismiss: () {
+            setState(() => _error = null);
+            ref.read(appLockNoScreenLockNoticeProvider.notifier).state = false;
+          },
           detail: onWindows
               ? 'Uses your Windows PIN if Hello is unavailable.'
               : 'Uses your device passcode if biometrics fail.',
@@ -54,9 +116,10 @@ class AppLockSection extends ConsumerWidget {
             value: enabled,
             semanticLabel: onWindows
                 ? 'Require Windows Hello or a PIN to open slim-m'
+                : onAndroid
+                ? 'Require a fingerprint or screen lock to open slim-m'
                 : 'Require Face ID or a fingerprint to open slim-m',
-            onChanged: (next) =>
-                ref.read(appLockPreferenceProvider.notifier).set(next),
+            onChanged: (next) => unawaited(_toggle(next)),
           ),
         ),
       ],

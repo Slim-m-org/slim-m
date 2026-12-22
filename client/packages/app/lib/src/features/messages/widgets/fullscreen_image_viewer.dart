@@ -170,6 +170,7 @@ class _FullscreenImageViewerState extends ConsumerState<FullscreenImageViewer> {
         filename: image.filename,
         bytes: original ?? widget.bytes,
         heroTag: widget.heroTag,
+        isOriginal: original != null,
         onDismiss: _close,
         onZoomChanged: _onZoomChanged,
       );

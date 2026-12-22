@@ -41,6 +41,8 @@ Future<T?> showAnchoredPopoverOrSheet<T>(
   final rect = atTrailingEdge
       ? Rect.fromLTWH(measured.right, measured.top, 0, measured.height)
       : measured;
+  // A tablet has the same keyboard as the phone whose sheet does this itself.
+  dropFocusFromHiddenKeyboard(anchor);
   return showGeneralDialog<T>(
     context: anchor,
     barrierDismissible: true,

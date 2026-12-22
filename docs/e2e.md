@@ -449,3 +449,4 @@ The harness serves the web build over plain http on another origin than the serv
 A scenario that reloads or reopens a page signs in again with `Client.sign_in_again_if_asked()`.
 The two scenarios that need two signed-in tabs of one account (`e2e_tabs.py`, `e2e_tabs_delete.py`) skip, because without the cookie the second tab's sign-in ends the first tab's session.
 They run again by themselves once the page is https on the server's own origin (`e2e_session.two_tabs_or_skip`).
+The Playwright suite covers the same ground over https in `e2e/src/tests/two-tabs.spec.ts`: two tabs whose renewals leave at the same instant with no broadcast between them, and a sign-out in one tab reaching the other.

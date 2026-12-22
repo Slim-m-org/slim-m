@@ -65,7 +65,7 @@ Future<bool?> _selfOnAnotherDevice(Ref ref, String channelId) async {
   if (selfId == null) return false;
   try {
     final roster = await client.voiceRoster(channelId);
-    return roster.any((p) => p.userId == selfId && !p.thisDevice);
+    return roster.any((p) => p.userId == selfId && p.thisDevice != true);
   } catch (error, stack) {
     api.AppLog.swallowed(
       api.LogTag.voice,

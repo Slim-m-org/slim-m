@@ -94,14 +94,22 @@ class _Stream {
   final gate = QualityGate();
   bool present = true;
 
+  /// Set when the track went missing, until the next minute line names it once.
+  bool wentMissing = false;
+
+  /// Why the last read gave nothing, until an interval lands; the minute line names it.
+  String? quietReason;
+
   /// Drops what the live reading and hint were built from, keeping the history.
-  void forget() {
+  void forget(String reason) {
+    quietReason = reason;
     previousReceive = null;
     gate.reset();
     window.clear();
   }
 
   void add(HealthInterval interval) {
+    quietReason = null;
     window.add(interval);
     history.add(interval);
     if (history.length > kHealthHistoryCap) history.removeAt(0);
@@ -209,7 +217,7 @@ class VoiceHealth {
   void skip(String id) {
     final stream = _remote[id];
     if (stream == null) return;
-    stream.forget();
+    stream.forget('muted or no stats yet');
     _publish();
   }
 
@@ -217,9 +225,11 @@ class VoiceHealth {
   void retain(Set<String> ids) {
     for (final entry in _remote.entries) {
       if (ids.contains(entry.key)) continue;
-      entry.value
+      final stream = entry.value;
+      if (stream.present) stream.wentMissing = true;
+      stream
         ..present = false
-        ..forget();
+        ..forget('not subscribed');
     }
     _publish();
   }
@@ -233,7 +243,11 @@ class VoiceHealth {
     final last = _lastLogAt ??= now;
     if (now.difference(last) < kHealthLogEvery) return null;
     _lastLogAt = now;
-    return minuteLine(_windows());
+    final line = minuteLine(_windows(), quiet: _quiet());
+    for (final s in _remote.values) {
+      s.wentMissing = false;
+    }
+    return line;
   }
 
   /// Whether the last minute belongs in the debug log: someone reached a
@@ -325,6 +339,14 @@ class VoiceHealth {
           if (s.present && !s.window.isEmpty) NamedWindow(s.name, s.window),
         if (_local case final l? when !l.window.isEmpty)
           NamedWindow('you', l.window, local: true),
+      ];
+
+  List<QuietPerson> _quiet() => [
+        for (final s in _remote.values)
+          if (s.present && s.window.isEmpty && s.quietReason != null)
+            QuietPerson(s.name, s.quietReason!)
+          else if (!s.present && s.wentMissing)
+            QuietPerson(s.name, 'no audio track'),
       ];
 
   void _gate(

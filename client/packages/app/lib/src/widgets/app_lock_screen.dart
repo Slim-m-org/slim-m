@@ -47,13 +47,13 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
       _busy = true;
       _failed = false;
     });
-    final unlocked = await ref
+    final outcome = await ref
         .read(appLockControllerProvider.notifier)
-        .unlock();
+        .tryUnlock();
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _failed = !unlocked;
+      _failed = outcome == UnlockOutcome.failed;
     });
   }
 
@@ -92,10 +92,8 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                   ),
                   if (_failed) ...[
                     const SizedBox(height: AppSpacing.s16),
-                    AppErrorState(
+                    const AppErrorState(
                       message: "Couldn't confirm it was you.",
-                      onRetry: _attempt,
-                      retryLabel: 'Try again',
                     ),
                   ],
                   const SizedBox(height: AppSpacing.s24),

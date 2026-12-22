@@ -23,6 +23,7 @@ import 'package:slimm_app/src/features/channels/providers/threads.dart';
 import 'package:slimm_app/src/features/messages/screens/thread_screen.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
+import 'package:slimm_app/src/providers/app_lock_preference.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_api/api.dart' as api;
 
@@ -328,6 +329,21 @@ void main() {
     expect(find.byType(DmCallPane), findsNothing);
     expect(find.byType(VoiceRejoinScreen), findsNothing);
 
+    await teardown(tester, s.container, s.db);
+  });
+
+  testWidgets('says app lock turned itself off, outside Settings', (
+    tester,
+  ) async {
+    final s = setup();
+    await pumpAtWidth(tester, s.container, 1400);
+    const notice = Key('app-lock-notice-text');
+    expect(find.byKey(notice), findsNothing);
+
+    s.container.read(appLockNoScreenLockNoticeProvider.notifier).state = true;
+    await tester.pump();
+
+    expect(find.byKey(notice), findsOneWidget);
     await teardown(tester, s.container, s.db);
   });
 }

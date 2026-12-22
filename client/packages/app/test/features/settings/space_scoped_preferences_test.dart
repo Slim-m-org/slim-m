@@ -221,6 +221,7 @@ const _deviceKeys = <String>{
   'slimm.performance.preview_quality',
   'slimm.rail.collapsed_categories',
   'slimm.security.app_lock',
+  'slimm.security.app_lock_gave_up',
   'slimm.spotify.account',
   'slimm.spotify.pending',
   'slimm.spotify.tokens',

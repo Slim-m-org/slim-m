@@ -43,12 +43,13 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'video_controls_bar.dart';
+import 'video_touch_scrub.dart';
 
 /// How long an idle, playing video keeps its controls up before fading them.
 const Duration kVideoControlsAutoHide = Duration(seconds: 3);
@@ -105,6 +106,7 @@ class VideoPlaybackControls extends StatefulWidget {
 class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
     with WidgetsBindingObserver {
   bool _visible = true;
+  bool _hovered = false;
   bool _visibilityChosen = false;
   bool _focusInside = false;
 
@@ -129,6 +131,15 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
 
   Timer? _hideTimer;
   Timer? _scrubClearTimer;
+
+  late final TouchScrubGate _scrubGate = TouchScrubGate(
+    seek: _seekTo,
+    onHold: (value) => setState(() => _scrubMs = value),
+    onDiscard: () {
+      if (mounted) setState(() => _scrubMs = null);
+    },
+    slop: () => MediaQuery.gestureSettingsOf(context).touchSlop ?? kTouchSlop,
+  );
 
   late final StreamSubscription<bool> _playingSub;
   late final StreamSubscription<Duration> _positionSub;
@@ -250,13 +261,17 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
   }
 
   void _scrub(double milliseconds) {
+    if (!_scrubGate.hold(milliseconds)) _seekTo(milliseconds);
+    _showControls();
+  }
+
+  void _seekTo(double milliseconds) {
     widget.player.seek(Duration(milliseconds: milliseconds.round()));
     setState(() => _scrubMs = milliseconds);
     _scrubClearTimer?.cancel();
     _scrubClearTimer = Timer(const Duration(milliseconds: 400), () {
       if (mounted) setState(() => _scrubMs = null);
     });
-    _showControls();
   }
 
   void _toggleMute() {
@@ -275,12 +290,19 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
   @override
   Widget build(BuildContext context) {
     final fade = AppMotion.reduced(context, AppMotion.fast);
+    final touch = AppTouchTargets.of(context);
     return Focus(
       onFocusChange: _onFocusChange,
       child: MouseRegion(
-        onEnter: (_) => _showControls(),
+        onEnter: (_) {
+          setState(() => _hovered = true);
+          _showControls();
+        },
         onHover: (_) => _showControls(),
-        onExit: (_) => _onExit(),
+        onExit: (_) {
+          if (mounted) setState(() => _hovered = false);
+          _onExit();
+        },
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -297,37 +319,27 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!_playing)
-                    Center(child: _CenterPlayButton(onPressed: _togglePlay)),
-                  AnimatedOpacity(
-                    opacity: _visible ? 1 : 0,
-                    duration: fade,
-                    curve: AppMotion.entrance,
-                    child: IgnorePointer(
-                      ignoring: !_visible,
-                      child: ExcludeFocus(
-                        excluding: !_visible,
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: VideoControlsBar(
-                            playing: _playing,
-                            position: _position,
-                            duration: _duration,
-                            scrubMs: _scrubMs,
-                            volume: _volume,
-                            isFullscreen: widget.isFullscreen,
-                            saving: widget.saving,
-                            onPlayPause: _togglePlay,
-                            onScrub: _scrub,
-                            onToggleMute: _toggleMute,
-                            onVolume: _setVolume,
-                            onToggleFullscreen: widget.onToggleFullscreen,
-                            onSave: widget.onSave,
+                  if (touch && !_hovered)
+                    Column(
+                      children: [
+                        Expanded(
+                          child: _CenterPlayArea(
+                            show: !_playing,
+                            onPressed: _togglePlay,
                           ),
                         ),
-                      ),
-                    ),
-                  ),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: _visible ? 1 : 0,
+                          child: _bar(fade),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    if (!_playing)
+                      Center(child: _CenterPlayButton(onPressed: _togglePlay)),
+                    Align(alignment: Alignment.bottomCenter, child: _bar(fade)),
+                  ],
                 ],
               ),
             ),
@@ -336,9 +348,62 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
       ),
     );
   }
+
+  Widget _bar(Duration fade) {
+    return Listener(
+      onPointerDown: _scrubGate.pointerDown,
+      onPointerMove: _scrubGate.pointerMove,
+      onPointerUp: _scrubGate.pointerUp,
+      onPointerCancel: _scrubGate.pointerCancel,
+      child: AnimatedOpacity(
+        opacity: _visible ? 1 : 0,
+        duration: fade,
+        curve: AppMotion.entrance,
+        child: IgnorePointer(
+          ignoring: !_visible,
+          child: ExcludeFocus(
+            excluding: !_visible,
+            child: VideoControlsBar(
+              playing: _playing,
+              position: _position,
+              duration: _duration,
+              scrubMs: _scrubMs,
+              volume: _volume,
+              isFullscreen: widget.isFullscreen,
+              saving: widget.saving,
+              onPlayPause: _togglePlay,
+              onScrub: _scrub,
+              onToggleMute: _toggleMute,
+              onVolume: _setVolume,
+              onToggleFullscreen: widget.onToggleFullscreen,
+              onSave: widget.onSave,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// The one control a hidden, paused clip keeps, so it still reads as a video.
+/// The space above the bar, holding the play button while it fits there.
+class _CenterPlayArea extends StatelessWidget {
+  const _CenterPlayArea({required this.show, required this.onPressed});
+
+  final bool show;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, box) => box.maxHeight < AppSizes.rowTouch
+          ? const SizedBox.shrink()
+          : Center(child: _CenterPlayButton(onPressed: onPressed)),
+    );
+  }
+}
+
+/// The one control a paused clip keeps in its middle, so it still reads as a video.
 class _CenterPlayButton extends StatelessWidget {
   const _CenterPlayButton({required this.onPressed});
 

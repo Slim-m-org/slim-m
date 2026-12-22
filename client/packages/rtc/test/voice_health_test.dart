@@ -335,13 +335,52 @@ void main() {
       expect(health.poorConnections.value, isEmpty);
     });
 
-    test('a muted stream leaves no stale minute line', () {
+    test('a muted stream leaves no stale numbers, only its name and why', () {
       var now = DateTime(2026);
       final health = VoiceHealth(clock: () => now);
       _feed(health, [0.1, 0.1]);
       health.takeMinuteLine();
       health.skip('ann');
       now = now.add(const Duration(seconds: 61));
+      final line = health.takeMinuteLine()!;
+      expect(line, contains('Ann: no audio (muted or no stats yet)'));
+      expect(line, isNot(contains('conceal=')));
+    });
+
+    test('one empty read in the last seconds still names the other person', () {
+      var now = DateTime(2026);
+      final health = VoiceHealth(clock: () => now);
+      health.takeMinuteLine();
+      _feed(health, [for (var i = 0; i < 11; i++) 0.0]);
+      health.skip('ann');
+      now = now.add(const Duration(seconds: 61));
+      expect(health.takeMinuteLine(), contains('Ann: no audio'));
+    });
+
+    test('a track missing for a tick is named as not subscribed', () {
+      var now = DateTime(2026);
+      final health = VoiceHealth(clock: () => now);
+      _feed(health, [0.0, 0.0]);
+      health.takeMinuteLine();
+      health.retain({});
+      health.retain({'ann'});
+      health.observeRemote('ann', 'Ann', _remote(20));
+      now = now.add(const Duration(seconds: 61));
+      expect(
+          health.takeMinuteLine(), contains('Ann: no audio (not subscribed)'));
+    });
+
+    test('a track missing when the line is taken is named once', () {
+      var now = DateTime(2026);
+      final health = VoiceHealth(clock: () => now);
+      health.takeMinuteLine();
+      _feed(health, [for (var i = 0; i < 11; i++) 0.0]);
+      now = now.add(const Duration(seconds: 61));
+      health.retain({});
+      expect(
+          health.takeMinuteLine(), contains('Ann: no audio (no audio track)'));
+      now = now.add(const Duration(seconds: 61));
+      health.retain({});
       expect(health.takeMinuteLine(), isNull);
     });
 

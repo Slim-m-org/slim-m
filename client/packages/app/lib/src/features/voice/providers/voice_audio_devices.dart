@@ -6,6 +6,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
+import 'mic_refusals.dart';
 import 'speaker_route_provider.dart';
 import 'voice_self_state_publish.dart';
 import 'voice_settings_controller.dart';
@@ -112,6 +113,9 @@ class VoiceAudioDevices {
   MicFailureReason? get micFailure => _session.micFailure;
   Stream<MicFailureReason?> get micFailures => _session.micFailures;
 
+  /// See [micRefusalsProvider].
+  void noteRefused() => noteMicRefused(_ref);
+
   /// Tells the call this client deafened or undeafened itself.
   Future<void> publishDeafenedState(bool deafened) => publishDeafened(
     _ref.read(apiProvider),
@@ -146,6 +150,7 @@ class VoiceAudioDevices {
       _access.state = _access.state.copyWith(
         error: 'Could not reset the microphone.',
       );
+      noteRefused();
     }
     return ok;
   }

@@ -152,6 +152,7 @@ class DesktopWindowShell {
   DesktopWindowController? _controller;
   DesktopTrayController? _trayController;
   AccountHost? _accounts;
+  ProviderSubscription<bool>? _visibleWatch;
   bool _active;
   bool _framelessApplied;
 
@@ -453,8 +454,9 @@ class DesktopWindowShell {
       keepInTray: () => _onScreen(container).read(closeToTrayProvider),
       quit: () => quit(port),
       beforeLeavingScreen: shareGuard.beforeLeavingScreen,
-      onScreenChanged: shareGuard.onScreenChanged,
     )..start();
+    _visibleWatch?.close();
+    _visibleWatch = shareGuard.follow(container);
     // Read now so the stored choice has loaded before the first close.
     container.read(closeToTrayProvider);
 

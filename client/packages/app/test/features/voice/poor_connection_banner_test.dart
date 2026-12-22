@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Our own bad connection is a banner in the call stage's flow (desktop-vs-
-/// mobile rule 6), shown while the health model flags us and not otherwise.
+/// Our own bad connection is a notice over the call stage (desktop-vs-
+/// mobile rule 6), set while the health model flags us and not otherwise.
 library;
 
 import 'package:flutter/material.dart';
@@ -45,8 +45,12 @@ Future<ValueNotifier<Set<String>>> _pump(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
-          body: Column(children: [PoorConnectionBanner(), Text('below')]),
+        home: Scaffold(
+          body: Consumer(
+            builder: (_, ref, _) =>
+                poorConnectionNotice(ref, (_) => () {})?.child ??
+                const SizedBox.shrink(),
+          ),
         ),
       ),
     ),
@@ -62,15 +66,14 @@ void main() {
     expect(find.text(text), findsNothing);
   });
 
-  testWidgets('our own bad connection pushes content down in a banner', (
-    tester,
-  ) async {
+  testWidgets('our own bad connection is said in words', (tester) async {
     await _pump(tester, {'me'});
-    expect(find.text(text), findsOneWidget);
-    final banner = tester.getRect(find.byKey(poorConnectionBannerKey));
     expect(
-      tester.getTopLeft(find.text('below')).dy,
-      greaterThan(banner.bottom - 1),
+      find.descendant(
+        of: find.byKey(poorConnectionBannerKey),
+        matching: find.text(text),
+      ),
+      findsOneWidget,
     );
   });
 

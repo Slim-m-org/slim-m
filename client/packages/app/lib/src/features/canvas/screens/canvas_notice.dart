@@ -116,7 +116,7 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
         key: const ValueKey('call'),
         severity: BannerSeverity.error,
         message: message,
-        action: _action('Rejoin', retry),
+        action: _action('Rejoin', AppIcons.startCall, retry),
         onDismiss: retry != null
             ? null
             : () => setState(() => _closedCallError = message),
@@ -145,16 +145,17 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
       key: ValueKey('error:$message'),
       severity: retrying ? BannerSeverity.warning : BannerSeverity.error,
       message: message,
-      action: _action('Retry', widget.onRetryError),
+      action: _action('Retry', AppIcons.retry, widget.onRetryError),
       onDismiss: retrying ? null : widget.onDismissError,
     );
   }
 
-  Widget? _action(String label, VoidCallback? onPressed) => onPressed == null
+  Widget? _action(String label, IconData icon, VoidCallback? onPressed) =>
+      onPressed == null
       ? null
-      : AppButton(
+      : StatusAction(
           label: label,
-          size: AppButtonSize.sm,
+          icon: icon,
           variant: AppButtonVariant.soft,
           onPressed: onPressed,
         );

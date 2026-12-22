@@ -3,6 +3,7 @@
 /// screen you share, and the call overlay.
 library;
 
+import '../providers/share_cursor_support.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -167,13 +168,14 @@ class VideoQualitySection extends ConsumerWidget {
                 semanticLabel: 'Share audio with a screen share',
                 onChanged: notifier.setScreenShareIncludeAudio,
               ),
-            SettingsToggleRow(
-              label: 'Show my cursor',
-              description: 'Viewers see your mouse pointer in the share.',
-              value: settings.screenShareShowCursor,
-              semanticLabel: 'Show my mouse cursor in a screen share',
-              onChanged: notifier.setScreenShareShowCursor,
-            ),
+            if (ref.watch(shareCursorOfferedProvider))
+              SettingsToggleRow(
+                label: 'Show my cursor',
+                description: 'Viewers see your mouse pointer in the share.',
+                value: settings.screenShareShowCursor,
+                semanticLabel: 'Show my mouse cursor in a screen share',
+                onChanged: notifier.setScreenShareShowCursor,
+              ),
             SettingsToggleRow(
               label: 'Viewers draw on my screen',
               description: stamps

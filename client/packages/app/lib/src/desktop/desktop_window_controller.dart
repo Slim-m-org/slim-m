@@ -43,7 +43,6 @@ class DesktopWindowController {
     this.keepInTray = _always,
     this.quit,
     this.beforeLeavingScreen,
-    this.onScreenChanged,
     this.debounce = desktopGeometryDebounce,
     this.trayHostWait = const Duration(seconds: 20),
     this.trayHostPoll = const Duration(milliseconds: 500),
@@ -78,9 +77,6 @@ class DesktopWindowController {
 
   /// Awaited before the app itself hides or minimizes the window, so a share of that window can end while it is still capturable.
   final Future<void> Function()? beforeLeavingScreen;
-
-  /// Told whether the window is on screen, as its own events say.
-  final void Function(bool onScreen)? onScreenChanged;
 
   /// How long, and how often, a login launch looks for a tray host.
   final Duration trayHostWait;
@@ -167,6 +163,7 @@ class DesktopWindowController {
         _scheduleWrite();
       case DesktopWindowEventKind.maximize:
       case DesktopWindowEventKind.unmaximize:
+        await _writeNow();
       case DesktopWindowEventKind.fullScreen:
       case DesktopWindowEventKind.leaveFullScreen:
         await _writeNow();
@@ -174,15 +171,12 @@ class DesktopWindowController {
         await requestClose();
       case DesktopWindowEventKind.minimize:
       case DesktopWindowEventKind.hide:
-        onScreenChanged?.call(false);
       case DesktopWindowEventKind.focus:
-        onScreenChanged?.call(true);
       case DesktopWindowEventKind.blur:
       case DesktopWindowEventKind.suspend:
       case DesktopWindowEventKind.unsuspend:
         break;
       case DesktopWindowEventKind.show:
-        onScreenChanged?.call(true);
         onShow?.call(_lastCloseAction);
     }
   }

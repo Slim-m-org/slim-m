@@ -53,7 +53,9 @@ http.Client _api() {
         headers: {'content-type': 'application/json'},
       );
     }
-    return base.send(request).then(http.Response.fromStream);
+    // The handler's own request is spent and would fail the join, whose error outranks a pending person.
+    final fresh = http.Request(request.method, request.url);
+    return base.send(fresh).then(http.Response.fromStream);
   });
 }
 
@@ -129,6 +131,7 @@ Future<void> _run(
 
   session.emitParticipants(const [_me, _alice]);
   await tester.pump();
+  await tester.pump(AppMotion.base * 2);
   await tester.pump();
   expect(find.bySemanticsLabel('Alice, connecting'), findsNothing);
   expect(

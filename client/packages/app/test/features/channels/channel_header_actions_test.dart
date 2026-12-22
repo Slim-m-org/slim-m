@@ -79,6 +79,24 @@ Rect _action(WidgetTester tester, String label) =>
     tester.getRect(find.bySemanticsLabel(label));
 
 void main() {
+  testWidgets('a DM header has no pins button', (tester) async {
+    await _pump(
+      tester,
+      const Size(1400, 900),
+      const Scaffold(
+        body: ChannelHeader(
+          channelId: 'c1',
+          name: 'Priya',
+          isVoice: false,
+          isDm: true,
+        ),
+      ),
+    );
+
+    expect(find.byTooltip('Pinned messages'), findsNothing);
+    expect(find.byTooltip('Threads'), findsOneWidget);
+  });
+
   testWidgets('every wide header action is named on hover', (tester) async {
     await _pump(tester, const Size(1400, 900), _wide(isVoice: false));
 

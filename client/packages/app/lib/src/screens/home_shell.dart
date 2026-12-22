@@ -9,6 +9,7 @@ export '../features/channels/screens/conversation_pane.dart'
 export 'home_shell_empty_state.dart' show NoChannelPage, NoChannelSelected;
 
 import '../features/composer/providers/composer_panel.dart';
+import '../features/home/widgets/close_drawer_on_back.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +50,7 @@ import '../features/members/widgets/member_pane.dart';
 import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
 import '../features/auth/widgets/trial_banner_host.dart';
+import '../features/settings/widgets/app_lock_notice_banner_host.dart';
 import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
 import '../features/channels/widgets/rail_slot.dart';
@@ -120,16 +122,18 @@ class HomeShell extends ConsumerWidget {
               child: ShellFocusAnchor(
                 child: _LayoutBridge(
                   layout: layout,
-                  child: TrialBannerHost(
-                    child: NewDeviceBannerHost(
-                      child: VoiceNoticeBannerHost(
-                        child: AdminAlertBannerHost(
-                          child: RulesGateBannerHost(
-                            child: UpdateBannerHost(
-                              child: WebUpdateBannerHost(
-                                child: DownloadFailureHost(
-                                  child: DatabaseResetNotice(
-                                    child: AppBackgroundHost(child: scaffold),
+                  child: AppLockNoticeBannerHost(
+                    child: TrialBannerHost(
+                      child: NewDeviceBannerHost(
+                        child: VoiceNoticeBannerHost(
+                          child: AdminAlertBannerHost(
+                            child: RulesGateBannerHost(
+                              child: UpdateBannerHost(
+                                child: WebUpdateBannerHost(
+                                  child: DownloadFailureHost(
+                                    child: DatabaseResetNotice(
+                                      child: AppBackgroundHost(child: scaffold),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -247,63 +251,65 @@ class HomeShell extends ConsumerWidget {
                 ),
               ),
             ),
-      body: Row(
-        children: [
-          // The rail at full or compact width, or neither, plus its handle; see railSlot's own doc.
-          PaneReadingOrder(order: 0, child: rail.first),
-          // Unwrapped: the handle's hit region reaches outside its own box, which a wrapper would clip.
-          ...rail.skip(1),
-          // Its own semantics node, or the modal barrier inside this pane's
-          // navigator blocks everything painted before it, which is the
-          // whole rail: no channel row, section or search field reached a
-          // screen reader at all. The member pane paints after it and so
-          // was never affected, which is what made this look like a rail bug.
-          Expanded(
-            child: PaneSurface(
-              color: tokens.surfaceBase,
-              child: Semantics(
-                container: true,
-                sortKey: const OrdinalSortKey(1),
-                child: videoStripAbove(child, show: facts.videoStrip),
+      body: CloseDrawerOnBack(
+        child: Row(
+          children: [
+            // The rail at full or compact width, or neither, plus its handle; see railSlot's own doc.
+            PaneReadingOrder(order: 0, child: rail.first),
+            // Unwrapped: the handle's hit region reaches outside its own box, which a wrapper would clip.
+            ...rail.skip(1),
+            // Its own semantics node, or the modal barrier inside this pane's
+            // navigator blocks everything painted before it, which is the
+            // whole rail: no channel row, section or search field reached a
+            // screen reader at all. The member pane paints after it and so
+            // was never affected, which is what made this look like a rail bug.
+            Expanded(
+              child: PaneSurface(
+                color: tokens.surfaceBase,
+                child: Semantics(
+                  container: true,
+                  sortKey: const OrdinalSortKey(1),
+                  child: videoStripAbove(child, show: facts.videoStrip),
+                ),
               ),
             ),
-          ),
-          if (facts.panelSide)
-            const PaneReadingOrder(order: 2, child: ModulePanelSlot()),
-          if (facts.videoSide)
-            PaneReadingOrder(
-              order: 2,
-              child: VideoPaneSlot(
-                channelId: facts.rosterPending ? null : selected,
-                withMembers: facts.membersUnderVideo,
+            if (facts.panelSide)
+              const PaneReadingOrder(order: 2, child: ModulePanelSlot()),
+            if (facts.videoSide)
+              PaneReadingOrder(
+                order: 2,
+                child: VideoPaneSlot(
+                  channelId: facts.rosterPending ? null : selected,
+                  withMembers: facts.membersUnderVideo,
+                ),
               ),
-            ),
-          // Between the transcript and the roster (the Discord/Slack order); it and the roster never both take width, so the transcript loses at most one third pane.
-          if (facts.threadFits)
-            PaneReadingOrder(
-              order: 3,
-              child: ThreadPaneSlot(
-                channelId: facts.openThread,
-                besideChannelId: selected,
-                requested: facts.showThread,
+            // Between the transcript and the roster (the Discord/Slack order); it and the roster never both take width, so the transcript loses at most one third pane.
+            if (facts.threadFits)
+              PaneReadingOrder(
+                order: 3,
+                child: ThreadPaneSlot(
+                  channelId: facts.openThread,
+                  besideChannelId: selected,
+                  requested: facts.showThread,
+                ),
               ),
-            ),
-          // The pane comes from the edge it lives on: the slot's width
-          // animates while the content slides in and fades (motion spec
-          // 05). Hidden, the pane itself unmounts rather than sitting at
-          // opacity zero - it fetches while built, and home_shell_test pins
-          // exactly that - so the exit is the gap closing over the panel
-          // duration while the entrance gets the full slide.
-          if (facts.membersFit)
-            // Once synced, unscoped until the row resolves, so no request names a channel not yet known to be visible.
-            PaneReadingOrder(
-              order: 4,
-              child: MemberPaneSlot(
-                channelId: facts.rosterPending ? null : selected,
-                requested: facts.showMembers,
+            // The pane comes from the edge it lives on: the slot's width
+            // animates while the content slides in and fades (motion spec
+            // 05). Hidden, the pane itself unmounts rather than sitting at
+            // opacity zero - it fetches while built, and home_shell_test pins
+            // exactly that - so the exit is the gap closing over the panel
+            // duration while the entrance gets the full slide.
+            if (facts.membersFit)
+              // Once synced, unscoped until the row resolves, so no request names a channel not yet known to be visible.
+              PaneReadingOrder(
+                order: 4,
+                child: MemberPaneSlot(
+                  channelId: facts.rosterPending ? null : selected,
+                  requested: facts.showMembers,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

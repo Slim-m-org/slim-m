@@ -143,21 +143,23 @@ class ConversationPane extends ConsumerWidget {
     );
 
     if (!isVoice || isLobby) return body;
+    // One tree shape at every width, so crossing the compact line keeps the voice screen's state and its hang-up memory.
+    final showsHeader = layout.showsBothPanes && !canvasOpen;
     return CanvasTurnedOffNotice(
       channelId: channelId,
-      child: !layout.showsBothPanes || canvasOpen
-          ? body
-          : Column(
-              children: [
-                _VoiceConversationHeader(
-                  channelId: channelId,
-                  name: channel?.name ?? '',
-                  topic: channel?.topic,
-                  restricted: channel?.restricted ?? false,
-                ),
-                Expanded(child: body),
-              ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showsHeader)
+            _VoiceConversationHeader(
+              channelId: channelId,
+              name: channel?.name ?? '',
+              topic: channel?.topic,
+              restricted: channel?.restricted ?? false,
             ),
+          Expanded(key: const ValueKey('voice-body'), child: body),
+        ],
+      ),
     );
   }
 

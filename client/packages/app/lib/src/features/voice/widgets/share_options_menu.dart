@@ -26,6 +26,7 @@ import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart';
 import '../providers/voice_state.dart' show ShareAudio;
 import 'screen_source_sheet.dart' show screenSourceIcon, screenSourceLabel;
+import '../providers/share_cursor_support.dart';
 import 'share_resolution_support.dart';
 
 /// What a pick in the share menu does.
@@ -82,12 +83,13 @@ List<ControlOptionEntry> shareMenuEntries(
           icon: AppIcons.image,
           onSelected: actions.onPicturesOnScreen!,
         ),
-      ControlSwitch(
-        label: 'Show my cursor',
-        value: settings.screenShareShowCursor,
-        onChanged: (value) =>
-            unawaited(notifier.setScreenShareShowCursor(value)),
-      ),
+      if (ref.watch(shareCursorOfferedProvider))
+        ControlSwitch(
+          label: 'Show my cursor',
+          value: settings.screenShareShowCursor,
+          onChanged: (value) =>
+              unawaited(notifier.setScreenShareShowCursor(value)),
+        ),
     ],
     [
       if (sharing)

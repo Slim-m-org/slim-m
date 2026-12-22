@@ -15,12 +15,15 @@ import 'package:slimm_app/src/desktop/desktop_window_shell.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_host.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_host_factory.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
+import 'package:slimm_app/src/features/accounts/providers/process_app_lock.dart';
 import 'package:slimm_app/src/providers/app_lock_controller.dart';
 import 'package:slimm_app/src/providers/app_lock_preference.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/widgets/app_lock_gate.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
+
+import 'account_host_harness.dart';
 
 const _tokens = TokenPair(
   userId: 'user-1',
@@ -36,6 +39,23 @@ class _Biometric implements BiometricAuthChannel {
   @override
   Future<BiometricAuthResult> authenticate(String reason) async =>
       BiometricAuthResult.success;
+}
+
+class _NoScreenLock extends _Biometric {
+  @override
+  Future<BiometricSupport> checkSupport() async => BiometricSupport.unsupported;
+
+  @override
+  Future<BiometricAuthResult> authenticate(String reason) async =>
+      BiometricAuthResult.unavailable;
+}
+
+class _NoShield implements AppLockWindowChannel {
+  @override
+  Future<void> setPrivacyShield(bool enabled) async {}
+
+  @override
+  Future<void> releasePrivacyShield() async {}
 }
 
 Future<({AccountHost host, ProviderContainer first})> _signedInHost() async {
@@ -61,6 +81,27 @@ ProviderContainer _another(AccountHost host) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('the process lock tells the account on screen it gave up', () async {
+    final harness = AccountHarness(
+      extraOverrides: [
+        biometricAuthChannelProvider.overrideWithValue(_NoScreenLock()),
+        appLockWindowChannelProvider.overrideWithValue(_NoShield()),
+      ],
+    );
+    final screen = harness.host.createFirst();
+    addTearDown(screen.dispose);
+    screen.read(sessionProvider).set(_tokens);
+    await screen.read(appLockPreferenceProvider.notifier).set(true);
+    final lock = createProcessAppLock(harness.host);
+    addTearDown(lock.closeShared);
+    lock.armOnLaunch();
+
+    await lock.unlock();
+
+    expect(screen.read(appLockNoScreenLockNoticeProvider), isTrue);
+    expect(screen.read(appLockPreferenceProvider), isFalse);
+  });
 
   test('an account opened after the lock engaged finds it engaged', () async {
     final s = await _signedInHost();

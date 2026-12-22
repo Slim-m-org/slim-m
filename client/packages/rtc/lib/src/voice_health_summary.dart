@@ -127,6 +127,14 @@ class NamedWindow {
   final bool local;
 }
 
+/// Someone present with nothing to report for the minute, and why.
+class QuietPerson {
+  const QuietPerson(this.name, this.reason);
+
+  final String name;
+  final String reason;
+}
+
 /// How the once-a-minute line and the end-of-call lines begin, for whoever files them.
 const String kHealthMinutePrefix = '[voice-health] last 60s';
 const String kHealthSummaryPrefix = '[voice-health] call summary';
@@ -168,9 +176,15 @@ String _echoParts(double? loss, double? enhancement) => [
     ].join();
 
 /// One line for the whole call so far: every person's last minute.
-String? minuteLine(List<NamedWindow> windows) {
-  if (windows.isEmpty) return null;
-  final parts = [for (final w in windows) _windowPart(w)];
+String? minuteLine(
+  List<NamedWindow> windows, {
+  List<QuietPerson> quiet = const [],
+}) {
+  if (windows.isEmpty && quiet.isEmpty) return null;
+  final parts = [
+    for (final w in windows) _windowPart(w),
+    for (final q in quiet) '${q.name}: no audio (${q.reason})',
+  ];
   return '$kHealthMinutePrefix | ${parts.join(' | ')}';
 }
 

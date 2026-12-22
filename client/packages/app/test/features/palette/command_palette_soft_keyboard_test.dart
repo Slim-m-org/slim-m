@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The palette under an on-screen keyboard: every result stays reachable
 /// above it, and the keyboard can be put away without leaving the search.
+/// Closing it leaves the message box's own keyboard the way it was found.
 library;
 
 import 'package:flutter/material.dart';
@@ -8,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/palette/widgets/command_palette_rows.dart';
+import 'package:slimm_app/src/features/palette/widgets/conversation_search.dart';
 import 'package:slimm_data/data.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../command_palette_harness.dart';
 
@@ -41,6 +44,63 @@ Future<({ProviderContainer container, SlimmDatabase db})> _open(
 
 /// Whether the field still holds the keyboard open.
 bool _keyboardUp(WidgetTester tester) => tester.testTextInput.isVisible;
+
+/// A focused message box beside a conversation's search button, under the app's keyboard watch.
+Future<({ProviderContainer container, SlimmDatabase db})> _besideField(
+  WidgetTester tester,
+) async {
+  final setup = setupPalette();
+  tester.view.physicalSize = _phone;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: setup.container,
+      child: MaterialApp(
+        theme: buildTheme(
+          Brightness.dark,
+          AppTokens.dark,
+        ).copyWith(platform: TargetPlatform.android),
+        builder: (context, child) => OnScreenKeyboardWatch(child: child!),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                const TextField(key: Key('message-box')),
+                TextButton(
+                  onPressed: () => openConversationSearch(
+                    context,
+                    channelId: 'ch0',
+                    label: '#room-0',
+                  ),
+                  child: const Text('open search'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.byKey(const Key('message-box')));
+  await tester.pump();
+  return setup;
+}
+
+Future<void> _setInset(WidgetTester tester, double height) async {
+  tester.view.viewInsets = FakeViewPadding(bottom: height);
+  await tester.pump();
+}
+
+Future<void> _openAndCancelSearch(WidgetTester tester) async {
+  await tester.tap(find.text('open search'));
+  await _wait(tester);
+  expect(_input, findsOneWidget);
+  expect(_keyboardUp(tester), isTrue, reason: 'the search has its own');
+  await tester.tap(find.text('Cancel'));
+  await _wait(tester);
+  expect(_input, findsNothing);
+}
 
 /// Long enough for the search pause and the palette's own exit to finish.
 Future<void> _wait(WidgetTester tester) async {
@@ -145,4 +205,33 @@ void main() {
 
     await teardown(tester, setup.container, setup.db);
   });
+
+  testWidgets('closing the search leaves a keyboard hidden before it hidden', (
+    tester,
+  ) async {
+    final setup = await _besideField(tester);
+    await _setInset(tester, _keyboard);
+    tester.testTextInput.hide();
+    await _setInset(tester, 0);
+
+    await _openAndCancelSearch(tester);
+
+    expect(_keyboardUp(tester), isFalse);
+    await teardown(tester, setup.container, setup.db);
+  });
+
+  for (final (name, inset) in [
+    ('a keyboard that was up', _keyboard),
+    ('the caret of a hardware keyboard', 0.0),
+  ]) {
+    testWidgets('closing the search gives back $name', (tester) async {
+      final setup = await _besideField(tester);
+      await _setInset(tester, inset);
+
+      await _openAndCancelSearch(tester);
+
+      expect(_keyboardUp(tester), isTrue);
+      await teardown(tester, setup.container, setup.db);
+    });
+  }
 }

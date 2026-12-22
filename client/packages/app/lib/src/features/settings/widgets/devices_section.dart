@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
+import '../../../providers/providers.dart' show appInfoProvider;
 import '../../../providers/live_events.dart';
 import '../../../widgets/confirm_dialog.dart';
 import 'devices_stale.dart';
@@ -234,9 +235,12 @@ String devicePlatformLabel(String name) {
 /// Absent (returns null) when the server carries no client kind or version -
 /// a session opened before migration 0076, which falls back to [label]'s own
 /// plain name and this row's plain, single-line shape.
-String? deviceDetailLine(api.Device device) {
+///
+/// [runningVersion] is what this app reports for itself; it replaces the
+/// server's copy, which lags an update by up to a token refresh.
+String? deviceDetailLine(api.Device device, {String? runningVersion}) {
   final kind = device.clientKind;
-  final version = device.clientVersion;
+  final version = runningVersion ?? device.clientVersion;
   if (kind == null && version == null) return null;
   final client = [
     if (kind != null) kind,
@@ -304,8 +308,14 @@ class _DeviceRowState extends ConsumerState<_DeviceRow>
   @override
   Widget build(BuildContext context) {
     final device = widget.device;
+    final running = device.isCurrent
+        ? ref.watch(appInfoProvider).valueOrNull?.version
+        : null;
     final detail =
-        deviceDetailLine(device) ??
+        deviceDetailLine(
+          device,
+          runningVersion: running == null || running.isEmpty ? null : running,
+        ) ??
         (device.isCurrent ? null : lastUsed(device.lastSeenAt));
 
     return Column(

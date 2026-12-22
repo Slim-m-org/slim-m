@@ -9,6 +9,7 @@ import 'package:desktop_drop/desktop_drop.dart' show DropItem;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../messages/widgets/attachment_picker.dart';
 import '../../modules/widgets/app_launcher_sheet.dart';
@@ -45,7 +46,7 @@ class ComposerAttachmentActions {
     required void Function(String) onCommandError,
   }) {
     final context = this.context();
-    final hadKeyboard = focus.hasFocus;
+    final hadKeyboard = focus.hasFocus && !onScreenKeyboardWasHidden(context);
     // Else the closing sheet hands focus back to the field, which undoes Photo library swapping the keyboard for the strip.
     focus.unfocus();
     VoidCallback whenMounted(VoidCallback action) => () {

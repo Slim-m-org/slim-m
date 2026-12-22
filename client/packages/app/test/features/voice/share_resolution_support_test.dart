@@ -60,4 +60,45 @@ void main() {
     expect(shareResolutionNote(2160), isNull);
     expect(shareResolutionNote(null), isNull);
   });
+
+  test('a scaled browser display is counted in real pixels', () {
+    int height({required bool isWeb}) =>
+        displayPixelHeight(height: 960, pixelRatio: 1.5, isWeb: isWeb);
+
+    expect(height(isWeb: true), 1440);
+    expect(
+      height(isWeb: false),
+      960,
+      reason: 'native sizes are already pixels',
+    );
+  });
+
+  test('a zoomed-out browser keeps the height it was loaded with', () {
+    expect(
+      displayPixelHeight(height: 1080, pixelRatio: 0.9, isWeb: true),
+      1080,
+    );
+    expect(
+      displayPixelHeight(height: 1080, pixelRatio: 0.8, isWeb: true),
+      1080,
+    );
+  });
+
+  test('a height a pixel short from rounding still reaches its tier', () {
+    final height = displayPixelHeight(
+      height: 785,
+      pixelRatio: 1.375,
+      isWeb: true,
+    );
+
+    expect(height, 1079);
+    expect(
+      shareResolutionSupported(ScreenShareResolution.p1080, height),
+      isTrue,
+    );
+    expect(
+      shareResolutionSupported(ScreenShareResolution.p1440, height),
+      isFalse,
+    );
+  });
 }

@@ -4,13 +4,15 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/desktop/close_behavior.dart';
 import 'package:slimm_app/src/desktop/desktop_window_controller.dart';
-import 'package:slimm_app/src/desktop/desktop_window_port.dart';
 import 'package:slimm_app/src/desktop/own_window_share_guard.dart';
 import 'package:slimm_app/src/desktop/window_geometry_store.dart';
+import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 
 import '../features/voice/voice_controller_harness.dart';
@@ -77,6 +79,29 @@ void main() {
       expect(session.windowHiddenValues, [true, false]);
     });
 
+    test('follows the app going hidden with no minimize event', () async {
+      await shareFrom(FakeSession(), own: false);
+      final windowPort = FakeDesktopWindowPort();
+      final lifecycle = AppLifecycleNotifier(
+        mobile: false,
+        windowEvents: windowPort.events,
+      );
+      final container = ProviderContainer(
+        overrides: [appLifecycleProvider.overrideWith((_) => lifecycle)],
+      );
+      addTearDown(container.dispose);
+      final watch = guard.follow(container);
+      addTearDown(watch.close);
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+      expect(session.windowHiddenValues, [false, true, false]);
+    });
+
     test('with no call there is nothing to end', () async {
       final idle = OwnWindowShareGuard(share: () => null);
 
@@ -105,7 +130,6 @@ void main() {
         beforeLeavingScreen: () async => log.add(
           'end share (hidden ${port.hideCalls}, min ${port.minimizeCalls})',
         ),
-        onScreenChanged: (onScreen) => log.add('on screen $onScreen'),
       )..start();
       addTearDown(controller.dispose);
     }
@@ -163,23 +187,6 @@ void main() {
       await failing.requestClose();
 
       expect(port.hideCalls, 1);
-    });
-
-    test('window events report whether the window is on screen', () async {
-      await build();
-
-      port.emit(DesktopWindowEventKind.minimize);
-      port.emit(DesktopWindowEventKind.show);
-      port.emit(DesktopWindowEventKind.hide);
-      port.emit(DesktopWindowEventKind.focus);
-      await pumpEventQueue();
-
-      expect(log, [
-        'on screen false',
-        'on screen true',
-        'on screen false',
-        'on screen true',
-      ]);
     });
   });
 }

@@ -3,6 +3,7 @@
 /// the reason shows with a way to join again, and never over the board's own.
 library;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_engine.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_forbidden_message.dart';
@@ -65,6 +66,27 @@ void main() {
     expect(find.text(_dropped), findsOneWidget);
 
     await tester.tap(find.text('Rejoin'));
+    await tester.pump();
+
+    expect(controller.joins, ['c1']);
+  });
+
+  testWidgets('on a phone with very large text the reason keeps its room', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 3.1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final (:controller, engine: _) = await _pump(
+      tester,
+      voice: _failed(_dropped),
+    );
+
+    expect(tester.getSize(find.text(_dropped)).width, greaterThan(200));
+    expect(find.text('Rejoin'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Rejoin'));
     await tester.pump();
 
     expect(controller.joins, ['c1']);

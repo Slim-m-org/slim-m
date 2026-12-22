@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import '../../app_metrics.dart';
 import '../../app_motion.dart';
 import '../../app_tokens.dart';
+import '../../on_screen_keyboard.dart';
 import 'in_window_dialog.dart';
 import 'list_row_scopes.dart';
 import 'sheet_dialog_scope.dart';
@@ -119,6 +120,8 @@ Future<T?> showAppSheet<T>(
 
   // Reduced is AnimationStyle.noAnimation; otherwise the app's own timing, not Flutter's stock sheet curve.
   final animation = AppMotion.sheet(context);
+  // Before the width is read: a phone on its side and a tablet get the dialog, and have the same keyboard.
+  dropFocusFromHiddenKeyboard(context);
   if (MediaQuery.sizeOf(context).width < kCompactWidth) {
     return showModalBottomSheet<T>(
       context: context,

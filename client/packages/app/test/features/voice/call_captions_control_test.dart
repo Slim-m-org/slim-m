@@ -147,6 +147,7 @@ Future<_Rig> _pump(
                   CaptionsDockButton(menuContext: context, channelId: _channel),
                 const CallCaptionsStrip(channelId: _channel),
                 const CallAudioBanner(channelId: _channel),
+                ?callAudioEndedNotice(ref, _channel)?.child,
               ],
             ),
           ),
@@ -314,7 +315,7 @@ void main() {
       expect(find.byKey(CallAudioBanner.stopKey), findsOneWidget);
     });
 
-    testWidgets('a decline turns captions off and the banner explains', (
+    testWidgets('a decline turns captions off and the notice explains', (
       tester,
     ) async {
       final rig = await _pump(tester, startable);

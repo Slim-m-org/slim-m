@@ -13,7 +13,10 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
-        gradlePluginPortal()
+        // The portal's kotlin.android marker differs from the pinned Central one.
+        gradlePluginPortal {
+            content { excludeGroup("org.jetbrains.kotlin.android") }
+        }
     }
 }
 

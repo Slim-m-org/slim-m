@@ -27,9 +27,13 @@ enum BiometricAuthResult {
   /// The platform confirmed it was really the device owner.
   success,
 
-  /// The check ran and did not pass - a wrong fingerprint, a cancelled
-  /// prompt, a temporary lockout after too many attempts. Worth another try.
+  /// The check ran and did not pass - a wrong fingerprint, a temporary
+  /// lockout after too many attempts. Worth another try.
   failure,
+
+  /// The person or the system closed the prompt before it answered. Not a
+  /// failed check, so nothing should say it did not recognise them.
+  cancelled,
 
   /// This device has neither biometrics nor a passcode/PIN/pattern set up at
   /// all, so there is nothing to check against. The one outcome the app lock
@@ -86,9 +90,9 @@ class BiometricAuthChannel {
   /// fallback iOS and Android already show on their own lock screens, not
   /// something this app builds itself.
   /// [LocalAuthExceptionCode.noCredentialsSet] is the only code that means
-  /// there is truly nothing to check against; every other code (a cancel, a
-  /// timeout, a temporary lockout, stale hardware) is a reason to let the
-  /// same prompt be tried again.
+  /// there is truly nothing to check against; a user or system cancel is
+  /// [BiometricAuthResult.cancelled], and every other code (a timeout, a
+  /// temporary lockout, stale hardware) is a reason to try the prompt again.
   Future<BiometricAuthResult> authenticate(String reason) async {
     try {
       final ok = await _auth.authenticate(localizedReason: reason);
@@ -96,9 +100,14 @@ class BiometricAuthChannel {
     } on LocalAuthException catch (e, stack) {
       AppLog.swallowed(
           LogTag.auth, 'Biometric sign-in did not succeed', e, stack);
-      return e.code == LocalAuthExceptionCode.noCredentialsSet
-          ? BiometricAuthResult.unavailable
-          : BiometricAuthResult.failure;
+      return switch (e.code) {
+        LocalAuthExceptionCode.noCredentialsSet =>
+          BiometricAuthResult.unavailable,
+        LocalAuthExceptionCode.userCanceled ||
+        LocalAuthExceptionCode.systemCanceled =>
+          BiometricAuthResult.cancelled,
+        _ => BiometricAuthResult.failure,
+      };
     } catch (error, stack) {
       AppLog.swallowed(
           LogTag.auth, 'Biometric sign-in did not succeed', error, stack);

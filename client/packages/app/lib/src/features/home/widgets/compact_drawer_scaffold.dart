@@ -14,6 +14,8 @@ import 'package:slimm_design_system/design_system.dart'
     show AppHaptics, AppTokens, OpaquePanes, PaneSurface;
 
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../../voice/providers/dm_call.dart';
+import 'close_drawer_on_back.dart';
 import '../../members/providers/member_selection.dart';
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../routing/routes.dart';
@@ -65,6 +67,40 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
     AppHaptics.selection();
   }
 
+  bool _chatOverCall() {
+    final channelId = widget.channelId;
+    final kind = ref.read(channelByIdProvider(channelId)).valueOrNull?.kind;
+    return kind == 'voice' && ref.read(voiceChatPaneVisibleProvider);
+  }
+
+  void _back() {
+    final onBack = widget.onBack;
+    if (onBack != null) {
+      onBack();
+    } else if (_chatOverCall()) {
+      ref.read(voiceChatPaneVisibleProvider.notifier).state = false;
+    } else {
+      context.go(Routes.channels);
+    }
+  }
+
+  /// Runs ahead of the router, which would pop the channel page under this shell's own page.
+  Future<bool> _onSystemBack() async {
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    final channelId = widget.channelId;
+    final onBack = widget.onBack;
+    if (onBack == null && ref.read(dmCallOpenProvider) == channelId) {
+      if (ref.read(channelIsDmProvider(channelId))) {
+        ref.read(dmCallOpenProvider.notifier).state = null;
+        return true;
+      }
+    }
+    // A canvas answers its own back, so its focused tile and holds are released.
+    if (onBack != null || !_chatOverCall()) return false;
+    _back();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final channelId = widget.channelId;
@@ -82,72 +118,70 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
       MediaQuery.sizeOf(context).width,
     );
     final chatOverCall = voiceChatOverCall(ref, channelId);
+    // Held so the back handler's one-off read of it sees the loaded row.
+    ref.watch(channelIsDmProvider(channelId));
     final onBack = widget.onBack;
     final customBack = onBack != null || chatOverCall;
-    void back() {
-      if (onBack != null) {
-        onBack();
-      } else if (chatOverCall) {
-        ref.read(voiceChatPaneVisibleProvider.notifier).state = false;
-      } else {
-        context.go(Routes.channels);
-      }
-    }
 
-    return PopScope(
-      canPop: !customBack,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) back();
-      },
-      child: DrawerEdgeDrag(
-        builder: (context, restore) => Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: showAppBar
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(
-                    CompactChannelAppBar.height,
-                  ),
-                  child: restore(
-                    CompactChannelAppBar(channelId: channelId, onBack: back),
-                  ),
-                )
-              : null,
-          drawer: showRail
-              ? restore(
-                  OpaquePanes(
-                    child: CompactChannelRailDrawer(
-                      selectedChannelId: channelId,
+    return BackButtonListener(
+      onBackButtonPressed: _onSystemBack,
+      child: PopScope(
+        canPop: !customBack,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: DrawerEdgeDrag(
+          builder: (context, restore) => Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: showAppBar
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(
+                      CompactChannelAppBar.height,
                     ),
-                  ),
-                )
-              : null,
-          drawerEdgeDragWidth: edgeWidth,
-          // Down, not start (both drawers): the drawer then follows from the first pixel instead of from where the touch slop was crossed.
-          drawerDragStartBehavior: DragStartBehavior.down,
-          onDrawerChanged: _onRailChanged,
-          onEndDrawerChanged: (open) => endSelectionOnDrawerClose(ref, open),
-          endDrawerEnableOpenDragGesture: widget.membersByEdgeDrag,
-          // The roster slides in from the right: the conversation is the only pane at this width.
-          endDrawer: showMembers
-              ? restore(
-                  OpaquePanes(
-                    child: CoversPage(
-                      child: Drawer(
-                        width: AppMemberPane.width,
-                        child: SafeArea(
-                          child: AppMemberPane(channelId: channelId),
+                    child: restore(
+                      CompactChannelAppBar(channelId: channelId, onBack: _back),
+                    ),
+                  )
+                : null,
+            drawer: showRail
+                ? restore(
+                    OpaquePanes(
+                      child: CompactChannelRailDrawer(
+                        selectedChannelId: channelId,
+                      ),
+                    ),
+                  )
+                : null,
+            drawerEdgeDragWidth: edgeWidth,
+            // Down, not start (both drawers): the drawer then follows from the first pixel instead of from where the touch slop was crossed.
+            drawerDragStartBehavior: DragStartBehavior.down,
+            onDrawerChanged: _onRailChanged,
+            onEndDrawerChanged: (open) => endSelectionOnDrawerClose(ref, open),
+            endDrawerEnableOpenDragGesture: widget.membersByEdgeDrag,
+            // The roster slides in from the right: the conversation is the only pane at this width.
+            endDrawer: showMembers
+                ? restore(
+                    OpaquePanes(
+                      child: CoversPage(
+                        child: Drawer(
+                          width: AppMemberPane.width,
+                          child: SafeArea(
+                            child: AppMemberPane(channelId: channelId),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                )
-              : null,
-          // No rail here, so the connection bar mounts under the app bar; one SafeArea wraps the whole column, so no child insets itself and opens a gap or a dead band.
-          body: restore(
-            PaneSurface(
-              color: Theme.of(context).extension<AppTokens>()!.surfaceBase,
-              // An open composer panel runs to the screen edge itself, so it takes the home indicator's inset.
-              child: SafeArea(bottom: !panelOpen, child: body),
+                  )
+                : null,
+            // No rail here, so the connection bar mounts under the app bar; one SafeArea wraps the whole column, so no child insets itself and opens a gap or a dead band.
+            body: CloseDrawerOnBack(
+              child: restore(
+                PaneSurface(
+                  color: Theme.of(context).extension<AppTokens>()!.surfaceBase,
+                  // An open composer panel runs to the screen edge itself, so it takes the home indicator's inset.
+                  child: SafeArea(bottom: !panelOpen, child: body),
+                ),
+              ),
             ),
           ),
         ),

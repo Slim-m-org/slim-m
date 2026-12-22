@@ -449,6 +449,9 @@ class VoiceController extends StateNotifier<VoiceState> {
     );
   }
 
+  /// Clears what last failed, so the same failure later is a new one to show.
+  void dismissError() => state = state.copyWith(clearError: true);
+
   /// Whether [identity] is silenced for this listener alone; see
   /// [VoiceSession.setLocallyMuted].
   bool isLocallyMuted(String identity) => _session.isLocallyMuted(identity);

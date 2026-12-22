@@ -76,6 +76,7 @@ import 'src/features/voice/providers/voice_settings_controller.dart';
 import 'src/features/voice/widgets/call_audio_prompt.dart';
 import 'src/features/voice/widgets/spoken_confirm_prompt.dart';
 import 'src/features/voice/widgets/second_clock.dart';
+import 'src/features/voice/widgets/incoming_call_back_guard.dart';
 import 'src/features/voice/widgets/incoming_call_overlay.dart';
 import 'src/features/voice/widgets/picture_in_picture_gate.dart';
 import 'src/features/voice/widgets/popout_host.dart';
@@ -491,30 +492,41 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
               child: UiScaleFrame(
                 scale: scale,
                 child: AppLockGate(
-                  child: Stack(
-                    children: [
-                      // Outside everything routed: a client the server refuses has nothing useful behind this. Fail-open.
-                      ThemeBackdrop(
-                        child: ModerationErrorHost(
-                          child: ClientTooOldGate(
-                            child: ServerIdentityChangeGate(
-                              child: PictureInPictureGate(
-                                child: densityWrapped,
+                  child: IncomingCallBackGuard(
+                    child: Stack(
+                      children: [
+                        // Outside everything routed: a client the server refuses has nothing useful behind this. Fail-open.
+                        ThemeBackdrop(
+                          child: ModerationErrorHost(
+                            child: ClientTooOldGate(
+                              child: ServerIdentityChangeGate(
+                                child: PictureInPictureGate(
+                                  child: densityWrapped,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      // Above the router, so a running game outlives its route.
-                      const Positioned.fill(child: GameWindowLayer()),
-                      const Positioned.fill(child: ToastOverlay()),
-                      const Positioned.fill(child: WebUpdatePill()),
-                      const Positioned.fill(child: AccountCallPill()),
-                      const Positioned.fill(child: UploadActivityPill()),
-                      const Positioned.fill(child: IncomingCallOverlay()),
-                      const Positioned.fill(child: CallAudioPrompt()),
-                      const Positioned.fill(child: SpokenConfirmPrompt()),
-                    ],
+                        // Above the router, so a running game outlives its route.
+                        const Positioned.fill(child: GameWindowLayer()),
+                        // Hidden while the OS floats the call's video: nothing here can be tapped away there.
+                        const Positioned.fill(
+                          child: HiddenInPictureInPicture(
+                            child: Stack(
+                              children: [
+                                Positioned.fill(child: ToastOverlay()),
+                                Positioned.fill(child: WebUpdatePill()),
+                                Positioned.fill(child: AccountCallPill()),
+                                Positioned.fill(child: UploadActivityPill()),
+                                Positioned.fill(child: IncomingCallOverlay()),
+                                Positioned.fill(child: CallAudioPrompt()),
+                                Positioned.fill(child: SpokenConfirmPrompt()),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -526,7 +538,10 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBarsFor(Theme.of(context).brightness),
       child: EnterActivatesButtons(
-        child: AppLoadRetryPolicy(retries: loadFailureRetries, child: mirrored),
+        child: AppLoadRetryPolicy(
+          retries: loadFailureRetries,
+          child: OnScreenKeyboardWatch(child: mirrored),
+        ),
       ),
     );
   },

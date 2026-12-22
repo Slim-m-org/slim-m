@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:slimm_app/src/features/settings/widgets/personal_account_sections.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -41,10 +42,12 @@ String _deviceJson(
 
 Future<ProviderContainer> _pump(
   WidgetTester tester,
-  FutureOr<http.Response> Function(http.Request) handler,
-) async {
+  FutureOr<http.Response> Function(http.Request) handler, {
+  List<Override> extra = const [],
+}) async {
   final container = ProviderContainer(
     overrides: [
+      ...extra,
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       mockApiOverride((request) async => handler(request)),
@@ -302,5 +305,33 @@ void main() {
     expect(line, findsOneWidget);
     final text = tester.widget<Text>(line).data!.replaceAll('\u00A0', ' ');
     expect(text, endsWith('signed in just now'));
+  });
+
+  testWidgets('this device shows the running version, not the server\'s', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      (request) async => http.Response(
+        '[${_deviceJson('this', 'This laptop', isCurrent: true, extra: {'client_kind': 'android', 'client_version': '0.147.0'})},'
+        '${_deviceJson('other', 'Old phone', extra: {'client_kind': 'android', 'client_version': '0.140.0'})}]',
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+      extra: [
+        appInfoProvider.overrideWith(
+          (ref) => PackageInfo(
+            appName: 'slim-m',
+            packageName: 'top.npcserver.slimm',
+            version: '0.148.0',
+            buildNumber: '1',
+          ),
+        ),
+      ],
+    );
+
+    expect(find.textContaining('0.148.0'), findsOneWidget);
+    expect(find.textContaining('0.147.0'), findsNothing);
+    expect(find.textContaining('0.140.0'), findsOneWidget);
   });
 }

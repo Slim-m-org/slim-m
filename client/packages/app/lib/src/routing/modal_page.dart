@@ -148,24 +148,27 @@ class _ModalSurfaceState extends State<_ModalSurface> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // Above the content while typing, so a focused field keeps the keyboard's edge, the same as the shell.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
-    // A Material, not a bare colour: text placed here with no Material above it drew Flutter's yellow underline.
-    return Material(
-      color: tokens.surfaceBase,
-      child: keyboardUp
-          ? _TopStripLayout(content: content)
-          : Column(
-              children: [
-                // The strip below holds the bottom inset, so the content must not add it a second time.
-                Expanded(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeBottom: true,
-                    child: content,
+    // The opaque page fills the window, so the barrier and the page behind it must not be read out.
+    return BlockSemantics(
+      // A Material, not a bare colour: text placed here with no Material above it drew Flutter's yellow underline.
+      child: Material(
+        color: tokens.surfaceBase,
+        child: keyboardUp
+            ? _TopStripLayout(content: content)
+            : Column(
+                children: [
+                  // The strip below holds the bottom inset, so the content must not add it a second time.
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeBottom: true,
+                      child: content,
+                    ),
                   ),
-                ),
-                const BottomEdgeSafeArea(child: VoiceStripIndicator()),
-              ],
-            ),
+                  const BottomEdgeSafeArea(child: VoiceStripIndicator()),
+                ],
+              ),
+      ),
     );
   }
 }
