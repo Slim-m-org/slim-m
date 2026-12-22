@@ -10,16 +10,19 @@ use tokio::sync::mpsc;
 use super::session::Order;
 use crate::ids::UserId;
 
-/// Sessions one bot may hold at a time; past it the oldest ends.
-const PER_BOT: usize = 16;
+/// Sessions one bot may hold at a time; past it the oldest ends. That is sixteen parts, and
+/// again as many for a new copy that starts before the old one stops.
+const PER_BOT: usize = 2 * 16;
 /// And all bots together, as many as there are connections.
 const IN_ALL: usize = crate::hub::MAX_CONNECTIONS;
 /// How often a bot may identify a day, as on Discord.
 pub(crate) const STARTS_A_DAY: u32 = 1000;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-/// How many parts of a bot may start at once: as many as one address may have in the handshake.
-pub(crate) const STARTS_AT_ONCE: usize = crate::hub::MAX_PENDING_PER_ADDRESS;
-const AT_ONCE: Duration = Duration::from_secs(5);
+/// How many parts of a bot may start at once, as it is told.
+pub(crate) const STARTS_AT_ONCE: usize = 8;
+/// A library lets five seconds pass between the starts it sends. One that was slow on its way
+/// and one that was quick arrive closer together than that.
+const AT_ONCE: Duration = Duration::from_secs(4);
 /// Discord lists all members to one bot this often.
 const LIST_EVERY: Duration = Duration::from_secs(30);
 
@@ -230,6 +233,25 @@ mod tests {
         let (left, over) = sessions.starts_left(bot(1), now);
         assert_eq!((left, over), (0, DAY - now.duration_since(begin)));
         assert_eq!(sessions.start(bot(1), begin + DAY), Ok(()));
+    }
+
+    /// As discord.js does it: as many as it may at once, the next ones five seconds later.
+    #[test]
+    fn a_large_bot_starts_next_to_its_old_copy() {
+        let sessions = Sessions::default();
+        let begin = Instant::now();
+        for copy in 0..2 {
+            for part in 0..16_usize {
+                let round = Duration::from_millis(5000 * (part / STARTS_AT_ONCE) as u64);
+                // The earlier ones took longer to arrive.
+                let late = Duration::from_millis(500 - 30 * part as u64);
+                let now = begin + Duration::from_secs(60 * copy) + round + late;
+                assert_eq!(sessions.start(bot(1), now), Ok(()), "{copy} {part}");
+                let shard = [part as u32, 16];
+                let ended = sessions.add(format!("{copy} {part}"), (bot(1), shard), orders().0);
+                assert!(ended.unwrap().is_empty(), "the old copy goes on");
+            }
+        }
     }
 
     #[test]

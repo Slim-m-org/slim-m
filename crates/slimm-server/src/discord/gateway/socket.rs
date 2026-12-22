@@ -53,6 +53,8 @@ enum End {
     Code(Close),
     Restart,
     Gone,
+    /// The bot said that it will not come back to its session.
+    Left,
 }
 
 type Step<T> = Result<T, End>;
@@ -113,7 +115,7 @@ async fn converse(
 ) -> Step<()> {
     let hello = json!({"heartbeat_interval": HEARTBEAT_MS, "_trace": []});
     wire.control(op::HELLO, hello).await?;
-    let deadline = Instant::now() + discord.app.hub.auth_deadline();
+    let deadline = Instant::now() + discord.app.hub.bot_auth_deadline();
     let mut attached = loop {
         let next = tokio::time::timeout_at(deadline, wire.next()).await;
         let Ok(next) = next else {
@@ -136,7 +138,12 @@ async fn converse(
         }
     };
     drop(pending);
-    pump(wire, &mut attached).await
+    let done = pump(wire, &mut attached).await;
+    if let Err(End::Left) = done {
+        attached.out.close();
+        let _ = attached.orders.send(Order::EndIfAlone).await;
+    }
+    done
 }
 
 /// Both directions until one side ends.
@@ -356,6 +363,10 @@ impl Wire {
                 Some(Ok(Message::Text(text))) => text.as_bytes().to_vec(),
                 Some(Ok(Message::Binary(bytes))) => bytes.to_vec(),
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                // As on Discord: with any other code the bot may still resume.
+                Some(Ok(Message::Close(Some(said)))) if matches!(said.code, 1000 | 1001) => {
+                    return Err(End::Left);
+                }
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Err(End::Gone),
             };
             if self.minute.0.elapsed() > Duration::from_secs(60) {
@@ -372,7 +383,7 @@ impl Wire {
 
     async fn finish(mut self, end: End) {
         let code = match end {
-            End::Gone => return,
+            End::Gone | End::Left => return,
             End::Code(code) => code,
             End::Restart => {
                 let _ = self.control(op::RECONNECT, Value::Null).await;

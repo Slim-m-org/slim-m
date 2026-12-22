@@ -23,11 +23,19 @@ pub(super) struct Offer {
     pub(super) bot_name: String,
     pub(super) command: Command,
     in_guild: bool,
+    /// Whether it is on offer in a private conversation.
+    is_private: bool,
     /// Whether the name alone means this bot; another bot's is written `name@bot`.
     pub(super) by_name: bool,
 }
 
 impl Offer {
+    /// Whether the bot has a session that gets the command, now or when it comes back to it.
+    pub(super) fn is_heard(&self, state: &AppState) -> bool {
+        let bots = state.hub.listening_bots();
+        bots.hears(self.bot_id, self.is_private)
+    }
+
     pub(super) fn run(&self, options: Vec<OptionValue>) -> CommandRun {
         CommandRun {
             id: self.id,
@@ -105,6 +113,7 @@ async fn offered_as(
         bot_id: stored.bot_id,
         bot_name,
         in_guild: stored.in_guild,
+        is_private: private,
         command,
     });
     Ok(offers.collect())

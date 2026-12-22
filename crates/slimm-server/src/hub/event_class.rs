@@ -3,6 +3,7 @@
 //! permissions, and which of the two channels it fans out on.
 
 use super::{CanvasEvent, Event, MessageEvent};
+use crate::store::InteractionKind;
 
 /// Whether this event means somebody's permissions may have moved.
 ///
@@ -170,7 +171,6 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
-        | Event::InteractionCreated { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         // Lossy on purpose: reading the message is the catch-up.
@@ -252,6 +252,10 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::VoiceRemoved { .. }
         | Event::VoiceNotice { .. }
         | Event::VoiceSessionClosed { .. } => false,
+        // A press or a command has to arrive; a question while typing is asked again.
+        Event::InteractionCreated { interaction, .. } => {
+            interaction.kind == InteractionKind::Autocomplete
+        }
         Event::Stamped { event, .. } => is_ephemeral(event),
     }
 }

@@ -6,6 +6,7 @@
 mod support;
 
 mod bans;
+mod command_delivery;
 mod commands;
 mod coverage;
 mod cut_off;

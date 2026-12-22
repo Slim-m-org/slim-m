@@ -19,8 +19,7 @@ pub(super) fn is_command(event: &Event) -> bool {
 
 /// `None` when `event` is not an interaction event. A click goes to the owning
 /// bot's connections only and its answer to the clicker's only, and both need
-/// the recipient to still see the channel. These ride the ephemeral channel and
-/// have no catch-up path, so the view read is retried once before giving up.
+/// the recipient to still see the channel. None of them has a catch-up path, so the view read is retried once before giving up.
 pub(super) async fn authorize(
     store: &Store,
     ctx: &SessionContext,

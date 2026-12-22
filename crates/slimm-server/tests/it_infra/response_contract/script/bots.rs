@@ -247,6 +247,8 @@ async fn app_command_calls(
         .put_discord_command(bot, true, &new)
         .await
         .unwrap();
+    // A command is refused unless its bot listens, and here no bot is connected.
+    let _listening = c.state.hub.listening_bots().listen(bot, true, false);
     let base = format!("/channels/{channel}/app-commands");
     let offered = c.get("listAppCommands", &base, root).await;
     let command = text(&offered[0], "id");

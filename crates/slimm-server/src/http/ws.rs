@@ -397,6 +397,7 @@ async fn serve(
                             break "session revoked";
                         }
                     }
+                    Ok(event) if interaction_frames::is_command(&event) => {}
                     Ok(event) => {
                         match authorize(&state.store, &state.hub, &state.link_previews, &ctx, &mut cache, event).await {
                             Authorization::Deliver(frame) => {

@@ -7,7 +7,7 @@ use slimm_discord::command::{CommandOption, check, named, option, split};
 use slimm_discord::interaction::OptionValue;
 
 use super::offers::{self, Offer};
-use super::{interaction, name_of, reachable, refused, values};
+use super::{interaction, reachable, refused, values};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::hub::Event;
@@ -81,13 +81,14 @@ impl TypedCommand {
         interaction(&self.offer, place, InteractionKind::Command)
     }
 
-    /// Gives the command to its bot, as the `stored` interaction.
-    pub(in crate::http) async fn publish(
+    /// Gives the command to its bot, as the `stored` interaction. Cannot fail, as by then it
+    /// is marked as handed over and nobody would do it again.
+    pub(in crate::http) fn publish(
         self,
         state: &AppState,
         stored: Interaction,
-    ) -> Result<(), ApiError> {
-        let clicker_display_name = name_of(state, stored.clicker_id).await?;
+        clicker_display_name: String,
+    ) {
         state.hub.publish(Event::InteractionCreated {
             interaction: Arc::new(stored),
             clicker_display_name,
@@ -96,6 +97,5 @@ impl TypedCommand {
                 ..InteractionInput::default()
             }),
         });
-        Ok(())
     }
 }

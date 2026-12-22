@@ -9,6 +9,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 
 use super::support::ws::{Client, serve_router};
 use super::world::World;
@@ -175,6 +176,15 @@ impl Live {
             }
         };
         tokio::time::timeout(within, ping).await.is_ok()
+    }
+
+    /// Closes the connection the way a bot does that shuts down.
+    pub async fn leave(mut self) {
+        let code = CloseFrame {
+            code: 1000.into(),
+            reason: "".into(),
+        };
+        self.socket.close(Some(code)).await.unwrap();
     }
 
     /// Breaks the connection the way a lost network does: without a goodbye.

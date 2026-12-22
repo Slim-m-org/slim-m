@@ -17,7 +17,7 @@ use crate::discord::fault::Fault;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::view::View;
-use crate::hub::Event;
+use crate::hub::{Event, Listening};
 
 /// How long a session waits for a bot whose connection broke.
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -57,6 +57,7 @@ pub(super) struct Session {
     pub(super) fleeting: broadcast::Receiver<Event>,
     pub(super) translator: Translator,
     line: Line,
+    _listening: Listening,
 }
 
 impl Session {
@@ -65,8 +66,12 @@ impl Session {
         terms: Terms,
         (durable, fleeting): (broadcast::Receiver<Event>, broadcast::Receiver<Event>),
     ) -> Self {
-        let share = discord.sessions.held.share_of(native.ctx().user_id);
+        let bot = native.ctx().user_id;
+        let share = discord.sessions.held.share_of(bot);
+        let bots = discord.app.hub.listening_bots();
+        let listening = bots.listen(bot, terms.has_guild, terms.has_dms);
         Self {
+            _listening: listening,
             translator: Translator::default(),
             line: Line::new(share),
             discord,
@@ -144,7 +149,7 @@ impl Session {
                     Err(RecvError::Lagged(_) | RecvError::Closed) => return Some(Out::Restart),
                 },
                 event = self.fleeting.recv() => match event {
-                    // Of these only interactions concern a bot here; losing others costs nothing.
+                    // Of these only questions while typing concern a bot here.
                     Ok(event @ Event::InteractionCreated { .. }) => event,
                     Ok(_) | Err(RecvError::Lagged(_)) => continue,
                     Err(RecvError::Closed) => return Some(Out::Restart),

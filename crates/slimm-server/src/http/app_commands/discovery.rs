@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The same commands in the older discovery list, which the composer completes from.
+//! Each comes with whether its bot is away.
 
 use slimm_discord::command::{CHAT, Command, CommandOption, option};
 
@@ -15,8 +16,8 @@ pub(in crate::http) async fn composer_hints(
     state: &AppState,
     person: UserId,
     channel_id: ChannelId,
-) -> anyhow::Result<Vec<VisibleBotCommand>> {
-    let mut hints: Vec<VisibleBotCommand> = Vec::new();
+) -> anyhow::Result<Vec<(VisibleBotCommand, bool)>> {
+    let mut hints = Vec::new();
     for offer in offered(state, person, channel_id).await? {
         if offer.command.kind != CHAT {
             continue;
@@ -25,17 +26,19 @@ pub(in crate::http) async fn composer_hints(
             Some(profile) => profile.username,
             None => continue,
         };
+        let is_away = !offer.is_heard(state);
         let mut command = hint(offer.command);
         if !offer.by_name {
             command.name = format!("{}@{username}", command.name);
         }
-        hints.push(VisibleBotCommand {
+        let hint = VisibleBotCommand {
             bot_user_id: offer.bot_id,
             bot_username: username,
             bot_display_name: offer.bot_name,
             prefix: "/".to_owned(),
             command,
-        });
+        };
+        hints.push((hint, is_away));
     }
     Ok(hints)
 }

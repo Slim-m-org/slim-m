@@ -67,7 +67,7 @@ async fn connect(
     if !hub.admit_memory() {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    let Some(pending) = hub.try_hold_pending(&address) else {
+    let Some(pending) = hub.try_hold_pending_bot(&address) else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
     let origin = Origin::of(&parts.headers);

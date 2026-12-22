@@ -50,6 +50,7 @@ mod event;
 mod event_class;
 mod event_util;
 mod handshake;
+mod listening_bots;
 mod memory_guard;
 mod moderation_seq;
 mod screen_annotation;
@@ -64,8 +65,8 @@ pub use event::{
 use event_class::is_ephemeral;
 pub(crate) use event_class::{moves_permissions, moves_places};
 pub use event_util::{CastBallot, ReactionMoved};
-pub(crate) use handshake::MAX_PENDING_PER_ADDRESS;
 pub use handshake::{PendingGuard, UserSocketGuard};
+pub use listening_bots::{Listening, ListeningBots};
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};
 use moderation_seq::{ModerationClock, is_moderation};
@@ -122,6 +123,7 @@ pub struct Hub {
     ephemeral_budget: EphemeralBudget,
     private_messages: PrivateMessages,
     suggestions: Suggestions,
+    listening_bots: ListeningBots,
     permissions_epoch: Arc<AtomicU64>,
     places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
@@ -163,6 +165,7 @@ impl Hub {
             ephemeral_budget: EphemeralBudget::default(),
             private_messages: PrivateMessages::default(),
             suggestions: Suggestions::default(),
+            listening_bots: ListeningBots::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
@@ -418,6 +421,11 @@ impl Hub {
     /// Autocomplete questions waiting for a bot.
     pub(crate) fn suggestions(&self) -> Suggestions {
         self.suggestions.clone()
+    }
+
+    /// The bots a command can reach, each for as long as it has a session that hears of one.
+    pub fn listening_bots(&self) -> &ListeningBots {
+        &self.listening_bots
     }
 }
 

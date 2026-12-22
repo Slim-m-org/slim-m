@@ -444,7 +444,7 @@ async fn a_bot_is_handed_the_command_as_the_filter_left_it() {
     let w = world("slimm-paths-typed-command").await;
     let channel = general(&w).await;
     let (bot, _) = bot(&w).await;
-    w.hub.presence().connect(bot);
+    let _listening = w.hub.listening_bots().listen(bot, true, false);
     let option = json!({ "type": 3, "name": "what", "description": "x" });
     let body = json!({ "name": "say", "description": "x", "options": [option] });
     let command = NewCommand {
@@ -462,7 +462,7 @@ async fn a_bot_is_handed_the_command_as_the_filter_left_it() {
         hooks: vec![interceptor(SEND, "rewrite", &["content"])],
     })
     .await;
-    let mut events = w.hub.subscribe_ephemeral();
+    let mut events = w.hub.subscribe();
     let (status, sent) = w.say(channel, &format!("/say {BANNED}")).await;
     assert_eq!(status, 200, "{sent}");
     let input = loop {

@@ -65,12 +65,13 @@ struct AppCommandDto {
     name: String,
     description: String,
     options: Vec<CommandOption>,
-    /// The bot has no live socket, so running the command gets no answer.
+    /// The bot has no session that would get the command, so running it is refused.
     offline: bool,
 }
 
 impl AppCommandDto {
     fn new(state: &AppState, offer: Offer) -> Self {
+        let offline = !offer.is_heard(state);
         Self {
             id: offer.id,
             bot_user_id: offer.bot_id.0,
@@ -83,7 +84,7 @@ impl AppCommandDto {
             name: offer.command.name,
             description: offer.command.description,
             options: offer.command.options,
-            offline: !state.hub.presence().is_connected(offer.bot_id),
+            offline,
         }
     }
 }
@@ -146,14 +147,14 @@ fn refused(said: slimm_discord::command::Refused) -> ApiError {
     ApiError::BadRequestDetail(said.0)
 }
 
-async fn name_of(state: &AppState, person: UserId) -> Result<String, ApiError> {
+pub(super) async fn name_of(state: &AppState, person: UserId) -> Result<String, ApiError> {
     let profile = state.store.user_profile(person).await?;
     Ok(profile.ok_or(ApiError::Forbidden)?.display_name)
 }
 
-/// A bot that is not connected never learns of a command, and the person has to be told.
+/// A bot without a session never learns of a command, and the person has to be told.
 fn reachable(state: &AppState, offer: &Offer) -> Result<(), ApiError> {
-    if state.hub.presence().is_connected(offer.bot_id) {
+    if offer.is_heard(state) {
         return Ok(());
     }
     let (bot, command) = (&offer.bot_name, &offer.command.name);
