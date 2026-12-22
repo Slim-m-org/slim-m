@@ -28,6 +28,7 @@ class UserProfile {
     this.topRolePosition,
     this.isOwner = false,
     this.trial = false,
+    this.isImported = false,
     this.timedOutUntil,
     this.statusText,
     this.pronouns,
@@ -102,6 +103,10 @@ class UserProfile {
 
   /// Whether this is a passwordless trial account.
   final bool trial;
+
+  /// Whether this account stands for somebody from a copied Discord server:
+  /// nobody signs in to it. [isBot] and [isWebhook] say what they were there.
+  final bool isImported;
 
   /// When this member's timeout lifts, in Unix milliseconds, or null if they
   /// are not timed out. Already resolved against the clock server-side, so an
@@ -179,6 +184,7 @@ class UserProfile {
         topRolePosition: json['top_role_position'] as int?,
         isOwner: json['is_owner'] as bool? ?? false,
         trial: json['trial'] as bool? ?? false,
+        isImported: json['is_imported'] as bool? ?? false,
         timedOutUntil: json['timed_out_until'] as int?,
         statusText: _capped(json['status_text']),
         pronouns: json['pronouns'] as String?,
@@ -213,6 +219,7 @@ class UserProfile {
           topRolePosition == other.topRolePosition &&
           isOwner == other.isOwner &&
           trial == other.trial &&
+          isImported == other.isImported &&
           timedOutUntil == other.timedOutUntil &&
           statusText == other.statusText &&
           pronouns == other.pronouns &&
@@ -249,6 +256,7 @@ class UserProfile {
           topRolePosition,
           isOwner,
           trial,
+          isImported,
           accountDisplayName,
           isBot,
           isWebhook,

@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Copying a Discord server into the space.
+library;
+
+/// Where a copy is. An unknown state reads as [failed], which offers a new one.
+enum DiscordImportState {
+  /// For the owner of the Discord server to agree.
+  waiting,
+
+  /// They agreed; channels can be chosen.
+  ready,
+  running,
+  paused,
+  done,
+  cancelled,
+  failed;
+
+  bool get isOver => this == done || this == cancelled || this == failed;
+}
+
+/// How missed messages are looked for at the end.
+enum DiscordImportCheck { counts, full, off }
+
+class DiscordImportOverview {
+  const DiscordImportOverview({required this.namesShown, this.import});
+
+  /// Whether people from Discord appear under their own names and pictures.
+  final bool namesShown;
+
+  /// The copy going on, or the last one; null when there never was one.
+  final DiscordImport? import;
+
+  factory DiscordImportOverview.fromJson(Map<String, dynamic> json) {
+    final import = json['import'] as Map<String, dynamic>?;
+    return DiscordImportOverview(
+      namesShown: json['names_shown'] as bool,
+      import: import == null ? null : DiscordImport.fromJson(import),
+    );
+  }
+}
+
+class DiscordImport {
+  const DiscordImport({
+    required this.id,
+    required this.state,
+    required this.phase,
+    required this.botName,
+    required this.space,
+    required this.options,
+    required this.progress,
+    required this.createdAt,
+    this.guildId,
+    this.guildName,
+    this.code,
+    this.codeSecondsLeft,
+    this.problem,
+    this.report,
+    this.finishedAt,
+  });
+
+  final String id;
+  final DiscordImportState state;
+
+  /// agreement, structure, people, history or finishing.
+  final String phase;
+  final String botName;
+
+  /// The address the owner sees as the one that receives everything.
+  final String space;
+  final DiscordImportOptions options;
+  final DiscordImportProgress progress;
+  final int createdAt;
+  final String? guildId;
+  final String? guildName;
+
+  /// What the owner types after `/move`, while [state] is waiting.
+  final String? code;
+  final int? codeSecondsLeft;
+
+  /// Why it paused by itself or failed.
+  final String? problem;
+  final DiscordImportReport? report;
+  final int? finishedAt;
+
+  factory DiscordImport.fromJson(Map<String, dynamic> json) {
+    final report = json['report'] as Map<String, dynamic>?;
+    return DiscordImport(
+      id: json['id'] as String,
+      state: DiscordImportState.values.firstWhere(
+        (s) => s.name == json['state'],
+        orElse: () => DiscordImportState.failed,
+      ),
+      phase: json['phase'] as String,
+      botName: json['bot_name'] as String,
+      space: json['space'] as String,
+      options: DiscordImportOptions.fromJson(
+        json['options'] as Map<String, dynamic>,
+      ),
+      progress: DiscordImportProgress.fromJson(
+        json['progress'] as Map<String, dynamic>,
+      ),
+      createdAt: json['created_at'] as int,
+      guildId: json['guild_id'] as String?,
+      guildName: json['guild_name'] as String?,
+      code: json['code'] as String?,
+      codeSecondsLeft: json['code_seconds_left'] as int?,
+      problem: json['problem'] as String?,
+      report: report == null ? null : DiscordImportReport.fromJson(report),
+      finishedAt: json['finished_at'] as int?,
+    );
+  }
+}
+
+class DiscordImportOptions {
+  const DiscordImportOptions({
+    this.channels,
+    this.identity = true,
+    this.privateThreads = true,
+    this.files = true,
+    this.avatars = true,
+    this.check = DiscordImportCheck.counts,
+  });
+
+  /// Discord ids of the channels to copy; null for everything.
+  final List<String>? channels;
+
+  /// Take over the server's name and picture.
+  final bool identity;
+  final bool privateThreads;
+  final bool files;
+  final bool avatars;
+  final DiscordImportCheck check;
+
+  factory DiscordImportOptions.fromJson(Map<String, dynamic> json) =>
+      DiscordImportOptions(
+        channels: (json['channels'] as List<dynamic>?)?.cast<String>(),
+        identity: json['identity'] as bool? ?? true,
+        privateThreads: json['private_threads'] as bool? ?? true,
+        files: json['files'] as bool? ?? true,
+        avatars: json['avatars'] as bool? ?? true,
+        check: DiscordImportCheck.values.firstWhere(
+          (c) => c.name == json['check'],
+          orElse: () => DiscordImportCheck.counts,
+        ),
+      );
+
+  Map<String, Object?> toJson() => {
+        if (channels != null) 'channels': channels,
+        'identity': identity,
+        'private_threads': privateThreads,
+        'files': files,
+        'avatars': avatars,
+        'check': check.name,
+      };
+}
+
+class DiscordImportProgress {
+  const DiscordImportProgress({
+    required this.channels,
+    required this.channelsDone,
+    required this.messages,
+    required this.messagesExpected,
+    required this.filesWaiting,
+    required this.filesFailed,
+    this.secondsLeft,
+  });
+
+  final int channels;
+  final int channelsDone;
+  final int messages;
+
+  /// What Discord counts, which is not always exact.
+  final int messagesExpected;
+  final int filesWaiting;
+  final int filesFailed;
+
+  /// An estimate, null until there is a speed.
+  final int? secondsLeft;
+
+  factory DiscordImportProgress.fromJson(Map<String, dynamic> json) =>
+      DiscordImportProgress(
+        channels: json['channels'] as int,
+        channelsDone: json['channels_done'] as int,
+        messages: json['messages'] as int,
+        messagesExpected: json['messages_expected'] as int,
+        filesWaiting: json['files_waiting'] as int,
+        filesFailed: json['files_failed'] as int,
+        secondsLeft: json['seconds_left'] as int?,
+      );
+}
+
+class DiscordImportReport {
+  const DiscordImportReport({
+    required this.channels,
+    required this.messages,
+    required this.people,
+    required this.seconds,
+    required this.differences,
+  });
+
+  final int channels;
+  final int messages;
+  final int people;
+  final int seconds;
+
+  /// Everything that is not as it was on Discord.
+  final List<DiscordImportDifference> differences;
+
+  factory DiscordImportReport.fromJson(Map<String, dynamic> json) =>
+      DiscordImportReport(
+        channels: json['channels'] as int,
+        messages: json['messages'] as int,
+        people: json['people'] as int,
+        seconds: json['seconds'] as int,
+        differences: [
+          for (final d in json['differences'] as List<dynamic>)
+            DiscordImportDifference.fromJson(d as Map<String, dynamic>),
+        ],
+      );
+}
+
+class DiscordImportDifference {
+  const DiscordImportDifference({
+    required this.kind,
+    required this.subject,
+    required this.detail,
+    required this.count,
+  });
+
+  /// Such as `file_missing`; a later server may send kinds unknown here.
+  final String kind;
+  final String subject;
+  final String detail;
+  final int count;
+
+  factory DiscordImportDifference.fromJson(Map<String, dynamic> json) =>
+      DiscordImportDifference(
+        kind: json['kind'] as String,
+        subject: json['subject'] as String,
+        detail: json['detail'] as String,
+        count: json['count'] as int,
+      );
+}
+
+/// A channel of the Discord server to choose.
+class DiscordImportChannel {
+  const DiscordImportChannel({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.category,
+    this.messages,
+  });
+
+  /// Discord's id.
+  final String id;
+  final String name;
+
+  /// text, voice or forum.
+  final String kind;
+  final String? category;
+  final int? messages;
+
+  factory DiscordImportChannel.fromJson(Map<String, dynamic> json) =>
+      DiscordImportChannel(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        kind: json['kind'] as String,
+        category: json['category'] as String?,
+        messages: json['messages'] as int?,
+      );
+}
