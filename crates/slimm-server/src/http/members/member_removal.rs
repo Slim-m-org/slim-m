@@ -53,11 +53,16 @@ pub(super) struct RemovalRequest {
 }
 
 impl RemovalRequest {
-    /// Kicking is the lighter act and has the lighter permission.
+    /// Kicking is the lighter act and has the lighter permission. Taking along what they wrote
+    /// reaches into every channel, so that needs the heavier one either way.
     pub(super) fn needed(&self) -> Permissions {
-        match self.may_return {
+        let act = match self.may_return {
             true => Permissions::KICK_MEMBERS,
             false => Permissions::BAN_MEMBERS,
+        };
+        match self.delete_messages_seconds {
+            0 => act,
+            _ => act.union(Permissions::BAN_MEMBERS),
         }
     }
 

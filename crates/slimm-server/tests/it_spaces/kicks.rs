@@ -183,3 +183,46 @@ async fn a_removal_takes_along_what_was_just_written_but_not_in_private() {
     let refused = put_out(&app, &app.admin.token, &guest.id, too_far).await;
     assert_eq!(refused, StatusCode::BAD_REQUEST);
 }
+
+/// Kick Members alone puts somebody out and leaves what they wrote, one by one and in bulk.
+#[tokio::test]
+async fn a_kick_deletes_nothing_without_the_right_to_ban() {
+    let app = TestApp::start("kick-reach").await;
+    let guest = register(&app).await;
+    let general = app.general_channel().await;
+    let path = format!("/channels/{general}/messages");
+    let body = json!({"id": Uuid::now_v7(), "content": "x"});
+    app.call("POST", &path, &guest.token, Some(body)).await;
+    let mods = app
+        .create_role("Mods", Permissions::KICK_MEMBERS.bits())
+        .await;
+    let give = format!("/members/{}/roles/{mods}", app.member.id);
+    app.call("PUT", &give, &app.admin.token, None).await;
+
+    let moderator = &app.member.token;
+    let how = json!({"may_return": true, "delete_messages_seconds": 60});
+    let refused = put_out(&app, moderator, &guest.id, how).await;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    let mut many = json!({"user_ids": [guest.id], "may_return": true,
+        "delete_messages_seconds": 60});
+    let bulk = async |body: &Value| {
+        app.call(
+            "POST",
+            "/members/bulk-removal",
+            moderator,
+            Some(body.clone()),
+        )
+        .await
+        .0
+    };
+    assert_eq!(bulk(&many).await, StatusCode::FORBIDDEN);
+    assert!(is_listed(&app, &guest.id).await, "refused as a whole");
+
+    many["delete_messages_seconds"] = json!(0);
+    assert_eq!(bulk(&many).await, StatusCode::NO_CONTENT);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM messages WHERE deleted_at IS NULL")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+}

@@ -4380,7 +4380,8 @@ paths:
                   description: >
                     Also deletes what they wrote in the last so many seconds,
                     in every channel but private conversations, up to 10000
-                    messages.
+                    messages. Anything above 0 needs BAN_MEMBERS, also for a
+                    kick.
       responses:
         "204":
           description: Every named member has been removed.
@@ -4946,7 +4947,8 @@ paths:
                   description: >
                     Also deletes what they wrote in the last so many seconds,
                     in every channel but private conversations, up to 10000
-                    messages.
+                    messages. Anything above 0 needs BAN_MEMBERS, also for a
+                    kick.
       responses:
         "204":
           description: The member is removed.
