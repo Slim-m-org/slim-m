@@ -51,6 +51,7 @@ mod credentials;
 mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
+pub(crate) mod discord;
 mod dms;
 mod dock_sources;
 mod emoji;
@@ -241,6 +242,7 @@ pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
 };
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
+pub use discord::commands::{NewCommand, StoredCommand};
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -252,7 +254,9 @@ pub use group_dm_limits::GROUP_DM_MAX_PER_ACCOUNT;
 pub use group_dms::{
     GROUP_DM_MAX_PARTICIPANTS, GROUP_DM_MIN_PARTICIPANTS, GroupDmError, LeftGroup,
 };
-pub use interactions::{Interaction, InteractionInput, InteractionKind, SubmissionClaim};
+pub use interactions::{
+    CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
+};
 pub use invites::{
     GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, RedeemError, Redemption,
 };
@@ -424,6 +428,7 @@ pub struct Store {
     /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
     attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
     derived_keys: Arc<deployment_identity::DerivedKeys>,
+    discord_overrides: Arc<discord::ids::Overrides>,
 }
 
 impl Store {
@@ -439,6 +444,7 @@ impl Store {
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),
+            discord_overrides: Arc::default(),
         }
     }
 

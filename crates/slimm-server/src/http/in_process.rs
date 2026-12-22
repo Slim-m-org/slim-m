@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Requests the server makes to its own routes, for the Discord-compatible API.
+//!
+//! That API is a second front for the same routes, so a bot meets the same
+//! permission checks, hooks, limits and audit log whichever way it came in. The
+//! caller is already authenticated, which it proves with a request extension:
+//! nothing in a request from outside can set one.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use axum::http::request::Parts;
+
+use crate::ratelimit::Class;
+use crate::store::SessionContext;
+
+/// Put on a request in place of an `Authorization` header.
+#[derive(Clone)]
+pub(crate) struct ActingAs {
+    pub(crate) ctx: SessionContext,
+    pub(crate) meter: Arc<Meter>,
+}
+
+/// Which budgets one outer call was charged to.
+#[derive(Default)]
+pub(crate) struct Meter {
+    /// Set for the lookups around the call itself, which its caller never asked for.
+    free: bool,
+    charged: Mutex<Option<Class>>,
+}
+
+impl Meter {
+    pub(crate) fn free() -> Self {
+        Self {
+            free: true,
+            ..Self::default()
+        }
+    }
+
+    /// The class charged last, for the caller's rate limit headers.
+    pub(crate) fn charged(&self) -> Option<Class> {
+        *self.charged.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn note(&self, class: Class) {
+        *self.charged.lock().unwrap_or_else(PoisonError::into_inner) = Some(class);
+    }
+}
+
+pub(super) fn acting_as(parts: &Parts) -> Option<&ActingAs> {
+    parts.extensions.get::<ActingAs>()
+}
+
+/// Whether `class` is not to be charged for this request; notes it on the meter otherwise.
+pub(super) fn is_free(parts: &Parts, class: Class) -> bool {
+    let Some(inside) = acting_as(parts) else {
+        return false;
+    };
+    if !inside.meter.free {
+        inside.meter.note(class);
+    }
+    inside.meter.free
+}

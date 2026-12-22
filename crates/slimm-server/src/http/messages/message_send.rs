@@ -70,13 +70,16 @@ pub(super) async fn send(
     }
     super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
-    // A forward with no note of its own is a complete message; so is one that is only attachments.
-    let carries_more = !attachment_ids.is_empty() || req.forwarded_from_id.is_some();
-    let content = &*validate_content(&req.content, carries_more)?;
     let id = MessageId(parse_uuid(&req.id)?);
     let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
     let mut components =
         super::message_components::honored_for_send(&state, ctx.user_id, req.components).await?;
+    // Any of these is a complete message without text; the last two only ever come from a bot.
+    let carries_more = !attachment_ids.is_empty()
+        || req.forwarded_from_id.is_some()
+        || embeds::any_visible(&embeds)
+        || !components.is_empty();
+    let content = &*validate_content(&req.content, carries_more)?;
     let reply_to_id = req
         .reply_to_id
         .as_deref()

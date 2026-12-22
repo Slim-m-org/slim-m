@@ -79,6 +79,7 @@ pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;
 mod identity_proof;
+pub(crate) mod in_process;
 mod interaction_forms;
 mod interactions;
 mod invite_page;
@@ -224,7 +225,11 @@ mod webhooks;
 mod webhooks_admin;
 mod welcome;
 mod write_refusal;
-mod ws;
+pub(crate) mod ws;
+
+pub(crate) use emoji::image_of as emoji_image;
+pub(crate) use extract::user_limit_key;
+pub(crate) use user_avatars::avatar_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.
@@ -428,7 +433,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(slow_bodies)
         .merge(liveness_route())
         .merge(ws::routes());
-    guard_panics(app)
+    let native = guard_panics(app)
         // Route-template span labeling; see this function's own doc comment.
         .fallback(request_trace::unmatched)
         .layer(
@@ -441,5 +446,6 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
             state.clone(),
             transport_check::observe,
         ))
-        .with_state(state)
+        .with_state(state.clone());
+    crate::discord::mount(native, state)
 }

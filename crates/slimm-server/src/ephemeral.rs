@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
+use crate::components::ComponentRow;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{AttachmentSummary, Embed};
 
@@ -27,6 +28,7 @@ pub struct EphemeralMessage {
     /// Files the recipient could already fetch; the message owns no bytes.
     pub attachments: Vec<AttachmentSummary>,
     pub(crate) embeds: Vec<EphemeralEmbed>,
+    pub components: Vec<ComponentRow>,
 }
 
 /// A stored-shape embed plus the image tokens resolved when it was sent.

@@ -37,10 +37,12 @@ use std::time::Duration;
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 
+use crate::command_suggestions::Suggestions;
 use crate::ephemeral::EphemeralBudget;
 use crate::presence::PresenceTracker;
 use crate::presence::canvas_viewers::CanvasViewers;
 use crate::presence::held_cursors::HeldCursors;
+use crate::private_messages::PrivateMessages;
 use crate::typing::TypingTracker;
 
 mod created_lookups;
@@ -117,6 +119,8 @@ pub struct Hub {
     canvas_viewers: CanvasViewers,
     held_cursors: HeldCursors,
     ephemeral_budget: EphemeralBudget,
+    private_messages: PrivateMessages,
+    suggestions: Suggestions,
     permissions_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
     idle_poll_interval: Duration,
@@ -155,6 +159,8 @@ impl Hub {
             canvas_viewers: CanvasViewers::default(),
             held_cursors: HeldCursors::default(),
             ephemeral_budget: EphemeralBudget::default(),
+            private_messages: PrivateMessages::default(),
+            suggestions: Suggestions::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
             idle_poll_interval: IDLE_POLL_INTERVAL,
@@ -390,6 +396,16 @@ impl Hub {
     /// How many private messages each bot has spent per anchor.
     pub fn ephemeral_budget(&self) -> EphemeralBudget {
         self.ephemeral_budget.clone()
+    }
+
+    /// Private messages whose buttons can still be pressed.
+    pub fn private_messages(&self) -> PrivateMessages {
+        self.private_messages.clone()
+    }
+
+    /// Autocomplete questions waiting for a bot.
+    pub(crate) fn suggestions(&self) -> Suggestions {
+        self.suggestions.clone()
     }
 }
 

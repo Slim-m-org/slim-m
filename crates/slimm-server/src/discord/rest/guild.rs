@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The server itself: its settings, channels, roles and emoji, to read.
+
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use slimm_discord::channel::Channel;
+use slimm_discord::emoji::Emoji;
+use slimm_discord::error;
+use slimm_discord::guild::Guild;
+use slimm_discord::ids::Snowflake;
+use slimm_discord::role::Role;
+
+use super::caller::{Ask, At, Caller};
+use crate::discord::Discord;
+use crate::discord::fault::{Answer, OrUnknown};
+use crate::ratelimit::Class;
+
+pub(super) fn routes() -> Router<Discord> {
+    Router::new()
+        .route("/guilds/{guild}", get(guild))
+        .route("/guilds/{guild}/channels", get(channels))
+        .route("/guilds/{guild}/threads/active", get(threads))
+        .route("/guilds/{guild}/roles", get(roles))
+        .route("/guilds/{guild}/roles/{role}", get(role))
+        .route("/guilds/{guild}/emojis", get(emojis))
+        .route("/guilds/{guild}/emojis/{emoji}", get(emoji))
+}
+
+/// Pays for the read and refuses another server's number.
+async fn enter(caller: &Caller, guild: Snowflake) -> Answer<()> {
+    caller.charge(Class::AuthedRead)?;
+    caller.guild(guild).await
+}
+
+#[derive(Deserialize)]
+struct WithCounts {
+    #[serde(default)]
+    with_counts: bool,
+}
+
+async fn guild(
+    caller: Caller,
+    At(id): At<Snowflake>,
+    Ask(asked): Ask<WithCounts>,
+) -> Answer<Json<Guild>> {
+    enter(&caller, id).await?;
+    Ok(Json(match asked.with_counts {
+        true => caller.view.guild_with_counts().await?,
+        false => caller.view.guild().await?,
+    }))
+}
+
+async fn channels(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Channel>>> {
+    enter(&caller, id).await?;
+    Ok(Json(caller.view.guild_channels().await?))
+}
+
+async fn threads(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Value>> {
+    enter(&caller, id).await?;
+    let threads = caller.view.guild_threads().await?;
+    Ok(Json(json!({"threads": threads, "members": []})))
+}
+
+async fn roles(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Role>>> {
+    enter(&caller, id).await?;
+    Ok(Json(caller.view.all_roles().await?))
+}
+
+async fn role(caller: Caller, At((id, role)): At<(Snowflake, Snowflake)>) -> Answer<Json<Role>> {
+    enter(&caller, id).await?;
+    let all = caller.view.all_roles().await?;
+    let found = all.into_iter().find(|known| known.id == role);
+    found.map(Json).or_unknown(error::UNKNOWN_ROLE)
+}
+
+async fn emojis(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Emoji>>> {
+    enter(&caller, id).await?;
+    Ok(Json(caller.view.all_emoji().await?))
+}
+
+async fn emoji(caller: Caller, At((id, emoji)): At<(Snowflake, Snowflake)>) -> Answer<Json<Emoji>> {
+    enter(&caller, id).await?;
+    let all = caller.view.all_emoji().await?;
+    let found = all.into_iter().find(|known| known.id == emoji);
+    found.map(Json).or_unknown(error::UNKNOWN_EMOJI)
+}

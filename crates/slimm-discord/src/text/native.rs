@@ -58,7 +58,7 @@ fn read(rest: &str) -> Option<(usize, NativeToken<'_>)> {
     let name = rest.strip_prefix(':')?;
     let len = name
         .bytes()
-        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        .take_while(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'+' | b'-'))
         .count();
     let closed = (1..=32).contains(&len) && name.as_bytes().get(len) == Some(&b':');
     closed.then(|| (len + 2, NativeToken::Emoji(&name[..len])))

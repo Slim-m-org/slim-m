@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Messages. A page is translated at once, so a hundred of them cost as many
+//! reads as one.
+
+use std::collections::{HashMap, HashSet};
+
+use serde_json::{Value, json};
+use slimm_discord::attachment::Attachment;
+use slimm_discord::emoji::Reaction;
+use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::interaction;
+use slimm_discord::message::{
+    FLAG_COMPONENTS_V2, FLAG_HAS_THREAD, FLAG_VOICE_MESSAGE, Message as WireMessage, Reference,
+    TYPE_CHAT_INPUT_COMMAND, TYPE_CONTEXT_MENU_COMMAND, TYPE_DEFAULT, TYPE_REPLY,
+};
+use slimm_discord::text::{DiscordNames, NativeToken, scan_native, to_discord};
+use slimm_discord::time::{iso, iso_opt};
+use slimm_discord::user::User;
+use uuid::Uuid;
+
+use super::View;
+use super::people::deleted_user;
+use crate::discord::cdn;
+use crate::discord::extras::{Extras, InteractionExtra};
+use crate::discord::native::dto::{Attachment as NativeFile, Message};
+use crate::ids::{ChannelId, MessageId, RoleId, UserId};
+use crate::permissions::Permissions;
+use crate::store::Embed;
+
+/// What is read once for a whole page.
+pub(super) struct Page {
+    names: DiscordNames,
+    pub(super) extras: HashMap<MessageId, Extras>,
+    pub(super) embeds: HashMap<MessageId, Vec<Embed>>,
+    pinned: HashSet<MessageId>,
+    key: [u8; 32],
+}
+
+impl View {
+    pub(crate) async fn message(&self, message: Message) -> anyhow::Result<WireMessage> {
+        let mut one = self.messages(vec![message]).await?;
+        one.pop()
+            .ok_or_else(|| anyhow::anyhow!("one message in, none out"))
+    }
+
+    /// These messages with the ones they reply to inside, one level deep, as Discord does.
+    pub(crate) async fn messages(&self, list: Vec<Message>) -> anyhow::Result<Vec<WireMessage>> {
+        let mut parents: HashMap<Uuid, Message> = HashMap::new();
+        for message in &list {
+            let Some(parent) = message.reply_to_id.filter(|id| !parents.contains_key(id)) else {
+                continue;
+            };
+            let near = list.iter().find(|m| m.id == parent).cloned();
+            let found = match near {
+                Some(found) => Some(found),
+                None => self.read_message(message.channel_id, parent).await?,
+            };
+            parents.extend(found.map(|found| (parent, found)));
+        }
+        let page = self.page(list.iter().chain(parents.values())).await?;
+        let mut wire = Vec::with_capacity(list.len());
+        for message in &list {
+            let mut one = self.one(message, &page).await?;
+            if let Some(parent) = message.reply_to_id {
+                one.referenced_message = Some(match parents.get(&parent) {
+                    Some(parent) => Some(Box::new(self.one(parent, &page).await?)),
+                    None => None,
+                });
+            }
+            wire.push(one);
+        }
+        Ok(wire)
+    }
+
+    /// One message by its native address; `None` when it is gone.
+    pub(crate) async fn read_message(
+        &self,
+        channel: Uuid,
+        id: Uuid,
+    ) -> anyhow::Result<Option<Message>> {
+        match self
+            .native
+            .get(&format!("/channels/{channel}/messages/{id}"))
+            .await
+        {
+            Ok(message) => Ok(Some(message)),
+            Err(refused) if refused.status.is_client_error() => Ok(None),
+            Err(refused) => Err(refused.into()),
+        }
+    }
+
+    pub(super) async fn page<'a>(
+        &self,
+        list: impl Iterator<Item = &'a Message> + Clone,
+    ) -> anyhow::Result<Page> {
+        let ids: Vec<MessageId> = list.clone().map(|m| MessageId(m.id)).collect();
+        let stored = self.store().discord_extras_for(&ids).await?;
+        let extras: HashMap<_, _> = stored
+            .into_iter()
+            .map(|(id, body)| (id, Extras::read(&body)))
+            .collect();
+        let callers = extras
+            .values()
+            .filter_map(|e| e.interaction.as_ref().map(|i| i.user));
+        self.meet(list.clone().filter_map(|m| m.author_id).chain(callers))
+            .await?;
+        let texts = list.clone().map(|m| m.content.as_str());
+        let forwarded = list.filter_map(|m| m.forwarded.as_ref().map(|f| f.content.as_str()));
+        Ok(Page {
+            names: self.names_in(texts.chain(forwarded)).await?,
+            extras,
+            embeds: self
+                .store()
+                .embeds_for_messages(&ids)
+                .await?
+                .into_iter()
+                .collect(),
+            pinned: self.store().pinned_among(&ids).await?,
+            key: self.store().discord_key().await?,
+        })
+    }
+
+    /// Looks up every name these texts mention.
+    pub(crate) async fn names_in<'a>(
+        &self,
+        texts: impl Iterator<Item = &'a str>,
+    ) -> anyhow::Result<DiscordNames> {
+        let mut names = DiscordNames::default();
+        let (mut people, mut roles, mut emoji) = (HashSet::new(), false, false);
+        for text in texts {
+            for (_, token) in scan_native(text) {
+                match token {
+                    NativeToken::User(name) => drop(people.insert(name.to_lowercase())),
+                    NativeToken::Role(_) => roles = true,
+                    NativeToken::Emoji(_) => emoji = true,
+                    NativeToken::Channel(id) => {
+                        if let Ok(channel) = Uuid::parse_str(id) {
+                            let known = self.ids().channel(ChannelId(channel)).await?;
+                            names.channels.insert(id.to_owned(), known);
+                        }
+                    }
+                }
+            }
+        }
+        let people: Vec<String> = people.into_iter().collect();
+        let found = self.store().user_ids_for_usernames(&people).await?;
+        self.meet(found.iter().map(|id| id.0)).await?;
+        for id in found {
+            if let Some(person) = self.person(id).await? {
+                names
+                    .users
+                    .insert(person.username.to_lowercase(), self.ids().user(id).await?);
+            }
+        }
+        if roles {
+            for role in self.roles().await?.iter().filter(|role| !role.is_everyone) {
+                names
+                    .roles
+                    .insert(role.name.to_lowercase(), self.ids().role(role.id).await?);
+            }
+        }
+        if emoji {
+            let known = self.emoji_names().await?;
+            names.emoji.extend(
+                known
+                    .into_iter()
+                    .map(|(id, name)| (name.to_lowercase(), (id, false))),
+            );
+        }
+        Ok(names)
+    }
+
+    pub(super) async fn one(&self, message: &Message, page: &Page) -> anyhow::Result<WireMessage> {
+        let id = MessageId(message.id);
+        let extras = page.extras.get(&id).cloned().unwrap_or_default();
+        let wire_id = self.ids().message(id).await?;
+        let channel_id = self.ids().channel(ChannelId(message.channel_id)).await?;
+        let content = match extras.text_of(&message.content) {
+            Some(sent) => sent.to_owned(),
+            None => to_discord(&message.content, &page.names),
+        };
+        let author = self.author(message).await?;
+        let files: Vec<Attachment> = message
+            .attachments
+            .iter()
+            .map(|file| self.file(file, message.id, channel_id, (page, &extras)))
+            .collect();
+        let address = |name: &str| {
+            let named = files.iter().find(|file| file.filename == name);
+            named.map(|file| file.url.clone())
+        };
+        let stored = page.embeds.get(&id).cloned().unwrap_or_default();
+        let mut wire = WireMessage {
+            id: wire_id,
+            channel_id,
+            timestamp: iso(message.created_at),
+            edited_timestamp: iso_opt(message.edited_at),
+            mention_everyone: self.reached_everyone(message).await?,
+            mentions: self.mentioned_people(message).await?,
+            mention_roles: self.mentioned_roles(message).await?,
+            embeds: super::embeds::embeds(stored, &extras, address),
+            attachments: files,
+            reactions: self.reactions(message).await?,
+            pinned: page.pinned.contains(&id),
+            components: super::components::components(
+                message.components.clone(),
+                &extras,
+                &message.content,
+            ),
+            flags: extras.flags,
+            poll: message.poll.as_ref().map(super::polls::poll),
+            nonce: extras.nonce.clone(),
+            kind: TYPE_DEFAULT,
+            content,
+            author,
+            ..WireMessage::default()
+        };
+        if wire.flags & FLAG_COMPONENTS_V2 != 0 {
+            match extras.text_of(&message.content) {
+                Some(_) => wire.embeds.clear(),
+                None => wire.flags &= !FLAG_COMPONENTS_V2,
+            }
+        }
+        if self.is_webhook(message).await? {
+            wire.webhook_id = Some(wire.author.id);
+        }
+        if message.attachments.iter().any(|file| file.voice) {
+            wire.flags |= FLAG_VOICE_MESSAGE;
+        }
+        self.add_links(message, page, &mut wire).await?;
+        if let Some(cause) = &extras.interaction {
+            self.add_cause(cause, &mut wire).await?;
+        }
+        Ok(wire)
+    }
+
+    async fn author(&self, message: &Message) -> anyhow::Result<User> {
+        let person = match message.author_id {
+            Some(id) => self.person(UserId(id)).await?,
+            None => None,
+        };
+        let Some(person) = person else {
+            return Ok(deleted_user(message.author_display_name.clone()));
+        };
+        let mut user = self.user_of(&person).await?;
+        if let Some(name) = &message.webhook_username {
+            user.username.clone_from(name);
+        }
+        Ok(user)
+    }
+
+    async fn is_webhook(&self, message: &Message) -> anyhow::Result<bool> {
+        let Some(author) = message.author_id else {
+            return Ok(false);
+        };
+        Ok(self
+            .person(UserId(author))
+            .await?
+            .is_some_and(|person| person.is_webhook))
+    }
+
+    /// The reply, the forward and the thread, which each point at another message or channel.
+    async fn add_links(
+        &self,
+        message: &Message,
+        page: &Page,
+        wire: &mut WireMessage,
+    ) -> anyhow::Result<()> {
+        if let Some(parent) = message.reply_to_id {
+            wire.kind = TYPE_REPLY;
+            wire.message_reference = Some(Reference {
+                kind: 0,
+                channel_id: wire.channel_id,
+                message_id: Some(self.ids().message(MessageId(parent)).await?),
+                guild_id: self.guild_of(message.channel_id).await?,
+            });
+        }
+        if let Some(from) = &message.forwarded {
+            wire.message_reference = Some(Reference {
+                kind: 1,
+                channel_id: self.ids().channel(ChannelId(from.channel_id)).await?,
+                message_id: Some(self.ids().message(MessageId(from.message_id)).await?),
+                guild_id: self.guild_of(from.channel_id).await?,
+            });
+            wire.message_snapshots = Some(vec![json!({"message": {
+                "type": 0, "content": to_discord(&from.content, &page.names),
+                "embeds": [], "attachments": [], "components": [], "flags": 0,
+                "mentions": [], "mention_roles": [],
+                "timestamp": iso(from.created_at), "edited_timestamp": null,
+            }})]);
+        }
+        if let Some(thread) = message.thread_channel_id
+            && let Some(thread) = self.store().channel(ChannelId(thread)).await?
+        {
+            wire.flags |= FLAG_HAS_THREAD;
+            wire.thread = Some(self.channel(&thread).await?);
+        }
+        Ok(())
+    }
+
+    /// Which command or press the message answers, in both forms libraries read.
+    async fn add_cause(
+        &self,
+        cause: &InteractionExtra,
+        wire: &mut WireMessage,
+    ) -> anyhow::Result<()> {
+        let id = self.ids().out(Kind::Interaction, cause.id).await?;
+        let user = self.user_or_gone(UserId(cause.user)).await?;
+        wire.application_id = Some(wire.author.id);
+        let mut metadata = json!({
+            "id": id, "type": cause.kind, "user": user,
+            "authorizing_integration_owners": {"0": self.guild_id().await?},
+        });
+        if cause.kind == interaction::COMMAND {
+            wire.interaction = Some(json!({
+                "id": id, "type": cause.kind, "name": cause.name, "user": user,
+            }));
+            let menu = cause.message.is_some();
+            wire.kind = if menu {
+                TYPE_CONTEXT_MENU_COMMAND
+            } else {
+                TYPE_CHAT_INPUT_COMMAND
+            };
+        } else if let Some(pressed) = cause.message {
+            let pressed = self.ids().message(MessageId(pressed)).await?;
+            metadata["interacted_message_id"] = Value::from(pressed.to_string());
+        }
+        wire.interaction_metadata = Some(metadata);
+        Ok(())
+    }
+
+    pub(crate) async fn guild_of(&self, channel: Uuid) -> anyhow::Result<Option<Snowflake>> {
+        let found = self
+            .store()
+            .channel_including_deleted(ChannelId(channel))
+            .await?;
+        match found.is_some_and(|channel| super::channels::is_private(&channel)) {
+            true => Ok(None),
+            false => Ok(Some(self.guild_id().await?)),
+        }
+    }
+
+    async fn reactions(&self, message: &Message) -> anyhow::Result<Vec<Reaction>> {
+        let mut all = Vec::new();
+        for one in &message.reactions {
+            let emoji = self.reaction_emoji(&one.emoji).await?;
+            all.push(Reaction::new(emoji, one.count, one.reacted));
+        }
+        Ok(all)
+    }
+
+    async fn reached_everyone(&self, message: &Message) -> anyhow::Result<bool> {
+        let names =
+            |token: NativeToken<'_>| matches!(token, NativeToken::User("everyone" | "here"));
+        let written = scan_native(&message.content)
+            .into_iter()
+            .any(|(_, token)| names(token));
+        let (true, Some(author)) = (written, message.author_id) else {
+            return Ok(false);
+        };
+        let channel = ChannelId(message.channel_id);
+        let needed = Permissions::MENTION_EVERYONE;
+        self.store()
+            .has_permission(UserId(author), channel, needed)
+            .await
+    }
+
+    async fn mentioned_people(&self, message: &Message) -> anyhow::Result<Vec<User>> {
+        let mut names = Vec::new();
+        for (_, token) in scan_native(&message.content) {
+            if let NativeToken::User(name) = token {
+                names.push(name.to_lowercase());
+            }
+        }
+        let mut ids = self.store().user_ids_for_usernames(&names).await?;
+        if message.mentions_me && !ids.contains(&self.bot()) {
+            ids.push(self.bot());
+        }
+        let mut people = Vec::new();
+        for id in ids {
+            people.extend(self.user(id).await?);
+        }
+        Ok(people)
+    }
+
+    async fn mentioned_roles(&self, message: &Message) -> anyhow::Result<Vec<Snowflake>> {
+        let mut found: Vec<Snowflake> = Vec::new();
+        for (_, token) in scan_native(&message.content) {
+            let NativeToken::Role(name) = token else {
+                continue;
+            };
+            let same = |role: &&crate::store::Role| role.name.to_lowercase() == name.to_lowercase();
+            if let Some(role) = self.roles().await?.iter().find(same) {
+                let id = self.ids().role(RoleId(role.id.0)).await?;
+                if !found.contains(&id) {
+                    found.push(id);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    fn file(
+        &self,
+        file: &NativeFile,
+        message: Uuid,
+        channel: Snowflake,
+        (page, extras): (&Page, &Extras),
+    ) -> Attachment {
+        let id = cdn::file_id(message, &file.id);
+        let shown = match file.spoiler {
+            true => format!("SPOILER_{}", file.filename),
+            false => file.filename.clone(),
+        };
+        let place = cdn::FileLink {
+            channel,
+            id,
+            hash: &file.id,
+            name: &shown,
+            reader: self.bot().0,
+        };
+        let url = self.origin.http(&place.signed_path(&page.key));
+        Attachment {
+            id,
+            size: file.size,
+            proxy_url: url.clone(),
+            url,
+            content_type: Some(file.content_type.clone()),
+            description: extras.descriptions.get(&file.id).cloned(),
+            duration_secs: file.duration_ms.map(|ms| ms as f64 / 1000.0),
+            waveform: file.waveform.as_ref().map(|wave| cdn::base64(wave)),
+            filename: shown,
+            ..Attachment::default()
+        }
+    }
+}

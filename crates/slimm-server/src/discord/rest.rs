@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Discord's REST addresses. Each area has its own file with its own `routes`.
+
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::DefaultBodyLimit;
+use axum::middleware::{from_fn, from_fn_with_state};
+use axum::routing::any;
+use slimm_discord::error;
+use tower_http::timeout::TimeoutLayer;
+
+use super::Discord;
+use super::fault::Fault;
+use crate::http::load_limits::{INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_inflight};
+
+mod application;
+mod caller;
+mod channels;
+mod commands;
+mod followups;
+mod gateway_info;
+mod guild;
+mod interactions;
+mod limits;
+mod members;
+mod messages;
+mod pins;
+mod reactions;
+mod users;
+mod visit;
+
+/// Long enough for a slow upload of the largest file.
+const TIMEOUT: Duration = Duration::from_secs(600);
+
+fn area() -> Router<Discord> {
+    Router::new()
+        .merge(application::routes())
+        .merge(channels::routes())
+        .merge(commands::routes())
+        .merge(followups::routes())
+        .merge(gateway_info::routes())
+        .merge(guild::routes())
+        .merge(interactions::routes())
+        .merge(members::routes())
+        .merge(messages::routes())
+        .merge(pins::routes())
+        .merge(reactions::routes())
+        .merge(users::routes())
+        .fallback(any(|| async { Fault::from(error::NOT_FOUND) }))
+        .method_not_allowed_fallback(|| async { Fault::from(error::METHOD_NOT_ALLOWED) })
+}
+
+/// The same routes under every version libraries ask for, and under none.
+pub(crate) fn router(discord: &Discord) -> Router {
+    let versions = ["/api/v10", "/api/v9", "/api"];
+    let all = versions
+        .into_iter()
+        .fold(Router::new(), |all, at| all.nest(at, area()));
+    let guarded = all
+        .layer(from_fn_with_state(discord.clone(), limits::headers))
+        .layer(from_fn(limits::finish))
+        .layer(DefaultBodyLimit::disable())
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::GATEWAY_TIMEOUT,
+            TIMEOUT,
+        ))
+        .with_state(discord.clone());
+    let capped = cap_inflight(guarded, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
+    crate::http::guard_panics(capped)
+}

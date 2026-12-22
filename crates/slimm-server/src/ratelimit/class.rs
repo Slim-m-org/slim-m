@@ -443,7 +443,7 @@ classes! {
 impl Class {
     /// (burst, refill per second). For [`Class::CanvasStrokePreview`] the
     /// unit is bytes, not requests; see its own doc.
-    pub(super) const fn budget(self) -> (f64, f64) {
+    pub(crate) const fn budget(self) -> (f64, f64) {
         match self {
             Class::Password => (10.0, 1.0 / 3.0),
             Class::Refresh => (10.0, 1.0 / 2.0),

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The Discord-compatible bot API: a bot written for Discord connects here with
+//! only the address changed. See docs/discord-compat/design.md.
+//!
+//! - [`rest`] answers under `/api`, [`gateway`] sends events at `/gateway`, [`cdn`] serves files.
+//! - [`native`] is how both act: requests to this server's own routes, made in the process.
+//! - [`view`] turns what those answer into Discord's objects, [`compose`] goes the other way.
+//! - [`ids`] translates every id.
+//!
+//! Nothing here decides who may do or see what; the native routes and the native
+//! socket's filter do.
+
+use std::sync::Arc;
+
+use axum::Router;
+
+use crate::state::AppState;
+
+pub(crate) mod cdn;
+pub(crate) mod commands;
+pub(crate) mod compose;
+pub(crate) mod extras;
+pub(crate) mod fault;
+pub(crate) mod gateway;
+pub(crate) mod ids;
+pub(crate) mod interactions;
+pub(crate) mod native;
+pub(crate) mod origin;
+pub(crate) mod posting;
+pub(crate) mod rest;
+pub(crate) mod view;
+
+/// What every Discord-shaped handler shares. Cloning is cheap.
+#[derive(Clone)]
+pub(crate) struct Discord(Arc<Inner>);
+
+pub(crate) struct Inner {
+    pub(crate) app: AppState,
+    /// This server's own router, for calls made in the process.
+    pub(crate) native: Router,
+    pub(crate) sessions: gateway::Sessions,
+}
+
+impl std::ops::Deref for Discord {
+    type Target = Inner;
+
+    fn deref(&self) -> &Inner {
+        &self.0
+    }
+}
+
+/// Adds the Discord-shaped routes beside the native ones.
+pub(crate) fn mount(native: Router, app: AppState) -> Router {
+    let discord = Discord(Arc::new(Inner {
+        app,
+        native: native.clone(),
+        sessions: gateway::Sessions::default(),
+    }));
+    native
+        .merge(rest::router(&discord))
+        .merge(cdn::router(&discord))
+        .merge(gateway::router(&discord))
+}

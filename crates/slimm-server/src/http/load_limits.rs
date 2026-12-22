@@ -50,14 +50,14 @@ pub(super) const BODY_READ_TIMEOUT: Duration = Duration::from_secs(15);
 /// over it wait up to [`INFLIGHT_WAIT`] for a slot and are then shed, so a
 /// burst is absorbed and a flood is bounded. Attachment uploads count against
 /// [`MAX_INFLIGHT_UPLOADS`] instead, and `/healthz` against neither.
-pub(super) const MAX_INFLIGHT_REQUESTS: usize = 1024;
+pub(crate) const MAX_INFLIGHT_REQUESTS: usize = 1024;
 
 /// How long a request waits for an in-flight slot before it is shed with a 503.
 ///
 /// Short because the slots are shared by every route: a client that holds them
 /// by trickling a body would otherwise queue unrelated requests for as long as
 /// it keeps them, up to [`REQUEST_TIMEOUT`].
-pub(super) const INFLIGHT_WAIT: Duration = Duration::from_secs(2);
+pub(crate) const INFLIGHT_WAIT: Duration = Duration::from_secs(2);
 
 /// How many attachment uploads and speed-test transfers may be in flight at once.
 ///

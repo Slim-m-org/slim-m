@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The object a bot is sent when somebody uses its command, control or form.
+
+use serde_json::{Map, Value, json};
+use slimm_discord::component::{BUTTON, Component, STRING_SELECT, TEXT_INPUT};
+use slimm_discord::ids::Kind;
+use slimm_discord::interaction::{Interaction as Wire, InteractionData, Modal, Resolved};
+use slimm_discord::permissions;
+
+use super::resolved::Finder;
+use super::{token, wire_kind};
+use crate::discord::view::View;
+use crate::ids::ChannelId;
+use crate::store::{Channel, CommandRun, Interaction, InteractionInput, InteractionKind};
+
+const IN_GUILD: u8 = 0;
+const IN_BOT_DM: u8 = 1;
+const ATTACHMENT_LIMIT: u64 = 10 * 1024 * 1024;
+
+/// `None` when there is nothing to send: a native control, or a person or channel since gone.
+pub(crate) async fn payload(
+    view: &View,
+    interaction: &Interaction,
+    input: &InteractionInput,
+) -> anyhow::Result<Option<Wire>> {
+    let Some(kind) = wire_kind(interaction.kind) else {
+        return Ok(None);
+    };
+    let Some(channel) = view.store().channel(interaction.channel_id).await? else {
+        return Ok(None);
+    };
+    let place = view.channel(&channel).await?;
+    let person = interaction.clicker_id;
+    let Some(user) = view.user(person).await? else {
+        return Ok(None);
+    };
+    let bot = view.ids().user(view.bot()).await?;
+    let store = view.store();
+    let theirs = store.permissions_in_channel(person, channel.id).await?;
+    let ours = store.permissions_in_channel(view.bot(), channel.id).await?;
+    let theirs = permissions::resolved(theirs.bits()).to_string();
+
+    let mut shown = serde_json::to_value(&place)?;
+    shown["permissions"] = Value::from(theirs.clone());
+    let mut wire = Wire {
+        id: view.ids().out(Kind::Interaction, interaction.id.0).await?,
+        application_id: bot,
+        kind,
+        token: token(&store.discord_key().await?, interaction.id),
+        version: 1,
+        guild_id: place.guild_id,
+        channel_id: Some(place.id),
+        channel: Some(shown),
+        app_permissions: permissions::resolved(ours.bits()).to_string(),
+        locale: "en-US".to_owned(),
+        context: IN_BOT_DM,
+        attachment_size_limit: ATTACHMENT_LIMIT,
+        data: Some(data(view, interaction, input, &channel).await?),
+        ..Wire::default()
+    };
+    match place.guild_id {
+        Some(guild) => {
+            wire.context = IN_GUILD;
+            wire.guild_locale = Some("en-US".to_owned());
+            wire.guild = Some(json!({"id": guild, "locale": "en-US", "features": []}));
+            wire.authorizing_integration_owners = owners(guild.to_string());
+            let mut member = view.member(person).await?.unwrap_or_default();
+            member.permissions = Some(theirs);
+            member.user.get_or_insert(user);
+            wire.member = Some(member);
+        }
+        None => {
+            wire.authorizing_integration_owners = owners("0".to_owned());
+            wire.user = Some(user);
+        }
+    }
+    if let Some(source) = interaction.message_id
+        && matches!(
+            interaction.kind,
+            InteractionKind::Button | InteractionKind::Select | InteractionKind::FormSubmit
+        )
+    {
+        wire.message = view.any_message(channel.id, source).await?.map(Box::new);
+    }
+    Ok(Some(wire))
+}
+
+fn owners(guild: String) -> Map<String, Value> {
+    Map::from_iter([("0".to_owned(), Value::from(guild))])
+}
+
+async fn data(
+    view: &View,
+    interaction: &Interaction,
+    input: &InteractionInput,
+    channel: &Channel,
+) -> anyhow::Result<InteractionData> {
+    if let Some(run) = &input.command {
+        return command(view, run, channel.id).await;
+    }
+    let mut data = InteractionData {
+        custom_id: Some(interaction.custom_id.clone()),
+        ..InteractionData::default()
+    };
+    match interaction.kind {
+        InteractionKind::FormSubmit => {
+            let modal = match input.origin_id {
+                Some(origin) => view.store().discord_modal(origin).await?,
+                None => None,
+            };
+            let modal = modal.and_then(|sent| serde_json::from_str::<Modal>(&sent).ok());
+            data.components = answered(modal.unwrap_or_default().components, input);
+        }
+        InteractionKind::Select => {
+            let kind = menu_kind(view, interaction).await?;
+            let mut finder = Finder::new(view, channel.id);
+            finder.menu(kind, &input.values).await?;
+            data.component_type = Some(kind);
+            data.values = Some(input.values.clone());
+            data.resolved = finder.done();
+        }
+        _ => data.component_type = Some(BUTTON),
+    }
+    Ok(data)
+}
+
+/// Which of Discord's menus the pressed one was sent as.
+async fn menu_kind(view: &View, interaction: &Interaction) -> anyhow::Result<u8> {
+    let Some(message) = interaction.message_id else {
+        return Ok(STRING_SELECT);
+    };
+    let extras = view.extras_of(message).await?;
+    let control = extras.controls.get(&interaction.custom_id);
+    Ok(control
+        .and_then(|control| control.kind)
+        .unwrap_or(STRING_SELECT))
+}
+
+/// The form's layout with nothing left but each field and what was typed into it.
+fn answered(components: Vec<Component>, input: &InteractionInput) -> Vec<Component> {
+    let answer = |one: Component| -> Component {
+        let typed = one.custom_id.as_ref().and_then(|id| input.fields.get(id));
+        match one.kind {
+            TEXT_INPUT => Component {
+                kind: TEXT_INPUT,
+                id: one.id,
+                value: Some(typed.cloned().unwrap_or_default()),
+                custom_id: one.custom_id,
+                ..Component::default()
+            },
+            _ => Component {
+                kind: one.kind,
+                id: one.id,
+                components: answered(one.components, input),
+                component: one.component.map(|child| {
+                    let mut child = answered(vec![*child], input);
+                    Box::new(child.pop().unwrap_or_default())
+                }),
+                ..Component::default()
+            },
+        }
+    };
+    components.into_iter().map(answer).collect()
+}
+
+async fn command(
+    view: &View,
+    run: &CommandRun,
+    channel: ChannelId,
+) -> anyhow::Result<InteractionData> {
+    let mut finder = Finder::new(view, channel);
+    finder.options(&run.options).await?;
+    let mut target = None;
+    if let Some(user) = run.target_user {
+        target = Some(finder.user(user).await?);
+    }
+    if let Some(message) = run.target_message {
+        target = finder.message(message).await?;
+    }
+    Ok(InteractionData {
+        id: Some(view.ids().out(Kind::Command, run.id).await?),
+        name: Some(run.name.clone()),
+        kind: Some(run.kind),
+        options: run.options.clone(),
+        guild_id: match run.in_guild {
+            true => Some(view.guild_id().await?),
+            false => None,
+        },
+        target_id: target,
+        resolved: finder.done(),
+        ..InteractionData::default()
+    })
+}
+
+/// Left out when empty, as Discord does.
+pub(super) fn unless_empty(resolved: Resolved) -> Option<Resolved> {
+    (!resolved.is_empty()).then_some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_form_is_answered_in_the_layout_it_was_sent_in() {
+        let sent = json!([
+            {"type": 1, "components": [{"type": 4, "custom_id": "a", "label": "A", "style": 1}]},
+            {"type": 18, "label": "B", "component": {"type": 4, "custom_id": "b", "style": 2}},
+        ]);
+        let input = InteractionInput {
+            fields: [
+                ("a".to_owned(), "x".to_owned()),
+                ("b".to_owned(), "y".to_owned()),
+            ]
+            .into(),
+            ..InteractionInput::default()
+        };
+        let back = answered(serde_json::from_value(sent).unwrap(), &input);
+        let expected = json!([
+            {"type": 1, "components": [{"type": 4, "custom_id": "a", "value": "x"}]},
+            {"type": 18, "component": {"type": 4, "custom_id": "b", "value": "y"}},
+        ]);
+        assert_eq!(serde_json::to_value(back).unwrap(), expected);
+    }
+}

@@ -20,6 +20,10 @@ pub enum InteractionKind {
     CallControl,
     Select,
     FormSubmit,
+    /// A command registered through the Discord-compatible API.
+    Command,
+    /// A command still being typed, whose bot is asked for suggestions. Never stored.
+    Autocomplete,
 }
 
 impl InteractionKind {
@@ -30,6 +34,8 @@ impl InteractionKind {
             InteractionKind::CallControl => "call_control",
             InteractionKind::Select => "select",
             InteractionKind::FormSubmit => "form_submit",
+            InteractionKind::Command => "command",
+            InteractionKind::Autocomplete => "autocomplete",
         }
     }
 
@@ -39,13 +45,14 @@ impl InteractionKind {
             "call_control" => InteractionKind::CallControl,
             "select" => InteractionKind::Select,
             "form_submit" => InteractionKind::FormSubmit,
+            "command" => InteractionKind::Command,
             _ => InteractionKind::Button,
         }
     }
 }
 
 /// What a member typed or chose, handed to the bot once and never stored.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct InteractionInput {
     /// The values chosen from a select menu.
     pub values: Vec<String>,
@@ -53,6 +60,23 @@ pub struct InteractionInput {
     pub fields: BTreeMap<String, String>,
     /// The press a form was opened on, so a bot can tell which one it answers.
     pub origin_id: Option<InteractionId>,
+    /// Which command was run, and with what.
+    pub command: Option<CommandRun>,
+}
+
+/// One use of a command registered through the Discord-compatible API. Ids among
+/// the options are Discord's, since only such a bot reads them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommandRun {
+    pub id: uuid::Uuid,
+    /// The command itself, without a subcommand.
+    pub name: String,
+    pub kind: u8,
+    pub in_guild: bool,
+    pub options: Vec<slimm_discord::interaction::OptionValue>,
+    /// Whom or what a context menu command was used on.
+    pub target_user: Option<UserId>,
+    pub target_message: Option<MessageId>,
 }
 
 /// Whether a press accepted this submission.

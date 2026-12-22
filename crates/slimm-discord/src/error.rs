@@ -43,6 +43,16 @@ pub const UNKNOWN_COMMAND_PERMISSIONS: Code =
 pub const FILE_TOO_LARGE: Code = code(40_005, "Request entity too large", 413);
 pub const ALREADY_ACKNOWLEDGED: Code =
     code(40_060, "Interaction has already been acknowledged.", 400);
+pub const TOO_MANY_FOLLOWUPS: Code = code(
+    40_094,
+    "This interaction has reached the maximum number of follow-up messages.",
+    400,
+);
+pub const TOO_MANY_COMMANDS: Code = code(
+    30_032,
+    "Maximum number of application commands reached",
+    400,
+);
 pub const RATE_LIMITED: Code = code(0, "You are being rate limited.", 429);
 pub const MISSING_ACCESS: Code = code(50_001, "Missing Access", 403);
 pub const EDIT_OTHERS_MESSAGE: Code = code(
