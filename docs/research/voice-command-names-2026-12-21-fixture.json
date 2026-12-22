@@ -1,0 +1,2852 @@
+{
+ "phrase": "hey space",
+ "names": [
+  "Alex",
+  "Sam",
+  "Priya",
+  "Siobhan",
+  "Xavier",
+  "Nguyen",
+  "Zoltan",
+  "Aoife",
+  "Dmitri",
+  "Kowalski",
+  "Al",
+  "Bo",
+  "Ty",
+  "Big Dave",
+  "Jean Luc",
+  "Mary Ann",
+  "Sam Smith",
+  "Bartholomew",
+  "Dragon Slayer",
+  "Ada",
+  "Aida",
+  "Jose",
+  "Brian",
+  "Ryan",
+  "Mia",
+  "Noah",
+  "Chloe",
+  "Rajesh",
+  "Fatima",
+  "Hiroshi",
+  "Olga",
+  "Mateusz",
+  "Ingrid",
+  "Tobias",
+  "Lucy",
+  "Nick",
+  "Marcus",
+  "Katherine",
+  "Sven",
+  "Yusuf",
+  "Pixel Fox"
+ ],
+ "clips": [
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Alex.",
+   "heard": [
+    "Hey Space, Kick Alex."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Sam for five minutes.",
+   "heard": [
+    "He's peace, time out Sam for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Priya out.",
+   "heard": [
+    "Hey space, kick pre-eyes out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Siobhan for ten minutes.",
+   "heard": [
+    "Hey Space, time out you've all been for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Siobhan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Xavier from the call.",
+   "heard": [
+    "Hey Space, kick savior from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Xavier"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Nguyen for an hour.",
+   "heard": [
+    "Hey Space, Time Out Newian for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nguyen"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Zoltan.",
+   "heard": [
+    "Hey Space, Timeout Sultan."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Zoltan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Aoife for half an hour.",
+   "heard": [
+    "Hey space, Thai Mautifa for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Aoife"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Dmitri.",
+   "heard": [
+    "Hey Space, kick to me tree."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Kowalski for twenty minutes.",
+   "heard": [
+    "Hey Space, time out Kawolski for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Kowalski"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Al.",
+   "heard": [
+    "Hey space, kick out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Al"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Bo for five minutes.",
+   "heard": [
+    "Hey space, time out bow for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Bo"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Ty out.",
+   "heard": [
+    "Hey space, kick time out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ty"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Big Dave for ten minutes.",
+   "heard": [
+    "Hey Space, time out big day for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Big Dave"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Jean Luc from the call.",
+   "heard": [
+    "Hey Space, kick Jean Luke from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Jean Luc"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Mary Ann for an hour.",
+   "heard": [
+    "Hey space, time out Mary Ann for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Mary Ann"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Sam Smith.",
+   "heard": [
+    "Hey Space, time belt Sam Smith."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam Smith"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Bartholomew for half an hour.",
+   "heard": [
+    "Hey space, time out Bartholomew for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Bartholomew"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Dragon Slayer.",
+   "heard": [
+    "Hey space, kick Dragon Slayer."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dragon Slayer"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Ada for twenty minutes.",
+   "heard": [
+    "Hey Space, time out Edo for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Ada"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Aida.",
+   "heard": [
+    "Hey Space, Kickator."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Aida"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Jose for five minutes.",
+   "heard": [
+    "Hey space, time out Jose for five minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Jose"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Brian out.",
+   "heard": [
+    "Hey Space, Kick, Brian out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Brian"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Ryan for ten minutes.",
+   "heard": [
+    "Hey Space, time out Ryan for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Ryan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Mia from the call.",
+   "heard": [
+    "High space, kick me from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Mia"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Noah for an hour.",
+   "heard": [
+    "Hey space, time out Noah for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Noah"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Chloe.",
+   "heard": [
+    "Hey Space, Time Out Chloe."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Chloe"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Rajesh for half an hour.",
+   "heard": [
+    "Hey space! Time out Rajesh for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Rajesh"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Fatima.",
+   "heard": [
+    "Hey Space, Kick Fathomer."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Fatima"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Hiroshi for twenty minutes.",
+   "heard": [
+    "Hey space, time out Harushi for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Hiroshi"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Olga.",
+   "heard": [
+    "Hey Space, Kick Olga."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Olga"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Mateusz for five minutes.",
+   "heard": [
+    "Hey Space, Timeout Mathews for 5 Minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Mateusz"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Ingrid out.",
+   "heard": [
+    "Hey Space, kick in, Grid out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ingrid"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Tobias for ten minutes.",
+   "heard": [
+    "Hey Space, time out to buy us for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Tobias"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Lucy from the call.",
+   "heard": [
+    "Hey space, get Lucy from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Lucy"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Nick for an hour.",
+   "heard": [
+    "Hey Space, Timeout Nick for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nick"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Marcus.",
+   "heard": [
+    "Hey Space, time out Marcus."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Marcus"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, timeout Katherine for half an hour.",
+   "heard": [
+    "Hey Space, Time out Catherine for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Katherine"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Sven.",
+   "heard": [
+    "Hey Space, Kicks then!"
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Sven"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out Yusuf for twenty minutes.",
+   "heard": [
+    "Hey space, time out you suffer 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Yusuf"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick Pixel Fox.",
+   "heard": [
+    "Hey Space, kick Pixel Fox."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Pixel Fox"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space. / Kick Alex.",
+   "heard": [
+    "Hey Space.",
+    "Kick Alex."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space. / Timeout Priya.",
+   "heard": [
+    "Hey Space.",
+    "Time out Priya."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space. / Kick Dmitri.",
+   "heard": [
+    "Hey Space.",
+    "Kick to me tree."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, kick off the meeting.",
+   "heard": [
+    "Hey Space, kick off the meeting."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, time out for lunch.",
+   "heard": [
+    "Hey space, time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, we should kick off at noon.",
+   "heard": [
+    "Hey Space, we should kick off at noon."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey space, I need a time out.",
+   "heard": [
+    "Hey space, I need a time out."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac100",
+   "said": "Can you kick the ball over here?",
+   "heard": [
+    "Can you kick the ball over here?"
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Please kick Sam out of the game later.",
+   "heard": [
+    "Please kick Sam out of the game later."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Everyone take a time out for lunch.",
+   "heard": [
+    "Everyone take a time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "I will timeout the kids for ten minutes.",
+   "heard": [
+    "I will time out the kids for 10 minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Kick Alex.",
+   "heard": [
+    "Kick Alex."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Timeout Alex for five minutes.",
+   "heard": [
+    "Time out Alex for five minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "The goalkeeper got a kick in the second half.",
+   "heard": [
+    "The goalkeeper got a kick in the second half."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Time out, we need to talk about the schedule.",
+   "heard": [
+    "Time out, we need to talk about the schedule."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Hey Mark, kick the server and see if it comes back.",
+   "heard": [
+    "Hey Mark, kick the server and see if it comes back."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac100",
+   "said": "Space is tight, so kick Priya off the shared drive.",
+   "heard": [
+    "Space is tight, so kick pre-off the share drive."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Alex.",
+   "heard": [
+    "Hey space, kick Alex."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Sam for five minutes.",
+   "heard": [
+    "Hey space, time out Sam for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Priya out.",
+   "heard": [
+    "Hey space, kick pre-out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Siobhan for ten minutes.",
+   "heard": [
+    "Hey Space, time out Chivon for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Siobhan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Xavier from the call.",
+   "heard": [
+    "Hey space, kick savior from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Xavier"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Nguyen for an hour.",
+   "heard": [
+    "Hey space, time out, New Yen for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nguyen"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Zoltan.",
+   "heard": [
+    "Hey space, Tine out Sultan."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Zoltan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Aoife for half an hour.",
+   "heard": [
+    "Hey space, time out IFA for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Aoife"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Dmitri.",
+   "heard": [
+    "Hey Space, kick Dimitri."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Kowalski for twenty minutes.",
+   "heard": [
+    "Hey space, time out Call Ski for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Kowalski"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Al.",
+   "heard": [
+    "Hey space, kick out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Al"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Bo for five minutes.",
+   "heard": [
+    "Hey space, time out bow for five minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Bo"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Ty out.",
+   "heard": [
+    "Hey space, kick tie out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ty"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Big Dave for ten minutes.",
+   "heard": [
+    "Hey space, time out, big day for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Big Dave"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Jean Luc from the call.",
+   "heard": [
+    "Hey Space, Kick Jean Luke from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Jean Luc"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Mary Ann for an hour.",
+   "heard": [
+    "Hey space, time out Mary Ann for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Mary Ann"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Sam Smith.",
+   "heard": [
+    "Hey Space, time out Sam Smith."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam Smith"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Bartholomew for half an hour.",
+   "heard": [
+    "Hey space, time out Bartholomew for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Bartholomew"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Dragon Slayer.",
+   "heard": [
+    "Hey space, Kick Dragon Slayer."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dragon Slayer"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Ada for twenty minutes.",
+   "heard": [
+    "Hey space, time out Ada for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Ada"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Aida.",
+   "heard": [
+    "Hey space, kick-eater."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Aida"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Jose for five minutes.",
+   "heard": [
+    "Hey space, time out Jose for five minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Jose"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Brian out.",
+   "heard": [
+    "Hey space, kick Brian out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Brian"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Ryan for ten minutes.",
+   "heard": [
+    "Hey space, time out Ryan for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Ryan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Mia from the call.",
+   "heard": [
+    "Hey space, kick me out from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Mia"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Noah for an hour.",
+   "heard": [
+    "Hey space, time out, no offer an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Noah"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Chloe.",
+   "heard": [
+    "Hey space, tie now of Chloe."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Chloe"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Rajesh for half an hour.",
+   "heard": [
+    "Hey space, time out Rogers for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Rajesh"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Fatima.",
+   "heard": [
+    "Hey Space, Kick Fatima!"
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Fatima"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Hiroshi for twenty minutes.",
+   "heard": [
+    "Hey space, time out Hiroshi for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Hiroshi"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Olga.",
+   "heard": [
+    "Hey space, kick Olga."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Olga"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Mateusz for five minutes.",
+   "heard": [
+    "Hey space, time out mad use for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Mateusz"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Ingrid out.",
+   "heard": [
+    "Hey space, kick Ingrid out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ingrid"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Tobias for ten minutes.",
+   "heard": [
+    "Hey space, time out to bias for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Tobias"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Lucy from the call.",
+   "heard": [
+    "Hey space, kick Lucy from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Lucy"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Nick for an hour.",
+   "heard": [
+    "Hey space, time out Nick for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nick"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Marcus.",
+   "heard": [
+    "Hey space, time out Marcus."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Marcus"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, timeout Katherine for half an hour.",
+   "heard": [
+    "Hey space, Tynout Catherine for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Katherine"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Sven.",
+   "heard": [
+    "Hey space, kicks then."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Sven"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out Yusuf for twenty minutes.",
+   "heard": [
+    "Hey space, time out Yusa for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Yusuf"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick Pixel Fox.",
+   "heard": [
+    "Hey space, kick Pixel Fox."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Pixel Fox"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space. / Kick Alex.",
+   "heard": [
+    "Hey space.",
+    "Kick Alex."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space. / Timeout Priya.",
+   "heard": [
+    "Hey space.",
+    "Time out, Priya."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space. / Kick Dmitri.",
+   "heard": [
+    "Hey space.",
+    "Kick Demetri."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, kick off the meeting.",
+   "heard": [
+    "Hey Space, kick off the meeting."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, time out for lunch.",
+   "heard": [
+    "Hey space, time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, we should kick off at noon.",
+   "heard": [
+    "Hey space, we should kick off at noon."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey space, I need a time out.",
+   "heard": [
+    "Hey space, I need a timeout."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "ryan100",
+   "said": "Can you kick the ball over here?",
+   "heard": [
+    "Can you kick the ball over here?"
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Please kick Sam out of the game later.",
+   "heard": [
+    "Please kick Sam out of the game later."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Everyone take a time out for lunch.",
+   "heard": [
+    "Everyone take a time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "I will timeout the kids for ten minutes.",
+   "heard": [
+    "I will tie it out the kids for 10 minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Kick Alex.",
+   "heard": [
+    "Take Alex."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Timeout Alex for five minutes.",
+   "heard": [
+    "Tie-Now Alex for five minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "The goalkeeper got a kick in the second half.",
+   "heard": [
+    "The goalkeeper got a kick in the second half."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Time out, we need to talk about the schedule.",
+   "heard": [
+    "Time out, we need to talk about the schedule."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Hey Mark, kick the server and see if it comes back.",
+   "heard": [
+    "Hey Mark, kick the server and see if it comes back."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "ryan100",
+   "said": "Space is tight, so kick Priya off the shared drive.",
+   "heard": [
+    "Space is tight, so kick pre-off the share drive."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Alex.",
+   "heard": [
+    "Hey Space, Kit Kellex."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Sam for five minutes.",
+   "heard": [
+    "Hey Space, time out Sam for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Priya out.",
+   "heard": [
+    "Hey Space, Kick pre-out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Siobhan for ten minutes.",
+   "heard": [
+    "Hey Space, Time out Chivalen for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Siobhan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Xavier from the call.",
+   "heard": [
+    "Hey Space, kick Xavier from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Xavier"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Nguyen for an hour.",
+   "heard": [
+    "Hey space, Timeout new in for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nguyen"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Zoltan.",
+   "heard": [
+    "Hey space, time out Sultan."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Zoltan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Aoife for half an hour.",
+   "heard": [
+    "Hey space, time out EFA for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Aoife"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Dmitri.",
+   "heard": [
+    "Hey Space, Kick Demetri."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Kowalski for twenty minutes.",
+   "heard": [
+    "Hey space, time out Kawolski for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Kowalski"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Al.",
+   "heard": [
+    "Hey space, kick out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Al"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Bo for five minutes.",
+   "heard": [
+    "Hey space, time out bow for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Bo"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Ty out.",
+   "heard": [
+    "Hey space, kick time out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ty"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Big Dave for ten minutes.",
+   "heard": [
+    "Hey Space, time out big day for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Big Dave"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Jean Luc from the call.",
+   "heard": [
+    "Hey Space, kick Jean Luke from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Jean Luc"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Mary Ann for an hour.",
+   "heard": [
+    "Hey space, time out Mary Ann for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Mary Ann"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Sam Smith.",
+   "heard": [
+    "Hey Space, time out Sam Smith."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam Smith"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Bartholomew for half an hour.",
+   "heard": [
+    "Hey space, time out Bartholomew for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Bartholomew"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Dragon Slayer.",
+   "heard": [
+    "Hey space, Kick Dragon Slayer."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dragon Slayer"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Ada for twenty minutes.",
+   "heard": [
+    "Hey space, time out, Eda for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Ada"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Aida.",
+   "heard": [
+    "Hey Space, kickator."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Aida"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Jose for five minutes.",
+   "heard": [
+    "Hey space, time out Jose for five minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Jose"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Brian out.",
+   "heard": [
+    "Hey, space, kick Brian out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Brian"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Ryan for ten minutes.",
+   "heard": [
+    "Hey Space, time out Ryan for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Ryan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Mia from the call.",
+   "heard": [
+    "Hey Space, kick me from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Mia"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Noah for an hour.",
+   "heard": [
+    "Hey space, time out Noah for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Noah"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Chloe.",
+   "heard": [
+    "Hey Space, time out Chloe."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Chloe"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Rajesh for half an hour.",
+   "heard": [
+    "Hey space, time out Rajesh for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Rajesh"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Fatima.",
+   "heard": [
+    "Hey Space, Kick Fatima."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Fatima"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Hiroshi for twenty minutes.",
+   "heard": [
+    "Hey space, time out Hiroshi for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Hiroshi"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Olga.",
+   "heard": [
+    "Hey space, kick Olga."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Olga"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Mateusz for five minutes.",
+   "heard": [
+    "Hey Space, timeout matches for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Mateusz"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Ingrid out.",
+   "heard": [
+    "Hey space, kicking grid out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ingrid"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Tobias for ten minutes.",
+   "heard": [
+    "Hey space, time out to buy us for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Tobias"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Lucy from the call.",
+   "heard": [
+    "Hey space, kick Lucy from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Lucy"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Nick for an hour.",
+   "heard": [
+    "Hey space, time out, Nick for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nick"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Marcus.",
+   "heard": [
+    "Hey Space, Time out Marcus."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Marcus"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, timeout Katherine for half an hour.",
+   "heard": [
+    "Hey Space, Time out Katherine for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Katherine"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Sven.",
+   "heard": [
+    "Hey Space, Kicks van."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Sven"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out Yusuf for twenty minutes.",
+   "heard": [
+    "Hey Space, time out Yusuf for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Yusuf"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick Pixel Fox.",
+   "heard": [
+    "Hey space, kick Pixel Fox."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Pixel Fox"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space. / Kick Alex.",
+   "heard": [
+    "Hey Space.",
+    "Kick Alex."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space. / Timeout Priya.",
+   "heard": [
+    "Hey Space.",
+    "Time out, Priya."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space. / Kick Dmitri.",
+   "heard": [
+    "Hey Space.",
+    "Kick Demetri."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, kick off the meeting.",
+   "heard": [
+    "Hey Space, kick off the meeting."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, time out for lunch.",
+   "heard": [
+    "Hey space, time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, we should kick off at noon.",
+   "heard": [
+    "Hey Space, we should kick off at noon."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey space, I need a time out.",
+   "heard": [
+    "Hey space, I need a timeout."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "lessac085",
+   "said": "Can you kick the ball over here?",
+   "heard": [
+    "Can you kick the ball over here?"
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Please kick Sam out of the game later.",
+   "heard": [
+    "Please kick Sam out of the game later."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Everyone take a time out for lunch.",
+   "heard": [
+    "Everyone take a time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "I will timeout the kids for ten minutes.",
+   "heard": [
+    "I will time out the kids for 10 minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Kick Alex.",
+   "heard": [
+    "Kick Alex."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Timeout Alex for five minutes.",
+   "heard": [
+    "Time out Alex for five minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "The goalkeeper got a kick in the second half.",
+   "heard": [
+    "The goalkeeper got a kick in the second half."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Time out, we need to talk about the schedule.",
+   "heard": [
+    "Time out, we need to talk about the schedule."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Hey Mark, kick the server and see if it comes back.",
+   "heard": [
+    "Hey Mark, kick the server and see if it comes back."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "lessac085",
+   "said": "Space is tight, so kick Priya off the shared drive.",
+   "heard": [
+    "Base is tight, so kick pre-off the share drive."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Alex.",
+   "heard": [
+    "Hey Space, good colleagues."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Sam for five minutes.",
+   "heard": [
+    "Hey space, time out M for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Priya out.",
+   "heard": [
+    "Hey Space, Kick pre-out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Siobhan for ten minutes.",
+   "heard": [
+    "Hey space, timeout should run for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Siobhan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Xavier from the call.",
+   "heard": [
+    "Hey Space, cook naivere from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Xavier"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Nguyen for an hour.",
+   "heard": [
+    "Hey space, time out to begin for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nguyen"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Zoltan.",
+   "heard": [
+    "Hey space, time out to the old town."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Zoltan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Aoife for half an hour.",
+   "heard": [
+    "Hey Space, time out deeper for a hair for a hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Aoife"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Dmitri.",
+   "heard": [
+    "Hey Space, kick the meat treat."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Kowalski for twenty minutes.",
+   "heard": [
+    "Hey Space, time out Karolsky for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Kowalski"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Al.",
+   "heard": [
+    "Hey Space, good cow."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Al"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Bo for five minutes.",
+   "heard": [
+    "Hey space, time out, go for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Bo"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Ty out.",
+   "heard": [
+    "Hey space, kick tight out."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ty"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Big Dave for ten minutes.",
+   "heard": [
+    "Hey space, timeout big vein for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Big Dave"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Jean Luc from the call.",
+   "heard": [
+    "Hey Space, kick the loot from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Jean Luc"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Mary Ann for an hour.",
+   "heard": [
+    "Hey space, time out Mary Anne for an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Mary Ann"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Sam Smith.",
+   "heard": [
+    "Hey space, time out, Sam's move."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Sam Smith"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Bartholomew for half an hour.",
+   "heard": [
+    "Hey space, time out to our silent youth for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Bartholomew"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Dragon Slayer.",
+   "heard": [
+    "Hey Space, Kick Dragon Slayer."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dragon Slayer"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Ada for twenty minutes.",
+   "heard": [
+    "Hey space, time out for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Ada"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Aida.",
+   "heard": [
+    "Hey Space, Kee-Kee-Doh!"
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Aida"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Jose for five minutes.",
+   "heard": [
+    "Heyspace, timeout, okay for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Jose"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Brian out.",
+   "heard": [
+    "Hey Space, Kick Brighet out!"
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Brian"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Ryan for ten minutes.",
+   "heard": [
+    "Hey Space, time out Ryon for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Ryan"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Mia from the call.",
+   "heard": [
+    "Hey Space, cook me a from the call."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Mia"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Noah for an hour.",
+   "heard": [
+    "Hey space, time out and all up for a hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Noah"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Chloe.",
+   "heard": [
+    "Hey Space, time out Chloe."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Chloe"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Rajesh for half an hour.",
+   "heard": [
+    "Hey Space, time out Rajesh for half an hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Rajesh"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Fatima.",
+   "heard": [
+    "Hey Space, Kick Adimmer!"
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Fatima"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Hiroshi for twenty minutes.",
+   "heard": [
+    "Hey space, time out Hiroshi for 20 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Hiroshi"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Olga.",
+   "heard": [
+    "Hey Space, Kikawa!"
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Olga"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Mateusz for five minutes.",
+   "heard": [
+    "Hey space, time out Matuses for 5 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Mateusz"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Ingrid out.",
+   "heard": [
+    "Hey Space, kicking without."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Ingrid"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Tobias for ten minutes.",
+   "heard": [
+    "Hey Space, time out to bias for 10 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 600,
+    "name": "Tobias"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Lucy from the call.",
+   "heard": [
+    "Hey space, kick Lucy from the car."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Lucy"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Nick for an hour.",
+   "heard": [
+    "Hey space, time out Nick for an hour"
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 3600,
+    "name": "Nick"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Marcus.",
+   "heard": [
+    "Hey Space, time out to Marcus."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Marcus"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, timeout Katherine for half an hour.",
+   "heard": [
+    "Hey Space, time out to Catherine for a half hour."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1800,
+    "name": "Katherine"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Sven.",
+   "heard": [
+    "Hey, Space, KickSman."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Sven"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out Yusuf for twenty minutes.",
+   "heard": [
+    "Hey space, timeout use of 420 minutes."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 1200,
+    "name": "Yusuf"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick Pixel Fox.",
+   "heard": [
+    "Hey Space, Kick Pixel Fox."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Pixel Fox"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space. / Kick Alex.",
+   "heard": [
+    "Hey, space.",
+    "Kick out, Lucas."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Alex"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space. / Timeout Priya.",
+   "heard": [
+    "Hey, space.",
+    "Time out, Priya."
+   ],
+   "expect": {
+    "act": "time_out",
+    "seconds": 300,
+    "name": "Priya"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space. / Kick Dmitri.",
+   "heard": [
+    "Hey, space.",
+    "Kick the meat tree."
+   ],
+   "expect": {
+    "act": "eject",
+    "seconds": null,
+    "name": "Dmitri"
+   },
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, kick off the meeting.",
+   "heard": [
+    "Hey Space, cook half the meeting."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, time out for lunch.",
+   "heard": [
+    "Hey space, time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, we should kick off at noon.",
+   "heard": [
+    "Hey Space, we should kick off at noon."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey space, I need a time out.",
+   "heard": [
+    "Hey space, I need a timeout."
+   ],
+   "expect": "none",
+   "phrase": true
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Can you kick the ball over here?",
+   "heard": [
+    "Can you kick them all over here?"
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Please kick Sam out of the game later.",
+   "heard": [
+    "Please kick 'em out of the game later."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Everyone take a time out for lunch.",
+   "heard": [
+    "Everyone take a time out for lunch."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "I will timeout the kids for ten minutes.",
+   "heard": [
+    "I will time out the kids for 10 minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Kick Alex.",
+   "heard": [
+    "Kick out, Lucas."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Timeout Alex for five minutes.",
+   "heard": [
+    "Time out analytics for 5 minutes."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "The goalkeeper got a kick in the second half.",
+   "heard": [
+    "The doll will keep her not a kid in the second half."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Time out, we need to talk about the schedule.",
+   "heard": [
+    "Time out, we need to talk about the schedule."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Hey Mark, kick the server and see if it comes back.",
+   "heard": [
+    "Hey Mark, kick the server and see if it comes back."
+   ],
+   "expect": "none",
+   "phrase": false
+  },
+  {
+   "voice": "espeak_us150",
+   "said": "Space is tight, so kick Priya off the shared drive.",
+   "heard": [
+    "Space in tight, so kick pre-off the shared drive."
+   ],
+   "expect": "none",
+   "phrase": false
+  }
+ ]
+}

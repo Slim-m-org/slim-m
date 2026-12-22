@@ -19,7 +19,7 @@ const callMarkChipKey = Key('call-mark-chip');
 /// What the chip says about [chip], [me] being this account.
 String callMarkChipText(CallMarkChip chip, {String? me, String? name}) {
   if (chip.listening) {
-    return 'Listening - say mark, clip, note ..., pause or play';
+    return 'Listening - say mark, clip, note ..., pause, play, kick or time out';
   }
   if (chip.notice case final notice?) return notice;
   if (chip.authorId == me) return chip.note ? 'Note saved' : 'Marked';

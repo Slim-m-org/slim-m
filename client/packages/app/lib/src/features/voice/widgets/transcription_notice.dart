@@ -32,7 +32,8 @@ Future<bool> confirmTranscriptionNotice(
           'for members who may read it.',
       if (notice.voiceCommands)
         'Say "${notice.phrase}, mark that" to mark a moment, '
-            'or "pause stream" or "play stream" to control a stream.',
+            'or "pause stream" or "play stream" to control a stream. '
+            '"kick" and "timeout" with a name ask the speaker to confirm in the app.',
     ].join(' '),
     confirmLabel: 'Join',
     confirmKey: transcriptionNoticeJoinKey,

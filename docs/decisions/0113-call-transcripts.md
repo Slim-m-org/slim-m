@@ -195,3 +195,20 @@ A note drops a leading "this" or "that" only when punctuation follows it in the 
 The consent text and the always-mode notice now list the commands, and the notice is not made due again by that.
 A wake or cooldown outlives its speech time by 30 s, because lines reach the server 4 to 8 s after it.
 How whisper wrote every command on a real server, listener and LiveKit is in docs/research/voice-command-end-to-end-2026-12-21.md.
+
+## Amendment 2026-12-21: kick and time out by voice
+
+While voice commands are on, "hey space, kick NAME" and "hey space, timeout NAME (for N minutes)" offer the speaker a choice.
+Speech only offers and never acts: the server sends one private `voice.command_confirm` frame to the speaker's own account, changes nothing and stores nothing.
+The app shows a card listing the people the name could mean, with nobody chosen, and the speaker picks one and presses the button.
+That press calls the ordinary eject or timeout route, which checks permission and rank again and writes the audit row, with the person who pressed as the actor.
+A voice timeout is 5 minutes when no length is said and at most 60; a longer one stays in the profile, and it never replaces a timeout already in force.
+"Eject" is the app's word for ending someone's place in the call, and the spoken word is "kick".
+The offer needs the same permission the route does, and is sent only while the speaker is on the call.
+Everyone on the call, plus anyone who left or renamed in the seconds before the server acted, is matched, so leaving or renaming does not escape the list.
+The frame may name a person whose presence is hidden, because the speaker is on the same call and hidden people are already named in the transcript, although the call roster route hides them.
+The spoken line stays in the transcript even if the prompt is cancelled.
+Another person's voice picked up by a moderator's microphone can open a prompt, never act.
+The card never raises the window and never takes focus, and on desktop a notification tells a moderator who cannot see it (desktop-vs-mobile.md rule 7).
+The consent text lists the new commands and members are not asked to accept it again, as when pause and play were added.
+How whisper wrote names is in docs/research/voice-command-names-2026-12-21.md.

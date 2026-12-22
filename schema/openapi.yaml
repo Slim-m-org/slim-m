@@ -4706,6 +4706,11 @@ paths:
                 reason:
                   type: string
                   nullable: true
+                only_if_none:
+                  type: boolean
+                  description: >
+                    When true, a member already timed out is left alone and the
+                    answer is a 409. Repeating the same request still answers 200.
       responses:
         "200":
           description: The timeout is in force.
@@ -4724,6 +4729,8 @@ paths:
                     description: Unix milliseconds.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -25738,6 +25745,7 @@ components:
         - $ref: "#/components/schemas/SoundboardPlayed"
         - $ref: "#/components/schemas/TtsFailed"
         - $ref: "#/components/schemas/VoiceCommandHeard"
+        - $ref: "#/components/schemas/VoiceCommandConfirm"
         - $ref: "#/components/schemas/ServerPong"
         - $ref: "#/components/schemas/ServerError"
     CanvasObjectPlaced:
@@ -27754,6 +27762,58 @@ components:
         channel_id:
           type: string
           format: uuid
+
+    VoiceCommandConfirm:
+      type: object
+      required: [type, channel_id, action, heard, candidates, more]
+      description: >
+        Who a spoken "kick" or "timeout" could mean, for the account that
+        spoke it in a call whose transcript has voice commands on. Delivered
+        only to the connections of that account, never persisted, with no
+        catch-up. The frame grants nothing and changes nothing: the app shows
+        the people and the speaker still chooses one and presses a button,
+        which calls the ordinary kick or timeout route, and that route checks
+        permission and rank again. It may name someone whose presence is
+        hidden, because the speaker is on the same call.
+      properties:
+        type:
+          type: string
+          enum: [voice.command_confirm]
+        channel_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          description: "Open-ended: eject or time_out today. A client drops one it does not know."
+        duration_seconds:
+          type: integer
+          format: int64
+          description: "time_out only."
+        heard:
+          type: string
+          description: "The name as it was heard, at most 64 characters."
+        candidates:
+          type: array
+          maxItems: 5
+          description: "Best match first. Empty when nobody matched. May hold someone who just left the call."
+          items:
+            type: object
+            required: [user_id, display_name, username]
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              display_name:
+                type: string
+                description: "The nickname when one is set."
+              username:
+                type: string
+              was:
+                type: string
+                description: "The matching name they had when it was said, if it has changed since."
+        more:
+          type: boolean
+          description: "More people matched than are listed."
 
     VoiceActivityChanged:
       type: object

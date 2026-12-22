@@ -119,6 +119,59 @@ void main() {
     expect(profiles['u1'], isNull);
   });
 
+  test(
+    'a member.timeout frame refetches the member so the profile shows it',
+    () async {
+      final events = StreamController<api.ServerEvent>.broadcast();
+      addTearDown(events.close);
+      var until = 0;
+      final container = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+          liveEventsProvider.overrideWithValue(events.stream),
+          mockApiOverride(
+            (request) async => http.Response(
+              jsonEncode([
+                {
+                  ..._userJson('u1', 'Dave'),
+                  if (until > 0) 'timed_out_until': until,
+                },
+              ]),
+              200,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(batchProfilesControllerProvider.notifier);
+      await notifier.resolve(['u1']);
+      expect(
+        container.read(batchProfilesControllerProvider)['u1']!.timedOutUntil,
+        isNull,
+      );
+
+      until = 4102444800000;
+      events.add(
+        const api.MemberTimeoutChanged(userId: 'u1', until: 4102444800000),
+      );
+      for (var i = 0; i < 50; i++) {
+        if (container
+                .read(batchProfilesControllerProvider)['u1']
+                ?.timedOutUntil ==
+            until) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      expect(
+        container.read(batchProfilesControllerProvider)['u1']!.timedOutUntil,
+        until,
+      );
+    },
+  );
+
   test('clear() forgets every cached profile', () async {
     final events = StreamController<api.ServerEvent>.broadcast();
     addTearDown(events.close);

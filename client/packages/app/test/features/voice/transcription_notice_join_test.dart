@@ -136,7 +136,7 @@ void main() {
         await open(tester, notice, size: size);
         expect(
           find.textContaining(
-            'Say "hey orbit, mark that" to mark a moment, or "pause stream" or "play stream" to control a stream.',
+            'Say "hey orbit, mark that" to mark a moment, or "pause stream" or "play stream" to control a stream. "kick" and "timeout" with a name ask the speaker to confirm in the app.',
           ),
           findsOneWidget,
         );

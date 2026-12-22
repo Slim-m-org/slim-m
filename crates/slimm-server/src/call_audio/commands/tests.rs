@@ -377,6 +377,7 @@ fn first_command(clip: &Clip, phrase: &WakePhrase) -> &'static str {
             Parsed::Note(_) => return "note",
             Parsed::Stream(StreamAction::Pause) => return "pause",
             Parsed::Stream(StreamAction::Play) => return "play",
+            Parsed::Moderate(_) => return "moderate",
             Parsed::None | Parsed::Wake => {}
         }
     }

@@ -81,6 +81,9 @@ struct TimeoutRequest {
     /// passed, or for one decades out.
     duration_seconds: i64,
     reason: Option<String>,
+    /// Refuse with a conflict when the member is already timed out.
+    #[serde(default)]
+    only_if_none: bool,
 }
 
 #[derive(Serialize)]
@@ -125,6 +128,7 @@ impl From<TimeoutError> for ApiError {
     fn from(err: TimeoutError) -> Self {
         match err {
             TimeoutError::UserNotFound => ApiError::NotFound("no such member"),
+            TimeoutError::AlreadyTimedOut => ApiError::Conflict("that member is already timed out"),
             TimeoutError::Internal(err) => err.into(),
         }
     }
@@ -164,7 +168,13 @@ async fn apply_timeout(
     let reason = validate_reason(req.reason.as_deref(), false)?;
     let applied = state
         .store
-        .apply_member_timeout(target, until, reason.as_deref(), ctx.user_id)
+        .apply_member_timeout(
+            target,
+            until,
+            reason.as_deref(),
+            ctx.user_id,
+            req.only_if_none,
+        )
         .await?;
     if applied.changed {
         state.hub.publish(Event::MemberTimeoutChanged {

@@ -17,6 +17,7 @@ mod module_room;
 mod notification_reason;
 mod presence_change;
 mod role_change;
+mod spoken_confirm;
 
 pub use canvas::{CanvasEvent, CommentChange};
 pub use connector_run::ConnectorRunRequest;
@@ -25,6 +26,7 @@ pub use module_room::{ModuleRoomChange, RoomJson};
 pub use notification_reason::{AccountNotificationScope, VoiceRemovalReason};
 pub use presence_change::PresenceChange;
 pub use role_change::{RoleChange, RoleLook};
+pub use spoken_confirm::{SpokenAct, SpokenCandidate, SpokenConfirm};
 
 /// Something that happened and should reach interested connections.
 #[derive(Debug, Clone)]
@@ -495,6 +497,9 @@ pub enum Event {
         user_id: UserId,
         channel_id: ChannelId,
     },
+    /// Who a spoken "kick" or "timeout" could mean, offered to the speaker's account only.
+    /// Ephemeral: never persisted, no catch-up, and it grants nothing.
+    VoiceCommandConfirm(Arc<SpokenConfirm>),
     /// A voice session closed. Internal: only the module event consumer reads
     /// it, and no websocket frame is ever built from it.
     VoiceSessionClosed {

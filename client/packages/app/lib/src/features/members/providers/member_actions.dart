@@ -82,7 +82,13 @@ class MemberActions {
     required String userId,
     required Duration duration,
     String? reason,
-  }) => _api.timeOutMember(userId: userId, duration: duration, reason: reason);
+    bool onlyIfNone = false,
+  }) => _api.timeOutMember(
+    userId: userId,
+    duration: duration,
+    reason: reason,
+    onlyIfNone: onlyIfNone,
+  );
 
   Future<void> liftMemberTimeout(String userId) =>
       _api.liftMemberTimeout(userId);

@@ -31,6 +31,9 @@ class FakeVoiceController extends VoiceController {
 
   final bool recording;
 
+  /// Puts the controller in [next], as a call changing would.
+  void show(VoiceState next) => state = next;
+
   /// Whether a recorded leave drops the call; a counting test keeps it up.
   final bool clearsOnLeave;
 

@@ -79,6 +79,104 @@ class VoiceCommandHeard extends ServerEvent {
   final String channelId;
 }
 
+/// What a spoken order asked for. Open-ended on the wire, so a frame with
+/// another action is dropped rather than guessed at.
+enum VoiceCommandAction { eject, timeOut }
+
+/// One person a heard name could mean, as the server saw them when it was said.
+class VoiceCommandCandidate {
+  const VoiceCommandCandidate({
+    required this.userId,
+    required this.displayName,
+    required this.username,
+    this.was,
+  });
+
+  final String userId;
+  final String displayName;
+  final String username;
+
+  /// The matching name they had then, if it has changed since.
+  final String? was;
+}
+
+/// Who a spoken "kick" or "timeout" could mean, sent only to the account that
+/// spoke it. It grants nothing: the person still chooses one and presses a
+/// button, and the ordinary kick or timeout route decides.
+class VoiceCommandConfirm extends ServerEvent {
+  const VoiceCommandConfirm({
+    required this.channelId,
+    required this.action,
+    required this.duration,
+    required this.heard,
+    required this.candidates,
+    required this.more,
+  });
+
+  final String channelId;
+  final VoiceCommandAction action;
+
+  /// Set for [VoiceCommandAction.timeOut] only.
+  final Duration? duration;
+  final String heard;
+
+  /// Best match first; empty when nobody matched.
+  final List<VoiceCommandCandidate> candidates;
+  final bool more;
+
+  /// Null when the frame is malformed or asks for an action this client lacks.
+  static VoiceCommandConfirm? tryParse(Map<String, dynamic> json) {
+    final channelId = json['channel_id'];
+    final heard = json['heard'];
+    final list = json['candidates'];
+    final more = json['more'];
+    final action = switch (json['action']) {
+      'eject' => VoiceCommandAction.eject,
+      'time_out' => VoiceCommandAction.timeOut,
+      _ => null,
+    };
+    if (channelId is! String ||
+        heard is! String ||
+        list is! List<dynamic> ||
+        more is! bool ||
+        action == null) {
+      return null;
+    }
+    final seconds = json['duration_seconds'];
+    if (action == VoiceCommandAction.timeOut && seconds is! int) return null;
+    final people = <VoiceCommandCandidate>[];
+    for (final item in list) {
+      final person = item is Map<String, dynamic> ? _candidate(item) : null;
+      if (person == null) return null;
+      people.add(person);
+    }
+    return VoiceCommandConfirm(
+      channelId: channelId,
+      action: action,
+      duration: action == VoiceCommandAction.timeOut && seconds is int
+          ? Duration(seconds: seconds)
+          : null,
+      heard: heard,
+      candidates: List.unmodifiable(people),
+      more: more,
+    );
+  }
+
+  static VoiceCommandCandidate? _candidate(Map<String, dynamic> json) {
+    final id = json['user_id'];
+    final name = json['display_name'];
+    final username = json['username'];
+    final was = json['was'];
+    if (id is! String || name is! String || username is! String) return null;
+    return VoiceCommandCandidate(
+      userId: id,
+      displayName: name,
+      username: username,
+      was: was is String ? was : null,
+    );
+  }
+}
+
 /// A line just kept in [transcriptId], sent only to the people in the call
 /// who may read it. Apply by [TranscriptLine.seq]; a gap means one was
 /// missed and the transcript route fills it.

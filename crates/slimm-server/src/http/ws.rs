@@ -71,6 +71,7 @@ mod permission_cache;
 mod signals;
 mod signals_canvas;
 mod signals_screen_annotation;
+mod spoken_confirm_frame;
 mod tally_frames;
 
 /// How long a single send may block before the peer is treated as dead. Without

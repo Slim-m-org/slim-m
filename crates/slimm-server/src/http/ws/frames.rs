@@ -325,6 +325,9 @@ pub(super) enum ServerFrame {
     /// This account said the wake phrase in a call; see [`crate::hub::Event::VoiceCommandHeard`].
     #[serde(rename = "voice.command_heard")]
     VoiceCommandHeard { channel_id: String },
+    /// Who a spoken "kick" or "timeout" could mean; see [`crate::hub::Event::VoiceCommandConfirm`].
+    #[serde(rename = "voice.command_confirm")]
+    VoiceCommandConfirm(super::spoken_confirm_frame::ConfirmFrame),
     /// A DM call ring started; see [`crate::hub::Event::CallRinging`].
     #[serde(rename = "call.ringing")]
     CallRinging {

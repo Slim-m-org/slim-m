@@ -56,7 +56,8 @@ mod voice_nudge;
 pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
     AccountNotificationScope, CanvasEvent, CommentChange, ConnectorRunRequest, Event, MessageEvent,
-    ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, VoiceRemovalReason,
+    ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, SpokenAct, SpokenCandidate,
+    SpokenConfirm, VoiceRemovalReason,
 };
 use event_class::is_ephemeral;
 pub(crate) use event_class::moves_permissions;

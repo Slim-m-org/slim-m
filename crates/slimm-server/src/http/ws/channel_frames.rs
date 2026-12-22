@@ -348,6 +348,7 @@ pub(super) fn to_frame(
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
+        | Event::VoiceCommandConfirm(_)
         | Event::VoiceSessionClosed { .. }
         | Event::Stamped { .. } => return Ok(None),
     }))

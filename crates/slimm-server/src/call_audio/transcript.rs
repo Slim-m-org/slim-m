@@ -23,7 +23,7 @@ pub fn subject(commands: &VoiceCommands) -> Subject {
     if commands.on {
         let phrase = &commands.phrase;
         purpose.push_str(&format!(
-            " It acts on \"{phrase}\": mark that, clip that, note ..., pause stream, play stream."
+            " It acts on \"{phrase}\": mark that, clip that, note ..., pause stream, play stream. \"kick\" and \"timeout\" with a name ask the speaker to confirm in the app."
         ));
     }
     Subject {

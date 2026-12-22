@@ -127,6 +127,12 @@ pub(super) fn authorize(ctx: &SessionContext, event: &Event) -> Option<Authoriza
                 channel_id: channel_id.to_string(),
             },
         ),
+        Event::VoiceCommandConfirm(confirm) => (
+            confirm.speaker,
+            ServerFrame::VoiceCommandConfirm(super::spoken_confirm_frame::ConfirmFrame::new(
+                confirm,
+            )),
+        ),
         Event::DmLeft {
             user_id,
             channel_id,

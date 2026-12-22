@@ -115,6 +115,44 @@ async fn a_timeout_with_another_length_still_replaces_the_deadline() {
 }
 
 #[tokio::test]
+async fn only_if_none_leaves_a_timeout_in_force_alone() {
+    let w = world().await;
+    let uri = format!("/members/{}/timeout", w.member.id);
+    let (_, long) = w
+        .as_admin("PUT", &uri, Some(json!({ "duration_seconds": 86_400 })))
+        .await;
+
+    let short = json!({ "duration_seconds": 300, "only_if_none": true });
+    let (status, body) = w.as_admin("PUT", &uri, Some(short)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let (_, kept) = w
+        .as_admin("PUT", &uri, Some(json!({ "duration_seconds": 86_400 })))
+        .await;
+    assert_eq!(kept["until"], long["until"], "the deadline must not move");
+    assert_eq!(w.audit_rows(w.member.id, "timeout").await, 1);
+
+    let (status, body) = w
+        .as_admin("PUT", &uri, Some(json!({ "duration_seconds": 300 })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(w.audit_rows(w.member.id, "timeout").await, 2);
+}
+
+#[tokio::test]
+async fn only_if_none_repeated_after_it_landed_still_answers_ok() {
+    let w = world().await;
+    let uri = format!("/members/{}/timeout", w.member.id);
+    let body = json!({ "duration_seconds": 300, "only_if_none": true });
+
+    let (status, first) = w.as_admin("PUT", &uri, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (status, again) = w.as_admin("PUT", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["until"], first["until"]);
+    assert_eq!(w.audit_rows(w.member.id, "timeout").await, 1);
+}
+
+#[tokio::test]
 async fn replaying_a_removal_audits_once_and_repeats_the_announcement() {
     let mut w = world().await;
     let uri = format!("/members/{}/removal", w.member.id);

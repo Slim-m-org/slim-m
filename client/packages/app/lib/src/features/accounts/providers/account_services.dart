@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../desktop/providers/desktop_call_notifier.dart';
+import '../../../desktop/providers/desktop_spoken_confirm_notifier.dart';
 import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../diagnostics/debug_log_detail.dart';
 import '../../../desktop/providers/desktop_message_notifier.dart';
@@ -52,6 +53,7 @@ void startAccountServices(ProviderContainer container) {
   container.read(viewingReporterProvider);
   container.read(desktopMessageNotifierProvider);
   container.read(desktopCallNotifierProvider);
+  container.read(desktopSpokenConfirmNotifierProvider);
   container.listen(blocksProvider, (_, _) {});
   container.listen(channelNotificationOverridesProvider, (_, _) {});
   container.listen(roleChangeWatcherProvider, (_, _) {});

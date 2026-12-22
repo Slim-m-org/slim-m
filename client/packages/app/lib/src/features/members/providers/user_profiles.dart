@@ -92,6 +92,8 @@ class BatchProfilesController
         case api.MemberRoleChanged(:final userId):
         // An invite redeemed by someone already here can grant them a role.
         case api.MemberJoined(:final userId):
+        // A timeout starting or lifting changes the profile's own timed-out time.
+        case api.MemberTimeoutChanged(:final userId):
           _refresh([userId]);
         case api.RoleChanged(:final roleId):
           _refresh([

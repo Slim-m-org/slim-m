@@ -161,10 +161,13 @@ extension SlimmApiMemberModeration on SlimmApi {
   /// speaking in voice, and takes away nothing else: they keep reading.
   /// Returns when it lifts, in Unix milliseconds. Re-issuing replaces any
   /// timeout already in force, which is also how one is shortened.
+  /// With [onlyIfNone] a member already timed out is left alone and this
+  /// throws the server's 409.
   Future<int> timeOutMember({
     required String userId,
     required Duration duration,
     String? reason,
+    bool onlyIfNone = false,
   }) async {
     final json = await send(
       'PUT',
@@ -172,6 +175,7 @@ extension SlimmApiMemberModeration on SlimmApi {
       body: {
         'duration_seconds': duration.inSeconds,
         if (reason != null) 'reason': reason,
+        if (onlyIfNone) 'only_if_none': true,
       },
     );
     return (json as Map<String, dynamic>)['until'] as int;
