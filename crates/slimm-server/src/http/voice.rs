@@ -319,6 +319,7 @@ async fn forget_heartbeat(
             .publish(Event::VoiceActivityChanged { channel_id });
         // A bot's watch session ends with its place on the call.
         super::watch_session::end_for_departed(&state, ctx.user_id, channel_id).await?;
+        voice_ring::finish_call(&state, channel_id).await;
     }
     // See this function's own doc for why this runs regardless of the above.
     if let Some(canceled) = state.voice.rings().cancel(channel_id, ctx.user_id) {

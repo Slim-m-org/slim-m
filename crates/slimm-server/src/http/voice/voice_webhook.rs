@@ -269,6 +269,7 @@ fn apply(state: &AppState, event: WebhookEvent) -> Option<Presence> {
             }
             let (store, voice, hub) = (state.store.clone(), state.voice.clone(), state.hub.clone());
             tokio::spawn(async move {
+                crate::voice::finish_answered_call(&store, &hub, &voice, channel_id).await;
                 crate::room_cleanup::remove_if_empty(&store, &voice, &hub, channel_id).await;
             });
         }

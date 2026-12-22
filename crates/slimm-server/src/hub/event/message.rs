@@ -65,6 +65,8 @@ pub enum MessageEvent {
         /// Present when the edited message forwards something. Repeated on an
         /// edit because a frame that omitted it would read as "no longer a forward".
         forwarded: Option<Arc<ForwardSummary>>,
+        /// Present when the edited message is a call record, whose length was just stored.
+        call: Option<Arc<CallRecord>>,
         /// Mentions and webhook label, looked up once for every subscriber.
         lookups: Arc<crate::hub::CreatedLookups>,
     },

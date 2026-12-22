@@ -148,8 +148,7 @@ pub(super) async fn edited(
     store: &Store,
     viewer: UserId,
     message: Message,
-    op_seq: i64,
-    forwarded: Option<ForwardSummary>,
+    (op_seq, forwarded, call): (i64, Option<ForwardSummary>, Option<CallRecord>),
     lookups: &CreatedLookups,
 ) -> Result<ServerFrame, ()> {
     let channel_id = message.channel_id.to_string();
@@ -157,6 +156,7 @@ pub(super) async fn edited(
     let message_id = message.id;
     let mut dto = MessageDto::from(message);
     dto.forwarded = forwarded.map(Into::into);
+    dto.call = call.map(CallDto::from);
     let facts = lookups.get(store, message_id).await.map_err(|_| ())?;
     dto.webhook_username = facts.webhook_username.clone();
     dto.via_module = facts.module_origin.clone().map(ViaModuleDto::from);
