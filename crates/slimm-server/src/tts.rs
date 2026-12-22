@@ -138,6 +138,13 @@ impl TtsService {
         }
         Ok(ahead)
     }
+
+    /// Drops the lines `user` still has waiting in any call.
+    pub fn forget(&self, user: UserId) {
+        if let Some(inner) = &self.inner {
+            lock(&inner.queues).forget(user);
+        }
+    }
 }
 
 impl Inner {

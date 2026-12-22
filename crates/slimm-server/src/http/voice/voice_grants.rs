@@ -69,7 +69,11 @@ pub(in crate::http) async fn allowed(
             grants.publish &= !silence.muted;
             grants.subscribe &= !silence.deafened;
         }
-        Err(err) => tracing::warn!(%err, "could not read whether a member is muted in calls"),
+        // Quiet until it can be read: the next heartbeat gives the grant back.
+        Err(err) => {
+            tracing::warn!(%err, "could not read whether a member is muted in calls");
+            grants.publish = false;
+        }
     }
     grants
 }
@@ -100,6 +104,17 @@ pub(in crate::http) async fn refuse_in_afk(
         true => Err(ApiError::ForbiddenBecause(
             "nobody can speak in the AFK channel",
         )),
+        false => Ok(()),
+    }
+}
+
+/// Refuses a line or a clip from somebody a moderator muted in calls.
+pub(in crate::http) async fn refuse_if_muted(
+    state: &AppState,
+    user_id: UserId,
+) -> Result<(), ApiError> {
+    match state.store.voice_silence(user_id).await?.muted {
+        true => Err(ApiError::ForbiddenBecause("a moderator muted you in calls")),
         false => Ok(()),
     }
 }

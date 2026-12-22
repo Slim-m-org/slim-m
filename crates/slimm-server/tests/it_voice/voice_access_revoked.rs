@@ -26,6 +26,7 @@ pub(crate) struct Call {
     pub(crate) admin: Account,
     pub(crate) member: Account,
     pub(crate) channel: String,
+    pub(crate) pool: sqlx::SqlitePool,
     _db: support::TestDbGuard,
 }
 
@@ -34,7 +35,7 @@ impl Call {
     pub(crate) async fn start(watch: bool) -> Self {
         let recorder = RecordingRoomService::default();
         let url = spawn_sfu(recorder.clone()).await;
-        let (store, db) = support::new_store("slimm-voice-access-revoked").await;
+        let (store, pool, db) = support::new_store_with_pool("slimm-voice-access-revoked").await;
         let admin = register_account(&store, "admin").await;
         let member = register_account(&store, "member").await;
         let voice = VoiceService::for_test(&url, SFU_KEY, SFU_SECRET);
@@ -60,6 +61,7 @@ impl Call {
             admin,
             member,
             channel,
+            pool,
             _db: db,
         };
         for token in [&call.admin.token, &call.member.token] {

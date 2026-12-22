@@ -105,3 +105,39 @@ async fn only_a_moderator_above_them_may_mute_somebody() {
     let done = call.silence(admin, &nobody, true, false).await;
     assert_eq!(done, StatusCode::NOT_FOUND);
 }
+
+/// Neither a spoken line nor a sound is a way around it.
+#[tokio::test]
+async fn a_muted_member_is_not_heard_by_other_means() {
+    let call = Call::start(true).await;
+    call.sfu_reports_join(call.member.id).await;
+    let (admin, who) = (call.admin.token.clone(), call.member.id.to_string());
+    call.silence(&admin, &who, true, false).await;
+    let line = Some(json!({"text": "hello"}));
+    let clip = uuid::Uuid::now_v7();
+    for (path, body) in [
+        ("voice/tts".to_owned(), line),
+        (format!("voice/soundboard/{clip}/play"), None),
+    ] {
+        let uri = format!("/channels/{}/{path}", call.channel);
+        let token = &call.member.token;
+        let (status, said) = call_as(&call.router, "POST", &uri, token, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {said}");
+        let reason = said["error"].as_str().unwrap();
+        assert!(reason.contains("muted"), "{path}: {reason}");
+    }
+}
+
+/// A mute that cannot be read counts as one.
+#[tokio::test]
+async fn nobody_speaks_while_the_mute_cannot_be_read() {
+    let call = Call::start(true).await;
+    assert_eq!(call.granted().await["canPublish"], true);
+    sqlx::query("ALTER TABLE voice_silences RENAME TO voice_silences_away")
+        .execute(&call.pool)
+        .await
+        .unwrap();
+    let granted = call.granted().await;
+    assert_eq!(granted["canPublish"], false);
+    assert_eq!(granted["canSubscribe"], true, "they still hear the others");
+}

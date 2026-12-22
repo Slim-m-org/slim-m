@@ -60,6 +60,9 @@ async fn set(
         .store
         .set_voice_silence(target, silence, (ctx.user_id, reason.as_deref()))
         .await?;
+    if silence.muted {
+        state.tts.forget(target);
+    }
     if changed {
         state.hub.publish(Event::VoiceSilenceChanged {
             user_id: target,

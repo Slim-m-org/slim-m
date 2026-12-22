@@ -214,6 +214,7 @@ async fn play(
         return Err(ApiError::Forbidden);
     }
     super::voice::voice_grants::refuse_in_afk(&state, channel_id).await?;
+    super::voice::voice_grants::refuse_if_muted(&state, ctx.user_id).await?;
     if state.store.sound_clip(clip_id).await?.is_none() {
         return Err(ApiError::NotFound("clip not found"));
     }
