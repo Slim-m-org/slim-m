@@ -8,7 +8,7 @@ Four answers are possible:
 
 - **here**: slim-m has the same thing.
 - **text**: slim-m has no such thing, and the words of it are kept in a message or a topic.
-- **aside**: kept as Discord sent it in a side table, shown nowhere. `discord_objects` holds servers, roles, emoji, stickers and the like, `discord_channels.raw` channels, `imported_people.extras` people and `imported_message_extras` messages.
+- **aside**: kept as Discord sent it in a side table, shown nowhere. `discord_objects` holds servers, roles, emoji, stickers and the like, `discord_channels.raw` channels, `imported_people.keep` people and `imported_message_extras` messages.
 - **not kept**: says nothing that is not kept elsewhere, or must not be kept. The reason is in the table.
 
 Everything that ends up other than on Discord is counted or named in the report of the import.
@@ -99,7 +99,7 @@ A message that somebody deletes takes its side rows with it.
 
 | Discord | Goes to | Notes |
 | --- | --- | --- |
-| `id`, `timestamp` | here | The id is part of the new id, so a bot finds the message again. |
+| `id`, `timestamp` | here | The id is part of the new id, so a bot finds the message again. See Numbers and times. |
 | `content` | here | Up to 4000 characters, as long as slim-m allows. |
 | `edited_timestamp` | here | Discord does not hand out what was written before the edit. |
 | `author` | here | |
@@ -133,6 +133,16 @@ A message that somebody deletes takes its side rows with it.
 | `nonce`, `tts`, `position`, `application_id`, `flags` that say how a message was sent | not kept | `nonce` belongs to the sender's client, `position` follows from the order, `application_id` is kept with the webhook. Other flags are kept aside. |
 
 The text as Discord sent it stays aside wherever it was changed.
+
+## Numbers and times
+
+- Channels, threads, roles, people, emoji and messages keep the number they had on Discord, and the Space takes the server's number at the first copy.
+  A second server copied into the same Space leaves that number as it is.
+- A thread and the message it hangs off share one number, as on Discord. A line that was made here for a forum post or a loose thread has a number of its own.
+- Where something made here goes by the same number already, it keeps it, and the copied object gets a new one. That takes intent or an unlikely accident.
+- Within a channel the time never falls from one message to the next.
+  What was said on Discord while the copy ran arrives after what was said here in the meantime. If it is older, it shows the time of the message above it, and its own time is kept aside. The report counts these as `time_moved`.
+- What an administrator deletes here during a copy stays deleted. A new copy brings deleted channels back, but no deleted roles.
 
 ## Emoji and stickers
 
@@ -171,4 +181,5 @@ Discord's count runs about a minute late, so the last five minutes before the co
 - **Changes while it copies**: new messages and deletions are caught up before it ends.
   An edit, a reaction or a card that changes after its message was copied is not noticed, because no list or count of Discord shows it.
   The two-way link follows such changes from the moment it runs.
-- **Names inside the text** of a message stay when the names of people are hidden, and when a person is removed only their own messages go.
+- **Names inside the text** of a message stay when the names of people are hidden, and when a person is removed only their own messages go. The number of a removed person can still stand in the original text of messages that mention them.
+- **Roles are from the day of the copy.** Somebody who lost a role on Discord afterwards still gets it when they claim their account, and with it the channels it opens, unless it holds power over others.
