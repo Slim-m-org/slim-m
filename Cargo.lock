@@ -3008,6 +3008,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "slimm-fake-discord"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "image",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "slimm-server"
 version = "0.128.0"
 dependencies = [

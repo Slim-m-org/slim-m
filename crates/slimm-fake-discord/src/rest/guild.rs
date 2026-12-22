@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The server itself: channels, people, bans, threads and the lists that
+//! slim-m only keeps.
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+pub use super::shapes::{channel_json, guild_json};
+use super::{Fake, error};
+use crate::seed::from_iso;
+use crate::world::Chan;
+
+pub async fn me(State(fake): State<Fake>) -> Json<Value> {
+    let mut user = fake.world().people.user(1);
+    user["username"] = json!("mover");
+    Json(user)
+}
+
+/// Both privileged intents on, for a bot in fewer than a hundred servers.
+pub async fn application(State(fake): State<Fake>) -> Json<Value> {
+    let id = fake.world().people.id(1).to_string();
+    Json(json!({ "id": id, "name": "mover", "flags": (1 << 15) | (1 << 19), "bot_public": false }))
+}
+
+/// Refuses when the server is not this one, or the bot was thrown out.
+fn is_ours(fake: &Fake, guild: u64) -> Result<(), Box<Response>> {
+    if guild == fake.world().guild && !fake.is_removed() {
+        return Ok(());
+    }
+    Err(Box::new(error(
+        StatusCode::NOT_FOUND,
+        10004,
+        "Unknown Guild",
+    )))
+}
+
+pub async fn guild(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let mut value = guild_json(fake.world());
+    value["owner_id"] = json!(fake.owner().to_string());
+    Json(value).into_response()
+}
+
+pub async fn channels(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let world = fake.world();
+    let own = world.channels.iter().filter(|c| !c.is_thread());
+    let list: Vec<Value> = own.map(|c| channel_json(world, c)).collect();
+    Json(list).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct Page {
+    limit: Option<usize>,
+    after: Option<u64>,
+}
+
+pub async fn members(
+    State(fake): State<Fake>,
+    Path(guild): Path<u64>,
+    Query(page): Query<Page>,
+) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let world = fake.world();
+    let list: Vec<Value> = (0..world.people.count)
+        .filter(|n| !world.people.has_left(*n) && world.people.id(*n) > page.after.unwrap_or(0))
+        .take(page.limit.unwrap_or(1).min(1000))
+        .map(|n| world.people.member(n, &world.roles))
+        .collect();
+    Json(list).into_response()
+}
+
+pub async fn member(State(fake): State<Fake>, Path((guild, user)): Path<(u64, u64)>) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let world = fake.world();
+    let found = (0..world.people.count).find(|n| world.people.id(*n) == user);
+    let Some(n) = found.filter(|n| !world.people.has_left(*n)) else {
+        return error(StatusCode::NOT_FOUND, 10007, "Unknown Member");
+    };
+    let mut member = world.people.member(n, &world.roles);
+    if n == 1 {
+        member["roles"] = json!([world.roles[0].to_string()]);
+    }
+    Json(member).into_response()
+}
+
+pub async fn bans(
+    State(fake): State<Fake>,
+    Path(guild): Path<u64>,
+    Query(page): Query<Page>,
+) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let people = &fake.world().people;
+    let list: Vec<Value> = (0..people.count)
+        .filter(|n| people.is_banned(*n) && people.id(*n) > page.after.unwrap_or(0))
+        .take(page.limit.unwrap_or(1000).min(1000))
+        .map(|n| json!({ "reason": if n % 2 == 0 { None } else { Some("spam") }, "user": people.user(n) }))
+        .collect();
+    Json(list).into_response()
+}
+
+/// Things slim-m has no place for, one of each.
+pub async fn other_list(
+    State(fake): State<Fake>,
+    Path((guild, list)): Path<(u64, String)>,
+) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let world = fake.world();
+    let answer = match list.as_str() {
+        "scheduled-events" => {
+            json!([{ "id": "21", "name": "Movie night", "description": "bring snacks" }])
+        }
+        "soundboard-sounds" => {
+            json!({ "items": [{ "sound_id": "22", "name": "airhorn", "volume": 1.0 }] })
+        }
+        "webhooks" => {
+            json!([{ "id": world.people.webhook_id(0).to_string(), "type": 1, "name": "Deploys",
+            "token": "never-store-this", "channel_id": world.channels[6].id.to_string() }])
+        }
+        "invites" => json!([{ "code": "madeup", "uses": 4 }]),
+        "onboarding" => json!({ "enabled": false, "prompts": [] }),
+        "welcome-screen" => json!({ "description": "Hello", "welcome_channels": [] }),
+        _ => return error(StatusCode::NOT_FOUND, 0, "404: Not Found"),
+    };
+    Json(answer).into_response()
+}
+
+pub async fn active_threads(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response {
+    if let Err(refusal) = is_ours(&fake, guild) {
+        return *refusal;
+    }
+    let world = fake.world();
+    let open = world.threads().filter(|t| !t.archived);
+    let list: Vec<Value> = open.map(|t| channel_json(world, t)).collect();
+    Json(json!({ "threads": list, "members": [] })).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct Archive {
+    before: Option<String>,
+    limit: Option<usize>,
+}
+
+pub async fn archived_threads(
+    State(fake): State<Fake>,
+    Path((channel, which)): Path<(u64, String)>,
+    Query(page): Query<Archive>,
+) -> Response {
+    let world = fake.world();
+    if fake.faults().read(|plan| plan.forbidden.contains(&channel)) {
+        return error(StatusCode::FORBIDDEN, 50001, "Missing Access");
+    }
+    let before = page
+        .before
+        .as_deref()
+        .and_then(from_iso)
+        .unwrap_or(u64::MAX);
+    let private = which == "private";
+    let mut found: Vec<&Chan> = world
+        .threads()
+        .filter(|t| t.archived && t.parent == Some(channel) && (t.kind == 12) == private)
+        .filter(|t| super::shapes::archived_at(world, t) < before)
+        .collect();
+    found.sort_by_key(|t| std::cmp::Reverse(super::shapes::archived_at(world, t)));
+    let limit = page.limit.unwrap_or(50).min(100);
+    let more = found.len() > limit;
+    let list: Vec<Value> = found
+        .iter()
+        .take(limit)
+        .map(|t| channel_json(world, t))
+        .collect();
+    Json(json!({ "threads": list, "members": [], "has_more": more })).into_response()
+}
