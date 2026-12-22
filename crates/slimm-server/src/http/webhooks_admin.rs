@@ -30,6 +30,7 @@ use super::extract::{
     Authed, AuthedLimited, Json, WRITE, enforce, require_base_permission, require_manage_server,
 };
 use super::messages::parse_uuid;
+use crate::hub::Event;
 use crate::ids::{ChannelId, UserId, WebhookId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -97,6 +98,12 @@ impl From<Webhook> for WebhookDto {
 struct NewWebhookDto {
     webhook: WebhookDto,
     delivery_path: String,
+}
+
+/// Tells whoever manages webhooks and sees the channel that its list is another now.
+fn changed(state: &AppState, webhook: &Webhook) {
+    let channel_id = webhook.channel_id;
+    state.hub.publish(Event::WebhooksChanged { channel_id });
 }
 
 async fn list(
@@ -169,8 +176,11 @@ async fn reachable(
 
 /// Labels follow the same rule a display name does: `validate_label`, not a
 /// bespoke check, so a webhook's name is held to the same bar a person's is.
+///
+/// A bot that asks through the Discord-compatible API is given a token that API can show it again.
 async fn create(
     State(state): State<AppState>,
+    parts: Parts,
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Json(body): Json<CreateWebhookDto>,
 ) -> Result<(StatusCode, Json<NewWebhookDto>), ApiError> {
@@ -190,10 +200,12 @@ async fn create(
         Reach::Posting => {}
     }
 
-    let minted = state
-        .store
-        .create_webhook(channel_id, label, ctx.user_id)
-        .await?;
+    let (store, by) = (&state.store, ctx.user_id);
+    let minted = match super::in_process::is_inside(&parts) {
+        true => store.create_bot_webhook(channel_id, label, by).await?,
+        false => store.create_webhook(channel_id, label, by).await?,
+    };
+    state.hub.publish(Event::WebhooksChanged { channel_id });
     let delivery_path = format!("/webhooks/{}/{}", minted.webhook.id, minted.token);
     Ok((
         StatusCode::CREATED,
@@ -225,7 +237,10 @@ async fn rename(
         .rename_webhook(webhook_id, label, ctx.user_id)
         .await?
     {
-        Some(webhook) => Ok(Json(webhook.into())),
+        Some(webhook) => {
+            changed(&state, &webhook);
+            Ok(Json(webhook.into()))
+        }
         None => Err(ApiError::NotFound("no such webhook")),
     }
 }
@@ -250,6 +265,7 @@ async fn rotate(
     let Some((webhook, token)) = state.store.rotate_webhook(webhook_id, ctx.user_id).await? else {
         return Err(ApiError::NotFound("no such webhook"));
     };
+    changed(&state, &webhook);
     let delivery_path = format!("/webhooks/{}/{}", webhook.id, token);
     Ok(Json(NewWebhookDto {
         webhook: webhook.into(),
@@ -271,8 +287,12 @@ async fn revoke(
     if !is_administrator(&state, ctx.user_id).await? {
         reachable(&state, ctx.user_id, webhook_id).await?;
     }
+    let webhook = state.store.webhook_by_id(webhook_id).await?;
     if !state.store.revoke_webhook(webhook_id, ctx.user_id).await? {
         return Err(ApiError::NotFound("no such webhook"));
+    }
+    if let Some(webhook) = webhook {
+        changed(&state, &webhook);
     }
     Ok(StatusCode::NO_CONTENT)
 }

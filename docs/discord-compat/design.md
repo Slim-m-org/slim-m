@@ -112,6 +112,24 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
 
+## Webhooks (owner)
+
+Decision 0030 gives a webhook an address that posts text and embeds and does nothing else.
+Discord's also reads, changes and deletes what it posted, sends files, and shows its token to its maker again and again.
+Popular bots rest on that, so there are two kinds now:
+
+- A webhook a **person** made stays as 0030 has it. Its address works in Discord's form too and only posts.
+- A webhook a **bot** made through the Discord-compatible API posts as that bot, under the bot's own permissions, with the name it was given or the name of the single message. People see that name beside the Bot badge.
+  Its token also reads, changes and deletes the messages posted through this webhook, in its channel and the threads the bot sees there, and nothing else.
+  When the bot loses a permission, is removed or its token is revoked, its webhooks lose the same.
+- The token is not stored. It is made from the server's key, the webhook and the bot, so it can be shown to the bot again.
+  Nobody else is shown it: another bot that may manage webhooks reads the webhook without a token.
+  When an administrator gives the webhook a new address, that one is random, and the bot no longer has it.
+- A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins.
+
+For the owner to decide: whether a webhook may show a picture for one message.
+0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
+
 ## Kicking (decided by the owner, 2026-12-22)
 
 - Kick Members also removes people, as on Discord. There is no separate permission for it, and roles that already held it gained this with the update.

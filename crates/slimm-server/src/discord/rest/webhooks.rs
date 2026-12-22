@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Webhooks: making, listing, renaming and deleting them.
+
+use axum::extract::Request;
+use axum::http::{Method, StatusCode};
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use slimm_discord::error::{self, FieldErrors};
+use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::webhook::{NAME_MAX, TYPE_INCOMING, Webhook as WireWebhook};
+use uuid::Uuid;
+
+use super::caller::{At, Caller};
+use super::hook::{Holder, described};
+use crate::discord::Discord;
+use crate::discord::compose::read_json;
+use crate::discord::fault::{Answer, OrUnknown};
+use crate::discord::native::Native;
+use crate::ids::{ChannelId, WebhookId};
+use crate::ratelimit::Class;
+use crate::store::Webhook;
+
+pub(super) fn routes() -> Router<Discord> {
+    Router::new()
+        .route("/channels/{channel}/webhooks", get(of_channel).post(create))
+        .route("/guilds/{guild}/webhooks", get(of_guild))
+        .route("/webhooks/{app}", get(one).patch(change).delete(delete))
+        .route(
+            "/webhooks/{app}/{token}",
+            get(own).patch(change_own).delete(delete_own),
+        )
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Wanted {
+    name: Option<String>,
+    channel_id: Option<Snowflake>,
+}
+
+impl Wanted {
+    /// The new name, if one is asked for. A picture is read past: webhooks have none here.
+    fn name(&self) -> Answer<Option<&str>> {
+        let Some(name) = self.name.as_deref().map(str::trim) else {
+            return Ok(None);
+        };
+        let mut wrong = FieldErrors::default();
+        wrong.length("name", name, 1, NAME_MAX);
+        wrong.done()?;
+        Ok(Some(name))
+    }
+}
+
+#[derive(Deserialize)]
+struct Listed {
+    id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct Made {
+    webhook: Listed,
+}
+
+impl Caller {
+    /// The webhooks the native list shows this bot, which decides who may see which.
+    async fn listed_webhooks(&self) -> Answer<Vec<Webhook>> {
+        let listed: Vec<Listed> = self.native.get("/webhooks").await?;
+        let mut all = self.view.store().list_webhooks().await?;
+        all.retain(|webhook| listed.iter().any(|one| one.id == webhook.id.0));
+        // An administrator is listed what is left of a deleted channel too, natively.
+        let mut seen = Vec::with_capacity(all.len());
+        for webhook in all {
+            if self.view.sees(webhook.channel_id).await? {
+                seen.push(webhook);
+            }
+        }
+        Ok(seen)
+    }
+
+    async fn webhook(&self, id: Snowflake) -> Answer<Webhook> {
+        let found = self.view.ids().find(Kind::Webhook, id).await?;
+        let mut all = self.listed_webhooks().await?.into_iter();
+        let found = all.find(|webhook| Some(webhook.id.0) == found);
+        found.or_unknown(error::UNKNOWN_WEBHOOK)
+    }
+
+    /// These webhooks, with the token of each the bot made itself.
+    async fn show_webhooks(&self, all: Vec<Webhook>) -> Answer<Vec<WireWebhook>> {
+        let (view, ids) = (&self.view, self.view.ids());
+        let mut tokens = view.store().bot_webhook_tokens(view.bot()).await?;
+        let mut wire = Vec::with_capacity(all.len());
+        for webhook in all {
+            let mut shown = WireWebhook {
+                id: ids.out(Kind::Webhook, webhook.id.0).await?,
+                kind: TYPE_INCOMING,
+                guild_id: Some(view.guild_id().await?),
+                channel_id: Some(ids.channel(webhook.channel_id).await?),
+                name: Some(webhook.label),
+                token: tokens.remove(&webhook.id),
+                ..WireWebhook::default()
+            };
+            if let Some(maker) = webhook.created_by {
+                let user = view.user_or_gone(maker).await?;
+                shown.application_id = user.bot.then_some(user.id);
+                shown.user = Some(user);
+            }
+            if let Some(token) = &shown.token {
+                let path = format!("/api/webhooks/{}/{token}", shown.id);
+                shown.url = Some(view.origin.http(&path));
+            }
+            wire.push(shown);
+        }
+        Ok(wire)
+    }
+
+    async fn show_webhook(&self, id: WebhookId) -> Answer<Json<WireWebhook>> {
+        let found = self.view.store().webhook_by_id(id).await?;
+        let found = found.or_unknown(error::UNKNOWN_WEBHOOK)?;
+        let mut shown = self.show_webhooks(vec![found]).await?;
+        shown.pop().map(Json).or_unknown(error::UNKNOWN_WEBHOOK)
+    }
+}
+
+async fn of_channel(caller: Caller, At(channel): At<Snowflake>) -> Answer<Json<Vec<WireWebhook>>> {
+    let channel = caller.channel(channel).await?.id;
+    let mut all = caller.listed_webhooks().await?;
+    all.retain(|webhook| webhook.channel_id == channel);
+    caller.show_webhooks(all).await.map(Json)
+}
+
+async fn of_guild(caller: Caller, At(guild): At<Snowflake>) -> Answer<Json<Vec<WireWebhook>>> {
+    caller.guild(guild).await?;
+    let all = caller.listed_webhooks().await?;
+    caller.show_webhooks(all).await.map(Json)
+}
+
+async fn create(
+    caller: Caller,
+    At(channel): At<Snowflake>,
+    request: Request,
+) -> Answer<Json<WireWebhook>> {
+    let channel: ChannelId = caller.channel(channel).await?.id;
+    let wanted: Wanted = read_json(request).await?;
+    let Some(name) = wanted.name()? else {
+        let mut wrong = FieldErrors::default();
+        wrong.required("name");
+        return Err(wrong.into());
+    };
+    let body = json!({"channel_id": channel.0, "label": name});
+    let made = caller.native.post::<Made>("/webhooks", &body).await;
+    let made = made.or_unknown(error::WRONG_CHANNEL_TYPE)?;
+    caller.show_webhook(WebhookId(made.webhook.id)).await
+}
+
+async fn one(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<WireWebhook>> {
+    let webhook = caller.webhook(id).await?;
+    caller.show_webhook(webhook.id).await
+}
+
+async fn change(
+    caller: Caller,
+    At(id): At<Snowflake>,
+    request: Request,
+) -> Answer<Json<WireWebhook>> {
+    let webhook = caller.webhook(id).await?;
+    let wanted: Wanted = read_json(request).await?;
+    if let Some(channel) = wanted.channel_id
+        && caller.channel(channel).await?.id != webhook.channel_id
+    {
+        // Decision 0030: an address in use elsewhere must not start posting to another place.
+        let said = "A webhook stays in its channel on this server. Make one in the other channel.";
+        return Err(FieldErrors::one("channel_id", "BASE_TYPE_BAD_VALUE", said).into());
+    }
+    rename(&caller.native, webhook.id, wanted.name()?).await?;
+    caller.show_webhook(webhook.id).await
+}
+
+async fn rename(native: &Native, id: WebhookId, name: Option<&str>) -> Answer<()> {
+    let Some(name) = name else {
+        return Ok(());
+    };
+    let body = json!({"label": name});
+    let path = format!("/webhooks/{id}");
+    let done = native.done(Method::PATCH, &path, Some(&body)).await;
+    done.or_unknown(error::UNKNOWN_WEBHOOK)
+}
+
+async fn revoke(native: &Native, id: WebhookId) -> Answer<StatusCode> {
+    let path = format!("/webhooks/{id}/revoke");
+    let done = native.done(Method::POST, &path, None::<&Value>).await;
+    done.or_unknown(error::UNKNOWN_WEBHOOK)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete(caller: Caller, At(id): At<Snowflake>) -> Answer<StatusCode> {
+    let webhook = caller.webhook(id).await?;
+    revoke(&caller.native, webhook.id).await
+}
+
+async fn own(At(_): At<(Snowflake, String)>, holder: Holder) -> Answer<Json<WireWebhook>> {
+    let shown = match &holder {
+        Holder::Hook(hook) => {
+            hook.native.charge(&hook.discord, Class::AuthedRead)?;
+            described(&hook.discord, &hook.webhook, &hook.token).await?
+        }
+        Holder::Plain(hook) => described(&hook.discord, &hook.webhook, &hook.token).await?,
+        Holder::Visit(_) => return Err(error::UNKNOWN_WEBHOOK.into()),
+    };
+    Ok(Json(shown))
+}
+
+async fn change_own(
+    At(_): At<(Snowflake, String)>,
+    holder: Holder,
+    request: Request,
+) -> Answer<Json<WireWebhook>> {
+    let mut hook = holder.hook()?;
+    let wanted: Wanted = read_json(request).await?;
+    let name = wanted.name()?;
+    rename(&hook.native, hook.webhook.id, name).await?;
+    if let Some(name) = name {
+        name.clone_into(&mut hook.webhook.label);
+    }
+    let shown = described(&hook.discord, &hook.webhook, &hook.token).await?;
+    Ok(Json(shown))
+}
+
+async fn delete_own(At(_): At<(Snowflake, String)>, holder: Holder) -> Answer<StatusCode> {
+    let hook = holder.hook()?;
+    revoke(&hook.native, hook.webhook.id).await
+}

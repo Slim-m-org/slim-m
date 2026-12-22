@@ -47,6 +47,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::PresenceChanged(_)
         | Event::ProfileChanged(_)
         | Event::BotUiChanged(_)
+        | Event::WebhooksChanged { .. }
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })
@@ -195,6 +196,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::PresenceChanged(_)
         | Event::ProfileChanged(_)
         | Event::BotUiChanged(_)
+        | Event::WebhooksChanged { .. }
         | Event::RoleChanged { .. }
         | Event::MemberRoleChanged { .. }
         | Event::MemberTimeoutChanged { .. }

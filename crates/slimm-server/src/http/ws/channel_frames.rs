@@ -286,6 +286,9 @@ pub(super) fn to_frame(
             ring_id: ring_id.to_string(),
             outcome: outcome.as_str().to_owned(),
         },
+        Event::WebhooksChanged { channel_id } => ServerFrame::WebhooksChanged {
+            channel_id: channel_id.to_string(),
+        },
         Event::DmChanged { channel_id } => ServerFrame::DmChanged {
             channel_id: channel_id.to_string(),
         },

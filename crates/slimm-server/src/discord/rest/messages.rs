@@ -134,6 +134,10 @@ async fn edit(
     request: Request,
 ) -> Answer<Json<Message>> {
     let place = caller.place(channel, message).await?;
+    // What a bot said through its webhook is the webhook's to change.
+    if caller.view.extras_of(place.1).await?.webhook.is_some() {
+        return Err(error::EDIT_OTHERS_MESSAGE.into());
+    }
     let (body, files) =
         read::<MessageBody>(request, (&caller.discord, &caller.native), place.0).await?;
     let draft = draft(&caller.view, place.0, body, files).await?;

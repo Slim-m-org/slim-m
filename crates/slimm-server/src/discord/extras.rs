@@ -38,6 +38,16 @@ pub(crate) struct Extras {
     pub(crate) interaction: Option<InteractionExtra>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) nonce: Option<Value>,
+    /// The webhook the bot posted this through.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) webhook: Option<WebhookExtra>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct WebhookExtra {
+    pub(crate) id: uuid::Uuid,
+    /// As sent; people may be shown a shorter one.
+    pub(crate) name: String,
 }
 
 /// The text as sent, and the hash of the native text it became.

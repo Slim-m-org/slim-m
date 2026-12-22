@@ -24,6 +24,11 @@ pub const UNAUTHORIZED: Code = code(0, "401: Unauthorized", 401);
 pub const NOT_FOUND: Code = code(0, "404: Not Found", 404);
 pub const METHOD_NOT_ALLOWED: Code = code(0, "405: Method Not Allowed", 405);
 pub const SERVER_ERROR: Code = code(0, "500: Internal Server Error", 500);
+pub const NOT_A_FORUM: Code = code(
+    220_003,
+    "Webhooks can only create threads in forum channels",
+    400,
+);
 pub const UNAVAILABLE: Code = code(0, "503: Service Unavailable", 503);
 pub const UNKNOWN_APPLICATION: Code = code(10_002, "Unknown Application", 404);
 pub const UNKNOWN_CHANNEL: Code = code(10_003, "Unknown Channel", 404);

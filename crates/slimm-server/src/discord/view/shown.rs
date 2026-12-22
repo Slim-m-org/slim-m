@@ -86,10 +86,12 @@ impl View {
             Some(parent) => is_plain(parent) && self.blocks_nobody().await?,
             None => true,
         };
+        let wire = self.with_parent(&from, parent.as_ref()).await?;
         Ok(Shown {
-            wire: self.with_parent(&from, parent.as_ref()).await?,
+            // What came through a webhook is by no member, though a bot sent it.
+            member: member.filter(|_| wire.webhook_id.is_none()),
+            wire,
             guild,
-            member,
             for_everybody,
             parent_files: parent.map(|parent| parent.attachments).unwrap_or_default(),
             from,

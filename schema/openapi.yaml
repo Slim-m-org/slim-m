@@ -23859,7 +23859,9 @@ components:
           description: >-
             A webhook post's own `username` label, or null on every other
             message. A label only: `author_display_name` stays the webhook's
-            name and clients keep the Webhook badge beside it.
+            name and clients keep the Webhook badge beside it. A bot posting
+            through a webhook of its own is the author itself, and clients
+            keep the Bot badge beside the label.
         repost_of_author_id:
           type: [string, "null"]
           format: uuid
@@ -26212,6 +26214,7 @@ components:
         - $ref: "#/components/schemas/CallRinging"
         - $ref: "#/components/schemas/CallRingEnded"
         - $ref: "#/components/schemas/DmChanged"
+        - $ref: "#/components/schemas/WebhooksChanged"
         - $ref: "#/components/schemas/CanvasObjectPlaced"
         - $ref: "#/components/schemas/CanvasObjectsRemoved"
         - $ref: "#/components/schemas/CanvasCleared"
@@ -29041,6 +29044,20 @@ components:
         type:
           type: string
           enum: [dm.changed]
+        channel_id:
+          type: string
+          format: uuid
+    WebhooksChanged:
+      type: object
+      required: [type, channel_id]
+      description: >
+        A webhook of the channel was made, renamed, given a new address or
+        revoked: re-read `GET /webhooks`. Delivered only to a connection whose
+        user holds MANAGE_SERVER and sees the channel.
+      properties:
+        type:
+          type: string
+          enum: [webhooks.changed]
         channel_id:
           type: string
           format: uuid

@@ -139,7 +139,32 @@ struct DeliveredDto {
 /// Longest a `username` label may be - the same ceiling
 /// `validate_label` gives a display name, since this fills the identical
 /// visual slot.
-const USERNAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
+pub(super) const USERNAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
+
+/// The name one post asks to be shown under, or `None` for the webhook's own.
+pub(super) fn post_name(asked: Option<&str>) -> Result<Option<String>, ApiError> {
+    let Some(name) = asked.map(str::trim) else {
+        return Ok(None);
+    };
+    if super::hidden_chars::draws_nothing(name) {
+        return Ok(None);
+    }
+    if name.chars().count() > USERNAME_MAX_CHARS {
+        return Err(ApiError::BadRequestDetail(format!(
+            "username is {}",
+            crate::limits::chars_over_limit(
+                name.chars().count() - USERNAME_MAX_CHARS,
+                USERNAME_MAX_CHARS,
+            ),
+        )));
+    }
+    if name.chars().any(super::hidden_chars::is_hidden_char) {
+        return Err(ApiError::BadRequest(
+            "username must not contain control or invisible characters",
+        ));
+    }
+    Ok(Some(name.to_owned()))
+}
 
 /// Whether a webhook's channel still takes its posts: a deleted channel takes none, and a
 /// direct message never did (decision 0030), whatever a row minted before that rule says.
@@ -194,26 +219,7 @@ async fn deliver(
     // Sonarr, Radarr and the like send an embed per event and no content at all.
     let carries_more = embeds::any_visible(&embeds);
     let content = &*validate_content(body.content.as_deref().unwrap_or(""), carries_more)?;
-    let mut username = match body.username.as_deref().map(str::trim) {
-        Some(name) if !super::hidden_chars::draws_nothing(name) => {
-            if name.chars().count() > USERNAME_MAX_CHARS {
-                return Err(ApiError::BadRequestDetail(format!(
-                    "username is {}",
-                    crate::limits::chars_over_limit(
-                        name.chars().count() - USERNAME_MAX_CHARS,
-                        USERNAME_MAX_CHARS,
-                    ),
-                )));
-            }
-            if name.chars().any(super::hidden_chars::is_hidden_char) {
-                return Err(ApiError::BadRequest(
-                    "username must not contain control or invisible characters",
-                ));
-            }
-            Some(name.to_owned())
-        }
-        _ => None,
-    };
+    let mut username = post_name(body.username.as_deref())?;
 
     let id = idempotent_message_id(&parts, webhook_id);
     let channel_id = context.channel_id;

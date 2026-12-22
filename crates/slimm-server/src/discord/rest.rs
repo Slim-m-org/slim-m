@@ -24,6 +24,8 @@ mod commands;
 mod followups;
 mod gateway_info;
 mod guild;
+mod hook;
+mod hook_posts;
 mod interactions;
 mod kicks;
 mod limits;
@@ -37,6 +39,7 @@ mod role_edit;
 mod users;
 mod visit;
 mod voice_states;
+mod webhooks;
 
 /// Long enough for a slow upload of the largest file.
 const TIMEOUT: Duration = Duration::from_secs(600);
@@ -61,6 +64,7 @@ fn area() -> Router<Discord> {
         .merge(role_edit::routes())
         .merge(users::routes())
         .merge(voice_states::routes())
+        .merge(webhooks::routes())
         .fallback(any(|| async { Fault::from(error::NOT_FOUND) }))
         .method_not_allowed_fallback(|| async { Fault::from(error::METHOD_NOT_ALLOWED) })
 }

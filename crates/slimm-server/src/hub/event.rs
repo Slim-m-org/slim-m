@@ -114,6 +114,9 @@ pub enum Event {
     /// UI for the channels it has open, and that read applies the channel's
     /// own visibility, so nothing is masked per reader on the live path.
     BotUiChanged(UserId),
+    /// A webhook of the channel was made, renamed, given a new address or revoked. Reaches only
+    /// who holds `MANAGE_SERVER` and sees the channel, as the list of webhooks does.
+    WebhooksChanged { channel_id: ChannelId },
     /// Someone started or refreshed typing in a channel.
     TypingStarted {
         channel_id: ChannelId,

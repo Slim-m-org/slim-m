@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-59 done, 20 partly, 166 missing.
+69 done, 19 partly, 157 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -89,8 +89,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | trigger_typing_indicator | `POST /channels/{channel_id}/typing` | done |
 | list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | missing |
 | update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | missing |
-| list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | missing |
-| create_webhook | `POST /channels/{channel_id}/webhooks` | missing |
+| list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | done |
+| create_webhook | `POST /channels/{channel_id}/webhooks` | partly: no picture |
 | get_gateway | `GET /gateway` | done |
 | get_bot_gateway | `GET /gateway/bot` | done |
 | get_guild_template | `GET /guilds/templates/{code}` | missing |
@@ -179,7 +179,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_self_voice_state | `PATCH /guilds/{guild_id}/voice-states/@me` | partly: no stages, so always refused |
 | get_voice_state | `GET /guilds/{guild_id}/voice-states/{user_id}` | done |
 | update_voice_state | `PATCH /guilds/{guild_id}/voice-states/{user_id}` | partly: no stages, so always refused |
-| get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | missing |
+| get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | done |
 | get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | missing |
 | update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | missing |
 | get_guild_widget_settings | `GET /guilds/{guild_id}/widget` | missing |
@@ -238,20 +238,20 @@ Every operation Discord's published description offers to a bot token, and what 
 | leave_guild | `DELETE /users/@me/guilds/{guild_id}` | missing |
 | get_user | `GET /users/{user_id}` | done |
 | list_voice_regions | `GET /voice/regions` | missing |
-| get_webhook | `GET /webhooks/{webhook_id}` | missing |
-| update_webhook | `PATCH /webhooks/{webhook_id}` | missing |
-| delete_webhook | `DELETE /webhooks/{webhook_id}` | missing |
-| get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | missing |
-| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: for the token of an interaction |
-| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | missing |
-| delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | missing |
+| get_webhook | `GET /webhooks/{webhook_id}` | done |
+| update_webhook | `PATCH /webhooks/{webhook_id}` | partly: the name, not the picture or the channel |
+| delete_webhook | `DELETE /webhooks/{webhook_id}` | done |
+| get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | done |
+| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: no picture for one message, no forums |
+| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | partly: the name, not the picture |
+| delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | done |
 | execute_github_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/github` | missing |
-| get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: for the token of an interaction |
+| get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
 | update_original_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: files stay as they were sent |
-| delete_original_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: for the token of an interaction |
-| get_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: for the token of an interaction |
+| delete_original_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
+| get_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
 | update_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: files stay as they were sent |
-| delete_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: for the token of an interaction |
+| delete_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
 | execute_slack_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/slack` | missing |
 
 ## Where the answers differ on purpose
@@ -271,3 +271,10 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Pruning** needs Manage Server beside Kick Members, because it shows who was away for how long.
 - **A server mute or deafening** also stops the camera and the screen, and a deafened person sees no shared screen, because the media server knows only "may send" and "may receive". Both hold until they are lifted, as on Discord.
 - **There are no stages**, so asking for or giving the floor is always refused.
+- **Webhooks a bot made** post as the bot itself, under the name the webhook or the message has. `webhook_id` and the author's name read as on Discord; the picture is always the bot's. `avatar_url` and `avatar` are taken and left out.
+- **Webhooks a person made** only post text and embeds, into their own channel. Reading, changing or deleting with their token is 50013, and `thread_id` is refused.
+- **A webhook stays in its channel.** A new `channel_id` is refused as a wrong value. There are no forums, so `thread_name` is 220003.
+- **People see at most 64 characters of a webhook's name**, the bot reads back all it sent.
+- **Changing or deleting a webhook with its token** needs the bot to still hold Manage Webhooks, which is Manage Server here.
+- **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
+- **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.

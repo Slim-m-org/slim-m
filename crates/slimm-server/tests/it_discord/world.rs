@@ -93,6 +93,11 @@ impl World {
         self.send(request, (method, path), body).await
     }
 
+    /// One call without signing in, for an address that holds its own token.
+    pub async fn bare(&self, method: &str, path: &str, body: Value) -> Reply {
+        self.send(Request::builder(), (method, path), body).await
+    }
+
     /// One call as the bot, with a reason for the moderation log.
     pub async fn call_because(&self, asked: (&str, &str), body: Value, reason: &str) -> Reply {
         let request = Request::builder()

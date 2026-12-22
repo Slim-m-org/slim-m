@@ -94,6 +94,23 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
     Ok((body.unwrap_or_default(), files))
 }
 
+/// The body alone; whatever files came with it are read past.
+pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
+    let Some(boundary) = boundary(request.headers()) else {
+        return read_json(request).await;
+    };
+    let limits = SizeLimit::new().whole_stream(FORM_EXTRA);
+    let limits = Constraints::new().size_limit(limits);
+    let stream = one_at_a_time(request.into_body());
+    let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
+    while let Some(part) = form.next_field().await.map_err(broken_form)? {
+        if part.name() == Some(BODY_FIELD) {
+            return parse(&part.bytes().await.map_err(broken_form)?);
+        }
+    }
+    Ok(T::default())
+}
+
 /// The form's reader takes whatever is ready before it looks at any of it, so a fast sender
 /// would get everything held in memory; this has never more than one piece ready.
 fn one_at_a_time(body: Body) -> impl Stream<Item = Result<Bytes, axum::Error>> + Send + 'static {

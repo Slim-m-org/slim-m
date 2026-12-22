@@ -244,6 +244,7 @@ pub use debug_logs::{
 };
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
 pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::webhooks::WebhookHolder;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};

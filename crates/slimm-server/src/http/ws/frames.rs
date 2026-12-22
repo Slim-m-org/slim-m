@@ -243,6 +243,9 @@ pub(super) enum ServerFrame {
     ChannelDeleted { channel_id: String },
     #[serde(rename = "overwrite.changed")]
     OverwriteChanged { channel_id: String },
+    /// See [`crate::hub::Event::WebhooksChanged`].
+    #[serde(rename = "webhooks.changed")]
+    WebhooksChanged { channel_id: String },
     #[serde(rename = "category.changed")]
     CategoryChanged,
     #[serde(rename = "space.settings_changed")]

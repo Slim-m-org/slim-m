@@ -18,6 +18,7 @@ const OPEN: &[(&str, &str)] = &[
         "rights in the server, which roles show anyway",
     ),
     ("blocks_anybody", "the bot's own block list"),
+    ("bot_webhook_tokens", "the webhooks the bot itself made"),
     (
         "claim_discord_answer",
         "the interaction the token was made for",
@@ -82,6 +83,10 @@ const OPEN: &[(&str, &str)] = &[
     ),
     ("space_owner", "every member sees who owns the server"),
     (
+        "touch_webhook_delivery",
+        "the webhook whose token was shown",
+    ),
+    (
         "user_ids_for_usernames",
         "every member sees the member list",
     ),
@@ -92,6 +97,7 @@ const OPEN: &[(&str, &str)] = &[
         "webhook_of_account",
         "an id, for the author of a message already shown",
     ),
+    ("webhook_holder", "is the check of a webhook's token"),
 ];
 
 /// `(file, read, what checked)`. The last is a function that has to exist: the one that has
@@ -110,10 +116,13 @@ const CHECKED: &[(&str, &str, &str)] = &[
         "viewed_channel_before_delete",
         "viewed_channel_before_delete",
     ),
+    ("rest/hook_posts.rs", "thread_parent", "sees"),
     ("rest/messages.rs", "messages_after", "place"),
     ("rest/messages.rs", "place_at_time", "place"),
     ("rest/messages.rs", "place_of_message", "place"),
     ("rest/users.rs", "channel", "open_private"),
+    ("rest/webhooks.rs", "list_webhooks", "listed_webhooks"),
+    ("rest/webhooks.rs", "webhook_by_id", "listed_webhooks"),
     ("view/channels.rs", "channel", "visible"),
     ("view/channels.rs", "channel_overwrites", "visible"),
     ("view/channels.rs", "list_categories", "visible"),

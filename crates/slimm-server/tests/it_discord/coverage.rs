@@ -33,17 +33,10 @@ const PARTLY: &[(&str, &str)] = &[
         "get_guild_application_command_permissions",
         "always unknown",
     ),
-    ("execute_webhook", "for the token of an interaction"),
-    ("get_webhook_message", "for the token of an interaction"),
-    (
-        "get_original_webhook_message",
-        "for the token of an interaction",
-    ),
-    ("delete_webhook_message", "for the token of an interaction"),
-    (
-        "delete_original_webhook_message",
-        "for the token of an interaction",
-    ),
+    ("create_webhook", "no picture"),
+    ("update_webhook", "the name, not the picture or the channel"),
+    ("update_webhook_by_token", "the name, not the picture"),
+    ("execute_webhook", "no picture for one message, no forums"),
 ];
 
 /// An address no route knows answers with code 0 and this.

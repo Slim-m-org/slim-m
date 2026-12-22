@@ -160,7 +160,10 @@ async fn reaction(
         .await?
         .and_then(|m| m.author_id)
     {
-        data["message_author_id"] = json!(view.ids().user(author).await?);
+        data["message_author_id"] = match view.extras_of(message).await?.webhook {
+            Some(webhook) => json!(view.hook_user(&webhook).await?.id),
+            None => json!(view.ids().user(author).await?),
+        };
     }
     if guild.is_some()
         && let Some(member) = view.member(moved.user_id).await?

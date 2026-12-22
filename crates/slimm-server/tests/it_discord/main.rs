@@ -30,4 +30,6 @@ mod socket;
 mod tokens;
 mod typed_commands;
 mod voice;
+mod webhook_posts;
+mod webhooks;
 mod world;

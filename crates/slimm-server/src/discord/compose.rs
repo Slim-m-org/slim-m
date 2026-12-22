@@ -26,7 +26,7 @@ mod files;
 mod layout;
 
 pub(crate) use embeds::to_bodies as embed_bodies;
-pub(crate) use files::{Uploaded, native_ids, read, read_json};
+pub(crate) use files::{Uploaded, native_ids, read, read_body, read_json};
 
 /// Discord's own limit for a bot's text.
 const CONTENT_MAX: usize = 2000;
