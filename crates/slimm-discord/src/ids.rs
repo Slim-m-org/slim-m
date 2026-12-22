@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! One rule between slim-m's UUIDv7 and Discord's snowflake, both ways.
+//!
+//! A snowflake is the id's millisecond plus the low 22 bits of the UUID. An
+//! imported object gets a UUID built around its Discord id, so the same rule
+//! gives the original id back and a second import finds the same row.
+
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use uuid::Uuid;
+
+/// Discord's epoch, the first millisecond of 2015.
+pub const EPOCH_MS: u64 = 1_420_070_400_000;
+const LOW_BITS: u32 = 22;
+const LOW_MASK: u64 = (1 << LOW_BITS) - 1;
+const MAX_MS: u64 = (1 << 48) - 1;
+/// Snowflakes are kept in signed 64-bit columns.
+const MAX_SINCE_EPOCH: u64 = (1 << 41) - 1;
+
+/// What an id names. Discord reuses one number across kinds (a server and its
+/// everyone role, a thread and its first message), so a lookup always has one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Kind {
+    Guild = 1,
+    Channel = 2,
+    Message = 3,
+    User = 4,
+    Role = 5,
+    Emoji = 6,
+    Attachment = 7,
+    Webhook = 8,
+    Command = 9,
+    Interaction = 10,
+    Sticker = 11,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Snowflake(pub u64);
+
+impl Snowflake {
+    pub fn parse(text: &str) -> Option<Self> {
+        let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        digits.then(|| text.parse().ok().map(Self)).flatten()
+    }
+
+    pub fn unix_ms(self) -> u64 {
+        (self.0 >> LOW_BITS) + EPOCH_MS
+    }
+
+    /// `None` for an id from before 2015 or too far ahead: it needs a stored override.
+    pub fn from_uuid(id: Uuid) -> Option<Self> {
+        let bits = id.as_u128();
+        let since = u64::try_from(bits >> 80).ok()?.checked_sub(EPOCH_MS)?;
+        (since <= MAX_SINCE_EPOCH).then_some(Self((since << LOW_BITS) | (bits as u64 & LOW_MASK)))
+    }
+
+    /// Every UUIDv7 that maps to this snowflake lies in this range; the caller
+    /// keeps those whose [`Snowflake::from_uuid`] is equal.
+    pub fn uuid_range(self) -> (Uuid, Uuid) {
+        let ms = u128::from(self.unix_ms().min(MAX_MS));
+        (
+            Uuid::from_u128(ms << 80),
+            Uuid::from_u128((ms << 80) | ((1 << 80) - 1)),
+        )
+    }
+
+    /// The UUIDv7 an imported object is stored under. The 52 free bits are keyed,
+    /// so nobody can prepare a client-made id that an import would run into.
+    pub fn imported_uuid(self, kind: Kind, key: &[u8; 32]) -> Uuid {
+        let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length works");
+        mac.update(&[kind as u8]);
+        mac.update(&self.0.to_be_bytes());
+        let tag = mac.finalize().into_bytes();
+        let tag = u64::from_be_bytes(tag[..8].try_into().expect("eight bytes"));
+        let rand_a = u128::from(tag >> 52);
+        let rand_b =
+            (u128::from(tag & ((1 << 40) - 1)) << LOW_BITS) | u128::from(self.0 & LOW_MASK);
+        let ms = u128::from(self.unix_ms());
+        Uuid::from_u128((ms << 80) | (0x7 << 76) | (rand_a << 64) | (0b10 << 62) | rand_b)
+    }
+
+    pub fn is_imported(self, id: Uuid, kind: Kind, key: &[u8; 32]) -> bool {
+        self.imported_uuid(kind, key) == id
+    }
+}
+
+impl std::fmt::Display for Snowflake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; 32] = [7; 32];
+    /// From Discord's own documentation: 2016-04-30 11:18:25.796 UTC.
+    const DOCS: Snowflake = Snowflake(175_928_847_299_117_063);
+
+    #[test]
+    fn an_imported_id_gives_its_discord_id_back() {
+        for id in [DOCS.0, 1, 81_384_788_765_712_384, i64::MAX as u64] {
+            let id = Snowflake(id);
+            let uuid = id.imported_uuid(Kind::Message, &KEY);
+            assert_eq!(Snowflake::from_uuid(uuid), Some(id));
+            assert_eq!(uuid.get_version_num(), 7);
+            assert_eq!(uuid.get_variant(), uuid::Variant::RFC4122);
+            assert!(id.is_imported(uuid, Kind::Message, &KEY));
+        }
+    }
+
+    #[test]
+    fn the_time_is_discords() {
+        assert_eq!(DOCS.unix_ms(), 1_462_015_105_796);
+    }
+
+    #[test]
+    fn kinds_and_keys_never_share_a_uuid() {
+        let id = DOCS.imported_uuid(Kind::Message, &KEY);
+        assert_ne!(id, DOCS.imported_uuid(Kind::Channel, &KEY));
+        assert_ne!(id, DOCS.imported_uuid(Kind::Message, &[8; 32]));
+    }
+
+    #[test]
+    fn a_native_id_is_found_again_through_its_range() {
+        for _ in 0..1000 {
+            let uuid = Uuid::now_v7();
+            let id = Snowflake::from_uuid(uuid).unwrap();
+            let (low, high) = id.uuid_range();
+            assert!(low <= uuid && uuid <= high);
+        }
+    }
+
+    #[test]
+    fn order_follows_time() {
+        let at = |ms: u64| Snowflake::from_uuid(Uuid::from_u128(u128::from(ms) << 80)).unwrap();
+        assert!(at(EPOCH_MS + 1) < at(EPOCH_MS + 2));
+    }
+
+    #[test]
+    fn an_id_outside_discords_time_is_refused() {
+        assert_eq!(Snowflake::from_uuid(Uuid::from_u128(0)), None);
+        assert_eq!(Snowflake::from_uuid(Uuid::max()), None);
+    }
+
+    #[test]
+    fn only_plain_digits_parse() {
+        assert_eq!(Snowflake::parse("175928847299117063"), Some(DOCS));
+        for bad in ["", "+5", "-1", "12a", "99999999999999999999999"] {
+            assert_eq!(Snowflake::parse(bad), None);
+        }
+    }
+}
