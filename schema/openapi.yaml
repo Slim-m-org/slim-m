@@ -2730,7 +2730,18 @@ paths:
               schema:
                 type: string
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          description: >
+            Too many requests. A small page asking to try again in a moment.
+          headers:
+            Retry-After:
+              description: Seconds until another request is accepted.
+              schema:
+                type: integer
+                format: int64
+          content:
+            text/html:
+              schema:
+                type: string
 
   /get/{system}:
     parameters:
@@ -2745,11 +2756,13 @@ paths:
       tags: [system]
       summary: Redirects to the newest client download for a system.
       description: >
-        Unauthenticated, rate limited like `/invite/{code}`. Answers a redirect
+        Unauthenticated, rate limited like `/version`. Answers a redirect
         to the file of the newest `client-v` release on GitHub that already has
         it (for linux, to that release's page, which holds several packages).
         The release list is kept about 15 minutes. When GitHub cannot be
-        reached the last answer is used, else the project's latest release page.
+        reached the last answer is used, else the project's list of releases.
+        An answer older than that is still served at once while a new one is
+        fetched.
         Nothing about the caller is sent to GitHub.
       security: []
       responses:
@@ -2767,7 +2780,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          description: >
+            Too many requests. A small page asking to try again in a moment.
+          headers:
+            Retry-After:
+              description: Seconds until another request is accepted.
+              schema:
+                type: integer
+                format: int64
+          content:
+            text/html:
+              schema:
+                type: string
 
   /space/banner:
     get:

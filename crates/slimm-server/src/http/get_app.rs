@@ -3,11 +3,13 @@
 //! release that their system needs.
 //!
 //! A release list cannot do this: GitHub's search answers with an ancient
-//! release, `releases/latest` can be a server release with no installers, and
+//! release, its "latest" one can be a server release with no installers, and
 //! the right release page holds a dozen files.
 //!
 //! The only outbound request is the public release list, sent with nothing
-//! about the visitor, kept for a while and made once however many ask.
+//! about the visitor, kept for a while and made once however many ask. Once an
+//! answer is known nobody waits for GitHub again: an old one is served while a
+//! newer one is fetched.
 
 mod release;
 mod system;
@@ -23,17 +25,20 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use reqwest::redirect::Policy;
+use tokio::sync::OwnedMutexGuard;
+use tokio::task::JoinHandle;
 
 use super::AppState;
 use super::error::ApiError;
-use super::extract::{INVITE_CHECK, RateLimited};
+use super::extract::READ;
+use super::page_shell::PageRateLimited;
 use crate::net_guard::{GuardResolver, read_capped};
 use release::Downloads;
 pub(super) use system::{System, Visitor, visitor};
 
 const API_URL: &str = "https://api.github.com/repos/Slim-m-org/slim-m/releases?per_page=30";
 /// Where someone goes when no release list was ever read.
-const FALLBACK_URL: &str = "https://github.com/Slim-m-org/slim-m/releases/latest";
+const FALLBACK_URL: &str = "https://github.com/Slim-m-org/slim-m/releases";
 const USER_AGENT: &str = "slimm-get-app/1.0 (+https://github.com/Slim-m-org/slim-m)";
 
 const KEEP: Duration = Duration::from_secs(15 * 60);
@@ -49,7 +54,7 @@ pub(super) fn routes() -> Router<AppState> {
 }
 
 async fn download(
-    _limited: RateLimited<INVITE_CHECK>,
+    _limited: PageRateLimited<READ>,
     Path(system): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
@@ -148,24 +153,45 @@ impl Source {
         if let Some(downloads) = source.fresh() {
             return downloads;
         }
+        if let Some(old) = source.known() {
+            if let Ok(gate) = source.refresh.clone().try_lock_owned() {
+                drop(Self::refresh_behind(source, gate));
+            }
+            return old;
+        }
         let gate = source.refresh.clone().lock_owned().await;
         if let Some(downloads) = source.fresh() {
             return downloads;
         }
+        Self::refresh_behind(source, gate).await.unwrap_or_default()
+    }
+
+    /// A task of its own, so the request is finished whether or not anybody is still waiting.
+    fn refresh_behind(source: &Arc<Self>, gate: OwnedMutexGuard<()>) -> JoinHandle<Downloads> {
         let source = source.clone();
-        // A task of its own, so a visitor who leaves does not throw away a request already sent.
-        let refreshed = tokio::spawn(async move {
-            let downloads = source.refresh().await;
+        tokio::spawn(async move {
+            // Another refresh may have ended between the caller's look and its taking the gate.
+            let downloads = match source.fresh() {
+                Some(downloads) => downloads,
+                None => source.refresh().await,
+            };
             drop(gate);
             downloads
-        });
-        refreshed.await.unwrap_or_default()
+        })
     }
 
     fn fresh(&self) -> Option<Downloads> {
         self.kept()
             .as_ref()
             .filter(|kept| Instant::now() < kept.until)
+            .map(|kept| kept.downloads.clone())
+    }
+
+    /// The last answer however old, unless all it records is that asking failed.
+    fn known(&self) -> Option<Downloads> {
+        self.kept()
+            .as_ref()
+            .filter(|kept| kept.downloads != Downloads::default())
             .map(|kept| kept.downloads.clone())
     }
 

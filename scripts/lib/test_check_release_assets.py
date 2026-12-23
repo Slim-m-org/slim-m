@@ -27,6 +27,7 @@ CLIENT = [
     "slim-m-client-0.89.0-linux-amd64.tar.gz",
     "slim-m-client-0.89.0-macos.zip",
     "slim-m-client-0.89.0-windows-x64.zip",
+    "slim-m-setup-0.89.0.exe",
     "slim-m-client-0.89.0.flatpak",
     "slim-m-client-android.apk",
 ]
@@ -62,6 +63,13 @@ class CheckReleaseAssetsTest(unittest.TestCase):
             ("incomplete", ["slim-m-client-0.89.0-windows-x64.zip"]),
         )
 
+    def test_a_missing_windows_setup_fails_and_is_named(self):
+        names = [n for n in CLIENT if "setup" not in n]
+        self.assertEqual(
+            judge("client-v0.89.0", names),
+            ("incomplete", ["slim-m-setup-0.89.0.exe"]),
+        )
+
     def test_an_asset_for_another_version_does_not_count(self):
         names = [n.replace("0.89.0", "0.88.0") for n in CLIENT]
         status, missing = judge("client-v0.89.0", names)
@@ -83,7 +91,7 @@ class CheckReleaseAssetsTest(unittest.TestCase):
         young = NOW - timedelta(minutes=30)
         status, missing = judge("client-v0.89.0", CLIENT[:3], published=young)
         self.assertEqual(status, "pending")
-        self.assertEqual(len(missing), 7)
+        self.assertEqual(len(missing), 8)
 
     def test_a_complete_release_inside_the_grace_period_is_ok(self):
         young = NOW - timedelta(minutes=30)
