@@ -44,7 +44,10 @@ pub(super) async fn page(
         .transpose()?;
     let sight = Sight::of(state, reader).await?;
     let text = match &query.text {
-        Some(text) => Some(matching(&names(state).await?, &sight, &fold(text))),
+        Some(text) => Some(AdminAuditMatch {
+            actions: query.text_actions,
+            ..matching(&names(state).await?, &sight, &fold(text))
+        }),
         None => None,
     };
     let rows = state

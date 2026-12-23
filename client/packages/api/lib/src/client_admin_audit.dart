@@ -12,6 +12,7 @@ extension SlimmApiAdminAudit on SlimmApi {
   ///
   /// [before] is the [AdminChange.id] of the oldest change already held. The
   /// filters need [Version.supportsAuditLogFilters]; an older server ignores them.
+  /// [textActions] are the actions [q] finds as well, because their sentence holds it.
   Future<List<AdminChange>> listAdminChanges({
     int? before,
     int? limit,
@@ -20,6 +21,7 @@ extension SlimmApiAdminAudit on SlimmApi {
     String? group,
     String? target,
     String? q,
+    List<String> textActions = const [],
     int? afterTime,
     int? beforeTime,
   }) async {
@@ -30,7 +32,10 @@ extension SlimmApiAdminAudit on SlimmApi {
       if (action != null) 'action': action,
       if (group != null) 'group': group,
       if (target != null) 'target': target,
-      if (q != null && q.isNotEmpty) 'q': q,
+      if (q != null && q.isNotEmpty) ...{
+        'q': q,
+        if (textActions.isNotEmpty) 'text_actions': textActions.join(','),
+      },
       if (afterTime != null) 'after_time': '$afterTime',
       if (beforeTime != null) 'before_time': '$beforeTime',
     };

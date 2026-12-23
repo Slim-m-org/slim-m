@@ -13574,7 +13574,7 @@ paths:
         `limit` rows unless the log ends. A row about a channel or category
         the caller cannot see keeps its action, actor and target id only
         (`detail` is `{"redacted": true}`); it never matches `target`, and
-        matches `q` only by its actor's name. Who was changed by a permission
+        matches `q` only by its actor's name or its action. Who was changed by a permission
         write, and which rights, is told only to a caller who could read those
         overrides on their own route; for anybody else the row says
         `overwrites_withheld` and neither `target` nor `q` matches on them.
@@ -13624,6 +13624,15 @@ paths:
             Text found in the actor's name, a target's current or recorded
             name, or a module id. Case and accents are ignored. At most 100
             characters.
+          schema:
+            type: string
+        - name: text_actions
+          in: query
+          required: false
+          description: >
+            Action names `q` finds as well, whatever the row names, separated
+            by commas: those whose sentence in the client holds the text. At
+            most 100. Ignored without `q`.
           schema:
             type: string
         - name: after_time
