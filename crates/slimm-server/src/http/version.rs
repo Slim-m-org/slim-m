@@ -131,17 +131,19 @@ pub(super) struct Version {
 
 /// The capability list for this build, computed on first ask and kept.
 ///
-/// Which routes are mounted is a property of the binary, not of the request
-/// or the deployment's configuration, so asking once is the whole answer; the
+/// Which routes are mounted is a property of the binary and of whether the operator closed the
+/// Discord-compatible API, never of the request, so asking once for each is the whole answer; the
 /// alternative is rebuilding the router on every unauthenticated `/version`.
-static CAPABILITIES: std::sync::OnceLock<Vec<&str>> = std::sync::OnceLock::new();
+static CAPABILITIES: [std::sync::OnceLock<Vec<&str>>; 2] =
+    [const { std::sync::OnceLock::new() }; 2];
 
 async fn capabilities(state: AppState) -> Vec<&'static str> {
-    if let Some(cached) = CAPABILITIES.get() {
+    let known = &CAPABILITIES[usize::from(state.hub.listening_bots().is_closed())];
+    if let Some(cached) = known.get() {
         return cached.clone();
     }
     let names = capability_names(router(state)).await;
-    CAPABILITIES.get_or_init(|| names).clone()
+    known.get_or_init(|| names).clone()
 }
 
 /// The `/version` capability list a router serves, as wire names.

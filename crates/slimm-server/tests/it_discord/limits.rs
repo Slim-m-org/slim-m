@@ -368,11 +368,11 @@ async fn a_message_of_several_native_steps_takes_the_last_one_left() {
     assert!(world.get(&log).await["webhooks"].is_array());
 }
 
-/// Three files need no three uploads left, and still use up what there is.
+/// Three files are three uploads, also in a form that says nothing of them.
 #[tokio::test]
-async fn the_files_of_one_message_take_the_last_upload_left() {
+async fn the_files_of_one_message_take_an_upload_each() {
     let (world, limiter, key) = limited("one-upload").await;
-    leave(&limiter, Class::Upload, &key, 2.0);
+    leave(&limiter, Class::Upload, &key, 3.0);
     let files = [
         ("files[0]", "a.txt", "a"),
         ("files[1]", "b.txt", "b"),
@@ -391,9 +391,9 @@ async fn the_files_of_one_message_take_the_last_upload_left() {
     assert_eq!(send().await.status, 429);
 }
 
-/// Who reacted is read a hundred at a time natively, and is one read here.
+/// Who reacted is read a hundred at a time natively, and that is what it costs here.
 #[tokio::test]
-async fn a_long_list_of_who_reacted_takes_the_last_read_left() {
+async fn a_long_list_of_who_reacted_takes_a_read_for_each_hundred() {
     let (world, limiter, key) = limited_with("one-left-people", PLAIN).await;
     let sent = world.say(json!({"content": "x"})).await;
     let path = format!(
@@ -412,7 +412,7 @@ async fn a_long_list_of_who_reacted_takes_the_last_read_left() {
         let more = sqlx::query(more).bind(one.id).bind(bot);
         more.execute(&world.app.pool).await.unwrap();
     }
-    leave(&limiter, Class::AuthedRead, &key, 1.0);
+    leave(&limiter, Class::AuthedRead, &key, 2.0);
     let people = world.get(&format!("{path}?limit=100")).await;
     assert_eq!(people.as_array().unwrap().len(), 100);
 }

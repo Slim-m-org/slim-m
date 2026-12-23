@@ -240,6 +240,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     attachment_text::spawn_attachment_text_sweep(store.clone(), media.clone());
     let auth = auth::Auth::new(config.hash_concurrency)?;
     let hub = hub::Hub::new();
+    if !config.discord_api {
+        hub.listening_bots().close();
+    }
     tracing::info!(
         trust_proxy_hops = config.trust_proxy_hops,
         "rate limits key on the TCP peer unless SLIMM_TRUST_PROXY_HOPS names the proxies in front"

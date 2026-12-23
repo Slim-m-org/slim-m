@@ -11,6 +11,7 @@ use axum::extract::Request;
 use axum::http::header::{CONTENT_TYPE, HeaderMap};
 use futures_util::{Stream, StreamExt};
 use multer::{Constraints, SizeLimit};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
@@ -37,6 +38,8 @@ const FORM_EXTRA: u64 = 2 * 1024 * 1024;
 /// RFC 2046, 5.1.1.
 const BOUNDARY_MAX: usize = 70;
 const SPOILER: &str = "SPOILER_";
+/// From here on a number is that of a file on a message, and below it a part of the form.
+const A_FILE_BEFORE: u64 = 1 << 32;
 
 /// Discord's own limit for the files of one message.
 pub(crate) const FILES_MAX: usize = 10;
@@ -191,11 +194,14 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
     let stream = pieces(request.into_body(), &boundary);
     let limits = Constraints::new().size_limit(limits);
     let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
-    let (mut body, mut files) = (None, Vec::new());
+    let (mut body, mut files, mut paid) = (None, Vec::new(), 0);
+    let mut announced = 1;
     while let Some(part) = form.next_field().await.map_err(broken_form)? {
         let name = part.name().unwrap_or_default().to_owned();
         if name == BODY_FIELD {
-            take_body(&mut body, &part.bytes().await.map_err(broken_form)?)?;
+            let field = part.bytes().await.map_err(broken_form)?;
+            take_body(&mut body, &field)?;
+            announced = Announced::read(&field).count();
             continue;
         }
         let Some(filename) = part.file_name().map(str::to_owned) else {
@@ -207,19 +213,56 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
         }
         let digits: String = name.chars().filter(char::is_ascii_digit).collect();
         let index = digits.parse().unwrap_or(files.len() as u64);
-        // Only the first can be refused, for the library would send all of them again each time.
-        let file = (index, filename);
-        let uploaded = match files.is_empty() {
-            true => upload(part, file, native, channel).await?,
-            false => {
-                let _ = native.charge(discord, Class::Upload);
-                upload(part, file, &native.lookup(), channel).await?
-            }
-        };
-        files.push(uploaded);
+        if files.len() == paid {
+            let more = announced.saturating_sub(paid).max(1);
+            pay(discord, native, (paid, more))?;
+            paid += more;
+        }
+        files.push(upload(part, (index, filename), &native.lookup(), channel).await?);
     }
     files.sort_by_key(|file: &Uploaded| file.index);
     Ok((body.unwrap_or_default(), files))
+}
+
+/// Pays for `more` files of a form in which `paid` are paid for. A library sends all of them again
+/// after a refusal, so the wait is long enough for them all: for a form that did not say how many
+/// it has, twice as many as were seen, up to the most there can be.
+fn pay(discord: &Discord, native: &Native, (paid, more): (usize, usize)) -> Answer<()> {
+    let refused = native.charge_many(discord, Class::Upload, more);
+    refused.map_err(|refused| match refused {
+        Fault::Limited { retry_after } if paid > 0 => {
+            let again = (2 * (paid + more)).min(FILES_MAX);
+            let left = (again - more) as f64;
+            let retry_after = retry_after + left / Class::Upload.budget().1;
+            Fault::Limited { retry_after }
+        }
+        refused => refused,
+    })
+}
+
+/// The files a body says will follow it; an answer to an interaction says so one level down.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Announced {
+    attachments: Option<Vec<AttachmentRequest>>,
+    data: Option<Box<Announced>>,
+}
+
+impl Announced {
+    /// What is wrong with the body is for whoever reads it whole to say.
+    fn read(body: &[u8]) -> Self {
+        serde_json::from_slice(body).unwrap_or_default()
+    }
+
+    /// At least one, for this is asked when a file is there.
+    fn count(&self) -> usize {
+        let of = |files: &Option<Vec<AttachmentRequest>>| {
+            let numbers = files.iter().flatten().filter_map(AttachmentRequest::number);
+            numbers.filter(|number| *number < A_FILE_BEFORE).count()
+        };
+        let below = self.data.as_ref().map_or(0, |data| of(&data.attachments));
+        (of(&self.attachments) + below).clamp(1, FILES_MAX)
+    }
 }
 
 /// The body alone; whatever files came with it are read past.

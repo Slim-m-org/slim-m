@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Putting a member out: for good, or as a kick that their next sign-in ends.
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware::from_fn;
 use axum::routing::{get, put};
+use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
 
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Bytes, Json, WRITE, enforce};
-use super::super::messages::messages_bulk::{MAX_BULK_DELETE_IDS, delete_and_publish};
 use super::super::messages::parse_uuid;
 use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
+use super::removed_messages::{self, AtOnce};
 use super::{BODY_LIMIT, announce_member_gone, authorize, require};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -26,9 +26,6 @@ use crate::store::{Removal, RemoveMemberError, SpaceRemoval, now_ms};
 
 /// A week: past that it is history other people have built on.
 const MAX_DELETE_SECONDS: i64 = 7 * 24 * 60 * 60;
-
-/// Most messages one removal takes along, so that it ends.
-const MAX_CLEARED: i64 = 10_000;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -99,36 +96,20 @@ impl RemovalRequest {
         Ok(ended.collect())
     }
 
-    /// Deletes what `target` wrote within the time asked for.
+    /// Deletes what `targets` wrote within the time asked for; see [`removed_messages`].
     pub(super) async fn clear_messages(
         &self,
         state: &AppState,
         moderator: UserId,
-        target: UserId,
+        targets: &[UserId],
+        at_once: AtOnce,
     ) -> Result<(), ApiError> {
         if self.delete_messages_seconds == 0 {
             return Ok(());
         }
-        let since = now_ms() - self.delete_messages_seconds * 1000;
-        let batch = MAX_BULK_DELETE_IDS as i64;
-        let mut left = MAX_CLEARED;
-        for channel in state.store.channels_written_in(target, since).await? {
-            while left > 0 {
-                let ids = state
-                    .store
-                    .message_ids_by_author_since(channel, target, since, batch.min(left))
-                    .await?;
-                if ids.is_empty() {
-                    break;
-                }
-                left -= ids.len() as i64;
-                delete_and_publish(state, channel, &ids, moderator).await?;
-            }
-        }
-        if left == 0 {
-            tracing::warn!("a removed member had written more than is deleted with them");
-        }
-        Ok(())
+        let now = now_ms();
+        let window = (now - self.delete_messages_seconds * 1000, now);
+        removed_messages::clear(state, (moderator, window), targets, at_once).await
     }
 }
 
@@ -181,9 +162,13 @@ async fn remove_member(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(user_id): Path<String>,
     State(state): State<AppState>,
+    at_once: Option<Extension<AtOnce>>,
     Bytes(body): Bytes,
 ) -> Result<StatusCode, ApiError> {
     let req = removal_request(&body)?;
+    let at_once = at_once
+        .map(|Extension(at_once)| at_once)
+        .unwrap_or_default();
     let target = UserId(parse_uuid(&user_id)?);
     authorize(&state, ctx.user_id, target, req.needed()).await?;
 
@@ -207,7 +192,8 @@ async fn remove_member(
     for ended in invites {
         state.hub.publish(ended);
     }
-    req.clear_messages(&state, ctx.user_id, target).await?;
+    req.clear_messages(&state, ctx.user_id, &[target], at_once)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

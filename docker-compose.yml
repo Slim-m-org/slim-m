@@ -82,6 +82,8 @@ services:
       SLIMM_DISCORD_CLIENT_ID: ${SLIMM_DISCORD_CLIENT_ID:-}
       SLIMM_DISCORD_CLIENT_SECRET: ${SLIMM_DISCORD_CLIENT_SECRET:-}
       SLIMM_DISCORD_REDIRECT_URI: ${SLIMM_DISCORD_REDIRECT_URI:-}
+      # off keeps out bots written for Discord (/api, /gateway, /cdn); docs/OPERATING.md.
+      SLIMM_DISCORD_API: ${SLIMM_DISCORD_API:-on}
       # Both blank means no Steam link (decision 0115); the server reads blank as unset.
       SLIMM_STEAM_API_KEY: ${SLIMM_STEAM_API_KEY:-}
       SLIMM_STEAM_REDIRECT_URI: ${SLIMM_STEAM_REDIRECT_URI:-}

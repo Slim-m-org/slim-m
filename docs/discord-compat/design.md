@@ -105,7 +105,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
 - A call that takes several native steps is charged once, before the first, and the steps run on `lookup()`. A library repeats a refused call as soon as one step can be paid for; with a charge for each, the first step would use that up every time and the call would never end.
   Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
-  Of the files of one message only the first can be refused; the others are counted as far as the budget goes.
+  The files of one message are charged together before the first is stored, by the number its body names.
+  Where the body comes after the files, as discord.js sends it, each is charged as it arrives, and a refusal asks for a wait after which twice as many fit.
+  What reads a whole list for one answer, such as who reacted or who a prune would reach, costs one call for each page of it, before the first is read.
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent.
   A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
@@ -171,6 +173,7 @@ Popular bots rest on that, so there are two kinds now:
   Nobody else is shown it: another bot that may manage webhooks reads the webhook without a token.
   When an administrator gives the webhook a new address, that one is random, and the bot no longer has it.
 - A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins. An address that is over that limit is refused before anything is looked up.
+  The same holds for bot tokens, except for one that was good within the last hour, so a bot goes on working beside another one with a bad token. A bot that starts just then waits as long as the refusal says.
 - What is sent through a webhook is charged to that webhook and not to its bot, so whoever holds one address cannot use up what the bot itself may do.
   All webhooks of one bot together may do three times what one may.
   In a channel with slow mode their messages count as the bot's, since the bot is their author.

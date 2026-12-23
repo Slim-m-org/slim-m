@@ -17,6 +17,7 @@ use crate::discord::native::dto::Reactor;
 use crate::discord::native::segment;
 use crate::discord::view::native_reaction;
 use crate::ids::UserId;
+use crate::ratelimit::Class;
 
 const PAGE: usize = 25;
 const PAGE_MAX: usize = 100;
@@ -131,16 +132,24 @@ struct Reactors {
 /// In the order of their ids, as Discord pages them; the native list goes by time.
 async fn people(
     mut caller: Caller,
-    At(place): At<Place>,
+    At((channel, message, emoji)): At<Place>,
     Ask(page): Ask<Page>,
 ) -> Answer<Json<Vec<User>>> {
-    let path = find(&caller, place).await?;
+    let (_, message) = caller.place(channel, message).await?;
+    let emoji = native_name(&caller, &emoji).await?;
+    let store = caller.view.store();
+    let left = store.reactions_for_message(message, caller.view.bot());
+    let left = left.await?.into_iter().find(|one| one.emoji == emoji);
+    let count = left.map_or(0, |one| usize::try_from(one.count).unwrap_or_default());
+    // All of them are read whatever page is asked for, so all native pages are paid for.
+    caller.charge_many(Class::AuthedRead, count.div_ceil(PAGE_MAX))?;
+    caller.has_paid();
+    let path = format!("/messages/{message}/reactions/{}", segment(&emoji));
     let mut found: Vec<User> = Vec::new();
     let mut native = caller
         .native
         .get::<Reactors>(&format!("{path}?limit={PAGE_MAX}"))
         .await;
-    caller.has_paid();
     loop {
         let one = native.or_unknown(error::UNKNOWN_MESSAGE)?;
         caller

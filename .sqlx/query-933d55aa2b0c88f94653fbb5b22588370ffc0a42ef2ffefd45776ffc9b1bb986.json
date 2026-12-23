@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: MessageId\" FROM messages\n                 INDEXED BY messages_author_channel_window\n               WHERE channel_id = ? AND author_id = ? AND created_at BETWEEN ? AND ?\n                 AND deleted_at IS NULL\n               LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: MessageId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "933d55aa2b0c88f94653fbb5b22588370ffc0a42ef2ffefd45776ffc9b1bb986"
+}

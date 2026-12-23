@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Kicks and bans. A ban is a standing removal; a kick is one that the next sign-in ends.
 
+use axum::body::Body;
 use axum::extract::Request;
+use axum::http::header::CONTENT_TYPE;
 use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -17,6 +19,7 @@ use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::{Native, Refusal};
+use crate::http::AtOnce;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 
@@ -265,10 +268,17 @@ pub(super) async fn remove(native: &Native, users: &[UserId], how: &Value) -> An
         Err(_) => {}
     }
     let free = native.lookup();
+    // One ceiling for what goes of all their messages, as in the request for all of them.
+    let at_once = AtOnce::default();
+    let how = how.to_string();
     let mut out = Vec::with_capacity(users.len());
     for user in users {
-        let path = format!("/members/{user}/removal");
-        out.push(free.done(Method::PUT, &path, Some(how)).await.is_ok());
+        let request = Request::put(format!("/members/{user}/removal"))
+            .header(CONTENT_TYPE, "application/json")
+            .extension(at_once.clone())
+            .body(Body::from(how.clone()));
+        let request = request.map_err(|error| Fault::Broken(error.into()))?;
+        out.push(free.raw(request).await.is_ok());
     }
     Ok(out)
 }

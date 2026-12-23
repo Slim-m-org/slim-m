@@ -15,7 +15,7 @@ use crate::discord::native::dto::Person;
 use crate::ids::UserId;
 
 /// The native member list's own page size.
-const MEMBERS_PER_CALL: usize = 200;
+pub(crate) const MEMBERS_PER_CALL: usize = 200;
 
 impl View {
     pub(crate) async fn guild(&self) -> anyhow::Result<Guild> {

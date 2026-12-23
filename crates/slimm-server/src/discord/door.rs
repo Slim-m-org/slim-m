@@ -10,13 +10,31 @@ use slimm_discord::error::Code;
 use super::Discord;
 use super::fault::{Answer, Fault};
 use super::interactions::Pass;
+use super::sign_in::sign_in;
 use crate::http::in_process::Payer;
 use crate::http::user_limit_key;
 use crate::http::ws::bridge;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
+use crate::store::SessionContext;
 
 impl Discord {
+    /// Signs a bot in, or `None` when the token is not good.
+    pub(crate) async fn sign_in(&self, token: &str) -> anyhow::Result<Option<SessionContext>> {
+        let found = sign_in(&self.app.store, token).await?;
+        self.known_tokens.note(token, found.is_some());
+        Ok(found)
+    }
+
+    /// Refuses a token nobody signed in with lately from an address that has shown too many bad
+    /// ones, before it is looked up.
+    pub(crate) fn refuse_stranger(&self, parts: &Parts, token: &str) -> Answer<()> {
+        match self.known_tokens.has(token) {
+            true => Ok(()),
+            false => self.refuse_guesser(parts),
+        }
+    }
+
     /// Charges a bot that has signed in for one call.
     pub(crate) fn admit(&self, bot: UserId) -> Answer<()> {
         let key = user_limit_key(bot);
@@ -37,14 +55,21 @@ impl Discord {
 
     /// Charges whoever pays for a call of this class.
     pub(crate) fn charge(&self, payer: Payer, class: Class) -> Answer<()> {
-        let paid = payer.pay(&self.app.limiter, class, 1.0);
+        self.charge_many(payer, class, 1)
+    }
+
+    /// Charges for `count` of them at once, or for none. More than the budget ever holds costs all
+    /// of it, for the call could never be made otherwise.
+    pub(crate) fn charge_many(&self, payer: Payer, class: Class, count: usize) -> Answer<()> {
+        let cost = (count as f64).clamp(1.0, class.budget().0);
+        let paid = payer.pay(&self.app.limiter, class, cost);
         paid.map_err(|needed| {
             let key = payer.key();
             // What a bot's webhooks have together may be what is used up.
-            let is_its_own = self.app.limiter.remaining(class, &key) < 1.0;
+            let is_its_own = self.app.limiter.remaining(class, &key) < cost;
             Fault::Limited {
                 retry_after: match is_its_own {
-                    true => self.wait(class, &key),
+                    true => self.wait_for(class, &key, cost),
                     false => needed.0 as f64,
                 },
             }
@@ -86,7 +111,12 @@ impl Discord {
 
     /// How long until `key` has a token of `class` again.
     pub(crate) fn wait(&self, class: Class, key: &str) -> f64 {
-        let missing = 1.0 - self.app.limiter.remaining(class, key);
+        self.wait_for(class, key, 1.0)
+    }
+
+    /// How long until it has `cost` of them.
+    pub(crate) fn wait_for(&self, class: Class, key: &str, cost: f64) -> f64 {
+        let missing = cost - self.app.limiter.remaining(class, key);
         (missing / class.budget().1).max(0.05)
     }
 }

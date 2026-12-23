@@ -103,8 +103,18 @@ impl Native {
 
     /// Pays for an answer that comes from no native route.
     pub(crate) fn charge(&self, discord: &Discord, class: Class) -> Result<(), Fault> {
+        self.charge_many(discord, class, 1)
+    }
+
+    /// Pays for `count` of them at once, or for none.
+    pub(crate) fn charge_many(
+        &self,
+        discord: &Discord,
+        class: Class,
+        count: usize,
+    ) -> Result<(), Fault> {
         self.meter().note(class);
-        discord.charge(self.as_bot.payer, class)
+        discord.charge_many(self.as_bot.payer, class, count)
     }
 
     /// Charges a slower budget beside the one that was just charged. The headers go on telling of

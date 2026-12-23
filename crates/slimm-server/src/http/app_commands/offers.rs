@@ -65,6 +65,9 @@ async fn offered_as(
     channel_id: ChannelId,
     name: Option<&str>,
 ) -> anyhow::Result<Vec<Offer>> {
+    if state.hub.listening_bots().is_closed() {
+        return Ok(Vec::new());
+    }
     let store = &state.store;
     let registered = store.all_discord_commands().await?;
     let mut all: Vec<&StoredCommand> = registered

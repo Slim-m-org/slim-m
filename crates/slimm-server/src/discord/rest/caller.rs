@@ -16,7 +16,6 @@ use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::posting::Bot;
-use crate::discord::sign_in::sign_in;
 use crate::discord::view::View;
 use crate::hidden_chars::is_hidden_char;
 use crate::http::in_process::Payer;
@@ -47,7 +46,8 @@ impl FromRequestParts<Discord> for Caller {
             .and_then(|header| header.strip_prefix("Bot "))
             .map(str::trim);
         let token = token.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
-        let ctx = sign_in(&discord.app.store, token).await?;
+        discord.refuse_stranger(parts, token)?;
+        let ctx = discord.sign_in(token).await?;
         let ctx = ctx.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
         discord.admit(ctx.user_id)?;
         let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();
@@ -99,6 +99,11 @@ impl Caller {
     /// Pays for an answer that comes from no native route.
     pub(super) fn charge(&self, class: Class) -> Answer<()> {
         self.native.charge(&self.discord, class)
+    }
+
+    /// The same for an answer as large as `count` of them, before anything of it is read.
+    pub(super) fn charge_many(&self, class: Class, count: usize) -> Answer<()> {
+        self.native.charge_many(&self.discord, class, count)
     }
 
     /// For after a step that was paid for: the rest of the same call is free. See "One path" in

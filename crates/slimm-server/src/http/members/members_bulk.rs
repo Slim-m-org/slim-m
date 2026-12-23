@@ -41,6 +41,7 @@ use super::super::role_ladder::Ladder;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
 use super::member_removal::RemovalRequest;
+use super::removed_messages::AtOnce;
 use super::{evict_from_rooms, require, voice_room_ids};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -130,9 +131,8 @@ async fn bulk_remove(
         state.hub.publish(ended);
     }
     evict_all_from_voice(&state, &targets).await;
-    for target in &targets {
-        how.clear_messages(&state, ctx.user_id, *target).await?;
-    }
+    how.clear_messages(&state, ctx.user_id, &targets, AtOnce::default())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
