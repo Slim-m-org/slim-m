@@ -127,6 +127,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
   What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+- **A bot is in the Space from the moment it is made**, before it first connects, so it never sees the server arrive while it runs.
+  Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
+- Changes to bots' emoji are told of at once and then every ten seconds at most, because a bot puts up hundreds one by one when it first starts and every app reads the whole list each time.
 
 ## Webhooks (owner)
 
@@ -150,7 +153,11 @@ For the owner to decide: whether a webhook may show a picture for one message.
 
 - Texts and reactions hold a custom emoji by its name. Giving it another name takes its reactions along in the same transaction; text stays as it was written, and the old name in it shows as text.
 - `emoji.changed` tells every connection that the set changed, and names nothing. The app reads the list again, and a bot is given the whole list, as on Discord.
-- slim-m has one set of emoji, so an application's own are those its bot added to the server. They need the same permission as any other emoji and everybody sees them.
+- **An application's emoji** belong to its bot and need no right, as on Discord (decided by the project lead for now, 2026-12-23, open for the owner to change).
+  They are rows of the same table with a `bot_id` (migration 0350), because whoever reads a message finds an emoji by the name in the text. That name is made by the server, `blob_` and ten hex digits of the id, so a person's `:blob:` never turns into the bot's picture and a Space emoji may have the same name. The bot sees only its own name for it.
+  Only the bot writes with them; the native API holds other bots and people to that as well. On a message that has such a reaction everybody may join in. A person who types the whole made-up name shows the picture, which does no harm.
+  The list of emoji (`GET /emoji`) marks them with `bot`, for the app to draw them and to offer them to nobody; apps released before that show them in the picker.
+  One bot keeps 100 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
 - Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
 - A poll with more than four answers or several votes each is refused rather than cut down, because people would then answer another question than the bot asked. More answers would be a change of slim-m's own polls.
 - Ending a poll early is up to its author alone, in the app's API too.

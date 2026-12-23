@@ -77,6 +77,7 @@ const OPEN: &[(&str, &str)] = &[
         "origin_of_submission",
         "the interaction the token was made for",
     ),
+    ("permissions_in_category", "is the check"),
     ("permissions_in_channel", "is the check"),
     ("presence_visibility", "is the check whether somebody hides"),
     (

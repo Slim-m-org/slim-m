@@ -32,7 +32,7 @@ mod polls;
 pub(crate) use components::{channel_kinds, label, small_text};
 pub(crate) use embeds::to_bodies as embed_bodies;
 pub(crate) use files::{
-    FILES_MAX, Kept, OwnFiles, Uploaded, native_ids, read, read_body, read_json,
+    FILES_MAX, Kept, OwnFiles, Uploaded, native_ids, read, read_body, read_json, read_pictures,
 };
 pub(crate) use polls::NewPoll;
 
@@ -339,6 +339,9 @@ pub(crate) async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<
                 {
                     names.channels.insert(id, channel.to_string());
                 }
+            }
+            DiscordToken::Emoji { .. } if names.emoji.is_empty() => {
+                names.emoji = view.usable_emoji().await?.into_iter().collect();
             }
             _ => {}
         }

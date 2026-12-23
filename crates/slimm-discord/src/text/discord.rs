@@ -114,7 +114,10 @@ fn write(
             })
         }
         DiscordToken::Channel(id) => Some(format!("<#{}>", names.channels.get(id)?)),
-        DiscordToken::Emoji { name, .. } => Some(format!(":{name}:")),
+        DiscordToken::Emoji { name, id } => {
+            let known = names.emoji.get(id).map_or(*name, String::as_str);
+            Some(format!(":{known}:"))
+        }
         DiscordToken::Time { unix, style } => Some(clock(*unix, style)),
         DiscordToken::Command(name) => Some(format!("/{name}")),
     }
@@ -180,6 +183,7 @@ mod tests {
             ]
             .into(),
             channels: [(Snowflake(3), "0190".to_owned())].into(),
+            emoji: [(Snowflake(8), "blob_9f".to_owned())].into(),
         }
     }
 
@@ -197,6 +201,7 @@ mod tests {
             plainly("<:blob:9> <a:wave:9> </play song:5>"),
             ":blob: :wave: /play song"
         );
+        assert_eq!(plainly("<:blob:8>"), ":blob_9f:");
     }
 
     #[test]

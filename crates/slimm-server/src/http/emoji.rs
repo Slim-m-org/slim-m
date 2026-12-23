@@ -40,6 +40,7 @@ use crate::hub::Event;
 use crate::ids::EmojiId;
 use crate::media;
 use crate::ratelimit::Class;
+use crate::store::CustomEmoji;
 
 /// The JSON body of a [`bulk_upload`] request base64-encodes every image, so
 /// the wire body inflates by roughly a third over the decoded bytes
@@ -71,10 +72,36 @@ pub struct CustomEmojiDto {
     pub name: String,
     pub uploader_id: Option<String>,
     pub created_at: i64,
+    /// Set on an emoji only one bot writes with, which nobody is to be offered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot: Option<BotEmojiDto>,
     /// Upload response only: the name of an older emoji with exactly these
     /// bytes, so a client can offer to keep that one instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub same_image_as: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BotEmojiDto {
+    pub id: String,
+    /// What the bot calls it; the emoji's own `name` is what text and reactions hold.
+    pub name: String,
+}
+
+impl From<CustomEmoji> for CustomEmojiDto {
+    fn from(emoji: CustomEmoji) -> Self {
+        Self {
+            id: emoji.id,
+            name: emoji.name,
+            uploader_id: emoji.uploader_id,
+            created_at: emoji.created_at,
+            bot: emoji.bot.map(|bot| BotEmojiDto {
+                id: bot.bot_id.to_string(),
+                name: bot.name,
+            }),
+            same_image_as: None,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,18 +134,7 @@ async fn list(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<CustomEmojiDto>>, ApiError> {
     let emoji = state.store.list_custom_emoji().await?;
-    Ok(Json(
-        emoji
-            .into_iter()
-            .map(|e| CustomEmojiDto {
-                id: e.id,
-                name: e.name,
-                uploader_id: e.uploader_id,
-                created_at: e.created_at,
-                same_image_as: None,
-            })
-            .collect(),
-    ))
+    Ok(Json(emoji.into_iter().map(CustomEmojiDto::from).collect()))
 }
 
 /// Adds an emoji. The name is normalised to what a member can actually type
@@ -140,23 +156,20 @@ async fn upload(
     )
     .await
     .map_err(refusal)?;
-    state.hub.publish(Event::EmojiChanged);
+    state.hub.publish(Event::EmojiChanged { in_space: true });
     let same_image_as = state
         .store
         .list_custom_emoji()
         .await?
         .into_iter()
-        .find(|e| e.sha256 == created.sha256 && e.id != created.id)
+        .find(|e| e.sha256 == created.sha256 && e.id != created.id && e.bot.is_none())
         .map(|e| e.name);
 
     Ok((
         StatusCode::CREATED,
         Json(CustomEmojiDto {
-            id: created.id,
-            name: created.name,
-            uploader_id: created.uploader_id,
-            created_at: created.created_at,
             same_image_as,
+            ..created.into()
         }),
     ))
 }
@@ -203,22 +216,11 @@ async fn bulk_upload(
     let created = bulk::add_emoji_bulk(&state.store, &state.media, items, Some(ctx.user_id))
         .await
         .map_err(|err| bulk_refusal(err, &names))?;
-    state.hub.publish(Event::EmojiChanged);
+    state.hub.publish(Event::EmojiChanged { in_space: true });
 
     Ok((
         StatusCode::CREATED,
-        Json(
-            created
-                .into_iter()
-                .map(|e| CustomEmojiDto {
-                    id: e.id,
-                    name: e.name,
-                    uploader_id: e.uploader_id,
-                    created_at: e.created_at,
-                    same_image_as: None,
-                })
-                .collect(),
-        ),
+        Json(created.into_iter().map(CustomEmojiDto::from).collect()),
     ))
 }
 
@@ -330,8 +332,8 @@ async fn remove(
     require_manage_server(&state, ctx.user_id).await?;
 
     let id = parse_id(&emoji_id)?;
-    if state.store.delete_custom_emoji(id).await? {
-        state.hub.publish(Event::EmojiChanged);
+    if let Some(in_space) = state.store.delete_custom_emoji(id).await? {
+        state.hub.publish(Event::EmojiChanged { in_space });
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -346,14 +348,8 @@ async fn rename(
     let renamed = emoji::rename_emoji(&state.store, parse_id(&emoji_id)?, &req.name).await;
     let emoji = renamed.map_err(refusal)?;
     let emoji = emoji.ok_or(ApiError::NotFound("emoji not found"))?;
-    state.hub.publish(Event::EmojiChanged);
-    Ok(Json(CustomEmojiDto {
-        id: emoji.id,
-        name: emoji.name,
-        uploader_id: emoji.uploader_id,
-        created_at: emoji.created_at,
-        same_image_as: None,
-    }))
+    state.hub.publish(Event::EmojiChanged { in_space: true });
+    Ok(Json(emoji.into()))
 }
 
 /// Serves an emoji's bytes to any authenticated caller.

@@ -84,7 +84,9 @@ struct Wanted {
     name: Option<String>,
     #[serde(rename = "type")]
     kind: Option<u8>,
+    #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     auto_archive_duration: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     rate_limit_per_user: Option<i64>,
     invitable: Option<bool>,
     message: Option<MessageBody>,

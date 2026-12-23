@@ -25,6 +25,7 @@ pub(super) struct Wanted {
     archived: Option<bool>,
     locked: Option<bool>,
     invitable: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     auto_archive_duration: Option<i64>,
 }
 

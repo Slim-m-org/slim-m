@@ -93,7 +93,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
-        | Event::EmojiChanged
+        | Event::EmojiChanged { .. }
         // A report being filed or resolved changes no permission's answer either.
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
@@ -223,7 +223,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
-        | Event::EmojiChanged
+        | Event::EmojiChanged { .. }
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })

@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 use crate::ids::{EmojiId, UserId};
 use crate::media::{self, Media};
-use crate::store::{CreateEmojiError, CustomEmoji, Store};
+use crate::store::{CreateEmojiError, CustomEmoji, Store, native_name};
 
 /// Longest `:shortcode:` accepted. Long enough for a readable name, short
 /// enough that the list stays a list rather than a wall.
@@ -186,7 +186,7 @@ pub async fn add_emoji(
     bytes: Vec<u8>,
     uploader: Option<UserId>,
 ) -> Result<CustomEmoji, AddError> {
-    let image = validate_image(raw_name, bytes)?;
+    let mut image = validate_image(raw_name, bytes)?;
 
     if let Some(refusal) = store
         .custom_emoji_refusal(&image.name)
@@ -196,14 +196,49 @@ pub async fn add_emoji(
         return Err(refused(refusal));
     }
 
-    let hex_id = media::to_hex(&image.sha256);
-    let size = image.bytes.len() as i64;
+    write_picture(store, media, &mut image, uploader).await?;
 
-    // Bytes before the metadata row, the same ordering attachments uses: a
-    // row pointing at bytes that are not there yet is the worse failure.
+    let created = store
+        .create_custom_emoji(EmojiId::generate(), &image.name, &image.sha256, uploader)
+        .await
+        .map_err(AddError::Storage)?;
+
+    created.map_err(refused)
+}
+
+/// Adds an emoji that only `bot` writes with, under the name the bot gave it. The same checks and
+/// the same place for the bytes as [`add_emoji`], with bounds of its own.
+pub async fn add_bot_emoji(
+    store: &Store,
+    media: &Media,
+    (bot, name): (UserId, &str),
+    bytes: Vec<u8>,
+) -> Result<EmojiId, AddError> {
+    let id = EmojiId::generate();
+    let mut image = validate_image(&native_name(id, name), bytes)?;
+    let refusal = store.bot_emoji_refusal(bot, name).await;
+    if let Some(refusal) = refusal.map_err(AddError::Storage)? {
+        return Err(refused(refusal));
+    }
+    write_picture(store, media, &mut image, Some(bot)).await?;
+    let made = store.create_bot_emoji(id, (bot, name), &image.sha256).await;
+    made.map_err(AddError::Storage)?.map_err(refused)?;
+    Ok(id)
+}
+
+/// Bytes before the metadata row, the same ordering attachments uses: a row pointing at bytes
+/// that are not there yet is the worse failure.
+async fn write_picture(
+    store: &Store,
+    media: &Media,
+    image: &mut ValidatedImage,
+    uploader: Option<UserId>,
+) -> Result<(), AddError> {
+    let bytes = std::mem::take(&mut image.bytes);
+    let size = bytes.len() as i64;
     let placing = media.blob_guard().await;
     media
-        .write_attachment(&hex_id, image.bytes)
+        .write_attachment(&media::to_hex(&image.sha256), bytes)
         .await
         .map_err(|err| AddError::Storage(err.into()))?;
     store
@@ -217,13 +252,7 @@ pub async fn add_emoji(
         .await
         .map_err(AddError::Storage)?;
     drop(placing);
-
-    let created = store
-        .create_custom_emoji(EmojiId::generate(), &image.name, &image.sha256, uploader)
-        .await
-        .map_err(AddError::Storage)?;
-
-    created.map_err(refused)
+    Ok(())
 }
 
 /// Gives an emoji another name, held to the rules of a new one. `None` for one that is gone.

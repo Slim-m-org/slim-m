@@ -8,7 +8,7 @@ use super::session::Session;
 
 const INTENTS_ALLOWED: u64 = (1 << 13) | (1 << 15) | (1 << 19);
 
-pub(super) async fn open(session: &mut Session, shard: [u32; 2], large: u64) -> anyhow::Result<()> {
+pub(super) async fn open(session: &mut Session, shard: [u32; 2]) -> anyhow::Result<()> {
     let view = session.view();
     let user = OwnUser::from(view.user_or_gone(view.bot()).await?);
     let guild = view.guild_id().await?;
@@ -34,10 +34,16 @@ pub(super) async fn open(session: &mut Session, shard: [u32; 2], large: u64) -> 
         "_trace": [],
     });
     session.tell("READY", ready, false)?;
+    tell_server(session).await
+}
+
+/// The server as it is now, with all that the bot sees of it.
+pub(super) async fn tell_server(session: &mut Session) -> anyhow::Result<()> {
+    let view = session.view();
     let (channels, threads) = session.places(&view, true).await?;
     session.translator.remember(&channels, &threads);
     let seen = (&*channels, &*threads);
-    let mut opening = view.guild_create(usize::try_from(large)?, seen).await?;
+    let mut opening = view.guild_create(session.terms.large, seen).await?;
     if session.terms.intents & slimm_discord::gateway::intent::GUILD_PRESENCES != 0 {
         let ids = opening
             .members

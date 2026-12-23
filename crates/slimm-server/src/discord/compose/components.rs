@@ -154,7 +154,7 @@ pub(super) async fn emoji_for(view: &View, components: &[Component]) -> anyhow::
         component.walk(&mut |one| wanted |= one.emoji.as_ref().is_some_and(|e| e.id.is_some()));
     }
     match wanted {
-        true => Ok(view.emoji_names().await?.into_iter().collect()),
+        true => Ok(view.usable_emoji().await?.into_iter().collect()),
         false => Ok(Emoji::new()),
     }
 }

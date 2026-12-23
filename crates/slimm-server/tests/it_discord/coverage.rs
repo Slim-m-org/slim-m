@@ -78,11 +78,7 @@ const PARTLY: &[(&str, &str)] = &[
     ),
     ("create_guild_emoji", "for everybody, not for roles"),
     ("update_guild_emoji", "the name, not the roles"),
-    ("list_application_emojis", "the server's that the bot added"),
-    (
-        "create_application_emoji",
-        "a server emoji, so it needs Manage Server",
-    ),
+    ("create_application_emoji", "300 for a bot, not 2000"),
     ("create_guild_soundboard_sound", "mp3 and wav, no volume"),
     ("update_guild_soundboard_sound", "no volume"),
     ("send_soundboard_sound", "only a bot in the call"),

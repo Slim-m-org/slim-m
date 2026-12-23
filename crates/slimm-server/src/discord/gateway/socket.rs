@@ -35,6 +35,9 @@ const HEARTBEAT_MS: u64 = 41_250;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Frames a bot may send a minute, as on Discord.
 const FRAMES_A_MINUTE: u32 = 120;
+/// Between the opening event and the server. Some bots listen only once they know that they are
+/// signed in, and on Discord the server comes a few milliseconds later.
+const BREATH: Duration = Duration::from_millis(20);
 /// How many members make the opening event leave the rest to be asked for.
 const LARGE: u64 = 50;
 
@@ -73,6 +76,8 @@ struct Attached {
     native: Native,
     orders: mpsc::Sender<Order>,
     out: mpsc::Receiver<Out>,
+    /// Whether the opening event is still to be sent.
+    is_opening: bool,
     _online: Online,
 }
 
@@ -106,14 +111,20 @@ pub(super) async fn serve(
     wire.finish(end).await;
 }
 
+/// With a trace like Discord's. A library in Clojure reads a packed frame until it has as many
+/// bytes as came in, so one that packing makes longer stops it for good.
+fn hello() -> Value {
+    let trace = r#"["slim-m",{"micros":0.0}]"#;
+    json!({"heartbeat_interval": HEARTBEAT_MS, "_trace": [trace]})
+}
+
 async fn converse(
     wire: &mut Wire,
     discord: Discord,
     opening: Opening,
     pending: PendingGuard,
 ) -> Step<()> {
-    let hello = json!({"heartbeat_interval": HEARTBEAT_MS, "_trace": []});
-    wire.control(op::HELLO, hello).await?;
+    wire.control(op::HELLO, hello()).await?;
     let deadline = Instant::now() + discord.app.hub.bot_auth_deadline();
     let mut attached = loop {
         let next = tokio::time::timeout_at(deadline, wire.next()).await;
@@ -153,7 +164,12 @@ async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
     loop {
         tokio::select! {
             out = attached.out.recv() => match out {
-                Some(Out::Frame(frame)) => wire.text(&frame.text).await?,
+                Some(Out::Frame(frame)) => {
+                    wire.text(&frame.text).await?;
+                    if std::mem::take(&mut attached.is_opening) {
+                        tokio::time::sleep(BREATH).await;
+                    }
+                }
                 Some(Out::Close(code)) => return Err(End::Code(code)),
                 Some(Out::Restart) => return Err(End::Restart),
                 // The session let go of this connection because it did not keep up.
@@ -265,11 +281,13 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         End::Code(Close::UnknownError)
     };
     let guild = Ids(&discord.app.store).guild().await.map_err(broken)?;
+    let large = asked.large_threshold.unwrap_or(LARGE).clamp(50, 250);
     let terms = Terms {
         id: Uuid::now_v7().simple().to_string(),
         intents,
         has_guild: (guild.0 >> 22) % u64::from(shard[1]) == u64::from(shard[0]),
         has_dms: shard[0] == 0,
+        large: usize::try_from(large).unwrap_or(usize::MAX),
         origin: opening.origin.clone(),
     };
     if let Some(wanted) = &asked.presence {
@@ -277,10 +295,7 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
     }
     let id = terms.id.clone();
     let mut session = Session::new((discord.clone(), native.clone()), terms, heard);
-    let large = asked.large_threshold.unwrap_or(LARGE).clamp(50, 250);
-    ready::open(&mut session, shard, large)
-        .await
-        .map_err(broken)?;
+    ready::open(&mut session, shard).await.map_err(broken)?;
 
     let (orders, inbox) = mpsc::channel(16);
     let ended = discord
@@ -300,6 +315,7 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         native,
         orders,
         out,
+        is_opening: true,
         _online: online,
     }))
 }
@@ -324,6 +340,7 @@ async fn resume(discord: &Discord, opening: &Opening, asked: Resume) -> Step<Opt
         native,
         orders,
         out,
+        is_opening: false,
         _online: online,
     }))
 }
@@ -404,5 +421,28 @@ impl Wire {
             reason: code.reason().into(),
         };
         let _ = self.message(Message::Close(Some(close))).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_control_frame_is_longer_packed_than_plain() {
+        let mut packing = Packing::named(Some("zlib-stream")).unwrap();
+        for (op, data) in [
+            (op::HELLO, hello()),
+            (op::HEARTBEAT_ACK, Value::Null),
+            (op::HEARTBEAT_ACK, Value::Null),
+            (op::INVALID_SESSION, json!(false)),
+            (op::RECONNECT, Value::Null),
+        ] {
+            let text = serde_json::to_string(&Frame::control(op, data)).unwrap();
+            let Packed::Binary(packed) = packing.pack(&text).unwrap() else {
+                panic!("not packed");
+            };
+            assert!(packed.len() <= text.len(), "{} for {text}", packed.len());
+        }
     }
 }

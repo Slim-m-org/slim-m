@@ -334,7 +334,7 @@ async fn stored_emoji(
         Some(ClipEmoji::Standard(text)) => return Ok(Ok(Some(text.to_owned()))),
         Some(ClipEmoji::Custom(id)) => {
             sqlx::query_scalar!(
-                r#"SELECT id AS "id!: EmojiId" FROM custom_emoji WHERE id = ?"#,
+                r#"SELECT id AS "id!: EmojiId" FROM custom_emoji WHERE id = ? AND bot_id IS NULL"#,
                 id
             )
             .fetch_optional(&mut *conn)
@@ -343,7 +343,7 @@ async fn stored_emoji(
         Some(ClipEmoji::Named(name)) => {
             let name = name.to_lowercase();
             sqlx::query_scalar!(
-                r#"SELECT id AS "id!: EmojiId" FROM custom_emoji WHERE name = ?"#,
+                r#"SELECT id AS "id!: EmojiId" FROM custom_emoji WHERE name = ? AND bot_id IS NULL"#,
                 name
             )
             .fetch_optional(&mut *conn)

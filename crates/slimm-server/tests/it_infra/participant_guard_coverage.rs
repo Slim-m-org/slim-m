@@ -180,6 +180,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /bots/{bot_id}/revoke",
             "PATCH /bots/{bot_id}/permissions",
             "PATCH /bots/{bot_id}/prefix",
+            "POST /bots/{bot_id}/announce",
             "POST /categories",
             "PATCH /categories/{category_id}",
             "DELETE /categories/{category_id}",

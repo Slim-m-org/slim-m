@@ -348,7 +348,7 @@ pub(super) fn to_frame(
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
-        | Event::EmojiChanged
+        | Event::EmojiChanged { .. }
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }

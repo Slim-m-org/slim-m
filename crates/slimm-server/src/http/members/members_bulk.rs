@@ -125,6 +125,7 @@ async fn bulk_remove(
             deleted: false,
         });
     }
+    crate::http::bot_emoji::removed(&state, &targets).await;
     for ended in invites {
         state.hub.publish(ended);
     }

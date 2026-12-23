@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-104 done, 37 partly, 21 missing, 83 not planned.
+107 done, 36 partly, 19 missing, 83 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -20,8 +20,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_application_command | `GET /applications/{application_id}/commands/{command_id}` | done |
 | update_application_command | `PATCH /applications/{application_id}/commands/{command_id}` | done |
 | delete_application_command | `DELETE /applications/{application_id}/commands/{command_id}` | done |
-| list_application_emojis | `GET /applications/{application_id}/emojis` | partly: the server's that the bot added |
-| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: a server emoji, so it needs Manage Server |
+| list_application_emojis | `GET /applications/{application_id}/emojis` | done |
+| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: 300 for a bot, not 2000 |
 | get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | done |
 | update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | done |
 | delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | done |
@@ -64,8 +64,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_my_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` | done |
 | delete_user_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/{user_id}` | done |
 | create_thread_from_message | `POST /channels/{channel_id}/messages/{message_id}/threads` | done |
-| get_channel_member_permissions | `GET /channels/{channel_id}/permissions/member/{user_id}` | missing |
-| get_channel_role_permissions | `GET /channels/{channel_id}/permissions/role/{role_id}` | missing |
+| get_channel_member_permissions | `GET /channels/{channel_id}/permissions/member/{user_id}` | done |
+| get_channel_role_permissions | `GET /channels/{channel_id}/permissions/role/{role_id}` | done |
 | set_channel_permission_overwrite | `PUT /channels/{channel_id}/permissions/{overwrite_id}` | done |
 | delete_channel_permission_overwrite | `DELETE /channels/{channel_id}/permissions/{overwrite_id}` | done |
 | deprecated_list_pins | `GET /channels/{channel_id}/pins` | done |
@@ -317,7 +317,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Emoji are everybody's.** `roles` is left out, and a change with nothing but `roles` changes nothing.
 - **Emoji names are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`.
 - **A renamed emoji** keeps its reactions. Text written before keeps the old name and shows it as text, because text holds the name here.
-- **An application's emoji** are the server's emoji its bot added, so adding one needs Manage Server and shows in the server's list too. A message can only show the server's emoji.
+- **An application's emoji** are at most 300 for a bot and 1000 for all bots together, where Discord takes 2000 for each. They leave with the bot. Apps released before they were added show them to people in the picker.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
 - **Polls** have 2 to 4 answers and one vote for each person. More answers and `allow_multiselect` are refused at their field, since a poll that quietly lost answers would ask something else.
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused, and a reply loses the message it answers.
@@ -329,6 +329,8 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **Leaving.** A bot's token is for this one server, so leaving ends it: the sessions get GUILD_DELETE and close, and the token is refused from then on. The bot's account, roles and messages stay. The owner has it back by giving it a new token.
+- **A removed bot's role** stays in the server; Discord deletes it with the bot (decision 0028).
+- **The gateway speaks JSON only.** A bot that connects with `encoding=etf` is closed with 4002. In nyxx, the library for Dart, the setting is `payloadFormat: GatewayPayloadFormat.json`.
 - **The audit log** is put together from two lists. What moderators did to people and messages needs View Audit Log; changes of the server, its channels and its roles need Manage Server as well, and a bot without it is not told that they are missing.
 - **An audit entry** says which fields changed and, for a name, the new value, but never the old one. Changes of roles and channels carry no reason. Channel overwrites are always shown as an update (14), and an invite by the start of its code.
 - **Threads in the audit log**: starting a private one (110) and locking or unlocking any (111) are there. A thread that hangs off a message, and people who come and go, are not, since slim-m keeps no log of what every member may do. Another name or slow mode for a thread is shown as CHANNEL_UPDATE (11) and its end as CHANNEL_DELETE (12).

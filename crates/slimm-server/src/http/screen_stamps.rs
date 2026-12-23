@@ -77,7 +77,7 @@ async fn place(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let stamp = check(req).map_err(ApiError::BadRequest)?;
     if let Content::Emoji(key) = &stamp.content {
-        super::reaction_emoji::require_known_shortcode(&state, key).await?;
+        super::bot_emoji::require_usable(&state, ctx.user_id, (key, None)).await?;
     }
     if let Content::Emoji(key) = &stamp.content
         && let Some(emoji_id) = custom_emoji_id(key)

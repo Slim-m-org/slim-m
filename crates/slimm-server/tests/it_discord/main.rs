@@ -5,6 +5,8 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod announce;
+mod app_emoji;
 mod as_bots_write;
 mod audit_hidden;
 mod audit_log;
@@ -13,6 +15,7 @@ mod bot_tokens;
 mod calls;
 mod calls_in_trouble;
 mod channel_edit;
+mod channel_rights;
 mod clearing;
 mod command_cause;
 mod command_delivery;

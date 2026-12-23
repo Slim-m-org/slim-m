@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM custom_emoji WHERE bot_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "b8ba6b46f13bff78e2171c3c7e939655468940f712a24bb01ccd7d48738fe0bf"
+}

@@ -53,8 +53,11 @@ struct Wanted {
     #[serde(deserialize_with = "present")]
     topic: Option<Option<String>>,
     nsfw: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     rate_limit_per_user: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     user_limit: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     position: Option<i64>,
     #[serde(deserialize_with = "present")]
     parent_id: Option<Option<Snowflake>>,

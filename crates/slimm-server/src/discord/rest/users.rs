@@ -4,7 +4,7 @@
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use base64::Engine as _;
 use serde::Deserialize;
@@ -16,9 +16,10 @@ use slimm_discord::user::{OwnUser, User};
 
 use super::caller::{At, Caller};
 use crate::discord::Discord;
-use crate::discord::compose::read_json;
+use crate::discord::compose::{read_json, read_pictures};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::dto::Dm;
+use crate::http::bot_emoji;
 use crate::ids::ChannelId;
 use crate::ratelimit::Class;
 
@@ -27,7 +28,7 @@ pub(super) fn routes() -> Router<Discord> {
         .route("/users/@me", get(own).patch(change_own))
         .route("/users/@me/guilds", get(own_guilds))
         .route("/users/@me/guilds/{guild}", delete(leave))
-        .route("/users/@me/channels", post(open_private))
+        .route("/users/{user}/channels", get(no_private).post(open_private))
         .route("/users/{user}", get(user))
 }
 
@@ -46,6 +47,7 @@ async fn leave(caller: Caller, At(guild): At<Snowflake>) -> Answer<StatusCode> {
     }
     done?;
     sessions.forget(bot);
+    bot_emoji::leave(&caller.discord.app, bot).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -106,7 +108,7 @@ pub(super) fn picture(address: &str) -> Option<Vec<u8>> {
 /// A bot's name is its display name: that is what people see, and the short name it is
 /// mentioned by belongs to whoever set it up.
 async fn change_own(mut caller: Caller, request: Request) -> Answer<Json<OwnUser>> {
-    let change: OwnChange = read_json(request).await?;
+    let change: OwnChange = read_pictures(request).await?;
     let pictures = change.pictures()?;
     if let Some(name) = &change.username {
         let mut wrong = FieldErrors::default();
@@ -171,6 +173,14 @@ struct Recipient {
     recipient_id: Snowflake,
 }
 
+/// Discord lists none for a bot either.
+async fn no_private(caller: Caller) -> Answer<Json<[Channel; 0]>> {
+    caller.charge(Class::AuthedRead)?;
+    Ok(Json([]))
+}
+
+/// Whose number stands in the address is not looked at, as on Discord: old libraries write the
+/// bot's own there.
 async fn open_private(caller: Caller, request: Request) -> Answer<Json<Channel>> {
     let Recipient { recipient_id } = read_json(request).await?;
     let person = caller.view.ids().find_user(recipient_id).await?;

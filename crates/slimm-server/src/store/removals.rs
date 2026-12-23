@@ -14,6 +14,7 @@
 
 use sqlx::SqliteConnection;
 
+use super::bot_emoji::drop_emoji_of_bot;
 use super::discord::rights::{DiscordRights, keep_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::roles::administrator_count;
@@ -403,6 +404,7 @@ pub(super) async fn remove_one(
     .await?;
     // A bot that is let in again is asked for these again.
     keep_discord_rights(tx, user_id, DiscordRights::default()).await?;
+    drop_emoji_of_bot(tx, user_id).await?;
 
     if administrator_count(tx).await? == 0 {
         return Err(RemoveMemberError::LastAdministrator);

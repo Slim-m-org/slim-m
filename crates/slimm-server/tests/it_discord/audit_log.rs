@@ -15,7 +15,7 @@ use super::member_edit::MODERATOR;
 use super::socket::{EVERYTHING, Live};
 use super::support::sounds::wav;
 use super::webhooks::{make, native_webhook};
-use super::world::{World, make_bot, now_ms, number};
+use super::world::{PLAIN, World, make_bot, now_ms, number};
 
 const GUILD_MODERATION: u64 = 1 << 2;
 const READER: i64 = MODERATOR | Permissions::VIEW_MODERATION_HISTORY.bits();
@@ -429,4 +429,23 @@ async fn a_public_thread_that_a_bot_names_or_puts_away_is_in_the_log() {
     let own = world.ok("POST", &path, own).await;
     world.ok("PATCH", &at(&own), json!({"name": "mine"})).await;
     assert_eq!(world.log("?action_type=111").await.len(), 2);
+
+    // A private one is natively a channel, has the line of one and takes the right of one.
+    let native = MANAGER | Permissions::MANAGE_CHANNELS.bits();
+    world.approve(native, json!([])).await;
+    let secret = json!({"name": "secret", "type": 12});
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let secret = world.call_as(&other, "POST", &path, secret).await.body;
+    let member = format!("{}/thread-members/{}", at(&secret), world.bot_id);
+    let let_in = world.call_as(&other, "PUT", &member, Value::Null).await;
+    assert_eq!(let_in.status, 204);
+    world
+        .ok("PATCH", &at(&secret), json!({"name": "done"}))
+        .await;
+    let lines = "SELECT COUNT(*) FROM admin_audit_log WHERE action = 'channel.thread_edit'";
+    let lines: i64 = sqlx::query_scalar(lines)
+        .fetch_one(&world.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(lines, 2, "the two of the public thread");
 }

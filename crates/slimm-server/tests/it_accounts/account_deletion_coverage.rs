@@ -125,6 +125,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("thread_members", "user_id", OnDelete::Purge),
     ("private_threads", "made_by", OnDelete::Anonymize),
     ("custom_emoji", "uploader_id", OnDelete::Anonymize),
+    ("custom_emoji", "bot_id", OnDelete::Purge),
     ("soundboard_clips", "uploader_id", OnDelete::Anonymize),
     ("screen_stamps", "sender_id", OnDelete::Keep(STAMP_ROW)),
     ("screen_stamps", "target_id", OnDelete::Keep(STAMP_ROW)),

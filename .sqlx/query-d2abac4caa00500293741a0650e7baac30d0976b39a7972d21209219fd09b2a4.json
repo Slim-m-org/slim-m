@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE custom_emoji SET bot_name = ? WHERE id = ? AND bot_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d2abac4caa00500293741a0650e7baac30d0976b39a7972d21209219fd09b2a4"
+}

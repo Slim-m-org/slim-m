@@ -132,7 +132,7 @@ struct SetOverwriteRequest {
 }
 
 /// What `{kind}/{id}` resolved to.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Target {
     Role(RoleId),
     Member(UserId),

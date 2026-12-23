@@ -92,7 +92,8 @@ const PINS: &str = concat!(
     " AND ?1 IS NOT NULL ORDER BY p.channel_id, p.pinned_at"
 );
 
-const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at
+const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at,
+        bot_id, bot_name
      FROM custom_emoji WHERE ?1 IS NOT NULL ORDER BY id";
 
 const SOUNDBOARD: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, duration_ms, emoji,

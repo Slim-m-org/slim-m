@@ -403,6 +403,8 @@ classes! {
     /// again; here a picture is at most a megabyte and nothing is drawn anew, so fifteen at once
     /// and then thirty a minute keep a bot to 45 MB in its worst minute.
     BotEmoji,
+    /// Telling a bot of the Space once more, by bot: it sets the server up anew each time.
+    BotAnnounce,
     /// A file, picture or emoji asked for at the addresses of the Discord-compatible API, by
     /// address: there is no token, and every one of them costs a look into the database.
     BotFile,
@@ -534,6 +536,7 @@ impl Class {
             Class::BotCall => (100.0, 50.0),
             Class::BotAnswer => (15.0, 5.0),
             Class::BotEmoji => (15.0, 0.5),
+            Class::BotAnnounce => (3.0, 1.0 / 1200.0),
             // As wide as [`Class::Asset`] and more, for a bot that draws a whole ranking at once.
             Class::BotFile => (300.0, 50.0),
             Class::BotRefusal => (100.0, 5.0),

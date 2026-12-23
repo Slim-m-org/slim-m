@@ -20,7 +20,7 @@ use super::caller::{At, Caller, present};
 use super::users::picture;
 use crate::discord::Discord;
 use crate::discord::channel_extras::plain_name;
-use crate::discord::compose::read_json;
+use crate::discord::compose::read_pictures;
 use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::Native;
 use crate::ids::ChannelId;
@@ -140,7 +140,7 @@ async fn edit(mut caller: Caller, At(id): At<Snowflake>, request: Request) -> An
         caller.charge(Class::Write)?;
         return Err(error::MISSING_PERMISSIONS.into());
     }
-    let wanted: Wanted = read_json(request).await?;
+    let wanted: Wanted = read_pictures(request).await?;
     let now = caller.view.guild().await?;
     wanted.check(&now)?;
     if wanted.owner_id.is_some_and(|owner| owner != now.owner_id) {

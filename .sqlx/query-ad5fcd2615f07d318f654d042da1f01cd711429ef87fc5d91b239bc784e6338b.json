@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT bot_id AS \"bot_id: UserId\" FROM custom_emoji WHERE name = ?1\n               UNION ALL\n               SELECT bot_id FROM custom_emoji WHERE id = ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "bot_id: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "bot_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ad5fcd2615f07d318f654d042da1f01cd711429ef87fc5d91b239bc784e6338b"
+}

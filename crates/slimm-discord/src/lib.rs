@@ -17,7 +17,7 @@ pub mod guild;
 pub mod ids;
 pub mod interaction;
 pub mod invite;
-mod loose;
+pub mod loose;
 pub mod member;
 pub mod message;
 pub mod permissions;

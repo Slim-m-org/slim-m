@@ -143,6 +143,10 @@ async fn a_private_conversation_opens_once_and_carries_messages() {
     let world = World::start("dm").await;
     let to = json!({"recipient_id": world.member_number()});
     let first = world.ok("POST", "/users/@me/channels", to.clone()).await;
+    // Old libraries write a number there, and Discord does not look at whose it is.
+    let own = format!("/users/{}/channels", world.bot_id);
+    assert_eq!(world.ok("POST", &own, to.clone()).await["id"], first["id"]);
+    assert_eq!(world.get(&own).await, json!([]));
     let again = world.ok("POST", "/users/@me/channels", to).await;
     assert_eq!((&first["type"], &first["id"]), (&json!(1), &again["id"]));
     let path = format!("/channels/{}/messages", first["id"].as_str().unwrap());

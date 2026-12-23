@@ -48,6 +48,7 @@ use channels::{
     channel_beginning, channel_create, channel_discard, channel_notification_prefs, channel_order,
     channel_settings,
 };
+mod bot_emoji;
 mod code_runs;
 mod credentials;
 mod data_key_gate;
@@ -190,6 +191,7 @@ pub use bot_commands::{
     MAX_BOT_COMMAND_USAGE_LEN, MAX_BOT_COMMANDS, MAX_BOT_PREFIX_LEN, RESERVED_BOT_PREFIXES,
     SetBotCommandsError, VisibleBotCommand, validate_bot_prefix,
 };
+pub use bot_emoji::{BotEmoji, EmojiKey, MAX_EMOJI_OF_BOTS, MAX_EMOJI_PER_BOT, native_name};
 pub use bot_permissions::UpdateBotPermissionsError;
 pub use bot_prefix::SetBotPrefixError;
 pub use bot_token::{ReissueError, ReissuedToken};
@@ -315,7 +317,7 @@ pub use modules::{
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
 pub use permissions::permissions_preview::RolePreview;
-pub use permissions::{ChannelOverwrite, SharedOverwrites};
+pub use permissions::{ChannelOverwrite, Crowd, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{

@@ -114,6 +114,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("channels", "room_owner_id", Fate::Excluded(SPACE_RECORD)),
     ("code_runs", "ran_by", Fate::Excluded(BOT_CONFIG)),
     ("custom_emoji", "uploader_id", Fate::Excluded(SPACE_RECORD)),
+    ("custom_emoji", "bot_id", Fate::Excluded(BOT_CONFIG)),
     (
         "soundboard_clips",
         "uploader_id",

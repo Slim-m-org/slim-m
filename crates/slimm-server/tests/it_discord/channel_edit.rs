@@ -77,7 +77,7 @@ async fn a_channel_is_made_as_discord_makes_it() {
 
     let topic = "User ID: 5\nGuild ID: 6";
     let asked = json!({
-        "name": "Ticket 0001", "topic": topic, "nsfw": true, "rate_limit_per_user": 5,
+        "name": "Ticket 0001", "topic": topic, "nsfw": true, "rate_limit_per_user": 5.7,
         "parent_id": category["id"], "bitrate": 96000, "default_auto_archive_duration": 60,
     });
     let text = world.make_channel(asked).await;
