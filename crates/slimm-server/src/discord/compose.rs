@@ -16,6 +16,7 @@ use slimm_discord::text::{
 };
 use uuid::Uuid;
 
+use super::cdn::point_at_own;
 use super::extras::{Extras, Named};
 use super::fault::{Answer, Fault};
 use super::view::View;
@@ -141,7 +142,8 @@ pub(crate) async fn draft(
         draft.mentioned = mentioned(view, &sent).await?;
     }
     if let Some(sent) = embeds {
-        let (native, kept) = embeds::to_bodies(sent, &names);
+        let (mut native, kept) = embeds::to_bodies(sent, &names);
+        point_at_own(&view.discord, &mut native).await?;
         draft.embeds = Some(native);
         draft.extras.embeds = kept;
     }

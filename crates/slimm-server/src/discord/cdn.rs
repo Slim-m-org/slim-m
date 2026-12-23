@@ -8,6 +8,10 @@
 //! in their address, so only somebody who was shown the person can load them.
 
 mod default_avatar;
+mod pointed;
+
+pub(crate) use default_avatar::drawn as stand_in;
+pub(crate) use pointed::point_at_own;
 
 use std::sync::Arc;
 
@@ -169,8 +173,13 @@ fn stem(picture: &str) -> &str {
     name.strip_prefix("a_").unwrap_or(name)
 }
 
-/// The person at an address, if its hash is the one of the picture they have now.
-async fn pictured(discord: &Discord, what: &str, user: &str, picture: &str) -> Option<UserId> {
+/// The person at an address, if its hash is the one of the picture they have now, and since when.
+async fn pictured(
+    discord: &Discord,
+    what: &str,
+    user: &str,
+    picture: &str,
+) -> Option<(UserId, i64)> {
     let store = &discord.app.store;
     let id = Snowflake::parse(user)?;
     let id = Ids(store).find_user(id).await.ok()??;
@@ -180,7 +189,7 @@ async fn pictured(discord: &Discord, what: &str, user: &str, picture: &str) -> O
         _ => person.avatar_updated_at?,
     };
     let key = store.discord_key().await.ok()?;
-    same(stem(picture), &picture_hash(&key, what, id.0, changed)).then_some(id)
+    same(stem(picture), &picture_hash(&key, what, id.0, changed)).then_some((id, changed))
 }
 
 async fn avatar(
@@ -188,13 +197,13 @@ async fn avatar(
     Path((user, picture)): Path<(String, String)>,
 ) -> Response {
     match pictured(&discord, "avatar", &user, &picture).await {
-        Some(id) => http::avatar_of(&discord.app, id).await.into_response(),
+        Some((id, _)) => http::avatar_of(&discord.app, id).await.into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
-/// Whether `picture` is the address a bot was given for the server's picture of today.
-async fn is_ours(discord: &Discord, what: &str, picture: &str) -> anyhow::Result<bool> {
+/// Since when the server has this picture, if `picture` is the address a bot was given for it.
+async fn is_ours(discord: &Discord, what: &str, picture: &str) -> anyhow::Result<Option<i64>> {
     let store = &discord.app.store;
     let landing = store.space_landing().await?;
     let changed = match what {
@@ -202,8 +211,7 @@ async fn is_ours(discord: &Discord, what: &str, picture: &str) -> anyhow::Result
         _ => landing.banner_updated_at,
     };
     let key = store.discord_key().await?;
-    let right = changed.map(|at| picture_hash(&key, what, Uuid::nil(), at));
-    Ok(right.is_some_and(|right| same(stem(picture), &right)))
+    Ok(changed.filter(|at| same(stem(picture), &picture_hash(&key, what, Uuid::nil(), *at))))
 }
 
 async fn icon(
@@ -211,7 +219,7 @@ async fn icon(
     Path((_guild, picture)): Path<(String, String)>,
 ) -> Response {
     match is_ours(&discord, "icon", &picture).await {
-        Ok(true) => http::space_icon_image(&discord.app).await.into_response(),
+        Ok(Some(_)) => http::space_icon_image(&discord.app).await.into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -221,11 +229,11 @@ async fn banner(
     State(discord): State<Discord>,
     Path((id, picture)): Path<(String, String)>,
 ) -> Response {
-    if let Some(id) = pictured(&discord, "banner", &id, &picture).await {
+    if let Some((id, _)) = pictured(&discord, "banner", &id, &picture).await {
         return http::banner_of(&discord.app, id).await.into_response();
     }
     match is_ours(&discord, "banner", &picture).await {
-        Ok(true) => http::space_banner_image(&discord.app).await.into_response(),
+        Ok(Some(_)) => http::space_banner_image(&discord.app).await.into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }

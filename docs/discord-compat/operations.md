@@ -329,6 +329,11 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file.
 - **A file on an answer only one person sees** can be fetched by that person and by the bot, and by nobody else. The address in the message works with the bot's token only, where Discord's works for whoever has it. The file is deleted with the answer, at the latest 15 minutes after the answer was last changed.
+- **A picture of this server in an embed**, sent at `cdn.discordapp.com` or `media.discordapp.net` as libraries write it, is shown from here and nobody outside is asked, also with link previews off.
+  That goes for the avatars and banners of people, the server's icon and banner, its emoji and the pictures of people without one, as an embed's `image` or `thumbnail` or in new components.
+  An address whose hash or number is not here today stays an outside address, and so does a file on a message, which not everybody may see.
+  After a change the old message shows the new picture, and none once it is removed.
+  The small icons beside an embed's author and footer are not shown in the app at all, wherever they are from.
 - **An edit of a deferred answer** and taking it back cannot both succeed: whoever comes second is told 10008.
 - **Whole numbers** in choices and typed options go up to 2^53 - 1, as there. A suggestion that does not fit the option's type is left out of the list.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.

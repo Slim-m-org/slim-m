@@ -6496,7 +6496,9 @@ paths:
       description: >
         Streams the image a token stands for, so a card never loads an image
         straight from the third-party host. The token gates it: only an image
-        a real preview surfaced can be proxied, never an arbitrary URL.
+        a real preview surfaced can be proxied, never an arbitrary URL. A
+        token may also stand for a picture this server holds itself (see
+        `image_token` of `Embed`), which works with previews off too.
       responses:
         "200":
           description: The image's raw bytes, sniffed rather than trusting the upstream content type.
@@ -24428,7 +24430,9 @@ components:
             guard decision 0019 already runs for link previews, or this
             deployment has not opted into outbound image fetching at all
             (`SLIMM_LINK_PREVIEWS`). Every one of those degrades identically:
-            the embed still posts, with no image.
+            the embed still posts, with no image. A picture of this server
+            itself, which a bot of the Discord-compatible API names by its
+            address there, needs no outbound fetch and is there in any case.
         thumbnail_token:
           type: [string, "null"]
           description: Same treatment as image_token, for the smaller slot.

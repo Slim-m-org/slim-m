@@ -38,6 +38,7 @@ pub mod build_id;
 mod canvas;
 mod data_key;
 mod download_slots;
+mod own_pictures;
 mod proxy_hint;
 mod storage_room;
 pub mod uplink_test;
@@ -238,6 +239,7 @@ pub(crate) mod ws;
 
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
+pub(crate) use own_pictures::OwnPicture;
 pub(crate) use space_banner::banner_response as space_banner_image;
 pub(crate) use space_icon::icon_response as space_icon_image;
 pub(crate) use user_avatars::avatar_of;
