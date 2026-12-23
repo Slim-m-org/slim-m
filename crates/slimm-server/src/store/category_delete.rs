@@ -58,7 +58,7 @@ async fn move_channels_into_parent(
     let moving = sqlx::query_scalar!(
         r#"SELECT id AS "id!: ChannelId" FROM channels
            WHERE category_id = ? AND deleted_at IS NULL
-             AND room_owner_id IS NULL AND room_lobby_id IS NULL
+             AND room_owner_id IS NULL AND room_lobby_id IS NULL AND private_under IS NULL
            ORDER BY position, created_at, id"#,
         from
     )
@@ -76,11 +76,12 @@ async fn move_channels_into_parent(
         .execute(&mut **tx)
         .await?;
     }
-    // A temporary room sits at its lobby's position, which just changed.
+    // A temporary room sits at its lobby's position and a private thread at its channel's, which just changed.
     sqlx::query!(
         "UPDATE channels SET category_id = ?, permissions_synced = 0,
              position = COALESCE(
-                 (SELECT l.position FROM channels l WHERE l.id = channels.room_lobby_id),
+                 (SELECT l.position FROM channels l 
+                  WHERE l.id = COALESCE(channels.room_lobby_id, channels.private_under)),
                  position)
          WHERE category_id = ?",
         parent,

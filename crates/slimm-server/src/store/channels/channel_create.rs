@@ -132,7 +132,7 @@ impl Store {
             let creatable_kind = matches!(
                 existing.kind.as_str(),
                 TEXT_CHANNEL_KIND | VOICE_CHANNEL_KIND | CANVAS_CHANNEL_KIND
-            ) && existing.parent_message_id.is_none();
+            ) && !existing.is_thread();
             if !creatable_kind {
                 return Err(CreateChannelError::IdConflict);
             }
