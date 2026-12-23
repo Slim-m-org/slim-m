@@ -1217,6 +1217,7 @@
 "test/features/messages/edit_history_diff_perf_test.dart": 0.7,
 "test/features/messages/edit_history_diff_test.dart": 0.7,
 "test/features/messages/edit_history_sheet_test.dart": 1.5,
+"test/features/messages/embed_formatting_test.dart": 1.5,
 "test/features/messages/embed_link_a11y_test.dart": 0.8,
 "test/features/messages/embed_markdown_test.dart": 1.5,
 "test/features/messages/embed_row_overlap_test.dart": 2.6,

@@ -65,6 +65,7 @@ pub(crate) struct Sessions {
     /// What the sessions hold in memory.
     pub(super) held: Arc<super::ledger::Ledger>,
     pub(super) shared: Arc<super::shared::Shared>,
+    pub(super) leftovers: Arc<super::leftovers::Leftovers>,
 }
 
 impl All {
@@ -156,6 +157,24 @@ impl Sessions {
         let ended = over.map(|one| one.orders.clone()).collect();
         all.sessions.insert(id, entry);
         Some(ended)
+    }
+
+    /// The other sessions of the bot, whichever part of it they are.
+    pub(super) fn others(&self, id: &str, bot: UserId) -> Vec<mpsc::Sender<Order>> {
+        let all = self.all();
+        let others = all.sessions.iter();
+        let others = others.filter(|(other, one)| other.as_str() != id && one.bot == bot);
+        others.map(|(_, one)| one.orders.clone()).collect()
+    }
+
+    /// Whether the same part of the bot has started another session since.
+    pub(super) fn is_replaced(&self, id: &str) -> bool {
+        let all = self.all();
+        let Some(own) = all.sessions.get(id) else {
+            return false;
+        };
+        let mut all = all.sessions.values();
+        all.any(|one| one.bot == own.bot && one.shard == own.shard && one.number > own.number)
     }
 
     /// The other sessions of the same part of the bot.

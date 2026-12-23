@@ -72,3 +72,4 @@ The app reads these fields already; until they are in the message it draws what 
 - A private answer has no line about its command on the person's other devices.
 - The role list of a form holds the roles somebody has, because only role managers may read the full list.
 - A link written `[words](address)` in an embed is not drawn as a link.
+- A title of an embed that is a link is drawn as plain text, so that nothing in it leads anywhere else.

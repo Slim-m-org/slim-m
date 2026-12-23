@@ -69,6 +69,10 @@ impl Translator {
 
 impl Session {
     pub(super) async fn translate(&mut self, event: Event) -> anyhow::Result<Outcome> {
+        // One that was handed on by an earlier session can still come in by itself.
+        if self.lately.was_handed_on(&event) {
+            return Ok(Outcome::Go);
+        }
         let (app, ctx) = (self.discord.app.clone(), self.native.ctx().clone());
         let shown = self.translator.filter.show(&app, &ctx, event.clone()).await;
         let view = self.view().sharing(self.discord.sessions.shared.of(&event));
@@ -88,6 +92,7 @@ impl Session {
         };
         for one in told {
             self.tell(one.name, one.data, one.private)?;
+            self.remember(&event, one.private);
         }
         Ok(Outcome::Go)
     }

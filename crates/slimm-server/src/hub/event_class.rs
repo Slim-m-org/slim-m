@@ -3,6 +3,7 @@
 //! permissions, and which of the two channels it fans out on.
 
 use super::{CanvasEvent, Event, MessageEvent};
+use crate::ids::{ChannelId, UserId};
 use crate::store::InteractionKind;
 
 /// Whether this event means somebody's permissions may have moved.
@@ -257,5 +258,15 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
             interaction.kind == InteractionKind::Autocomplete
         }
         Event::Stamped { event, .. } => is_ephemeral(event),
+    }
+}
+
+/// Whose new message this is and where: they are done typing it.
+pub(super) fn sender_of(event: &Event) -> Option<(ChannelId, UserId)> {
+    match event {
+        Event::Message(MessageEvent::Created { message, .. }) => {
+            Some((message.channel_id, message.author_id?))
+        }
+        _ => None,
     }
 }

@@ -114,6 +114,15 @@ async fn whole(
     if guild.is_some() && !may_read && !speaks_to_bot {
         blank(&mut wire);
     }
+    if guild.is_some()
+        && !may_read
+        && let Some(Some(parent)) = &mut wire.referenced_message
+    {
+        let bot = view.ids().user(view.bot()).await?;
+        if parent.author.id != bot && !parent.mentions.iter().any(|one| one.id == bot) {
+            blank(parent);
+        }
+    }
     let mut data = serde_json::to_value(&wire)?;
     if let Some(member) = member {
         data["member"] = serde_json::to_value(member.without_user())?;
