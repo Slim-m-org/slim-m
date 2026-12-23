@@ -29,6 +29,14 @@ pub(super) async fn anonymize_authored_content(
     );
     exec!(
         tx,
+        "INSERT OR IGNORE INTO blocked_author_canvas_comments (comment_id, author_id)
+         SELECT id, author_id FROM canvas_comments
+         WHERE author_id = ? AND EXISTS (SELECT 1 FROM user_blocks WHERE blocked_id = ?)",
+        user_id,
+        user_id
+    );
+    exec!(
+        tx,
         "UPDATE canvas_comments SET author_id = NULL WHERE author_id = ?",
         user_id
     );

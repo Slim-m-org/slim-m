@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.object_id AS \"object_id!: CanvasObjectId\",\n                      COUNT(*) AS \"count!: i64\",\n                      EXISTS(SELECT 1 FROM canvas_comment_resolutions r\n                             WHERE r.object_id = c.object_id) AS \"resolved!: bool\"\n               FROM canvas_comments c\n               JOIN canvas_objects o ON o.id = c.object_id\n               WHERE c.channel_id = ? AND c.deleted_at IS NULL AND o.deleted_at IS NULL\n                 AND NOT EXISTS (\n                     SELECT 1 FROM user_blocks b\n                     WHERE b.blocker_id = ? AND b.blocked_id = COALESCE(c.author_id,\n                         (SELECT k.author_id FROM blocked_author_canvas_comments k\n                          WHERE k.comment_id = c.id)))\n               GROUP BY c.object_id ORDER BY MIN(c.id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "object_id!: CanvasObjectId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_comments",
+            "name": "object_id"
+          }
+        }
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "resolved!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "9ba7686c8e899753d215ecc93becc6dc8d4995c61f6c8e5d2db40b69d6f38de8"
+}

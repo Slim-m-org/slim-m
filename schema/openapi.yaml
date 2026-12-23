@@ -9356,8 +9356,10 @@ paths:
       description: >
         Requires `VIEW_CHANNEL`, the same gate as the viewport read. Lists
         live objects that have at least one live comment, so a client can draw
-        a badge without reading every thread. No pagination: it is bounded by
-        the board's object cap.
+        a badge without reading every thread. Comments by someone the caller
+        blocks are not counted, including after that account is deleted, and an
+        object with only such comments is not listed. No pagination: it is
+        bounded by the board's object cap.
       responses:
         "200":
           description: One entry per commented object.
