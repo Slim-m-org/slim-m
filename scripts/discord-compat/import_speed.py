@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import random
+import re
 import signal
 import sqlite3
 import subprocess
@@ -133,6 +134,48 @@ class Talker(threading.Thread):
             except (OSError, urllib.error.HTTPError):
                 self.failed += 1
             time.sleep(max(0.0, 0.5 - (time.monotonic() - began)))
+
+
+class Lock(threading.Thread):
+    """Asks for the database's one place to write twice a second, and notes how long that took."""
+
+    def __init__(self, database: Path):
+        super().__init__(daemon=True)
+        self.database, self.waits, self.log_mb, self.running = database, [], 0, True
+
+    def run(self):
+        db = sqlite3.connect(self.database, timeout=120, isolation_level=None)
+        log = Path(f"{self.database}-wal")
+        while self.running:
+            began = time.monotonic()
+            db.execute("BEGIN IMMEDIATE")
+            waited = time.monotonic() - began
+            db.execute("ROLLBACK")
+            self.waits.append((waited, time.strftime("%H:%M:%S")))
+            self.log_mb = max(self.log_mb, log.stat().st_size // 2**20 if log.exists() else 0)
+            time.sleep(0.5)
+        db.close()
+
+    def found(self) -> dict:
+        worst = [[at, round(waited * 1000)] for waited, at in sorted(self.waits, reverse=True)[:20]]
+        times = {k: v for k, v in summary([w for w, _ in self.waits]).items() if k != "sent"}
+        return {"asked": len(self.waits), **times, "worst": worst, "log_at_most_mb": self.log_mb}
+
+
+def optimizing(folder: Path) -> list:
+    """Each time the server's own PRAGMA optimize took over a second, with its time (UTC); shorter ones are not logged."""
+    lines = re.sub(r"\x1b\[[0-9;]*m", "", (folder / "server.log").read_text(errors="replace")).splitlines()
+    slow = [line for line in lines if "slow statement" in line and "PRAGMA" in line]
+    return [[line[11:19], float(re.search(r"elapsed_secs=([0-9.]+)", line)[1])] for line in slow]
+
+
+def optimize(database: Path) -> float:
+    """How long it takes with nobody else there, by the SQLite of this script."""
+    db = sqlite3.connect(database, isolation_level=None)
+    db.execute("PRAGMA analysis_limit = 400")
+    began = time.monotonic()
+    db.execute("PRAGMA optimize").fetchall()
+    return round(time.monotonic() - began, 3)
 
 
 def prepare(server: Server) -> str:
@@ -278,14 +321,16 @@ def main():
         quiet.running = False
         quiet.join()
         agree(server, fake)
-        busy = Talker(server, channel)
+        busy, lock = Talker(server, channel), Lock(folder / "slimm.db")
         notes, began = {}, time.monotonic()
         server.ask("POST", "/discord-import/start", {"options": json.loads(args.options)})
         busy.start()
+        lock.start()
         over = watch(server, args, notes)
         seconds = time.monotonic() - began
-        busy.running = False
+        busy.running = lock.running = False
         busy.join()
+        lock.join()
         notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
         again = {"again": copy_again(server, fake, args)} if args.again else {}
         server.kill()
@@ -304,7 +349,10 @@ def main():
             "media_mb": sum(f.stat().st_size for f in (folder / "media").rglob("*") if f.is_file()) // 2**20,
             "send_before": summary(quiet.times),
             "send_during": {**summary(busy.times), "failed": busy.failed},
+            "waits_to_write": lock.found(),
+            "slow_optimize_seconds": optimizing(folder),
             "database": look_at(folder / "slimm.db"),
+            "optimize_alone_seconds": optimize(folder / "slimm.db"),
             "difference_kinds": sorted({d["kind"] for d in report["differences"]}),
             **notes,
             **again,

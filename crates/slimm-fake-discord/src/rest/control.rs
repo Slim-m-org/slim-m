@@ -81,7 +81,7 @@ pub async fn go_on(State(fake): State<Fake>) -> Json<Value> {
                 _ => {}
             }
         }
-        if matches!(chan.kind, 4 | 14 | 15) || chan.archived || at % 3 != 0 {
+        if matches!(chan.kind, 4 | 14 | 15 | 16) || chan.archived || at % 3 != 0 {
             continue;
         }
         for n in 0..5 {

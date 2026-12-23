@@ -54,6 +54,9 @@ The numbers are from made-up data.
 | 33,551 | 410 | off | with | 82 s | 411 | 4, 30, 53 ms | 86 MB |
 | 33,551, killed 11 times | 410 | off | with | 75 s | 449 | 10, 48, 212 ms | 92 MB |
 | about 33,600 | 410 | as measured | with | 116 s | 290 | p95 96 ms, worst 489 ms | not noted |
+| 334,568, killed 5 times | 4,102 | as measured | with | 2,118 s | 158 | 9, 491, 4,209 ms | 135 MB |
+| the same server again, after 15,000 changes | 4,102 | as measured | with | 1,126 s | compared, not copied | 8, 332, 9,975 ms | 135 MB |
+| the same server into an empty Space | 4,102 | as measured | with | 1,493 s | 224 | nobody wrote | 140 MB |
 
 - Killing the server with `SIGKILL` every six seconds cost nothing but the messages people sent in that moment: 6 of 150 failed. It was back after 0.1 to 0.5 s.
   The two copies of the same server, one killed and one not, were compared message by message: 431 channels, no difference.
@@ -61,9 +64,27 @@ The numbers are from made-up data.
 - **Files are the slowest step where there are many.** The 33,551 messages took 18 s and their 5,300 files and pictures a minute, 100 to 150 a second with 16 at once on a disk that others used as well.
 - The first row was measured with an earlier build, before several of the changes that make a page cheaper to write.
 
+### The copy of 300,000 messages
+
+The three last rows of the table are one run, made for correctness on a computer that was very busy (load of 30 to 60).
+The server was killed at five random moments of the first copy.
+Then 5,860 messages were deleted on the made-up Discord, 4,546 edited and 1,335 written, 3,321 got other reactions, and one page came back empty for no reason.
+
+| Compared with Discord, field by field | Copy that was killed and repeated | New copy |
+| --- | --- | --- |
+| Messages | 329,680 | 329,680 |
+| Missing, doubled | 0, 0 | 0, 0 |
+| Channels in another order | 0 | 0 |
+| Messages with a field that differs | 0 | 0 |
+
+- `scripts/discord-compat/against_discord.py` compares, and shares no code with the importer.
+- The two copies differ from each other in what one of them saw before it was deleted: 559 replies still name an original that is gone, which a new copy cannot know. 219 messages kept old details of super reactions beside them; that was a fault and is fixed.
+- The database has 417 MB, about 1.2 KB a message, with the search index.
+- Reading took 1,036 s, because the largest channel has 83,000 messages and gives 100 a second. The files took most of the 880 s after that.
+- 7 messages people sent failed in the first copy, which includes the kills. 2 failed in the second without a kill: SQLite's `PRAGMA optimize` held the database for 30 s on the overloaded disk.
+
 ### Runs that did not finish
 
-- **300,000 messages at the measured limits**: 241,000 after four minutes and 301,000 after nine. What was left was one channel, which gives 100 a second. The script that measures lost its sign-in after fifteen minutes and ended the run.
 - **5 million messages, 68,377 channels and threads, limits four times as fast, without files**, three tries:
   1. Stopped after three minutes. All channels were made in one transaction, which kept the database for longer than the five seconds others wait. They are made fifty at a time now, and an error of that kind no longer stops the copy.
   2. 1.8 million in 28 minutes, then ended by hand. It began with 1,580 messages a second and had fallen to 546, because each page needed hundreds of small statements and each thread two or three transactions of its own. The database had 2.2 GB by then.
