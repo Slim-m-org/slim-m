@@ -13,6 +13,7 @@ from discord.gateway import DiscordWebSocket
 
 API = os.environ["API"]
 discord.http.Route.BASE = f"{API}/api/v10"
+discord.asset.Asset.BASE = f"{API}/cdn"
 DiscordWebSocket.DEFAULT_GATEWAY = yarl.URL(API.replace("http", "ws", 1) + "/gateway/")
 ICON = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -82,9 +83,11 @@ async def channels(guild, member):
     await look("ticket", ticket.name)
     await ticket.set_permissions(member, view_channel=True, send_messages=False)
     await ticket.set_permissions(member, overwrite=None)
-    await ticket.edit(name="closed-1", topic="Done", slowmode_delay=10, nsfw=True)
+    ticket = await ticket.edit(name="closed-1", topic="Done", slowmode_delay=10, nsfw=True)
     await hear("guild_channel_update:closed-1")
     same("edited", (ticket.slowmode_delay, ticket.nsfw), (10, True))
+    cached = guild.get_channel(ticket.id)
+    same("cached", (cached.slowmode_delay, cached.nsfw), (10, True))
     second = await guild.create_text_channel("second", category=category)
     await second.move(beginning=True)
     await second.edit(sync_permissions=True)
@@ -144,6 +147,11 @@ async def settings(guild):
     before = guild.name
     await guild.edit(name="Renamed", icon=ICON)
     await hear("guild_update:Renamed")
+    # The picture is a change of its own there, with an event of its own.
+    for _ in range(100):
+        if guild.icon:
+            break
+        await asyncio.sleep(0.05)
     same("icon", len(await guild.icon.read()) > 0, True)
     await guild.edit(name=before, icon=None)
     same("counts", (await client.fetch_guild(guild.id)).approximate_member_count >= 3, True)

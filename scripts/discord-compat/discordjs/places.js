@@ -9,14 +9,16 @@ const failed = (where) => (error) => say('error', `${where}: ${error?.stack ?? e
 process.on('unhandledRejection', failed('unhandled'));
 
 const client = new Client({
-  rest: { api: `${process.env.API}/api` },
+  rest: { api: `${process.env.API}/api`, cdn: `${process.env.API}/cdn` },
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildInvites],
 });
 const heard = [];
-for (const name of ['ChannelCreate', 'ChannelDelete', 'ThreadCreate', 'ThreadDelete', 'InviteCreate', 'InviteDelete']) {
+for (const name of ['ChannelCreate', 'ChannelDelete', 'ThreadCreate', 'InviteCreate', 'InviteDelete']) {
   client.on(Events[name], (it) => heard.push(`${name}:${it.code ?? it.name}`));
 }
+// Raw, because discord.js drops the thread itself when the reply to its own call comes first.
+client.on(Events.Raw, ({ t, d }) => { if (t === 'THREAD_DELETE') heard.push(`gone:${d.id}`); });
 client.on(Events.ChannelUpdate, (_, now) => heard.push(`ChannelUpdate:${now.name}`));
 client.on(Events.ThreadUpdate, (_, now) => heard.push(`ThreadUpdate:${now.name}`));
 client.on(Events.GuildUpdate, (_, now) => heard.push(`GuildUpdate:${now.name}`));
@@ -27,6 +29,11 @@ const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 async function hear(what) {
   for (let i = 0; i < 100 && !heard.includes(what); i++) await sleep(50);
   if (!heard.includes(what)) throw new Error(`never heard ${what}, only ${heard.join(' ')}`);
+}
+/** For what discord.js only knows from the event that follows a call. */
+async function until(what, test) {
+  for (let i = 0; i < 100 && !test(); i++) await sleep(50);
+  if (!test()) throw new Error(`${what} never came`);
 }
 function same(what, given, right) {
   if (JSON.stringify(given) !== JSON.stringify(right)) {
@@ -59,7 +66,7 @@ async function channels(guild, member) {
   await hear('ChannelCreate:ticket-1');
   await look('ticket', ticket.name);
   await ticket.permissionOverwrites.edit(member.id, { SendMessages: false });
-  same('closed', ticket.permissionsFor(member).has(PermissionFlagsBits.SendMessages), false);
+  await until('closed', () => !ticket.permissionsFor(member).has(PermissionFlagsBits.SendMessages));
   await ticket.permissionOverwrites.delete(member.id);
   await ticket.edit({ name: 'closed-1', topic: 'Done', rateLimitPerUser: 10, nsfw: true });
   await hear('ChannelUpdate:closed-1');
@@ -98,7 +105,7 @@ async function threads(guild, member) {
   await talk.leave();
   await talk.join();
   await talk.delete();
-  await hear('ThreadDelete:Talk about it');
+  await hear(`gone:${talk.id}`);
   const forum = await guild.channels.create({ name: 'help', type: ChannelType.GuildForum });
   const post = await forum.threads.create({ name: 'It does not start', message: { content: 'Since today' } });
   same('post', (await post.fetchStarterMessage()).content, 'Since today');
@@ -150,4 +157,5 @@ async function start() {
 
 client.once(Events.ClientReady, () => start().catch(failed('start')));
 client.on(Events.Error, failed('client'));
+client.rest.on('rateLimited', (it) => say('waits', `${it.method} ${it.route} for ${it.timeToReset} ms`));
 client.login(process.env.TOKEN).catch(failed('login'));
