@@ -177,7 +177,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # rustflags is empty because the action's -D warnings would replace the linker flag in .cargo/config.toml.
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          rustflags: ""
       - name: build (release)
         run: cargo build --locked --release --bin slimm-server
       - name: binary size budget

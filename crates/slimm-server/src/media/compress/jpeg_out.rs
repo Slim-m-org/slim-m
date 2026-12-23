@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Shrinking a photograph and writing it as a JPEG every client can draw.
 
-use fast_image_resize::images::Image;
-use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
-use image::DynamicImage;
+use fast_image_resize::images::{TypedImage, TypedImageRef};
+use fast_image_resize::pixels::{InnerPixel, U8, U8x3};
+use fast_image_resize::{FilterType, PixelTrait, ResizeAlg, ResizeOptions, Resizer};
+use image::{DynamicImage, GrayImage, RgbImage};
 use jpeg_encoder::{ColorType, Encoder, QuantizationTableType, SamplingFactor};
 
 use super::Metadata;
@@ -129,20 +130,29 @@ fn shrink(image: DynamicImage, long_edge: u32) -> Option<DynamicImage> {
     let scale = f64::from(long_edge) / f64::from(w.max(h));
     let nw = ((f64::from(w) * scale).round() as u32).max(1);
     let nh = ((f64::from(h) * scale).round() as u32).max(1);
-    let gray = image.color().channel_count() <= 2;
-    let (pixels, kind) = if gray {
-        (image.into_luma8().into_raw(), PixelType::U8)
+    Some(if image.color().channel_count() <= 2 {
+        let mut small = GrayImage::new(nw, nh);
+        scale_into::<U8>(&image.into_luma8(), (w, h), &mut small, (nw, nh))?;
+        DynamicImage::ImageLuma8(small)
     } else {
-        (image.into_rgb8().into_raw(), PixelType::U8x3)
-    };
-    let source = Image::from_vec_u8(w, h, pixels, kind).ok()?;
-    let mut target = Image::new(nw, nh, kind);
-    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
-    Resizer::new().resize(&source, &mut target, &options).ok()?;
-    let raw = target.into_vec();
-    Some(if gray {
-        DynamicImage::ImageLuma8(image::GrayImage::from_raw(nw, nh, raw)?)
-    } else {
-        DynamicImage::ImageRgb8(image::RgbImage::from_raw(nw, nh, raw)?)
+        let mut small = RgbImage::new(nw, nh);
+        scale_into::<U8x3>(&image.into_rgb8(), (w, h), &mut small, (nw, nh))?;
+        DynamicImage::ImageRgb8(small)
     })
+}
+
+/// Scales `source` into `target`, both of the pixels `P`. Naming the kind here, where
+/// `Resizer::resize` would find it out as it runs, leaves the code for the other eleven kinds
+/// out of the binary.
+fn scale_into<P: PixelTrait + InnerPixel>(
+    source: &[u8],
+    (w, h): (u32, u32),
+    target: &mut [u8],
+    (nw, nh): (u32, u32),
+) -> Option<()> {
+    let source = TypedImageRef::<P>::from_buffer(w, h, source).ok()?;
+    let mut target = TypedImage::<P>::from_buffer(nw, nh, target).ok()?;
+    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
+    let done = Resizer::new().resize_typed(&source, &mut target, &options);
+    done.ok()
 }

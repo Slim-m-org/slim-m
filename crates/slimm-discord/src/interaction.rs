@@ -160,11 +160,13 @@ impl ReplyFlags {
 pub struct Modal {
     pub custom_id: String,
     pub title: String,
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub components: Vec<Component>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Suggestions {
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub choices: Vec<Choice>,
 }

@@ -30,7 +30,10 @@ pub(crate) struct Extras {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) controls: BTreeMap<String, ControlExtra>,
     /// The sent layout, for messages built from the newer components.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "slimm_discord::loose::nested"
+    )]
     pub(crate) layout: Vec<Component>,
     /// An upload's alternative text, by the file's hash.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -89,6 +92,7 @@ pub(crate) struct SentText {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct EmbedExtra {
+    #[serde(deserialize_with = "slimm_discord::loose::nested")]
     pub(crate) sent: Embed,
     stored: String,
 }

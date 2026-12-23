@@ -53,7 +53,10 @@ pub struct CommandBody {
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localizations: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::nested"
+    )]
     pub options: Option<Vec<CommandOption>>,
     /// Absent leaves an edit alone; null means everybody.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
