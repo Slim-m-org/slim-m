@@ -283,6 +283,16 @@ impl Store {
         Ok(left.unwrap_or(0).max(0))
     }
 
+    /// Whether a copy that runs or rests has not reached the first message of this channel yet.
+    pub(crate) async fn is_history_being_copied(&self, channel: ChannelId) -> anyhow::Result<bool> {
+        let known = "SELECT EXISTS (SELECT 1 FROM discord_channels d JOIN discord_imports i ON i.guild_id = d.guild_id
+                WHERE d.channel_id = ? AND d.state IN ('waiting', 'reading') AND i.state IN ('running', 'paused'))";
+        Ok(sqlx::query_scalar(known)
+            .bind(channel)
+            .fetch_one(&self.pool)
+            .await?)
+    }
+
     /// How many messages keep which part beside them; the text as sent is there as well and no loss.
     pub(crate) async fn count_imported_extras(&self) -> anyhow::Result<Vec<(String, i64)>> {
         Ok(sqlx::query_as(

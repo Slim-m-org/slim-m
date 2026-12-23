@@ -3,6 +3,7 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_fake_discord::rest::TOKEN;
 use slimm_server::discord::import::Options;
@@ -207,4 +208,38 @@ async fn the_overview_names_the_copy_that_is_here_and_not_the_newest_try() {
     let removal = ("POST", "/discord-import/removal");
     let (status, answer) = ask(&side, &owner, removal, name).await;
     assert!(status.is_success(), "{status} {answer}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reader_learns_whether_older_messages_are_still_to_come() {
+    let side = Side::new("import-api-history", Spec::default()).await;
+    let world = side.fake.world();
+    let id_of = |name: &str| world.channels.iter().find(|c| c.name == name).unwrap().id;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 40);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 200).await;
+    let reader = token_with(&side, Permissions::SEND_MESSAGES).await;
+    let general = side.id(Kind::Channel, id_of("general")).await;
+    let general = format!("/channels/{general}/history-copy");
+    let is_copying = async || ask(&side, &reader, ("GET", &general), Value::Null).await;
+    let (yes, no) = (
+        json!({ "is_copying": true }),
+        json!({ "is_copying": false }),
+    );
+    assert_eq!(is_copying().await, (StatusCode::OK, yes.clone()));
+    side.imports().pause(&side.state).await.unwrap();
+    assert_eq!(is_copying().await, (StatusCode::OK, yes));
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    side.imports().start(&side.state, None).await.unwrap();
+    side.done().await;
+    assert_eq!(is_copying().await, (StatusCode::OK, no));
+    let hidden = side.id(Kind::Channel, id_of("mods-only")).await;
+    let mut refused = Vec::new();
+    for channel in [hidden, uuid::Uuid::now_v7()] {
+        let path = format!("/channels/{channel}/history-copy");
+        refused.push(ask(&side, &reader, ("GET", &path), Value::Null).await);
+    }
+    assert_eq!(refused[0].0, StatusCode::FORBIDDEN);
+    assert_eq!(refused[0], refused[1], "it tells that the channel exists");
 }

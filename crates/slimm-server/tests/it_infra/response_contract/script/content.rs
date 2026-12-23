@@ -458,6 +458,12 @@ pub(super) async fn message_calls(c: &mut Contract, root: &str, channel: &str) -
         root,
     )
     .await;
+    c.get(
+        "getChannelHistoryCopy",
+        &format!("/channels/{channel}/history-copy"),
+        root,
+    )
+    .await;
 
     // Before the list, so listMessages validates a message carrying link_previews_removed: true.
     c.bare(

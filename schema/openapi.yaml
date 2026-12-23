@@ -7266,6 +7266,34 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/history-copy:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: getChannelHistoryCopy
+      tags: [messages]
+      summary: Whether a channel's older messages are still being copied in.
+      description: >
+        For whoever sees the channel or thread. A copy fills a channel from its newest message
+        to its oldest, so while this is true the oldest message here is not the first one.
+        False once the channel is filled, and in every channel that is not copied. Ask it when
+        a reader reaches the oldest message. Served when `history_copy` is in `capabilities`.
+      responses:
+        "200":
+          description: Whether older messages are still to come.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelHistoryCopy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels/{channelId}/messages/search:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
@@ -17895,7 +17923,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_claim_codes]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_claim_codes, history_copy]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -17912,7 +17940,9 @@ components:
             exists. `canvas_comments` means canvas objects take comment
             threads (`listCanvasComments`). `discord_claim_codes` means a
             member can become somebody copied from Discord with a code from an
-            administrator (`claimDiscordPerson`).
+            administrator (`claimDiscordPerson`). `history_copy` means a channel
+            says whether its older messages are still being copied in
+            (`getChannelHistoryCopy`).
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -25821,6 +25851,13 @@ components:
               description: >-
                 Who pinned it. Null once that account has been anonymized,
                 exactly as author_id is.
+
+    ChannelHistoryCopy:
+      type: object
+      required: [is_copying]
+      properties:
+        is_copying:
+          type: boolean
 
     PinCount:
       type: object
