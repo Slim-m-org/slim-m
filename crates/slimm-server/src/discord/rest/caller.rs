@@ -101,6 +101,11 @@ impl Caller {
         self.native.charge(&self.discord, class)
     }
 
+    /// The same for an answer as large as `count` of them, before anything of it is read.
+    pub(super) fn charge_many(&self, class: Class, count: usize) -> Answer<()> {
+        self.native.charge_many(&self.discord, class, count)
+    }
+
     /// For after a step that was paid for: the rest of the same call is free. See "One path" in
     /// docs/discord-compat/design.md for why.
     pub(super) fn has_paid(&mut self) {

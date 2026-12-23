@@ -18,8 +18,10 @@ use super::caller::{Ask, At, Caller};
 use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::Answer;
+use crate::discord::view::MEMBERS_PER_CALL;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
+use crate::ratelimit::Class;
 use crate::store::now_ms;
 
 const DAY_MS: i64 = 86_400_000;
@@ -103,6 +105,9 @@ async fn idle(caller: &Caller, ask: &Prune) -> Answer<Vec<UserId>> {
     if !mine.contains(Permissions::KICK_MEMBERS) {
         return Err(error::MISSING_PERMISSIONS.into());
     }
+    // Everybody is read, so every native page of the list is paid for.
+    let everybody = usize::try_from(store.member_count().await?).unwrap_or_default();
+    caller.charge_many(Class::AuthedRead, everybody.div_ceil(MEMBERS_PER_CALL))?;
     let mut ignored = Vec::new();
     for role in &ask.include_roles {
         ignored.push(caller.role(*role).await?.id.0);

@@ -105,7 +105,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
 - A call that takes several native steps is charged once, before the first, and the steps run on `lookup()`. A library repeats a refused call as soon as one step can be paid for; with a charge for each, the first step would use that up every time and the call would never end.
   Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
-  Of the files of one message only the first can be refused; the others are counted as far as the budget goes.
+  The files of one message are charged together before the first is stored, by the number its body names.
+  Where the body comes after the files, as discord.js sends it, each is charged as it arrives, and a refusal asks for a wait after which twice as many fit.
+  What reads a whole list for one answer, such as who reacted or who a prune would reach, costs one call for each page of it, before the first is read.
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent.
   A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.

@@ -59,6 +59,7 @@ mod place_events;
 mod pointed_later;
 mod pointed_pictures;
 mod polls;
+mod priced;
 mod private_answers;
 mod private_files;
 mod private_thread_people;
