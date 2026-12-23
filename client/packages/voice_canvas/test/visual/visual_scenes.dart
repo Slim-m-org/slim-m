@@ -8,6 +8,8 @@ library;
 import 'package:flutter/rendering.dart';
 import 'package:slimm_voice_canvas/src/canvas_cursors.dart';
 import 'package:slimm_voice_canvas/src/canvas_document.dart';
+import 'package:slimm_voice_canvas/src/canvas_frame_painter.dart';
+import 'package:slimm_voice_canvas/src/canvas_object_painter.dart';
 import 'package:slimm_voice_canvas/src/canvas_painters.dart';
 import 'package:slimm_voice_canvas/src/canvas_stroke_drafts.dart';
 import 'package:slimm_voice_canvas/src/selection_painter.dart';
@@ -39,6 +41,23 @@ void paintCanvasComposite(
     Paint()..color = theme.surfaceBase,
   );
   GridPainter(document: document, line: theme.borderSubtle).paint(canvas, size);
+  final frames = FramePainter(
+    document: document,
+    objects: ObjectPainter(
+      ink: VisualCanvasColors.annotation,
+      inkColors: const {},
+      palette: NotePalette(
+        textInk: theme.textPrimary,
+        boardBackground: theme.surfaceBase,
+      ),
+      textFontFamily: visualSansFamily,
+      noteSpans: null,
+      textSpans: null,
+      noteSpansRevision: 0,
+      elevationShadow: visualFloatShadow,
+    ),
+  )..paint(canvas, size);
+  frames.dispose();
   StrokePainter(
     document: document,
     ink: VisualCanvasColors.annotation,
