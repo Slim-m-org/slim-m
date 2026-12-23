@@ -17372,7 +17372,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -17387,7 +17387,9 @@ components:
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
             exists. `canvas_comments` means canvas objects take comment
-            threads (`listCanvasComments`).
+            threads (`listCanvasComments`). `discord_api` means bots written
+            for Discord can connect, under `/api/v10`; a client shows what
+            counts for such bots only when it is there.
 
 
             slim-m's safety model is manual reporting plus blocking and
