@@ -1637,6 +1637,7 @@
 "test/features/settings/audit_log_pane_test.dart": 2.9,
 "test/features/settings/auto_update_preference_test.dart": 1.3,
 "test/features/settings/avatar_settings_section_picker_test.dart": 2.5,
+"test/features/settings/bot_discord_rights_test.dart": 1.5,
 "test/features/settings/bot_member_list_section_test.dart": 2.4,
 "test/features/settings/bot_permissions_sheet_test.dart": 2.3,
 "test/features/settings/bot_prefix_sheet_test.dart": 3.8,

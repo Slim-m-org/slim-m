@@ -18,6 +18,7 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../routing/routes.dart';
 import '../../../../widgets/labeled_field.dart';
+import '../../../members/widgets/bot_discord_rights.dart';
 import '../../../members/widgets/bot_permission_toggles.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../providers/secret_reveal.dart';
@@ -61,6 +62,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
 
   /// The bot's managed-role grant. Defaults to none.
   int _permissions = 0;
+  List<String> _discordRights = const [];
 
   final _revealKey = GlobalKey();
 
@@ -135,6 +137,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
             created = await client.createBot(
               username,
               permissions: _permissions,
+              discordRights: _discordRights,
               prefix: prefix.isEmpty ? null : prefix,
               password: password,
             );
@@ -154,15 +157,16 @@ class _BotsPaneState extends ConsumerState<BotsPane>
         _username.clear();
         _prefix.clear();
         _permissions = 0;
+        _discordRights = const [];
       }
     });
     if (ok) await _suggestPrefix(refresh: true);
   }
 
   String _permissionsSummary() {
-    final count = Perm.editable
-        .where((e) => _permissions.hasPermission(e.$1))
-        .length;
+    final count =
+        Perm.editable.where((e) => _permissions.hasPermission(e.$1)).length +
+        _discordRights.length;
     return count == 0 ? 'None granted' : '$count granted';
   }
 
@@ -255,6 +259,10 @@ class _BotsPaneState extends ConsumerState<BotsPane>
                 BotPermissionToggles(
                   value: _permissions,
                   onChanged: (v) => setState(() => _permissions = v),
+                ),
+                BotDiscordRights(
+                  value: _discordRights,
+                  onChanged: (v) => setState(() => _discordRights = v),
                 ),
               ],
             ),

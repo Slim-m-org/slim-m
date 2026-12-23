@@ -30,12 +30,16 @@ class PermissionRow extends StatelessWidget {
     super.key,
     required this.label,
     required this.control,
+    this.description,
     this.controlBelow = false,
     this.dimmed = false,
   });
 
   /// The permission's name, as `Perm.editable` words it.
   final String label;
+
+  /// What it lets somebody do, for one its name does not explain.
+  final String? description;
 
   /// The control that sets this permission: a toggle, or a segmented
   /// allow/inherit/deny. It carries its own semantic label, since only it
@@ -54,12 +58,25 @@ class PermissionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final text = Text(
+    final name = Text(
       label,
       style: AppText.ui.copyWith(
         color: dimmed ? tokens.textSecondary : tokens.textPrimary,
       ),
     );
+    final text = description == null
+        ? name
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.s4,
+            children: [
+              name,
+              Text(
+                description!,
+                style: AppText.caption.copyWith(color: tokens.textSecondary),
+              ),
+            ],
+          );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
@@ -75,6 +92,7 @@ class PermissionRow extends StatelessWidget {
           : Row(
               children: [
                 Expanded(child: text),
+                if (description != null) const SizedBox(width: AppSpacing.s12),
                 control,
               ],
             ),

@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../../members/widgets/bot_discord_rights.dart';
 import '../../../members/widgets/bot_permission_toggles.dart';
 import '../../widgets/admin_token_password.dart';
 
@@ -35,6 +36,9 @@ class _BotPermissionsSheet extends ConsumerStatefulWidget {
 class _BotPermissionsSheetState extends ConsumerState<_BotPermissionsSheet>
     with GuardedActionState<_BotPermissionsSheet> {
   late int _permissions = widget.bot.permissions;
+
+  /// Null until somebody touches them, which leaves them to the server as they are.
+  List<String>? _discordRights;
   bool _submitting = false;
 
   Future<void> _submit() async {
@@ -56,6 +60,7 @@ class _BotPermissionsSheetState extends ConsumerState<_BotPermissionsSheet>
           run: (password) => client.setBotPermissions(
             widget.bot.userId,
             _permissions,
+            discordRights: _discordRights,
             password: password,
           ),
         );
@@ -121,6 +126,11 @@ class _BotPermissionsSheetState extends ConsumerState<_BotPermissionsSheet>
                   BotPermissionToggles(
                     value: _permissions,
                     onChanged: (v) => setState(() => _permissions = v),
+                  ),
+                  BotDiscordRights(
+                    had: widget.bot.discordRights,
+                    value: _discordRights ?? widget.bot.discordRights,
+                    onChanged: (v) => setState(() => _discordRights = v),
                   ),
                 ],
               ),

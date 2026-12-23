@@ -19,6 +19,9 @@ enum SafetyTools { present, missing, unknown }
 /// person reaches a human; blocking is what they can do without one.
 const safetyCapabilities = <String>['report', 'block'];
 
+/// What a server that bots written for Discord can connect to names in `Version.capabilities`.
+const String discordApi = 'discord_api';
+
 /// The server's identity and negotiated protocol version.
 class Version {
   const Version({
