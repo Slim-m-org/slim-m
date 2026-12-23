@@ -124,18 +124,7 @@ func (r *Room) settlePeople() {
 		r.call.ears.meet(someone.identity)
 		for _, mic := range someone.mics {
 			tracks[mic.sid] = true
-			listen := r.call.ears.wishes(someone.identity)
-			if listen && !r.asked[mic.sid] && len(r.asked) >= mostHeard {
-				listen = false
-			}
-			if listen == r.asked[mic.sid] || mic.listen(listen) != nil {
-				continue
-			}
-			if listen {
-				r.asked[mic.sid] = true
-			} else {
-				delete(r.asked, mic.sid)
-			}
+			r.settleMic(someone.identity, mic)
 		}
 	}
 	for sid := range r.asked {
@@ -144,4 +133,17 @@ func (r *Room) settlePeople() {
 		}
 	}
 	r.call.ears.settle(here)
+}
+
+// settleMic subscribes to one microphone or lets it go, as the bot's wishes say.
+func (r *Room) settleMic(identity string, one mic) {
+	listen := r.call.ears.wishes(identity) && (r.asked[one.sid] || len(r.asked) < mostHeard)
+	if listen == r.asked[one.sid] || one.listen(listen) != nil {
+		return
+	}
+	if listen {
+		r.asked[one.sid] = true
+	} else {
+		delete(r.asked, one.sid)
+	}
 }

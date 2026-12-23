@@ -10,6 +10,7 @@ use slimm_server::permissions::Permissions;
 use slimm_server::voice::{RoomLiveState, VoiceService};
 use tower::ServiceExt;
 
+use super::hidden::hide;
 use super::member_edit::MODERATOR;
 use super::socket::{EVERYTHING, Live, listen};
 use super::support::app::TestApp;
@@ -196,6 +197,60 @@ async fn a_bot_moves_somebody_and_puts_them_out() {
         .ok("PATCH", &member, json!({"channel_id": null}))
         .await;
     assert!(!call.sfu.removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_bot_moves_who_stands_above_it_and_does_nothing_else_to_them() {
+    let call = Call::start("voice-move-above", IN_CALLS).await;
+    let world = &call.world;
+    let owner = &world.app.admin;
+    call.report("participant_joined", owner.id).await;
+    let at = format!(
+        "/guilds/{}/members/{}",
+        world.guild,
+        number(&owner.id.to_string())
+    );
+    let council = json!({"name": "council", "kind": "voice"});
+    let council = world.native(&owner.token, "POST", "/channels", council);
+    let council = council.await["id"].as_str().unwrap().to_owned();
+    hide(world, &council).await;
+    let there = json!({"channel_id": number(&council)});
+    world.refused(("PATCH", &at), there, 403, 50001).await;
+    for wish in [
+        json!({"channel_id": null}),
+        json!({"mute": true}),
+        json!({"deaf": true}),
+    ] {
+        world.refused(("PATCH", &at), wish, 403, 50013).await;
+    }
+    assert!(call.sfu.removed.lock().unwrap().is_empty());
+
+    let to = json!({"channel_id": number(&call.games)});
+    world.ok("PATCH", &at, to).await;
+    assert_eq!(call.sfu.removed.lock().unwrap().len(), 1);
+    let entry = &world.moderation_log().await[0];
+    assert_eq!(entry["action"], "voice_move");
+    assert_eq!(entry["actor_id"], world.bot_uuid);
+    assert_eq!(entry["subject_id"], owner.id.to_string());
+    assert_eq!(entry["reason"], "lounge to games");
+}
+
+#[tokio::test]
+async fn a_bot_moves_nobody_where_they_may_not_go() {
+    let call = Call::start("voice-move-barred", IN_CALLS).await;
+    let world = &call.world;
+    call.member_joins().await;
+    let member = world.app.member.id;
+    let barred = format!("/channels/{}/overwrites/member/{member}", call.games);
+    let connect = Permissions::CONNECT.bits();
+    let body = json!({"allow": 0, "deny": connect});
+    let admin = &world.app.admin.token;
+    let done = world.app.call("PUT", &barred, admin, Some(body)).await;
+    assert!(done.0.is_success(), "{done:?}");
+    let to = json!({"channel_id": number(&call.games)});
+    let at = world.member_path();
+    world.refused(("PATCH", &at), to, 400, 50035).await;
+    assert!(call.sfu.removed.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

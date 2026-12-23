@@ -46,11 +46,9 @@ def reply_schema(reply):
     return bare(media.get("schema")) if media else None
 
 
-def main(spec_path, licence_path, out_path):
-    with open(spec_path, encoding="utf-8") as file:
-        spec = json.load(file)
+def bot_operations(spec):
+    """Every operation a bot token may use, with the schema of each reply."""
     shared = spec["components"].get("responses", {})
-    operations = []
     for path, item in sorted(spec["paths"].items()):
         for method in METHODS:
             operation = item.get(method)
@@ -64,16 +62,24 @@ def main(spec_path, licence_path, out_path):
                 if "$ref" in reply:
                     reply = shared[reply["$ref"].rsplit("/", 1)[1]]
                 replies[status] = reply_schema(reply)
-            operations.append(
-                {"id": operation["operationId"], "method": method.upper(), "path": path,
-                 "replies": replies}
-            )
+            yield {"id": operation["operationId"], "method": method.upper(), "path": path, "replies": replies}
+
+
+def reached_schemas(spec, operations):
     schemas, waiting = {}, list(references(operations))
     while waiting:
         name = waiting.pop()
         if name not in schemas:
             schemas[name] = bare(spec["components"]["schemas"][name])
             waiting.extend(references(schemas[name]))
+    return schemas
+
+
+def main(spec_path, licence_path, out_path):
+    with open(spec_path, encoding="utf-8") as file:
+        spec = json.load(file)
+    operations = list(bot_operations(spec))
+    schemas = reached_schemas(spec, operations)
     with open(licence_path, encoding="utf-8") as file:
         licence = file.read()
     out = {

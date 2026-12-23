@@ -241,3 +241,57 @@ class _PoorConnectionBadgeState extends State<PoorConnectionBadge> {
     );
   }
 }
+
+/// Every state mark over a tile's face, in the order they paint; [hears] is for a badge, not the name row.
+List<Widget> callTileBadges(
+  VoiceParticipant participant, {
+  required double width,
+  required double faceHeight,
+  required double avatarSize,
+  required bool isBot,
+  required bool hears,
+  required bool feed,
+  required bool shareHidden,
+  required bool poorConnection,
+  required bool pending,
+}) {
+  final stacked =
+      !feed && badgesReachAvatar(width, avatarSize, participant, hears: hears);
+  // The tag makes a bot's name wide, so on a small tile a column of badges would cover it.
+  final hearingLeft =
+      isBot &&
+      stacked &&
+      (hears || participant.isDeafened) &&
+      badgesReachName(faceHeight, participant, hears: hears);
+  return [
+    // Top corner, so the name keeps the tile's whole width and its "(you)".
+    if (!pending)
+      Positioned(
+        right: AppSpacing.s8,
+        top: AppSpacing.s8,
+        child: TileStateBadges(
+          participant: participant,
+          shareHidden: shareHidden,
+          hears: hears,
+          showHearing: !hearingLeft,
+          stacked: stacked,
+        ),
+      ),
+    if (hearingLeft)
+      Positioned(
+        left: AppSpacing.s8,
+        top: AppSpacing.s8,
+        child: TileHearingBadge(deafened: participant.isDeafened),
+      ),
+    // Last, so the sentence it opens paints over the state badges.
+    if (poorConnection && !participant.isLocal && !pending)
+      Positioned(
+        left: AppSpacing.s8,
+        top: AppSpacing.s8,
+        child: PoorConnectionBadge(
+          participant: participant,
+          maxTextWidth: width - 2 * AppSpacing.s8,
+        ),
+      ),
+  ];
+}

@@ -9,26 +9,80 @@ import (
 
 func same(n uint32) uint32 { return n }
 
+// countsOnce takes a run of nonces from start, each of them twice, and some out of order.
+func countsOnce(t *testing.T, order func(uint32) uint32, start uint32) {
+	t.Helper()
+	var n Nonces
+	for at := start; at < start+700; at++ {
+		if got := n.take(order(at)); got != fresh {
+			t.Fatalf("%x after %x: %v", at, start, got)
+		}
+		if got := n.take(order(at)); got != again {
+			t.Fatalf("%x a second time: %v", at, got)
+		}
+	}
+	if n.take(order(start)) != again || n.take(order(start+100)) != again {
+		t.Fatal("an old nonce counted again")
+	}
+	if n.take(order(start+705)) != fresh || n.take(order(start+703)) != fresh || n.take(order(start+703)) != again {
+		t.Fatal("packets in the wrong order are not handled")
+	}
+}
+
 func TestANonceCountsOnceInEitherByteOrder(t *testing.T) {
 	for _, order := range []func(uint32) uint32{same, bits.ReverseBytes32} {
 		// 0x00ffffff and what follows it lie close together in both byte orders.
 		for _, start := range []uint32{0, 1, 250, 65530, 0x00ffffff, 0x01ffffff} {
-			var n Nonces
-			for at := start; at < start+700; at++ {
-				if got := n.take(order(at)); got != fresh {
-					t.Fatalf("%x after %x: %v", at, start, got)
-				}
-				if got := n.take(order(at)); got != again {
-					t.Fatalf("%x a second time: %v", at, got)
-				}
-			}
-			if n.take(order(start)) != again || n.take(order(start+100)) != again {
-				t.Fatal("an old nonce counted again")
-			}
-			if n.take(order(start+705)) != fresh || n.take(order(start+703)) != fresh || n.take(order(start+703)) != again {
-				t.Fatal("packets in the wrong order are not handled")
+			countsOnce(t, order, start)
+		}
+	}
+}
+
+// side is the bridge's end of a key: what it sent itself, and how often it had to wait.
+type side struct {
+	Nonces
+	start  uint32
+	ours   map[uint32]bool
+	waited int
+}
+
+func (s *side) speak(t *testing.T) {
+	t.Helper()
+	raw, ok := s.next()
+	if !ok {
+		s.waited++
+		return
+	}
+	if s.ours[raw] {
+		t.Fatalf("own nonce %x twice, start %x", raw, s.start)
+	}
+	s.ours[raw] = true
+}
+
+// neverMeet speaks some packets alone, then hears a bot that counts from start while speaking on.
+func neverMeet(t *testing.T, order func(uint32) uint32, start uint32, before int) {
+	t.Helper()
+	n := side{start: start, ours: map[uint32]bool{}}
+	for range before {
+		n.speak(t)
+	}
+	met := 0
+	for at := start; at != start+3000; at++ {
+		raw := order(at)
+		got := n.take(raw)
+		if n.ours[raw] {
+			met++
+			if got != clash {
+				t.Fatalf("a shared nonce %x went unnoticed, start %x", raw, start)
 			}
 		}
+		if got == clash {
+			break
+		}
+		n.speak(t)
+	}
+	if met > 1 || n.waited > 1 {
+		t.Fatalf("from %x the directions met %d times, and %d packets waited", start, met, n.waited)
 	}
 }
 
@@ -40,41 +94,7 @@ func TestTheTwoDirectionsNeverMeet(t *testing.T) {
 	for _, order := range []func(uint32) uint32{same, bits.ReverseBytes32} {
 		for _, start := range starts {
 			for _, before := range []int{0, 1, 300, 5000} {
-				var n Nonces
-				ours := map[uint32]bool{}
-				waited := 0
-				speak := func() {
-					raw, ok := n.next()
-					if !ok {
-						waited++
-						return
-					}
-					if ours[raw] {
-						t.Fatalf("own nonce %x twice, start %x", raw, start)
-					}
-					ours[raw] = true
-				}
-				for range before {
-					speak()
-				}
-				met := 0
-				for at := start; at != start+3000; at++ {
-					raw := order(at)
-					got := n.take(raw)
-					if ours[raw] {
-						met++
-						if got != clash {
-							t.Fatalf("a shared nonce %x went unnoticed, start %x", raw, start)
-						}
-					}
-					if got == clash {
-						break
-					}
-					speak()
-				}
-				if met > 1 || waited > 1 {
-					t.Fatalf("from %x the directions met %d times, and %d packets waited", start, met, waited)
-				}
+				neverMeet(t, order, start, before)
 			}
 		}
 	}
@@ -124,6 +144,9 @@ func TestOwnNoncesRunOut(t *testing.T) {
 			t.Error("one too many")
 		}
 	}
+}
+
+func TestEarlyNoncesAreToldApart(t *testing.T) {
 	seen := map[uint32]bool{}
 	for _, from := range []uint32{0, 120, 1 << 23, 1<<29 + 77, lastNonce - 300} {
 		for count := from; count < from+300; count++ {

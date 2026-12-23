@@ -64,14 +64,14 @@ func (c *Call) attach(line *Line, media *Media) {
 	}
 	if c.ended {
 		c.bridge.port.remove(media)
-		line.close(closeInvalidSession, "Session is no longer valid.")
+		line.close(closeInvalidSession, sessionGone)
 	}
 }
 
 // swap makes a connection the bot's current one. The caller holds the lock.
 func (c *Call) swap(line *Line) {
 	if c.line != nil && c.line != line {
-		c.line.close(closeInvalidSession, "Session is no longer valid.")
+		c.line.close(closeInvalidSession, sessionGone)
 	}
 	c.line = line
 	c.missing.Stop()

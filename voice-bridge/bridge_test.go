@@ -228,11 +228,11 @@ func TestAnAddressThatReadNoAnswerIsRefused(t *testing.T) {
 	r := newRig(t, 9)
 	server := r.call(one)
 	b := r.ready(one)
-	real := uint16(b.udp.LocalAddr().(*net.UDPAddr).Port)
-	if real == b.code {
+	port := uint16(b.udp.LocalAddr().(*net.UDPAddr).Port)
+	if port == b.code {
 		t.Skip("the code happens to be the port")
 	}
-	b.choose(real)
+	b.choose(port)
 	if code := closedWith(t, b.Conn); code != closeInvalidSession {
 		t.Fatalf("closed with %d", code)
 	}
@@ -265,7 +265,7 @@ func TestADroppedConnectionIsResumedWithWhatWasMissed(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 	b.udp.Write(b.seal.close(nil, Said{SSRC: b.ssrc, Seq: 1, Time: 1, Payload: []byte("sound")}, 1))
-	if got := r.arrivals(one); got != 1 {
+	if r.arrivals(one) != 1 {
 		t.Fatal("sound stopped with the dropped connection")
 	}
 	server.WriteJSON(map[string]any{"op": "end", "code": 4014})

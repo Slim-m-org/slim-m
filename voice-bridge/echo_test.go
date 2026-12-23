@@ -9,62 +9,73 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-func TestSoundThatNobodyReportsOnIsLost(t *testing.T) {
-	e, now := &Echo{}, time.Now()
-	pulse, answers, answering := Pulse{last: now, steady: now}, uint64(0), true
-	const never = time.Duration(-1)
-	// speaks sends for a while and says when the sound was found to be lost.
-	speaks := func(long time.Duration, reported bool) time.Duration {
-		for sent := time.Duration(0); sent < long; sent += 400 * time.Millisecond {
-			now = now.Add(400 * time.Millisecond)
-			e.sent(now)
-			if answers++; answering && answers%5 == 0 {
-				pulse.beat(now)
-			}
-			if reported {
-				e.reported()
-			}
-			if e.isLost(now, pulse) {
-				return sent
-			}
+const never = time.Duration(-1)
+
+// talking is a bot that sends sound while LiveKit does, or does not, report on it.
+type talking struct {
+	echo      Echo
+	now       time.Time
+	pulse     Pulse
+	answers   uint64
+	answering bool
+}
+
+// speaks sends for a while and says when the sound was found to be lost.
+func (s *talking) speaks(long time.Duration, reported bool) time.Duration {
+	for sent := time.Duration(0); sent < long; sent += 400 * time.Millisecond {
+		s.now = s.now.Add(400 * time.Millisecond)
+		s.echo.sent(s.now)
+		if s.answers++; s.answering && s.answers%5 == 0 {
+			s.pulse.beat(s.now)
 		}
-		return never
+		if reported {
+			s.echo.reported()
+		}
+		if s.echo.isLost(s.now, s.pulse) {
+			return sent
+		}
 	}
-	if lost := speaks(time.Minute, true); lost != never {
+	return never
+}
+
+func TestSoundThatNobodyReportsOnIsLost(t *testing.T) {
+	now := time.Now()
+	bot := &talking{now: now, pulse: Pulse{last: now, steady: now}, answering: true}
+	if lost := bot.speaks(time.Minute, true); lost != never {
 		t.Fatalf("lost after %v although it was reported", lost)
 	}
 	for i, least := range []time.Duration{5, 10, 20, 40, 60, 60} {
-		if lost := speaks(2*time.Minute, false); lost < least*time.Second || lost > (least+3)*time.Second {
+		if lost := bot.speaks(2*time.Minute, false); lost < least*time.Second || lost > (least+3)*time.Second {
 			t.Fatalf("track %d was given up after %v", i+1, lost)
 		}
 	}
-	speaks(time.Second, true)
-	if lost := speaks(time.Minute, false); lost == never || lost > 8*time.Second {
+	bot.speaks(time.Second, true)
+	if lost := bot.speaks(time.Minute, false); lost == never || lost > 8*time.Second {
 		t.Fatalf("patience stayed after a report: %v", lost)
 	}
-	speaks(time.Second, true)
-	e.sent(now)
-	now = now.Add(10 * time.Second)
-	if e.isLost(now, pulse) {
+	bot.speaks(time.Second, true)
+	bot.echo.sent(bot.now)
+	bot.now = bot.now.Add(10 * time.Second)
+	if bot.echo.isLost(bot.now, bot.pulse) {
 		t.Fatal("a bot that sends nothing lost its sound")
 	}
-	if lost := speaks(3*time.Second, false); lost != never {
+	if bot.speaks(3*time.Second, false) != never {
 		t.Fatal("the pause counted as time without a report")
 	}
-	e.forget()
-	if lost := speaks(3*time.Second, false); lost != never {
+	bot.echo.forget()
+	if bot.speaks(3*time.Second, false) != never {
 		t.Fatal("the wait went on for another track")
 	}
-	speaks(time.Second, true)
-	answering = false
-	if lost := speaks(23*time.Second, false); lost != never {
+	bot.speaks(time.Second, true)
+	bot.answering = false
+	if lost := bot.speaks(23*time.Second, false); lost != never {
 		t.Fatalf("lost after %v while LiveKit stood still", lost)
 	}
-	answering = true
-	if lost := speaks(4*time.Second, false); lost != never {
+	bot.answering = true
+	if lost := bot.speaks(4*time.Second, false); lost != never {
 		t.Fatalf("lost %v after LiveKit went on, before it can have reported", lost)
 	}
-	if lost := speaks(10*time.Second, false); lost == never {
+	if bot.speaks(10*time.Second, false) == never {
 		t.Fatal("LiveKit went on and never reported, and the sound was not lost")
 	}
 }

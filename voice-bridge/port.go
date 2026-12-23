@@ -88,7 +88,7 @@ func (p *Port) serve() error {
 }
 
 func (p *Port) take(packet []byte, from netip.AddrPort) {
-	defer guarded(func(string) {})
+	defer guarded(onlyLog)
 	if ssrc, ok := asksWhere(packet); ok {
 		if media := p.find(ssrc); media != nil {
 			if reply := media.asked(from); reply != nil {

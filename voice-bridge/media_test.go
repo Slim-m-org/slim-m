@@ -28,11 +28,11 @@ func TestSoundFromAnotherAddressDoesNotCount(t *testing.T) {
 	r.call(one)
 	b := r.bot(one)
 	dialFrom(t, "127.0.0.2", r.port).Write(b.sound(1))
-	if got := r.arrivals(one); got != 0 {
+	if r.arrivals(one) != 0 {
 		t.Fatal("a properly sealed packet from a foreign address counted")
 	}
 	b.udp.Write(b.sound(1))
-	if got := r.arrivals(one); got != 1 {
+	if r.arrivals(one) != 1 {
 		t.Fatal("the foreign packet used up the nonce")
 	}
 }
@@ -141,7 +141,7 @@ func TestAMistakeEndsOneCallOnly(t *testing.T) {
 		t.Fatalf("%v", told)
 	}
 	b.udp.Write(b.sound(1))
-	if got := r.arrivals(two); got != 1 {
+	if r.arrivals(two) != 1 {
 		t.Fatal("the other call went as well")
 	}
 }

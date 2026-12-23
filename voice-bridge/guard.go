@@ -14,10 +14,15 @@ func guarded(lose func(why string)) {
 		slog.Error("a mistake in the voice bridge", "panic", mistake, "stack", string(debug.Stack()))
 		// The goroutine that failed may have left a lock behind.
 		go func() {
-			defer guarded(func(string) {})
+			defer guarded(onlyLog)
 			lose("a mistake in the bridge")
 		}()
 	}
+}
+
+// onlyLog guards work whose failure ends no call.
+func onlyLog(string) {
+	// guarded has logged the mistake already, and nothing else is left to do about it.
 }
 
 // safely does something for a call on a goroutine that has no guard of its own.

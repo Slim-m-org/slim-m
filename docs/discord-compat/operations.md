@@ -258,6 +258,8 @@ Every operation Discord's published description offers to a bot token, and what 
 
 - **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
 - **The owner's roles** are changed by the owner alone. The owner stands above every role, so nobody else, bot or administrator, ranks above them and may act on what they hold; Discord lets a bot do it. A role menu therefore gives the owner nothing and answers 50013, also when the bot administers the server.
+- **Moving somebody between calls** needs Move Members and no higher rank, whoever it is. Putting them out, muting and deafening need the higher rank here.
+- **Two questions over the live connection get no answer**: Request Soundboard Sounds (31) and Request Channel Info (43). The connection stays.
 - **Deleting messages with a ban** needs Ban Members, natively also for a kick that deletes.
 - **Kick Members carries Manage Nicknames, Moderate Members, Mute Members and Deafen Members.** One native permission covers them all, so a bot has either all or none of them.
 - **A member edit is several native changes**, made in the order roles, name, timeout. When one is refused, those before it stay.
@@ -318,7 +320,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
 - **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.
 - **Emoji are everybody's.** `roles` is left out, and a change with nothing but `roles` changes nothing.
-- **Emoji names are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`.
+- **The names of the server's emoji are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`. The emoji of an application keep their capitals.
 - **A renamed emoji** keeps its reactions. When there are very many they follow within seconds or minutes, the newest messages first; until then they read as the old name in text, and nobody can take the old name (50035). Text written before keeps the old name and shows it as text, because text holds the name here.
 - **An application's emoji** are at most 300 for a bot and 1000 for all bots together, where Discord takes 2000 for each. They leave with the bot. Apps released before they were added show them to people in the picker.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.

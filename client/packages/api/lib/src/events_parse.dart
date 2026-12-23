@@ -180,6 +180,41 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
         categoryId: decoded['category_id'] as String,
         muted: decoded['muted'] as bool,
       ),
+    'interaction.answered'
+        when decoded['interaction_id'] is String &&
+            decoded['channel_id'] is String =>
+      InteractionAnswered(
+        interactionId: decoded['interaction_id'] as String,
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String?,
+      ),
+    'interaction.form'
+        when decoded['interaction_id'] is String &&
+            decoded['channel_id'] is String &&
+            decoded['form'] is Map<String, dynamic> =>
+      InteractionForm(
+        interactionId: decoded['interaction_id'] as String,
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String?,
+        botId: decoded['bot_id'] as String?,
+        form: BotForm.fromJson(decoded['form'] as Map<String, dynamic>),
+      ),
+    'message.ephemeral'
+        when decoded['channel_id'] is String &&
+            decoded['message'] is Map<String, dynamic> =>
+      MessageEphemeral(
+        channelId: decoded['channel_id'] as String,
+        message: EphemeralMessage.fromJson(
+          decoded['message'] as Map<String, dynamic>,
+        ),
+      ),
+    _ => _messageExtrasFrame(decoded),
+  };
+}
+
+/// Frames that change what hangs off a message already sent.
+ServerEvent? _messageExtrasFrame(Map<String, dynamic> decoded) {
+  return switch (decoded['type']) {
     'message.components'
         when decoded['channel_id'] is String &&
             decoded['message_id'] is String &&
@@ -223,34 +258,6 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
           for (final a in decoded['attachments'] as List)
             Attachment.fromJson(a as Map<String, dynamic>),
         ],
-      ),
-    'interaction.answered'
-        when decoded['interaction_id'] is String &&
-            decoded['channel_id'] is String =>
-      InteractionAnswered(
-        interactionId: decoded['interaction_id'] as String,
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String?,
-      ),
-    'interaction.form'
-        when decoded['interaction_id'] is String &&
-            decoded['channel_id'] is String &&
-            decoded['form'] is Map<String, dynamic> =>
-      InteractionForm(
-        interactionId: decoded['interaction_id'] as String,
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String?,
-        botId: decoded['bot_id'] as String?,
-        form: BotForm.fromJson(decoded['form'] as Map<String, dynamic>),
-      ),
-    'message.ephemeral'
-        when decoded['channel_id'] is String &&
-            decoded['message'] is Map<String, dynamic> =>
-      MessageEphemeral(
-        channelId: decoded['channel_id'] as String,
-        message: EphemeralMessage.fromJson(
-          decoded['message'] as Map<String, dynamic>,
-        ),
       ),
     _ => null,
   };

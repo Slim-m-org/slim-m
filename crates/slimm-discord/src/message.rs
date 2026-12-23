@@ -94,11 +94,16 @@ pub struct MessageBody {
     pub tts: Option<bool>,
     pub nonce: Option<Value>,
     pub enforce_nonce: Option<bool>,
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub embeds: Option<Vec<Embed>>,
     /// The single embed that API v9 still took.
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub embed: Option<Embed>,
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub components: Option<Vec<Component>>,
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub attachments: Option<Vec<AttachmentRequest>>,
+    #[serde(deserialize_with = "crate::loose::nested")]
     pub allowed_mentions: Option<AllowedMentions>,
     pub message_reference: Option<ReferenceBody>,
     #[serde(deserialize_with = "crate::loose::maybe_number")]
