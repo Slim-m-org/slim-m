@@ -86,7 +86,9 @@ Amended 2026-12-23: an unwatched share or camera takes no tile ("we still waste 
 It was a grey box in the tile's place; now its person keeps their ordinary tile or chip with a small button for each stream, and the watched streams get the whole stage.
 The button says "Watch" (with two streams, "Watch screen" and "Watch camera") under the name, or in the tile's corner when the tile is too short for that line.
 On phones and chips, and where no word fits, it is an eye, never the sharing glyph.
-Those people come first among the people, so a crowd's "+N" does not hide them.
+Those people come first among the people, and a tap on a crowd's "+N" lists the rest with their buttons.
+A chip at touch size carries one button for both of a person's streams, which opens the choice.
+The viewer's own hidden stream says "Show".
 Nothing is subscribed until the button is pressed.
 A popped-out share still leaves a card that brings it back, and the canvas keeps its grey box.
 A hide is remembered per person and beats the switch; a watch lasts for the rest of the call only.

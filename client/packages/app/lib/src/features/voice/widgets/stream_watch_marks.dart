@@ -28,6 +28,7 @@ List<StreamWatchMark> streamWatchMarks(WidgetRef ref, VoiceParticipant person) {
         name: person.name,
         screenShare: screenShare,
         paired: held.length > 1,
+        own: person.isLocal,
         onWatch: () =>
             watchStream(ref, person.identity, screenShare: screenShare),
       ),
@@ -42,12 +43,17 @@ class StreamWatchMark extends StatelessWidget {
     required this.screenShare,
     required this.paired,
     required this.onWatch,
+    this.own = false,
     this.iconOnly = false,
   });
 
   /// The button itself, for tests to find.
   static Key keyFor(String identity, {required bool screenShare}) =>
       ValueKey('watch-${screenShare ? 'screen' : 'camera'}:$identity');
+
+  /// The chip's one button for both of a person's streams.
+  static Key choiceKeyFor(String identity) =>
+      ValueKey('watch-choice:$identity');
 
   /// The height of one button.
   static const double height = AppSpacing.s24;
@@ -63,31 +69,54 @@ class StreamWatchMark extends StatelessWidget {
   /// Whether the same person has a second unwatched stream to tell apart.
   final bool paired;
 
+  /// The viewer's own stream, hidden from their own stage: it is shown again, not watched.
+  final bool own;
+
   final bool iconOnly;
   final VoidCallback onWatch;
 
-  StreamWatchMark asIcon() => StreamWatchMark(
-    identity: identity,
-    name: name,
-    screenShare: screenShare,
-    paired: paired,
-    onWatch: onWatch,
-    iconOnly: true,
+  StreamWatchMark asIcon() => _copy(iconOnly: true);
+
+  /// This button, running [then] ahead of its own press.
+  StreamWatchMark after(VoidCallback then) => _copy(
+    onWatch: () {
+      then();
+      onWatch();
+    },
   );
+
+  StreamWatchMark _copy({bool? iconOnly, VoidCallback? onWatch}) =>
+      StreamWatchMark(
+        identity: identity,
+        name: name,
+        screenShare: screenShare,
+        paired: paired,
+        own: own,
+        iconOnly: iconOnly ?? this.iconOnly,
+        onWatch: onWatch ?? this.onWatch,
+      );
 
   /// The width an [iconOnly] button takes; two need the kind beside the eye.
   double get iconWidth => paired ? AppSpacing.s40 : AppSpacing.s24;
 
-  String get _words => !paired
-      ? 'Watch'
-      : screenShare
-      ? 'Watch screen'
-      : 'Watch camera';
+  String get _words {
+    final verb = own ? 'Show' : 'Watch';
+    return !paired
+        ? verb
+        : screenShare
+        ? '$verb screen'
+        : '$verb camera';
+  }
+
+  String get _label {
+    final what = screenShare ? 'screen' : 'camera';
+    return own ? 'Show your $what' : "Watch $name's $what";
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final label = screenShare ? "Watch $name's screen" : "Watch $name's camera";
+    final label = _label;
     Widget glyph(IconData icon) => Icon(icon, size: 14, color: tokens.accent);
     final pill = Container(
       height: height,

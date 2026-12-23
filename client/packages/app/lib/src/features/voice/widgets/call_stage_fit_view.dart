@@ -22,6 +22,7 @@ import 'participant_tile_builder.dart';
 import 'share_stage_grid.dart';
 import 'stage_person_chip.dart';
 import 'stream_watch_marks.dart';
+import 'stream_watch_sheet.dart';
 import 'unwatched_feed.dart';
 
 const double stageGap = AppSpacing.s12;
@@ -308,7 +309,14 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       return _animatedTile(people[i]);
     }
     if (fit.peopleOverflow > 0 && i == fit.people.length - 1) {
-      return StagePersonChip.overflow(count: fit.peopleOverflow);
+      return Builder(
+        builder: (context) => StagePersonChip.overflow(
+          count: fit.peopleOverflow,
+          onTap: (_) => showStreamWatchSheet(context, [
+            for (final p in people.skip(i)) p.identity,
+          ]),
+        ),
+      );
     }
     final person = people[i];
     return Consumer(

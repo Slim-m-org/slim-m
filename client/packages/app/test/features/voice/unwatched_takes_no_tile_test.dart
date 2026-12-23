@@ -282,4 +282,111 @@ void main() {
     }
     await call.leave();
   });
+
+  testWidgets('on a crowded phone "+N" opens the rest, each with its button', (
+    tester,
+  ) async {
+    autoWatchPrefs(shares: false);
+    final semantics = tester.ensureSemantics();
+    final ids = [for (var i = 0; i < 12; i++) 'sharer$i'];
+    final call = await _call(tester, [
+      for (final id in ids) _p(id, sharing: true),
+      _p('me', local: true),
+    ], size: _sizes['phone']!);
+    call.container.read(shareWatchProvider.notifier).watch('sharer0');
+    await _settle(tester);
+    final onStage = [
+      for (final id in ids.skip(1))
+        if (_mark(id).evaluate().isNotEmpty) id,
+    ];
+    expect(onStage.length, lessThan(11), reason: 'the stage has no room');
+
+    await tester.tap(find.bySemanticsLabel(RegExp('more in the call')));
+    await _settle(tester);
+    final hidden = ids.skip(1).where((id) => !onStage.contains(id)).first;
+    await tester.ensureVisible(_mark(hidden));
+    await tester.tap(_mark(hidden));
+    await _settle(tester);
+    expect(call.session.videoBlocked.last, isNot(contains(hidden)));
+    expect(find.byKey(ValueKey('share:$hidden')), findsOneWidget);
+    semantics.dispose();
+    await call.leave();
+  });
+
+  testWidgets('people with a stream to watch come ahead of the rest', (
+    tester,
+  ) async {
+    autoWatchPrefs(shares: false);
+    final call = await _call(tester, [
+      for (var i = 0; i < 12; i++) _p('plain$i'),
+      for (final id in ['x', 'y', 'z']) _p(id, sharing: true),
+      _p('me', local: true),
+    ], size: _sizes['phone']!);
+
+    for (final id in ['x', 'y', 'z']) {
+      expect(_mark(id), findsOneWidget, reason: id);
+    }
+    await call.leave();
+  });
+
+  testWidgets('a chip with two streams has one button, opening both', (
+    tester,
+  ) async {
+    autoWatchPrefs(shares: false, cameras: false);
+    final call = await _call(tester, [
+      for (var i = 0; i < 14; i++) _p('user$i', sharing: true, camera: true),
+      _p('me', local: true),
+    ], size: _sizes['phone']!);
+
+    // One share on stage leaves the rest of these people only room for chips.
+    call.container.read(shareWatchProvider.notifier).watch('user5');
+    await _settle(tester);
+    final choice = find.byKey(StreamWatchMark.choiceKeyFor('user0'));
+    expect(choice, findsOneWidget);
+    expect(_mark('user0'), findsNothing);
+    await tester.tap(choice);
+    await _settle(tester);
+    expect(find.text('Watch screen'), findsOneWidget);
+    expect(find.text('Watch camera'), findsOneWidget);
+    await call.leave();
+  });
+
+  testWidgets('your own hidden share is shown again, not watched', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    autoWatchPrefs();
+    final call = await _call(tester, [
+      _p('me', local: true, sharing: true),
+      _p('a'),
+    ], size: _sizes['desktop']!);
+    call.container.read(shareWatchProvider.notifier).stop('me');
+    await _settle(tester);
+
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.bySemanticsLabel('Show your screen'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("Watch me")), findsNothing);
+    semantics.dispose();
+    await call.leave();
+  });
+
+  testWidgets('nobody still connecting carries a button', (tester) async {
+    autoWatchPrefs(shares: false);
+    final call = await _call(tester, [
+      const VoiceParticipant(
+        identity: 'late',
+        name: 'late',
+        isSpeaking: false,
+        isMuted: false,
+        isLocal: false,
+        isScreenSharing: true,
+        presence: CallPresence.connecting,
+      ),
+      _p('me', local: true),
+    ], size: _sizes['desktop']!);
+
+    expect(find.byKey(const ValueKey('person:late')), findsOneWidget);
+    expect(_mark('late'), findsNothing);
+    await call.leave();
+  });
 }
