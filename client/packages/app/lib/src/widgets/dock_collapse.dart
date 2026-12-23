@@ -17,9 +17,6 @@ const dockRevealZone = 56.0;
 /// How long the dock lingers after the pointer leaves, so crossing a popup does not snap it shut.
 const dockHideDelay = Duration(milliseconds: 500);
 
-/// A press on the handle this soon after the pointer brought the dock up meant "show", not "hide".
-const dockShowGrace = Duration(milliseconds: 400);
-
 const _handleSize = Size(64, 22);
 
 /// What a folded dock still occupies at the bottom edge.
@@ -58,9 +55,7 @@ class _DockCollapseState extends State<DockCollapse> {
 
   /// Folded by hand: [DockCollapse.awake] no longer brings it up, the handle and the edge still do.
   bool _folded = false;
-  bool _justHovered = false;
   Timer? _hideTimer;
-  Timer? _graceTimer;
 
   /// The full screen view around the dock, which a popup must hold up too.
   HoverRevealScope? _outer;
@@ -72,7 +67,12 @@ class _DockCollapseState extends State<DockCollapse> {
       _popupPins > 0 ||
       _pressed ||
       _keyboard.holds ||
-      (widget.awake && !_folded);
+      _awakeKeeps;
+
+  bool get _awakeKeeps => widget.awake && !_folded;
+
+  /// Up to stay, as opposed to peeking for a hover or a popup: what the handle offers to end.
+  bool get _kept => !widget.collapsible || _pinned || _awakeKeeps;
 
   @override
   void initState() {
@@ -102,7 +102,6 @@ class _DockCollapseState extends State<DockCollapse> {
   @override
   void dispose() {
     _hideTimer?.cancel();
-    _graceTimer?.cancel();
     _keyboard.dispose();
     // A popup that goes with the dock can no longer reach the view through it.
     final outer = _outer;
@@ -120,11 +119,6 @@ class _DockCollapseState extends State<DockCollapse> {
   void _enter() {
     _hideTimer?.cancel();
     if (_hovering) return;
-    if (!_revealed) {
-      _justHovered = true;
-      _graceTimer?.cancel();
-      _graceTimer = Timer(dockShowGrace, () => _justHovered = false);
-    }
     setState(() => _hovering = true);
   }
 
@@ -151,14 +145,13 @@ class _DockCollapseState extends State<DockCollapse> {
 
   void _toggle() {
     _hideTimer?.cancel();
-    final show = !_revealed || _justHovered;
+    final show = !_kept;
     setState(() {
       // With the view driving it, showing only unfolds: a pin would keep it over the picture for good.
       _pinned = show && !widget.awake;
       _folded = !show;
       _hovering = false;
       _keyboard.reset();
-      _justHovered = false;
     });
   }
 
@@ -214,7 +207,7 @@ class _DockCollapseState extends State<DockCollapse> {
                           : 0,
                     ),
                     child: _DockHandle(
-                      revealed: revealed,
+                      kept: _kept,
                       shown: revealed || widget.handleShown,
                       onPressed: _toggle,
                     ),
@@ -277,12 +270,12 @@ class _DockPopupPinState extends State<DockPopupPin> {
 
 class _DockHandle extends StatefulWidget {
   const _DockHandle({
-    required this.revealed,
+    required this.kept,
     required this.shown,
     required this.onPressed,
   });
 
-  final bool revealed;
+  final bool kept;
 
   /// Faded out while the view is idle; inside the hit area, so the touch reach above is kept.
   final bool shown;
@@ -298,7 +291,7 @@ class _DockHandleState extends State<_DockHandle> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final label = widget.revealed ? 'Hide controls' : 'Show controls';
+    final label = widget.kept ? 'Hide controls' : 'Show controls';
     return _build(tokens, label);
   }
 
@@ -367,7 +360,7 @@ class _DockHandleState extends State<_DockHandle> {
                   ),
                 ),
                 child: Icon(
-                  widget.revealed ? AppIcons.chevronDown : AppIcons.chevronUp,
+                  widget.kept ? AppIcons.chevronDown : AppIcons.chevronUp,
                   size: AppSizes.icon16,
                   color: tokens.textSecondary,
                 ),

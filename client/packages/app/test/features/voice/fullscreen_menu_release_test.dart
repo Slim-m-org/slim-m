@@ -7,7 +7,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/widgets/dock_collapse.dart' show dockShowGrace;
+import 'package:slimm_app/src/features/voice/widgets/call_dock_hint.dart';
 import 'package:slimm_design_system/design_system.dart' show AppIcons;
 
 import '../../support/fullscreen_menu_rig.dart';
@@ -66,29 +66,31 @@ void main() {
       },
     );
 
-    testWidgets('a quick click on Show does not pin the dock, sound=$sound', (
-      tester,
-    ) async {
-      await openMenuView(tester, sound: sound);
-      final mouse = await MenuMouse.over(tester);
-      await mouse.click(find.byTooltip('Hide controls'));
-      await mouse.walk(_video);
-      await lingerMenu(tester);
-      await mouse.walk(_video + const Offset(0, 10));
-      await settleMenu(tester);
-      final handle = tester.getCenter(find.byTooltip('Show controls'));
-      await mouse.gesture.moveTo(handle);
-      // Inside the grace, where the click means show although hover already did.
-      await tester.pump(dockShowGrace ~/ 2);
-      await mouse.gesture.down(handle);
-      await mouse.gesture.up();
-      mouse.at = handle;
-      await settleMenu(tester);
-      expect(captionsChip.hitTestable(), findsOneWidget);
-      await mouse.walk(_video);
-      await lingerMenu(tester);
-      _expectAllGone();
-    });
+    for (final (name, wait) in [
+      ('quick', const Duration(milliseconds: 100)),
+      ('slow', const Duration(seconds: 2)),
+    ]) {
+      testWidgets(
+        'a $name click on Show unfolds and does not pin, sound=$sound',
+        (tester) async {
+          await openMenuView(tester, sound: sound);
+          final mouse = await MenuMouse.over(tester);
+          await mouse.click(find.byTooltip('Hide controls'));
+          await mouse.walk(_video);
+          await lingerMenu(tester);
+          // Onto the bottom edge, which peeks the folded dock up.
+          await mouse.walk(const Offset(960, 1070));
+          await tester.pump(wait);
+          await mouse.click(find.byTooltip('Show controls'));
+          expect(find.byTooltip('Hide controls'), findsOneWidget);
+          await mouse.walk(_video);
+          await settleMenu(tester);
+          expect(captionsChip.hitTestable(), findsOneWidget);
+          await lingerMenu(tester);
+          _expectAllGone();
+        },
+      );
+    }
 
     testWidgets('Escape out of More and its submenu lets go, sound=$sound', (
       tester,
@@ -183,5 +185,27 @@ void main() {
     await _tabTo(tester, captionsChip);
     await lingerMenu(tester);
     expect(menuViewHeader, findsOneWidget, reason: 'and the keyboard again');
+  });
+
+  for (final width in const [320.0, 360.0, 390.0]) {
+    testWidgets('the dock fits a $width pane with Soundboard pinned', (
+      tester,
+    ) async {
+      await openMenuView(tester, window: Size(width, 800));
+      // An overflow fails the test by itself; this is that Leave is on screen.
+      final leave = tester.getRect(find.byIcon(AppIcons.leaveCall));
+      expect(leave.right, lessThanOrEqualTo(width));
+      expect(find.byTooltip('More').hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('a hint goes with the dock it points at', (tester) async {
+    await openMenuView(tester, window: const Size(500, 800));
+    await tester.pump(dockHintDuration ~/ 8);
+    expect(find.byKey(DockHintAnchor.bubbleKey), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await settleMenu(tester);
+    expect(menuViewHeader, findsNothing);
+    expect(find.byKey(DockHintAnchor.bubbleKey), findsNothing);
   });
 }
