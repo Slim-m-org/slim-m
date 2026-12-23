@@ -327,7 +327,10 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Polls** have 2 to 10 answers and one vote for each person, or several with `allow_multiselect`. More answers are refused at their field, since a poll that quietly lost answers would ask something else. In `results`, `me_voted` is the bot's own vote.
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused; it may answer a message.
 - **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
-- **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE only when the bot ends it early, and no message with the result is posted.
+  The text of that 50001 says that votes are secret here. Discord knows the code only for a missing permission, so a bot that looks at the code alone takes it for one.
+- **The counts a library keeps of a poll grow old**, as it adds to them on events that never come here. A bot that wants the counts before the end fetches the message.
+- **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE with `is_finalized` and the final counts, whether it was ended early or ran out, a few seconds later at most. No message with the result (type 46) is posted, so a bot has to go by MESSAGE_UPDATE.
+  After a restart the first such ends are told after one minute, so that bots are back by then; a poll that ran out more than a day before is not told any more. A bot that was not connected fetches the message.
 - **There are no stickers** and none are planned; custom emoji and GIFs do the same. A message with text and a sticker is sent without the sticker; one with nothing else is 50081.
 - **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is always 1, as each listener sets their own. Discord's Ogg files are refused, since iPhones do not play them.
 - **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
