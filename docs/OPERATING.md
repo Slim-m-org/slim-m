@@ -501,6 +501,8 @@ For its release notes, and to know before updating:
   It was 2 to 4 s at a million messages, where it had been about 0.3 s, measured on test data.
 - Kick Members now also removes people from the server until they sign in again, where it only covered timeouts, nicknames and taking somebody out of a call before.
   Roles that already hold it get this with the update, so look at who holds it.
+  The app calls this permission "Remove members" and has no button for this kind of removal yet: bots and the API use it.
+  Its "Remove from Space" still takes Ban members.
 - The picture of a custom emoji can be loaded by its number without signing in, as on discord.
 - A module in wasm's text format is no longer accepted, only compiled modules.
 - A bot that opens many new private conversations is slowed down: twenty at once, then one every five seconds.

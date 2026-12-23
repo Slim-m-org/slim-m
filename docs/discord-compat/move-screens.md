@@ -54,7 +54,7 @@ The code itself:
 - A wrong, used or old code is a 404 with the same words, and tries are limited for both routes together.
 - Handing out and claiming are both in the audit log, without the code.
 
-## Not there
+## A channel that is still being filled
 
-- A channel that is still being filled does not say so.
-  Members cannot ask how a copy stands, so the server would have to mark such a channel.
+The channel says that its history is still being copied, to everybody who sees it.
+The app asks `GET /channels/{channelId}/history-copy`; see [import-screens.md](import-screens.md).

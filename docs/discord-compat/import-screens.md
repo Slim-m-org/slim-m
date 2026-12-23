@@ -24,7 +24,7 @@ There is no live event for it.
 
 ## Before the token
 
-The administrator makes a bot in Discord's developer portal and invites it to the server.
+The owner of the Space makes a bot in Discord's developer portal and invites it to the server.
 Three things go wrong there, so the screen should name them:
 
 - **Message Content intent** is needed. Without it Discord sends empty messages, and the server refuses the bot.
@@ -41,7 +41,7 @@ Discord still takes it after that, so every screen of a copy that is over says: 
 - A code works for 15 minutes and once. `code_seconds_left` says how long; New code makes the old one useless.
 - The owner sees the address in `space`. Show it too, so that both can compare.
 - While `space_confirmed` is false, the address comes from the request that began the copy, and the bot asks the owner to check it. Show a hint that whoever runs the server can set it: it is taken from `SLIMM_DISCORD_REDIRECT_URI`, the address for linking Discord accounts.
-- The public bot is called "Move to slim-m". `bot_name` is the name of the bot in use.
+- A public bot called "Move to slim-m" is planned; today `bot_name` is the name of the owner's own bot.
 
 ## Choosing channels
 

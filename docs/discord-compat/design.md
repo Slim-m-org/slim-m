@@ -1,32 +1,33 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # Move my server: how it is built
 
-A Discord server's owner adds a bot, the server copies the community over, a two-way link keeps both sides in step, and the community's bots connect here with only the address changed.
+A Discord server's owner adds a bot, the server copies the community over, and the community's bots connect here with the address changed.
 This file fixes the points that every part relies on.
 Points marked "owner" are built under the recommended answer and stay switchable until the owner decides.
 
 ## Where things live
 
 - `crates/slimm-discord`: ids, wire objects, permission and text translation, and limits. No database, no network, so it builds and tests in seconds.
-- `crates/slimm-server/src/discord/`: everything that needs the store and the hub. `rest/` (the bot API), `gateway/` (live events), `import/`, `link/` (the two-way link), `voice/`.
+- `crates/slimm-server/src/discord/`: everything that needs the store and the hub. `rest/` (the bot API), `gateway/` (live events), `import/`, `voice/`.
 - It runs inside the one server process. Nothing extra to install for a self-hoster.
 - The native bot API does not change for bots that use it.
 
 ## Address
 
-- REST answers at `/api` and `/api/v6` to `/api/v10` (older libraries still ask for 8), all alike, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
+- REST answers at `/api` and `/api/v6` to `/api/v10` (older libraries still ask for 8), all alike, the gateway at `/gateway`, files under `/cdn`. For a bot, the Space's address takes the place of `https://discord.com`.
 - The bot token is the slim-m bot token (`Authorization: Bot <token>`), in either of two shapes.
   Some bots read their number out of the token and some libraries check its length, so the same secret also comes as `base64(number).6.38`, the shape of a Discord token.
   It is shown beside the other when a token is made (`discord_token`), nothing more is stored for it, and it works at the Discord addresses only.
   The number in it is public; a right secret under a wrong number is refused.
-- Most bots take the address from their library, not from a setting. A small launcher points an unchanged bot here from outside (environment, host names and a local certificate), so the bot's own files stay as they are.
+- A bot needs an address setting or a one-line change to use it, because most libraries hold Discord's address themselves.
+  No tool that does this from outside is shipped.
 
 ## Only the server's owner can start a copy
 
 - The owner's rule of 2026-12-22: nobody but the owner of the Discord server may copy it, not even an administrator.
 - The Space shows a one-time code. The owner runs the bot's `/move` command in their Discord server with that code, sees which Space address will receive what, and presses the button to agree.
 - The command and the button are checked against the server's current `owner_id`, read fresh from Discord, never against a role or permission. Anyone else gets a private refusal, and nothing is read before the owner agreed.
-- An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk and the link check it before every start and on every gateway event that touches it.
+- An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk checks it before every start and on every gateway event that touches it.
 - The same rule holds when somebody uses a bot of their own.
 - It governs this bot. Discord itself lets administrators read their server with other tools.
 - In the Space, all of it is for the Space's owner alone (`require_owner`): looking, beginning, starting, pausing, cancelling, answering and taking a copy out. Handing out a claim code and removing one person's words stay with every administrator.
@@ -37,9 +38,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - `rules_for_readers` writes that set as rules a Space understands, and `discord_channels.readers` keeps it. A later copy compares the kept set with today's (`closed.rs`, `openness.rs`).
 - `openness_table.rs` runs through the combinations and expects that nobody reads more here than there.
 
-## The public bot
+## Whose bot reads
 
-- "Move to slim-m" is the face of this: one bot that people add, instead of creating their own in the developer portal.
+- Today the owner uses a bot of their own.
+- A public bot, "Move to slim-m", is planned: one bot that people add, instead of creating their own in the developer portal.
 - Its token must never reach a Space that somebody else runs. So the reading side is a part of its own that can run away from the Space and hands over pages and events through one interface; with a bot of their own, a Space runs that same part itself.
 - Discord counts limits per bot, 50 requests a second over all servers, so the reading side shares them fairly between moves that run at once.
 - Where the public reading side runs, and that it stores nothing, is an open point for the owner.
@@ -71,13 +73,12 @@ Points marked "owner" are built under the recommended answer and stay switchable
 ## Order
 
 - `seq` stays the only order of a channel. An imported channel starts its counter at 2^40.
-- New messages, typed here or mirrored, take numbers upwards from there. History is read from newest to oldest and takes numbers downwards, so both can run at once and nothing already placed ever moves.
+- New messages take numbers upwards from there. History is read from newest to oldest and takes numbers downwards, so both can run at once and nothing already placed ever moves.
 - 2^40 is safe for JavaScript numbers and leaves a trillion places below.
 - A page of history, its place in the walk and its checkpoint are written in one transaction. A stop at any point resumes from the checkpoint.
 - Within a channel `created_at` rises with `seq`, or stays equal, and the import has to keep it so, whichever way it walks: a message takes a place in `seq` that fits its Discord time.
-  A mirrored live message that arrives late is stored with the time of the message before it, not with an earlier one.
+  What was said on Discord while the copy ran and arrives late is stored with the time of the message before it, not with an earlier one.
   `before=`, `after=` and `around=` take a number, which is a time, and turn it into a place in `seq`; a message out of step would be skipped or read twice.
-- The link's start point per channel is fixed before the walk begins: everything after it comes from live events, everything up to it from the walk. After a gap the link first reads what it missed, in order, and only then goes live again.
 
 ## People who are not here (owner)
 
@@ -146,7 +147,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An event is read and translated once for all bots that hear of it.
   What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
-- `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+- `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. That name has to be changed to the Space's address too.
 - **A bot is in the Space from the moment it is made**, before it first connects, so it never sees the server arrive while it runs.
   Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
 - **A bot with Move Members moves whoever is in a call, however high they stand, the owner included** (decided 2026-12-23 without the owner of slim-m, open for them to overrule).
@@ -278,12 +279,6 @@ So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot,
   Denying the bot Manage Channels in a channel denies it that channel's threads too, and allowing it gives them, as the overwrite shows.
   Manage Webhooks cannot be denied in one channel other than by hiding the channel. A bot that writes either bit alone into an overwrite reads it back without.
 
-## The link
-
-- Runs with the public bot or the owner's own bot, never a user token. No private messages.
-- Messages from slim-m are posted through a webhook with the author's name and picture. Everything the link itself wrote is known by webhook id, own bot id and stored pair, and is never sent back.
-- Edits, deletes, reactions, pins and channel changes follow through the stored pair. A delete on either side always wins.
-
 ## Voice
 
 - Discord's voice gateway goes through this server, which checks who may be in which call. The sound goes through the voice bridge, an optional process of its own with one open UDP port, which joins the LiveKit room for the bot. End-to-end encryption is answered with version 0, which libraries accept. See [voice.md](voice.md).
@@ -296,4 +291,15 @@ So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot,
 ## Rules for this branch
 
 - Work stays on `feat/move-my-server`. Merging and releasing is the owner's step.
-- Migrations on this branch are numbered from 0300 and renumbered once at the end. Import 0300-0319, bot API 0320-0339, link 0340-0359, voice 0360-0369.
+
+## Later: the two-way link
+
+The two-way link is not part of this release.
+Nothing here keeps a copied server and Discord in step: a later copy is how what happened since comes over.
+What follows is how it is meant to work when it is built.
+
+- It runs with the public bot or the owner's own bot, never a user token. No private messages.
+- The start point per channel is fixed before the walk begins: everything after it comes from live events, everything up to it from the walk. After a gap the link first reads what it missed, in order, and only then goes live again.
+- Messages from slim-m are posted through a webhook with the author's name and picture. Everything the link itself wrote is known by webhook id, own bot id and stored pair, and is never sent back.
+- Edits, deletes, reactions, pins and channel changes follow through the stored pair. A delete on either side always wins.
+- The owner of the Discord server can end it with `/move stop`, as they can a copy.

@@ -26,7 +26,8 @@ The only things the bot adds there are its `/move` command and the private repli
    Without it discord sends empty messages, and the slim-m server refuses the bot.
 3. Turn on the Server Members intent too.
    Without it, people who never wrote and the roles of members are missing.
-4. Invite the bot to your server as administrator.
+4. Invite the bot to your server as administrator, with the `bot` and `applications.commands` scopes.
+   The second one is what lets its `/move` command show up.
    It only copies the channels it can see.
 5. Copy the bot's token.
    Treat it like a password.
@@ -132,9 +133,9 @@ Somebody who does not want their words here can ask an administrator to remove t
 
 - A bot of its own in slim-m, made under Space settings, Bots, with the roles it needs.
 - The token shown "For a bot written for Discord".
-- Its library pointed at your Space's address instead of `https://discord.com`.
-  Most libraries do not have a setting for this, so it can take a change in the bot or in how you run it.
-  slim-m does not ship a tool for that yet.
+- Your Space's address, for example `https://chat.example.com`, in place of `https://discord.com`.
+  Requests go to `/api/v10` there and live events to `/gateway`.
+  It takes an address setting in the bot or a one-line change, and slim-m does not ship a tool that does it for you.
 
 Channels, roles, people and messages that were copied keep their numbers, so ids a bot has saved should keep working.
 Not everything discord offers is here.
