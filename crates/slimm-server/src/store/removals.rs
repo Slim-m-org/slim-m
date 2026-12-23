@@ -252,6 +252,48 @@ pub(super) async fn removed(
     .is_some())
 }
 
+/// The one who asks was put out, or turned off, while their request was under way.
+#[derive(Debug)]
+pub struct PutOut;
+
+impl std::fmt::Display for PutOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the account was removed in the meantime")
+    }
+}
+
+impl std::error::Error for PutOut {}
+
+/// Refuses to keep for `user_id` what their removal would have taken from them. Asked in the
+/// write transaction that keeps it, since a request is signed in long before it writes.
+pub(super) async fn must_be_here(
+    conn: &mut SqliteConnection,
+    user_id: UserId,
+) -> anyhow::Result<()> {
+    match removed(conn, user_id).await? {
+        true => Err(PutOut.into()),
+        false => Ok(()),
+    }
+}
+
+/// [`must_be_here`] for what a bot also loses by being turned off or by leaving.
+pub(super) async fn bot_must_be_here(
+    conn: &mut SqliteConnection,
+    bot: UserId,
+) -> anyhow::Result<()> {
+    must_be_here(&mut *conn, bot).await?;
+    let is_on: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM bot_tokens WHERE bot_user_id = ? AND revoked_at IS NULL)",
+    )
+    .bind(bot)
+    .fetch_one(conn)
+    .await?;
+    match is_on {
+        true => Ok(()),
+        false => Err(PutOut.into()),
+    }
+}
+
 /// Un-revokes the session behind `user_id`'s live bot token, if it is a bot
 /// and has one.
 ///

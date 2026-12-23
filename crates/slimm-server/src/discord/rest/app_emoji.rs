@@ -66,7 +66,7 @@ fn refused(refused: Refused, name: &str) -> Fault {
             "BINARY_TYPE_MAX_SIZE",
             "File cannot be larger than 1024.0 kb.",
         ),
-        Refused::Picture(AddError::Storage(error)) => Fault::Broken(error),
+        Refused::Picture(AddError::Storage(error)) => error.into(),
         Refused::Picture(_) => picture("IMAGE_INVALID", "Invalid image data"),
     }
 }
@@ -107,13 +107,18 @@ async fn create(
     request: Request,
 ) -> Answer<(StatusCode, Json<Emoji>)> {
     caller.charge(Class::BotOwnEmoji)?;
-    let native = &caller.native;
-    native.charge_beside(&caller.discord, Class::BotOwnEmojiHourly)?;
     enter(&caller, app).await?;
     let asked: Asked = read_pictures(request).await?;
     let own = (caller.view.bot(), checked(asked.name.as_deref())?);
-    let made = bot_emoji::add(&caller.discord.app, own, asked.image()?).await;
-    let made = made.map_err(|why| refused(why, own.1))?;
+    let image = asked.image()?;
+    let (discord, refused) = (&caller.discord, |why| refused(why, own.1));
+    // Only now: two processes of one bot put up the same set, and half of it is refused here.
+    let free = bot_emoji::may_add(&discord.app, own).await;
+    free.map_err(refused)?;
+    let native = &caller.native;
+    native.charge_beside(discord, Class::BotOwnEmojiHourly)?;
+    let made = bot_emoji::add(&discord.app, own, image).await;
+    let made = made.map_err(refused)?;
     Ok((StatusCode::CREATED, shown(caller, made).await?))
 }
 

@@ -80,3 +80,59 @@ async fn it_answers_for_a_thread_and_for_nobody_unknown() {
     let path = format!("/channels/{}/permissions/{member}", number(&staff));
     world.refused(("GET", &path), Value::Null, 403, 50001).await;
 }
+
+/// A role counts together with what everybody has.
+#[tokio::test]
+async fn a_role_is_answered_with_what_its_holder_could_do() {
+    let world = World::with("channel-rights-role", KEEPER).await;
+    let staff = world.app.create_role("staff", 0).await;
+    let boss = Permissions::ADMINISTRATOR.bits();
+    let boss = world.app.create_role("boss", boss).await;
+    let (staff, boss) = (
+        format!("role/{}", number(&staff)),
+        format!("role/{}", number(&boss)),
+    );
+    let everyone = format!("role/{}", world.guild);
+    let general = json!({"id": world.general});
+    let held = world.rights_at(&general, &staff).await;
+    assert_ne!(held & VIEW_CHANNEL, 0);
+    assert_eq!(held, world.rights_at(&general, &everyone).await);
+    assert_eq!(world.rights_at(&general, &boss).await, ALL);
+
+    let (_, thread) = world.thread_on_message("one").await;
+    deny(&world, &world.general_uuid, Permissions::ADD_REACTIONS).await;
+    let above = world.rights_at(&general, &staff).await;
+    assert_ne!(above, held);
+    assert_eq!(
+        world.rights_at(&thread, &staff).await,
+        above,
+        "its channel's"
+    );
+}
+
+#[tokio::test]
+async fn who_does_not_see_a_place_can_do_nothing_there() {
+    let world = World::with("channel-rights-unseen", KEEPER).await;
+    let member = format!("member/{}", world.member_number());
+    let everyone = format!("role/{}", world.guild);
+    let desk = world.make_channel(json!({"name": "desk"})).await;
+    let row = |id: &str| format!("{}/permissions/{id}", at(&desk));
+    let let_in = json!({"type": 1, "allow": VIEW_CHANNEL.to_string(), "deny": "0"});
+    let hidden = json!({"type": 0, "allow": "0", "deny": VIEW_CHANNEL.to_string()});
+    world.ok("PUT", &row(&world.bot_id), let_in).await;
+    world.ok("PUT", &row(&world.guild), hidden).await;
+    let secret = world.private_thread("Ticket").await;
+    let to = json!({"recipient_id": world.member_number()});
+    let private = world.ok("POST", "/users/@me/channels", to).await;
+    for (place, whose) in [
+        (&desk, &member),
+        (&desk, &everyone),
+        (&secret, &member),
+        (&secret, &everyone),
+        (&private, &everyone),
+    ] {
+        let held = world.rights_at(place, whose).await;
+        assert_eq!(held, 0, "{whose} in {}", place["name"]);
+    }
+    assert_ne!(world.rights_at(&private, &member).await & SEND, 0);
+}

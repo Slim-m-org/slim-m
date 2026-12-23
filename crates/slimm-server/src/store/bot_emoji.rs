@@ -8,6 +8,7 @@
 use sqlx::SqliteConnection;
 
 use super::emoji::CreateEmojiError;
+use super::removals::bot_must_be_here;
 use super::{Store, now_ms};
 use crate::emoji::{MAX_NAME_LEN, normalize_name};
 use crate::ids::{EmojiId, MessageId, UserId};
@@ -17,8 +18,11 @@ pub const MAX_EMOJI_PER_BOT: i64 = 300;
 /// Most that all bots may keep together.
 pub const MAX_EMOJI_OF_BOTS: i64 = 1000;
 
+/// In front of the digits at the end of a native name, so that no name of a person's, who may well
+/// write the time or a hash there, looks like one.
+const MARK: &str = "_z";
 /// Hex digits at the end of a native name, from the random part of the id.
-const SUFFIX_LEN: usize = 10;
+const DIGITS: usize = 10;
 
 /// Whose an emoji is, and what that bot calls it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,9 +41,19 @@ pub enum EmojiKey<'a> {
 /// What text and reactions hold for the emoji `id` that its bot calls `name`.
 pub fn native_name(id: EmojiId, name: &str) -> String {
     let mut native = normalize_name(name).unwrap_or_default();
-    native.truncate(MAX_NAME_LEN - SUFFIX_LEN - 1);
+    native.truncate(MAX_NAME_LEN - DIGITS - MARK.len());
     let id = id.0.simple().to_string();
-    format!("{native}_{}", &id[id.len() - SUFFIX_LEN..])
+    format!("{native}{MARK}{}", &id[id.len() - DIGITS..])
+}
+
+/// Whether `name` is of the kind a bot's emoji have. The Space's never get one: old messages keep
+/// the name after the bot is gone, and would show the Space's picture in its place.
+pub(super) fn is_native_name(name: &str) -> bool {
+    let is_digit = |byte: &u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    name.len().checked_sub(DIGITS).is_some_and(|at| {
+        let (front, end) = name.as_bytes().split_at(at);
+        front.ends_with(MARK.as_bytes()) && end.iter().all(is_digit)
+    })
 }
 
 impl Store {
@@ -60,6 +74,7 @@ impl Store {
         sha256: &[u8],
     ) -> anyhow::Result<Result<(), CreateEmojiError>> {
         let mut tx = self.begin_write().await?;
+        bot_must_be_here(&mut tx, bot).await?;
         if let Some(refused) = refusal(&mut tx, bot, name).await? {
             return Ok(Err(refused));
         }
@@ -205,11 +220,23 @@ mod tests {
     #[test]
     fn a_native_name_can_be_written_in_text_and_is_nobody_elses() {
         let id = EmojiId("0190f1c2-7a3b-7c3e-8f00-1234567890ab".parse().unwrap());
-        assert_eq!(native_name(id, "Record"), "record_34567890ab");
+        assert_eq!(native_name(id, "Record"), "record_z34567890ab");
         let long = native_name(id, &"a".repeat(32));
-        assert_eq!((long.len(), &long[21..]), (32, "_34567890ab"));
+        assert_eq!((long.len(), &long[20..]), (32, "_z34567890ab"));
         assert_eq!(normalize_name(&long).as_deref(), Ok(long.as_str()));
         // Longer than a name may be here, which no name of Discord's is.
-        assert_eq!(native_name(id, &"a".repeat(40)), "_34567890ab");
+        assert_eq!(native_name(id, &"a".repeat(40)), "_z34567890ab");
+        for bots in ["record_z34567890ab", &long, "_z34567890ab"] {
+            assert!(is_native_name(bots), "{bots}");
+        }
+        for persons in [
+            "record_1766490000",
+            "blob_z34567890a",
+            "z34567890ab",
+            "z_34567890zz",
+            "é",
+        ] {
+            assert!(!is_native_name(persons), "{persons}");
+        }
     }
 }

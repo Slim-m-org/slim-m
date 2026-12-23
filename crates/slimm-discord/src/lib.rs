@@ -12,6 +12,7 @@ pub mod component;
 pub mod embed;
 pub mod emoji;
 pub mod error;
+pub mod etf;
 pub mod gateway;
 pub mod guild;
 pub mod ids;

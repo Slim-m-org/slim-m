@@ -14,6 +14,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use super::encoding::{Encoding, Said};
 use super::line::{Out, line};
 use super::packing::{Packed, Packing};
 use super::registry::NotNow;
@@ -44,7 +45,7 @@ const LARGE: u64 = 50;
 /// What the connection was opened with.
 pub(super) struct Opening {
     pub(super) version: u8,
-    pub(super) json: bool,
+    pub(super) encoding: Option<String>,
     pub(super) packing: Option<String>,
     pub(super) origin: Origin,
     pub(super) address: String,
@@ -64,6 +65,7 @@ type Step<T> = Result<T, End>;
 struct Wire {
     sink: SplitSink<WebSocket, Message>,
     stream: SplitStream<WebSocket>,
+    encoding: Encoding,
     packing: Packing,
     /// The start of the current minute and the frames seen in it.
     minute: (Instant, u32),
@@ -89,15 +91,17 @@ pub(super) async fn serve(
 ) {
     let (sink, stream) = socket.split();
     let packing = Packing::named(opening.packing.as_deref());
+    let encoding = Encoding::named(opening.encoding.as_deref());
     let refused = match (&packing, opening.version) {
         (_, version) if !(6..=10).contains(&version) => Some(Close::InvalidApiVersion),
         (None, _) => Some(Close::DecodeError),
-        _ if !opening.json => Some(Close::DecodeError),
+        _ if encoding.is_none() => Some(Close::DecodeError),
         _ => None,
     };
     let mut wire = Wire {
         sink,
         stream,
+        encoding: encoding.unwrap_or(Encoding::Json),
         packing: packing.unwrap_or(Packing::Plain),
         minute: (Instant::now(), 0),
     };
@@ -358,10 +362,10 @@ impl Wire {
     }
 
     async fn text(&mut self, frame: &str) -> Step<()> {
-        let packed = self
-            .packing
-            .pack(frame)
-            .map_err(|_| End::Code(Close::UnknownError))?;
+        let broken = |_| End::Code(Close::UnknownError);
+        let written = self.encoding.write(frame).map_err(broken)?;
+        let packed = self.packing.pack(written);
+        let packed = packed.map_err(|_| End::Code(Close::UnknownError))?;
         self.message(match packed {
             Packed::Text(text) => Message::Text(text.into()),
             Packed::Binary(bytes) => Message::Binary(bytes.into()),
@@ -381,9 +385,9 @@ impl Wire {
     /// The next frame that says something. Pings are answered below this.
     async fn next(&mut self) -> Step<Frame> {
         loop {
-            let text = match self.stream.next().await {
-                Some(Ok(Message::Text(text))) => text.as_bytes().to_vec(),
-                Some(Ok(Message::Binary(bytes))) => bytes.to_vec(),
+            let said = match self.stream.next().await {
+                Some(Ok(Message::Text(text))) => Said::Text(text),
+                Some(Ok(Message::Binary(bytes))) => Said::Binary(bytes),
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                 // As on Discord: with any other code the bot may still resume.
                 Some(Ok(Message::Close(Some(said)))) if matches!(said.code, 1000 | 1001) => {
@@ -398,8 +402,8 @@ impl Wire {
             if self.minute.1 > FRAMES_A_MINUTE {
                 return Err(End::Code(Close::RateLimited));
             }
-            let frame = serde_json::from_slice(&text);
-            return frame.map_err(|_| End::Code(Close::DecodeError));
+            let frame = self.encoding.read(&said);
+            return frame.ok_or(End::Code(Close::DecodeError));
         }
     }
 
@@ -422,6 +426,7 @@ impl Wire {
 
 #[cfg(test)]
 mod tests {
+    use super::super::encoding::Written;
     use super::*;
 
     #[test]
@@ -435,7 +440,7 @@ mod tests {
             (op::RECONNECT, Value::Null),
         ] {
             let text = serde_json::to_string(&Frame::control(op, data)).unwrap();
-            let Packed::Binary(packed) = packing.pack(&text).unwrap() else {
+            let Packed::Binary(packed) = packing.pack(Written::Text(&text)).unwrap() else {
                 panic!("not packed");
             };
             assert!(packed.len() <= text.len(), "{} for {text}", packed.len());

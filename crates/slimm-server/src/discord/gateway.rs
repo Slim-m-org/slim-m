@@ -7,7 +7,8 @@
 //! - [`line`] keeps a session's last frames, [`ledger`] counts what they hold, and
 //!   [`registry`] knows the sessions. [`leftovers`] are the commands one could not deliver.
 //! - [`events`] turns a native event, once the native filter let it through, into Discord's.
-//! - [`packing`] compresses frames the way a library asked for.
+//! - [`encoding`] writes and reads frames as JSON or as Erlang terms, and [`packing`] compresses
+//!   them, both the way a library asked for.
 
 use axum::Router;
 use axum::extract::{Query, State, WebSocketUpgrade};
@@ -23,6 +24,7 @@ use crate::http::ws::bridge;
 use crate::ratelimit::Class;
 
 mod audit_feed;
+mod encoding;
 mod events;
 mod ledger;
 mod leftovers;
@@ -38,7 +40,8 @@ mod socket;
 
 pub(crate) use registry::{STARTS_A_DAY, STARTS_AT_ONCE, Sessions};
 
-/// Room for the largest member request, which names a hundred people.
+/// Room for the largest member request, which names a hundred people, before and after a frame
+/// is decoded.
 const MAX_INCOMING_BYTES: usize = 16 * 1024;
 
 pub(crate) fn router(discord: &Discord) -> Router {
@@ -75,7 +78,7 @@ async fn connect(
     let origin = Origin::of(&parts.headers);
     let opening = socket::Opening {
         version: wish.v.unwrap_or(10),
-        json: wish.encoding.as_deref().unwrap_or("json") == "json",
+        encoding: wish.encoding,
         packing: wish.compress,
         origin,
         address,
