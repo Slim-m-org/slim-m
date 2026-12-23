@@ -123,8 +123,11 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
   /// read once here so the number asked for and the number that decides
   /// [ChannelHistory.atStart] are the same: a page shorter than requested is
   /// the only evidence the channel's start has been reached.
-  Future<void> loadOlder() async {
-    if (state.atStart || state.loading || state.failed) return;
+  ///
+  /// [again] asks although the start was reached, where older messages are
+  /// still being copied in.
+  Future<void> loadOlder({bool again = false}) async {
+    if ((state.atStart && !again) || state.loading || state.failed) return;
     if (state.window >= channelWindowCeiling) return;
     final oldest = _oldest;
     if (oldest == null || oldest <= 0) return;
