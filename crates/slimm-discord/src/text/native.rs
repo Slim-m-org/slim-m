@@ -155,7 +155,12 @@ mod tests {
     #[test]
     fn a_time_holds_no_emoji() {
         let mut names = names();
-        names.emoji.insert("5".to_owned(), (Snowflake(6), false));
+        let five = NamedEmoji {
+            id: Snowflake(6),
+            name: "5".to_owned(),
+            animated: false,
+        };
+        names.emoji.insert("5".to_owned(), five);
         let text = "<t:5:R> :5: <t:100:R>";
         assert_eq!(to_discord(text, &names), "<t:5:R> <:5:6> <t:100:R>");
         let shown = super::super::with_standard_emoji("<t:100:R> :100:");
