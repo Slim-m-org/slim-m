@@ -1703,6 +1703,8 @@ paths:
         Answers Discord's authorize URL for the client to open in a browser.
         It carries a one-time state, valid for ten minutes, that ties the
         callback to the caller. Only the `identify` scope is requested.
+        At most six begin in a row, then one in ten minutes, because a finished link can
+        change the number bots know a member by.
         501 when the server has no Discord application configured.
       responses:
         "200":

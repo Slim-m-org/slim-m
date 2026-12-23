@@ -326,6 +326,10 @@ classes! {
     /// account's other devices into a notification firehose. Sign-ins past
     /// the budget still succeed; only the notice is dropped.
     SignInAlert,
+    /// Beginning to link a Discord account, keyed per member. Whoever finishes may claim a
+    /// copied person, and then every bot starts its session anew, so nobody does it over and
+    /// over; six in a row leave room for windows closed halfway.
+    AccountLink,
     /// Presenting a second factor: the sign-in challenge, and the enrolled
     /// member's own confirm/disable/reissue calls.
     ///
@@ -506,6 +510,8 @@ impl Class {
             Class::ModuleRoomInput => (8.0, 2.0),
             // See this variant's own doc comment for how these were sized.
             Class::SignInAlert => (3.0, 1.0 / 600.0),
+            // See this variant's own doc comment for how these were sized.
+            Class::AccountLink => (6.0, 1.0 / 600.0),
             // See this variant's own doc comment for how these were sized.
             Class::Totp => (8.0, 1.0 / 10.0),
             // See this variant's own doc comment for how these were sized.

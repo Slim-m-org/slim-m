@@ -460,3 +460,25 @@ async fn finishing_a_link_needs_a_session() {
         StatusCode::OK
     );
 }
+
+/// Every finished link may change a number, and then all bots start anew.
+#[tokio::test]
+async fn nobody_links_over_and_over() {
+    let Pair {
+        app,
+        ada_token,
+        bob_token,
+        _guard,
+        ..
+    } = two_members("slimm-discord-often").await;
+    for _ in 0..6 {
+        start(&app, &ada_token).await;
+    }
+    let response = app
+        .clone()
+        .oneshot(authed("POST", "/me/links/discord/start", &ada_token))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    start(&app, &bob_token).await;
+}
