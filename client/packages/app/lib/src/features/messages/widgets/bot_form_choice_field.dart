@@ -42,6 +42,7 @@ class BotFormChoiceField extends StatelessWidget {
     api.BotFieldKind.text => const SizedBox.shrink(),
     api.BotFieldKind.note => MessageBody(
       content: field.description ?? '',
+      maskedLinks: true,
       knownUsernames: const {},
       runnable: false,
     ),

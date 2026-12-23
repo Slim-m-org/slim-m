@@ -216,6 +216,9 @@ class MessageRowColumn extends ConsumerWidget {
             : EdgeInsets.zero,
         minWidth: _minBodyWidth,
         child: MessageBody(
+          maskedLinks:
+              extras.webhookUsername != null ||
+              ref.watch(writesMaskedLinksProvider(message.authorId)),
           content: message.content,
           messageId: message.id,
           knownUsernames: knownUsernames,

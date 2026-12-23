@@ -128,6 +128,7 @@ class _LayoutBody extends StatelessWidget {
     knownUsernames: scope.names.usernames,
     knownRoleNames: scope.names.roleNames,
     customEmoji: scope.names.customEmoji,
+    maskedLinks: true,
     runnable: false,
   );
 }

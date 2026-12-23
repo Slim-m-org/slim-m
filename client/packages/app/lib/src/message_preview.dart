@@ -2,11 +2,12 @@
 /// One-line previews of a message's text, for quotes and banners.
 library;
 
+import 'features/messages/widgets/message_fences.dart';
 import 'features/messages/widgets/message_inline.dart';
+import 'features/messages/widgets/message_time_text.dart';
 import 'hidden_characters.dart';
 
-final _fence = RegExp(r'```[\s\S]*?(?:```|$)');
-final _fenceBody = RegExp(r'^```[^\n`]*\n((?:(?!```)[\s\S])*)(?:```)?$');
+final _unclosed = RegExp(r'```[\s\S]*$');
 final _whitespace = RegExp(r'\s+');
 
 /// What a spoiler reads as in a preview: the transcript hides it, so a quote
@@ -22,20 +23,45 @@ String plainPreview(String content) {
   final drawable = drawableText(content);
   final onlyCode = _codeOnlyPreview(drawable);
   if (onlyCode != null) return onlyCode;
-  final withoutFences = drawable.replaceAll(_fence, ' [code] ');
-  final text = parseInline(withoutFences).map(_flatten).join();
+  final text = parseInline(
+    _withoutCode(drawable, ' [code] '),
+  ).map(_flatten).join();
   return text.replaceAll(_whitespace, ' ').trim();
 }
 
 /// The first code line of a message that is nothing but a fenced block, else null.
 String? _codeOnlyPreview(String content) {
-  final match = _fenceBody.firstMatch(content.trim());
-  if (match == null) return null;
-  for (final line in match.group(1)!.split('\n')) {
+  final text = content.trim();
+  final spans = fenceSpans(text);
+  // One that is still open reads as code too; a draft or a cut text ends so.
+  final code = switch (spans) {
+    [final only] when only.start == 0 && only.end == text.length =>
+      only.block.code,
+    [] => _openBlock.firstMatch(text)?.group(1),
+    _ => null,
+  };
+  if (code == null) return null;
+  for (final line in code.split('\n')) {
     final text = line.trim();
     if (text.isNotEmpty) return text;
   }
   return null;
+}
+
+final _openBlock = RegExp(r'^```[^\n`]*\n((?:(?!```)[\s\S])*)$');
+
+/// [text] with [mark] for each block of code, an unclosed one included.
+String _withoutCode(String text, String mark) {
+  final out = StringBuffer();
+  var from = 0;
+  for (final span in fenceSpans(text)) {
+    out
+      ..write(text.substring(from, span.start))
+      ..write(mark);
+    from = span.end;
+  }
+  out.write(text.substring(from).replaceAll(_unclosed, mark));
+  return out.toString();
 }
 
 String _flatten(InlineNode node) => switch (node) {
@@ -45,6 +71,8 @@ String _flatten(InlineNode node) => switch (node) {
   InlineRoleMention(:final name) => '@$name',
   InlineEmoji(:final raw) => raw,
   InlineLink(:final url) => url,
+  InlineTime() => describeTime(node),
+  InlineMaskedLink(:final children) => children.map(_flatten).join(),
   InlineMessageLink(:final raw) => raw,
   InlineChannelMention() => '#channel',
   InlineBold(:final children) ||
@@ -58,7 +86,7 @@ String _flatten(InlineNode node) => switch (node) {
 /// a fence or a spoiler is not among them.
 Set<String> previewEmojiTokens(String content) {
   final found = <String>{};
-  final text = drawableText(content).replaceAll(_fence, ' ');
+  final text = _withoutCode(drawableText(content), ' ');
   for (final node in parseInline(text)) {
     _collectEmoji(node, found);
   }

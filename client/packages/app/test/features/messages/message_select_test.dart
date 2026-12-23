@@ -450,4 +450,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Day 2'), findsOneWidget);
   });
+
+  testWidgets('the closed menu grows with text twice as large', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester, _menu());
+    expect(tester.takeException(), isNull);
+    final words = tester.renderObject<RenderBox>(find.text('Pick a day'));
+    expect(
+      words.size.height,
+      greaterThanOrEqualTo(words.getMaxIntrinsicHeight(words.size.width)),
+      reason: 'nothing of the letters is cut off',
+    );
+  });
 }

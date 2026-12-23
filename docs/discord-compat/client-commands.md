@@ -92,14 +92,29 @@ A screen reader hears the words everywhere.
 
 - A private thread comes in `GET /channels` like a channel, with its own name and `private_under`.
   The app lists it as an ordinary channel in the category of the channel it belongs to, so two of them are told apart by name.
-  It should stand under that channel, with a mark that it is private, and without the permissions page, which the server refuses there.
-- People cannot add somebody to a private thread or leave it in the app yet.
+  It has a mark that it is private, and its header says which channel it belongs to.
+- Its settings have only what a private thread has: the name, slow mode, the lock, whether its members may add people, the people, and deleting it.
+  Permissions, retention and a notification default come from the channel above, and the server refuses them there.
+  Putting one away has no page: the native API cannot do it.
+- Members can neither add people nor leave from the app; that page is for those who manage channels.
   `GET`, `PUT` and `DELETE /channels/{id}/thread-members` are there for it.
 - A public thread has a name that only bots see.
   People see the message it hangs off, and in the thread the title "Thread", so two threads differ only by their messages.
   The name could stand in the thread's title once the native thread carries one.
 - A locked thread refuses the message (403), and `permissions` of the channel lacks Send Messages.
+  Whoever has it open is told at once: locking sends `overwrite.changed` for the thread to those who see it, and `GET /channels/{id}/thread-lock` says how it stands.
   For a public thread the app should ask `getChannelPermissions` before it shows the composer.
+
+## Text written for Discord
+
+- **Code** opens and closes anywhere in a line, as on Discord.
+  Two marks with a line each to themselves pair first, which is how messages here were always read.
+  The server reads blocks the same way for mentions and for running code; both sides share `tests/fixtures/code_fence_vectors.json`.
+- **Times** (`<t:seconds:style>`) are drawn in the reader's own time zone and 12 or 24 hour clock, for everybody's messages.
+  Relative ones count on, and the whole time is in the tooltip and read out.
+  Dates in numbers are written year first, as everywhere in the app.
+- **Links with words** (`[words](address)`) are drawn in what bots and webhooks write and in imported messages, with the real host behind them.
+  The rules are in the addition to [decision 0138](../decisions/0138-canvas-note-style-and-in-place-editing.md).
 
 ## Laid-out messages (components v2)
 

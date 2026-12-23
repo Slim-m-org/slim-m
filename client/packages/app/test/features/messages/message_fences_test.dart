@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Tests for [splitMessageBlocks]: fenced code must be recognised only when
-/// its markers occupy a whole line, and every edge case a real message can
+/// Tests for [splitMessageBlocks]: fenced code is recognised on lines of its
+/// own and inside a line, and every edge case a real message can
 /// hand it (unterminated, empty, unlabelled, inline) must degrade sanely
 /// rather than crash or swallow the rest of the message.
 library;
@@ -75,5 +75,27 @@ void main() {
     final blocks = splitMessageBlocks('```dart  \nx\n```  ');
     final code = blocks.single as CodeBlock;
     expect(code.language, 'dart');
+  });
+
+  List<String> read(String content) => [
+    for (final block in splitMessageBlocks(content))
+      switch (block) {
+        TextBlock(:final text) => 'text $text',
+        CodeBlock(:final code) => 'code $code',
+      },
+  ];
+
+  test('text beside a block in a line keeps no gap of its own', () {
+    expect(read('Hi ```a``` there'), ['text Hi ', 'code a', 'text there']);
+    expect(read('```a``` ```b```'), ['code a', 'code b']);
+    expect(read('Look:\n```a```\nend'), ['text Look:', 'code a', 'text end']);
+  });
+
+  test('a quoted block comes out of its quote', () {
+    expect(read('> ```\n> a\n> b```\n> c'), ['code a\nb', 'text > c']);
+  });
+
+  test('a block under a spoiler is not drawn in the open', () {
+    expect(read('||```x```||'), ['text ||```x```||']);
   });
 }

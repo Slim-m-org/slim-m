@@ -82,6 +82,8 @@ class EphemeralRow extends StatelessWidget {
   List<Widget> _flat() => [
     if (message.content.isNotEmpty)
       MessageBody(
+        // Only a bot answers one person alone.
+        maskedLinks: true,
         content: message.content,
         knownUsernames: knownUsernames,
         knownRoleNames: knownRoleNames,

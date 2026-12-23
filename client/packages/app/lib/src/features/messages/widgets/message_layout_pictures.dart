@@ -11,17 +11,12 @@ import 'attachment_spoiler.dart';
 import 'attachment_view.dart';
 import 'message_layout_scope.dart';
 import 'proxied_image.dart';
+import 'thumbnail_frame.dart';
 
 const int _maxPictures = 10;
 
 /// Under this width a third column would leave tiles too small to tell apart.
 const double _threeColumns = 420;
-
-const double _thumbnailEdge = 80;
-
-/// What a thumbnail is laid out at before it is scaled down, so that the
-/// button of one that failed to load has room.
-const double _thumbnailTile = 160;
 
 class LayoutGalleryView extends StatelessWidget {
   const LayoutGalleryView(this.items, this.scope, {super.key});
@@ -85,15 +80,12 @@ class LayoutThumbnail extends StatelessWidget {
   final LayoutScope scope;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: _thumbnailEdge,
-    child: FittedBox(
-      child: _Picture(
-        picture,
-        scope,
-        key: ValueKey(pictureContent(picture)),
-        tileEdge: _thumbnailTile,
-      ),
+  Widget build(BuildContext context) => ThumbnailFrame(
+    child: _Picture(
+      picture,
+      scope,
+      key: ValueKey(pictureContent(picture)),
+      tileEdge: kThumbnailTile,
     ),
   );
 }

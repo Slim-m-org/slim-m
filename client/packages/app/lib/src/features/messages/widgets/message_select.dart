@@ -13,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/live_events.dart';
 import '../../../widgets/context_menu_region.dart';
 import 'bot_pick_list.dart';
+import 'message_inline.dart' show rewriteTimes;
 
 /// The most rows an anchored menu carries; past it the list is a sheet.
 const int _menuRows = 8;
@@ -21,6 +22,9 @@ const int _menuRows = 8;
 const int _menuLabelChars = 36;
 
 const double _fieldMaxWidth = 320;
+
+String _titleOf(api.MessageSelect select) =>
+    rewriteTimes(select.placeholder ?? 'Choose an option');
 
 class MessageSelectView extends StatefulWidget {
   const MessageSelectView({
@@ -79,7 +83,7 @@ class _MessageSelectViewState extends State<MessageSelectView> {
     final select = widget.select;
     final inert = widget.disabled || widget.pending;
     final field = _SelectField(
-      label: select.placeholder ?? 'Choose an option',
+      label: _titleOf(select),
       busy: widget.pending,
       onTap: inert ? null : _open,
     );
@@ -95,7 +99,7 @@ class _MessageSelectViewState extends State<MessageSelectView> {
           for (final option
               in inert ? const <api.SelectChoice>[] : select.options)
             AppMenuItem(
-              label: option.label,
+              label: rewriteTimes(option.label),
               onTap: () {
                 close();
                 widget.onChosen([option.value]);
@@ -136,7 +140,7 @@ class _SelectField extends StatelessWidget {
         enabled: enabled,
         onTap: onTap,
         builder: (context, focused, hovered) => Container(
-          height: AppSizes.controlMd,
+          constraints: const BoxConstraints(minHeight: AppSizes.controlMd),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
           decoration: BoxDecoration(
             color: hovered && enabled
@@ -255,8 +259,10 @@ class _SelectSheetState extends ConsumerState<_SelectSheet> {
       children: [
         for (final option in _select.options)
           AppListRow(
-            label: option.label,
-            subtitle: option.description,
+            label: rewriteTimes(option.label),
+            subtitle: option.description == null
+                ? null
+                : rewriteTimes(option.description!),
             selected: _chosen.contains(option.value),
             trailing: _chosen.contains(option.value)
                 ? Icon(
@@ -271,7 +277,7 @@ class _SelectSheetState extends ConsumerState<_SelectSheet> {
     );
   }
 
-  String get _title => _select.placeholder ?? 'Choose an option';
+  String get _title => _titleOf(_select);
 
   String get _hint {
     final min = _select.minValues;

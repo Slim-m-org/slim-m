@@ -13,8 +13,10 @@ import '../../../external_link.dart';
 import '../../../format.dart';
 import '../../settings/providers/display_preferences.dart';
 import 'accent_frame.dart';
+import 'message_inline.dart' show rewriteTimes;
 import 'message_text.dart';
 import 'proxied_image.dart';
+import 'thumbnail_frame.dart';
 import '../../../widgets/link_destination.dart';
 import '../../../widgets/text_link.dart';
 
@@ -83,37 +85,53 @@ class _EmbedBody extends StatelessWidget {
   final api.Embed embed;
   final EmbedNames names;
 
+  Widget _texts() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (embed.authorName case final authorName?)
+        _EmbedAuthorRow(name: authorName, url: embed.authorUrl),
+      if (embed.title case final title?)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s4),
+          child: _EmbedTitle(title: title, url: embed.url, names: names),
+        ),
+      if (embed.description case final description?)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s4),
+          child: _EmbedText(description, names: names),
+        ),
+      if (embed.fields.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s8),
+          child: _EmbedFields(fields: embed.fields, names: names),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    final texts = _texts();
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.s12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (embed.authorName case final authorName?)
-            _EmbedAuthorRow(name: authorName, url: embed.authorUrl),
-          if (embed.title case final title?)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.s4),
-              child: _EmbedTitle(title: title, url: embed.url, names: names),
-            ),
-          if (embed.description case final description?)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.s4),
-              child: _EmbedText(description, names: names),
-            ),
-          if (embed.fields.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.s8),
-              child: _EmbedFields(fields: embed.fields, names: names),
-            ),
-          if (embed.imageToken case final token?)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.s8),
-              child: ProxiedImage(token: token),
+          if (embed.thumbnailToken case final token?)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.s12,
+              children: [
+                Expanded(child: texts),
+                ThumbnailFrame(
+                  child: ProxiedImage(token: token, tileEdge: kThumbnailTile),
+                ),
+              ],
             )
-          else if (embed.thumbnailToken case final token?)
+          else
+            texts,
+          if (embed.imageToken case final token?)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s8),
               child: ProxiedImage(token: token),
@@ -147,6 +165,7 @@ class _EmbedText extends StatelessWidget {
     knownRoleNames: names.roleNames,
     customEmoji: names.customEmoji,
     style: style,
+    maskedLinks: true,
     runnable: false,
   );
 }
@@ -161,7 +180,7 @@ class _EmbedAuthorRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final row = Text(
-      name,
+      rewriteTimes(name),
       style: AppText.caption.copyWith(
         color: tokens.textSecondary,
         fontWeight: AppWeights.semi,
@@ -197,7 +216,10 @@ class _EmbedTitle extends StatelessWidget {
     final targetUrl = url;
     if (targetUrl == null) return _EmbedText(title, names: names, style: style);
     // Plain, so that nothing inside it can lead anywhere but to the title's own address.
-    final text = Text(title, style: style.copyWith(color: tokens.accent));
+    final text = Text(
+      rewriteTimes(title),
+      style: style.copyWith(color: tokens.accent),
+    );
     return TextLink(
       onOpen: () => unawaited(openExternalHttpUrl(targetUrl)),
       child: Column(
@@ -212,8 +234,12 @@ class _EmbedTitle extends StatelessWidget {
   }
 }
 
-/// Inline fields wrap several to a row; a non-inline one takes the full
-/// width, which forces the [Wrap] onto its own line for it.
+/// The narrowest an inline field gets, and the most of them in a row.
+const double _fieldMinWidth = 160;
+const int _fieldColumns = 3;
+
+/// Inline fields share the width with those beside them; where only one fits,
+/// it has the whole of it, as one that is not inline always does.
 class _EmbedFields extends StatelessWidget {
   const _EmbedFields({required this.fields, required this.names});
 
@@ -221,33 +247,53 @@ class _EmbedFields extends StatelessWidget {
   final EmbedNames names;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Wrap(
-      spacing: AppSpacing.s16,
-      runSpacing: AppSpacing.s8,
-      children: [
-        for (final field in fields)
-          SizedBox(
-            width: field.inline ? 160 : double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  field.name,
-                  style: AppText.caption.copyWith(
-                    color: tokens.textSecondary,
-                    fontWeight: AppWeights.semi,
-                  ),
-                ),
-                _EmbedText(field.value, names: names, style: AppText.caption),
-              ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = AppSpacing.s16;
+      final width = constraints.maxWidth;
+      final columns = ((width + gap) ~/ (_fieldMinWidth + gap)).clamp(
+        1,
+        _fieldColumns,
+      );
+      // Rounded down, or a pixel fraction would push the last one to the next row.
+      final share = ((width - gap * (columns - 1)) / columns).floorToDouble();
+      return Wrap(
+        spacing: gap,
+        runSpacing: AppSpacing.s8,
+        children: [
+          for (final field in fields)
+            SizedBox(
+              width: field.inline ? share : width,
+              child: _EmbedFieldView(field, names),
             ),
-          ),
-      ],
-    );
-  }
+        ],
+      );
+    },
+  );
+}
+
+class _EmbedFieldView extends StatelessWidget {
+  const _EmbedFieldView(this.field, this.names);
+
+  final api.EmbedField field;
+  final EmbedNames names;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      MessageLine(
+        field.name,
+        knownUsernames: names.usernames,
+        knownRoleNames: names.roleNames,
+        customEmoji: names.customEmoji,
+        style: AppText.caption.copyWith(fontWeight: AppWeights.semi),
+        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+      ),
+      _EmbedText(field.value, names: names, style: AppText.caption),
+    ],
+  );
 }
 
 class _EmbedFooter extends ConsumerWidget {
@@ -259,10 +305,10 @@ class _EmbedFooter extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final use24Hour = watchUse24Hour(ref, context);
     final parts = [
-      if (text case final text?) text,
-      if (timestamp case final at?)
-        formatDateTime(at, use24Hour: watchUse24Hour(ref, context)),
+      if (text case final text?) rewriteTimes(text, use24Hour: use24Hour),
+      if (timestamp case final at?) formatDateTime(at, use24Hour: use24Hour),
     ];
     return Text(
       parts.join(' · '),
