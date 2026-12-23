@@ -314,13 +314,20 @@ async fn a_webhook_is_found_in_the_log_by_its_number_also_when_it_is_gone() {
     assert_eq!((named.len(), &named[0]["id"]), (1, &made["id"]));
     assert_eq!((named[0].get("token"), named[0].get("url")), (None, None));
 
+    let hook = format!("/webhooks/{id}");
+    let picture = json!({"avatar": super::guild::PICTURE});
+    world.ok("PATCH", &hook, picture).await;
+    let log = world.get(&format!("{path}&action_type=51")).await;
+    assert_eq!(kinds(&log), [51]);
+    assert_eq!(log["webhooks"][0]["id"], made["id"], "{log}");
+
     world
         .ok("DELETE", &format!("/webhooks/{id}"), Value::Null)
         .await;
     let log = world.get(&path).await;
     assert_eq!(
         (kinds(&log), &log["webhooks"]),
-        (vec![json!(52), json!(50)], &json!([]))
+        (vec![json!(52), json!(51), json!(50)], &json!([]))
     );
     let read = format!(
         "/channels/{}/messages/{}",

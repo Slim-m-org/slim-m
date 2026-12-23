@@ -42,11 +42,13 @@ async fn named(caller: &Caller, id: Snowflake) -> Answer<Vec<Uuid>> {
     let role = ids.find_role(id).await?.map(|role| role.0);
     let emoji = ids.find_emoji(id).await?.map(|emoji| emoji.0);
     let sound = ids.find(Kind::Sound, id).await?;
-    let webhook = match ids.find(Kind::Webhook, id).await? {
+    let webhook = ids.find(Kind::Webhook, id).await?;
+    // One log has its account, the other the webhook itself.
+    let account = match webhook {
         Some(webhook) => caller.view.store().account_of_webhook(webhook).await?,
         None => None,
     };
-    Ok([person, channel, role, emoji, sound, webhook]
+    Ok([person, channel, role, emoji, sound, webhook, account]
         .into_iter()
         .flatten()
         .collect())

@@ -138,7 +138,10 @@ impl Caller {
         let named = |webhook: &Webhook| {
             lines.iter().any(|line| match line {
                 AuditLine::Moderation(line) => line.subject_id == webhook.principal_id,
-                AuditLine::Admin(_) => false,
+                AuditLine::Admin(line) => {
+                    line.action.starts_with("webhook.")
+                        && line.target_id == Some(webhook.id.0.to_string())
+                }
             })
         };
         let mut all = self.listed_webhooks().await?;
