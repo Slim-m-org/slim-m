@@ -116,6 +116,8 @@ A screen reader hears the words everywhere.
   Dates in numbers are written year first, as everywhere in the app.
 - **Links with words** (`[words](address)`) are drawn in what bots and webhooks write and in imported messages, with the real host behind them.
   The rules are in the addition to [decision 0138](../decisions/0138-canvas-note-style-and-in-place-editing.md).
+  A preview of one line and a reply show only the words, whoever wrote them.
+  Words that look like a file or an address of their own keep the address beside them there too.
 
 ## Laid-out messages (components v2)
 
