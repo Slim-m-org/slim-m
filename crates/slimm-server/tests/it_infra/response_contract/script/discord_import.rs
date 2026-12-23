@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Copying a small made-up Discord server, through every state an administrator sees.
+//! Copying a small made-up Discord server, through every state its screen shows.
 
 use std::time::Duration;
 

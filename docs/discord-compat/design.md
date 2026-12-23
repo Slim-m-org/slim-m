@@ -26,7 +26,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk and the link check it before every start and on every gateway event that touches it.
 - The same rule holds when somebody uses a bot of their own.
 - It governs this bot. Discord itself lets administrators read their server with other tools.
-- In the Space, beginning, starting and continuing a copy and taking one out are for the Space's owner alone (`require_owner`). Every administrator can look, pause and cancel.
+- In the Space, all of it is for the Space's owner alone (`require_owner`): looking, beginning, starting, pausing, cancelling, answering and taking a copy out. Handing out a claim code and removing one person's words stay with every administrator.
 
 ## Who can read a copied channel
 
@@ -81,7 +81,8 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Recommended and built: each Discord author becomes an account that cannot sign in, marked as imported. It shows their name and picture with a "from Discord" badge and is left out of the member list, mentions and counts.
 - Linking the Discord account claims it: the messages move to the real account and the badge goes away.
 - A deletion request removes that person's imported words like any member's account deletion, and keeps a block so a later import does not bring them back.
-- What moves to a member needs the link to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
+- Somebody who cannot link their account gets a one-time code from an administrator (decided by the owner on 2026-12-22, `store/discord_import/claim_codes.rs`). It needs the administrator's password and a rank above every role it gives, lasts an hour, is stored as a hash, and dies with the copied account. The view `discord_people` says who is who, by a link or by a code, and everything in the importer asks it.
+- What moves to a member needs the link or the code to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
 
 ## Slash commands (owner)
 

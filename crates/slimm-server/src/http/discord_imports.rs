@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Copying a Discord server in, for administrators. The copying itself is
+//! Copying a Discord server in, for the owner of the Space. The copying itself is
 //! `crate::discord::import`; docs/discord-compat/import-screens.md says what a screen needs.
 //!
 //! The bot's token comes in once and never goes out again, not even in part.
@@ -61,7 +61,7 @@ struct OverviewDto {
     held_back: Vec<HeldBackDto>,
     /// Taking a copy out again: the one going on, or the last one.
     removal: Option<RemovalDto>,
-    /// Channels Discord has nothing of any more, for an administrator to decide about.
+    /// Channels Discord has nothing of any more, for the owner to decide about.
     gone: Vec<GoneDto>,
     /// The server that a removal takes out, whose name it asks for.
     copied: Option<CopiedDto>,
@@ -274,12 +274,7 @@ fn snowflake(raw: &str) -> Result<Snowflake, ApiError> {
     Snowflake::parse(raw).ok_or(ApiError::BadRequest("that is not a Discord id"))
 }
 
-async fn require_admin(state: &AppState, user: UserId) -> Result<(), ApiError> {
-    require_base_permission(state, user, Permissions::ADMINISTRATOR).await?;
-    Ok(())
-}
-
-/// To bring a whole server in, or to take one out, is for whoever owns this Space.
+/// Moving a server is for whoever owns this Space, from looking at it to taking it out.
 async fn require_owner(state: &AppState, user: UserId) -> Result<(), ApiError> {
     if super::space_owner::settled_owner(state).await? != Some(user) {
         return Err(ApiError::ForbiddenBecause(
@@ -293,7 +288,7 @@ async fn show(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<OverviewDto>, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     let held_back = state.store.held_back_discord_roles().await?;
     let gone = state.discord_imports.gone(&state).await?;
     Ok(Json(OverviewDto {
@@ -360,7 +355,7 @@ async fn renew_code(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     Ok(Json(state.discord_imports.renew_code(&state).await?.into()))
 }
 
@@ -368,7 +363,7 @@ async fn channels(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ChannelDto>>, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     let choices = state.discord_imports.choices(&state).await?;
     Ok(Json(choices.into_iter().map(Into::into).collect()))
 }
@@ -394,7 +389,7 @@ async fn pause(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     Ok(Json(state.discord_imports.pause(&state).await?.into()))
 }
 
@@ -402,7 +397,7 @@ async fn cancel(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     Ok(Json(state.discord_imports.cancel(&state).await?.into()))
 }
 
@@ -439,7 +434,7 @@ async fn answer_gone(
     State(state): State<AppState>,
     Json(body): Json<GoneBody>,
 ) -> Result<StatusCode, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     let channel = ChannelId(parse_uuid(&channel_id)?);
     let imports = &state.discord_imports;
     imports.answer_gone(&state, channel, body.delete).await?;
@@ -456,7 +451,7 @@ async fn show_names(
     State(state): State<AppState>,
     Json(body): Json<NamesBody>,
 ) -> Result<StatusCode, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     state.discord_imports.show_names(&state, body.shown).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -467,7 +462,7 @@ async fn erase(
     Path(user_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
     if !import::erase(&state, UserId(parse_uuid(&user_id)?)).await? {
         return Err(ApiError::NotFound("nobody from Discord has that id"));
     }

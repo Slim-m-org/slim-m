@@ -135,7 +135,7 @@ async fn the_token_is_sealed_never_shown_and_deleted_at_the_end() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_owner_of_the_space_starts_a_copy_or_takes_it_out() {
+async fn moving_a_server_is_for_the_owner_of_the_space_alone() {
     let spec = Spec {
         messages: 300,
         ..Spec::default()
@@ -145,31 +145,33 @@ async fn only_the_owner_of_the_space_starts_a_copy_or_takes_it_out() {
     let owner = owner(&side).await;
     let administrator = token_with(&side, Permissions::ADMINISTRATOR).await;
     side.begin().await;
-    for route in [
-        ("POST", BEGIN),
-        ("POST", "/discord-import/start"),
-        ("POST", "/discord-import/removal"),
-    ] {
-        let body = json!({ "token": TOKEN, "guild_name": "x" });
-        let (status, _) = ask(&side, &administrator, route, body.clone()).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");
-        let (status, _) = ask(&side, &owner, route, body).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{route:?}");
-    }
-    // Looking at it and stopping it are not for the owner alone.
     let gone = format!("/discord-import/gone/{}", uuid::Uuid::now_v7());
-    for (route, expected) in [
+    for (route, for_owner) in [
         (("GET", "/discord-import"), StatusCode::OK),
+        (("POST", BEGIN), StatusCode::CONFLICT),
+        (("POST", "/discord-import/code"), StatusCode::OK),
+        (("GET", "/discord-import/channels"), StatusCode::CONFLICT),
+        (("POST", "/discord-import/start"), StatusCode::CONFLICT),
+        (("POST", "/discord-import/pause"), StatusCode::CONFLICT),
+        (("POST", "/discord-import/removal"), StatusCode::CONFLICT),
         (("POST", gone.as_str()), StatusCode::CONFLICT),
+        (("PUT", "/discord-import/names"), StatusCode::NO_CONTENT),
         (("DELETE", "/discord-import"), StatusCode::OK),
     ] {
         let body = match route.0 {
-            "POST" => json!({ "delete": true }),
-            _ => Value::Null,
+            "GET" | "DELETE" => Value::Null,
+            _ => json!({ "token": TOKEN, "guild_name": "x", "shown": true, "delete": true }),
         };
-        let (status, _) = ask(&side, &administrator, route, body).await;
-        assert_eq!(status, expected, "{route:?}");
+        let (status, _) = ask(&side, &administrator, route, body.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");
+        let (status, _) = ask(&side, &owner, route, body).await;
+        assert_eq!(status, for_owner, "{route:?}");
     }
+    // What is about one person stays with every administrator.
+    let nobody = format!("/discord-import/people/{}", uuid::Uuid::now_v7());
+    let route = ("DELETE", nobody.as_str());
+    let (status, _) = ask(&side, &administrator, route, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test(flavor = "multi_thread")]

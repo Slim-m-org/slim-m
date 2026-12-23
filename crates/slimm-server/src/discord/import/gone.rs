@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Deleting what is not on Discord any more. A message that is missing between others was
 //! deleted there and goes. Where Discord shows nothing at all, or the whole channel is gone,
-//! an administrator says whether the copy goes too.
+//! the owner of the Space says whether the copy goes too.
 
 use std::time::Duration;
 
@@ -42,7 +42,7 @@ pub(super) async fn remove(
     }
     if !is_shown && gone.len() > FEW {
         let detail = format!(
-            "Discord shows nothing there any more, {all} messages are here; an administrator decides whether they go"
+            "Discord shows nothing there any more, {all} messages are here; the owner of this Space decides whether they go"
         );
         job.note("many_gone", &channel.name, &detail).await?;
         store
@@ -58,7 +58,8 @@ pub(super) async fn remove(
 pub(super) async fn ask(job: &Job) -> anyhow::Result<()> {
     let store = &job.state.store;
     for name in store.ask_about_deleted(job.guild_column()).await? {
-        let why = "deleted on Discord; an administrator decides whether the copy goes as well";
+        let why =
+            "deleted on Discord; the owner of this Space decides whether the copy goes as well";
         job.note("channel_gone", &name, why).await?;
     }
     Ok(())
@@ -81,7 +82,7 @@ async fn delete(
 }
 
 impl Imports {
-    /// Channels that Discord has nothing of any more and an administrator has to decide about.
+    /// Channels that Discord has nothing of any more and the owner of the Space has to decide about.
     pub async fn gone(&self, state: &AppState) -> anyhow::Result<Vec<Gone>> {
         state.store.discord_gone().await
     }
