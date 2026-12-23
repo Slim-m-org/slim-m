@@ -160,6 +160,16 @@ class _Describer {
     return said == null ? plain : '$said $where';
   }
 
+  /// A single set or clear; an old row names whose it was but not the rights.
+  String _oneOverride(String verb, String plain) {
+    final kind = change.param('kind');
+    final id = change.param('id');
+    if (change.overwrites.isNotEmpty || kind == null || id == null) {
+      return _permissions('in ${_channel()}', '$plain on ${_channel()}');
+    }
+    return '$verb ${overwriteTarget(kind, id, names)} in ${_channel()}';
+  }
+
   String _synced(String plain) {
     final said = describeOverwrites(change, names);
     return said == null ? plain : '$plain: $said';
@@ -210,13 +220,13 @@ class _Describer {
     'channel.overwrites_sync' => _synced(
       'synced permissions on ${_channel()} with its category',
     ),
-    'channel.overwrite_set' => _permissions(
-      'in ${_channel()}',
-      'set a permission override on ${_channel()}',
+    'channel.overwrite_set' => _oneOverride(
+      'set a permission override for',
+      'set a permission override',
     ),
-    'channel.overwrite_clear' => _permissions(
-      'in ${_channel()}',
-      'cleared a permission override on ${_channel()}',
+    'channel.overwrite_clear' => _oneOverride(
+      'removed the permission override of',
+      'cleared a permission override',
     ),
     'channel.canvas_export' => 'exported the canvas of ${_channel()}',
     'category.create' => 'created ${_category()}',

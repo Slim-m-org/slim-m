@@ -20,15 +20,16 @@ String _rights(int bits) {
   return labels.isEmpty ? 'a permission' : joinAnd(labels);
 }
 
-String _target(api.AdminOverwriteChange change, AuditNames names) {
-  if (change.kind == 'member') return names.users[change.id] ?? 'a member';
-  final role = names.roles[change.id] ?? names.logged[change.id];
+/// "Kit", "@everyone" or "role Moderators": whose override a row is about.
+String overwriteTarget(String kind, String id, AuditNames names) {
+  if (kind == 'member') return names.users[id] ?? 'a member';
+  final role = names.roles[id] ?? names.logged[id];
   if (role == null) return 'a role';
   return role == 'everyone' ? '@everyone' : 'role $role';
 }
 
 List<String> _clauses(api.AdminOverwriteChange change, AuditNames names) {
-  final who = _target(change, names);
+  final who = overwriteTarget(change.kind, change.id, names);
   if (change.allow == 0 && change.deny == 0) {
     return ['removed the permission override of $who'];
   }
