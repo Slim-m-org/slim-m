@@ -218,6 +218,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "DELETE /roles/{role_id}/module-permissions/{module_id}/{perm_key}",
             "POST /emoji",
             "DELETE /emoji/{emoji_id}",
+            "PATCH /emoji/{emoji_id}",
             "POST /emoji/bulk",
             "POST /members/bulk-removal",
             "POST /members/bulk-timeout",

@@ -166,16 +166,7 @@ impl Store {
             .filter_map(|old| rekey(old).map(|new| (old, new)))
         {
             let mut tx = self.begin_write().await?;
-            moved += sqlx::query("UPDATE OR IGNORE reactions SET emoji = ? WHERE emoji = ?")
-                .bind(&new)
-                .bind(old)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
-            sqlx::query("DELETE FROM reactions WHERE emoji = ?")
-                .bind(old)
-                .execute(&mut *tx)
-                .await?;
+            moved += move_key(&mut tx, old, &new).await?;
             tx.commit().await?;
         }
         Ok(moved)
@@ -346,4 +337,23 @@ impl Store {
         }
         Ok(page)
     }
+}
+
+/// Moves the reactions of one key to another, dropping a reactor's row that would then repeat.
+pub(super) async fn move_key(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    old: &str,
+    new: &str,
+) -> Result<u64, sqlx::Error> {
+    let moved = sqlx::query("UPDATE OR IGNORE reactions SET emoji = ? WHERE emoji = ?")
+        .bind(new)
+        .bind(old)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    sqlx::query("DELETE FROM reactions WHERE emoji = ?")
+        .bind(old)
+        .execute(&mut **tx)
+        .await?;
+    Ok(moved)
 }

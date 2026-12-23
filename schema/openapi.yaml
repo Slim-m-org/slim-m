@@ -15519,6 +15519,56 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
   /emoji/{emoji_id}:
+    patch:
+      operationId: renameCustomEmoji
+      tags: [emoji]
+      summary: Give a custom emoji another name.
+      description: >
+        Requires MANAGE_SERVER. The name is held to the rules of a new emoji's.
+        The reactions made with it are moved to the new name, which is what a
+        reaction is stored under. Text written with the old name is not
+        changed and stops showing the image.
+      parameters:
+        - name: emoji_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The emoji under its new name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomEmoji"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The name is taken, or a standard emoji's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: deleteCustomEmoji
       tags: [emoji]
@@ -26239,6 +26289,7 @@ components:
         - $ref: "#/components/schemas/CategoryChanged"
         - $ref: "#/components/schemas/SpaceSettingsChanged"
         - $ref: "#/components/schemas/SpaceThemesChanged"
+        - $ref: "#/components/schemas/EmojiChanged"
         - $ref: "#/components/schemas/VoiceActivityChanged"
         - $ref: "#/components/schemas/VoiceParticipantJoined"
         - $ref: "#/components/schemas/VoiceParticipantLeft"
@@ -28063,6 +28114,18 @@ components:
         type:
           type: string
           enum: [space.themes_changed]
+
+    EmojiChanged:
+      type: object
+      required: [type]
+      description: >
+        A custom emoji was added, renamed or removed. Sent to every connection,
+        as every member sees the emoji. Carries no fields; a client re-reads
+        `GET /emoji`.
+      properties:
+        type:
+          type: string
+          enum: [emoji.changed]
 
     ReportsChanged:
       type: object

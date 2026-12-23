@@ -21,6 +21,7 @@ mod bans;
 mod caller;
 mod channels;
 mod commands;
+mod emoji;
 mod followups;
 mod gateway_info;
 mod guild;
@@ -50,6 +51,7 @@ fn area() -> Router<Discord> {
         .merge(bans::routes())
         .merge(channels::routes())
         .merge(commands::routes())
+        .merge(emoji::routes())
         .merge(followups::routes())
         .merge(gateway_info::routes())
         .merge(guild::routes())

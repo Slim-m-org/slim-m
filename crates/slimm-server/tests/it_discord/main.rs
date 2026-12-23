@@ -11,6 +11,7 @@ mod commands;
 mod coverage;
 mod cut_off;
 mod description;
+mod emoji;
 mod emoji_and_text;
 mod file_edits;
 mod files;

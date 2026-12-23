@@ -46,6 +46,7 @@ pub const UNKNOWN_COMMAND: Code = code(10_063, "Unknown application command", 40
 pub const UNKNOWN_COMMAND_PERMISSIONS: Code =
     code(10_066, "Unknown application command permissions", 404);
 pub const UNKNOWN_VOICE_STATE: Code = code(10_065, "Unknown Voice State", 404);
+pub const TOO_MANY_EMOJI: Code = code(30_008, "Maximum number of emojis reached", 400);
 pub const NOT_IN_VOICE: Code = code(40_032, "Target user is not connected to voice.", 400);
 pub const FILE_TOO_LARGE: Code = code(40_005, "Request entity too large", 413);
 pub const ALREADY_ACKNOWLEDGED: Code =

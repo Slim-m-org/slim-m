@@ -31,6 +31,13 @@ const PARTLY: &[(&str, &str)] = &[
         "get_guild_application_command_permissions",
         "always unknown",
     ),
+    ("create_guild_emoji", "for everybody, not for roles"),
+    ("update_guild_emoji", "the name, not the roles"),
+    ("list_application_emojis", "the server's that the bot added"),
+    (
+        "create_application_emoji",
+        "a server emoji, so it needs Manage Server",
+    ),
     ("create_webhook", "no picture"),
     ("update_webhook", "the name, not the picture or the channel"),
     ("update_webhook_by_token", "the name, not the picture"),

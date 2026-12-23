@@ -258,6 +258,8 @@ pub(super) enum ServerFrame {
     SpaceSettingsChanged,
     #[serde(rename = "space.themes_changed")]
     SpaceThemesChanged,
+    #[serde(rename = "emoji.changed")]
+    EmojiChanged,
     #[serde(rename = "voice.activity")]
     VoiceActivityChanged { channel_id: String },
     /// See `docs/decisions/0032-voice-participant-webhooks.md`.

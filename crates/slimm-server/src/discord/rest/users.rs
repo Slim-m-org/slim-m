@@ -55,7 +55,7 @@ fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D
 }
 
 /// The bytes inside `data:image/png;base64,...`.
-fn picture(address: &str) -> Option<Vec<u8>> {
+pub(super) fn picture(address: &str) -> Option<Vec<u8>> {
     let (kind, data) = address.strip_prefix("data:")?.split_once(',')?;
     kind.ends_with(";base64").then_some(())?;
     base64::engine::general_purpose::STANDARD.decode(data).ok()

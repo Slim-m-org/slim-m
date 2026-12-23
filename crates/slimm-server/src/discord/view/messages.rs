@@ -181,12 +181,10 @@ impl View {
             }
         }
         if emoji {
-            let known = self.emoji_names().await?;
-            names.emoji.extend(
-                known
-                    .into_iter()
-                    .map(|(id, name)| (name.to_lowercase(), (id, false))),
-            );
+            for emoji in self.custom_emoji().await? {
+                let known = (self.emoji_id(emoji).await?, emoji.animated);
+                names.emoji.insert(emoji.name.to_lowercase(), known);
+            }
         }
         Ok(names)
     }

@@ -154,6 +154,13 @@ impl Session {
                 });
                 vec![Told::new("WEBHOOKS_UPDATE", data)]
             }
+            Event::EmojiChanged => {
+                let data = json!({
+                    "guild_id": view.guild_id().await?,
+                    "emojis": view.all_emoji().await?,
+                });
+                vec![Told::new("GUILD_EMOJIS_UPDATE", data)]
+            }
             Event::OwnerChanged(_) | Event::SpaceSettingsChanged => {
                 vec![Told::new(
                     "GUILD_UPDATE",

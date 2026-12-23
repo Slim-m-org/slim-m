@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-72 done, 17 partly, 156 missing.
+76 done, 21 partly, 148 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -20,11 +20,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_application_command | `GET /applications/{application_id}/commands/{command_id}` | done |
 | update_application_command | `PATCH /applications/{application_id}/commands/{command_id}` | done |
 | delete_application_command | `DELETE /applications/{application_id}/commands/{command_id}` | done |
-| list_application_emojis | `GET /applications/{application_id}/emojis` | missing |
-| create_application_emoji | `POST /applications/{application_id}/emojis` | missing |
-| get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | missing |
-| update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | missing |
-| delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | missing |
+| list_application_emojis | `GET /applications/{application_id}/emojis` | partly: the server's that the bot added |
+| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: a server emoji, so it needs Manage Server |
+| get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | done |
+| update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | done |
+| delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | done |
 | get_entitlements | `GET /applications/{application_id}/entitlements` | missing |
 | create_entitlement | `POST /applications/{application_id}/entitlements` | missing |
 | get_entitlement | `GET /applications/{application_id}/entitlements/{entitlement_id}` | missing |
@@ -111,10 +111,10 @@ Every operation Discord's published description offers to a bot token, and what 
 | create_guild_channel | `POST /guilds/{guild_id}/channels` | missing |
 | bulk_update_guild_channels | `PATCH /guilds/{guild_id}/channels` | missing |
 | list_guild_emojis | `GET /guilds/{guild_id}/emojis` | done |
-| create_guild_emoji | `POST /guilds/{guild_id}/emojis` | missing |
+| create_guild_emoji | `POST /guilds/{guild_id}/emojis` | partly: for everybody, not for roles |
 | get_guild_emoji | `GET /guilds/{guild_id}/emojis/{emoji_id}` | done |
-| update_guild_emoji | `PATCH /guilds/{guild_id}/emojis/{emoji_id}` | missing |
-| delete_guild_emoji | `DELETE /guilds/{guild_id}/emojis/{emoji_id}` | missing |
+| update_guild_emoji | `PATCH /guilds/{guild_id}/emojis/{emoji_id}` | partly: the name, not the roles |
+| delete_guild_emoji | `DELETE /guilds/{guild_id}/emojis/{emoji_id}` | done |
 | update_guild_incident_actions | `PUT /guilds/{guild_id}/incident-actions` | missing |
 | list_guild_integrations | `GET /guilds/{guild_id}/integrations` | missing |
 | delete_guild_integration | `DELETE /guilds/{guild_id}/integrations/{integration_id}` | missing |
@@ -278,6 +278,11 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Changing or deleting a webhook with its token** needs the bot to still hold Manage Webhooks, which is Manage Server here.
 - **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
 - **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.
+- **Emoji are everybody's.** `roles` is left out, and a change with nothing but `roles` changes nothing.
+- **Emoji names are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`.
+- **A renamed emoji** keeps its reactions. Text written before keeps the old name and shows it as text, because text holds the name here.
+- **An application's emoji** are the server's emoji its bot added, so adding one needs Manage Server and shows in the server's list too. A message can only show the server's emoji.
+- **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **There are no announcement channels**, so publishing a message is always 50024, as on Discord in any other channel.
