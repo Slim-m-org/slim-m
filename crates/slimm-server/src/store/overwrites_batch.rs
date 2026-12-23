@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::Store;
 use super::permissions::set_overwrite;
+use super::pool_access::Turn;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 
@@ -33,7 +34,19 @@ impl Store {
         channel_id: ChannelId,
         entries: &[OverwriteBatchEntry],
     ) -> anyhow::Result<()> {
-        let mut tx = self.begin_write().await?;
+        let turn = self.turn().await?;
+        self.change_channel_overwrites(turn, channel_id, entries, &[])
+            .await
+    }
+
+    /// Writes `entries`, then takes away the rows of `removed`, in the turn they were judged in.
+    pub async fn change_channel_overwrites(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        channel_id: ChannelId,
+        entries: &[OverwriteBatchEntry],
+        removed: &[(&'static str, Uuid)],
+    ) -> anyhow::Result<()> {
         for entry in entries {
             set_overwrite(
                 &mut *tx,
@@ -43,6 +56,17 @@ impl Store {
                 entry.allow,
                 entry.deny,
             )
+            .await?;
+        }
+        for (target_type, target_id) in removed {
+            sqlx::query(
+                "DELETE FROM channel_overwrites
+                 WHERE channel_id = ? AND target_type = ? AND target_id = ?",
+            )
+            .bind(channel_id)
+            .bind(target_type)
+            .bind(target_id)
+            .execute(&mut *tx)
             .await?;
         }
         super::category_overwrites::mark_unsynced(&mut *tx, channel_id).await?;

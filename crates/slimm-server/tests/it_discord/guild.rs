@@ -2,7 +2,9 @@
 //! Reading the server, its people and the bot itself.
 
 use serde_json::{Value, json};
+use uuid::Uuid;
 
+use super::support::app::call;
 use super::world::{World, number};
 
 #[tokio::test]
@@ -92,10 +94,19 @@ const PICTURE: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAY
 #[tokio::test]
 async fn a_bot_changes_its_name_and_picture() {
     let world = World::start("rename").await;
-    let change = json!({"username": "Dice Goblin", "avatar": PICTURE});
+    let change = json!({"username": "Dice Goblin", "avatar": PICTURE, "banner": PICTURE});
     let own = world.ok("PATCH", "/users/@me", change).await;
     assert_eq!(own["username"], "Dice Goblin");
-    assert!(own["avatar"].is_string());
+    for (kind, field) in [("avatars", "avatar"), ("banners", "banner")] {
+        let hash = own[field].as_str().unwrap();
+        let picture = |hash: &str| format!("/cdn/{kind}/{}/{hash}.png", world.bot_id);
+        let router = &world.app.router;
+        let (status, _) = call(router, "GET", &picture(hash), None, None).await;
+        assert_eq!(status.as_u16(), 200, "{field}");
+        let guess = picture(&"0".repeat(hash.len()));
+        let (status, _) = call(router, "GET", &guess, None, None).await;
+        assert_eq!(status.as_u16(), 404, "{field}");
+    }
     let seen = world
         .member_reads(&format!("/users/{}", world.bot_uuid))
         .await;
@@ -107,6 +118,16 @@ async fn a_bot_changes_its_name_and_picture() {
         (&own["username"], &own["avatar"]),
         (&json!("Dice Goblin"), &Value::Null)
     );
+    assert!(own["banner"].is_string(), "the other picture stays");
+    let wrong = json!({"avatar": PICTURE, "banner": "data:text/plain,x"});
+    let refused = ("PATCH", "/users/@me");
+    world.refused(refused, wrong, 400, 50035).await;
+    let own = world.get("/users/@me").await;
+    assert_eq!(own["avatar"], Value::Null, "nothing of it was taken");
+    let own = world
+        .ok("PATCH", "/users/@me", json!({"banner": null}))
+        .await;
+    assert_eq!(own["banner"], Value::Null);
     world
         .refused(
             ("PATCH", "/users/@me"),
@@ -122,9 +143,60 @@ async fn a_private_conversation_opens_once_and_carries_messages() {
     let world = World::start("dm").await;
     let to = json!({"recipient_id": world.member_number()});
     let first = world.ok("POST", "/users/@me/channels", to.clone()).await;
+    // Old libraries write a number there, and Discord does not look at whose it is.
+    let own = format!("/users/{}/channels", world.bot_id);
+    assert_eq!(world.ok("POST", &own, to.clone()).await["id"], first["id"]);
+    assert_eq!(world.get(&own).await, json!([]));
     let again = world.ok("POST", "/users/@me/channels", to).await;
     assert_eq!((&first["type"], &first["id"]), (&json!(1), &again["id"]));
     let path = format!("/channels/{}/messages", first["id"].as_str().unwrap());
     let sent = world.ok("POST", &path, json!({"content": "psst"})).await;
     assert!(sent.get("guild_id").is_none());
+}
+
+#[tokio::test]
+async fn rights_are_added_up_for_a_member_and_a_role() {
+    let world = World::start("rights").await;
+    let rights = |of: Value| of["permissions"].as_str().unwrap().parse::<u64>().unwrap();
+    let base = format!("/guilds/{}/permissions", world.guild);
+    let roles = world.get(&format!("/guilds/{}/roles", world.guild)).await;
+    let everyone = roles
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|role| role["id"] == json!(world.guild))
+        .unwrap();
+    let path = format!("{base}/role/{}", world.guild);
+    let of_everyone = rights(world.get(&path).await);
+    assert_eq!(of_everyone, rights(everyone.clone()));
+
+    let made = world
+        .native(
+            &world.app.admin.token,
+            "POST",
+            "/roles",
+            json!({"id": Uuid::now_v7(), "name": "Bans", "permissions": 1 << 7}),
+        )
+        .await;
+    let role = number(made["id"].as_str().unwrap());
+    let of_role = rights(world.get(&format!("{base}/role/{role}")).await);
+    assert_eq!(of_role, of_everyone | 1 << 2);
+
+    let member = format!("{base}/member/{}", world.member_number());
+    assert_eq!(rights(world.get(&member).await), of_everyone);
+    let guild = world.get(&format!("/guilds/{}", world.guild)).await;
+    let owner = guild["owner_id"].as_str().unwrap();
+    let owner = rights(world.get(&format!("{base}/member/{owner}")).await);
+    assert_eq!(
+        owner & 1 << 3,
+        1 << 3,
+        "whoever administers holds everything"
+    );
+    assert_eq!(owner & of_everyone, of_everyone);
+    world
+        .refused(("GET", &format!("{base}/role/1")), Value::Null, 404, 10011)
+        .await;
+
+    let preview = world.get(&format!("/guilds/{}/preview", world.guild)).await;
+    assert_eq!(preview["name"], guild["name"]);
 }

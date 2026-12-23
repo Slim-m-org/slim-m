@@ -1,64 +1,54 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Reusing a member's live invite, so the invite button hands out one code until it is spent.
 
-use super::invites::Invite;
+use super::invites::{Invite, InviteTerms};
 use super::{Store, now_ms};
 use crate::ids::UserId;
 
 impl Store {
-    /// The caller's live invite with these limits, minted only when there is none, so a repeated
-    /// click shares one code; `None` when none is live and the creator is at `cap`.
+    /// The caller's live invite with these limits for this channel, minted only when there is
+    /// none, so a repeated click shares one code. `None` when none is live and the creator is at
+    /// `cap`. The flag says whether it is a new one.
     pub async fn live_or_new_invite(
         &self,
         created_by: UserId,
-        max_uses: Option<i64>,
-        expires_at: Option<i64>,
+        terms: InviteTerms,
         cap: i64,
-    ) -> anyhow::Result<Option<Invite>> {
-        if let Some(found) = self
-            .live_invite_matching(created_by, max_uses, expires_at.is_some())
-            .await?
-        {
-            return Ok(Some(found));
+    ) -> anyhow::Result<Option<(Invite, bool)>> {
+        if let Some(found) = self.live_invite_matching(created_by, terms).await? {
+            return Ok(Some((found, false)));
         }
-        self.create_invite_capped(created_by, max_uses, expires_at, cap)
-            .await
+        let made = self.create_invite_capped(created_by, terms, cap).await?;
+        Ok(made.map(|made| (made, true)))
     }
 
     async fn live_invite_matching(
         &self,
         created_by: UserId,
-        max_uses: Option<i64>,
-        expires: bool,
+        terms: InviteTerms,
     ) -> anyhow::Result<Option<Invite>> {
         let now = now_ms();
-        let expires = i64::from(expires);
-        let row = sqlx::query!(
-            r#"SELECT code AS "code!", max_uses, uses AS "uses!", expires_at,
-                      created_at AS "created_at!"
+        let expires = i64::from(terms.expires_at.is_some());
+        let code = sqlx::query_scalar!(
+            r#"SELECT code AS "code!"
                FROM invites
                WHERE created_by = ?1 AND role_grant IS NULL AND allow_trial = 0 AND revoked_at IS NULL
                  AND max_uses IS ?2 AND (expires_at IS NOT NULL) = ?3
                  AND (expires_at IS NULL OR expires_at > ?4)
                  AND (max_uses IS NULL OR uses < max_uses)
+                 AND channel_id IS ?5
                ORDER BY created_at DESC LIMIT 1"#,
             created_by,
-            max_uses,
+            terms.max_uses,
             expires,
-            now
+            now,
+            terms.channel_id
         )
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|r| Invite {
-            code: r.code,
-            max_uses: r.max_uses,
-            uses: r.uses,
-            expires_at: r.expires_at,
-            created_at: r.created_at,
-            revoked: false,
-            role_grant: None,
-            created_by_name: None,
-            allow_trial: false,
-        }))
+        match code {
+            Some(code) => self.invite(&code).await,
+            None => Ok(None),
+        }
     }
 }

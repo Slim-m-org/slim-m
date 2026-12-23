@@ -37,7 +37,6 @@ impl FromRequestParts<Discord> for Visit {
         let token = part("token").map_or("", |(_, token)| token);
         let store = &discord.app.store;
         let pass = Pass::read(&store.discord_key().await?, token);
-        // Not one of ours: it would be a webhook's, which has nothing here yet.
         let pass = pass.ok_or_else(|| discord.refuse(parts, error::UNKNOWN_WEBHOOK))?;
         discord.admit_answer(&pass)?;
         if let Some((_, app)) = part("app")

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM custom_emoji WHERE id = ? RETURNING bot_id IS NULL AS \"in_space!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "in_space!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4d3efa2476501751b86be80656be06a5b4ee654021ecad88097e5d9bb2eb9039"
+}

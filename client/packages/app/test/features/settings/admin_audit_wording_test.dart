@@ -118,6 +118,29 @@ void main() {
       _change('channel.create', target: 'c9', detail: {'name': 'lounge'}),
       'created #lounge',
     ),
+    (
+      _change(
+        'channel.private_thread',
+        target: 'c9',
+        detail: {'name': 'Ticket'},
+      ),
+      'started the private thread Ticket',
+    ),
+    (
+      _change('channel.private_thread', target: 'c9'),
+      'started a private thread',
+    ),
+    (
+      _change(
+        'channel.thread_edit',
+        target: 'c1',
+        detail: {
+          'name': 'Solved',
+          'fields': ['name'],
+        },
+      ),
+      'renamed #Solved',
+    ),
     (_change('channel.reorder'), 'reordered channels'),
     (
       _change(
@@ -195,6 +218,10 @@ void main() {
       'changed the prefix of Ada to ~',
     ),
     (_change('bot.prefix', target: 'u1'), 'changed the prefix of Ada'),
+    (
+      _change('bot.announce', target: 'u1'),
+      'announced the server to Ada again',
+    ),
     (_change('invite.create', target: 'abc'), 'created an invite'),
     (_change('invite.revoke', target: 'abc'), 'revoked invite abc'),
     (_change('emoji.create', target: 'e1'), 'added :party:'),
@@ -223,6 +250,11 @@ void main() {
       'changed a soundboard clip: name, emoji',
     ),
     (_change('soundboard.delete', target: 'c1'), 'removed a soundboard clip'),
+    (
+      _change('emoji.rename', target: 'e1', detail: {'name': 'fiesta'}),
+      'renamed an emoji to :fiesta:',
+    ),
+    (_change('emoji.rename', target: 'e1'), 'renamed an emoji'),
     (_change('emoji.delete', target: 'e1'), 'deleted :party:'),
     (_change('module.install', target: 'polls'), 'installed module polls'),
     (

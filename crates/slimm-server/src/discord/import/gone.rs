@@ -139,8 +139,12 @@ async fn carry_out(state: &AppState, going: &Going) -> anyhow::Result<()> {
             delete(state, &key, id, found).await?;
         }
         // Whatever members added keeps the channel.
-        if going.is_deleted && store.close_copied_channel(&key, id).await? {
-            crate::http::channel_is_gone(state, id, true).await;
+        if !going.is_deleted {
+            continue;
+        }
+        let in_order = state.hub.channel_news().await;
+        if store.close_copied_channel(&key, id).await? {
+            crate::http::channel_is_gone(state, (id, &[]), true, in_order).await;
         }
     }
     Ok(())

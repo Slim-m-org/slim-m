@@ -222,6 +222,7 @@ So it reads every channel again from the newest message to the oldest and compar
 - What was written since is added in its place: in channels, threads, posts and channels that are new.
 - What was edited since gets its new text, cards, buttons and files.
 - What was deleted since goes, as described below.
+  A thread that hung off such a message stays, and gets a line "started a thread" to hang off, as on a first copy.
 - Reactions and votes are brought up to date, although they change without an edit.
 - What was pinned since is pinned here too.
 - A message whose time of editing is the same is left alone, so nothing is written for what did not change.

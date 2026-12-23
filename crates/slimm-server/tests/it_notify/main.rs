@@ -17,6 +17,7 @@ mod mention_everyone;
 mod notification_preference;
 mod notification_schedule;
 mod notification_schedule_migration;
+mod private_thread_push;
 mod push_active_elsewhere;
 mod push_content_envelope;
 mod push_endpoints;

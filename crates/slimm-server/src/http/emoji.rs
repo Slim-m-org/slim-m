@@ -32,13 +32,15 @@ use super::error::{ApiError, RefusedItem};
 use super::extract::Authed;
 use super::extract::enforce;
 use super::extract::require_manage_server;
-use super::extract::{ASSET, AUTHED_READ, AuthedLimited, Bytes, Json, Query, UPLOAD};
+use super::extract::{ASSET, AUTHED_READ, AuthedLimited, Bytes, Json, Query, UPLOAD, WRITE};
 use super::manager_limited::ManagerLimited;
 use crate::emoji::bulk::{self, BulkAddError};
 use crate::emoji::{self, AddError};
+use crate::hub::Event;
 use crate::ids::EmojiId;
 use crate::media;
 use crate::ratelimit::Class;
+use crate::store::CustomEmoji;
 
 /// The JSON body of a [`bulk_upload`] request base64-encodes every image, so
 /// the wire body inflates by roughly a third over the decoded bytes
@@ -51,7 +53,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/emoji", get(list).post(upload))
         .route_layer(DefaultBodyLimit::max(emoji::MAX_IMAGE_BYTES as usize))
-        .route("/emoji/{emoji_id}", delete(remove))
+        .route("/emoji/{emoji_id}", delete(remove).patch(rename))
         .route("/emoji/{emoji_id}/image", get(image))
 }
 
@@ -70,15 +72,46 @@ pub struct CustomEmojiDto {
     pub name: String,
     pub uploader_id: Option<String>,
     pub created_at: i64,
+    /// Set on an emoji only one bot writes with, which nobody is to be offered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot: Option<BotEmojiDto>,
     /// Upload response only: the name of an older emoji with exactly these
     /// bytes, so a client can offer to keep that one instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub same_image_as: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct BotEmojiDto {
+    pub id: String,
+    /// What the bot calls it; the emoji's own `name` is what text and reactions hold.
+    pub name: String,
+}
+
+impl From<CustomEmoji> for CustomEmojiDto {
+    fn from(emoji: CustomEmoji) -> Self {
+        Self {
+            id: emoji.id,
+            name: emoji.name,
+            uploader_id: emoji.uploader_id,
+            created_at: emoji.created_at,
+            bot: emoji.bot.map(|bot| BotEmojiDto {
+                id: bot.bot_id.to_string(),
+                name: bot.name,
+            }),
+            same_image_as: None,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct UploadParams {
     pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RenameRequest {
+    name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,18 +134,7 @@ async fn list(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<CustomEmojiDto>>, ApiError> {
     let emoji = state.store.list_custom_emoji().await?;
-    Ok(Json(
-        emoji
-            .into_iter()
-            .map(|e| CustomEmojiDto {
-                id: e.id,
-                name: e.name,
-                uploader_id: e.uploader_id,
-                created_at: e.created_at,
-                same_image_as: None,
-            })
-            .collect(),
-    ))
+    Ok(Json(emoji.into_iter().map(CustomEmojiDto::from).collect()))
 }
 
 /// Adds an emoji. The name is normalised to what a member can actually type
@@ -134,22 +156,20 @@ async fn upload(
     )
     .await
     .map_err(refusal)?;
+    state.hub.publish(Event::EmojiChanged { in_space: true });
     let same_image_as = state
         .store
         .list_custom_emoji()
         .await?
         .into_iter()
-        .find(|e| e.sha256 == created.sha256 && e.id != created.id)
+        .find(|e| e.sha256 == created.sha256 && e.id != created.id && e.bot.is_none())
         .map(|e| e.name);
 
     Ok((
         StatusCode::CREATED,
         Json(CustomEmojiDto {
-            id: created.id,
-            name: created.name,
-            uploader_id: created.uploader_id,
-            created_at: created.created_at,
             same_image_as,
+            ..created.into()
         }),
     ))
 }
@@ -196,25 +216,15 @@ async fn bulk_upload(
     let created = bulk::add_emoji_bulk(&state.store, &state.media, items, Some(ctx.user_id))
         .await
         .map_err(|err| bulk_refusal(err, &names))?;
+    state.hub.publish(Event::EmojiChanged { in_space: true });
 
     Ok((
         StatusCode::CREATED,
-        Json(
-            created
-                .into_iter()
-                .map(|e| CustomEmojiDto {
-                    id: e.id,
-                    name: e.name,
-                    uploader_id: e.uploader_id,
-                    created_at: e.created_at,
-                    same_image_as: None,
-                })
-                .collect(),
-        ),
+        Json(created.into_iter().map(CustomEmojiDto::from).collect()),
     ))
 }
 
-/// Every refused image reuses [`refusal`]'s wording, prefixed with which image it
+/// Every refused image reuses [`said`]'s wording, prefixed with which image it
 /// was; the first also sets the status and the `item_index` and `item_code` fields.
 fn bulk_refusal(err: BulkAddError, names: &[String]) -> ApiError {
     let refused = match err {
@@ -229,10 +239,8 @@ fn bulk_refusal(err: BulkAddError, names: &[String]) -> ApiError {
     for (index, error) in refused {
         let name = names.get(index).map(String::as_str).unwrap_or_default();
         let code = refusal_code(&error);
-        let (status, message) = match refusal(error) {
-            ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
-            ApiError::Conflict(message) => (StatusCode::CONFLICT, message),
-            other => return other,
+        let Some((status, message)) = said(&error) else {
+            return ApiError::Internal;
         };
         first_status.get_or_insert(status);
         let error = format!("image {} ({name}): {message}", index + 1);
@@ -251,7 +259,7 @@ fn bulk_refusal(err: BulkAddError, names: &[String]) -> ApiError {
     }
 }
 
-/// The stable reason a bulk refusal reports beside its sentence, as `item_code`.
+/// The stable reason beside a refusal's sentence: `code`, or `item_code` for one of many.
 fn refusal_code(err: &AddError) -> &'static str {
     match err {
         AddError::UnusableName => "unusable_name",
@@ -266,28 +274,49 @@ fn refusal_code(err: &AddError) -> &'static str {
     }
 }
 
-/// The status code each refusal deserves. Everything up to [`AddError::Full`]
-/// is something about this request; storage failure is about this server.
-fn refusal(err: AddError) -> ApiError {
-    match err {
-        AddError::UnusableName => {
-            ApiError::BadRequest("emoji name must be 1 to 32 characters of a-z, 0-9 or _")
-        }
-        AddError::Empty => ApiError::BadRequest("emoji is empty"),
-        AddError::TooLarge => ApiError::BadRequest("emoji is too large"),
-        AddError::UnsupportedType => ApiError::BadRequest("unsupported emoji type"),
-        AddError::TooManyPixels => {
-            ApiError::BadRequest("emoji must be at most 1024 pixels on a side")
-        }
-        AddError::NameTaken => ApiError::Conflict("an emoji with that name already exists"),
-        AddError::BuiltinName => {
-            ApiError::Conflict("that name is a standard emoji's shortcode, pick another")
-        }
-        AddError::Full => ApiError::Conflict("this deployment is at its emoji limit"),
+/// The status and sentence each refusal deserves, or `None` for a failure of this server's own.
+/// Everything up to [`AddError::Full`] is something about this request.
+fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
+    let (status, message) = match err {
+        AddError::UnusableName => (
+            StatusCode::BAD_REQUEST,
+            "emoji name must be 1 to 32 characters of a-z, 0-9 or _",
+        ),
+        AddError::Empty => (StatusCode::BAD_REQUEST, "emoji is empty"),
+        AddError::TooLarge => (StatusCode::BAD_REQUEST, "emoji is too large"),
+        AddError::UnsupportedType => (StatusCode::BAD_REQUEST, "unsupported emoji type"),
+        AddError::TooManyPixels => (
+            StatusCode::BAD_REQUEST,
+            "emoji must be at most 1024 pixels on a side",
+        ),
+        AddError::NameTaken => (
+            StatusCode::CONFLICT,
+            "an emoji with that name already exists",
+        ),
+        AddError::BuiltinName => (
+            StatusCode::CONFLICT,
+            "that name is a standard emoji's shortcode, pick another",
+        ),
+        AddError::Full => (
+            StatusCode::CONFLICT,
+            "this deployment is at its emoji limit",
+        ),
         AddError::Storage(err) => {
-            tracing::error!(error = %err, "failed to store an uploaded emoji");
-            ApiError::Internal
+            tracing::error!(error = %err, "failed to store an emoji");
+            return None;
         }
+    };
+    Some((status, message))
+}
+
+fn refusal(err: AddError) -> ApiError {
+    match said(&err) {
+        Some((status, message)) => ApiError::Coded {
+            status,
+            message,
+            code: refusal_code(&err),
+        },
+        None => ApiError::Internal,
     }
 }
 
@@ -303,8 +332,24 @@ async fn remove(
     require_manage_server(&state, ctx.user_id).await?;
 
     let id = parse_id(&emoji_id)?;
-    state.store.delete_custom_emoji(id).await?;
+    if let Some(in_space) = state.store.delete_custom_emoji(id).await? {
+        state.hub.publish(Event::EmojiChanged { in_space });
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Gives an emoji another name. Its reactions follow; text written with the old name does not.
+async fn rename(
+    ManagerLimited(_ctx): ManagerLimited<WRITE>,
+    Path(emoji_id): Path<String>,
+    State(state): State<AppState>,
+    Json(req): Json<RenameRequest>,
+) -> Result<Json<CustomEmojiDto>, ApiError> {
+    let renamed = emoji::rename_emoji(&state.store, parse_id(&emoji_id)?, &req.name).await;
+    let emoji = renamed.map_err(refusal)?;
+    let emoji = emoji.ok_or(ApiError::NotFound("emoji not found"))?;
+    state.hub.publish(Event::EmojiChanged { in_space: true });
+    Ok(Json(emoji.into()))
 }
 
 /// Serves an emoji's bytes to any authenticated caller.

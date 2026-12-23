@@ -128,9 +128,11 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     store.note_discord_import(job.id, &rows.notes).await?;
     job.state.hub.publish(Event::CategoryChanged);
     for id in placed.made {
+        job.state.hub.wait_for_publish_headroom().await;
+        // Read inside the turn, so that nobody's change since is told before this.
+        let _in_order = job.state.hub.channel_news().await;
         if let Some(channel) = store.channel(id).await? {
             let restricted = store.channel_restricted(id).await?;
-            job.state.hub.wait_for_publish_headroom().await;
             job.state
                 .hub
                 .publish(Event::ChannelCreated(Arc::new(channel), restricted));

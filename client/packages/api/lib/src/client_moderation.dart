@@ -120,13 +120,15 @@ extension SlimmApiModeration on SlimmApi {
   /// unlimited; [expiresAt] (Unix milliseconds) null means it never expires.
   /// [roleGrant] needs MANAGE_ROLES on top of CREATE_INVITE, and the role's
   /// permissions must already be held by the caller: an invite that grants a
-  /// role is role assignment with a delay.
+  /// role is role assignment with a delay. [channelId] is the channel bots show
+  /// it with, one the caller sees.
   Future<Invite> createInvite({
     int? maxUses,
     int? expiresAt,
     String? roleGrant,
     bool reuse = false,
     bool allowTrial = false,
+    String? channelId,
   }) async {
     final json = await send(
       'POST',
@@ -137,6 +139,7 @@ extension SlimmApiModeration on SlimmApi {
         if (roleGrant != null) 'role_grant': roleGrant,
         if (reuse) 'reuse': true,
         if (allowTrial) 'allow_trial': true,
+        if (channelId != null) 'channel_id': channelId,
       },
     );
     return Invite.fromJson(json as Map<String, dynamic>);

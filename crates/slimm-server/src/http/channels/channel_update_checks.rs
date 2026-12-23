@@ -21,6 +21,20 @@ pub(super) struct KindSensitive {
     pub(super) discard: bool,
 }
 
+/// Whether nothing but the name is to change.
+pub(super) fn names_only(req: &UpdateChannelRequest) -> bool {
+    req.name.is_some()
+        && req.topic.is_none()
+        && req.slow_mode_seconds.is_none()
+        && req.default_notification.is_none()
+        && req.join_muted.is_none()
+        && req.creates_rooms.is_none()
+        && req.user_limit.is_none()
+        && req.canvas_enabled.is_none()
+        && req.voice_enabled.is_none()
+        && req.discard_canvas.is_none()
+}
+
 impl KindSensitive {
     pub(super) fn of(req: &UpdateChannelRequest, user_limit: Option<i64>) -> Self {
         Self {

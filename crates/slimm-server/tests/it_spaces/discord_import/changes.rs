@@ -3,6 +3,7 @@
 
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::permissions::VIEW_CHANNEL as VIEW;
+use slimm_fake_discord::world::Form;
 use slimm_fake_discord::{Overwrite, Spec};
 use slimm_server::discord::import::{Check, Options};
 use slimm_server::ids::{ChannelId, UserId};
@@ -82,6 +83,45 @@ async fn threads_opened_between_two_copies_are_seen() {
     let threads = open_two(&side);
     side.copy(Options::default()).await;
     assert_open(&side, &threads).await;
+    side.assert_same().await;
+}
+
+/// Whether somebody who opens the channel finds the thread, and what it hangs off.
+async fn hangs_off(side: &Side, thread: u64) -> Option<(Uuid, String)> {
+    sqlx::query_as(
+        "SELECT m.id, m.content FROM channels c JOIN messages m ON m.id = c.parent_message_id
+          WHERE c.id = ? AND c.deleted_at IS NULL AND m.deleted_at IS NULL",
+    )
+    .bind(side.id(Kind::Channel, thread).await)
+    .fetch_optional(&side.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_outlives_the_message_it_was_opened_on() {
+    let side = Side::new("import-thread-outlives", small()).await;
+    let world = side.fake.world();
+    let general = world.channels[6].id;
+    let mut on_messages = world.threads().filter(|t| {
+        t.form == Form::FromMessage && t.parent == Some(general) && !side.expected(t).is_empty()
+    });
+    let thread = on_messages.next().unwrap();
+    side.copy(Options::default()).await;
+    let before = hangs_off(&side, thread.id).await.unwrap();
+    let said = side.held(thread.id).await;
+
+    side.fake.delete(general, thread.id);
+    side.copy(Options::default()).await;
+    let after = hangs_off(&side, thread.id).await.unwrap();
+    assert_ne!(after.0, before.0);
+    assert_eq!(after.1, format!("*started a thread: {}*", thread.name));
+    assert_eq!(side.held(thread.id).await, said);
+    side.assert_same().await;
+
+    // Once is enough.
+    side.copy(Options::default()).await;
+    assert_eq!(hangs_off(&side, thread.id).await, Some(after));
     side.assert_same().await;
 }
 

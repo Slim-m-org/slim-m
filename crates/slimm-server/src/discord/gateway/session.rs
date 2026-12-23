@@ -10,20 +10,16 @@ use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
 
 use super::events::{Outcome, Translator};
-use super::leftovers::{Lately, asked};
+use super::leftovers::{Ended, Lately, asked};
 use super::line::{Line, Out};
-use super::members;
+use super::{members, ready};
 use crate::discord::Discord;
 use crate::discord::fault::Fault;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
-use crate::discord::view::View;
+use crate::discord::view::{AuditSight, View};
 use crate::hub::{Event, Listening, Outdated};
-
-/// How long a session waits for a bot whose connection broke.
-const PATIENCE: Duration = Duration::from_secs(120);
-/// The same when a newer session has taken its place: a second copy of the bot may still blink.
-const PATIENCE_REPLACED: Duration = Duration::from_secs(10);
+use crate::store::AuditLine;
 
 /// What a socket tells the session.
 pub(super) enum Order {
@@ -53,6 +49,8 @@ pub(super) struct Terms {
     pub(super) has_guild: bool,
     /// Whether it is the part private messages go to.
     pub(super) has_dms: bool,
+    /// With more members than this it is told of a part and asks for the rest.
+    pub(super) large: usize,
     pub(super) origin: Origin,
 }
 
@@ -71,7 +69,19 @@ pub(super) struct Session {
     pub(super) translator: Translator,
     line: Line,
     pub(super) lately: Lately,
-    _listening: Listening,
+    listening: Listening,
+}
+
+/// The next audit line, or never for a bot that did not ask for them.
+async fn next_line(audit: &mut Option<broadcast::Receiver<AuditLine>>) -> Option<AuditLine> {
+    match audit {
+        Some(lines) => match lines.recv().await {
+            Ok(line) => Some(line),
+            Err(RecvError::Lagged(_)) => None,
+            Err(RecvError::Closed) => std::future::pending().await,
+        },
+        None => std::future::pending().await,
+    }
 }
 
 impl Session {
@@ -81,7 +91,7 @@ impl Session {
         let bots = discord.app.hub.listening_bots();
         let listening = bots.listen(bot, terms.has_guild, terms.has_dms);
         Self {
-            _listening: listening,
+            listening,
             translator: Translator::default(),
             line: Line::new(share),
             lately: Lately::default(),
@@ -128,14 +138,22 @@ impl Session {
     /// Follows the server until the bot, its token or its patience is gone.
     pub(super) async fn run(mut self, mut orders: mpsc::Receiver<Order>) {
         self.take_over().await;
-        let last = self.follow(&mut orders).await;
+        let audit = self.follow_audit().await;
+        let last = self.follow(&mut orders, audit).await;
+        let sessions = &self.discord.sessions;
+        let bot = self.native.ctx().user_id;
+        let ended = Ended {
+            id: &self.terms.id,
+            sent: self.line.seq(),
+        };
+        // Before the bot can learn of the end, so that its RESUME finds what is left.
+        let left = !sessions.is_leaving(&self.terms.id)
+            && sessions.leftovers.leave(bot, &ended, self.lately);
         if let Some(last) = last {
             self.line.end(last);
         }
-        let sessions = &self.discord.sessions;
         sessions.remove(&self.terms.id);
-        let bot = self.native.ctx().user_id;
-        if sessions.leftovers.leave(bot, self.lately) {
+        if left {
             for other in sessions.others(&self.terms.id, bot) {
                 let _ = other.try_send(Order::TakeOver);
             }
@@ -162,7 +180,48 @@ impl Session {
         }
     }
 
-    async fn follow(&mut self, orders: &mut mpsc::Receiver<Order>) -> Option<Out> {
+    /// The bot has every frame up to `seq`. A number never reached here is not this session's.
+    fn saw(&mut self, seq: u64) {
+        if seq > self.line.seq() {
+            return;
+        }
+        let news = self.lately.seen(seq);
+        let bot = self.native.ctx().user_id;
+        self.discord.sessions.leftovers.had(bot, news);
+    }
+
+    async fn follow_audit(&self) -> Option<broadcast::Receiver<AuditLine>> {
+        if self.terms.intents & intent::GUILD_MODERATION == 0 || !self.terms.has_guild {
+            return None;
+        }
+        let feed = &self.discord.sessions.audit;
+        let found = feed.follow(&self.discord.app.store).await;
+        found
+            .inspect_err(|error| tracing::warn!(%error, "a bot is not told of the audit log"))
+            .ok()
+    }
+
+    /// Whether the bot may read this line is asked again for every one: its rights change.
+    async fn tell_audit(&mut self, line: AuditLine) -> anyhow::Result<()> {
+        let view = self.view();
+        let rights = view.store().base_permissions(view.bot()).await?;
+        if !AuditSight::of(rights).sees(&line) {
+            return Ok(());
+        }
+        let guild = view.guild_id().await?;
+        for entry in view.audit_entries(vec![line]).await? {
+            let mut data = serde_json::to_value(entry)?;
+            data["guild_id"] = json!(guild);
+            self.tell("GUILD_AUDIT_LOG_ENTRY_CREATE", data, false)?;
+        }
+        Ok(())
+    }
+
+    async fn follow(
+        &mut self,
+        orders: &mut mpsc::Receiver<Order>,
+        mut audit: Option<broadcast::Receiver<AuditLine>>,
+    ) -> Option<Out> {
         let mut check = tokio::time::interval(Duration::from_secs(5));
         let mut alone_since: Option<Instant> = None;
         loop {
@@ -173,7 +232,7 @@ impl Session {
                         Some(Order::EndIfAlone) if self.line.is_alone() => return None,
                         Some(Order::EndIfAlone) => {}
                         Some(Order::Attach { out, seen, reply }) => {
-                            self.lately.seen(seen.unwrap_or(0));
+                            self.saw(seen.unwrap_or(0));
                             let kept = self.line.attach(out, seen);
                             let _ = reply.send(kept);
                             if !kept {
@@ -181,7 +240,7 @@ impl Session {
                             }
                             alone_since = None;
                         }
-                        Some(Order::Seen(seq)) => self.lately.seen(seq),
+                        Some(Order::Seen(seq)) => self.saw(seq),
                         Some(Order::TakeOver) => self.take_over().await,
                         Some(Order::Members(wanted)) => self.send_members(*wanted).await,
                     }
@@ -189,10 +248,7 @@ impl Session {
                 }
                 _ = check.tick() => {
                     let since = *alone_since.get_or_insert_with(Instant::now);
-                    let patience = match self.discord.sessions.is_replaced(&self.terms.id) {
-                        true => PATIENCE_REPLACED,
-                        false => PATIENCE,
-                    };
+                    let patience = self.discord.sessions.patience(&self.terms.id);
                     if !self.line.is_alone() {
                         alone_since = None;
                     } else if since.elapsed() > patience {
@@ -204,6 +260,20 @@ impl Session {
                     let bot = self.native.ctx().user_id;
                     self.discord.sessions.give_back_start(bot);
                     return Some(Out::Restart);
+                }
+                () = self.listening.announced() => {
+                    if let Err(error) = self.announce().await {
+                        tracing::warn!(%error, "a bot was not told of the server once more");
+                    }
+                    continue;
+                }
+                line = next_line(&mut audit) => {
+                    if let Some(line) = line
+                        && let Err(error) = self.tell_audit(line).await
+                    {
+                        tracing::warn!(%error, "an audit log entry did not reach a bot");
+                    }
+                    continue;
                 }
                 event = self.heard.durable.recv() => match event {
                     Ok(event) => event.into_inner(),
@@ -217,6 +287,9 @@ impl Session {
                 },
             };
             if self.is_revoked(&event) {
+                if self.discord.sessions.is_leaving(&self.terms.id) {
+                    let _ = self.tell_left().await;
+                }
                 return Some(Out::Close(Close::AuthenticationFailed));
             }
             match self.translate(event).await {
@@ -228,6 +301,18 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// The server goes and comes, as if the bot had just been added to it.
+    async fn announce(&mut self) -> anyhow::Result<()> {
+        self.tell_left().await?;
+        ready::tell_server(self).await
+    }
+
+    pub(super) async fn tell_left(&mut self) -> anyhow::Result<()> {
+        // With `unavailable` a library takes it for an outage and says nothing to the bot.
+        let guild = json!({"id": self.view().guild_id().await?});
+        self.tell("GUILD_DELETE", guild, false)
     }
 
     fn is_revoked(&self, event: &Event) -> bool {

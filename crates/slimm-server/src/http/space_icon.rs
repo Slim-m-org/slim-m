@@ -115,7 +115,7 @@ async fn get_invite_icon(
     }
 }
 
-async fn icon_response(state: &AppState) -> Result<Response, ApiError> {
+pub(crate) async fn icon_response(state: &AppState) -> Result<Response, ApiError> {
     if state.store.space_landing().await?.icon_updated_at.is_none() {
         return Err(ApiError::NotFound("no icon"));
     }

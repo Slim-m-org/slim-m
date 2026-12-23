@@ -40,6 +40,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
                 user_id: alice,
                 ranking: vec![1],
             })),
+            ended_at: None,
         }),
         Event::Message(MessageEvent::ComponentsChanged {
             channel_id: channel,
@@ -51,6 +52,11 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             message_id: message,
             embeds: Default::default(),
         }),
+        Event::Message(MessageEvent::AttachmentsChanged {
+            channel_id: channel,
+            message_id: message,
+            attachments: Default::default(),
+        }),
         Event::Message(MessageEvent::LinkPreviewsRemoved {
             channel_id: channel,
             message_id: message,
@@ -60,6 +66,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             channel_id: channel,
             message_id: message,
             op_seq: Some(8),
+            batch: None,
         }),
         Event::Message(MessageEvent::ReactionsChanged {
             channel_id: channel,
@@ -163,6 +170,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
         Event::CategoryChanged,
         Event::SpaceSettingsChanged,
         Event::SpaceThemesChanged,
+        Event::EmojiChanged { in_space: true },
         Event::OverwriteChanged {
             channel_id: channel,
             previously_visible_to: Default::default(),

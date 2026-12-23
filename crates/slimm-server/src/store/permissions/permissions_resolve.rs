@@ -34,6 +34,9 @@ pub(in crate::store) struct ResolvedChannels {
     pub ordinary: Vec<(ChannelId, Channel)>,
     pub dms: Vec<(ChannelId, ChannelId)>,
     pub dead: Vec<ChannelId>,
+    /// The private threads among those asked about; `ordinary` has them with the channel they are
+    /// under, whose rights only their members have.
+    pub private: Vec<ChannelId>,
 }
 
 impl ResolvedChannels {
@@ -77,18 +80,34 @@ impl Store {
             ordinary: Vec::new(),
             dms: Vec::new(),
             dead: Vec::new(),
+            private: Vec::new(),
         };
         let requested = distinct(channel_ids.iter().copied());
         let found = self.channels_by_ids(&requested).await?;
 
         let mut threads: Vec<(ChannelId, MessageId)> = Vec::new();
+        let mut private: Vec<(ChannelId, ChannelId)> = Vec::new();
         for id in requested {
             match found.get(&id) {
                 None => out.dead.push(id),
-                Some(channel) => match channel.parent_message_id {
-                    Some(parent) => threads.push((id, parent)),
-                    None => out.place(id, channel.clone()),
+                Some(channel) => match (channel.parent_message_id, channel.private_under) {
+                    (_, Some(under)) => private.push((id, under)),
+                    (Some(parent), None) => threads.push((id, parent)),
+                    (None, None) => out.place(id, channel.clone()),
                 },
+            }
+        }
+        if !private.is_empty() {
+            let above = distinct(private.iter().map(|(_, under)| *under));
+            let above = self.channels_by_ids(&above).await?;
+            for (id, under) in private {
+                match above.get(&under) {
+                    Some(channel) => {
+                        out.private.push(id);
+                        out.ordinary.push((id, channel.clone()));
+                    }
+                    None => out.dead.push(id),
+                }
             }
         }
         if threads.is_empty() {
@@ -109,6 +128,8 @@ impl Store {
             let channel = parent_channel_ids
                 .get(&parent_message)
                 .and_then(|id| parents.get(id).or_else(|| found.get(id)));
+            // As in `Store::permission_channel`: nothing hangs in a private thread.
+            let channel = channel.filter(|channel| channel.private_under.is_none());
             match channel {
                 Some(channel) => out.place(requested, channel.clone()),
                 None => out.dead.push(requested),

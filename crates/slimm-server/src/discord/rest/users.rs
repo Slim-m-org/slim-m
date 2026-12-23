@@ -3,8 +3,8 @@
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::Method;
-use axum::routing::{get, post};
+use axum::http::{Method, StatusCode};
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use base64::Engine as _;
 use serde::Deserialize;
@@ -16,9 +16,10 @@ use slimm_discord::user::{OwnUser, User};
 
 use super::caller::{At, Caller};
 use crate::discord::Discord;
-use crate::discord::compose::read_json;
+use crate::discord::compose::{read_json, read_pictures};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::dto::Dm;
+use crate::http::bot_emoji;
 use crate::ids::ChannelId;
 use crate::ratelimit::Class;
 
@@ -26,8 +27,28 @@ pub(super) fn routes() -> Router<Discord> {
     Router::new()
         .route("/users/@me", get(own).patch(change_own))
         .route("/users/@me/guilds", get(own_guilds))
-        .route("/users/@me/channels", post(open_private))
+        .route("/users/@me/guilds/{guild}", delete(leave))
+        .route("/users/{user}/channels", get(no_private).post(open_private))
         .route("/users/{user}", get(user))
+}
+
+/// This server is the only one the bot is in and its token is for nothing else, so a bot that
+/// leaves turns itself off; the owner gives it a new token to have it back.
+async fn leave(caller: Caller, At(guild): At<Snowflake>) -> Answer<StatusCode> {
+    caller.guild(guild).await?;
+    let bot = caller.view.bot();
+    let sessions = &caller.discord.sessions;
+    // Each session says it when it learns that the token ended, so a refused leaving says nothing.
+    sessions.set_leaving(bot, true);
+    let path = format!("/bots/{bot}/revoke");
+    let done = caller.native.done(Method::POST, &path, None::<&()>).await;
+    if done.is_err() {
+        sessions.set_leaving(bot, false);
+    }
+    done?;
+    sessions.forget(bot);
+    bot_emoji::leave(&caller.discord.app, bot).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn myself(caller: &Caller) -> Answer<Json<OwnUser>> {
@@ -48,6 +69,29 @@ struct OwnChange {
     /// A `data:` address; null takes the picture away.
     #[serde(deserialize_with = "present")]
     avatar: Option<Value>,
+    #[serde(deserialize_with = "present")]
+    banner: Option<Value>,
+}
+
+/// Which picture, and its new bytes; none takes it away.
+type PictureChange = (&'static str, Option<Vec<u8>>);
+
+impl OwnChange {
+    /// What is to happen to each picture. Everything is read before anything is changed.
+    fn pictures(&self) -> Result<Vec<PictureChange>, FieldErrors> {
+        let mut changes = Vec::new();
+        for (field, sent) in [("avatar", &self.avatar), ("banner", &self.banner)] {
+            let Some(sent) = sent else { continue };
+            let bytes = match sent {
+                Value::Null => None,
+                sent => Some(sent.as_str().and_then(picture).ok_or_else(|| {
+                    FieldErrors::one(field, "IMAGE_INVALID", "Invalid image data")
+                })?),
+            };
+            changes.push((field, bytes));
+        }
+        Ok(changes)
+    }
 }
 
 fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D::Error> {
@@ -55,7 +99,7 @@ fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D
 }
 
 /// The bytes inside `data:image/png;base64,...`.
-fn picture(address: &str) -> Option<Vec<u8>> {
+pub(super) fn picture(address: &str) -> Option<Vec<u8>> {
     let (kind, data) = address.strip_prefix("data:")?.split_once(',')?;
     kind.ends_with(";base64").then_some(())?;
     base64::engine::general_purpose::STANDARD.decode(data).ok()
@@ -63,34 +107,40 @@ fn picture(address: &str) -> Option<Vec<u8>> {
 
 /// A bot's name is its display name: that is what people see, and the short name it is
 /// mentioned by belongs to whoever set it up.
-async fn change_own(caller: Caller, request: Request) -> Answer<Json<OwnUser>> {
-    let change: OwnChange = read_json(request).await?;
-    let picture = match &change.avatar {
-        Some(Value::String(address)) => Some(
-            picture(address)
-                .ok_or_else(|| FieldErrors::one("avatar", "IMAGE_INVALID", "Invalid image data"))?,
-        ),
-        _ => None,
-    };
+async fn change_own(mut caller: Caller, request: Request) -> Answer<Json<OwnUser>> {
+    let change: OwnChange = read_pictures(request).await?;
+    let pictures = change.pictures()?;
     if let Some(name) = &change.username {
         let mut wrong = FieldErrors::default();
         wrong.length("username", name, 2, 32);
         wrong.done()?;
+    }
+    let is_upload = pictures.iter().any(|(_, bytes)| bytes.is_some());
+    caller.charge(if is_upload {
+        Class::Upload
+    } else {
+        Class::Write
+    })?;
+    caller.has_paid();
+    if let Some(name) = &change.username {
         let body = json!({"display_name": name});
         caller
             .native
             .done(Method::PATCH, "/me", Some(&body))
             .await?;
     }
-    if let Some(picture) = picture {
-        let request = Request::post("/me/avatar").body(Body::from(picture));
+    for (field, bytes) in pictures {
+        let path = format!("/me/{field}");
+        let Some(bytes) = bytes else {
+            caller
+                .native
+                .done(Method::DELETE, &path, None::<&()>)
+                .await?;
+            continue;
+        };
+        let request = Request::post(path).body(Body::from(bytes));
         let request = request.map_err(|error| Fault::Broken(error.into()))?;
         caller.native.raw(request).await?;
-    } else if change.avatar == Some(Value::Null) {
-        caller
-            .native
-            .done(Method::DELETE, "/me/avatar", None::<&()>)
-            .await?;
     }
     myself(&caller).await
 }
@@ -123,6 +173,14 @@ struct Recipient {
     recipient_id: Snowflake,
 }
 
+/// Discord lists none for a bot either.
+async fn no_private(caller: Caller) -> Answer<Json<[Channel; 0]>> {
+    caller.charge(Class::AuthedRead)?;
+    Ok(Json([]))
+}
+
+/// Whose number stands in the address is not looked at, as on Discord: old libraries write the
+/// bot's own there.
 async fn open_private(caller: Caller, request: Request) -> Answer<Json<Channel>> {
     let Recipient { recipient_id } = read_json(request).await?;
     let person = caller.view.ids().find_user(recipient_id).await?;

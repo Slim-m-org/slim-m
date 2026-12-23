@@ -7,11 +7,12 @@
 //! costs one copy. See `migrations/0016_custom_emoji.sql` for why the name and
 //! its uniqueness are the only things this table adds.
 
-use super::{Store, now_ms};
+use super::reactions::move_key;
+use super::{BotEmoji, Store, now_ms};
 use crate::ids::{EmojiId, UserId};
 use crate::media::to_hex;
 
-/// Most emoji one deployment may hold. Every client lists all of them to
+/// Most emoji one deployment may hold, beside those of bots. Every client lists all of them to
 /// render `:shortcode:` at all, so this bounds a response nothing paginates.
 pub const MAX_CUSTOM_EMOJI: i64 = 500;
 
@@ -26,6 +27,10 @@ pub struct CustomEmoji {
     /// Null once the uploader's account has been deleted.
     pub uploader_id: Option<String>,
     pub created_at: i64,
+    /// Whether the image is one that moves.
+    pub animated: bool,
+    /// Set on an emoji that only one bot writes with.
+    pub bot: Option<BotEmoji>,
 }
 
 /// Why an upload was refused.
@@ -42,11 +47,13 @@ impl Store {
     /// needs the whole set to render any message, and the set is capped.
     pub async fn list_custom_emoji(&self) -> anyhow::Result<Vec<CustomEmoji>> {
         let rows = sqlx::query!(
-            r#"SELECT id AS "id!: EmojiId", name AS "name!",
-                      sha256 AS "sha256!", uploader_id AS "uploader_id?: UserId",
-                      created_at AS "created_at!"
-               FROM custom_emoji
-               ORDER BY created_at ASC, rowid ASC"#
+            r#"SELECT e.id AS "id!: EmojiId", e.name AS "name!",
+                      e.sha256 AS "sha256!", e.uploader_id AS "uploader_id?: UserId",
+                      e.created_at AS "created_at!",
+                      a.content_type = 'image/gif' AS "animated!: bool",
+                      e.bot_id AS "bot_id?: UserId", e.bot_name
+               FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256
+               ORDER BY e.created_at ASC, e.rowid ASC"#
         )
         .fetch_all(&self.pool)
         .await?;
@@ -59,6 +66,11 @@ impl Store {
                 sha256: to_hex(&row.sha256),
                 uploader_id: row.uploader_id.map(|id| id.to_string()),
                 created_at: row.created_at,
+                animated: row.animated,
+                bot: row
+                    .bot_id
+                    .zip(row.bot_name)
+                    .map(|(bot_id, name)| BotEmoji { bot_id, name }),
             })
             .collect())
     }
@@ -75,7 +87,7 @@ impl Store {
         &self,
         name: &str,
     ) -> anyhow::Result<Option<CreateEmojiError>> {
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji")
+        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
             .fetch_one(&self.pool)
             .await?;
         if count as i64 >= MAX_CUSTOM_EMOJI {
@@ -107,7 +119,7 @@ impl Store {
     ) -> anyhow::Result<Result<CustomEmoji, CreateEmojiError>> {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji")
+        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
             .fetch_one(&mut *tx)
             .await?;
         if count as i64 >= MAX_CUSTOM_EMOJI {
@@ -132,6 +144,7 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
+        let animated = is_animated(&mut tx, sha256).await?;
         tx.commit().await?;
 
         Ok(Ok(CustomEmoji {
@@ -140,6 +153,8 @@ impl Store {
             sha256: to_hex(sha256),
             uploader_id: uploader.map(|id| id.to_string()),
             created_at: now,
+            animated,
+            bot: None,
         }))
     }
 
@@ -170,13 +185,14 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
 
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji")
+        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
             .fetch_one(&mut *tx)
             .await?;
         if count as i64 + rows.len() as i64 > MAX_CUSTOM_EMOJI {
             return Ok(Err((0, CreateEmojiError::Full)));
         }
 
+        let mut animated = Vec::with_capacity(rows.len());
         for (index, (id, name, sha256)) in rows.iter().enumerate() {
             let taken =
                 sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE name = ?", name)
@@ -196,19 +212,63 @@ impl Store {
             )
             .execute(&mut *tx)
             .await?;
+            animated.push(is_animated(&mut tx, sha256).await?);
         }
         tx.commit().await?;
 
         Ok(Ok(rows
             .into_iter()
-            .map(|(id, name, sha256)| CustomEmoji {
+            .zip(animated)
+            .map(|((id, name, sha256), animated)| CustomEmoji {
                 id: id.to_string(),
                 name,
                 sha256: to_hex(&sha256),
                 uploader_id: uploader.map(|id| id.to_string()),
                 created_at: now,
+                animated,
+                bot: None,
             })
             .collect()))
+    }
+
+    /// Gives an emoji another name, and its reactions with it, which are kept by that name. What
+    /// people wrote with the old name stays as they wrote it. `None` for an emoji that is gone and
+    /// for a bot's, which only the bot renames.
+    pub async fn rename_custom_emoji(
+        &self,
+        id: EmojiId,
+        name: &str,
+    ) -> anyhow::Result<Result<Option<CustomEmoji>, CreateEmojiError>> {
+        let mut tx = self.begin_write().await?;
+        let old = sqlx::query_scalar!(
+            "SELECT name FROM custom_emoji WHERE id = ? AND bot_id IS NULL",
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(old) = old else {
+            return Ok(Ok(None));
+        };
+        let holder = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: EmojiId" FROM custom_emoji WHERE name = ?"#,
+            name
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if holder.is_some_and(|holder| holder != id) {
+            return Ok(Err(CreateEmojiError::NameTaken));
+        }
+        if old != name {
+            sqlx::query!("UPDATE custom_emoji SET name = ? WHERE id = ?", name, id)
+                .execute(&mut *tx)
+                .await?;
+            let (from, to) = (format!(":{old}:"), format!(":{name}:"));
+            move_key(&mut tx, &from, &to).await?;
+        }
+        tx.commit().await?;
+        let id = id.to_string();
+        let all = self.list_custom_emoji().await?;
+        Ok(Ok(all.into_iter().find(|emoji| emoji.id == id)))
     }
 
     /// The bytes the emoji of this name points at, or None if no emoji
@@ -235,17 +295,20 @@ impl Store {
         Ok(row.map(|row| row.sha256))
     }
 
-    /// Removes an emoji. Returns whether it existed, so a repeated delete is
-    /// idempotent rather than an error.
+    /// Removes an emoji, a bot's too. `None` when there was none, so a repeated delete is
+    /// idempotent rather than an error, and otherwise whether it was the Space's.
     ///
     /// The bytes are left behind deliberately: another emoji or a message may
     /// reference the same hash, and the orphan sweep is what reclaims a hash
     /// nothing points at any more. A soundboard clip showing it loses its emoji.
-    pub async fn delete_custom_emoji(&self, id: EmojiId) -> anyhow::Result<bool> {
+    pub async fn delete_custom_emoji(&self, id: EmojiId) -> anyhow::Result<Option<bool>> {
         let mut tx = self.begin_write().await?;
-        let result = sqlx::query!("DELETE FROM custom_emoji WHERE id = ?", id)
-            .execute(&mut *tx)
-            .await?;
+        let in_space = sqlx::query_scalar!(
+            r#"DELETE FROM custom_emoji WHERE id = ? RETURNING bot_id IS NULL AS "in_space!: bool""#,
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
         let shown_as = id.to_string();
         sqlx::query!(
             "UPDATE soundboard_clips SET emoji = NULL WHERE emoji = ?",
@@ -254,6 +317,18 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(result.rows_affected() > 0)
+        Ok(in_space)
     }
+}
+
+async fn is_animated(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    sha256: &[u8],
+) -> Result<bool, sqlx::Error> {
+    let kind = sqlx::query_scalar!(
+        "SELECT content_type FROM attachments WHERE sha256 = ?",
+        sha256
+    );
+    let kind = kind.fetch_optional(&mut **tx).await?;
+    Ok(kind.as_deref() == Some("image/gif"))
 }

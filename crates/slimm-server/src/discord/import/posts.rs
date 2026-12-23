@@ -66,20 +66,25 @@ pub(super) async fn of_late_threads(job: &Job) -> Result<(), Stop> {
     });
     for parent in parents {
         let head = parent.snowflake;
-        if !chosen(job, head) || job.is_closed(head) {
-            continue;
+        if chosen(job, head) && !job.is_closed(head) {
+            show_loose_threads(job, &parent).await?;
         }
-        let late = store.loose_discord_threads(head).await?;
-        let placed = match parent.is_forum() {
-            true => of_forum(job, &parent).await,
-            false => of_loose_threads(job, &parent).await,
-        };
-        placed.map_err(Stop::from)?;
-        for thread in late {
-            let id = ChannelId(thread.imported_uuid(Kind::Channel, &job.key));
-            job.state.hub.wait_for_publish_headroom().await;
-            crate::http::notify_reply(&job.state, id).await;
-        }
+    }
+    Ok(())
+}
+
+/// Hangs every thread of a channel that is out of sight off a message, and tells of it.
+pub(super) async fn show_loose_threads(job: &Job, parent: &ChannelRow) -> Result<(), Trouble> {
+    let store = &job.state.store;
+    let loose = store.loose_discord_threads(parent.snowflake).await?;
+    match parent.is_forum() {
+        true => of_forum(job, parent).await?,
+        false => of_loose_threads(job, parent).await?,
+    }
+    for thread in loose {
+        let id = ChannelId(thread.imported_uuid(Kind::Channel, &job.key));
+        job.state.hub.wait_for_publish_headroom().await;
+        crate::http::notify_reply(&job.state, id).await;
     }
     Ok(())
 }

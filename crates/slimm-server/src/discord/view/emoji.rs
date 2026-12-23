@@ -9,6 +9,12 @@ use super::View;
 use crate::ids::{EmojiId, UserId};
 use crate::store::CustomEmoji;
 
+/// What a bot knows an emoji by: its own name for one of its own, or of another bot's.
+pub(super) fn shown_name(emoji: &CustomEmoji) -> &str {
+    let own = emoji.bot.as_ref().map(|bot| bot.name.as_str());
+    own.unwrap_or(&emoji.name)
+}
+
 /// The stored key a bot's reaction becomes: a custom emoji goes by its name.
 pub(crate) fn native_reaction(
     emoji: &PartialEmoji,
@@ -28,10 +34,26 @@ impl View {
         self.ids().emoji(EmojiId(Uuid::parse_str(&emoji.id)?)).await
     }
 
-    /// Every custom emoji's number and name.
-    pub(crate) async fn emoji_names(&self) -> anyhow::Result<Vec<(Snowflake, String)>> {
+    /// The number and stored name of every custom emoji this bot may write with: the Space's and
+    /// its own.
+    pub(crate) async fn usable_emoji(&self) -> anyhow::Result<Vec<(Snowflake, String)>> {
+        let bot = self.bot();
+        let is_usable = |one: &&CustomEmoji| one.bot.as_ref().is_none_or(|of| of.bot_id == bot);
+        self.numbered(self.custom_emoji().await?.iter().filter(is_usable))
+            .await
+    }
+
+    /// Of other bots too, for a reaction that may already stand on a message.
+    pub(crate) async fn every_emoji(&self) -> anyhow::Result<Vec<(Snowflake, String)>> {
+        self.numbered(self.custom_emoji().await?.iter()).await
+    }
+
+    async fn numbered(
+        &self,
+        emoji: impl Iterator<Item = &CustomEmoji>,
+    ) -> anyhow::Result<Vec<(Snowflake, String)>> {
         let mut names = Vec::new();
-        for emoji in self.custom_emoji().await? {
+        for emoji in emoji {
             names.push((self.emoji_id(emoji).await?, emoji.name.clone()));
         }
         Ok(names)
@@ -48,20 +70,33 @@ impl View {
         };
         Ok(Emoji {
             id: self.emoji_id(emoji).await?,
-            name: emoji.name.clone(),
+            name: shown_name(emoji).to_owned(),
             user,
             require_colons: true,
             available: true,
+            animated: emoji.animated,
             ..Emoji::default()
         })
     }
 
+    /// The emoji of the server, as everybody may use them.
     pub(crate) async fn all_emoji(&self) -> anyhow::Result<Vec<Emoji>> {
-        let mut all = Vec::new();
+        self.emoji_of(None).await
+    }
+
+    /// Those of this bot's own application.
+    pub(crate) async fn own_emoji(&self) -> anyhow::Result<Vec<Emoji>> {
+        self.emoji_of(Some(self.bot())).await
+    }
+
+    async fn emoji_of(&self, bot: Option<UserId>) -> anyhow::Result<Vec<Emoji>> {
+        let mut found = Vec::new();
         for emoji in self.custom_emoji().await? {
-            all.push(self.emoji_object(emoji).await?);
+            if emoji.bot.as_ref().map(|of| of.bot_id) == bot {
+                found.push(self.emoji_object(emoji).await?);
+            }
         }
-        Ok(all)
+        Ok(found)
     }
 
     /// A stored reaction key as Discord names it. An emoji deleted since keeps only its name.
@@ -79,8 +114,8 @@ impl View {
         match found {
             Some(emoji) => Ok(PartialEmoji::custom(
                 self.emoji_id(emoji).await?,
-                &*emoji.name,
-                false,
+                shown_name(emoji),
+                emoji.animated,
             )),
             None => Ok(PartialEmoji::unicode(name.unwrap_or(key))),
         }

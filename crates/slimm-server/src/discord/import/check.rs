@@ -30,6 +30,10 @@ pub(super) struct Repairs {
 }
 
 impl Repairs {
+    pub fn has_fewer(&self) -> bool {
+        self.removed > 0
+    }
+
     pub fn has_new(&self) -> bool {
         self.added + self.restored > 0
     }

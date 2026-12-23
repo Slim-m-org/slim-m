@@ -11,6 +11,10 @@ impl Store {
     /// answer for every reader, and the single-channel form of what
     /// `GET /channels` reports per row.
     pub async fn channel_restricted(&self, channel_id: ChannelId) -> anyhow::Result<bool> {
+        let channel = self.channel_including_deleted(channel_id).await?;
+        if channel.is_some_and(|channel| channel.private_under.is_some()) {
+            return Ok(true);
+        }
         let Some(everyone) = everyone_role_id(&self.pool).await? else {
             return Ok(false);
         };

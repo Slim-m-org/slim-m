@@ -181,6 +181,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         "bot.prefix",
         Some("bot_id"),
     ),
+    route(
+        Method::POST,
+        "/bots/{bot_id}/announce",
+        "bot.announce",
+        Some("bot_id"),
+    ),
     route(Method::POST, "/channels", "channel.create", None),
     route(Method::PUT, "/channels/order", "channel.reorder", None),
     route(
@@ -217,6 +223,18 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         Method::POST,
         "/channels/{channel_id}/overwrites/sync",
         "channel.overwrites_sync",
+        CH,
+    ),
+    route(
+        Method::POST,
+        "/channels/{channel_id}/private-threads",
+        "channel.private_thread",
+        None,
+    ),
+    route(
+        Method::PUT,
+        "/channels/{channel_id}/thread-lock",
+        "channel.thread_lock",
         CH,
     ),
     route(
@@ -284,6 +302,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     ),
     route(Method::POST, "/emoji", "emoji.create", None),
     route(Method::POST, "/emoji/bulk", "emoji.bulk_create", None),
+    route(
+        Method::PATCH,
+        "/emoji/{emoji_id}",
+        "emoji.rename",
+        Some("emoji_id"),
+    ),
     route(
         Method::DELETE,
         "/emoji/{emoji_id}",

@@ -3069,7 +3069,8 @@ paths:
         the deployment's last live channel, since a deployment with zero
         channels has nowhere for anyone to land. Deleting an
         already-deleted channel is not an error; a channel id that was
-        never real is a 404.
+        never real is a 404. Whoever started a private thread may delete it
+        for as long as they can write in it.
       responses:
         "204":
           description: The channel was deleted (or was already gone).
@@ -3190,6 +3191,198 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/private-threads:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    post:
+      operationId: createPrivateThread
+      tags: [channels]
+      summary: Start a private thread under a text channel.
+      description: >
+        A channel that only its members see, and whoever holds
+        MANAGE_CHANNELS in the channel it is under. Nobody may do more in it
+        than in that channel, it takes no overwrites, whoever loses sight of
+        that channel loses the thread, and it is deleted together with it. The
+        caller is its first member. Requires VIEW_CHANNEL, SEND_MESSAGES,
+        MANAGE_CHANNELS and MANAGE_ROLES in the channel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                  description: >
+                    A UUIDv7 of the caller's. Asking again with the same one
+                    answers the same thread.
+                name:
+                  type: string
+                  maxLength: 64
+                slow_mode_seconds:
+                  type: integer
+                  format: int64
+                  default: 0
+                invitable:
+                  type: boolean
+                  default: true
+                  description: Whether everybody in it may bring in others.
+      responses:
+        "200":
+          description: The thread, a channel with `private_under`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-lock:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    put:
+      operationId: setThreadLock
+      tags: [channels]
+      summary: Lock or unlock a thread.
+      description: >
+        A locked thread takes no message and no file but from those who hold
+        MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
+        gone from every permission answer about the thread. In a public thread
+        a bot whose `discord_rights` hold `manage_threads` writes as well.
+        Requires MANAGE_CHANNELS, which that right does not replace here. Setting what is already set changes nothing. A private thread
+        also takes `invitable` here, and unlocking one needs a place among
+        the open private threads.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked]
+              properties:
+                locked:
+                  type: boolean
+                invitable:
+                  type: [boolean, "null"]
+                  description: >
+                    Of a private thread only: whether everybody in it may
+                    bring in others. Left out or null, it stays as it is.
+      responses:
+        "204":
+          description: The thread is as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listThreadMembers
+      tags: [channels]
+      summary: Who is in a thread.
+      description: >
+        The author of the message it hangs off, everybody who wrote in it and
+        whoever was asked in, less those who left and did not write since.
+        They are told of its replies. Being in a thread shows nobody what they
+        could not see already. The people in a private thread are those it was
+        opened to, and who else writes in it is not. Requires VIEW_CHANNEL.
+      responses:
+        "200":
+          description: The people in the thread, by when they joined it.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ThreadMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: addThreadMember
+      tags: [channels]
+      summary: Join a thread, or bring somebody into it.
+      description: >
+        Joining needs VIEW_CHANNEL, bringing in somebody else SEND_MESSAGES as
+        well. They have to see the thread already; one who does not answers
+        404 like one who is no member. For a private thread they have to see
+        the channel it is under, and one that is not `invitable` takes the
+        account that started it or MANAGE_CHANNELS.
+      responses:
+        "204":
+          description: They are in the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: removeThreadMember
+      tags: [channels]
+      summary: Leave a thread, or take somebody out of it.
+      description: >
+        Taking out somebody else needs MANAGE_CHANNELS. Whoever is out is not
+        told of replies until they write in the thread or are brought back.
+        Asked again it answers the same; for somebody who never was in the
+        thread it answers 404.
+      responses:
+        "204":
+          description: They are out of the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -7396,6 +7589,50 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/reactions:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: clearReactions
+      tags: [messages]
+      summary: Take other people's reactions off a message.
+      description: >
+        Without a query every reaction goes; `emoji` limits it to one reaction
+        and `user_id` to what one person left, and both together to that one.
+        Needs MANAGE_MESSAGES in the channel. A message the caller cannot see
+        answers as a missing one. Idempotent: clearing what is not there
+        succeeds. Subscribers get the usual `message.reactions` tally.
+      parameters:
+        - name: emoji
+          in: query
+          description: The reaction, in any form that adding one takes.
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          description: The person whose reactions go.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: They are gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /messages/{messageId}/reactions/{emoji}:
     parameters:
       - name: messageId
@@ -7597,6 +7834,38 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /messages/{messageId}/polls/end:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: endPoll
+      tags: [messages]
+      summary: End a poll before its time.
+      description: >
+        Only the poll's author can, and only while they still see it. Nobody
+        can vote afterwards, and `close_at` becomes the moment it ended. A poll
+        that is over already answers 204 and is not changed. Live connections
+        are told by a `poll.voted` frame that has `ended_at`.
+      responses:
+        "204":
+          description: The poll is over.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -11491,6 +11760,7 @@ paths:
         what it wrote stays attributed to it, exactly as revoking a person's
         session does.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        A bot may always revoke itself, which is how one leaves.
       responses:
         "204":
           description: Revoked.
@@ -11526,6 +11796,7 @@ paths:
         bot, and for a bot that has been removed from the Space (restore it
         first). Recorded in the moderation history as `bot_token_reissue`.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder, since its token acts with all of it; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        The same goes for the permission that covers each of the bot's `discord_rights`.
         For a bot that holds ADMINISTRATOR the caller must also send their own password.
       requestBody:
         required: false
@@ -12441,6 +12712,46 @@ paths:
           $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /bots/{botId}/announce:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: announceSpaceToBot
+      tags: [bots]
+      summary: Tell a bot once more that it was added to the Space.
+      description: >-
+        For a bot written for Discord that sets a server up only when it is added while it runs.
+        Its open connections to the Discord-compatible API are told that it left the server and
+        then that it joined it. Nothing changes in the Space.
+        Needs MANAGE_SERVER and a person, and works three times in a row for one bot, then once
+        every 20 minutes. Recorded in the admin audit log as `bot.announce`.
+      responses:
+        "204":
+          description: The bot was told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            `code` `bot_not_connected`: the bot has no connection to the Discord-compatible API.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -15523,6 +15834,56 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
   /emoji/{emoji_id}:
+    patch:
+      operationId: renameCustomEmoji
+      tags: [emoji]
+      summary: Give a custom emoji another name.
+      description: >
+        Requires MANAGE_SERVER. The name is held to the rules of a new emoji's.
+        The reactions made with it are moved to the new name, which is what a
+        reaction is stored under. Text written with the old name is not
+        changed and stops showing the image.
+      parameters:
+        - name: emoji_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The emoji under its new name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomEmoji"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The name is taken, or a standard emoji's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: deleteCustomEmoji
       tags: [emoji]
@@ -17161,6 +17522,22 @@ components:
         created_at:
           type: integer
           format: int64
+        bot:
+          type: object
+          description: >-
+            Set on an emoji that only one bot writes with. Draw it where text or
+            a reaction names it, and offer it to nobody. `DELETE /emoji/{id}`
+            removes it like any other; only the bot renames it.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              description: The bot's user id.
+            name:
+              type: string
+              description: >-
+                What the bot calls it. The emoji's own `name` is made by the
+                server, and is what text and reactions hold.
         same_image_as:
           type: string
           description: >-
@@ -21164,7 +21541,8 @@ components:
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `voice_silence`'s reason starts with the
+            reason is the new label. `nickname_set`'s reason is the new name,
+            and is null once the subject's account is deleted. `voice_silence`'s reason starts with the
             state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from.
             `discord_claim_code_issue` is a code for the subject, an account
@@ -21211,9 +21589,19 @@ components:
         usable:
           type: boolean
           description: Whether the invite can be redeemed right now.
+        created_by:
+          type: [string, "null"]
+          format: uuid
+          description: The account that issued it, or null when it is gone.
         created_by_name:
           type: [string, "null"]
           description: Who issued it; null when they are gone, and on a just-created invite.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it was made for, which bots show with it. Null for
+            none, and for one the caller does not see.
         allow_trial:
           type: boolean
           description: >
@@ -21244,6 +21632,13 @@ components:
             and the role's permissions must already be held by the caller:
             an invite that grants a role is role assignment with a delay, so
             it is gated exactly as assigning one directly is.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it is made for, which bots show with it; one the
+            caller sees, or the answer is 404. The invite still lets people
+            into the whole server.
         reuse:
           type: boolean
           description: >
@@ -21405,12 +21800,30 @@ components:
           description: >-
             The prefix assigned to the bot. Absent for a bot that never
             registered one.
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            What the bot may do through the Discord-compatible API beside its
+            role. Emptied when the bot is revoked or removed; a new token
+            keeps it. An unknown value is a right added later.
         online:
           type: boolean
           description: >-
             The bot has a live WebSocket right now. Follows the connection,
             not the bot's visibility choice, and flips with the same
             `presence.changed` event a member's status does.
+    DiscordRight:
+      type: string
+      enum: [manage_webhooks, manage_threads]
+      description: >-
+        A right Discord has and this server has no permission of its own for.
+        `manage_webhooks` is to make, list, rename and delete webhooks in the
+        channels the bot sees; `manage_threads` is to rename, lock, archive and
+        delete threads there. Only the Discord-compatible API honours them,
+        but for one thing: a bot with `manage_threads` writes in a locked
+        public thread over this API as well.
     SuggestedBotPrefix:
       type: object
       required: [prefix]
@@ -21457,6 +21870,14 @@ components:
       type: object
       required: [username]
       properties:
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            Absent grants none, and null is refused with 400. The caller needs
+            the permission that covers each, as for
+            `SetBotPermissionsRequest`.
         prefix:
           type: [string, "null"]
           description: >-
@@ -21498,6 +21919,15 @@ components:
       type: object
       required: [permissions]
       properties:
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            Absent leaves them as they are; an empty list takes them away and
+            null is refused with 400. To give one the caller needs the permission that covers it:
+            MANAGE_SERVER for `manage_webhooks`, MANAGE_CHANNELS for
+            `manage_threads`.
         permissions:
           type: integer
           format: int64
@@ -21666,6 +22096,14 @@ components:
           description: >-
             Shown once and never again. Prefixed so a presented credential can
             be routed without a second lookup.
+        discord_token:
+          type: [string, "null"]
+          description: >-
+            The same token in the shape of a Discord bot token, for a bot
+            written for Discord: some of them read the bot's number out of
+            their token or check its length. It works at the
+            Discord-compatible addresses only, `token` works at all of them.
+            Shown once, like `token`.
     BotCommandInput:
       type: object
       required: [name, description]
@@ -22227,6 +22665,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ComponentRow"
+    MessageAttachments:
+      type: object
+      required: [type, channel_id, message_id, attachments]
+      description: >
+        A bot changed the files of its message by editing it. The whole current
+        list, like `message.embeds`.
+      properties:
+        type:
+          type: string
+          enum: [message.attachments]
+        channel_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
     MessageEmbeds:
       type: object
       required: [type, channel_id, message_id, embeds]
@@ -22811,6 +23269,13 @@ components:
             message's own channel, resolved live rather than copied. A
             thread never appears in `listChannels`; reach one through
             `openThread`.
+        private_under:
+          type: string
+          format: uuid
+          description: >
+            Set only on a private thread: the channel it belongs to, which
+            whoever sees the thread sees too. Unlike a thread of a message it
+            is listed in `listChannels`.
         category_id:
           type: [string, "null"]
           format: uuid
@@ -23042,6 +23507,14 @@ components:
             The top-level category to create this under. Absent or null
             creates a top-level category. A retry with an id already used
             returns the stored category whatever this says.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            The category's overwrites from the start, in place of a copy of its
+            parent's, with the rules `CreateChannelRequest.overwrites` has.
 
     UpdateCategoryRequest:
       type: object
@@ -23166,6 +23639,33 @@ components:
           description: >
             The notification level members get here until they choose their
             own. Absent means `everything`.
+        topic:
+          type: string
+          description: >
+            The channel's header from the start, with the rules
+            `UpdateChannelRequest.topic` has. Blank is the same as absent.
+        slow_mode_seconds:
+          type: integer
+          minimum: 0
+          maximum: 21600
+        user_limit:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: >
+            Voice channels only: the most people in the call, 0 for no limit.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            Who may do what here, written with the channel itself, in place of
+            the category's overwrites it would otherwise start with. Requires
+            MANAGE_ROLES as well, and nothing may be allowed that the caller
+            does not hold. The role ladder is not run on the targets: a channel
+            that is new takes nothing from anybody. Cannot be sent together
+            with `restricted`.
 
     UpdateChannelRequest:
       type: object
@@ -23521,6 +24021,12 @@ components:
           format: int64
           default: 0
           description: Same as `SetOverwriteRequest.deny`.
+        remove:
+          type: boolean
+          default: false
+          description: >
+            Takes the overwrite away instead of leaving an empty one; `allow`
+            and `deny` are then not read. Checked as clearing it is.
 
     BatchSetOverwritesRequest:
       type: object
@@ -24318,7 +24824,9 @@ components:
           description: >-
             A webhook post's own `username` label, or null on every other
             message. A label only: `author_display_name` stays the webhook's
-            name and clients keep the Webhook badge beside it.
+            name and clients keep the Webhook badge beside it. A bot posting
+            through a webhook of its own is the author itself, and clients
+            keep the Bot badge beside the label.
         repost_of_author_id:
           type: [string, "null"]
           format: uuid
@@ -25845,6 +26353,24 @@ components:
             `message.embeds` frame.
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        attachment_ids:
+          type: array
+          maxItems: 10
+          description: >-
+            Every file the message is to have, in order, those it keeps among
+            them. Honoured only from the bot that wrote the message, like
+            `embeds`; absent leaves the files as they are. A file the message
+            does not have yet needs ATTACH_FILES and has to be one the bot
+            could send. Announced as a `message.attachments` frame.
+          items:
+            type: string
+        spoiler_attachment_ids:
+          type: array
+          description: >-
+            Which of the new files are behind a spoiler. One the message
+            already has keeps its own mark.
+          items:
+            type: string
 
     RegisterPushRequest:
       type: object
@@ -26381,6 +26907,18 @@ components:
           description: >-
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
+
+    ThreadMember:
+      type: object
+      required: [user_id, joined_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        joined_at:
+          type: integer
+          format: int64
+          description: When they came in or first wrote, in epoch milliseconds.
 
     ThreadListItem:
       description: >-
@@ -27075,6 +27613,7 @@ components:
         - $ref: "#/components/schemas/CategoryChanged"
         - $ref: "#/components/schemas/SpaceSettingsChanged"
         - $ref: "#/components/schemas/SpaceThemesChanged"
+        - $ref: "#/components/schemas/EmojiChanged"
         - $ref: "#/components/schemas/VoiceActivityChanged"
         - $ref: "#/components/schemas/VoiceParticipantJoined"
         - $ref: "#/components/schemas/VoiceParticipantLeft"
@@ -27088,6 +27627,7 @@ components:
         - $ref: "#/components/schemas/CallRinging"
         - $ref: "#/components/schemas/CallRingEnded"
         - $ref: "#/components/schemas/DmChanged"
+        - $ref: "#/components/schemas/WebhooksChanged"
         - $ref: "#/components/schemas/CanvasObjectPlaced"
         - $ref: "#/components/schemas/CanvasObjectsRemoved"
         - $ref: "#/components/schemas/CanvasCleared"
@@ -27117,6 +27657,7 @@ components:
         - $ref: "#/components/schemas/MessageEphemeral"
         - $ref: "#/components/schemas/MessageComponents"
         - $ref: "#/components/schemas/MessageEmbeds"
+        - $ref: "#/components/schemas/MessageAttachments"
         - $ref: "#/components/schemas/InteractionCreated"
         - $ref: "#/components/schemas/InteractionAnswered"
         - $ref: "#/components/schemas/InteractionForm"
@@ -28408,6 +28949,12 @@ components:
           description: >
             Rises with every vote on this poll. A client keeps the frame with
             the larger version and ignores an older one that arrives late.
+        ended_at:
+          type: integer
+          format: int64
+          description: >
+            Unix milliseconds. Present when the poll was ended early, which is
+            then what this frame tells; no vote changed the count.
         voted_option:
           type: integer
           format: int64
@@ -28897,6 +29444,18 @@ components:
         type:
           type: string
           enum: [space.themes_changed]
+
+    EmojiChanged:
+      type: object
+      required: [type]
+      description: >
+        A custom emoji was added, renamed or removed. Sent to every connection,
+        as every member sees the emoji. Carries no fields; a client re-reads
+        `GET /emoji`.
+      properties:
+        type:
+          type: string
+          enum: [emoji.changed]
 
     ReportsChanged:
       type: object
@@ -29917,6 +30476,20 @@ components:
         type:
           type: string
           enum: [dm.changed]
+        channel_id:
+          type: string
+          format: uuid
+    WebhooksChanged:
+      type: object
+      required: [type, channel_id]
+      description: >
+        A webhook of the channel was made, renamed, given a new address or
+        revoked: re-read `GET /webhooks`. Delivered only to a connection whose
+        user holds MANAGE_SERVER and sees the channel.
+      properties:
+        type:
+          type: string
+          enum: [webhooks.changed]
         channel_id:
           type: string
           format: uuid

@@ -85,6 +85,7 @@ fn channel_traffic_leaves_it_alone() {
         op_seq: None,
         channel_id: ChannelId::generate(),
         message_id: crate::ids::MessageId::generate(),
+        batch: None,
     }));
     hub.publish(Event::VoiceActivityChanged {
         channel_id: ChannelId::generate(),

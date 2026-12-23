@@ -66,6 +66,11 @@ const UNCOVERED: &[(&str, &str)] = &[
          driven here. tests/it_modules/connectors/runs.rs covers its 204, 400, 403, 404 and 413.",
     ),
     (
+        "announceSpaceToBot",
+        "needs a bot connected the way Discord's are, and this script opens no such socket. \
+         tests/it_discord/announce.rs covers its 204, 403, 404, 409 and 429.",
+    ),
+    (
         "runSpaceUplinkTest",
         "uploads 40 MB to an external speed endpoint; tests/it_voice/uplink_test.rs covers it against a local one",
     ),

@@ -4,6 +4,7 @@
 
 use super::Store;
 use super::category_overwrites::copy_category_overwrites;
+use super::pool_access::Turn;
 use crate::ids::{ChannelCategoryId, ChannelId};
 
 /// Replaces `child`'s category overwrites with `parent`'s, leaving its synced flag alone.
@@ -49,7 +50,7 @@ pub(super) async fn copy_into_synced_sub_categories(
 }
 
 /// Every live synced channel following `category`, directly or through a synced sub-category, with
-/// its own category (a room follows its lobby instead); a save's snapshot and write share it.
+/// its own category (a room follows its lobby and a private thread its channel instead); a save's snapshot and write share it.
 pub(super) async fn synced_channels_beneath<'e, E>(
     executor: E,
     category: ChannelCategoryId,
@@ -61,7 +62,7 @@ where
         r#"SELECT ch.id AS "id!: ChannelId", ch.category_id AS "home!: ChannelCategoryId"
            FROM channels ch
            WHERE ch.deleted_at IS NULL AND ch.permissions_synced = 1
-             AND ch.room_lobby_id IS NULL
+             AND ch.room_lobby_id IS NULL AND ch.private_under IS NULL
              AND (ch.category_id = ?
                   OR ch.category_id IN (
                       SELECT s.id FROM channel_categories s
@@ -111,9 +112,9 @@ impl Store {
     /// channels. False when it is not a live sub-category.
     pub async fn sync_category_permissions(
         &self,
+        Turn { mut tx, .. }: Turn,
         category: ChannelCategoryId,
     ) -> anyhow::Result<bool> {
-        let mut tx = self.begin_write().await?;
         let parent = sqlx::query_scalar!(
             r#"SELECT parent_id AS "parent_id: ChannelCategoryId"
                FROM channel_categories WHERE id = ? AND deleted_at IS NULL"#,

@@ -65,14 +65,15 @@ def people():
 
 
 class Bot:
-    def __init__(self, token):
+    def __init__(self, token, script="bot"):
         self.said = []
-        self.name = f"move-api-{KIND}"
+        self.name = f"{NETWORK}-{KIND}"
+        run = {"discordjs": ["node", f"{script}.js"], "discordpy": ["python", "-u", f"{script}.py"]}[KIND]
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
         self.process = subprocess.Popen(
             ["docker", "run", "--rm", "--name", self.name, "--network", NETWORK, "--cap-drop", "ALL",
              "--security-opt", "no-new-privileges", "--read-only", "--memory", "512m", "--memory-swap", "512m",
-             "--pids-limit", "128", "-e", f"API={SERVER}", "-e", f"TOKEN={token}", self.name],
+             "--pids-limit", "128", "-e", f"API={SERVER}", "-e", f"TOKEN={token}", self.name, *run],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -93,8 +94,8 @@ class Bot:
 def main():
     owner, member = people()
     general = next(c["id"] for c in call("GET", "/channels", token=owner) if c["name"] == "general")
-    # View, send, manage messages, add reactions, attach files.
-    rights = 2 | 4 | 8 | 512 | 1024
+    # View, send, manage messages and roles, kick, ban, add reactions, attach files, read the moderation log.
+    rights = 2 | 4 | 8 | 32 | 64 | 128 | 512 | 1024 | 1 << 18
     made = call("POST", "/bots", {"username": f"check-{KIND}", "permissions": rights}, owner)
     bot, results = Bot(made["token"]), []
 
@@ -158,6 +159,17 @@ def main():
         write("/hand")
         time.sleep(2)
         check("a private answer stays out of the channel", lambda: not shows("Your hand"))
+        write("!moderate")
+        check("a role made, named, given and taken", lambda: bot.step("role") == {
+            "name": "Helpers", "color": 0xC75B5B, "hoist": True})
+        check("three messages deleted in one go, told once", lambda: bot.step("cleared") and bot.step("bulk") == 3)
+        check("cleared reactions are told", lambda: bot.step("reactions gone") and bot.step("emoji gone"))
+        check("the audit log says who, whom and why", lambda: any(
+            one["why"] == "too loud" and one["who"] == bot.step("guild")["me"] and one["whom"] != one["who"]
+            for one in bot.step("audit") or []))
+        check("audit entries arrive by themselves", lambda: bot.step("logged"))
+        write("!leave")
+        check("leaves and is told so", lambda: bot.step("left"))
         errors = [one["value"] for one in bot.said if one["step"] == "error"]
         check("no error in the bot", lambda: not errors)
         print(f"     {KIND} {bot.step('version')}, {sum(results)} of {len(results)}")

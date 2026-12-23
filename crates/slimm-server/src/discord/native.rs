@@ -15,8 +15,9 @@ use tower::ServiceExt;
 
 use super::Discord;
 use super::fault::Fault;
-use crate::http::in_process::{ActingAs, Meter};
+use crate::http::in_process::{ActingAs, Mentioned, Meter, Moving, PostedUnder};
 use crate::http::user_limit_key;
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
 
@@ -32,6 +33,9 @@ pub(crate) struct Native {
     as_bot: ActingAs,
     /// The same bot, looking something up for this server and not for itself.
     lookups: Arc<Meter>,
+    under: Option<PostedUnder>,
+    mentioned: Option<Mentioned>,
+    moving: Option<Moving>,
 }
 
 /// A native route's answer other than success.
@@ -79,6 +83,9 @@ impl Native {
             router,
             as_bot: ActingAs { ctx, meter },
             lookups: Arc::new(Meter::free()),
+            under: None,
+            mentioned: None,
+            moving: None,
         }
     }
 
@@ -105,6 +112,30 @@ impl Native {
         let mut free = self.clone();
         free.as_bot.meter = self.lookups.clone();
         free
+    }
+
+    /// The same bot, whose messages show `name` in place of its own.
+    pub(crate) fn under(&self, name: String) -> Self {
+        Self {
+            under: Some(PostedUnder(name)),
+            ..self.clone()
+        }
+    }
+
+    /// The same bot, whose message lets `people` into the private thread it is posted in.
+    pub(crate) fn mentioning(&self, people: Vec<UserId>) -> Self {
+        Self {
+            mentioned: Some(Mentioned(people)),
+            ..self.clone()
+        }
+    }
+
+    /// The same bot, whose request for an order names only what moves.
+    pub(crate) fn moving(&self, moving: Moving) -> Self {
+        Self {
+            moving: Some(moving),
+            ..self.clone()
+        }
     }
 
     pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Refusal> {
@@ -162,22 +193,40 @@ impl Native {
     /// The route's own response, body unread.
     pub(crate) async fn respond(&self, mut request: Request<Body>) -> Response {
         request.extensions_mut().insert(self.as_bot.clone());
+        if let Some(under) = &self.under {
+            request.extensions_mut().insert(under.clone());
+        }
+        if let Some(mentioned) = &self.mentioned {
+            request.extensions_mut().insert(mentioned.clone());
+        }
+        if let Some(moving) = &self.moving {
+            request.extensions_mut().insert(moving.clone());
+        }
         let Ok(reply) = self.router.clone().oneshot(request).await;
         reply
     }
 
     /// Any request at all, such as an upload that streams its body.
     pub(crate) async fn raw(&self, request: Request<Body>) -> Result<Bytes, Refusal> {
-        let reply = self.respond(request).await;
-        let status = reply.status();
-        let body = axum::body::to_bytes(reply.into_body(), MAX_REPLY_BYTES)
-            .await
-            .map_err(Refusal::internal)?;
-        match status.is_success() {
-            true => Ok(body),
-            false => Err(Refusal::read(status, &body)),
-        }
+        read(self.respond(request).await).await
     }
+}
+
+async fn read(reply: Response) -> Result<Bytes, Refusal> {
+    let status = reply.status();
+    let body = axum::body::to_bytes(reply.into_body(), MAX_REPLY_BYTES)
+        .await
+        .map_err(Refusal::internal)?;
+    match status.is_success() {
+        true => Ok(body),
+        false => Err(Refusal::read(status, &body)),
+    }
+}
+
+/// A request to a native route that nobody has to be signed in for.
+pub(crate) async fn ask(router: Router, request: Request<Body>) -> Result<Bytes, Refusal> {
+    let Ok(reply) = router.oneshot(request).await;
+    read(reply).await
 }
 
 /// One path segment, escaped.

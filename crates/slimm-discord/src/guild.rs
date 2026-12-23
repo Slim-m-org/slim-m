@@ -10,6 +10,13 @@ use crate::ids::Snowflake;
 use crate::member::Member;
 use crate::role::Role;
 
+/// The one place calls are carried: where this server is.
+pub const REGION: &str = "this-server";
+/// Of the system channel's flags: nobody is welcomed there. The others are about things that do
+/// not exist here, so those are always suppressed.
+pub const SUPPRESS_JOINS: i64 = 1;
+pub const SUPPRESS_THE_REST: i64 = 0b11_1110;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Guild {
@@ -66,7 +73,7 @@ impl Guild {
             id,
             name,
             owner_id,
-            region: "us-east".to_owned(),
+            region: REGION.to_owned(),
             afk_timeout: 300,
             max_members: 500_000,
             max_stage_video_channel_users: 50,

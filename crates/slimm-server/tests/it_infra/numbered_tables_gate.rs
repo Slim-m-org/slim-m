@@ -14,10 +14,15 @@ use crate::support;
 const CHOSEN: [&str; 4] = ["channel_categories", "channels", "messages", "roles"];
 
 /// Tables whose id only ever comes from the server, and what makes it.
-const MADE_HERE: [(&str, &str); 4] = [
+const MADE_HERE: [(&str, &str); 6] = [
     ("custom_emoji", "the upload and the bulk import"),
     ("discord_commands", "the registration of a command"),
+    (
+        "soundboard_clips",
+        "the upload and the clips a Space starts with",
+    ),
     ("users", "every way an account is made"),
+    ("retired_webhooks", "the id a deleted webhook had"),
     ("webhooks", "the webhook with its first token"),
 ];
 

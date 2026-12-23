@@ -17,8 +17,11 @@ const MOD_VOICE_KICK: &str = "moderation_audit_log row (voice_kick)";
 const MOD_OWN_TX: &str = "moderation_audit_log row in the act's own transaction";
 const MOD_PER_MEMBER: &str = "moderation_audit_log row per member";
 const MOD_NOT_AUTHOR: &str = "moderation_audit_log row when the actor is not the author";
+const REACTIONS: &str =
+    "takes away reactions only: no setting, member or message changes, and no list keeps it";
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
+const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
@@ -101,6 +104,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}/pin",
         MOD_NOT_AUTHOR,
     ),
+    ("DELETE", "/messages/{message_id}/reactions", REACTIONS),
     ("PATCH", "/reports/{report_id}", REPORT_FEED),
     ("DELETE", "/account", OWN_ACCOUNT),
     ("DELETE", "/devices/{device_id}", OWN_ACCOUNT),
@@ -311,7 +315,18 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}/thread",
         OWN_DATA,
     ),
+    (
+        "PUT",
+        "/channels/{channel_id}/thread-members/{user_id}",
+        THREAD_PEOPLE,
+    ),
+    (
+        "DELETE",
+        "/channels/{channel_id}/thread-members/{user_id}",
+        THREAD_PEOPLE,
+    ),
     ("POST", "/channels/{channel_id}/messages/polls", OWN_DATA),
+    ("POST", "/messages/{message_id}/polls/end", OWN_DATA),
     (
         "POST",
         "/channels/{channel_id}/module-rooms/{module_id}/inputs",

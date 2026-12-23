@@ -14,13 +14,27 @@ const NOT_FOR_BOTS: [&str; 2] = ["import", "import.rs"];
 
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
+    ("all_discord_rights", "every member sees what a role may do"),
+    ("manages_threads", "is the check"),
+    ("manages_webhooks", "is the check"),
+    ("is_bot", "every member sees who is a bot"),
     ("afk_channel", "an id, and shown only past `sees`"),
+    (
+        "afk_settings",
+        "minutes, and a channel shown only past `sees`",
+    ),
+    (
+        "account_of_webhook",
+        "an id, to look for in a log the bot may read",
+    ),
     ("authenticate_bot", "is the check who somebody is"),
     (
         "base_permissions",
         "rights in the server, which roles show anyway",
     ),
     ("blocks_anybody", "the bot's own block list"),
+    ("categories_viewable_by", "is the check"),
+    ("bot_webhook_tokens", "the webhooks the bot itself made"),
     (
         "claim_discord_answer",
         "the interaction the token was made for",
@@ -43,12 +57,17 @@ const OPEN: &[(&str, &str)] = &[
     ("everyone_role_id", "the server's own number"),
     ("has_blocked", "the bot's own block list"),
     ("has_permission", "is the check"),
+    ("turn", "reads nothing"),
     ("interaction_at", "the interaction the token was made for"),
     (
         "is_banned",
         "a bare yes or no; the event was allowed by the native filter",
     ),
     ("is_member", "every member sees the member list"),
+    (
+        "last_audit_rows",
+        "two row numbers, which leave the server in no answer",
+    ),
     ("list_custom_emoji", "every member sees the emoji"),
     ("list_roles", "every member sees the roles"),
     (
@@ -61,6 +80,7 @@ const OPEN: &[(&str, &str)] = &[
         "origin_of_submission",
         "the interaction the token was made for",
     ),
+    ("permissions_in_category", "is the check"),
     ("permissions_in_channel", "is the check"),
     ("presence_visibility", "is the check whether somebody hides"),
     (
@@ -83,7 +103,16 @@ const OPEN: &[(&str, &str)] = &[
         "set_discord_original",
         "the interaction the token was made for",
     ),
+    ("space_landing", "every member sees the server's page"),
     ("space_owner", "every member sees who owns the server"),
+    (
+        "space_welcome",
+        "whether, and a channel shown only past `sees`",
+    ),
+    (
+        "touch_webhook_delivery",
+        "the webhook whose token was shown",
+    ),
     (
         "user_ids_for_usernames",
         "every member sees the member list",
@@ -95,41 +124,62 @@ const OPEN: &[(&str, &str)] = &[
         "webhook_of_account",
         "an id, for the author of a message already shown",
     ),
+    ("webhook_holder", "is the check of a webhook's token"),
 ];
 
 /// `(file, read, what checked)`. The last is a function that has to exist: the one that has
 /// decided by then that this bot may see the channel or message the read is about.
 const CHECKED: &[(&str, &str, &str)] = &[
     ("cdn.rs", "user_profile", "picture_hash"),
+    ("gateway/audit_feed.rs", "audit_lines", "tell_audit"),
     ("gateway/events/messages.rs", "message", "show"),
     ("gateway/events/places.rs", "channel", "show"),
     ("interactions/payload.rs", "channel", "show"),
     ("interactions/resolved.rs", "channel", "sees"),
     ("posting.rs", "discord_extras_for", "read_message"),
+    ("posting.rs", "embeds_for_messages", "read_message"),
     ("posting.rs", "set_discord_extras", "read_message"),
+    ("rest/audit_log.rs", "audit_lines", "is_blind"),
     ("rest/caller.rs", "channel", "sees"),
     (
         "rest/caller.rs",
         "viewed_channel_before_delete",
         "viewed_channel_before_delete",
     ),
+    ("rest/channel_edit.rs", "category", "manages_channels"),
+    ("rest/channel_edit.rs", "channel", "manages_channels"),
+    (
+        "rest/channel_edit.rs",
+        "discord_channel_extras",
+        "manages_channels",
+    ),
+    (
+        "rest/channel_edit.rs",
+        "set_discord_channel_extras",
+        "manages_channels",
+    ),
+    ("gateway/events/invites.rs", "invite", "may_see_invite"),
+    ("rest/invites.rs", "invite", "invite"),
+    ("rest/hook_posts.rs", "channel", "sees"),
+    ("rest/hook_posts.rs", "thread_parent", "sees"),
     ("rest/messages.rs", "messages_after", "place"),
     ("rest/messages.rs", "place_at_time", "place"),
     ("rest/messages.rs", "place_of_message", "place"),
+    ("rest/spot.rs", "category", "category_at"),
+    ("rest/spot.rs", "channel", "category_at"),
     ("rest/users.rs", "channel", "open_private"),
-    ("view/channels.rs", "channel", "visible"),
-    ("view/channels.rs", "channel_overwrites", "visible"),
-    ("view/channels.rs", "list_categories", "visible"),
-    ("view/channels.rs", "live_threads_of", "visible"),
-    ("view/channels.rs", "message", "visible"),
-    ("view/channels.rs", "newest_message_of", "visible"),
-    ("view/channels.rs", "thread_parent", "visible"),
-    ("view/channels.rs", "thread_participants", "visible"),
+    ("rest/webhooks.rs", "list_webhooks", "listed_webhooks"),
+    ("rest/webhooks.rs", "webhook_by_id", "listed_webhooks"),
     (
-        "view/channels.rs",
-        "thread_summaries_for_messages",
-        "visible",
+        "view/audit.rs",
+        "viewed_channel_before_delete",
+        "viewed_channel_before_delete",
     ),
+    ("view/channels.rs", "category_overwrites", "with_managed"),
+    ("view/channels.rs", "channel_overwrites", "visible"),
+    ("view/channels.rs", "discord_channel_extras", "visible"),
+    ("view/channels.rs", "list_categories", "with_managed"),
+    ("view/channels.rs", "newest_message_of", "visible"),
     ("view/messages.rs", "channel", "read_message"),
     (
         "view/messages.rs",
@@ -146,6 +196,28 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("view/places.rs", "shared_overwrites", "seen_of"),
     ("view/private.rs", "discord_extras_for", "read_message"),
     ("view/shown.rs", "is_mentioned", "read_message"),
+    ("rest/caller.rs", "message", "sees"),
+    ("rest/caller.rs", "thread_parent", "sees"),
+    ("rest/thread_edit.rs", "channel", "allowed"),
+    ("rest/thread_edit.rs", "discord_channel_extras", "allowed"),
+    ("rest/thread_edit.rs", "edit_thread", "allowed"),
+    ("rest/threads.rs", "channel", "hangs_in"),
+    ("rest/threads.rs", "set_discord_channel_extras", "hangs_in"),
+    ("view/threads.rs", "channel", "visible"),
+    ("view/threads.rs", "discord_channel_extras", "visible"),
+    ("view/threads.rs", "live_threads_of", "visible"),
+    ("view/threads.rs", "message", "visible"),
+    ("view/threads.rs", "newest_message_of", "visible"),
+    ("view/threads.rs", "known_threads", "visible"),
+    ("view/threads.rs", "private_thread_members", "visible"),
+    ("view/threads.rs", "thread_is_locked", "visible"),
+    ("view/threads.rs", "thread_members", "visible"),
+    ("view/threads.rs", "thread_parent", "visible"),
+    (
+        "view/threads.rs",
+        "thread_summaries_for_messages",
+        "visible",
+    ),
 ];
 
 fn is_ident(c: char) -> bool {

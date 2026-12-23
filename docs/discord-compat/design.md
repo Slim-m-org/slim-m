@@ -15,7 +15,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
 ## Address
 
 - REST answers at `/api` and `/api/v6` to `/api/v10` (older libraries still ask for 8), all alike, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
-- The bot token is the slim-m bot token (`Authorization: Bot <token>`).
+- The bot token is the slim-m bot token (`Authorization: Bot <token>`), in either of two shapes.
+  Some bots read their number out of the token and some libraries check its length, so the same secret also comes as `base64(number).6.38`, the shape of a Discord token.
+  It is shown beside the other when a token is made (`discord_token`), nothing more is stored for it, and it works at the Discord addresses only.
+  The number in it is public; a right secret under a wrong number is refused.
 - Most bots take the address from their library, not from a setting. A small launcher points an unchanged bot here from outside (environment, host names and a local certificate), so the bot's own files stay as they are.
 
 ## Only the server's owner can start a copy
@@ -100,10 +103,19 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A channel the bot cannot see and a channel that never was are the same answer (403, code 50001).
 - The permissions of a member, on interactions, members and channels, are computed from the roles and overwrites of the moment. Bits that have no counterpart here follow the nearest one that has.
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
-- Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
+- A call that takes several native steps is charged once, before the first, and the steps run on `lookup()`. A library repeats a refused call as soon as one step can be paid for; with a charge for each, the first step would use that up every time and the call would never end.
+  Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
+  Of the files of one message only the first can be refused; the others are counted as far as the budget goes.
+- `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
+- Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent.
+  A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
+- Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` for a boolean.
+  JDA, for one, sends the places of a command as `["0"]`.
+- A link button may lead to `http`, `https` or `discord`, as there. The app opens only what a native link button may hold; any other becomes a greyed-out button, and the bot reads its address back.
 - READY carries `private_channels` and `relationships` (Discord.Net).
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
-- The server pings every connection, because a bot's own heartbeat does not keep every proxy in between awake.
+- The server sends no WebSocket pings, as Discord sends none: a library with a reader of its own may not know what one is.
+  A connection from which no frame came for the liveness deadline (90 seconds) is closed with 4009, and a bot's heartbeats, asked for every 41 seconds, keep it and the proxies in between awake.
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
 - A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
   A bot that needs the file later reads the message again, as on Discord.
@@ -115,8 +127,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
   When it runs out, the bot that holds most loses its oldest events and has to start a new session; the others notice nothing.
 - A command, a press or a form is refused when the bot has no session here, and otherwise it arrives.
   A session that can still be resumed counts, for the two minutes it may be: the bot gets the command when it comes back.
-  A bot whose process died identifies instead, and its new session is handed what the old one still had: every command, press and form it neither answered nor confirmed by a heartbeat, for as long as its token works (15 minutes).
+  A bot whose process died identifies instead, and its new session is handed what the old one still had: every command, press and form it neither answered nor confirmed by a heartbeat or a RESUME, in that session or another, for as long as its token works (15 minutes).
   Each is handed on once only, because it may be what the bot died of.
+  They are kept in memory only: a restart of the server drops them, and so does the bot leaving.
   A bot can therefore get one twice when it dies between getting it and answering it; Discord would have lost it.
   A bot that says goodbye (close code 1000 or 1001) ends its session at once.
 - Answers to an interaction are not among the bot's 50 calls a second, as on Discord; each interaction has a limit of its own.
@@ -124,12 +137,115 @@ Points marked "owner" are built under the recommended answer and stay switchable
   What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+- **A bot is in the Space from the moment it is made**, before it first connects, so it never sees the server arrive while it runs.
+  Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
+- Changes to bots' emoji are told of at once and then every ten seconds at most, because a bot puts up hundreds one by one when it first starts and every app reads the whole list each time.
+
+## Webhooks (owner)
+
+Decision 0030 gives a webhook an address that posts text and embeds and does nothing else.
+Discord's also reads, changes and deletes what it posted, sends files, and shows its token to its maker again and again.
+Popular bots rest on that, so there are two kinds now:
+
+- A webhook a **person** made stays as 0030 has it. Its address works in Discord's form too and only posts.
+- A webhook a **bot** made through the Discord-compatible API posts as that bot, under the bot's own permissions, with the name it was given or the name of the single message. People see that name beside the Bot badge.
+  Its token also reads, changes and deletes the messages posted through this webhook, in its channel and the threads the bot sees there, and nothing else.
+  When the bot loses a permission, is removed or its token is revoked, its webhooks lose the same.
+- The token is not stored. It is made from the server's key, the webhook and the bot, so it can be shown to the bot again.
+  Nobody else is shown it: another bot that may manage webhooks reads the webhook without a token.
+  When an administrator gives the webhook a new address, that one is random, and the bot no longer has it.
+- A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins.
+
+For the owner to decide: whether a webhook may show a picture for one message.
+0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
+
+## Emoji, polls and sounds
+
+- Texts and reactions hold a custom emoji by its name. Giving it another name takes its reactions along in the same transaction; text stays as it was written, and the old name in it shows as text.
+- `emoji.changed` tells every connection that the set changed, and names nothing. The app reads the list again, and a bot is given the whole list, as on Discord.
+- **An application's emoji** belong to its bot and need no right, as on Discord (decided by the project lead for now, 2026-12-23, open for the owner to change).
+  They are rows of the same table with a `bot_id` (migration 0350), because whoever reads a message finds an emoji by the name in the text. That name is made by the server, `blob_` and ten hex digits of the id, so a person's `:blob:` never turns into the bot's picture and a Space emoji may have the same name. The bot sees only its own name for it.
+  Only the bot writes with them; the native API holds other bots and people to that as well. On a message that has such a reaction everybody may join in. A person who types the whole made-up name shows the picture, which does no harm.
+  The list of emoji (`GET /emoji`) marks them with `bot`, for the app to draw them and to offer them to nobody; apps released before that show them in the picker.
+  One bot keeps 100 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
+- Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
+- A poll with more than four answers or several votes each is refused rather than cut down, because people would then answer another question than the bot asked. More answers would be a change of slim-m's own polls.
+- Ending a poll early is up to its author alone, in the app's API too.
+- Sounds are the clips of the soundboard, with its limits. Stickers are not planned.
+- The number of a deleted webhook is remembered (`retired_webhooks`), since its messages and the audit log go on naming it.
 
 ## Kicking (decided by the owner, 2026-12-22)
 
 - Kick Members also removes people, as on Discord. There is no separate permission for it, and roles that already held it gained this with the update.
 - Deleting what the person wrote needs Ban Members as well, for a kick too.
 - A kick ends the person's sessions and takes their roles. Their invites, their bots and their webhooks go on working, and they come back by signing in.
+
+## Private threads
+
+- A private thread is a channel with `private_under`, the channel it belongs to (migration 0331).
+  It has no overwrites and takes none.
+- Whoever is in it, or manages channels in that channel, has there exactly what they have in that channel, less what a lock takes. Everybody else has nothing.
+  So nobody gains a right through one, somebody who loses sight of the channel loses the thread, and nobody can be added who does not see the channel.
+- A trigger deletes it together with that channel. A kick ends the membership; somebody who comes back is not in it.
+- One function decides (`store/private_threads.rs`, `narrowed`), and every way of working out rights calls it. `tests/it_chat/private_threads.rs` compares them.
+
+- A thread stands where its channel stands: it takes the channel's category and position, and is moved, reordered and purged (message retention) with it. It has no retention of its own.
+- It has no notification settings of its own either. Muting the channel mutes it, and a message wakes its members and whoever is mentioned, not everybody who could look in.
+- A message lets in those it may ping, once it is stored: 25 people for one message, 1000 in one thread.
+- A ban ends the membership, as a kick does.
+
+**What starting one takes.** Decided by the project lead for now (2026-12-23), open for the owner to change.
+
+- A bot needs Send Messages in the channel, and to see it. People need Manage Channels and Manage Roles there as well, as before, until the app has a place for private threads.
+  The rule is one function, `needed` in `http/private_threads.rs`, and a test there holds the `Create Private Threads` that bots are shown to it.
+- The stricter rule guarded against a room that hides from those who run the server, or gives somebody more than they had. Neither can happen: whoever manages channels there always sees every thread, and a thread gives nobody a right they lack in its channel.
+- What is left is noise, which is bounded: 250 open threads for one account, 500 in a channel, 2000 in the server, and 20 started at once and then ten a minute (`Class::PrivateThread`).
+- Only open ones count, as on Discord. One that is locked or put away gives its place back, and needs one again to be opened (`store/private_thread_room.rs`). A message opens one that was put away: a bot's is refused when there is no place, a person's goes through and counts.
+- All of them together, closed ones too, are at most 5000, which Discord does not have. Each is judged for everybody who lists the channels: with 5000 the list took 61 ms for a member and 161 ms for a manager, who is sent 2 MB (development build on a busy machine; 1 ms without any). One account has at most 2500 of them, so that one busy bot leaves places for others. Whoever reaches either bound is told to delete some.
+  Open: a busy ticket server reaches 5000 in a year or two. The way out is to leave the private threads that were put away out of the channel list and load them on demand, as Discord does with archived threads. The list then costs only what the open ones cost: with 2000 it took 25 ms for a member and 68 ms for a manager.
+- Whoever started one may name it, put it away, take it out again and delete it for as long as they can write in it. Deleting is more than Discord allows a maker; a ticket bot without a large right needs it to stay below the bounds. Locking stays with those who manage it, and a locked one is neither taken out nor deleted by its maker.
+- All that one request changes of a thread is stored at once (`Store::edit_thread`), or nothing when it would open the thread again and there is no place. Whether a bot's message may open one is asked inside the insert of the message, whatever kind it is.
+- The admin log names the account, the channel and the thread.
+
+## Two at once
+
+- **An overwrite is judged in the turn that stores it** (`Store::turn`, `turn_to_judge`). The turn is the one write lock of the database, taken before the caller's rights, the ranks and the old row are read, so nobody changes them in between. Whoever holds it must start no other write.
+  The holder judges through four connections kept for it (`Turn::store`), which cannot write: plain writes wait for the turn while they hold a connection of the others, and a few of them would leave the holder none.
+- **News of a channel leaves in the order the changes were stored** (`Hub::channel_news`). It carries the whole channel, its place too, so an older one told last would stay on the screen until the list is loaded again.
+
+## Rights that differ
+
+Decided by the project lead for now (2026-12-23), each open for the owner to change.
+They hold for bots over this API alone; people, and the same bot over the app's own API, meet the rules of the app.
+The checks are in `http/discord_rights.rs`.
+
+- **An overwrite that only gives needs no rank.** A ticket bot lets in whoever asked for help, and that may be the owner.
+  So a bot may write an overwrite on a person above it if none that denies something stands there, it denies nothing, keeps every right the person's overwrite there allowed before, and gives only what the bot holds in that channel.
+  Denying, lifting what somebody denied, dropping a right and deleting the overwrite stay refused, and so do roles above the bot and the overwrites of a category.
+- **Emoji have a budget of their own**: 15 at once and then 30 a minute for one bot (`Class::BotEmoji`), where other uploads get 10 and then three a minute. Bots put up their whole set when they start. The limits on size and number are the app's.
+- **A new channel leaves out overwrites on nobody.** When the number is no role's and no person's, the row is dropped and the channel is made, as measured on Discord. Changing a channel still names it as unknown.
+  A row that gives a role's number for a person's, or the other way round, is refused, since dropping it could leave the channel open to somebody.
+
+## Rights kept beside a bot
+
+Decided by the project lead for now (2026-12-23), open for the owner to change.
+
+Discord has a right for webhooks and one for threads; here the first is part of Manage Server and the second of Manage Channels.
+Giving a bot one of those large rights so that it can lock a thread would give it far more than it asked for.
+So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot, in `discord_bot_rights`, in Discord's own bits.
+
+- **Who approves them:** the person who adds the bot or edits it, which takes Manage Server. `POST /bots` and `PATCH /bots/{botId}/permissions` take them as `discord_rights`, a list of `manage_webhooks` and `manage_threads`; leaving the field out of the second changes nothing, and an empty list takes both away. They are empty unless a person sets them; the server and the bot itself never do.
+  Nobody gives what they lack: `manage_webhooks` takes Manage Server and `manage_threads` takes Manage Channels, as the rights that cover them here. What the bot has already may stay when somebody else edits it; that is judged at the write, so a right taken away meanwhile does not come back. A new token hands over all the bot has, so whoever asks for one needs the cover of each right too. Taking one away takes only Manage Server, and counts at once, on open connections too. The moderation log names each change.
+- **How long:** a new token keeps them. Turning the bot off and removing it from the server drop them, so whoever brings it back is asked again. A bot that was added without them has none until somebody adds them in its settings.
+- **What they allow** is in `http/discord_rights.rs` and `store/discord/rights.rs`, and only this API asks there. The app's own API goes by the bot's roles.
+  Manage Webhooks makes, lists, renames and deletes webhooks in the channels the bot sees; it is never shown the token of one it did not make.
+  Manage Threads names, locks, puts away and deletes public threads, and takes people out of them. A name or an archiving of a thread that is not the bot's own is in the admin log as `channel.thread_edit`; locking and deleting have their own lines. A private thread stays out of sight without membership or Manage Channels, and managing it takes Manage Channels as well.
+- **They add and take nothing away.** Through this API a bot manages webhooks with the approved right or with Manage Server, and threads with the approved right or with Manage Channels there, for with those it could do the same over the app's own API. An administrator has both. What the server never does is write a right into `discord_rights` because a role is large.
+- **What a bot is shown is what it may do.** Libraries work rights out from roles and overwrites, so the bot's own role shows the approved bits beside those its rights cover (the role all bots share, when it has none of its own).
+- **A locked thread** is open to a bot that manages threads, also one it locked itself. This is worked out where every right is (`store/permissions.rs`), so it holds over the app's own API as well: the one thing there these rights count for. People, private threads and bots without the right are not touched by it.
+- **In one channel** an overwrite cannot hold these bits, for the app has no such rights to store. Two things follow.
+  Denying the bot Manage Channels in a channel denies it that channel's threads too, and allowing it gives them, as the overwrite shows.
+  Manage Webhooks cannot be denied in one channel other than by hiding the channel. A bot that writes either bit alone into an overwrite reads it back without.
 
 ## The link
 

@@ -224,7 +224,8 @@ impl Store {
     ) -> anyhow::Result<Placed> {
         let offset: i64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(position), -1) + 1 FROM channels
-              WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL",
+              WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL
+                AND private_under IS NULL",
         )
         .fetch_one(&self.pool)
         .await?;

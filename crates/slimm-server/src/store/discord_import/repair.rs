@@ -12,7 +12,7 @@ use super::pages::{PlacedMessage, Target, insert_messages};
 use super::places::{between, not_before};
 use super::{SEQ_STEP, to_column};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::{MessageDeletion, Store};
+use crate::store::{MessageDeletion, Store, now_ms};
 
 /// A copied message as it stands here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,6 +235,16 @@ impl Store {
             self.note_uneven_discord_messages(key, of, &[(number, Uneven::Gone)])
                 .await?;
         }
+        // Discord keeps the thread; here it waits out of sight for a message to hang off again.
+        sqlx::query(
+            "UPDATE channels SET parent_message_id = NULL, deleted_at = ?
+              WHERE parent_message_id = ? AND deleted_at IS NULL
+                AND id IN (SELECT channel_id FROM discord_channels WHERE kind IN (10, 11))",
+        )
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
         self.erase_discord_message(channel, id).await
     }
 

@@ -24,6 +24,7 @@ mod attachments;
 mod bootstrap;
 mod bot_command_options;
 mod bot_commands;
+mod bot_permissions;
 mod bot_prefix;
 mod bot_token;
 mod bot_ui;
@@ -44,8 +45,10 @@ mod category_sight;
 mod channels;
 pub(crate) use channels::channel_slow_mode;
 use channels::{
-    channel_create, channel_discard, channel_notification_prefs, channel_order, channel_settings,
+    channel_beginning, channel_create, channel_discard, channel_notification_prefs, channel_order,
+    channel_settings,
 };
+mod bot_emoji;
 mod code_runs;
 mod credentials;
 mod data_key_gate;
@@ -128,6 +131,8 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_thread_room;
+mod private_threads;
 mod safety;
 mod saved_messages;
 mod screen_stamps;
@@ -148,6 +153,7 @@ mod space_welcome;
 mod stamp_reports;
 mod storage;
 mod sub_category_overwrites;
+mod thread_care;
 mod thread_listing;
 mod threads;
 mod timeouts;
@@ -185,10 +191,12 @@ pub use bot_commands::{
     MAX_BOT_COMMAND_USAGE_LEN, MAX_BOT_COMMANDS, MAX_BOT_PREFIX_LEN, RESERVED_BOT_PREFIXES,
     SetBotCommandsError, VisibleBotCommand, validate_bot_prefix,
 };
+pub use bot_emoji::{BotEmoji, EmojiKey, MAX_EMOJI_OF_BOTS, MAX_EMOJI_PER_BOT, native_name};
+pub use bot_permissions::UpdateBotPermissionsError;
 pub use bot_prefix::SetBotPrefixError;
 pub use bot_token::{ReissueError, ReissuedToken};
 pub use bot_ui::VisibleBotUi;
-pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot, UpdateBotPermissionsError};
+pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot};
 pub use call_transcript_marks::{
     MAX_MARKS_PER_AUTHOR, MAX_MARKS_PER_TRANSCRIPT, MarkKind, MarkSource, NewMark, PutMark,
     TranscriptMark,
@@ -228,7 +236,8 @@ pub use categories::{CategoryUpdate, CategoryWriteError, CreatedCategory};
 pub use category_order::{
     CategoryOrderGroup, CategoryOrderReach, CategoryReorderOutcome, ReorderCategoriesError,
 };
-pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel};
+pub use channel_beginning::{Audience, Beginning};
+pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel, NewChannel};
 pub use channel_discard::{DiscardError, DiscardedCanvas};
 pub use channel_notification_prefs::NotificationChoice;
 pub use channel_order::{CategoryReach, ChannelOrderGroup, ReorderChannelsError, ReorderOutcome};
@@ -244,7 +253,11 @@ pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
 };
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
+pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
 pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::moves::{Move, Moves};
+pub use discord::rights::{DiscordRight, DiscordRights};
+pub use discord::webhooks::WebhookHolder;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -260,7 +273,8 @@ pub use interactions::{
     CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
 };
 pub use invites::{
-    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, RedeemError, Redemption,
+    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
+    Redemption,
 };
 pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normalize_handoff};
 pub use login_throttle::{
@@ -302,14 +316,16 @@ pub use modules::{
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
 pub use permissions::permissions_preview::RolePreview;
-pub use permissions::{ChannelOverwrite, SharedOverwrites};
+pub use permissions::{ChannelOverwrite, Crowd, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollOption, PollTally, VoteError, VoteOutcome,
+    NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::PoolStats;
+pub use pool_access::{PoolStats, Turn};
+pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
+pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;
@@ -354,6 +370,7 @@ pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, Spac
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
+pub use thread_care::{Joined, ThreadMember, ThreadPeople};
 pub use thread_listing::ThreadListItem;
 pub use threads::{
     MAX_THREADS_PER_CHANNEL, OpenThreadError, OpenedThread, ThreadParent, ThreadSummary,
@@ -410,6 +427,7 @@ pub struct Store {
     /// Lets one [`Store::begin_write`] at a time wait for SQLite's write lock, so
     /// queued writers cannot hold every connection in `pool` while they wait.
     write_gate: Arc<tokio::sync::Semaphore>,
+    judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
     /// `Store` - which is what makes it fresh on every process restart too,
@@ -440,6 +458,7 @@ impl Store {
         Self {
             pool,
             write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
             key_origin: None,

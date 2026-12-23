@@ -36,6 +36,9 @@ pub fn more_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event>
         Event::DmChanged {
             channel_id: channel,
         },
+        Event::WebhooksChanged {
+            channel_id: channel,
+        },
         Event::Canvas(CanvasEvent::ObjectsRemoved {
             channel_id: channel,
             seq: Seq(4),

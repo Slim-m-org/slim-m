@@ -8,6 +8,7 @@ use serde_json::json;
 use slimm_server::hub::Event;
 use slimm_server::ids::{ChannelId, RoleId, UserId};
 use slimm_server::permissions::Permissions;
+use slimm_server::store::DiscordRights;
 use tokio::sync::broadcast::Receiver;
 
 use super::harness::{ID, World, world};
@@ -146,7 +147,14 @@ async fn a_manager_below_the_shared_bots_role_cannot_install_a_connector() {
     let w = world("slimm-conn-esc-install", &["view_channel"]).await;
     let ops = manager(&w, Permissions::VIEW_CHANNEL).await;
     w.store
-        .create_bot_with_prefix("helper", "helper", Permissions::NONE, w.owner.id, Some("!"))
+        .create_bot_with_prefix(
+            "helper",
+            "helper",
+            Permissions::NONE,
+            DiscordRights::default(),
+            w.owner.id,
+            Some("!"),
+        )
         .await
         .unwrap();
     let bots = bots_role(&w).await;

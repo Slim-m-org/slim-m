@@ -68,6 +68,9 @@ pub use self::scrub::{code_only, function_around, in_comment, is_ident, rust_fil
 #[allow(dead_code)]
 pub mod images;
 
+#[allow(dead_code)]
+pub mod sounds;
+
 /// Canvas reads and removals through the product's own paths.
 #[allow(dead_code)]
 pub mod canvas;

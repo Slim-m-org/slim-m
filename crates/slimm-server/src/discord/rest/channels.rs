@@ -9,6 +9,7 @@ use slimm_discord::error;
 use slimm_discord::ids::Snowflake;
 
 use super::caller::{At, Caller};
+use super::spot::Spot;
 use crate::discord::Discord;
 use crate::discord::fault::Answer;
 use crate::http::ws::bridge::type_in;
@@ -23,11 +24,8 @@ pub(super) fn routes() -> Router<Discord> {
 
 async fn channel(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Channel>> {
     caller.charge(Class::AuthedRead)?;
-    if let Some(category) = caller.view.category_at(id).await? {
-        return Ok(Json(category));
-    }
-    let channel = caller.channel(id).await?;
-    Ok(Json(caller.view.channel(&channel).await?))
+    let spot = Spot::at(&caller, id).await?;
+    Ok(Json(spot.show(&caller.view).await?))
 }
 
 async fn typing(caller: Caller, At(id): At<Snowflake>) -> Answer<StatusCode> {

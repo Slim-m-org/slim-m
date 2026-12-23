@@ -114,6 +114,9 @@ pub enum Event {
     /// UI for the channels it has open, and that read applies the channel's
     /// own visibility, so nothing is masked per reader on the live path.
     BotUiChanged(UserId),
+    /// A webhook of the channel was made, renamed, given a new address or revoked. Reaches only
+    /// who holds `MANAGE_SERVER` and sees the channel, as the list of webhooks does.
+    WebhooksChanged { channel_id: ChannelId },
     /// Someone started or refreshed typing in a channel.
     TypingStarted {
         channel_id: ChannelId,
@@ -187,6 +190,10 @@ pub enum Event {
     SpaceSettingsChanged,
     /// A theme was published to or removed from the Space store; carries nothing, a client re-reads the store.
     SpaceThemesChanged,
+    /// A custom emoji was added, renamed or removed. Every member sees the emoji, so this goes to
+    /// all and names none. `in_space` is false for one that belongs to a bot, which other bots
+    /// are not told of.
+    EmojiChanged { in_space: bool },
     /// A channel permission overwrite was set or cleared for one role or one
     /// member. Carries only the channel id: the allow/deny mask is exactly
     /// the kind of privileged detail [`Event::RoleChanged`] withholds, and for
@@ -430,6 +437,19 @@ pub enum Event {
         /// What was chosen or typed; carried by the event and never stored.
         input: Arc<crate::store::InteractionInput>,
     },
+    /// A thread was locked, unlocked, named or put away. No native client has a frame for it;
+    /// the bots on the Discord-shaped connection are told what changed in what they see.
+    ThreadChanged { channel_id: ChannelId },
+    /// Who is in a thread changed. Only those bots hear it, and only of a thread they see.
+    ThreadMembersChanged {
+        channel_id: ChannelId,
+        added: Vec<UserId>,
+        removed: Vec<UserId>,
+    },
+    /// Somebody made an invite. Its code lets people in, so who is told is decided for each.
+    InviteCreated { code: String },
+    /// An invite was revoked, or its last use was taken.
+    InviteEnded { code: String },
     /// A message `author_id` just sent was a command and went to its bot instead.
     ///
     /// Private to the author, whose clients drop it like a deleted one. It has no op

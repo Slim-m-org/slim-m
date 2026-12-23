@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"everybodys!: i64\",\n                  COALESCE(SUM(bot_id = ?), 0) AS \"own!: i64\"\n           FROM custom_emoji WHERE bot_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "everybodys!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "own!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ff045c4c5fa599b0967896bcb41ddd0c16e0e153b13231ef21104f76903e6fbd"
+}

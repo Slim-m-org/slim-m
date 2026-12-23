@@ -21,25 +21,9 @@ impl Store {
         };
         // Under the write lock like a vote, so versions rise in commit order and a vote in flight cannot lose to this frame.
         let mut tx = self.begin_write().await?;
-        let version = super::super::next_tally_version();
-        let tally = fetch_tally(&mut *tx, message_id).await?;
-        let runoff = if ranked {
-            let positions = option_positions(&mut *tx, message_id).await?;
-            let ballots: Vec<Vec<i64>> = fetch_ballots(&mut *tx, &[message_id])
-                .await?
-                .into_iter()
-                .map(|(_, _, ballot)| ballot)
-                .collect();
-            Some(instant_runoff(&positions, &ballots))
-        } else {
-            None
-        };
+        let outcome = outcome_in(&mut tx, message_id, ranked).await?;
         tx.commit().await?;
-        Ok(Some(VoteOutcome {
-            tally,
-            runoff,
-            version,
-        }))
+        Ok(Some(outcome))
     }
 
     /// A single message's poll, from one viewer's point of view. `None` if the
@@ -166,6 +150,32 @@ impl Store {
 
         Ok(polls)
     }
+}
+
+/// The count as of `tx`, which holds the write lock, so that versions rise in commit order.
+pub(super) async fn outcome_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    message_id: MessageId,
+    ranked: bool,
+) -> anyhow::Result<VoteOutcome> {
+    let version = super::super::next_tally_version();
+    let tally = fetch_tally(&mut **tx, message_id).await?;
+    let runoff = if ranked {
+        let positions = option_positions(&mut **tx, message_id).await?;
+        let ballots: Vec<Vec<i64>> = fetch_ballots(&mut **tx, &[message_id])
+            .await?
+            .into_iter()
+            .map(|(_, _, ballot)| ballot)
+            .collect();
+        Some(instant_runoff(&positions, &ballots))
+    } else {
+        None
+    };
+    Ok(VoteOutcome {
+        tally,
+        runoff,
+        version,
+    })
 }
 
 /// Appends a comma-separated bind list, since SQLite has no array binding and

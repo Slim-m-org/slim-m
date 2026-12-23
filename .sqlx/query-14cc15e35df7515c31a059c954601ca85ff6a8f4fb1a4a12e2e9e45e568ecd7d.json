@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: EmojiId\" FROM custom_emoji WHERE name = ? AND bot_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: EmojiId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "14cc15e35df7515c31a059c954601ca85ff6a8f4fb1a4a12e2e9e45e568ecd7d"
+}

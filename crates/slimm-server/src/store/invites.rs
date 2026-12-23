@@ -14,16 +14,16 @@
 //! - [`Store::redeem_invite`], for an account that already exists and is
 //!   spending a code for the role it grants.
 
+mod creation;
 mod redemption;
 mod sweep;
+pub use creation::InviteTerms;
 pub use redemption::Redemption;
 use redemption::maker_still_invites;
 pub(super) use redemption::{apply_role_grant, record_redemption, spend_invite};
 
-use rand_core::{OsRng, RngCore};
-
 use super::{Store, now_ms};
-use crate::ids::{RoleId, UserId};
+use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::Permissions;
 
 /// Whose invites a caller sees and revokes.
@@ -71,8 +71,12 @@ pub struct Invite {
     pub revoked: bool,
     /// A role every account redeeming this code receives.
     pub role_grant: Option<RoleId>,
+    /// The account that issued it, unless it is gone.
+    pub created_by: Option<UserId>,
     /// Who issued it; only listings fill this in.
     pub created_by_name: Option<String>,
+    /// The channel it was made for, if one was named.
+    pub channel_id: Option<ChannelId>,
     /// Whether this code may also create a passwordless trial account.
     pub allow_trial: bool,
 }
@@ -147,112 +151,7 @@ impl From<sqlx::Error> for RedeemError {
     }
 }
 
-/// Generates a short, unambiguous code. Avoids characters people misread when
-/// reading a code aloud or copying it off a screen.
-fn generate_code() -> String {
-    const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
-    let mut bytes = [0u8; 10];
-    OsRng.fill_bytes(&mut bytes);
-    bytes
-        .iter()
-        .map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char)
-        .collect()
-}
-
 impl Store {
-    /// Creates an invite.
-    pub async fn create_invite(
-        &self,
-        created_by: UserId,
-        role_grant: Option<RoleId>,
-        max_uses: Option<i64>,
-        expires_at: Option<i64>,
-    ) -> anyhow::Result<Invite> {
-        self.create_invite_with(created_by, role_grant, max_uses, expires_at, false)
-            .await
-    }
-
-    /// [`Self::create_invite`] that can also mark the code as allowing trial accounts.
-    pub async fn create_invite_with(
-        &self,
-        created_by: UserId,
-        role_grant: Option<RoleId>,
-        max_uses: Option<i64>,
-        expires_at: Option<i64>,
-        allow_trial: bool,
-    ) -> anyhow::Result<Invite> {
-        let code = generate_code();
-        let now = now_ms();
-        sqlx::query!(
-            "INSERT INTO invites (code, created_by, role_grant, max_uses, expires_at, created_at, allow_trial)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-            code,
-            created_by,
-            role_grant,
-            max_uses,
-            expires_at,
-            now,
-            allow_trial
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(Invite {
-            code,
-            max_uses,
-            uses: 0,
-            expires_at,
-            created_at: now,
-            revoked: false,
-            role_grant,
-            created_by_name: None,
-            allow_trial,
-        })
-    }
-
-    /// Creates a member-made invite unless `created_by` already holds `cap`
-    /// live ones; `None` means the cap was reached. One statement, so two
-    /// racing requests cannot both slip under the cap.
-    pub async fn create_invite_capped(
-        &self,
-        created_by: UserId,
-        max_uses: Option<i64>,
-        expires_at: Option<i64>,
-        cap: i64,
-    ) -> anyhow::Result<Option<Invite>> {
-        let code = generate_code();
-        let now = now_ms();
-        let inserted = sqlx::query!(
-            "INSERT INTO invites (code, created_by, max_uses, expires_at, created_at)
-             SELECT ?1, ?2, ?3, ?4, ?5
-             WHERE (SELECT COUNT(*) FROM invites
-                    WHERE created_by = ?2 AND revoked_at IS NULL
-                      AND (expires_at IS NULL OR expires_at > ?5)
-                      AND (max_uses IS NULL OR uses < max_uses)) < ?6",
-            code,
-            created_by,
-            max_uses,
-            expires_at,
-            now,
-            cap
-        )
-        .execute(&self.pool)
-        .await?;
-        if inserted.rows_affected() == 0 {
-            return Ok(None);
-        }
-        Ok(Some(Invite {
-            code,
-            max_uses,
-            uses: 0,
-            expires_at,
-            created_at: now,
-            revoked: false,
-            role_grant: None,
-            created_by_name: None,
-            allow_trial: false,
-        }))
-    }
-
     /// Revokes every unspent invite whose creator no longer holds
     /// CREATE_INVITE, returning how many. Run when members stop being allowed
     /// to invite, so the codes they already made do not outlive the switch.
@@ -282,6 +181,19 @@ impl Store {
         Ok(revoked)
     }
 
+    /// The codes of the invites `creators` made that are not revoked.
+    pub async fn invites_made_by(&self, creators: &[UserId]) -> anyhow::Result<Vec<String>> {
+        let mut query = sqlx::QueryBuilder::new(
+            "SELECT code FROM invites WHERE revoked_at IS NULL AND created_by IN (",
+        );
+        let mut list = query.separated(", ");
+        for creator in creators {
+            list.push_bind(*creator);
+        }
+        query.push(")");
+        Ok(query.build_query_scalar().fetch_all(&self.pool).await?)
+    }
+
     /// Invites, newest first, within `scope`: one account's own, or everyone's, or everyone's but
     /// the role-granting codes a manager could not grant by hand.
     ///
@@ -309,6 +221,7 @@ impl Store {
             r#"SELECT i.code AS "code!", i.max_uses, i.uses AS "uses!", i.expires_at,
                       i.created_at AS "created_at!", i.revoked_at,
                       i.role_grant AS "role_grant: RoleId",
+                      u.id AS "created_by?: UserId", i.channel_id AS "channel_id: ChannelId",
                       u.display_name AS "created_by_name?: String",
                       i.allow_trial AS "allow_trial!: bool"
                FROM invites i
@@ -348,10 +261,43 @@ impl Store {
                 created_at: r.created_at,
                 revoked: r.revoked_at.is_some(),
                 role_grant: r.role_grant,
+                created_by: r.created_by,
                 created_by_name: r.created_by_name,
+                channel_id: r.channel_id,
                 allow_trial: r.allow_trial,
             })
             .collect())
+    }
+
+    /// The invite with this code, whatever its state. Whoever asks has to have shown first that
+    /// they may know it.
+    pub async fn invite(&self, code: &str) -> anyhow::Result<Option<Invite>> {
+        let row = sqlx::query!(
+            r#"SELECT i.max_uses, i.uses AS "uses!", i.expires_at, i.created_at AS "created_at!",
+                      i.revoked_at, i.role_grant AS "role_grant: RoleId",
+                      i.channel_id AS "channel_id: ChannelId", u.id AS "created_by?: UserId",
+                      u.display_name AS "created_by_name?: String",
+                      i.allow_trial AS "allow_trial!: bool"
+               FROM invites i
+               LEFT JOIN users u ON u.id = i.created_by AND u.deleted_at IS NULL
+               WHERE i.code = ?"#,
+            code
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|r| Invite {
+            code: code.to_owned(),
+            max_uses: r.max_uses,
+            uses: r.uses,
+            expires_at: r.expires_at,
+            created_at: r.created_at,
+            revoked: r.revoked_at.is_some(),
+            role_grant: r.role_grant,
+            created_by: r.created_by,
+            created_by_name: r.created_by_name,
+            channel_id: r.channel_id,
+            allow_trial: r.allow_trial,
+        }))
     }
 
     /// Revokes an invite, only if it lies within `scope`.

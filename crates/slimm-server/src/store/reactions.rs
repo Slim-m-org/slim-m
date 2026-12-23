@@ -152,6 +152,30 @@ impl Store {
         Ok(removed > 0)
     }
 
+    /// Takes away other people's reactions: all of them, those with one emoji, or one person's.
+    /// Returns what went, as emoji and reactor.
+    pub async fn clear_reactions(
+        &self,
+        message_id: MessageId,
+        emoji: Option<&str>,
+        user_id: Option<UserId>,
+    ) -> anyhow::Result<Vec<(String, UserId)>> {
+        let gone = sqlx::query!(
+            r#"DELETE FROM reactions
+               WHERE message_id = ?1 AND (?2 IS NULL OR emoji = ?2) AND (?3 IS NULL OR user_id = ?3)
+               RETURNING emoji, user_id AS "user_id: UserId""#,
+            message_id,
+            emoji,
+            user_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(gone
+            .into_iter()
+            .map(|row| (row.emoji, row.user_id))
+            .collect())
+    }
+
     /// Moves every reaction stored under a key `rekey` renames to its new key,
     /// dropping a reactor's row that would then repeat. Returns the rows moved.
     pub async fn rekey_reactions(
@@ -167,16 +191,7 @@ impl Store {
             .filter_map(|old| rekey(old).map(|new| (old, new)))
         {
             let mut tx = self.begin_write().await?;
-            moved += sqlx::query("UPDATE OR IGNORE reactions SET emoji = ? WHERE emoji = ?")
-                .bind(&new)
-                .bind(old)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
-            sqlx::query("DELETE FROM reactions WHERE emoji = ?")
-                .bind(old)
-                .execute(&mut *tx)
-                .await?;
+            moved += move_key(&mut tx, old, &new).await?;
             tx.commit().await?;
         }
         Ok(moved)
@@ -368,4 +383,23 @@ impl Store {
         }
         Ok(page)
     }
+}
+
+/// Moves the reactions of one key to another, dropping a reactor's row that would then repeat.
+pub(super) async fn move_key(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    old: &str,
+    new: &str,
+) -> Result<u64, sqlx::Error> {
+    let moved = sqlx::query("UPDATE OR IGNORE reactions SET emoji = ? WHERE emoji = ?")
+        .bind(new)
+        .bind(old)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    sqlx::query("DELETE FROM reactions WHERE emoji = ?")
+        .bind(old)
+        .execute(&mut **tx)
+        .await?;
+    Ok(moved)
 }

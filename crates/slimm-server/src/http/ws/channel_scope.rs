@@ -23,6 +23,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         Event::Message(MessageEvent::PollVoted { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::ComponentsChanged { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::EmbedsChanged { channel_id, .. }) => *channel_id,
+        Event::Message(MessageEvent::AttachmentsChanged { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::VoiceTranscript { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::LinkPreviewsRemoved { channel_id, .. }) => *channel_id,
         Event::TypingStarted { channel_id, .. } | Event::TypingStopped { channel_id, .. } => {
@@ -43,6 +44,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         Event::CallRinging { channel_id, .. } => *channel_id,
         Event::CallRingEnded { channel_id, .. } => *channel_id,
         Event::DmChanged { channel_id } => *channel_id,
+        Event::WebhooksChanged { channel_id } => *channel_id,
         // canvas_frames::channel_id already answered Some for any of these.
         Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
@@ -83,6 +85,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged { .. }
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
@@ -92,6 +95,10 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)

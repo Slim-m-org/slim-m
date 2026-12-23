@@ -18,22 +18,27 @@ use crate::store::{Channel, CustomEmoji, Role, Store};
 use slimm_discord::ids::Snowflake;
 use tokio::sync::OnceCell;
 
+mod audit;
 mod channels;
 mod common;
 mod components;
 mod embeds;
 mod emoji;
 mod guild;
+mod invites;
 mod messages;
 mod people;
 mod places;
 mod polls;
 mod presences;
 mod private;
+mod rights;
 mod roles;
 mod shown;
+mod threads;
 mod voice;
 
+pub(crate) use audit::{AuditSight, people_of};
 pub(crate) use common::Common;
 pub(crate) use embeds::embed as wire_embed;
 pub(crate) use emoji::native_reaction;
@@ -41,6 +46,7 @@ pub(crate) use people::picture_hash;
 pub(crate) use places::Places;
 pub(crate) use roles::nearest_color;
 pub(crate) use shown::ToldMessage;
+pub(crate) use threads::is_archived;
 
 pub(crate) struct View {
     pub(crate) discord: Discord,

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::Snowflake;
+use crate::member::Member;
 use crate::user::User;
 
 pub const TEXT: u8 = 0;
@@ -34,10 +35,11 @@ pub struct Channel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission_overwrites: Option<Vec<Overwrite>>,
     pub parent_id: Option<Snowflake>,
+    /// `Some(None)` is the `null` of a text channel without one, which some libraries insist on.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub topic: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub nsfw: bool,
+    pub topic: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nsfw: Option<bool>,
     pub last_message_id: Option<Snowflake>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_limit_per_user: Option<i64>,
@@ -45,6 +47,9 @@ pub struct Channel {
     pub bitrate: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_limit: Option<i64>,
+    /// `Some(None)` in a voice channel: nobody chose one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtc_region: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recipients: Option<Vec<User>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -57,6 +62,9 @@ pub struct Channel {
     pub member_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_message_sent: Option<i64>,
+    /// The asking bot's own place in a thread, only in an answer to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<ThreadMember>,
     /// Only on an interaction: the caller's rights there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<String>,
@@ -90,6 +98,9 @@ pub struct ThreadMetadata {
     pub locked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub create_timestamp: Option<String>,
+    /// Only of a private thread: whether its members may bring in others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invitable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -99,4 +110,6 @@ pub struct ThreadMember {
     pub user_id: Snowflake,
     pub join_timestamp: String,
     pub flags: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<Member>,
 }

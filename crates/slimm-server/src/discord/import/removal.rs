@@ -72,11 +72,14 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     (done.channels_kept, done.roles_kept) = (0, 0);
     done.kept.clear();
     for channel in store.copied_discord_channels(removal.guild).await? {
-        if store.close_copied_channel(&key, channel.id).await? {
-            crate::http::channel_is_gone(state, channel.id, true).await;
+        let in_order = state.hub.channel_news().await;
+        let is_closed = store.close_copied_channel(&key, channel.id).await?;
+        if is_closed {
+            crate::http::channel_is_gone(state, (channel.id, &[]), true, in_order).await;
             take_out(state, &channel, &mut done).await?;
             done.channels += 1;
         } else {
+            drop(in_order);
             empty(state, &channel, &mut done).await?;
             store
                 .keep_copied_channel(&channel, removal.started_at)
@@ -180,7 +183,7 @@ async fn spaces_and_roles(state: &AppState, guild: i64, done: &mut Removed) -> a
 async fn emoji(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Result<()> {
     let store = &state.store;
     for (_, id, _) in store.discord_emoji(Some(guild)).await? {
-        if store.delete_custom_emoji(EmojiId(id)).await? {
+        if store.delete_custom_emoji(EmojiId(id)).await?.is_some() {
             done.emoji += 1;
         }
         store.forget_discord_number(Kind::Emoji, id).await?;

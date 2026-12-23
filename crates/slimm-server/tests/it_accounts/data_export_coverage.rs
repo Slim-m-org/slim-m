@@ -73,6 +73,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ),
     ("bot_commands", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     ("bot_tokens", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
+    ("discord_bot_rights", "user_id", Fate::Excluded(BOT_CONFIG)),
     ("bot_tokens", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("bot_ui_entries", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     ("call_records", "caller_id", Fate::Excluded(DERIVED)),
@@ -116,6 +117,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("channels", "room_owner_id", Fate::Excluded(SPACE_RECORD)),
     ("code_runs", "ran_by", Fate::Excluded(BOT_CONFIG)),
     ("custom_emoji", "uploader_id", Fate::Excluded(SPACE_RECORD)),
+    ("custom_emoji", "bot_id", Fate::Excluded(BOT_CONFIG)),
     (
         "soundboard_clips",
         "uploader_id",
@@ -282,6 +284,8 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(SPACE_RECORD),
     ),
     ("space_settings", "owner_id", Fate::Excluded(SPACE_RECORD)),
+    ("private_threads", "made_by", Fate::Excluded(DERIVED)),
+    ("thread_members", "user_id", Fate::Excluded(DERIVED)),
     ("totp_challenges", "user_id", Fate::Excluded(CREDENTIAL)),
     ("totp_recovery_codes", "user_id", Fate::Excluded(CREDENTIAL)),
     (
@@ -365,6 +369,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "user_id",
         Fate::Excluded("which copied account became theirs; its messages export as their own"),
     ),
+    ("retired_webhooks", "user_id", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "token_issued_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "user_id", Fate::Excluded(BOT_CONFIG)),

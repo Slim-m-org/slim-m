@@ -4,14 +4,14 @@
 use axum::http::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::json;
-use slimm_discord::error;
+use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::message::Message as WireMessage;
 use uuid::Uuid;
 
 use super::cause;
 use crate::discord::compose::{Draft, native_ids};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
-use crate::discord::posting::{Bot, files_are_fixed};
+use crate::discord::posting::Bot;
 use crate::discord::view::View;
 use crate::ids::{ChannelId, MessageId};
 use crate::store::Interaction;
@@ -76,6 +76,10 @@ impl<'a> Answering<'a> {
         if draft.is_empty() {
             return Err(error::EMPTY_MESSAGE.into());
         }
+        if draft.poll.is_some() {
+            let said = "This server has no polls that only one person sees.";
+            return Err(FieldErrors::one("poll", "BASE_TYPE_BAD_VALUE", said).into());
+        }
         let ids = [
             native_ids(&draft.files, false),
             native_ids(&draft.files, true),
@@ -134,7 +138,8 @@ impl<'a> Answering<'a> {
 
     async fn edit_private(self, id: MessageId, draft: Draft, press: bool) -> Answer<WireMessage> {
         if !draft.files.is_empty() {
-            return Err(files_are_fixed().into());
+            let said = "This server cannot add files to a private message that was already sent.";
+            return Err(FieldErrors::one("attachments", "ATTACHMENTS_NOT_EDITABLE", said).into());
         }
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;

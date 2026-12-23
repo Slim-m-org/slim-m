@@ -221,11 +221,13 @@ impl Store {
                                AND NOT EXISTS (SELECT 1 FROM imported_people p WHERE p.user_id = m.author_id))
                  OR EXISTS (SELECT 1 FROM channels t JOIN messages m ON m.id = t.parent_message_id
                              WHERE m.channel_id = ?1 AND t.deleted_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM channels WHERE private_under = ?1 AND deleted_at IS NULL)
                  OR EXISTS (SELECT 1 FROM canvas_objects WHERE channel_id = ?1 AND deleted_at IS NULL)
                  OR EXISTS (SELECT 1 FROM installed_modules WHERE schedule_channel_id = ?1)
                  OR EXISTS (SELECT 1 FROM canvas_exports WHERE channel_id = ?1 OR source_channel_id = ?1)
                  OR NOT EXISTS (SELECT 1 FROM channels WHERE id != ?1 AND deleted_at IS NULL AND kind != 'dm'
-                                   AND parent_message_id IS NULL AND room_lobby_id IS NULL)",
+                                   AND parent_message_id IS NULL AND private_under IS NULL
+                                   AND room_owner_id IS NULL AND room_lobby_id IS NULL)",
         )
         .bind(channel)
         .fetch_one(&mut *tx)

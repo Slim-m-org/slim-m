@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::categories::categories_in;
+use super::discord::moves::{Moves, Row, arrange};
 use super::{ChannelCategory, Store};
 use crate::ids::ChannelCategoryId;
 
@@ -83,6 +84,37 @@ impl Store {
         groups: &[CategoryOrderGroup],
         reach: &CategoryOrderReach,
     ) -> Result<CategoryReorderOutcome, ReorderCategoriesError> {
+        self.arrange_categories(|_| groups.to_vec(), reach).await
+    }
+
+    /// The same for a few that move, among the places the others have as this is written.
+    pub async fn move_categories_around(
+        &self,
+        moves: &Moves<ChannelCategoryId>,
+        reach: &CategoryOrderReach,
+    ) -> Result<CategoryReorderOutcome, ReorderCategoriesError> {
+        let groups = |shown: &HashMap<ChannelCategoryId, Placement>| {
+            let row = |(&id, &(parent, position)): (&ChannelCategoryId, &Placement)| Row {
+                id,
+                parent,
+                position,
+                voice: false,
+            };
+            let arranged = arrange(shown.iter().map(row).collect(), moves).into_iter();
+            let group = |(parent_id, category_ids)| CategoryOrderGroup {
+                parent_id,
+                category_ids,
+            };
+            arranged.map(group).collect()
+        };
+        self.arrange_categories(groups, reach).await
+    }
+
+    async fn arrange_categories(
+        &self,
+        groups: impl FnOnce(&HashMap<ChannelCategoryId, Placement>) -> Vec<CategoryOrderGroup>,
+        reach: &CategoryOrderReach,
+    ) -> Result<CategoryReorderOutcome, ReorderCategoriesError> {
         let (hidden, fixed) = (&reach.hidden, &reach.fixed);
         let mut tx = self.begin_write().await?;
         let before = live_placements(&mut tx).await?;
@@ -91,7 +123,8 @@ impl Store {
             .filter(|(id, _)| !hidden.contains(id))
             .map(|(id, placement)| (*id, *placement))
             .collect();
-        validate(groups, &shown)?;
+        let groups = groups(&shown);
+        validate(&groups, &shown)?;
         let unmoved: Vec<CategoryOrderGroup> = groups
             .iter()
             .map(|group| CategoryOrderGroup {

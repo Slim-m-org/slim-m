@@ -75,7 +75,7 @@ async fn past_channel_window(
         r#"SELECT m.id AS "id!: MessageId", m.created_at AS "created_at!: i64"
            FROM channels c
            LEFT JOIN messages pm ON pm.id = c.parent_message_id
-           JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+           JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
            CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
            WHERE cr.retention_days > 0
              AND m.created_at < ?1 - cr.retention_days * ?2
@@ -99,7 +99,7 @@ async fn past_space_window(
         r#"SELECT m.id AS "id!: MessageId", m.created_at AS "created_at!: i64"
            FROM channels c
            LEFT JOIN messages pm ON pm.id = c.parent_message_id
-           LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+           LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
            CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
            WHERE cr.channel_id IS NULL AND m.created_at < ?1
            LIMIT ?2"#,

@@ -44,6 +44,8 @@ enum OnDelete {
 
 const BLOCKER_OWNS: &str =
     "the blocker's own choice, which keeps hiding what the deleted account left behind";
+const NOBODYS_ACCOUNT: &str =
+    "the account of a deleted webhook, never a person's; its messages keep its number";
 const KEPT_FOR_BLOCKERS: &str = "written by the deletion itself, only while a member still \
      blocks the account, and dropped with the last block";
 
@@ -93,6 +95,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("bot_commands", "bot_user_id", OnDelete::Purge),
     ("bot_ui_entries", "bot_user_id", OnDelete::Purge),
     ("bot_tokens", "bot_user_id", OnDelete::Purge),
+    ("discord_bot_rights", "user_id", OnDelete::Purge),
     ("bot_tokens", "created_by", OnDelete::Anonymize),
     ("call_records", "caller_id", OnDelete::Anonymize),
     ("call_transcript_lines", "speaker_id", OnDelete::Purge),
@@ -119,7 +122,10 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("category_mutes", "user_id", OnDelete::Purge),
     ("channel_notification_prefs", "user_id", OnDelete::Purge),
     ("channels", "room_owner_id", OnDelete::Anonymize),
+    ("thread_members", "user_id", OnDelete::Purge),
+    ("private_threads", "made_by", OnDelete::Anonymize),
     ("custom_emoji", "uploader_id", OnDelete::Anonymize),
+    ("custom_emoji", "bot_id", OnDelete::Purge),
     ("soundboard_clips", "uploader_id", OnDelete::Anonymize),
     ("screen_stamps", "sender_id", OnDelete::Keep(STAMP_ROW)),
     ("screen_stamps", "target_id", OnDelete::Keep(STAMP_ROW)),
@@ -290,6 +296,11 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
         OnDelete::CascadesFrom("imported_people_claims.user_id"),
     ),
     ("imported_people_claims", "user_id", OnDelete::Purge),
+    (
+        "retired_webhooks",
+        "user_id",
+        OnDelete::Keep(NOBODYS_ACCOUNT),
+    ),
     ("webhooks", "created_by", OnDelete::Anonymize),
     ("webhooks", "token_issued_by", OnDelete::Anonymize),
     ("webhooks", "user_id", OnDelete::Purge),

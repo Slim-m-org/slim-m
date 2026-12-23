@@ -78,6 +78,7 @@ pub(super) async fn signup(
         Err(TrialSignupError::Internal(err)) => return Err(err.into()),
     };
 
+    crate::http::invites::announce_spent(&state, &code).await;
     state.hub.publish(Event::MemberJoined(account.id));
     crate::http::welcome::post_welcome(&state, account.id).await;
     let tokens = state

@@ -106,6 +106,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             ..
         }) => moved
             .iter()
+            .flat_map(|change| change.each())
             .map(|m| {
                 let count = reactors
                     .iter()
@@ -156,6 +157,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             message_id,
             options,
             runoff,
+            ended_at: None,
             ..
         }) => vec![Built {
             id: format!("poll-vote:{message_id}:{now_ms}:{}", next_sequence()),

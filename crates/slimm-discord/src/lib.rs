@@ -5,6 +5,7 @@
 //! fields take their default) and write what Discord's description requires.
 
 pub mod attachment;
+pub mod audit;
 pub mod channel;
 pub mod command;
 pub mod component;
@@ -19,11 +20,16 @@ pub mod inbound_cards;
 pub mod inbound_space;
 pub mod inbound_text;
 pub mod interaction;
+pub mod invite;
+pub mod loose;
 pub mod member;
 pub mod message;
 pub mod permissions;
+pub mod poll;
 pub mod reach;
 pub mod role;
 pub mod text;
 pub mod time;
+pub mod token;
 pub mod user;
+pub mod webhook;

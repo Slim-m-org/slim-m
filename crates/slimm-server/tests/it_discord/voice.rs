@@ -2,6 +2,8 @@
 //! Who is in a call, and what a bot may do to them there.
 
 use axum::http::StatusCode;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
@@ -13,6 +15,7 @@ use super::socket::{EVERYTHING, Live, listen};
 use super::support::app::TestApp;
 use super::support::fake_sfu::{RecordingRoomService, spawn_sfu};
 use super::support::livekit_webhook::webhook_request;
+use super::support::sounds::wav;
 use super::world::{PLAIN, World, number};
 
 const KEY: &str = "key";
@@ -211,4 +214,30 @@ async fn a_bot_without_the_rights_changes_nothing_in_a_call() {
         world.refused(("PATCH", &member), wish, 403, 50013).await;
     }
     assert!(call.sfu.removed.lock().unwrap().is_empty());
+}
+
+/// What the answer is to a bot that plays a sound into the lounge, inside its call or not.
+async fn plays(name: &str, is_inside: bool) -> (StatusCode, Value) {
+    let call = Call::start(name, IN_CALLS | Permissions::MANAGE_SERVER.bits()).await;
+    let world = &call.world;
+    let sound = format!("data:audio/wav;base64,{}", STANDARD.encode(wav(1600)));
+    let shelf = format!("/guilds/{}/soundboard-sounds", world.guild);
+    let made = world.call("POST", &shelf, json!({"name": "Horn", "sound": sound}));
+    let made = made.await.body;
+    call.member_joins().await;
+    if is_inside {
+        let bot = UserId(world.bot_uuid.parse().unwrap());
+        call.report("participant_joined", bot).await;
+    }
+    let play = format!("/channels/{}/send-soundboard-sound", number(&call.lounge));
+    let asked = json!({"sound_id": made["sound_id"], "source_guild_id": world.guild});
+    let played = world.call("POST", &play, asked).await;
+    (played.status, played.body["code"].clone())
+}
+
+#[tokio::test]
+async fn a_bot_plays_a_sound_only_from_inside_the_call() {
+    assert_eq!(plays("sound-inside", true).await.0, StatusCode::NO_CONTENT);
+    let outside = plays("sound-outside", false).await;
+    assert_eq!(outside, (StatusCode::BAD_REQUEST, json!(40032)));
 }

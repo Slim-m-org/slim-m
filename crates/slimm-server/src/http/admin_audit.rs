@@ -20,6 +20,7 @@ use serde_json::{Map, Value};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, enforce, require_manage_server};
+use crate::ids::{ChannelId, UserId};
 use crate::ratelimit::Class;
 use crate::store::AdminAuditEntry;
 
@@ -135,7 +136,7 @@ fn is_replayable(method: &Method) -> bool {
 }
 
 struct Attempt<'a> {
-    actor: crate::ids::UserId,
+    actor: UserId,
     target: Option<&'a str>,
     params: &'a str,
     detail: &'a str,
@@ -197,6 +198,31 @@ fn forget_installed_module(install: &replay::Write<'_>) {
         ..*install
     }
     .forget();
+}
+
+/// Writes down what a bot changed of a thread, which through the Discord-compatible API it does
+/// without a route of this server's. Never fails the change.
+pub(crate) async fn thread_was_edited(
+    state: &AppState,
+    (actor, thread): (UserId, ChannelId),
+    action: &'static str,
+    (name, fields): (Option<&str>, Vec<&str>),
+) {
+    if fields.is_empty() {
+        return;
+    }
+    let mut detail = Map::new();
+    detail.insert("fields".into(), Value::from(fields));
+    if let Some(name) = name {
+        detail.insert("name".into(), Value::from(clip(name)));
+    }
+    let (target, detail) = (thread.to_string(), bounded(detail));
+    let stored = state
+        .store
+        .record_admin_change(actor, action, Some(&target), &detail);
+    if let Err(error) = stored.await {
+        tracing::error!(%error, action, "could not record an admin change");
+    }
 }
 
 fn with_uninspected(detail: &str) -> String {
@@ -354,12 +380,12 @@ struct ListQuery {
 }
 
 #[derive(Serialize)]
-struct AdminChangeDto {
+pub(crate) struct AdminChangeDto {
     id: i64,
     actor_id: Option<String>,
-    action: String,
-    target_id: Option<String>,
-    detail: Value,
+    pub(crate) action: String,
+    pub(crate) target_id: Option<String>,
+    pub(crate) detail: Value,
     created_at: i64,
 }
 
@@ -390,6 +416,17 @@ impl From<AdminAuditEntry> for AdminChangeDto {
     }
 }
 
+/// These changes as `reader` may see them. Whether they may read the log at all is the caller's to check.
+pub(crate) async fn as_shown_to(
+    state: &AppState,
+    reader: crate::ids::UserId,
+    entries: Vec<AdminAuditEntry>,
+) -> Result<Vec<AdminChangeDto>, ApiError> {
+    let mut changes: Vec<AdminChangeDto> = entries.into_iter().map(Into::into).collect();
+    redaction::redact_hidden(state, reader, &mut changes).await?;
+    Ok(changes)
+}
+
 async fn list(
     State(state): State<AppState>,
     parts: Parts,
@@ -400,9 +437,7 @@ async fn list(
     require_manage_server(&state, ctx.user_id).await?;
     let limit = query.limit.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
     let entries = state.store.admin_changes(query.before, limit).await?;
-    let mut changes: Vec<AdminChangeDto> = entries.into_iter().map(Into::into).collect();
-    redaction::redact_hidden(&state, ctx.user_id, &mut changes).await?;
-    Ok(Json(changes))
+    Ok(Json(as_shown_to(&state, ctx.user_id, entries).await?))
 }
 
 #[cfg(test)]

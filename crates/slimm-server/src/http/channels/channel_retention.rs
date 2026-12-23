@@ -75,7 +75,7 @@ async fn retention_channel(
     {
         return Err(ApiError::NotFound("channel not found"));
     }
-    if channel.kind == "dm" || channel.parent_message_id.is_some() {
+    if channel.kind == "dm" || channel.is_thread() {
         return Err(ApiError::BadRequest(
             "a thread follows its channel and a DM follows the Space",
         ));

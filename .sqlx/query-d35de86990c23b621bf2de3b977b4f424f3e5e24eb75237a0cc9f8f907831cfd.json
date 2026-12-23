@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: ChannelId\",\n                  category_id AS \"category_id: ChannelCategoryId\",\n                  position AS \"position!: i64\"\n           FROM channels\n           WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL\n             AND private_under IS NULL AND room_owner_id IS NULL AND room_lobby_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "category_id: ChannelCategoryId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "name": "position!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "d35de86990c23b621bf2de3b977b4f424f3e5e24eb75237a0cc9f8f907831cfd"
+}

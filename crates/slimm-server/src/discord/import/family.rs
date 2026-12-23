@@ -13,7 +13,7 @@ use tokio::task::JoinSet;
 use super::check::{self, Missed, Repairs};
 use super::gone;
 use super::job::{Check, Job, Stop};
-use super::walk::settle;
+use super::walk::{Trouble, settle};
 use crate::store::discord_import::{ChannelRow, ChannelState, written_at};
 
 /// From a moment until another, in milliseconds.
@@ -209,16 +209,25 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     if result.is_ok() {
         let Missed { gone, is_shown } = missed;
         repairs.add(gone::remove(&job, &channel, gone, is_shown).await?);
-        // What came in only now may be pinned, and could not be when the pins were read.
-        if repairs.has_new() {
-            result = super::walk::pins(&job, &channel).await;
-        }
+        result = after_repairs(&job, &channel, &repairs).await;
     }
     check::note(&job, &channel, repairs).await?;
     match result {
         Ok(()) => Ok(()),
         Err(trouble) => settle(&job, &channel, Err(trouble)).await,
     }
+}
+
+/// What was read before the repairs and depends on them.
+async fn after_repairs(job: &Job, channel: &ChannelRow, repairs: &Repairs) -> Result<(), Trouble> {
+    if repairs.has_new() {
+        super::walk::pins(job, channel).await?;
+    }
+    // The message a thread hung off may be among those that are gone.
+    if repairs.has_fewer() {
+        super::posts::show_loose_threads(job, channel).await?;
+    }
+    Ok(())
 }
 
 /// What no reading explains goes into the report.

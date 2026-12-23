@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO moderation_audit_log\n               (actor_id, subject_id, action, reason, until, created_at,\n                channel_id, message_id, amount)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "c7256db783d05c06cef2dcae132a9d5d746dfe0c3c09f596f9b1323011695932"
+}

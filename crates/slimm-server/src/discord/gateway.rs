@@ -22,6 +22,7 @@ use super::origin::Origin;
 use crate::http::ws::bridge;
 use crate::ratelimit::Class;
 
+mod audit_feed;
 mod events;
 mod ledger;
 mod leftovers;

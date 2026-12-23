@@ -136,6 +136,7 @@ pub(super) fn new_dm_channel(id: ChannelId, name: String, created_at: i64) -> Ch
         // Never read: a DM is excluded from every position-ordered query.
         position: 0,
         parent_message_id: None,
+        private_under: None,
         // Never read: a DM is excluded from every category grouping.
         category_id: None,
         created_at,

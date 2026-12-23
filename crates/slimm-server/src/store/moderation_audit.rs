@@ -13,7 +13,7 @@
 //! merged with resolved reports into one feed.
 
 use super::{Store, now_ms};
-use crate::ids::UserId;
+use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Every act the audit log records. The table's own CHECK no longer lists
 /// them (migration 0118), so this enum is the one place a new act is added:
@@ -130,6 +130,15 @@ pub(super) struct ModerationAudit<'a> {
     pub(super) created_at: i64,
 }
 
+/// Where an act on messages happened. Only the Discord-shaped log shows it, to who sees the channel.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Whereabouts {
+    pub(super) channel_id: Option<ChannelId>,
+    pub(super) message_id: Option<MessageId>,
+    /// How many messages of the subject it was about.
+    pub(super) amount: Option<i64>,
+}
+
 /// Appends one audit row.
 ///
 /// Takes a connection rather than the transaction itself so a caller can pass
@@ -140,17 +149,30 @@ pub(super) async fn record_moderation_audit(
     conn: &mut sqlx::SqliteConnection,
     entry: ModerationAudit<'_>,
 ) -> Result<(), sqlx::Error> {
+    record_moderation_audit_at(conn, entry, Whereabouts::default()).await
+}
+
+/// [`record_moderation_audit`] for an act on somebody's messages.
+pub(super) async fn record_moderation_audit_at(
+    conn: &mut sqlx::SqliteConnection,
+    entry: ModerationAudit<'_>,
+    at: Whereabouts,
+) -> Result<(), sqlx::Error> {
     let action = entry.action.as_str();
     sqlx::query!(
         r#"INSERT INTO moderation_audit_log
-               (actor_id, subject_id, action, reason, until, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)"#,
+               (actor_id, subject_id, action, reason, until, created_at,
+                channel_id, message_id, amount)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
         entry.actor_id,
         entry.subject_id,
         action,
         entry.reason,
         entry.until,
-        entry.created_at
+        entry.created_at,
+        at.channel_id,
+        at.message_id,
+        at.amount
     )
     .execute(&mut *conn)
     .await?;

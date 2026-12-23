@@ -57,30 +57,6 @@ pub(super) fn is_standard_shortcode(name: &str) -> bool {
     PICKER_SHORTCODES.contains(name) || SHORTCODE_ALIASES.contains(&name)
 }
 
-/// Refuses a new `:shortcode:` that names neither a shipped emoji nor a live custom one.
-///
-/// Checked on add only, so a reaction on an emoji deleted since keeps drawing.
-pub(super) async fn require_known_shortcode(
-    state: &super::AppState,
-    text: &str,
-) -> Result<(), super::error::ApiError> {
-    let Some(ReactionEmoji::Shortcode(name)) = parse(text) else {
-        return Ok(());
-    };
-    if is_standard_shortcode(name)
-        || state
-            .store
-            .custom_emoji_sha256_by_name(name)
-            .await?
-            .is_some()
-    {
-        return Ok(());
-    }
-    Err(super::error::ApiError::BadRequest(
-        "that is not a usable emoji",
-    ))
-}
-
 /// Longer than a custom emoji's name may be: the standard set runs to 67.
 const MAX_SHORTCODE_LEN: usize = 80;
 

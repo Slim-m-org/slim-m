@@ -56,6 +56,8 @@ const Map<String, String> _allowlist = {
   'lookUpDiscordClaim': _importScreens,
   'claimDiscordPerson': _importScreens,
   'removeDiscordImport': _importScreens,
+  'clearReactions': 'moderation bots take reactions off a message; the app has '
+      'no control for it yet (2026-12-22)',
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
       'region it paints and follows the op stream (2026-11-27)',
   'canvasObject': 'one object by id for HTTP-only agents; the app already '
@@ -73,6 +75,10 @@ const Map<String, String> _allowlist = {
   'placeCanvasObjects': 'the batch place for bots that draw hundreds of marks; '
       'the app commits one gesture at a time through placeCanvasObject '
       '(2026-11-03)',
+  'renameCustomEmoji': 'bots rename emoji through the Discord-shaped API; the '
+      'emoji settings offer add and remove only so far (2026-12-22)',
+  'endPoll': 'bots end their own polls through the Discord-shaped API; the '
+      'app only shows that a poll ended so far (2026-12-22)',
   'heartbeatPresence': 'REST-only presence for bots and agents: the app holds '
       'a WebSocket, which is its presence (2026-11-27)',
   'endPresenceHeartbeat': 'the other half of heartbeatPresence, with the same '
@@ -105,6 +111,21 @@ const Map<String, String> _allowlist = {
       '"delete this author\'s recent messages" as a single action yet. Same '
       'shape bulkDeleteMessages itself carried in this allowlist until MOD13 '
       'built the multi-select that finally called it',
+  'createPrivateThread':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no way to start one yet (2026-12-22)',
+  'setThreadLock':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'listThreadMembers':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'addThreadMember':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'removeThreadMember':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
   'uploadAttachmentStream': 'the single-request half of '
       'uploadAttachmentAuto, which is what the composer calls: it picks this '
       'for small files and for servers without upload sessions, so the app '

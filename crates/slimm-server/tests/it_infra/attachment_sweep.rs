@@ -149,7 +149,7 @@ async fn removing_the_emoji_releases_its_bytes_to_the_next_sweep() {
     age_attachments(&pool).await;
 
     assert!(store.sweep_orphaned_attachments().await.unwrap().is_empty());
-    assert!(store.delete_custom_emoji(id).await.unwrap());
+    assert_eq!(store.delete_custom_emoji(id).await.unwrap(), Some(true));
 
     let freed = store.sweep_orphaned_attachments().await.unwrap();
     assert_eq!(freed, vec![hex(&emoji_bytes)]);

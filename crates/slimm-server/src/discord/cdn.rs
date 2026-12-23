@@ -6,6 +6,8 @@
 //! bot that lost sight of the channel gets nothing. Pictures carry a keyed hash
 //! in their address, so only somebody who was shown the person can load them.
 
+mod default_avatar;
+
 use std::sync::Arc;
 
 use axum::Router;
@@ -37,7 +39,10 @@ pub(crate) fn router(discord: &Discord) -> Router {
     Router::new()
         .route("/cdn/attachments/{channel}/{file}/{name}", get(attachment))
         .route("/cdn/avatars/{user}/{picture}", get(avatar))
+        .route("/cdn/embed/avatars/{picture}", get(default_avatar::picture))
         .route("/cdn/emojis/{picture}", get(emoji))
+        .route("/cdn/icons/{guild}/{picture}", get(icon))
+        .route("/cdn/banners/{id}/{picture}", get(banner))
         .layer(from_fn_with_state(discord.clone(), limited))
         .with_state(discord.clone())
 }
@@ -145,21 +150,64 @@ fn stem(picture: &str) -> &str {
     name.strip_prefix("a_").unwrap_or(name)
 }
 
+/// The person at an address, if its hash is the one of the picture they have now.
+async fn pictured(discord: &Discord, what: &str, user: &str, picture: &str) -> Option<UserId> {
+    let store = &discord.app.store;
+    let id = Snowflake::parse(user)?;
+    let id = Ids(store).find_user(id).await.ok()??;
+    let person = store.user_profile(id).await.ok()??;
+    let changed = match what {
+        "banner" => person.banner_updated_at?,
+        _ => person.avatar_updated_at?,
+    };
+    let key = store.discord_key().await.ok()?;
+    same(stem(picture), &picture_hash(&key, what, id.0, changed)).then_some(id)
+}
+
 async fn avatar(
     State(discord): State<Discord>,
     Path((user, picture)): Path<(String, String)>,
 ) -> Response {
-    let found = async {
-        let store = &discord.app.store;
-        let id = Snowflake::parse(&user)?;
-        let id = Ids(store).find_user(id).await.ok()??;
-        let changed = store.user_profile(id).await.ok()??.avatar_updated_at?;
-        let key = store.discord_key().await.ok()?;
-        same(stem(&picture), &picture_hash(&key, "avatar", id.0, changed)).then_some(id)
-    };
-    match found.await {
+    match pictured(&discord, "avatar", &user, &picture).await {
         Some(id) => http::avatar_of(&discord.app, id).await.into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Whether `picture` is the address a bot was given for the server's picture of today.
+async fn is_ours(discord: &Discord, what: &str, picture: &str) -> anyhow::Result<bool> {
+    let store = &discord.app.store;
+    let landing = store.space_landing().await?;
+    let changed = match what {
+        "icon" => landing.icon_updated_at,
+        _ => landing.banner_updated_at,
+    };
+    let key = store.discord_key().await?;
+    let right = changed.map(|at| picture_hash(&key, what, Uuid::nil(), at));
+    Ok(right.is_some_and(|right| same(stem(picture), &right)))
+}
+
+async fn icon(
+    State(discord): State<Discord>,
+    Path((_guild, picture)): Path<(String, String)>,
+) -> Response {
+    match is_ours(&discord, "icon", &picture).await {
+        Ok(true) => http::space_icon_image(&discord.app).await.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Pictures of people and of the server share one address, as there.
+async fn banner(
+    State(discord): State<Discord>,
+    Path((id, picture)): Path<(String, String)>,
+) -> Response {
+    if let Some(id) = pictured(&discord, "banner", &id, &picture).await {
+        return http::banner_of(&discord.app, id).await.into_response();
+    }
+    match is_ours(&discord, "banner", &picture).await {
+        Ok(true) => http::space_banner_image(&discord.app).await.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

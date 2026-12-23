@@ -8,6 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::content_channel_kinds::canvas_kind_calls;
+use super::content_taken_back::taking_back;
 use super::read_state::read_state;
 use super::{
     PNG, THUMBS_UP, canvas_export_call, canvas_more_calls, canvas_read_calls, media_slot_calls,
@@ -421,6 +422,8 @@ pub(super) async fn message_calls(c: &mut Contract, root: &str, channel: &str) -
         json!({ "option": 0 }),
     )
     .await;
+    let end = format!("/messages/{}/polls/end", text(&poll, "id"));
+    c.bare("endPoll", "POST", &end, root).await;
     c.bare(
         "addReaction",
         "PUT",
@@ -510,48 +513,7 @@ pub(super) async fn message_calls(c: &mut Contract, root: &str, channel: &str) -
     )
     .await;
 
-    c.bare(
-        "unpinMessage",
-        "DELETE",
-        &format!("{messages}/{message}/pin"),
-        root,
-    )
-    .await;
-    c.bare(
-        "removeReaction",
-        "DELETE",
-        &format!("/messages/{message}/reactions/{THUMBS_UP}"),
-        root,
-    )
-    .await;
-
-    let doomed = c
-        .json(
-            "sendMessage",
-            "POST",
-            &messages,
-            root,
-            json!({ "id": Uuid::now_v7().to_string(), "content": "delete me" }),
-        )
-        .await;
-    c.bare(
-        "deleteMessage",
-        "DELETE",
-        &format!("{messages}/{}", text(&doomed, "id")),
-        root,
-    )
-    .await;
-
-    // Two at once, so the bulk path is driven with more than one id.
-    let mut doomed_ids = Vec::new();
-    for _ in 0..2 {
-        let body = json!({ "id": Uuid::now_v7().to_string(), "content": "delete us" });
-        let sent = c.json("sendMessage", "POST", &messages, root, body).await;
-        doomed_ids.push(text(&sent, "id").to_owned());
-    }
-    let bulk = format!("{messages}/bulk-delete");
-    let ids = json!({ "message_ids": doomed_ids });
-    c.json("bulkDeleteMessages", "POST", &bulk, root, ids).await;
+    taking_back(c, root, &messages, &message).await;
 
     message
 }

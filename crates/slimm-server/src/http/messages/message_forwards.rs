@@ -134,6 +134,7 @@ pub(crate) async fn publish_cascaded(state: &AppState, cascade: ForwardCascade) 
             op_seq: Some(copy.op_seq),
             channel_id: copy.channel_id,
             message_id: copy.message_id,
+            batch: None,
         }));
         if copy.was_pinned {
             state.hub.publish(Event::Message(MessageEvent::Unpinned {

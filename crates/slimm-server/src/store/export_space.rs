@@ -29,7 +29,8 @@ const CATEGORIES: &str = "SELECT c.id AS id, c.name AS name, c.position AS posit
 // Temporary voice rooms and direct messages are not part of the community.
 const CHANNELS: &str = concat!(
     "SELECT c.id, c.name, c.kind, c.topic, c.position, c.created_at,
-        c.parent_message_id AS thread_of_message_id, c.category_id, c.slow_mode_seconds,
+        c.parent_message_id AS thread_of_message_id,
+        c.private_under AS private_thread_of_channel_id, c.category_id, c.slow_mode_seconds,
         c.default_notification,
         (SELECT json_group_array(json_object('target_type', o.target_type,
                 'target_id', lower(hex(o.target_id)), 'allow', o.allow, 'deny', o.deny))
@@ -97,7 +98,8 @@ const PINS: &str = concat!(
     " AND ?1 IS NOT NULL ORDER BY p.channel_id, p.pinned_at"
 );
 
-const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at
+const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at,
+        bot_id, bot_name
      FROM custom_emoji WHERE ?1 IS NOT NULL ORDER BY id";
 
 const SOUNDBOARD: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, duration_ms, emoji,

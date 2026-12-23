@@ -14,22 +14,25 @@
 
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::middleware::from_fn;
 use axum::routing::{post, put};
+use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
 
+use self::poll_end::end;
 use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
+use super::in_process::{Mentioned, PostedUnder};
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use super::viewable_message::viewable_message;
+use super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use crate::hub::{CastBallot, Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -37,6 +40,8 @@ use crate::store::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll,
     Runoff, Store, VoteError, now_ms,
 };
+
+mod poll_end;
 
 /// Poll bodies are small: a question, up to four short options, and an
 /// optional close time.
@@ -52,6 +57,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/messages/{message_id}/polls/vote",
             put(vote).layer(from_fn(run_to_completion)),
+        )
+        .route(
+            "/messages/{message_id}/polls/end",
+            post(end).layer(from_fn(run_to_completion)),
         )
         .layer(DefaultBodyLimit::max(POLL_BODY_LIMIT))
 }
@@ -251,6 +260,8 @@ async fn create(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
+    under: Option<Extension<PostedUnder>>,
+    mentioned: Option<Extension<Mentioned>>,
     Json(req): Json<CreatePollMessageRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -261,6 +272,7 @@ async fn create(
     super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let content = &*validate_content(&req.content, true)?;
+    let mut under = post_name(under.as_ref().map(|Extension(name)| name.0.as_str()))?;
     refuse_hidden_poll_text(&req.question, &req.options)?;
     let id = MessageId(parse_uuid(&req.id)?);
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
@@ -286,6 +298,8 @@ async fn create(
         true => Vec::new(),
         false => poll_fields(&mut question, &mut options),
     };
+    let shown = under.as_mut();
+    fields.extend(shown.map(|name| Field::new(name, USERNAME_MAX_CHARS)));
     let intercepted = guard_write(&state, &draft, &mut fields).await?;
     let content = intercepted.text(content);
     let sent = match state
@@ -345,6 +359,13 @@ async fn create(
 
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
+        if let Some(name) = &under {
+            let stored = state.store.set_webhook_message_username(id, name).await;
+            after_commit("its name", stored);
+        }
+        if let Some(Extension(Mentioned(people))) = &mentioned {
+            super::thread_care::bring_in(&state, ctx.user_id, channel_id, people).await;
+        }
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",
@@ -396,6 +417,7 @@ async fn create(
         super::threads::notify_reply(&state, channel_id).await;
     }
 
+    dto.webhook_username = under;
     Ok(Json(dto))
 }
 
@@ -459,6 +481,7 @@ async fn vote(
             user_id: ctx.user_id,
             ranking,
         })),
+        ended_at: None,
     }));
     Ok(StatusCode::NO_CONTENT)
 }

@@ -11,7 +11,7 @@ use super::{PNG, text};
 use crate::response_contract::world::{Contract, Payload};
 
 /// The deployment's own emoji: add one, list it, bulk-add two more, fetch its
-/// bytes, remove it.
+/// bytes, rename it, remove it.
 ///
 /// Uses the same PNG as `content.rs`'s own attachment on purpose - the bytes
 /// are content-addressed and shared, so this also exercises the case where
@@ -71,6 +71,14 @@ pub(super) async fn emoji_calls(c: &mut Contract, root: &str) {
         &format!("/emoji/{}/image", text(&animated, "id")),
         Some(root),
         Payload::None,
+    )
+    .await;
+    c.json(
+        "renameCustomEmoji",
+        "PATCH",
+        &format!("/emoji/{id}"),
+        root,
+        json!({"name": "party_bird"}),
     )
     .await;
     c.call(

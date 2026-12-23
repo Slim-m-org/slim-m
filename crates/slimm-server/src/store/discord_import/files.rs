@@ -175,7 +175,7 @@ impl Store {
         .await?;
         let done = sqlx::query(
             "INSERT INTO custom_emoji (id, name, sha256, created_at)
-             SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM custom_emoji) < ? ON CONFLICT DO NOTHING",
+             SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL) < ? ON CONFLICT DO NOTHING",
         )
         .bind(id)
         .bind(name)
@@ -219,9 +219,10 @@ impl Store {
     }
 
     pub(crate) async fn custom_emoji_is_full(&self) -> anyhow::Result<bool> {
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM custom_emoji")
-            .fetch_one(&self.pool)
-            .await?;
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
+                .fetch_one(&self.pool)
+                .await?;
         Ok(count >= crate::store::MAX_CUSTOM_EMOJI)
     }
 }

@@ -48,8 +48,10 @@ void main() {
     final api = _recording(seen);
     await api.setBotPermissions('b1', 1, password: 'pw');
     await api.setBotPermissions('b1', 0);
+    await api.setBotPermissions('b1', 0, discordRights: const []);
     expect(_body(seen[0]), {'permissions': 1, 'password': 'pw'});
     expect(_body(seen[1]), {'permissions': 0});
+    expect(_body(seen[2]), {'permissions': 0, 'discord_rights': <String>[]});
   });
 
   test('reissueBotToken sends the password as the JSON body', () async {

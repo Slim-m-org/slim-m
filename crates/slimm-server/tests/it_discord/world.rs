@@ -11,6 +11,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::description::judge;
+use super::files::form;
 use super::support::app::{TestApp, call};
 
 pub struct World {
@@ -91,6 +92,29 @@ impl World {
     pub async fn call_as(&self, token: &str, method: &str, path: &str, body: Value) -> Reply {
         let request = Request::builder().header("authorization", format!("Bot {token}"));
         self.send(request, (method, path), body).await
+    }
+
+    /// One call without signing in, for an address that holds its own token.
+    pub async fn bare(&self, method: &str, path: &str, body: Value) -> Reply {
+        self.send(Request::builder(), (method, path), body).await
+    }
+
+    /// One call as the bot, a form with these files: the part, its name and its text.
+    pub async fn form(
+        &self,
+        (method, path): (&str, &str),
+        payload: Value,
+        files: &[(&str, &str, &str)],
+    ) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/api/v10{path}"))
+            .header("authorization", format!("Bot {}", self.bot))
+            .header("content-type", "multipart/form-data; boundary=b")
+            .body(Body::from(form(&payload.to_string(), files)));
+        let reply = self.raw(request.unwrap()).await;
+        judge(method, path, reply.status, &reply.body);
+        reply
     }
 
     /// One call as the bot, with a reason for the moderation log.

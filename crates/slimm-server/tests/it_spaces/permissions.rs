@@ -240,6 +240,26 @@ async fn viewers_among_matches_the_per_user_check() {
     // A channel that does not exist grants nothing, same as the single check.
     let ghost = slimm_server::ids::ChannelId::generate();
     assert!(s.viewers_among(ghost, &everyone).await.unwrap().is_empty());
+
+    // Asked of one place after another, whoever was read for the first counts in the next.
+    let other = s.create_channel("other", "text").await.unwrap();
+    s.set_role_overwrite(other.id, viewer_role, SEND, NONE)
+        .await
+        .unwrap();
+    let crowd = slimm_server::store::Crowd::of(&everyone);
+    let some = [denied.id, plain.id, admin.id];
+    for place in [dm.id, channel.id, ghost, other.id] {
+        let shared = crowd.holders(&s, place, &some, VIEW).await.unwrap();
+        assert_eq!(shared, s.viewers_among(place, &some).await.unwrap());
+    }
+    assert_eq!(
+        crowd
+            .holders(&s, other.id, &some, VIEW)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 /// The batched channel listing must be indistinguishable from filtering
