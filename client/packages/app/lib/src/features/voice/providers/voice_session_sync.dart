@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -112,7 +113,11 @@ class VoiceSessionSync {
     // The clock starts at the connected transition only; see VoiceCallClock.
     access.state = switch (s) {
       VoiceSessionState.connected when _current.connectedAt == null =>
-        _current.copyWith(state: s, connectedAt: callClock.beginHere()),
+        _current.copyWith(
+          state: s,
+          connectedAt: callClock.beginHere(),
+          joinedAt: clock.now(),
+        ),
       VoiceSessionState.idle || VoiceSessionState.failed => _current.copyWith(
         state: s,
         clearConnectedAt: true,
