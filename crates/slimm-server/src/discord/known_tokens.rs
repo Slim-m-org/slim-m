@@ -22,7 +22,8 @@ pub(super) struct KnownTokens(Mutex<HashMap<Hash, Instant>>);
 /// Of the bot a token names and its secret. The same number can be spelled in many ways, and each
 /// would take a place of its own.
 fn hash(token: &Said) -> Hash {
-    let named = token.named.map_or(0, |bot| bot.0);
+    let named = token.named.map(|bot| bot.to_string());
+    let named = named.unwrap_or_default();
     Sha256::digest(format!("{named} {}", token.plain)).into()
 }
 
@@ -92,5 +93,8 @@ mod tests {
         assert_eq!(known.all().len(), 1);
         assert!(known.has(&spelled("0004200")));
         assert!(!known.has(&spelled("4201")), "another bot");
+        let plain = Said::from(format!("{}{secret}", crate::store::BOT_TOKEN_PREFIX).as_str());
+        known.note(&spelled("0"), true);
+        assert!(!known.has(&plain), "no number is not the number 0");
     }
 }

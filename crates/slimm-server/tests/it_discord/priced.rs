@@ -138,3 +138,20 @@ async fn a_bulk_ban_has_one_ceiling_for_what_it_deletes() {
         .await
         .expect("the rest stayed");
 }
+
+/// One of them is out of reach, so they go one by one. A library waits and asks again; it would
+/// not for people who are said to have failed.
+#[tokio::test]
+async fn a_bulk_ban_that_finds_no_place_is_a_wait() {
+    let world = World::with("bulk-full", MODERATOR).await;
+    let held = slimm_server::http::hold_removal_places().expect("nobody waits yet");
+    let owner = number(&world.app.admin.id.to_string());
+    let path = format!("/guilds/{}/bulk-ban", world.guild);
+    let body = json!({"user_ids": [world.member_number(), owner], "delete_message_seconds": 3600});
+    let full = world.call("POST", &path, body.clone()).await;
+    assert_eq!(full.status, 429, "{}", full.body);
+    assert_eq!(full.body["retry_after"], 30.0);
+    drop(held);
+    let done = world.ok("POST", &path, body).await;
+    assert_eq!(done["banned_users"].as_array().unwrap().len(), 1);
+}

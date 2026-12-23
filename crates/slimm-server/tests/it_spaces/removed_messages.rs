@@ -8,6 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::support::app::{TestApp, register_id};
+use slimm_server::http::hold_removal_places;
 use slimm_server::ids::UserId;
 
 struct Space {
@@ -109,6 +110,56 @@ async fn a_moderator_who_is_out_deletes_no_more() {
     let out = sqlx::query(out).bind(app.admin.id);
     out.execute(&app.pool).await.unwrap();
     assert!(space.stays(who).await > 1_000);
+}
+
+#[tokio::test]
+async fn an_error_of_the_database_is_tried_again() {
+    let space = Space::start("clear-again").await;
+    let who = space.spammer("many", 1_500).await;
+    space.ban(who, &space.app.admin.token).await;
+    let run = async |sql: &'static str| {
+        sqlx::raw_sql(sql).execute(&space.app.pool).await.unwrap();
+    };
+    run(
+        "CREATE TRIGGER broken BEFORE UPDATE OF deleted_at ON messages
+         BEGIN SELECT RAISE(ABORT, 'broken'); END",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    let left = space.left(who).await;
+    assert!(left > 0, "it was over before it broke");
+    run("DROP TRIGGER broken").await;
+    assert_eq!(space.stays(who).await, 0);
+}
+
+#[tokio::test]
+async fn without_a_place_nobody_is_removed_and_the_places_come_back() {
+    let space = Space::start("clear-full").await;
+    let (many, other) = (
+        space.spammer("many", 1_100).await,
+        space.spammer("other", 1).await,
+    );
+    let admin = &space.app.admin.token;
+    let held = hold_removal_places().expect("nobody waits yet");
+    let path = format!("/members/{many}/removal");
+    let how = json!({"delete_messages_seconds": 3600});
+    let (status, said) = space.app.call("PUT", &path, admin, Some(how)).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{said}");
+    assert_eq!(said["code"], "message_deletion_busy");
+    assert_eq!(said["retry_after_seconds"], 30);
+    assert!(!space.app.store.is_removed(many).await.unwrap());
+    assert_eq!(space.left(many).await, 1_100);
+    let without = format!("/members/{other}/removal");
+    let (status, _) = space.app.call("PUT", &without, admin, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    drop(held);
+    space.ban(many, admin).await;
+    assert_eq!(space.stays(many).await, 0);
+    assert!(
+        hold_removal_places().is_some(),
+        "a place was not given back"
+    );
 }
 
 #[tokio::test]

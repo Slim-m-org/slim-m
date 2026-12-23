@@ -158,8 +158,9 @@ impl Store {
         user_id: UserId,
         restored_by: UserId,
     ) -> anyhow::Result<Option<bool>> {
-        let now = now_ms();
         let mut tx = self.begin_write().await?;
+        // Read in its turn, so that it is never older than the removal it lifts.
+        let now = now_ms();
 
         let lifted = sqlx::query_scalar!(
             r#"DELETE FROM space_removals WHERE user_id = ? RETURNING may_return AS "kick!: bool""#,
