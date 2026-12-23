@@ -95,6 +95,7 @@ impl Contract {
                 code_runner: slimm_server::code_runner::CodeRunner::disabled(),
                 call_audio: slimm_server::call_audio::CallAudio::disabled(),
                 tts: slimm_server::tts::TtsService::disabled(),
+                client_downloads: slimm_server::http::get_app::ClientDownloads::disabled(),
             },
             api: Api::load(repo_root),
             covered: BTreeSet::new(),

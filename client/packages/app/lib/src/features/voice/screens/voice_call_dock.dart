@@ -47,7 +47,7 @@ import '../widgets/dock_item.dart';
 import '../../canvas/screens/canvas_dock_toggle.dart';
 import '../../canvas/providers/canvas_entry.dart';
 import '../../canvas/providers/canvas_toggle_refocus.dart';
-import 'dock_solo_controls.dart';
+import '../widgets/dock_solo_controls.dart';
 
 class VoiceCallDock extends StatefulWidget {
   const VoiceCallDock({

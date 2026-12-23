@@ -53,13 +53,17 @@ List<String> _clauses(api.AdminOverwriteChange change, AuditNames names) {
   ];
 }
 
+/// A row naming more than this counts the rest.
+const int _shownOverwrites = 4;
+
 /// Null when the row recorded no override changes, as on one written before the log kept them.
 String? describeOverwrites(api.AdminChange change, AuditNames names) {
   final changes = change.overwrites;
   if (changes.isEmpty) return null;
-  final omitted = change.overwritesOmitted;
+  final shown = changes.take(_shownOverwrites);
+  final more = changes.length - shown.length + change.overwritesOmitted;
   return joinAnd([
-    for (final c in changes) ..._clauses(c, names),
-    if (omitted > 0) 'changed $omitted more',
+    for (final c in shown) ..._clauses(c, names),
+    if (more > 0) '$more more',
   ]);
 }

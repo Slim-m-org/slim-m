@@ -203,7 +203,7 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     final channelId = widget.channelId;
     final canModerate =
         widget.actions.contains(ParticipantAction.moderate) ||
-        (channelId != null && offersChannelAccess(ref, channelId, profile));
+        offersChannelAccess(ref, channelId, profile);
     final canMessage = widget.actions.contains(ParticipantAction.message);
     final canCall = widget.actions.contains(ParticipantAction.call);
     final blocked = ref.watch(blocksProvider).contains(profile.id);

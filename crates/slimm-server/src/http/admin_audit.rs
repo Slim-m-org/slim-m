@@ -6,6 +6,8 @@
 //! admin route is one line here, and `tests/it_spaces/admin_audit.rs` fails when a
 //! mutating route is neither audited nor listed as exempt.
 
+use std::collections::BTreeMap;
+
 use axum::Router;
 use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::{FromRequestParts, MatchedPath, Query, RawPathParams, Request, State};
@@ -389,6 +391,9 @@ struct AdminChangeDto {
     target_id: Option<String>,
     detail: Value,
     created_at: i64,
+    /// What the roles this row mentions are called now.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    role_names: BTreeMap<String, String>,
 }
 
 const INVITE_CODE_PREFIX_CHARS: usize = 4;
@@ -414,6 +419,7 @@ impl From<AdminAuditEntry> for AdminChangeDto {
             detail: serde_json::from_str(&entry.detail)
                 .unwrap_or_else(|_| Value::Object(Map::new())),
             created_at: entry.created_at,
+            role_names: BTreeMap::new(),
         }
     }
 }

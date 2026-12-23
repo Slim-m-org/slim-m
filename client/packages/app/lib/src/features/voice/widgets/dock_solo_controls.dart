@@ -20,9 +20,9 @@ import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart';
 import '../../../widgets/floating_dock_card.dart' show dockCardSidePadding;
-import '../widgets/dock_item.dart';
-import '../widgets/dock_items.dart';
-import '../widgets/voice_call_controls.dart';
+import 'dock_item.dart';
+import 'dock_items.dart';
+import 'voice_call_controls.dart';
 import 'hold_music_dock_toggle.dart';
 
 /// Whether the music button belongs in the dock: alone in the call and too narrow for the floating badge.
@@ -71,6 +71,7 @@ class CallRowOptions {
     required this.voice,
     this.toggle,
     this.hints = true,
+    this.ownsShortcuts = true,
   });
 
   final double width;
@@ -82,6 +83,9 @@ class CallRowOptions {
 
   /// See [CallControls.hints].
   final bool hints;
+
+  /// See [CallControls.ownsShortcuts].
+  final bool ownsShortcuts;
 }
 
 /// The card rows for a call: one call row, with the optional controls inline
@@ -105,6 +109,7 @@ List<Widget> callRowsWithExtras(
       fit: callRowFitFor(context, ref, options, extras: extras),
       pinRoom: callRowPinRoom(context, ref, options, extras: extras),
       hints: options.hints,
+      ownsShortcuts: options.ownsShortcuts,
     ),
   ];
 }

@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../format.dart';
 import '../../../members/providers/user_profiles.dart';
 import '../../../members/widgets/user_avatar.dart';
+import '../../providers/admin_audit_names.dart';
 import '../../providers/admin_audit_wording.dart';
 import '../../providers/display_preferences.dart';
 
@@ -20,7 +21,10 @@ String auditActorName(WidgetRef ref, String? actorId) {
   final profiles = ref.watch(batchProfilesControllerProvider);
   if (actorId == null) return 'Deleted account';
   if (!profiles.containsKey(actorId)) return 'Loading...';
-  return profiles[actorId]?.displayName ?? 'Deleted account';
+  final profile = profiles[actorId];
+  if (profile == null) return 'Deleted account';
+  return ref.watch(adminAuditNamesProvider).users[actorId] ??
+      profile.displayName;
 }
 
 class AuditLogRow extends ConsumerStatefulWidget {

@@ -105,6 +105,13 @@ _wire({
             headers: json,
           );
         }
+        if (path.endsWith('/hidden-channels')) {
+          return http.Response(
+            jsonEncode({'channel_ids': const <String>[]}),
+            200,
+            headers: json,
+          );
+        }
         if (path.endsWith('/note')) {
           return http.Response(
             jsonEncode({'body': null, 'updated_at': null}),
@@ -307,7 +314,7 @@ void main() {
     expect(entry['allow'], Perm.sendMessages);
   });
 
-  testWidgets('a voice channel also denies connect', (tester) async {
+  testWidgets('a voice channel is denied View alone', (tester) async {
     final wired = _wire(channelPermissions: Perm.manageRoles, kind: 'voice');
     await _open(tester, wired.container);
     await tester.tap(find.text(label));
@@ -317,7 +324,7 @@ void main() {
 
     final body = jsonDecode(wired.writes.single.body) as Map<String, dynamic>;
     final entry = (body['overwrites'] as List).single as Map<String, dynamic>;
-    expect(entry['deny'], Perm.attachFiles | Perm.viewChannel | Perm.connect);
+    expect(entry['deny'], Perm.attachFiles | Perm.viewChannel);
   });
 
   testWidgets('cancelling writes nothing', (tester) async {

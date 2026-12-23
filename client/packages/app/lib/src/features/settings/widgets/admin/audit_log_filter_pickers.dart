@@ -18,7 +18,9 @@ class AuditPicker {
   final String name;
   final String value;
   final List<SettingsChoice<String>> choices;
-  final AuditFilter Function(String picked) apply;
+
+  /// Edits the filter as it stands when the choice is made, not when it was offered.
+  final AuditFilter Function(AuditFilter current, String picked) apply;
 
   /// The chosen value's words, or null when unfiltered.
   String? get chosen => value.isEmpty
@@ -42,7 +44,7 @@ List<AuditPicker> auditPickers(
     name: 'Who',
     value: filter.actorId ?? '',
     choices: _choices('Anyone', actors),
-    apply: (v) => filter.withActor(_none(v)),
+    apply: (f, v) => f.withActor(_none(v)),
   ),
   AuditPicker(
     name: 'What',
@@ -50,15 +52,14 @@ List<AuditPicker> auditPickers(
     choices: _choices('Anything', [
       for (final g in AuditGroup.values) (id: g.wire, label: g.label),
     ]),
-    apply: (v) => filter.withGroup(
-      AuditGroup.values.where((g) => g.wire == v).firstOrNull,
-    ),
+    apply: (f, v) =>
+        f.withGroup(AuditGroup.values.where((g) => g.wire == v).firstOrNull),
   ),
   AuditPicker(
     name: 'Where',
     value: filter.targetId ?? '',
     choices: _choices('Anywhere', targets),
-    apply: (v) => filter.withTarget(_none(v)),
+    apply: (f, v) => f.withTarget(_none(v)),
   ),
   AuditPicker(
     name: 'When',
@@ -66,7 +67,7 @@ List<AuditPicker> auditPickers(
     choices: _choices('Any time', [
       for (final w in AuditWhen.values) (id: w.name, label: w.label),
     ]),
-    apply: (v) =>
-        filter.withWhen(AuditWhen.values.where((w) => w.name == v).firstOrNull),
+    apply: (f, v) =>
+        f.withWhen(AuditWhen.values.where((w) => w.name == v).firstOrNull),
   ),
 ];

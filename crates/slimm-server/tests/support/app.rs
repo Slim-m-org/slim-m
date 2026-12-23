@@ -20,6 +20,7 @@ use slimm_server::auth::Auth;
 use slimm_server::call_audio::CallAudio;
 use slimm_server::code_runner::CodeRunner;
 use slimm_server::http::dock::Dock;
+use slimm_server::http::get_app::ClientDownloads;
 use slimm_server::http::gifs::GifSearch;
 use slimm_server::http::link_preview::LinkPreviews;
 use slimm_server::http::{self, AppState};
@@ -58,6 +59,7 @@ impl StateBuilder {
     setter!(code_runner, CodeRunner);
     setter!(call_audio, CallAudio);
     setter!(tts, TtsService);
+    setter!(client_downloads, ClientDownloads);
 
     pub fn build(self) -> AppState {
         self.0
@@ -83,6 +85,7 @@ pub fn builder(store: Store) -> StateBuilder {
         code_runner: CodeRunner::disabled(),
         call_audio: CallAudio::disabled(),
         tts: TtsService::disabled(),
+        client_downloads: ClientDownloads::disabled(),
     })
 }
 

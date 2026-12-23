@@ -6,26 +6,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../permissions.dart';
+import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 
 typedef ChannelMember = ({String channelId, String memberId});
 
-int _removedBits(bool isVoice) =>
-    Perm.viewChannel | (isVoice ? Perm.connect : 0);
-
-Future<api.ChannelOverwrite?> _memberOverwrite(
-  api.SlimmApi client,
-  ChannelMember key,
-) async => (await client.getChannelOverwrites(key.channelId))
-    .where((o) => o.kind == api.OverwriteTarget.member && o.id == key.memberId)
-    .firstOrNull;
-
-/// Whether the member's own overwrite hides the channel from them; only for a viewer with MANAGE_ROLES there.
-final memberAccessRemovedProvider = FutureProvider.autoDispose
-    .family<bool, ChannelMember>((ref, key) async {
-      final overwrite = await _memberOverwrite(ref.watch(apiProvider), key);
-      return (overwrite?.deny ?? 0) & Perm.viewChannel != 0;
+/// The channels this member's own overwrite hides from them, among those the viewer could give back.
+final memberHiddenChannelsProvider = FutureProvider.autoDispose
+    .family<List<String>, String>((ref, memberId) async {
+      final changes = ref.watch(liveEventsProvider).listen((event) {
+        if (event is api.OverwriteChanged) ref.invalidateSelf();
+      });
+      ref.onDispose(changes.cancel);
+      try {
+        return await ref.watch(apiProvider).getMemberHiddenChannels(memberId);
+      } on api.NotFoundException {
+        // A server from before the route names none, so the card still offers the removal.
+        return const [];
+      }
     });
+
+api.ChannelOverwrite? _ownOf(
+  List<api.ChannelOverwrite> overwrites,
+  String memberId,
+) => overwrites
+    .where((o) => o.kind == api.OverwriteTarget.member && o.id == memberId)
+    .firstOrNull;
 
 Future<void> _write(
   api.SlimmApi client,
@@ -44,34 +50,45 @@ Future<void> _write(
   ],
 );
 
-/// Denies the member the channel, keeping whatever else their overwrite says.
-Future<void> denyMemberChannel(
+/// Denies the member View, which the server also needs for a call, and touches no other bit.
+Future<void> denyMemberChannel(api.SlimmApi client, ChannelMember key) async {
+  final own = _ownOf(
+    await client.getChannelOverwrites(key.channelId),
+    key.memberId,
+  );
+  await _write(
+    client,
+    key,
+    allow: (own?.allow ?? 0) & ~Perm.viewChannel,
+    deny: (own?.deny ?? 0) | Perm.viewChannel,
+  );
+}
+
+/// Takes away that denial and nothing else; an overwrite left empty is cleared.
+Future<void> restoreMemberChannel(
   api.SlimmApi client,
   ChannelMember key, {
   required bool isVoice,
 }) async {
-  final existing = await _memberOverwrite(client, key);
-  final denied = _removedBits(isVoice);
-  await _write(
-    client,
-    key,
-    allow: (existing?.allow ?? 0) & ~denied,
-    deny: (existing?.deny ?? 0) | denied,
+  final own = _ownOf(
+    await client.getChannelOverwrites(key.channelId),
+    key.memberId,
   );
-}
-
-/// What "Give access back" came to; nothing is written for the two before [restored] that need somebody else.
-enum ChannelAccessRestore {
-  restored,
-
-  /// The viewer does not hold what the member would have to be given.
-  viewerCannotGrant,
-
-  /// Without the role list nobody can tell whether lifting the deny is enough.
-  rolesUnknown,
-
-  /// Written, and the server still does not list them in the channel.
-  stillHidden,
+  if (own == null) return;
+  // Removals used to write exactly this pair on a voice channel, so both halves are theirs.
+  final written = isVoice && own.deny == Perm.viewChannel | Perm.connect
+      ? own.deny
+      : Perm.viewChannel;
+  final deny = own.deny & ~written;
+  if (own.allow == 0 && deny == 0) {
+    await client.deleteChannelOverwrite(
+      channelId: key.channelId,
+      kind: api.OverwriteTarget.member,
+      id: key.memberId,
+    );
+    return;
+  }
+  await _write(client, key, allow: own.allow, deny: deny);
 }
 
 /// The server's evaluation order: roles, then the `@everyone` overwrite, the role overwrites together, the member's own.
@@ -106,8 +123,8 @@ int _effective(
   return (bits & ~own.deny) | own.allow;
 }
 
-// Asks the server, which also knows ceilings no overwrite lifts, such as a connector bot's approval.
-Future<bool> _listedInChannel(api.SlimmApi client, ChannelMember key) async {
+/// Whether the server lists the member as able to view the channel.
+Future<bool> memberViewsChannel(api.SlimmApi client, ChannelMember key) async {
   String? after;
   while (true) {
     final page = await client.listMembers(after: after, channel: key.channelId);
@@ -117,42 +134,31 @@ Future<bool> _listedInChannel(api.SlimmApi client, ChannelMember key) async {
   }
 }
 
-/// Takes back the deny [denyMemberChannel] wrote, and allows whatever of those rights the member would still lack.
-Future<ChannelAccessRestore> restoreMemberChannel(
+/// Allows the member View, and Connect only where a voice channel's roles leave them without it.
+Future<void> letMemberIn(
   api.SlimmApi client,
   api.UserProfile member,
   String channelId, {
   required bool isVoice,
   required List<api.Role>? roles,
-  required int viewerPermissions,
 }) async {
-  if (roles == null) return ChannelAccessRestore.rolesUnknown;
-  final key = (channelId: channelId, memberId: member.id);
   final overwrites = await client.getChannelOverwrites(channelId);
-  final existing = overwrites
-      .where((o) => o.kind == api.OverwriteTarget.member && o.id == member.id)
-      .firstOrNull;
-  final removed = _removedBits(isVoice);
-  final deny = (existing?.deny ?? 0) & ~removed;
-  var allow = existing?.allow ?? 0;
-  final missing =
-      removed &
-      ~_effective(member, roles, overwrites, (allow: allow, deny: deny));
-  final handedBack = missing | ((existing?.deny ?? 0) & removed);
-  if (handedBack & ~viewerPermissions != 0) {
-    return ChannelAccessRestore.viewerCannotGrant;
-  }
-  allow |= missing;
-  if (allow != 0 || deny != 0) {
-    await _write(client, key, allow: allow, deny: deny);
-  } else if (existing != null) {
-    await client.deleteChannelOverwrite(
-      channelId: channelId,
-      kind: api.OverwriteTarget.member,
-      id: member.id,
-    );
-  }
-  return await _listedInChannel(client, key)
-      ? ChannelAccessRestore.restored
-      : ChannelAccessRestore.stillHidden;
+  final own = _ownOf(overwrites, member.id);
+  final allow = own?.allow ?? 0;
+  final deny = own?.deny ?? 0;
+  // Their own denial of Connect is a setting of its own and stays.
+  final lacksConnect =
+      isVoice &&
+      roles != null &&
+      deny & Perm.connect == 0 &&
+      _effective(member, roles, overwrites, (allow: allow, deny: deny)) &
+              Perm.connect ==
+          0;
+  final given = Perm.viewChannel | (lacksConnect ? Perm.connect : 0);
+  await _write(
+    client,
+    (channelId: channelId, memberId: member.id),
+    allow: allow | given,
+    deny: deny & ~given,
+  );
 }

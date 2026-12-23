@@ -55,7 +55,7 @@ Future<void> _capture(WidgetTester tester, double width, String name) async {
         myPermissionsProvider.overrideWithValue(0),
         membersProvider.overrideWith((ref) async => [_other]),
         channelByIdProvider.overrideWith((ref, id) => Stream.value(_channel)),
-        memberAccessRemovedProvider.overrideWith((ref, key) => false),
+        memberHiddenChannelsProvider.overrideWith((ref, id) => const []),
         myChannelPermissionsProvider.overrideWith(
           (ref, id) => Perm.manageRoles,
         ),

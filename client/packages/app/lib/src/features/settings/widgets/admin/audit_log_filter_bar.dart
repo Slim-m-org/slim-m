@@ -56,13 +56,19 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
     super.dispose();
   }
 
-  void _apply(AuditFilter next) {
-    if (next.query.isEmpty) {
-      _typing?.cancel();
-      _search.clear();
+  /// Applies what is still being typed before [edit], so a quick press does not lose it.
+  void _change(AuditFilter Function(AuditFilter current) edit) {
+    if (_typing?.isActive ?? false) {
+      _typing!.cancel();
+      unawaited(_controller.setFilter(_filter.withQuery(_search.text)));
     }
+    final next = edit(_filter);
+    if (next.query.isEmpty) _search.clear();
     unawaited(_controller.setFilter(next));
   }
+
+  void _picked(AuditPicker picker, String value) =>
+      _change((current) => picker.apply(current, value));
 
   void _typed(String text) {
     _typing?.cancel();
@@ -89,8 +95,7 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
   Future<void> _openSheet() => showAppSheet<void>(
     context,
     bare: true,
-    scrolls: true,
-    builder: (_) => AuditLogFilterSheet(pickers: _pickers, onChanged: _apply),
+    builder: (_) => AuditLogFilterSheet(pickers: _pickers, onChanged: _picked),
   );
 
   Future<void> _pick(BuildContext anchor, AuditPicker picker) async {
@@ -101,7 +106,7 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
       choices: picker.choices,
       fromStart: true,
     );
-    if (mounted && picked != null) _apply(picker.apply(picked));
+    if (mounted && picked != null) _picked(picker, picked);
   }
 
   @override
@@ -166,7 +171,9 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
             )
           else
             LayoutBuilder(
-              builder: (context, box) => box.maxWidth >= _oneRowWidth
+              builder: (context, box) =>
+                  box.maxWidth >=
+                      MediaQuery.textScalerOf(context).scale(_oneRowWidth)
                   ? Row(
                       spacing: AppSpacing.s8,
                       children: [
@@ -193,7 +200,7 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
               pickers: pickers,
               names: widget.names,
               touch: compact,
-              onApply: _apply,
+              onChange: _change,
             ),
         ],
       ),
@@ -207,14 +214,14 @@ class _Chips extends StatelessWidget {
     required this.pickers,
     required this.names,
     required this.touch,
-    required this.onApply,
+    required this.onChange,
   });
 
   final AuditFilter filter;
   final List<AuditPicker> pickers;
   final AuditNames names;
   final bool touch;
-  final ValueChanged<AuditFilter> onApply;
+  final void Function(AuditFilter Function(AuditFilter)) onChange;
 
   String _words(AuditPicker picker) =>
       picker.chosen ??
@@ -222,16 +229,19 @@ class _Chips extends StatelessWidget {
           ? auditTargetLabel(picker.value, names)
           : names.users[picker.value] ?? picker.value);
 
-  Widget _chip(String name, String value, AuditFilter without) =>
-      RemovableFilterChip(
-        key: ValueKey('audit-chip-$name'),
-        icon: AppIcons.filter,
-        name: name,
-        value: value,
-        semanticLabel: 'Remove filter $name: $value',
-        touch: touch,
-        onRemove: () => onApply(without),
-      );
+  Widget _chip(
+    String name,
+    String value,
+    AuditFilter Function(AuditFilter) without,
+  ) => RemovableFilterChip(
+    key: ValueKey('audit-chip-$name'),
+    icon: AppIcons.filter,
+    name: name,
+    value: value,
+    semanticLabel: 'Remove filter $name: $value',
+    touch: touch,
+    onRemove: () => onChange(without),
+  );
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -241,16 +251,16 @@ class _Chips extends StatelessWidget {
     children: [
       for (final picker in pickers)
         if (picker.value.isNotEmpty)
-          _chip(picker.name, _words(picker), picker.apply('')),
+          _chip(picker.name, _words(picker), (f) => picker.apply(f, '')),
       if (filter.query.isNotEmpty)
-        _chip('Search', filter.query, filter.withQuery('')),
+        _chip('Search', filter.query, (f) => f.withQuery('')),
       AppButton(
         key: const ValueKey('audit-clear'),
         label: 'Clear',
         size: AppButtonSize.sm,
         variant: AppButtonVariant.ghost,
         touch: touch,
-        onPressed: () => onApply(const AuditFilter()),
+        onPressed: () => onChange((_) => const AuditFilter()),
       ),
     ],
   );

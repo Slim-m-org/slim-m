@@ -30,6 +30,7 @@ import '../../members/widgets/member_actions.dart'
 import '../../members/widgets/member_eject.dart';
 import '../../members/widgets/member_moderation_gates.dart';
 import '../../members/widgets/member_profile.dart';
+import 'close_when_gone.dart';
 import 'participant_actions.dart';
 import 'participant_stream_menu.dart';
 import 'menu_volume_row.dart';
@@ -106,6 +107,13 @@ List<Widget> participantCallMenuItems(
   );
 
   return [
+    if (sourceChannel != null)
+      CloseWhenGone(
+        key: ValueKey('gone:${participant.identity}'),
+        memberId: participant.identity,
+        channelId: sourceChannel,
+        close: close,
+      ),
     for (final action in actions)
       switch (action) {
         ParticipantAction.volume => MenuVolumeRow(
@@ -122,7 +130,7 @@ List<Widget> participantCallMenuItems(
           profile: profile!,
           seenInCall: channelId,
           onDone: close,
-          above: const AppMenuDivider(),
+          above: action == actions.first ? null : const AppMenuDivider(),
           below: const AppMenuDivider(),
         ),
         ParticipantAction.message => AppMenuItem(

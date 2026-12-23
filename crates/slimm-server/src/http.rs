@@ -72,6 +72,7 @@ mod ephemeral_report;
 mod error;
 mod escalation;
 mod extract;
+pub mod get_app;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
@@ -329,6 +330,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(screen_stamps::routes())
         .merge(invites::routes())
         .merge(invite_page::routes())
+        .merge(get_app::routes())
         .merge(space_link_previews::routes())
         .merge(server_logs::routes())
         .merge(space_setup::routes())

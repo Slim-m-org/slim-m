@@ -11,7 +11,7 @@
 use uuid::Uuid;
 
 use super::Store;
-use super::permissions::set_overwrite;
+use super::permissions::{OverwritePair, overwrite_pair, set_overwrite};
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 
@@ -24,7 +24,7 @@ pub struct OverwriteBatchEntry {
 }
 
 impl Store {
-    /// Applies every entry in `entries` atomically. The caller has already
+    /// Applies every entry in `entries` atomically, returning the pair each one replaced. The caller has already
     /// checked each entry's escalation and existence before calling this -
     /// see `http::overwrites::batch_set` - so a failure here is only ever a
     /// database error, never a refused entry.
@@ -32,9 +32,13 @@ impl Store {
         &self,
         channel_id: ChannelId,
         entries: &[OverwriteBatchEntry],
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Vec<OverwritePair>> {
         let mut tx = self.begin_write().await?;
+        let mut was = Vec::with_capacity(entries.len());
         for entry in entries {
+            let (kind, id) = (entry.target_type, entry.target_id);
+            let pair = overwrite_pair(&mut tx, channel_id, kind, id).await?;
+            was.push(pair.unwrap_or((Permissions::NONE, Permissions::NONE)));
             set_overwrite(
                 &mut *tx,
                 channel_id,
@@ -48,6 +52,6 @@ impl Store {
         super::category_overwrites::mark_unsynced(&mut *tx, channel_id).await?;
         super::voice_rooms::copy_lobby_overwrites_into_rooms(&mut tx, channel_id).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(was)
     }
 }
