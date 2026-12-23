@@ -249,6 +249,8 @@ class CanvasPaneFixture {
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: testTokens)),
+      // The real one asks a plugin for its folder, which can fail after the test is over.
+      databaseProvider.overrideWith((ref) async => throw StateError('n/a')),
       syncControllerProvider.overrideWith(NoopSyncController.new),
       liveEventsProvider.overrideWithValue(events.stream),
       mockApiOverride((request) async {
