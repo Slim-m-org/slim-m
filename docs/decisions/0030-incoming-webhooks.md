@@ -119,6 +119,8 @@ Webhooks are listed in their own admin surface, where the thing an operator want
 
 ### `username` becomes a label; `avatar_url` is dropped
 
+*`avatar_url` is honoured since the addendum of 2026-12-23 below; what follows is the reasoning it replaced.*
+
 Discord's `username` and `avatar_url` are identity spoofing by design, and that is not an accusation - it is the feature. A webhook posts as any name with any picture.
 slim-m's authorship model is the opposite: a real `author_id` that survives deletion, and an `author_display_name` that goes null with it.
 
@@ -339,7 +341,7 @@ They are recorded here rather than left open, so the implementation has no decis
 - **Accept Discord's payload shape.**
   Acceptance, not fidelity, as set out above.
   The deciding argument was that the alternative is a plugin written and maintained per tool, forever.
-- **Drop `avatar_url`.**
+- **Drop `avatar_url`.** (Changed by the owner on 2026-12-23, see the addendum.)
   Taken as proposed; the compatibility cost is cosmetic and the alternative is a proxied per-post image fetch whose only purpose is making a machine look like a person.
 - **No edit-in-place.**
   Accepted with the parity loss understood: a Grafana-style "firing" then "resolved" pair posts twice rather than editing once.
@@ -422,3 +424,22 @@ Such a webhook is not the credential this decision is about: it stands for the b
 Everything above still holds for every webhook a person makes, in this API and in that one.
 A bot's webhook stays one when somebody gives it a new address: whoever holds that address may do with it what the bot may, and nothing once the bot may not.
 At the address this decision describes, such a webhook therefore needs a bot with a token that sees the channel and may post in it, and answers 404 or 403 otherwise.
+
+## Addendum, 2026-12-23: a post may have its own picture
+
+The owner decided that a post through a webhook shows the picture it brings, as on Discord: servers that move here have bots and bridges whose posts are told apart by it.
+Both objections above are answered by rules, not by dropping it:
+
+- **The badge stays.**
+  The picture is stored beside the per-post name in a side row (`webhook_message_pictures`) and is never the account's.
+  Every place that shows it shows the `Webhook` or `Bot` badge too, also when name and picture are both a member's.
+  Push notifications have no badge, so the name says it: "Mia (Webhook)".
+- **No new fetcher.**
+  The address passes the same guard as an embed's image, when it is posted and again when it is fetched; readers get a token for the link-preview proxy and never the address.
+  Nothing is fetched until somebody looks.
+  With link previews off no outside picture is shown.
+- **A bad address never costs the message.**
+  It is left out and the post lands; a picture that does not load is drawn as the initials of the shown name, in the same place and size.
+
+A webhook has a picture of its own as well, which posts without one show.
+It is set by whoever may rename the webhook and held to the rules of a person's avatar.

@@ -180,6 +180,11 @@ pub(crate) fn build_embeds(
     build_embeds_from(&FromInside(false), raw, link_previews)
 }
 
+/// Whether a picture may be shown to people. `is_inside` is a request of the server's own.
+pub(crate) fn may_show(url: &str, is_inside: bool, link_previews: &LinkPreviews) -> bool {
+    is_inside && OwnPicture::read(url).is_some() || link_previews.allows_embed_image(url)
+}
+
 /// [`build_embeds`] for a request that may be the server's own, which alone may name one of our
 /// pictures: it has checked that the bot knew the picture.
 pub(crate) fn build_embeds_from(
@@ -187,9 +192,7 @@ pub(crate) fn build_embeds_from(
     raw: Vec<RawEmbed>,
     link_previews: &LinkPreviews,
 ) -> Result<Vec<NewEmbed>, ApiError> {
-    let shows = |url: &String| {
-        inside.0 && OwnPicture::read(url).is_some() || link_previews.allows_embed_image(url)
-    };
+    let shows = |url: &String| may_show(url, inside.0, link_previews);
     if raw.len() > MAX_EMBEDS_PER_MESSAGE {
         return Err(ApiError::BadRequestDetail(format!(
             "{} embeds is {} over the {MAX_EMBEDS_PER_MESSAGE}-embed limit",

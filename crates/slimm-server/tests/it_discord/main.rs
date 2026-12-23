@@ -73,6 +73,7 @@ mod threads;
 mod tokens;
 mod typed_commands;
 mod voice;
+mod webhook_pictures;
 mod webhook_posts;
 mod webhook_rights;
 mod webhooks;

@@ -20,12 +20,13 @@ import '../../emoji/providers/emoji_keys.dart' show withPlainEmojiNames;
 import '../../../message_preview.dart';
 import '../../members/providers/mention_names.dart';
 import '../providers/message_extras.dart';
+import '../providers/posted_as.dart';
 import '../providers/reply_parent.dart';
 import '../providers/repost_blocks.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/role_color.dart';
-import '../../members/widgets/user_avatar.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'message_inline.dart' show rewriteMentions;
 import 'reply_target_summary.dart';
@@ -115,8 +116,22 @@ class ReplyQuote extends ConsumerWidget {
               (m) => authorResolution(m, resolved.authorId ?? ''),
             ),
           );
-    final name = _nameFor(resolved, resolution);
-    final label = name == null || !pinged ? name : '@$name';
+    final posted = resolved == null
+        ? postedAsNobody
+        : ref.watch(
+            messageExtrasProvider.select(
+              (extras) => extras[resolved.id]?.posted ?? postedAsNobody,
+            ),
+          );
+    final author = resolved == null
+        ? null
+        : shownAuthor(
+            authorId: resolved.authorId,
+            cachedDisplayName: resolved.authorDisplayName,
+            resolution: resolution!,
+            posted: posted,
+          );
+    final at = pinged ? '@' : '';
     final mentionNames = ref.watch(mentionNamesProvider);
     final attachments = resolved == null
         ? const <api.Attachment>[]
@@ -153,10 +168,10 @@ class ReplyQuote extends ConsumerWidget {
       alignment: Alignment.topLeft,
       child: Semantics(
         button: true,
-        label: switch (label) {
+        label: switch (author) {
           null when loading => 'Reply to a message that is loading',
           null => 'Reply to a message that is not available',
-          _ => 'Reply to $label: ${withPlainEmojiNames(snippet)}',
+          _ => 'Reply to $at${author.spoken}: ${withPlainEmojiNames(snippet)}',
         },
         child: AppFocusRing(
           radius: AppRadii.control,
@@ -171,10 +186,9 @@ class ReplyQuote extends ConsumerWidget {
               child: _quoteRow(
                 tokens,
                 resolved: resolved,
-                label: label,
-                name: name,
+                label: author == null ? null : '$at${author.name}',
+                author: author,
                 snippet: snippet,
-                profile: resolution?.profile,
                 thumb: showThumb ? attachments : null,
               ),
             ),
@@ -204,22 +218,12 @@ class ReplyQuote extends ConsumerWidget {
     return blocked ? const AsyncData(null) : fetched;
   }
 
-  String? _nameFor(Message? resolved, AuthorResolution? resolution) {
-    if (resolved == null) return null;
-    return authorLabelResolved(
-      authorId: resolved.authorId,
-      cachedDisplayName: resolved.authorDisplayName,
-      resolution: resolution!,
-    );
-  }
-
   Widget _quoteRow(
     AppTokens tokens, {
     required Message? resolved,
     required String? label,
-    required String? name,
+    required ShownAuthor? author,
     required String snippet,
-    required api.UserProfile? profile,
     required List<api.Attachment>? thumb,
   }) {
     final snippetStyle = AppText.caption.copyWith(
@@ -229,17 +233,13 @@ class ReplyQuote extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (resolved == null)
+        if (author == null)
           const _UnavailableMark()
         else
           // The label above already names this author.
           ExcludeSemantics(
             key: avatarKey,
-            child: UserAvatar(
-              userId: resolved.authorId,
-              name: name!,
-              size: AppAvatarSize.s16,
-            ),
+            child: AuthorAvatar(author: author, size: AppAvatarSize.s16),
           ),
         const SizedBox(width: AppSpacing.s4),
         if (label == null)
@@ -256,11 +256,11 @@ class ReplyQuote extends ConsumerWidget {
           Flexible(
             child: AuthorNameLine(
               name: label,
-              profile: profile,
+              profile: author?.profile,
               style: snippetStyle.copyWith(
                 color: pinged
                     ? tokens.accent
-                    : memberNameColor(profile, tokens.surfaceBase) ??
+                    : memberNameColor(author?.profile, tokens.surfaceBase) ??
                           tokens.textPrimary,
                 fontWeight: AppWeights.semi,
               ),

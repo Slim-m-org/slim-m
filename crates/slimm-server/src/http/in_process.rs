@@ -68,6 +68,8 @@ impl Payer {
 pub(crate) struct SentAs {
     /// The name to show on it: a bot posting through its webhook.
     pub(crate) name: Option<String>,
+    /// The picture to show on it, an address or one of our own by name.
+    pub(crate) picture: Option<String>,
     /// Whether its links never get a preview.
     pub(crate) hides_previews: bool,
     /// Whom it mentions, who come into the private thread it is posted in.

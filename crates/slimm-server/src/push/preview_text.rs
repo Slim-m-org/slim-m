@@ -233,6 +233,8 @@ mod tests {
             },
             author_display_name: None,
             author_avatar_updated_at: None,
+            webhook_username: None,
+            webhook_picture: None,
             removed,
         }
     }

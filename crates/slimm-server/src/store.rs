@@ -172,6 +172,7 @@ mod voice_sessions;
 mod voice_silences;
 mod watch_sessions;
 mod web_app_messages;
+mod webhook_pictures;
 mod webhooks;
 mod write_refusal;
 

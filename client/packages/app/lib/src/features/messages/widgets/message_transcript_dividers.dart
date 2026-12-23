@@ -12,21 +12,23 @@ library;
 
 import 'package:slimm_data/data.dart';
 
+import '../providers/posted_as.dart';
+
 /// Longer read as a wall of text with no name on it (owner, 2026-08-13), and
 /// shorter splits a burst of lines; the same at every message density.
 const messageGroupWindow = Duration(minutes: 1);
 
 /// A continuation of the same author's previous message inside
 /// [messageGroupWindow] drops its avatar and header. A webhook posting under a
-/// different username starts a new group so its label shows, and so does a
+/// different name or picture starts a new group so both show, and so does a
 /// reply, whose context line joins to its own avatar. Inside a thread
 /// ([inThread]) a reply to the line just above, or to the thread's first
 /// message [threadRootId], draws no context line, so it groups like any message.
 bool isGrouped(
   Message message,
   Message? previous, {
-  String? webhookUsername,
-  String? previousWebhookUsername,
+  PostedAs posted = postedAsNobody,
+  PostedAs previousPosted = postedAsNobody,
   bool inThread = false,
   String? threadRootId,
 }) =>
@@ -36,7 +38,7 @@ bool isGrouped(
             (message.replyToId == previous.id ||
                 message.replyToId == threadRootId))) &&
     previous.authorId == message.authorId &&
-    webhookUsername?.trim() == previousWebhookUsername?.trim() &&
+    posted == previousPosted &&
     (message.createdAt - previous.createdAt).abs() <
         messageGroupWindow.inMilliseconds;
 

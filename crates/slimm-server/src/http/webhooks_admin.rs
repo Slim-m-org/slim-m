@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Minting, listing, renaming, rotating and revoking webhooks. See
+//! Minting, listing, renaming, picturing, rotating and revoking webhooks. See
 //! `docs/decisions/0030-incoming-webhooks.md`, and its "admin surface"
 //! addendum for what this file's routes had to decide beyond delivery.
 //!
@@ -28,8 +28,10 @@ use super::AppState;
 use super::auth::validate_label;
 use super::discord_rights::require_webhook_manager;
 use super::error::ApiError;
-use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
+use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::user_avatars::{drop_avatar, keep_avatar};
+use super::users::AVATAR_MAX_BYTES;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId, WebhookId};
 use crate::permissions::Permissions;
@@ -47,6 +49,14 @@ pub fn routes() -> Router<AppState> {
         .route("/webhooks/{webhook_id}/rotate", post(rotate))
         .route("/webhooks/{webhook_id}/revoke", post(revoke))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .merge(
+            Router::new()
+                .route(
+                    "/webhooks/{webhook_id}/avatar",
+                    post(set_picture).delete(remove_picture),
+                )
+                .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize)),
+        )
 }
 
 #[derive(Deserialize)]
@@ -64,6 +74,9 @@ struct RenameWebhookDto {
 #[derive(Serialize)]
 struct WebhookDto {
     id: String,
+    /// The account its posts are by, whose picture is the webhook's: `GET /users/{id}/avatar`.
+    user_id: String,
+    avatar_updated_at: Option<i64>,
     channel_id: String,
     label: String,
     created_at: i64,
@@ -77,6 +90,8 @@ impl From<Webhook> for WebhookDto {
     fn from(webhook: Webhook) -> Self {
         Self {
             id: webhook.id.to_string(),
+            user_id: webhook.principal_id.to_string(),
+            avatar_updated_at: webhook.avatar_updated_at,
             channel_id: webhook.channel_id.to_string(),
             label: webhook.label,
             created_at: webhook.created_at,
@@ -260,6 +275,48 @@ async fn rename(
         }
         None => Err(ApiError::NotFound("no such webhook")),
     }
+}
+
+/// The webhook a caller may give another picture, by the rule of [`rename`].
+async fn to_picture(
+    state: &AppState,
+    parts: &Parts,
+    user: UserId,
+    webhook_id: &str,
+) -> Result<Webhook, ApiError> {
+    require_webhook_manager(state, parts, user).await?;
+    let webhook_id = WebhookId(parse_uuid(webhook_id)?);
+    Ok(reachable(state, user, webhook_id).await?.0)
+}
+
+/// The picture its posts show unless one brings its own, held to what a person's has to be.
+async fn set_picture(
+    State(state): State<AppState>,
+    parts: Parts,
+    AuthedLimited(ctx): AuthedLimited<UPLOAD>,
+    Path(webhook_id): Path<String>,
+    Bytes(body): Bytes,
+) -> Result<Json<WebhookDto>, ApiError> {
+    let webhook = to_picture(&state, &parts, ctx.user_id, &webhook_id).await?;
+    let missing = || ApiError::NotFound("no such webhook");
+    let kept = keep_avatar(&state, webhook.principal_id, body.to_vec()).await?;
+    kept.ok_or_else(missing)?;
+    changed(&state, &webhook);
+    let webhook = state.store.webhook_by_id(webhook.id).await?;
+    Ok(Json(webhook.ok_or_else(missing)?.into()))
+}
+
+async fn remove_picture(
+    State(state): State<AppState>,
+    parts: Parts,
+    Authed(ctx): Authed,
+    Path(webhook_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    let webhook = to_picture(&state, &parts, ctx.user_id, &webhook_id).await?;
+    drop_avatar(&state, webhook.principal_id).await?;
+    changed(&state, &webhook);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Issues a new token for a webhook, keeping its principal. The old URL 404s

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT w.id AS \"id!: WebhookId\", w.user_id AS \"user_id!: UserId\",\n                      w.channel_id AS \"channel_id!: ChannelId\", w.label,\n                      w.created_at, w.last_delivery_at,\n                      w.created_by AS \"created_by?: UserId\",\n                      creator.display_name AS \"created_by_display_name?\"\n               FROM webhooks w\n               LEFT JOIN users creator ON creator.id = w.created_by\n               WHERE w.id = ?",
+  "query": "SELECT w.id AS \"id!: WebhookId\", w.user_id AS \"user_id!: UserId\",\n                      w.channel_id AS \"channel_id!: ChannelId\", w.label,\n                      w.created_at, w.last_delivery_at,\n                      w.created_by AS \"created_by?: UserId\",\n                      creator.display_name AS \"created_by_display_name?\",\n                      own.avatar_updated_at AS \"avatar_updated_at?\"\n               FROM webhooks w\n               LEFT JOIN users own ON own.id = w.user_id\n               LEFT JOIN users creator ON creator.id = w.created_by\n               WHERE w.id = ?",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,17 @@
             "name": "display_name"
           }
         }
+      },
+      {
+        "name": "avatar_updated_at?",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_updated_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -103,8 +114,9 @@
       false,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "11b2b4c040407153c03cf56013f6239f825347c72d9841f29729b960baf697fc"
+  "hash": "e4871536fc40ae2bfab790496b43f237ed064b58c4da0db1bb56adf52bb9876d"
 }

@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/posted_as.dart';
 import 'preview_emoji_text.dart';
 
 /// [authorId]'s name as of the last time [profiles] was asked about them.
@@ -65,6 +66,47 @@ String _label({
   if (authorId == null) return 'Deleted user';
   if (present) return profile?.displayName ?? 'Deleted user';
   return cachedDisplayName ?? 'Unknown';
+}
+
+/// Whom a surface shows as a message's author. [picture] is a post's own, as
+/// in [PostedAs], and [spoken] the name where no badge stands beside it.
+typedef ShownAuthor = ({
+  String name,
+  String spoken,
+  String? picture,
+  String? userId,
+  api.UserProfile? profile,
+});
+
+/// The author of a message with the labels its post was made under.
+///
+/// Those count only while [resolution] is a webhook or a bot, which is also
+/// when [authorBadges] has a badge for it: a name and picture that may be a
+/// member's are never shown without one.
+ShownAuthor shownAuthor({
+  required String? authorId,
+  required String? cachedDisplayName,
+  required AuthorResolution resolution,
+  PostedAs posted = postedAsNobody,
+}) {
+  final profile = resolution.profile;
+  final isBot = profile?.isBot ?? false;
+  final isLabelled = isBot || (profile?.isWebhook ?? false);
+  final label = isLabelled ? posted.name : null;
+  final name =
+      label ??
+      authorLabelResolved(
+        authorId: authorId,
+        cachedDisplayName: cachedDisplayName,
+        resolution: resolution,
+      );
+  return (
+    name: name,
+    spoken: label == null ? name : postedNameInWords(label, isBot: isBot),
+    picture: isLabelled ? posted.picture : null,
+    userId: authorId,
+    profile: profile,
+  );
 }
 
 /// The Bot/Webhook badge chips for [profile], meant to sit directly after a

@@ -253,6 +253,7 @@ class Message {
     this.threadParentChannelId,
     this.embeds = const [],
     this.webhookUsername,
+    this.webhookAvatarToken,
     this.viaModule,
     this.viaCommand,
     this.repostOfAuthorId,
@@ -375,6 +376,10 @@ class Message {
   /// beside the webhook badge, never in place of it.
   final String? webhookUsername;
 
+  /// The picture a webhook post has of its own, redeemed like an embed's.
+  /// Shown beside the webhook badge, never in place of it.
+  final String? webhookAvatarToken;
+
   /// The module that posted this message, null on every other one.
   final ViaModule? viaModule;
 
@@ -453,6 +458,7 @@ class Message {
                 .toList(growable: false) ??
             const [],
         webhookUsername: json['webhook_username'] as String?,
+        webhookAvatarToken: json['webhook_avatar_token'] as String?,
         viaModule: json['via_module'] == null
             ? null
             : ViaModule.fromJson(json['via_module'] as Map<String, dynamic>),

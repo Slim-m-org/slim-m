@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-107 done, 36 partly, 19 missing, 83 not planned.
+110 done, 33 partly, 19 missing, 83 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | done |
 | update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | partly: is the channel's topic, needs Manage Channels |
 | list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | done |
-| create_webhook | `POST /channels/{channel_id}/webhooks` | partly: no picture |
+| create_webhook | `POST /channels/{channel_id}/webhooks` | done |
 | get_gateway | `GET /gateway` | done |
 | get_bot_gateway | `GET /gateway/bot` | done |
 | get_guild_template | `GET /guilds/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
@@ -239,11 +239,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_user | `GET /users/{user_id}` | done |
 | list_voice_regions | `GET /voice/regions` | done |
 | get_webhook | `GET /webhooks/{webhook_id}` | done |
-| update_webhook | `PATCH /webhooks/{webhook_id}` | partly: the name, not the picture or the channel |
+| update_webhook | `PATCH /webhooks/{webhook_id}` | partly: not the channel |
 | delete_webhook | `DELETE /webhooks/{webhook_id}` | done |
 | get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | done |
-| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: no picture for one message |
-| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | partly: the name, not the picture |
+| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | done |
+| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | done |
 | delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | done |
 | execute_github_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/github` | missing |
 | get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
@@ -305,7 +305,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A server edit is several native changes**, made in the order settings, quiet room, icon, banner. Each sends a GUILD_UPDATE of its own, so the first may still have the old picture. When one is refused, those before it stay.
 - **A voice channel's status** is the topic of that channel here. It takes Manage Channels, and it stays when the call ends.
 - **AutoMod rules cannot be answered from anything slim-m has.** There are no word filters and nothing else that reads messages before they are shown: moderation here is people, reports and blocks, by decision. A bot that asks for them gets an empty list and may not make one. A bot that keeps its own word list works, since it deletes what it finds. Rules would need a filter of slim-m's own first, which is a product decision and not one of this API.
-- **Webhooks a bot made** post as the bot itself, under the name the webhook or the message has. `webhook_id` and the author's name read as on Discord; the picture is always the bot's. `avatar_url` and `avatar` are taken and left out.
+- **Webhooks a bot made** post as the bot itself, under the name the webhook or the message has. `webhook_id` and the author's name read as on Discord; the picture is the post's `avatar_url`, else the webhook's, else the bot's. A post's outside picture is shown to people and reads as `avatar: null`; an address no embed could show is left out and the post lands.
 - **Webhooks a person made** only post text and embeds, into their own channel. Reading, changing or deleting with their token is 50013, and `thread_id` is refused.
 - **Manage Webhooks** is Manage Server. A bot can also be approved for it alone, and holds it in every channel it sees: no overwrite can give or deny it. It is shown other people's webhooks without their token, and may rename and delete them.
 - **A webhook stays in its channel.** A new `channel_id` is refused as a wrong value. Threads have none of their own (50024).

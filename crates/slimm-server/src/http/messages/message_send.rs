@@ -87,6 +87,11 @@ pub(super) async fn send(
         .map(|Extension(sent_as)| sent_as)
         .unwrap_or_default();
     let mut under = post_name(sent_as.name.as_deref())?;
+    let picture = super::super::webhook_pictures::taken(
+        sent_as.picture.as_deref(),
+        true,
+        &state.link_previews,
+    );
     let mut embeds = embeds::honored_for_send(&state, (ctx.user_id, &inside), req.embeds).await?;
     let mut components = super::message_components::honored_for_send(
         &state,
@@ -223,6 +228,10 @@ pub(super) async fn send(
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
         }
+        if let Some(url) = &picture {
+            let stored = state.store.set_webhook_message_picture(id, url).await;
+            after_commit("its picture", stored);
+        }
         bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
     }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
@@ -254,7 +263,7 @@ pub(super) async fn send(
     let ids = [id];
     let (attachments, forwarded, stored_embeds, stored_components) = tokio::join!(
         state.store.attachments_for_messages(&ids),
-        state.store.forwards_for_messages(&ids),
+        super::message_forwards::summaries(&state.store, &ids),
         embeds::store_and_reload(&state, id, sent.fresh, &embeds),
         super::message_components::store_and_reload(&state, id, sent.fresh, &components),
     );
@@ -331,10 +340,12 @@ pub(super) async fn send(
 
     let mut dto: MessageDto = sent.message.into();
     dto.attachments = attachments.into_iter().map(AttachmentDto::from).collect();
-    dto.forwarded = forwarded.map(Into::into);
+    dto.forwarded = forwarded
+        .map(|summary| super::message_forwards::ForwardedDto::new(&state.link_previews, summary));
     dto.embeds = embeds::dtos_from_stored(&state.link_previews, stored_embeds);
     dto.components = stored_components;
     dto.webhook_username = under;
+    dto.webhook_avatar_token = picture.and_then(|url| state.link_previews.embed_image_token(&url));
     dto.link_previews_removed = sent_as.hides_previews;
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     dto.layout = layout.map(|layout| super::message_layouts::dtos(&state.link_previews, layout));

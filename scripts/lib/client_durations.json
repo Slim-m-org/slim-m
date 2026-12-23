@@ -1531,6 +1531,7 @@
 "test/features/messages/voice_transcript_reconnect_test.dart": 2.8,
 "test/features/messages/webhook_badge_test.dart": 1.0,
 "test/features/messages/webhook_label_grouping_test.dart": 1.7,
+"test/features/messages/webhook_post_picture_test.dart": 3.0,
 "test/features/modules/app_launch_bad_reply_test.dart": 0.8,
 "test/features/modules/app_launch_match_test.dart": 0.9,
 "test/features/modules/app_launch_unmount_test.dart": 1.4,

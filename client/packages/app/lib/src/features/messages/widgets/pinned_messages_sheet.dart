@@ -16,12 +16,13 @@ import '../../channels/providers/channel_permissions.dart';
 import '../../channels/providers/pins_controller.dart';
 import '../../settings/providers/display_density.dart';
 import '../../members/providers/user_profiles.dart';
+import '../providers/posted_as.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import 'message_jump.dart';
 import 'message_preview_text.dart';
 import '../../../widgets/sheet_item_list.dart';
-import '../../members/widgets/user_avatar.dart';
 
 /// Marks the sizing box around the sheet's body, so a test can measure it
 /// directly rather than inferring the fix from a screenshot.
@@ -174,10 +175,11 @@ class _PinnedMessageRowState extends ConsumerState<PinnedMessageRow>
         (m) => authorResolution(m, pin.message.authorId ?? ''),
       ),
     );
-    final name = authorLabelResolved(
+    final author = shownAuthor(
       authorId: pin.message.authorId,
       cachedDisplayName: pin.message.authorDisplayName,
       resolution: resolution,
+      posted: postedAsOf(pin.message),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,12 +208,8 @@ class _PinnedMessageRowState extends ConsumerState<PinnedMessageRow>
               messageId: pin.message.id,
             );
           },
-          leading: UserAvatar(
-            userId: pin.message.authorId,
-            name: name,
-            size: density.listAvatarSize,
-          ),
-          title: AuthorNameLine(name: name, profile: resolution.profile),
+          leading: AuthorAvatar(author: author, size: density.listAvatarSize),
+          title: AuthorNameLine(name: author.name, profile: author.profile),
           subtitle: MessagePreviewText(
             messageId: pin.message.id,
             content: pin.message.content,

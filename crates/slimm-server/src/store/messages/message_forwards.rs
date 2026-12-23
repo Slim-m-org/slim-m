@@ -54,6 +54,9 @@ pub struct ForwardSummary {
     /// Null once the origin's author is anonymized, exactly as on a message.
     pub author_display_name: Option<String>,
     pub author_avatar_updated_at: Option<i64>,
+    /// The name and picture the original was posted under, through a webhook. They go with it.
+    pub webhook_username: Option<String>,
+    pub webhook_picture: Option<String>,
     /// The original was deleted or aged out; the origin fields are then blank.
     pub removed: bool,
 }
@@ -148,10 +151,13 @@ impl Store {
                     f.origin_author_id, f.origin_created_at, f.origin_content, \
                     f.origin_removed_at IS NOT NULL AS removed, \
                     u.display_name AS author_display_name, \
-                    u.avatar_updated_at AS author_avatar_updated_at \
+                    u.avatar_updated_at AS author_avatar_updated_at, \
+                    n.username AS webhook_username, p.url AS webhook_picture \
              FROM message_forwards f \
              LEFT JOIN users u \
                     ON u.id = f.origin_author_id AND u.deleted_at IS NULL \
+             LEFT JOIN webhook_message_usernames n ON n.message_id = f.origin_message_id \
+             LEFT JOIN webhook_message_pictures p ON p.message_id = f.origin_message_id \
              WHERE f.message_id IN (",
         );
         let mut separated = builder.separated(", ");
@@ -176,6 +182,8 @@ impl Store {
                 },
                 author_display_name: row.try_get("author_display_name")?,
                 author_avatar_updated_at: row.try_get("author_avatar_updated_at")?,
+                webhook_username: row.try_get("webhook_username")?,
+                webhook_picture: row.try_get("webhook_picture")?,
                 removed: row.try_get("removed")?,
             };
             out.push((message_id, summary));

@@ -146,7 +146,7 @@ class MessageRowColumn extends ConsumerWidget {
       MessageRowHeader(
         key: MessageRowHeader.headerKey,
         message: message,
-        webhookUsername: extras.webhookUsername,
+        posted: extras.posted,
         editing: editing,
         // Compact has no hover to reserve for, and no room to spare.
         nameReserve: MessageHoverToolbar.clearance(compact: compact).right,
@@ -299,6 +299,7 @@ class MessageRowColumn extends ConsumerWidget {
       padding: const EdgeInsets.only(top: AppSpacing.s4),
       child: ForwardedMessageCard(
         forwarded: forwarded,
+        posted: extras.forwardedAs,
         body: note.isEmpty
             ? null
             : MessageBody(

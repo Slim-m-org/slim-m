@@ -40,6 +40,13 @@ String _webhookJson({int? lastDeliveryAt}) => jsonEncode({
   'created_by_display_name': 'root',
 });
 
+/// The photo menu opening or closing, and the list read again behind it.
+Future<void> _menuMoves(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(seconds: 1));
+}
+
 Future<void> _pump(
   WidgetTester tester,
   http.Response Function(http.Request) handler, {
@@ -135,6 +142,40 @@ void main() {
       find.text('http://localhost:8080/webhooks/wh-1/fresh-token'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a webhook with a picture shows it and can lose it', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    var pictured = true;
+    await _pump(tester, (request) {
+      asked.add('${request.method} ${request.url.path}');
+      if (request.method == 'DELETE') pictured = false;
+      if (request.method != 'GET' || request.url.path != '/webhooks') {
+        return http.Response('', request.method == 'GET' ? 404 : 204);
+      }
+      final webhook = jsonDecode(_webhookJson()) as Map<String, dynamic>
+        ..['user_id'] = 'account-1'
+        ..['avatar_updated_at'] = pictured ? 7 : null;
+      return http.Response(jsonEncode([webhook]), 200, headers: _json);
+    }, width: 360);
+    expect(asked, contains('GET /users/account-1/avatar'));
+
+    final change = find.bySemanticsLabel('Change the picture of sonarr');
+    await tester.tap(change);
+    await _menuMoves(tester);
+    await tester.tap(find.text('Remove photo'));
+    await waitUntil(tester, () => !pictured);
+    expect(asked, contains('DELETE /webhooks/wh-1/avatar'));
+    await _menuMoves(tester);
+    await tester.tap(change);
+    await _menuMoves(tester);
+    expect(find.text('Choose photo'), findsOneWidget);
+    expect(find.text('Remove photo'), findsNothing);
+    // The picture's own cache timer.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
   });
 
   testWidgets('rotating again waits until the shown URL is dismissed', (

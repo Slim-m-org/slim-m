@@ -28,7 +28,7 @@ use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use slimm_discord::ids::Snowflake;
+use slimm_discord::ids::{Kind, Snowflake};
 use uuid::Uuid;
 
 use super::Discord;
@@ -264,7 +264,14 @@ async fn pictured(
 ) -> Option<(UserId, i64)> {
     let store = &discord.app.store;
     let id = Snowflake::parse(user)?;
-    let id = Ids(store).find_user(id).await.ok()??;
+    let ids = Ids(store);
+    let id = match ids.find_user(id).await.ok()? {
+        Some(user) => user,
+        None => {
+            let webhook = ids.find(Kind::Webhook, id).await.ok()??;
+            UserId(store.account_of_webhook(webhook).await.ok()??)
+        }
+    };
     let person = store.user_profile(id).await.ok()??;
     let changed = match what {
         "banner" => person.banner_updated_at?,

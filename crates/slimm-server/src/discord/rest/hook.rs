@@ -19,7 +19,7 @@ use crate::discord::interactions::Pass;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::posting::Bot;
-use crate::discord::view::View;
+use crate::discord::view::{View, picture_hash};
 use crate::http::in_process::Payer;
 use crate::ids::WebhookId;
 use crate::ratelimit::Class;
@@ -122,14 +122,27 @@ impl Hook {
     }
 }
 
+/// Since when a webhook has the picture it has.
+pub(super) async fn own_picture(
+    discord: &Discord,
+    webhook: &WebhookContext,
+) -> anyhow::Result<Option<i64>> {
+    let account = discord.app.store.user_profile(webhook.principal_id).await?;
+    Ok(account.and_then(|account| account.avatar_updated_at))
+}
+
 /// The webhook as its own token shows it: without the person who made it.
 pub(super) async fn described(
     discord: &Discord,
     webhook: &WebhookContext,
     token: &str,
 ) -> Answer<WireWebhook> {
-    let ids = Ids(&discord.app.store);
+    let store = &discord.app.store;
+    let (ids, account) = (Ids(store), webhook.principal_id);
+    let key = store.discord_key().await?;
+    let picture = own_picture(discord, webhook).await?;
     Ok(WireWebhook {
+        avatar: picture.map(|at| picture_hash(&key, "avatar", account.0, at)),
         id: ids.out(Kind::Webhook, webhook.id.0).await?,
         kind: TYPE_INCOMING,
         guild_id: Some(ids.guild().await?),

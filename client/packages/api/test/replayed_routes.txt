@@ -59,6 +59,7 @@ DELETE /space/icon
 DELETE /space/themes/$themeId
 DELETE /voice/transcripts/$id
 DELETE /voice/transcripts/$transcriptId/marks/$markId
+DELETE /webhooks/$webhookId/avatar
 PUT /categories/$categoryId/overwrites
 PUT /categories/order
 PUT /channels/$channelId/canvas/cursor

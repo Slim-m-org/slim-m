@@ -21,6 +21,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/live_events.dart';
 import 'hydrated_ranges.dart';
 import 'message_extras_model.dart';
+import 'posted_as.dart';
 import 'poll_local_vote.dart';
 import 'poll_vote_failure.dart' show pollVotesInFlightProvider;
 import 'reaction_tally.dart';
@@ -249,6 +250,17 @@ class MessageExtrasController
     // Same rule as components: a bot can replace or clear them, so a REST fetch replaces.
     embeds: _list(message.embeds, existing?.embeds, replace: authoritative),
     webhookUsername: message.webhookUsername ?? existing?.webhookUsername,
+    // Replaced by a fetch: a webhook's own picture gets a new token when it changes.
+    webhookAvatarToken: authoritative
+        ? message.webhookAvatarToken
+        : message.webhookAvatarToken ?? existing?.webhookAvatarToken,
+    forwardedAs: switch (message.forwarded) {
+      null => existing?.forwardedAs ?? postedAsNobody,
+      final original => postedAs(
+        name: original.webhookUsername,
+        picture: original.webhookAvatarToken,
+      ),
+    },
     viaModule: message.viaModule ?? existing?.viaModule,
     viaCommand: message.viaCommand ?? existing?.viaCommand,
     repostOfAuthorId: message.repostOfAuthorId ?? existing?.repostOfAuthorId,

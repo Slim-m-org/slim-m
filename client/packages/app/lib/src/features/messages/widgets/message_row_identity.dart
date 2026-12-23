@@ -16,10 +16,11 @@ import '../../../format.dart';
 import '../../settings/providers/display_density.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../../members/providers/user_profiles.dart';
+import '../providers/posted_as.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'author_profile_tap_target.dart';
 import '../../members/widgets/role_color.dart';
-import '../../members/widgets/user_avatar.dart';
 
 /// `HH:mm` or a 12-hour equivalent, following [use24Hour]. Fixed width
 /// matters here: a grouped message puts its time in the avatar-wide gutter, and a
@@ -249,6 +250,7 @@ class MessageRowLeading extends ConsumerWidget {
     required this.grouped,
     required this.message,
     required this.hovered,
+    this.posted = postedAsNobody,
     this.railBacking,
   });
 
@@ -262,12 +264,13 @@ class MessageRowLeading extends ConsumerWidget {
   /// header time's job on the group's first message.
   final bool hovered;
 
+  final PostedAs posted;
+
   /// See [_ContinuationGutterMark.railBacking].
   final Color? railBacking;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     // The column's width, which the continuation gutter shares with the avatar.
     final avatarSize = ref.watch(messageDensityControllerProvider).avatarSize;
 
@@ -291,22 +294,15 @@ class MessageRowLeading extends ConsumerWidget {
       ),
     );
 
+    final author = shownAuthor(
+      authorId: message.authorId,
+      cachedDisplayName: message.authorDisplayName,
+      resolution: resolution,
+      posted: posted,
+    );
+    final avatar = AuthorAvatar(author: author, size: avatarSize);
     if (resolution.profile?.isWebhook ?? false) {
-      return Container(
-        width: avatarSize,
-        height: avatarSize,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: tokens.surfaceRaised,
-          border: Border.all(color: tokens.borderSubtle),
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
-        child: Icon(
-          AppIcons.code,
-          size: AppSizes.icon20,
-          color: tokens.textSecondary,
-        ),
-      );
+      return ExcludeSemantics(child: avatar);
     }
 
     // Decorative once there is nothing to open (the header beside it already
@@ -317,15 +313,7 @@ class MessageRowLeading extends ConsumerWidget {
       semanticLabel: 'View profile',
       decorativeWhenUnresolved: true,
       fingerTarget: true,
-      child: UserAvatar(
-        userId: message.authorId,
-        name: authorLabelResolved(
-          authorId: message.authorId,
-          cachedDisplayName: message.authorDisplayName,
-          resolution: resolution,
-        ),
-        size: avatarSize,
-      ),
+      child: avatar,
     );
   }
 }
@@ -339,7 +327,7 @@ class MessageRowHeader extends ConsumerWidget {
   const MessageRowHeader({
     super.key,
     required this.message,
-    this.webhookUsername,
+    this.posted = postedAsNobody,
     this.editing = false,
     this.assumeBot = false,
     this.nameReserve = 0,
@@ -363,9 +351,8 @@ class MessageRowHeader extends ConsumerWidget {
   /// Adds the EDITING tag, so a row being edited says so on its first line.
   final bool editing;
 
-  /// A webhook's per-post label, drawn as the name only while the author
-  /// resolves to a webhook or a bot, so a badge always sits beside it.
-  final String? webhookUsername;
+  /// See [shownAuthor] for when its name is the one drawn.
+  final PostedAs posted;
 
   /// An author who has not resolved yet reads as neither a bot nor a
   /// webhook, so a badge is absent until the profile is known rather than
@@ -381,15 +368,13 @@ class MessageRowHeader extends ConsumerWidget {
       ),
     );
     final isWebhook = resolution.profile?.isWebhook ?? false;
-    final label = webhookUsername?.trim();
     final isBot = assumeBot || (resolution.profile?.isBot ?? false);
-    final name = (isWebhook || isBot) && label != null && label.isNotEmpty
-        ? label
-        : authorLabelResolved(
-            authorId: message.authorId,
-            cachedDisplayName: message.authorDisplayName,
-            resolution: resolution,
-          );
+    final name = shownAuthor(
+      authorId: message.authorId,
+      cachedDisplayName: message.authorDisplayName,
+      resolution: resolution,
+      posted: posted,
+    ).name;
     final nameColor = memberNameColor(resolution.profile, tokens.surfaceBase);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s4),

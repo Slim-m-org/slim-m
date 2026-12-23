@@ -289,6 +289,8 @@ async fn create(
         .map(|Extension(sent_as)| sent_as)
         .unwrap_or_default();
     let mut under = post_name(sent_as.name.as_deref())?;
+    let picture =
+        super::webhook_pictures::taken(sent_as.picture.as_deref(), true, &state.link_previews);
     refuse_hidden_poll_text(&req.question, &req.options)?;
     let id = MessageId(parse_uuid(&req.id)?);
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
@@ -388,6 +390,10 @@ async fn create(
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
         }
+        if let Some(url) = &picture {
+            let stored = state.store.set_webhook_message_picture(id, url).await;
+            after_commit("its picture", stored);
+        }
         super::thread_care::bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
@@ -442,6 +448,7 @@ async fn create(
     }
 
     dto.webhook_username = under;
+    dto.webhook_avatar_token = picture.and_then(|url| state.link_previews.embed_image_token(&url));
     dto.link_previews_removed = sent_as.hides_previews;
     Ok(Json(dto))
 }

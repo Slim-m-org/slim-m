@@ -163,8 +163,9 @@ Popular bots rest on that, so there are two kinds now:
   All webhooks of one bot together may do three times what one may.
   In a channel with slow mode their messages count as the bot's, since the bot is their author.
 
-For the owner to decide: whether a webhook may show a picture for one message.
-0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
+A webhook has a picture and a post through it may bring another (`avatar_url`), always with the bot label beside it; see the last addendum of 0030.
+An outside one is loaded by the server like an embed's picture, and an address of an avatar here is shown from here.
+Bots read `avatar` for the webhook's own picture only: for one from outside it is null, because there is no file here that a hash could name.
 
 ## Emoji, polls and sounds
 

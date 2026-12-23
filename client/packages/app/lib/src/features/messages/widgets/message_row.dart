@@ -367,6 +367,7 @@ class MessageRow extends ConsumerWidget {
           key: MessageRowLeading.leadingKey,
           grouped: grouped,
           message: message,
+          posted: extras.posted,
           hovered: v.hovered && !v.inlineTime,
           railBacking: _railBacking(v),
         ),

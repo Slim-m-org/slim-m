@@ -12,6 +12,7 @@ use super::super::apps::AppSurfaceDto;
 use super::super::embeds;
 use super::super::link_preview::LinkPreviews;
 use super::super::message_dto::{CallDto, CodeRunDto, ViaModuleDto};
+use super::super::messages::message_forwards::ForwardedDto;
 use super::super::messages::message_layouts;
 use super::super::polls::PollDto;
 use super::{AttachmentDto, MessageDto, frames::ServerFrame};
@@ -110,7 +111,8 @@ fn created(
         .into_iter()
         .map(AttachmentDto::from)
         .collect();
-    dto.forwarded = extras.forwarded.map(Into::into);
+    let forwarded = extras.forwarded;
+    dto.forwarded = forwarded.map(|summary| ForwardedDto::new(link_previews, summary));
     // Without these an app or a poll arrives blank until the next cold read.
     dto.app_surface = extras.app_surface.map(AppSurfaceDto::from);
     dto.poll = extras.poll.map(PollDto::from);
@@ -144,6 +146,8 @@ fn created(
 /// What a fresh and an edited message are told alike, whoever reads them.
 fn with_facts(dto: &mut MessageDto, link_previews: &LinkPreviews, facts: &CreatedFacts) {
     dto.webhook_username = facts.webhook_username.clone();
+    let picture = facts.webhook_picture.as_deref();
+    dto.webhook_avatar_token = picture.and_then(|url| link_previews.embed_image_token(url));
     dto.via_module = facts.module_origin.clone().map(ViaModuleDto::from);
     let layout = facts.layout.clone();
     dto.layout = layout.map(|layout| message_layouts::dtos(link_previews, layout));
@@ -175,7 +179,7 @@ pub(super) async fn edited(
     let seq = message.seq.0;
     let message_id = message.id;
     let mut dto = MessageDto::from(message);
-    dto.forwarded = forwarded.map(Into::into);
+    dto.forwarded = forwarded.map(|summary| ForwardedDto::new(link_previews, summary));
     dto.call = call.map(CallDto::from);
     let facts = lookups.get(store, message_id).await.map_err(|_| ())?;
     with_facts(&mut dto, link_previews, facts);

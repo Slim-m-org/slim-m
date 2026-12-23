@@ -23,6 +23,7 @@ use crate::hub::Event;
 use crate::ids::UserId;
 use crate::media;
 use crate::ratelimit::Class;
+use crate::store::User;
 
 /// Uploads (or replaces) the caller's avatar. Deliberately not an attachment:
 /// one mutable image per user, keyed by user id rather than content hash, and
@@ -42,6 +43,18 @@ pub(super) async fn upload_avatar(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
+    let user = keep_avatar(&state, ctx.user_id, body.to_vec()).await?;
+    let user = user.ok_or(ApiError::Unauthorized)?;
+    Ok(Json(to_dto(&state.store, user).await?))
+}
+
+/// Takes `body` as the picture of `user_id`, for a caller who may change it. `None` when that
+/// account is gone.
+pub(super) async fn keep_avatar(
+    state: &AppState,
+    user_id: UserId,
+    body: Vec<u8>,
+) -> Result<Option<User>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
     }
@@ -57,26 +70,23 @@ pub(super) async fn upload_avatar(
         },
     )?;
 
-    let user_id = ctx.user_id.to_string();
-    let body = media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?;
+    let body = media::fit_profile_image(body, media::AVATAR_SIDE).await?;
     let _guard = state.media.profile_guard().await;
     state
         .media
-        .write_avatar(&user_id, body)
+        .write_avatar(&user_id.to_string(), body)
         .await
         .map_err(|err| {
             tracing::error!(error = %err, "failed to write an uploaded avatar");
             ApiError::Internal
         })?;
 
-    let user = state
-        .store
-        .set_avatar_updated(ctx.user_id)
-        .await?
-        .ok_or(ApiError::Unauthorized)?;
+    let user = state.store.set_avatar_updated(user_id).await?;
     // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
-    state.hub.publish(Event::ProfileChanged(ctx.user_id));
-    Ok(Json(to_dto(&state.store, user).await?))
+    if user.is_some() {
+        state.hub.publish(Event::ProfileChanged(user_id));
+    }
+    Ok(user)
 }
 
 /// Removes the caller's avatar.
@@ -86,21 +96,27 @@ pub(super) async fn delete_avatar(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::ProfileEdit)?;
+    drop_avatar(&state, ctx.user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes the picture of `user_id` away, for a caller who may change it.
+pub(super) async fn drop_avatar(state: &AppState, user_id: UserId) -> Result<(), ApiError> {
     let _guard = state.media.profile_guard().await;
     let had_avatar = state
         .store
-        .user_profile(ctx.user_id)
+        .user_profile(user_id)
         .await?
         .is_some_and(|user| user.avatar_updated_at.is_some());
-    state.store.clear_avatar(ctx.user_id).await?;
-    if let Err(err) = state.media.delete_avatar(&ctx.user_id.to_string()).await {
+    state.store.clear_avatar(user_id).await?;
+    if let Err(err) = state.media.delete_avatar(&user_id.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared avatar file");
     }
     // Only when a picture was there: clearing nothing changes nothing for anyone to refetch.
     if had_avatar {
-        state.hub.publish(Event::ProfileChanged(ctx.user_id));
+        state.hub.publish(Event::ProfileChanged(user_id));
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 /// Fetches a user's avatar bytes. Any authenticated caller may fetch any
