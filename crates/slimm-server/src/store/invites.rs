@@ -181,6 +181,19 @@ impl Store {
         Ok(revoked)
     }
 
+    /// The codes of the invites `creators` made that are not revoked.
+    pub async fn invites_made_by(&self, creators: &[UserId]) -> anyhow::Result<Vec<String>> {
+        let mut query = sqlx::QueryBuilder::new(
+            "SELECT code FROM invites WHERE revoked_at IS NULL AND created_by IN (",
+        );
+        let mut list = query.separated(", ");
+        for creator in creators {
+            list.push_bind(*creator);
+        }
+        query.push(")");
+        Ok(query.build_query_scalar().fetch_all(&self.pool).await?)
+    }
+
     /// Invites, newest first, within `scope`: one account's own, or everyone's, or everyone's but
     /// the role-granting codes a manager could not grant by hand.
     ///

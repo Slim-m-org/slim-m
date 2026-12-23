@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::http::request::Parts;
 
 use super::extract::user_limit_key;
-use crate::ids::{UserId, WebhookId};
+use crate::ids::{ChannelCategoryId, ChannelId, UserId, WebhookId};
 use crate::ratelimit::{Class, RateLimiter, RetryAfter};
-use crate::store::SessionContext;
+use crate::store::{Moves, SessionContext};
 
 /// Put on a request in place of an `Authorization` header.
 #[derive(Clone)]
@@ -68,6 +68,15 @@ pub(crate) struct SentAs {
     pub(crate) name: Option<String>,
     /// Whether its links never get a preview.
     pub(crate) hides_previews: bool,
+    /// Whom it mentions, who come into the private thread it is posted in.
+    pub(crate) mentioned: Vec<UserId>,
+}
+
+/// The few that a request for a new order moves, in place of the whole order it would name.
+#[derive(Clone)]
+pub(crate) enum Moving {
+    Channels(Moves<ChannelId>),
+    Categories(Moves<ChannelCategoryId>),
 }
 
 /// Which budgets one outer call was charged to.

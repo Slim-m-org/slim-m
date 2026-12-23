@@ -102,7 +102,7 @@ impl Store {
                JOIN attachments a ON a.sha256 = per_channel.sha256
                JOIN channels c ON c.id = per_channel.channel_id
                WHERE c.deleted_at IS NULL
-                 AND c.kind != 'dm' AND c.parent_message_id IS NULL
+                 AND c.kind != 'dm' AND c.parent_message_id IS NULL AND c.private_under IS NULL
                GROUP BY c.id
                ORDER BY "bytes!: i64" DESC
                LIMIT ?"#,

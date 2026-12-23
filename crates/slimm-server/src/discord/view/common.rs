@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::shown::Shown;
 use crate::discord::native::dto::{Message, Person};
 use crate::ids::UserId;
-use crate::store::{CustomEmoji, Role, VoiceSilence};
+use crate::store::{CustomEmoji, DiscordRights, Role, VoiceSilence};
 
 type Members = HashMap<UserId, Arc<OnceCell<Option<Member>>>>;
 
@@ -23,6 +23,7 @@ type Members = HashMap<UserId, Arc<OnceCell<Option<Member>>>>;
 pub(crate) struct Common {
     pub(super) guild_id: OnceCell<Snowflake>,
     pub(super) roles: OnceCell<Vec<Role>>,
+    pub(super) bot_rights: OnceCell<HashMap<UserId, DiscordRights>>,
     pub(super) emoji: OnceCell<Vec<CustomEmoji>>,
     pub(super) silences: OnceCell<HashMap<UserId, VoiceSilence>>,
     people: Mutex<HashMap<Uuid, Option<Arc<Person>>>>,

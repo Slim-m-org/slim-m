@@ -111,6 +111,7 @@ use messages::{
 };
 mod diagnostics;
 mod direct_route;
+mod discord_rights;
 mod metrics;
 mod module_breaker;
 pub(crate) mod module_call_audio;
@@ -179,7 +180,7 @@ mod download_links;
 mod favorites;
 mod hold_music;
 mod media_compression;
-mod private_threads;
+pub(crate) mod private_threads;
 mod request_trace;
 mod route_timing;
 mod safety;

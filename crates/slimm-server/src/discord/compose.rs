@@ -140,7 +140,7 @@ pub(crate) async fn draft(
             draft.extras.keep_text(&sent, &native);
         }
         draft.content = Some(native);
-        draft.mentioned = mentioned(view, &sent).await?;
+        draft.mentioned = mentioned(view, &sent, allowed).await?;
     }
     if let Some(sent) = embeds {
         let (mut native, kept) = embeds::to_bodies(sent, &names);
@@ -182,10 +182,16 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
     }
 }
 
-async fn mentioned(view: &View, sent: &str) -> anyhow::Result<Vec<UserId>> {
+/// Those whom `sent` may ping, by name.
+async fn mentioned(
+    view: &View,
+    sent: &str,
+    allowed: Option<&AllowedMentions>,
+) -> anyhow::Result<Vec<UserId>> {
     let mut people = Vec::new();
     for (_, token) in scan_discord(sent) {
         if let DiscordToken::User(id) = token
+            && allowed.is_none_or(|allowed| allowed.user(id))
             && let Some(user) = view.ids().find_user(id).await?
             && !people.contains(&user)
         {

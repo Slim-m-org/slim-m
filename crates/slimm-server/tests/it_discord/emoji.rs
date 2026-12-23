@@ -6,7 +6,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
 use slimm_server::permissions::Permissions;
+use slimm_server::ratelimit::Class;
 
+use super::limits::{leave, limited_with};
 use super::socket::{EVERYTHING, Live};
 use super::support::images::{animated_gif, small_png};
 use super::world::{PLAIN, World};
@@ -265,4 +267,28 @@ async fn an_applications_emoji_are_those_its_own_bot_added() {
     world
         .refused(("POST", &foreign), still("blob"), 404, 10002)
         .await;
+}
+
+/// A bot puts up its whole set when it starts.
+#[tokio::test]
+async fn emoji_have_a_budget_of_their_own() {
+    let (world, limiter, key) = limited_with("emoji-budget", MANAGES).await;
+    leave(&limiter, Class::Upload, &key, 0.0);
+    let own = own_shelf(&world);
+    leave(&limiter, Class::BotEmoji, &key, 1.0);
+    world.ok("POST", &own, still("blob")).await;
+    let late = world.call("POST", &own, still("blob2")).await;
+    assert_eq!(late.status, 429);
+    leave(&limiter, Class::BotEmoji, &key, 2.0);
+    let large = asked("large", "png", &vec![0; 1024 * 1024 + 1]);
+    assert_eq!(world.call("POST", &own, large).await.status, 413);
+    let path = at(&own, &world.get(&own).await["items"][0]);
+    assert!(
+        world
+            .call("PATCH", &path, json!({"name": "x2"}))
+            .await
+            .status
+            == 200
+    );
+    assert_eq!(world.get(&own).await["items"].as_array().unwrap().len(), 1);
 }

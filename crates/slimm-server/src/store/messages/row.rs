@@ -10,6 +10,7 @@ use crate::ids::{ChannelId, MessageId, Seq, UserId};
 use crate::store::Message;
 use crate::store::discord::ids::settle_number;
 use crate::store::messages::message_reads::fetch_message_including_deleted;
+use crate::store::private_thread_room::refuse_reopening;
 
 pub(in crate::store) struct NewRow<'a> {
     pub channel_id: ChannelId,
@@ -52,6 +53,7 @@ pub(in crate::store) async fn insert_message_row(
     conn: &mut SqliteConnection,
     row: &NewRow<'_>,
 ) -> anyhow::Result<Message> {
+    refuse_reopening(&mut *conn, row.channel_id, row.author_id).await?;
     // RETURNING sees the updated row, so `next_seq - 1` is this message's seq.
     let seq = sqlx::query_scalar!(
         r#"UPDATE channel_seq_counters SET next_seq = next_seq + 1

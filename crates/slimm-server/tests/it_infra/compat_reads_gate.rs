@@ -11,6 +11,10 @@ use crate::support::{code_only, rust_files_under};
 
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
+    ("all_discord_rights", "every member sees what a role may do"),
+    ("manages_threads", "is the check"),
+    ("manages_webhooks", "is the check"),
+    ("is_bot", "every member sees who is a bot"),
     ("afk_channel", "an id, and shown only past `sees`"),
     (
         "afk_settings",
@@ -51,6 +55,7 @@ const OPEN: &[(&str, &str)] = &[
     ("everyone_role_id", "the server's own number"),
     ("has_blocked", "the bot's own block list"),
     ("has_permission", "is the check"),
+    ("turn", "reads nothing"),
     ("interaction_at", "the interaction the token was made for"),
     (
         "is_banned",
@@ -154,7 +159,6 @@ const CHECKED: &[(&str, &str, &str)] = &[
         "manages_channels",
     ),
     ("gateway/events/invites.rs", "invite", "may_see_invite"),
-    ("posting.rs", "channel", "sees"),
     ("rest/invites.rs", "invite", "invite"),
     ("rest/hook_posts.rs", "channel", "sees"),
     ("rest/hook_posts.rs", "thread_parent", "sees"),
@@ -194,19 +198,17 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("view/shown.rs", "is_mentioned", "read_message"),
     ("rest/caller.rs", "message", "sees"),
     ("rest/caller.rs", "thread_parent", "sees"),
-    ("rest/thread_edit.rs", "thread_is_locked", "allowed"),
-    (
-        "rest/thread_edit.rs",
-        "set_discord_channel_extras",
-        "allowed",
-    ),
+    ("rest/thread_edit.rs", "channel", "allowed"),
+    ("rest/thread_edit.rs", "discord_channel_extras", "allowed"),
+    ("rest/thread_edit.rs", "edit_thread", "allowed"),
     ("rest/threads.rs", "channel", "hangs_in"),
     ("rest/threads.rs", "set_discord_channel_extras", "hangs_in"),
     ("view/threads.rs", "channel", "visible"),
     ("view/threads.rs", "discord_channel_extras", "visible"),
     ("view/threads.rs", "live_threads_of", "visible"),
     ("view/threads.rs", "message", "visible"),
-    ("view/threads.rs", "private_thread", "visible"),
+    ("view/threads.rs", "newest_message_of", "visible"),
+    ("view/threads.rs", "known_threads", "visible"),
     ("view/threads.rs", "private_thread_members", "visible"),
     ("view/threads.rs", "thread_is_locked", "visible"),
     ("view/threads.rs", "thread_members", "visible"),

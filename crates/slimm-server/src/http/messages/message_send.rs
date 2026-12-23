@@ -17,6 +17,7 @@ use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::in_process::SentAs;
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::super::post_commit::after_commit;
+use super::super::thread_care::bring_in;
 use super::super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
@@ -52,7 +53,8 @@ use crate::store::{NewMessage, SendRules};
 /// this function already computes for the forward check: a retry of a send
 /// that already landed must never be refused for arriving "too soon".
 /// `embeds` is honoured only from a bot, discarded otherwise. `sent_as` is never the
-/// client's to set: see [`SentAs`].
+/// client's to set: see [`SentAs`]. Whom it mentions is honoured only once the message is
+/// stored, so that a refused one brings nobody into a private thread.
 pub(super) async fn send(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
@@ -176,6 +178,7 @@ pub(super) async fn send(
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
         }
+        bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
     }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
     if let Some(author) = repost_author {

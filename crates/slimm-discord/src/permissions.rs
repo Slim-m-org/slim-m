@@ -34,13 +34,13 @@ const IMPLIED: [(u32, u32); 23] = [
     (2, 18),
     (2, 31),
     (2, 35),
+    (2, 36),
     (2, 37),
     (2, 38),
     (2, 46),
     (2, 49),
     (3, 51),
     (4, 34),
-    (4, 36),
     (6, 22),
     (6, 23),
     (6, 27),
@@ -58,6 +58,8 @@ pub const VIEW_CHANNEL: u64 = 1 << 10;
 pub const SEND_MESSAGES: u64 = 1 << 11;
 pub const MANAGE_MESSAGES: u64 = 1 << 13;
 pub const MANAGE_GUILD: u64 = 1 << 5;
+pub const MANAGE_WEBHOOKS: u64 = 1 << 29;
+pub const MANAGE_THREADS: u64 = 1 << 34;
 pub const USE_APPLICATION_COMMANDS: u64 = 1 << 31;
 /// Every bit Discord defines today; what an administrator resolves to.
 pub const ALL: u64 = (1 << 53) - 1 - (1 << 47);
@@ -75,6 +77,12 @@ pub fn to_discord(slim: i64) -> u64 {
 /// [`to_discord`] for resolved rights, where an administrator holds everything.
 pub fn resolved(slim: i64) -> u64 {
     if slim & 1 == 1 { ALL } else { to_discord(slim) }
+}
+
+/// What an overwrite allows and denies. Manage Webhooks counts for the whole server here, so none
+/// can touch it.
+pub fn overwrite(slim: i64) -> u64 {
+    to_discord(slim) & !MANAGE_WEBHOOKS
 }
 
 /// Discord's bits as slim-m stores them; `before` keeps the slim-m bits Discord has no name for.
@@ -135,6 +143,12 @@ mod tests {
     fn an_administrator_has_everything() {
         assert_eq!(resolved(1), ALL);
         assert_eq!(resolved(1 << 1) & SEND_MESSAGES, 0);
+    }
+
+    #[test]
+    fn an_overwrite_on_manage_channels_is_one_on_the_threads_too() {
+        let shown = overwrite(1 << 4 | 1 << 15);
+        assert_eq!(shown & (MANAGE_WEBHOOKS | MANAGE_THREADS), MANAGE_THREADS);
     }
 
     #[test]

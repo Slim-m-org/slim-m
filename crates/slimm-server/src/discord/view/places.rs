@@ -10,7 +10,7 @@ use slimm_discord::channel::Channel as WireChannel;
 
 use super::View;
 use crate::ids::{ChannelCategoryId, ChannelId};
-use crate::store::SharedOverwrites;
+use crate::store::{Channel, SharedOverwrites};
 
 pub(crate) struct Places {
     categories: Vec<(ChannelCategoryId, Arc<WireChannel>)>,
@@ -39,16 +39,16 @@ impl View {
         }
         let all = store.list_channels().await?;
         let parents: Vec<ChannelId> = all.iter().map(|channel| channel.id).collect();
-        for channel in &all {
-            let shown = Arc::new(self.channel(channel).await?);
-            match channel.private_under {
-                Some(_) => threads.push((channel.id, shown)),
-                None => channels.push(Place {
-                    id: channel.id,
-                    category: channel.category_id,
-                    shown,
-                }),
-            }
+        for channel in all.iter().filter(|one| one.private_under.is_none()) {
+            channels.push(Place {
+                id: channel.id,
+                category: channel.category_id,
+                shown: Arc::new(self.channel(channel).await?),
+            });
+        }
+        let private: Vec<&Channel> = all.iter().filter(|c| c.private_under.is_some()).collect();
+        for (thread, shown) in self.private_threads(&private).await? {
+            threads.push((thread.id, Arc::new(shown)));
         }
         let overwrites = store.shared_overwrites(&all).await?;
         for (id, parent) in store.live_threads_of(&parents).await? {

@@ -163,7 +163,7 @@ async fn create(
 }
 
 /// Asked before anything is kept beside a channel, which no native route would refuse.
-async fn manages_channels(caller: &Caller) -> Answer<()> {
+pub(super) async fn manages_channels(caller: &Caller) -> Answer<()> {
     let (store, bot) = (caller.view.store(), caller.view.bot());
     let rights = store.base_permissions(bot).await?;
     match rights.contains(Permissions::MANAGE_CHANNELS) {
@@ -180,6 +180,14 @@ async fn first_overwrites(caller: &Caller, wanted: &Wanted) -> Answer<Option<Vec
     }
 }
 
+/// Takes back what was made when the rest of the request is refused, or a bot that asks again
+/// would have two of them.
+async fn unmake(native: &Native, address: &str) {
+    if let Err(refused) = native.done(Method::DELETE, address, None::<&()>).await {
+        tracing::warn!(status = %refused.status, "a place made in part stays");
+    }
+}
+
 async fn create_category(caller: &Caller, wanted: &Wanted, name: &str) -> Answer<WireChannel> {
     let id = ChannelCategoryId(Uuid::now_v7());
     let mut body = json!({"id": id.to_string(), "name": name});
@@ -193,7 +201,12 @@ async fn create_category(caller: &Caller, wanted: &Wanted, name: &str) -> Answer
             position: Some(position),
             ..Move::default()
         };
-        channel_order::move_categories(caller, &free, &HashMap::from([(id, to)])).await?;
+        let moved = channel_order::move_categories(caller, HashMap::from([(id, to)])).await;
+        if let Err(refused) = moved {
+            let address = format!("/categories/{id}");
+            unmake(&free, &address).await;
+            return Err(refused);
+        }
     }
     let view = caller.look_again();
     let made = view.store().category(id).await?;
@@ -249,7 +262,12 @@ async fn create_channel(
             position: Some(position),
             ..Move::default()
         };
-        channel_order::move_channels(caller, &free, &HashMap::from([(id, to)])).await?;
+        let moved = channel_order::move_channels(caller, HashMap::from([(id, to)])).await;
+        if let Err(refused) = moved {
+            let address = format!("/channels/{id}");
+            unmake(&free, &address).await;
+            return Err(refused);
+        }
     }
     let view = caller.look_again();
     let made = view.store().channel(id).await?;
@@ -287,7 +305,7 @@ async fn edit(
                     ..Move::default()
                 };
                 let moves = HashMap::from([(category.id, to)]);
-                channel_order::move_categories(&caller, &native, &moves).await?;
+                channel_order::move_categories(&caller, moves).await?;
             }
         }
         Spot::Channel(channel) => edit_channel(&caller, &native, &spot, channel, &wanted).await?,
@@ -298,7 +316,7 @@ async fn edit(
                 slow_mode: wanted.rate_limit_per_user,
                 own: &wanted.thread,
             };
-            thread_edit::edit(&caller, &native, &thread, &change).await?;
+            thread_edit::edit(&caller, &thread, &change).await?;
         }
         Spot::Private(_) => return Err(error::WRONG_CHANNEL_TYPE.into()),
     }
@@ -342,7 +360,7 @@ async fn edit_channel(
     };
     if to.position.is_some() || to.parent.is_some() || to.sync {
         let moves = HashMap::from([(channel.id, to)]);
-        channel_order::move_channels(caller, native, &moves).await?;
+        channel_order::move_channels(caller, moves).await?;
     }
     Ok(())
 }

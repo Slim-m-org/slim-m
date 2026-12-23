@@ -14,7 +14,7 @@ use super::files::form;
 use super::interactions::stage_in;
 use super::member_edit::MODERATOR;
 use super::socket::{EVERYTHING, Live};
-use super::support::app::TestApp;
+use super::support::app::{TestApp, register_account};
 use super::world::{PLAIN, Reply, World, now_ms};
 
 #[tokio::test]
@@ -344,9 +344,14 @@ async fn a_message_of_several_native_steps_takes_the_last_one_left() {
     let button = json!({"type": 1, "components": [
         {"type": 2, "style": 1, "label": "Go", "custom_id": "go"}]});
     let one = format!("{messages}/{}", sent["id"].as_str().unwrap());
-    leave(&limiter, Class::Write, &key, 1.0);
-    let change = json!({"content": "new", "components": [button], "flags": 4});
-    assert_eq!(world.ok("PATCH", &one, change).await["content"], "new");
+    for change in [
+        json!({"content": "new", "components": [button], "flags": 4}),
+        json!({"content": "newer", "components": []}),
+    ] {
+        leave(&limiter, Class::Write, &key, 1.0);
+        let after = world.ok("PATCH", &one, change.clone()).await;
+        assert_eq!(after["content"], change["content"]);
+    }
 
     let mut many = Vec::new();
     for _ in 0..66 {
@@ -384,4 +389,30 @@ async fn the_files_of_one_message_take_the_last_upload_left() {
     assert_eq!(sent.status, 200, "{}", sent.body);
     assert_eq!(sent.body["attachments"].as_array().unwrap().len(), 3);
     assert_eq!(send().await.status, 429);
+}
+
+/// Who reacted is read a hundred at a time natively, and is one read here.
+#[tokio::test]
+async fn a_long_list_of_who_reacted_takes_the_last_read_left() {
+    let (world, limiter, key) = limited_with("one-left-people", PLAIN).await;
+    let sent = world.say(json!({"content": "x"})).await;
+    let path = format!(
+        "/channels/{}/messages/{}/reactions/%F0%9F%91%8D",
+        world.general,
+        sent["id"].as_str().unwrap()
+    );
+    world
+        .ok("PUT", &format!("{path}/@me"), serde_json::Value::Null)
+        .await;
+    for n in 0..120 {
+        let one = register_account(&world.app.store, &format!("reader{n}")).await;
+        let more = "INSERT INTO reactions (message_id, user_id, emoji, created_at)
+                    SELECT message_id, ?, emoji, created_at FROM reactions WHERE user_id = ?";
+        let bot = uuid::Uuid::parse_str(&world.bot_uuid).unwrap();
+        let more = sqlx::query(more).bind(one.id).bind(bot);
+        more.execute(&world.app.pool).await.unwrap();
+    }
+    leave(&limiter, Class::AuthedRead, &key, 1.0);
+    let people = world.get(&format!("{path}?limit=100")).await;
+    assert_eq!(people.as_array().unwrap().len(), 100);
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Threads: those that hang off a message, and the private ones.
 
+use anyhow::Context;
 use slimm_discord::channel::{
     Channel as WireChannel, PRIVATE_THREAD, PUBLIC_THREAD, ThreadMember, ThreadMetadata,
 };
@@ -8,7 +9,7 @@ use slimm_discord::time::iso;
 
 use super::View;
 use crate::discord::channel_extras::{ChannelExtras, ThreadExtra};
-use crate::ids::{ChannelId, UserId};
+use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Channel, ThreadMember as Person};
 
 /// As long as Discord lets one stay open without a word. Here none is put away by itself.
@@ -19,13 +20,17 @@ const PEOPLE_SHOWN: usize = 50;
 /// not read messages.
 const NAMELESS: &str = "Thread";
 
-/// What the two kinds of thread each know in their own way.
+/// What is read of a thread, each kind in its own way.
 #[derive(Default)]
 struct Facts {
+    kind: u8,
     parent: Option<ChannelId>,
     owner: Option<UserId>,
+    people: usize,
     messages: i64,
+    newest: Option<MessageId>,
     last_message_at: Option<i64>,
+    locked: bool,
     invitable: Option<bool>,
 }
 
@@ -40,65 +45,95 @@ impl View {
 
     /// Whoever sees a thread sees the channel it belongs to, so that may be named.
     pub(super) async fn thread(&self, channel: &Channel) -> anyhow::Result<WireChannel> {
+        if channel.private_under.is_some() {
+            let shown = self.private_threads(&[channel]).await?.pop();
+            let (_, shown) = shown.context("a private thread without its row")?;
+            return Ok(shown);
+        }
+        let store = self.store();
         let extra = self.channel_extras(channel).await?.thread;
-        let extra = extra.unwrap_or_default();
-        let facts = match channel.private_under {
-            Some(under) => self.private_facts(channel.id, under).await?,
-            None => self.public_facts(channel.id).await?,
+        let locked = store.thread_is_locked(channel.id).await?;
+        let mut facts = Facts {
+            kind: PUBLIC_THREAD,
+            people: self.thread_people(channel).await?.len(),
+            newest: store.newest_message_of(channel.id).await?,
+            locked,
+            ..Facts::default()
         };
-        let locked = self.store().thread_is_locked(channel.id).await?;
-        let people = self.thread_people(channel).await?.len();
+        if let Some(parent) = store.thread_parent(channel.id).await? {
+            let message = store.message(parent.parent_message_id).await?;
+            let hanging = [parent.parent_message_id];
+            let found = store.thread_summaries_for_messages(&hanging).await?;
+            facts.parent = Some(parent.parent_channel_id);
+            facts.owner = message.and_then(|message| message.author_id);
+            if let Some((_, summary)) = found.into_iter().next() {
+                facts.messages = summary.reply_count;
+                facts.last_message_at = summary.last_reply_at;
+            }
+        }
+        self.shown_thread(channel, extra.unwrap_or_default(), facts)
+            .await
+    }
+
+    /// Private threads, in their order; anything else among `channels` is left out.
+    pub(super) async fn private_threads(
+        &self,
+        channels: &[&Channel],
+    ) -> anyhow::Result<Vec<(Channel, WireChannel)>> {
+        let places = channels.iter();
+        let places = places.filter_map(|one| Some((one.id, one.private_under?)));
+        let mut known = self
+            .store()
+            .known_threads(&places.collect::<Vec<_>>())
+            .await?;
+        let mut all = Vec::with_capacity(channels.len());
+        for channel in channels {
+            let Some(one) = known.remove(&channel.id) else {
+                continue;
+            };
+            let extra = ChannelExtras::read(one.extras.as_deref()).thread;
+            let facts = Facts {
+                kind: PRIVATE_THREAD,
+                parent: channel.private_under,
+                owner: one.made_by,
+                people: one.members,
+                messages: one.messages,
+                newest: one.last_message,
+                last_message_at: one.last_message_at,
+                locked: one.locked,
+                invitable: Some(one.invitable),
+            };
+            let shown = self.shown_thread(channel, extra.unwrap_or_default(), facts);
+            all.push(((*channel).clone(), shown.await?));
+        }
+        Ok(all)
+    }
+
+    async fn shown_thread(
+        &self,
+        channel: &Channel,
+        extra: ThreadExtra,
+        facts: Facts,
+    ) -> anyhow::Result<WireChannel> {
         let owner = extra.owner.map(UserId).or(facts.owner);
         let owner = self.ids().user(owner.unwrap_or(self.bot())).await?;
-        let mut shown = metadata(channel, &extra, facts.last_message_at, locked);
+        let mut shown = metadata(channel, &extra, facts.last_message_at, facts.locked);
         shown.invitable = facts.invitable;
         let parent_id = match facts.parent {
             Some(parent) => Some(self.ids().channel(parent).await?),
             None => None,
         };
-        let kind = match channel.private_under {
-            Some(_) => PRIVATE_THREAD,
-            None => PUBLIC_THREAD,
-        };
+        let people = facts.people.min(PEOPLE_SHOWN);
         Ok(WireChannel {
             guild_id: Some(self.guild_id().await?),
             parent_id,
             owner_id: Some(owner),
             message_count: Some(facts.messages),
             total_message_sent: Some(facts.messages),
-            member_count: Some(i64::try_from(people.min(PEOPLE_SHOWN))?),
+            member_count: Some(i64::try_from(people)?),
             thread_metadata: Some(shown),
             name: Some(name(channel, &extra)),
-            ..self.bare(channel, kind).await?
-        })
-    }
-
-    async fn public_facts(&self, thread: ChannelId) -> anyhow::Result<Facts> {
-        let store = self.store();
-        let Some(parent) = store.thread_parent(thread).await? else {
-            return Ok(Facts::default());
-        };
-        let message = store.message(parent.parent_message_id).await?;
-        let hanging = [parent.parent_message_id];
-        let found = store.thread_summaries_for_messages(&hanging).await?;
-        let summary = found.into_iter().next().map(|(_, summary)| summary);
-        Ok(Facts {
-            parent: Some(parent.parent_channel_id),
-            owner: message.and_then(|message| message.author_id),
-            messages: summary.as_ref().map_or(0, |summary| summary.reply_count),
-            last_message_at: summary.and_then(|summary| summary.last_reply_at),
-            invitable: None,
-        })
-    }
-
-    async fn private_facts(&self, thread: ChannelId, under: ChannelId) -> anyhow::Result<Facts> {
-        let known = self.store().private_thread(thread).await?;
-        Ok(Facts {
-            parent: Some(under),
-            owner: known.and_then(|known| known.made_by),
-            messages: known.map_or(0, |known| known.messages),
-            last_message_at: known.and_then(|known| known.last_message_at),
-            invitable: Some(known.is_none_or(|known| known.invitable)),
+            ..self.with_newest(channel, facts.kind, facts.newest).await?
         })
     }
 
@@ -143,9 +178,8 @@ impl View {
             }
         }
         let private = visible.iter().map(|(channel, _)| channel);
-        for channel in private.filter(|channel| channel.private_under.is_some()) {
-            threads.push((channel.clone(), self.thread(channel).await?));
-        }
+        let private: Vec<&Channel> = private.filter(|one| one.private_under.is_some()).collect();
+        threads.extend(self.private_threads(&private).await?);
         threads.sort_by_key(|(_, thread)| thread.id);
         Ok(threads)
     }

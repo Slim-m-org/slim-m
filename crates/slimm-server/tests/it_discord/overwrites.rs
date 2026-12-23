@@ -2,13 +2,17 @@
 //! Who is let into a channel: what a bot writes, and what it may not.
 
 use serde_json::{Value, json};
+use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
+use uuid::Uuid;
 
 use super::channel_edit::{KEEPER, at};
 use super::world::{PLAIN, World, number};
+use crate::support::app::register_account;
 
 const VIEW: u64 = 1 << 10;
 const SEND: u64 = 1 << 11;
+const VIEW_AND_MORE: i64 = PLAIN;
 
 fn row(id: &str, kind: u8, allow: u64, deny: u64) -> Value {
     json!({"id": id, "type": kind, "allow": allow.to_string(), "deny": deny.to_string()})
@@ -142,6 +146,121 @@ async fn an_unknown_person_or_role_is_named() {
     world.refused(("PUT", &path), person, 404, 10013).await;
 }
 
+/// What bots with a list of roles in their settings send long after one of them is gone.
+#[tokio::test]
+async fn a_new_channel_is_made_without_the_overwrites_of_nobody() {
+    let world = World::with("overwrite-stranger", KEEPER).await;
+    let old = world.app.create_role("old", 0).await;
+    let old_number = number(&old);
+    let roles = format!("/guilds/{}/roles/{old_number}", world.guild);
+    world.ok("DELETE", &roles, Value::Null).await;
+    let nobody = "999999999999999999";
+    for kind in [0, 4] {
+        let rows = [
+            row(&world.guild, 0, 0, VIEW),
+            row(nobody, 0, VIEW, 0),
+            row("999999999999999998", 1, VIEW, 0),
+            row(&old_number, 0, VIEW, 0),
+            row(&world.bot_id, 1, VIEW, 0),
+        ];
+        let asked = json!({"name": "x", "type": kind, "permission_overwrites": rows});
+        let made = world.make_channel(asked).await;
+        assert_eq!(made["permission_overwrites"].as_array().unwrap().len(), 2);
+        let (_, denied) = held(&made, &world.guild).unwrap();
+        let (allowed, _) = held(&made, &world.bot_id).unwrap();
+        assert_eq!((denied & VIEW, allowed & VIEW), (VIEW, VIEW));
+    }
+    let before = world.get(&world.channels()).await;
+    // The rest of the row is read as before, and one that is somebody is never left out.
+    let mut wrong = row(nobody, 0, 0, 0);
+    wrong["allow"] = json!("much");
+    let asked = json!({"name": "x", "permission_overwrites": [wrong]});
+    world
+        .refused(("POST", &world.channels()), asked, 400, 50035)
+        .await;
+    let as_person = json!({"name": "x", "permission_overwrites": [row(&world.guild, 1, 0, VIEW)]});
+    world
+        .refused(("POST", &world.channels()), as_person, 404, 10013)
+        .await;
+    assert_eq!(world.get(&world.channels()).await, before);
+    // A change of a channel names it as before.
+    let general = format!("/channels/{}", world.general);
+    let asked = json!({"permission_overwrites": [row(nobody, 0, VIEW, 0)]});
+    world.refused(("PATCH", &general), asked, 404, 10011).await;
+}
+
+/// A ticket bot lets in whoever asked, the owner of the server too.
+#[tokio::test]
+async fn a_bot_lets_somebody_above_it_in_and_takes_nothing_from_them() {
+    let world = World::with("overwrite-above", KEEPER).await;
+    let owner = number(&world.app.admin.id.to_string());
+    let path = format!("/channels/{}/permissions/{owner}", world.general);
+    let set = |allow: u64, deny: u64| json!({"type": 1, "allow": allow.to_string(), "deny": deny.to_string()});
+    let general = format!("/channels/{}", world.general);
+    for allow in [VIEW, VIEW | SEND] {
+        world.ok("PUT", &path, set(allow, 0)).await;
+        let now = world.get(&general).await;
+        let (now, denied) = held(&now, &owner).unwrap();
+        assert_eq!((now & (VIEW | SEND), denied), (allow, 0));
+    }
+    let ban = 1 << 2;
+    for (allow, deny) in [(VIEW | SEND, 1 << 13), (0, VIEW), (VIEW, 0), (0, 0)] {
+        world
+            .refused(("PUT", &path), set(allow, deny), 403, 50013)
+            .await;
+    }
+    let much = world.call("PUT", &path, set(VIEW | SEND | ban, 0)).await;
+    assert_eq!(much.body["code"], 50013, "more than the bot holds");
+    world
+        .refused(("DELETE", &path), Value::Null, 403, 50013)
+        .await;
+    let (still, denied) = held(&world.get(&general).await, &owner).unwrap();
+    assert_eq!((still & (VIEW | SEND), denied), (VIEW | SEND, 0));
+
+    // What a person denied stands until somebody above them lifts it, by either way.
+    let admin = &world.app.admin.token;
+    let here = format!(
+        "/channels/{}/overwrites/member/{}",
+        world.general_uuid, world.app.admin.id
+    );
+    let row = json!({"allow": Permissions::VIEW_CHANNEL.bits(), "deny": Permissions::SEND_MESSAGES.bits()});
+    world.native(admin, "PUT", &here, row).await;
+    for (method, body) in [
+        ("PUT", set(VIEW, 0)),
+        ("PUT", set(VIEW | SEND, 0)),
+        ("DELETE", Value::Null),
+    ] {
+        world.refused((method, &path), body, 403, 50013).await;
+    }
+    let (still, denied) = held(&world.get(&general).await, &owner).unwrap();
+    assert_eq!((still & (VIEW | SEND), denied & SEND), (VIEW, SEND));
+
+    // Over the app's own API the rank counts as before.
+    let native = format!("/channels/{}/overwrites", world.general_uuid);
+    let row =
+        json!({"kind": "member", "id": world.app.admin.id.to_string(), "allow": VIEW_AND_MORE});
+    let body = Some(json!({"overwrites": [row]}));
+    let (status, said) = world.app.call("PUT", &native, &world.bot, body).await;
+    assert_eq!(status, 403, "{said}");
+    assert_eq!(said["code"], "role_hierarchy");
+}
+
+#[tokio::test]
+async fn a_role_above_the_bot_is_not_let_in_by_it() {
+    let world = World::with("overwrite-role-above", KEEPER).await;
+    let roles = world.native(&world.app.admin.token, "GET", "/roles", Value::Null);
+    let roles = roles.await;
+    let top = roles.as_array().unwrap().iter();
+    let top = top.max_by_key(|role| role["position"].as_i64()).unwrap();
+    let path = format!(
+        "/channels/{}/permissions/{}",
+        world.general,
+        number(top["id"].as_str().unwrap())
+    );
+    let asked = json!({"type": 0, "allow": VIEW.to_string()});
+    world.refused(("PUT", &path), asked, 403, 50013).await;
+}
+
 #[tokio::test]
 async fn a_new_channel_follows_its_category_unless_it_has_its_own() {
     let world = World::with("overwrite-inherit", KEEPER).await;
@@ -162,4 +281,62 @@ async fn a_new_channel_follows_its_category_unless_it_has_its_own() {
         "permission_overwrites": [row(&world.guild, 0, 0, SEND)]});
     let own = world.make_channel(own).await;
     assert!(member_sees(&world, &own).await);
+}
+
+/// Somebody else's write is stored while the bot's waits for its turn: what is there then counts.
+#[tokio::test]
+async fn an_overwrite_is_judged_by_what_is_there_when_it_is_stored() {
+    let world = World::with("overwrite-turn", KEEPER).await;
+    let role = world.app.create_role("High", PLAIN).await;
+    let raise = "UPDATE roles SET position = 50 WHERE id = ?";
+    let role = Uuid::parse_str(&role).unwrap();
+    let raised = sqlx::query(raise).bind(role).execute(&world.app.pool);
+    raised.await.unwrap();
+    let id = async |name: &str| register_account(&world.app.store, name).await.id;
+    let (high, low) = (id("highup").await, id("lowdown").await);
+    let give = "INSERT INTO member_roles (user_id, role_id) VALUES (?, ?)";
+    let given = sqlx::query(give).bind(high).bind(role);
+    given.execute(&world.app.pool).await.unwrap();
+
+    let channel = world.app.create_channel("turns").await;
+    let native = Uuid::parse_str(&channel).unwrap();
+    let path = |who: UserId| {
+        let who = number(&who.to_string());
+        format!("/channels/{}/permissions/{who}", number(&channel))
+    };
+    // It may let in somebody above it, but not lift what keeps them out.
+    let asks = [
+        (high, json!({"type": 1, "allow": "1024", "deny": "0"})),
+        (low, json!({"type": 1, "allow": "0", "deny": "2048"})),
+    ];
+    for (who, body) in asks {
+        let path = path(who);
+        let meanwhile = async {
+            let mut tx = world.app.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            let other = match who == high {
+                true => sqlx::query(
+                    "INSERT INTO channel_overwrites (channel_id, target_type, target_id, allow, deny)
+                     VALUES (?, 'member', ?, 0, 4)",
+                )
+                .bind(native)
+                .bind(who),
+                false => sqlx::query(give).bind(who).bind(role),
+            };
+            other.execute(&mut *tx).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        let asked = async {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            world.refused(("PUT", &path), body, 403, 50013).await
+        };
+        tokio::join!(meanwhile, asked);
+    }
+    let rows = "SELECT target_id, allow, deny FROM channel_overwrites WHERE channel_id = ?";
+    let rows: Vec<(UserId, i64, i64)> = sqlx::query_as(rows)
+        .bind(native)
+        .fetch_all(&world.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, [(high, 0, 4)]);
 }

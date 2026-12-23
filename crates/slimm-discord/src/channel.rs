@@ -35,10 +35,11 @@ pub struct Channel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission_overwrites: Option<Vec<Overwrite>>,
     pub parent_id: Option<Snowflake>,
+    /// `Some(None)` is the `null` of a text channel without one, which some libraries insist on.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub topic: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub nsfw: bool,
+    pub topic: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nsfw: Option<bool>,
     pub last_message_id: Option<Snowflake>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_limit_per_user: Option<i64>,
@@ -46,6 +47,9 @@ pub struct Channel {
     pub bitrate: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_limit: Option<i64>,
+    /// `Some(None)` in a voice channel: nobody chose one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtc_region: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recipients: Option<Vec<User>>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -92,7 +92,7 @@ async fn text_channel(state: &AppState, caller: UserId, raw: &str) -> Result<Cha
         return Err(missing);
     }
     match state.store.channel(id).await? {
-        Some(channel) if channel.kind == "text" && channel.parent_message_id.is_none() => {}
+        Some(channel) if channel.kind == "text" && !channel.is_thread() => {}
         _ => return Err(missing),
     }
     match held.contains(Permissions::SEND_MESSAGES) {

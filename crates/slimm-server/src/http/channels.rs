@@ -26,8 +26,10 @@ use serde::Deserialize;
 
 use self::channel_discard::discard_hidden_canvas;
 pub(crate) use self::channel_dto::ChannelDto;
+pub(super) use self::channel_managers::require_manager_who_sees;
+use self::channel_managers::{require_deleter, sees_channel};
 use self::channel_slow_mode::validate_slow_mode_seconds;
-use self::channel_update_checks::KindSensitive;
+use self::channel_update_checks::{KindSensitive, names_only};
 use self::channel_validation::{
     CreateFlags, canvas_enabled_at_create, validate_channel_name, validate_channel_topic,
     validate_create_kind, validate_default_notification, validate_user_limit,
@@ -41,18 +43,20 @@ use super::first_overwrites;
 use super::messages::parse_uuid;
 use super::overwrites::BatchOverwriteEntry;
 use super::post_commit::run_to_completion;
+use super::private_threads::made_private_thread;
 use crate::hub::Event;
-use crate::ids::{ChannelCategoryId, ChannelId, UserId};
+use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
-    Audience, Beginning, ChannelDefaults, ChannelPatch, CreateChannelError, DM_CHANNEL_KIND,
-    DeleteChannelError, NewChannel, VOICE_CHANNEL_KIND,
+    Audience, Beginning, ChannelDefaults, ChannelPatch, CreateChannelError, DeleteChannelError,
+    NewChannel, VOICE_CHANNEL_KIND,
 };
 use crate::voice::VoiceError;
 
 pub(super) mod channel_discard;
 pub(super) mod channel_dto;
+pub(super) mod channel_managers;
 pub(super) mod channel_notification_prefs;
 pub(super) mod channel_order;
 pub(super) mod channel_permissions;
@@ -299,6 +303,7 @@ async fn create(
         return Err(CreateChannelError::IdConflict.into());
     }
 
+    let in_order = state.hub.channel_news().await;
     let created = state
         .store
         .create_channel_begun(
@@ -331,53 +336,14 @@ async fn create(
             .hub
             .publish(Event::ChannelCreated(Arc::new(channel.clone()), restricted));
     }
+    drop(in_order);
     Ok(Json(ChannelDto::with_restricted(channel, restricted)))
-}
-
-/// MANAGE_CHANNELS at the deployment level, and sight of the channel itself: a
-/// manager shut out of a private channel gets the 404 a missing one gets, so
-/// they can neither change it nor read its name and topic back. Judged on the
-/// row as it was before a delete, so a retry still succeeds. A direct message
-/// is never managed here, by a party or by an administrator: it answers 404 too.
-pub(in crate::http) async fn require_manager_who_sees(
-    state: &AppState,
-    user_id: UserId,
-    channel_id: ChannelId,
-) -> Result<(), ApiError> {
-    let base = state.store.base_permissions(user_id).await?;
-    if !base.contains(Permissions::MANAGE_CHANNELS) {
-        return Err(ApiError::Forbidden);
-    }
-    let missing = ApiError::NotFound("channel not found");
-    let row = state.store.channel_including_deleted(channel_id).await?;
-    if row.is_none_or(|channel| channel.kind == DM_CHANNEL_KIND) {
-        return Err(missing);
-    }
-    match sees_channel(state, user_id, base, channel_id).await? {
-        true => Ok(()),
-        false => Err(missing),
-    }
-}
-
-/// An administrator sees every other channel, one whose thread parent is gone included.
-async fn sees_channel(
-    state: &AppState,
-    user_id: UserId,
-    base: Permissions,
-    channel_id: ChannelId,
-) -> Result<bool, ApiError> {
-    if base.contains(Permissions::ADMINISTRATOR) {
-        return Ok(true);
-    }
-    Ok(state
-        .store
-        .viewed_channel_before_delete(user_id, channel_id)
-        .await?)
 }
 
 /// Updates a channel's settings (see `UpdateChannelRequest`).
 /// Requires [`require_manager_who_sees`] - the same gate `delete` uses, not a
-/// new one for the topic or slow-mode half of this route.
+/// new one for the topic or slow-mode half of this route. Whoever started a
+/// private thread may also name it.
 async fn update(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
@@ -385,7 +351,9 @@ async fn update(
     Json(req): Json<UpdateChannelRequest>,
 ) -> Result<Json<ChannelDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
+    if !(names_only(&req) && made_private_thread(&state, ctx.user_id, channel_id).await?) {
+        require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
+    }
 
     let name = req.name.as_deref().map(validate_channel_name).transpose()?;
     let topic = req
@@ -436,6 +404,7 @@ async fn update(
         canvas_enabled: req.canvas_enabled,
         voice_enabled: req.voice_enabled,
     };
+    let in_order = state.hub.channel_news().await;
     let channel = if kind_sensitive.discard {
         discard_hidden_canvas(&state, channel_id, patch, ctx.user_id).await?
     } else {
@@ -457,6 +426,7 @@ async fn update(
     state
         .hub
         .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
+    drop(in_order);
     // After the publish, so clients already know the board is shut when its roster is dropped.
     if req.canvas_enabled == Some(false) {
         state.hub.canvas_viewers().close_channel(channel_id);
@@ -468,7 +438,7 @@ async fn update(
     Ok(Json(ChannelDto::with_restricted(channel, restricted)))
 }
 
-/// Soft-deletes a channel. Requires [`require_manager_who_sees`].
+/// Soft-deletes a channel. Requires [`require_deleter`].
 ///
 /// Refuses to delete the deployment's last live channel: with zero channels
 /// left nobody has anywhere to land, which is exactly why bootstrap seeds a
@@ -489,8 +459,9 @@ async fn delete(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
+    require_deleter(&state, &parts, ctx.user_id, channel_id).await?;
 
+    let in_order = state.hub.channel_news().await;
     let private = state.store.private_threads_under(channel_id).await?;
     match state.store.delete_channel(channel_id).await {
         Ok(deleted) => {
@@ -504,6 +475,7 @@ async fn delete(
                 }
                 state.hub.publish(Event::ChannelDeleted { channel_id });
             }
+            drop(in_order);
             // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
             end_voice_room(&state, channel_id).await;
             if deleted {

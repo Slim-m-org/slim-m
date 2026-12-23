@@ -70,6 +70,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ),
     ("bot_commands", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     ("bot_tokens", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
+    ("discord_bot_rights", "user_id", Fate::Excluded(BOT_CONFIG)),
     ("bot_tokens", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("bot_ui_entries", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     ("call_records", "caller_id", Fate::Excluded(DERIVED)),

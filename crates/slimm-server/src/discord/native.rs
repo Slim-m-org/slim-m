@@ -15,7 +15,8 @@ use tower::ServiceExt;
 
 use super::Discord;
 use super::fault::Fault;
-use crate::http::in_process::{ActingAs, Meter, Payer, SentAs};
+use crate::http::in_process::{ActingAs, Meter, Moving, Payer, SentAs};
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
 
@@ -32,6 +33,7 @@ pub(crate) struct Native {
     /// The same bot, looking something up for this server and not for itself.
     lookups: Arc<Meter>,
     sent_as: SentAs,
+    moving: Option<Moving>,
 }
 
 /// A native route's answer other than success.
@@ -81,6 +83,7 @@ impl Native {
             as_bot: ActingAs { ctx, payer, meter },
             lookups: Arc::new(Meter::free()),
             sent_as: SentAs::default(),
+            moving: None,
         }
     }
 
@@ -123,6 +126,21 @@ impl Native {
         let mut hiding = self.clone();
         hiding.sent_as.hides_previews = hides;
         hiding
+    }
+
+    /// The same bot, whose message lets `people` into the private thread it is posted in.
+    pub(crate) fn mentioning(&self, people: Vec<UserId>) -> Self {
+        let mut mentioning = self.clone();
+        mentioning.sent_as.mentioned = people;
+        mentioning
+    }
+
+    /// The same bot, whose request for an order names only what moves.
+    pub(crate) fn moving(&self, moving: Moving) -> Self {
+        Self {
+            moving: Some(moving),
+            ..self.clone()
+        }
     }
 
     pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Refusal> {
@@ -181,6 +199,9 @@ impl Native {
     pub(crate) async fn respond(&self, mut request: Request<Body>) -> Response {
         request.extensions_mut().insert(self.as_bot.clone());
         request.extensions_mut().insert(self.sent_as.clone());
+        if let Some(moving) = &self.moving {
+            request.extensions_mut().insert(moving.clone());
+        }
         let Ok(reply) = self.router.clone().oneshot(request).await;
         reply
     }

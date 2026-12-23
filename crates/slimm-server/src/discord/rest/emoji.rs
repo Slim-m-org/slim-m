@@ -100,13 +100,16 @@ impl Shelf {
         Ok((found.or_unknown(error::UNKNOWN_EMOJI)?, shown))
     }
 
-    async fn create(self, caller: Caller, request: Request) -> Answer<Json<Emoji>> {
+    async fn create(self, mut caller: Caller, request: Request) -> Answer<Json<Emoji>> {
+        caller.charge(Class::BotEmoji)?;
         self.enter(&caller).await?;
         let asked: Asked = read_json(request).await?;
         let name = named(asked.name.as_deref())?;
         let image = asked.image.as_deref().and_then(picture);
         let image = image
             .ok_or_else(|| FieldErrors::one("image", "IMAGE_INVALID", "Invalid image data"))?;
+        // The app's limits on size and number are the native route's to keep.
+        caller.has_paid();
         let upload = Request::post(format!("/emoji?name={}", segment(name)));
         let upload = upload.body(Body::from(image));
         let upload = upload.map_err(|error| Fault::Broken(error.into()))?;

@@ -143,6 +143,12 @@ async fn enter(caller: &Caller, id: Snowflake, who: UserId) -> Answer<StatusCode
     let thread = open_thread(caller, id).await?.channel.id;
     let path = format!("/channels/{thread}/thread-members/{who}");
     let done = caller.native.done(Method::PUT, &path, None::<&()>).await;
+    if done
+        .as_ref()
+        .is_err_and(|no| no.status == StatusCode::CONFLICT)
+    {
+        return Err(error::THREAD_FULL.into());
+    }
     done.or_unknown(error::MISSING_ACCESS)?;
     Ok(StatusCode::NO_CONTENT)
 }

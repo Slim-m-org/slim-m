@@ -9,7 +9,9 @@ use super::permission_cache::PermissionCache;
 use super::signals;
 use crate::http::AppState;
 use crate::hub::{Event, UserSocketGuard};
-use crate::store::SessionContext;
+use crate::ids::{ChannelId, UserId};
+use crate::permissions::Permissions;
+use crate::store::{SessionContext, Store};
 
 /// What one viewer is told about an event.
 pub(crate) enum Shown {
@@ -35,6 +37,9 @@ impl EventFilter {
     ) -> Shown {
         let cache = self.cache.get_or_insert_with(PermissionCache::new);
         let (store, hub) = (&state.store, &state.hub);
+        if let Event::WebhooksChanged { channel_id } = event {
+            return webhooks_changed(store, ctx.user_id, channel_id).await;
+        }
         match authorize(store, hub, &state.link_previews, ctx, cache, event).await {
             Authorization::Deliver(frame) => {
                 serde_json::to_value(&*frame).map_or(Shown::Unknown, Shown::Frame)
@@ -42,6 +47,19 @@ impl EventFilter {
             Authorization::Withhold => Shown::Nothing,
             Authorization::Unknown => Shown::Unknown,
         }
+    }
+}
+
+/// Told as the list of webhooks is read: by who manages them there and sees the channel.
+async fn webhooks_changed(store: &Store, bot: UserId, channel: ChannelId) -> Shown {
+    let is_theirs = async {
+        let sees = store.has_permission(bot, channel, Permissions::VIEW_CHANNEL);
+        anyhow::Ok(sees.await? && store.manages_webhooks(bot).await?)
+    };
+    match is_theirs.await {
+        Ok(true) => Shown::Frame(serde_json::Value::Null),
+        Ok(false) => Shown::Nothing,
+        Err(_) => Shown::Unknown,
     }
 }
 

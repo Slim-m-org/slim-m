@@ -124,6 +124,7 @@ async fn update_room(
     if unchanged {
         return Ok(Json(with_restricted(&state, room).await?));
     }
+    let _in_order = state.hub.channel_news().await;
     let updated = state
         .store
         .update_channel_settings(

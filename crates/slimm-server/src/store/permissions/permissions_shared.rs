@@ -20,17 +20,20 @@ pub struct SharedOverwrites {
     private: HashMap<ChannelId, (ChannelId, HashSet<UserId>)>,
 }
 
+/// The channels whose overwrites decide who sees `channels`: a private thread has none of its own.
+pub(super) fn judging(channels: &[Channel]) -> impl Iterator<Item = ChannelId> {
+    let judge = |channel: &Channel| channel.private_under.unwrap_or(channel.id);
+    channels.iter().map(judge)
+}
+
 impl Store {
     pub async fn shared_overwrites(&self, all: &[Channel]) -> anyhow::Result<SharedOverwrites> {
         let private = Self::private_among(all);
         let ids: Vec<ChannelId> = private.iter().map(|(id, _)| *id).collect();
         let mut members = self.members_of_threads(&ids).await?;
         let channels: Vec<ChannelId> = all.iter().map(|channel| channel.id).collect();
-        let judging = channels
-            .iter()
-            .chain(private.iter().map(|(_, under)| under));
         Ok(SharedOverwrites {
-            by_channel: self.overwrites_by_channel(judging.copied()).await?,
+            by_channel: self.overwrites_by_channel(judging(all)).await?,
             private: private
                 .into_iter()
                 .map(|(id, under)| (id, (under, members.remove(&id).unwrap_or_default())))

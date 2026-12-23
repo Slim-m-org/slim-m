@@ -115,7 +115,7 @@ impl Store {
             r#"SELECT COUNT(*) AS "n!: i64" FROM messages m
                JOIN channels c ON c.id = m.channel_id
                LEFT JOIN messages pm ON pm.id = c.parent_message_id
-               LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+               LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
                WHERE m.deleted_at IS NULL AND m.created_at < ? AND cr.channel_id IS NULL"#,
             cutoff
         )
@@ -326,7 +326,7 @@ impl Store {
                FROM channels c
                LEFT JOIN messages pm ON pm.id = c.parent_message_id
                LEFT JOIN channel_retention cr
-                      ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+                      ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
                WHERE COALESCE(cr.retention_days, ?1) > 0"#,
             space_days
         )

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Roles. A role's colour is one of ten here, so it is shown as that colour's value.
 
-use slimm_discord::permissions;
 use slimm_discord::role::{Role as WireRole, RoleColors, RoleTags};
 
 use super::View;
@@ -56,7 +55,7 @@ impl View {
             },
             hoist: role.hoist,
             position: role.position,
-            permissions: permissions::to_discord(role.permissions.bits()).to_string(),
+            permissions: self.role_bits(role).await?.to_string(),
             managed: role.managed_bot_id.is_some() || role.is_bots_role,
             mentionable: role.mentionable,
             tags,

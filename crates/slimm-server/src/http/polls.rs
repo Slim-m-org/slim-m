@@ -366,6 +366,7 @@ async fn create(
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
         }
+        super::thread_care::bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",

@@ -148,16 +148,17 @@ pub fn wants(intents: u64, event: &str, dm: bool) -> bool {
     intents & needed != 0
 }
 
-/// A frame in either direction.
+/// A frame in either direction. Its fields are written in Discord's order, with the name before the
+/// data: some libraries pick the type of an event as they read and fail when it comes later.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Frame {
+    #[serde(default)]
+    pub t: Option<String>,
+    #[serde(default)]
+    pub s: Option<u64>,
     pub op: u8,
     #[serde(default)]
     pub d: Value,
-    #[serde(default)]
-    pub s: Option<u64>,
-    #[serde(default)]
-    pub t: Option<String>,
 }
 
 impl Frame {
@@ -184,9 +185,11 @@ impl Frame {
 #[serde(default)]
 pub struct Identify {
     pub token: String,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub intents: Option<u64>,
     pub shard: Option<[u32; 2]>,
     pub presence: Option<Value>,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub large_threshold: Option<u64>,
     pub compress: Option<bool>,
 }
@@ -196,6 +199,7 @@ pub struct Identify {
 pub struct Resume {
     pub token: String,
     pub session_id: String,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub seq: Option<u64>,
 }
 
@@ -204,6 +208,7 @@ pub struct Resume {
 pub struct RequestMembers {
     pub guild_id: Value,
     pub query: Option<String>,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub limit: Option<u64>,
     pub presences: bool,
     pub user_ids: Value,
@@ -222,6 +227,29 @@ mod tests {
         assert!(!wants(0, "GUILD_MEMBER_ADD", false));
         assert!(wants(0, "INTERACTION_CREATE", false));
         assert!(wants(0, "READY", false));
+    }
+
+    #[test]
+    fn a_frame_names_its_event_before_the_data() {
+        let text = |frame: Frame| serde_json::to_string(&frame).unwrap();
+        let event = Frame::event("READY", 1, Value::Bool(true));
+        assert_eq!(text(event), r#"{"t":"READY","s":1,"op":0,"d":true}"#);
+        let control = Frame::control(op::HEARTBEAT_ACK, Value::Null);
+        assert_eq!(text(control), r#"{"t":null,"s":null,"op":11,"d":null}"#);
+    }
+
+    /// As Kord, the Kotlin library, writes them. Discord does not take a shard that way.
+    #[test]
+    fn a_session_starts_with_numbers_written_as_text() {
+        let sent =
+            serde_json::json!({"token": "t", "intents": "3257983", "large_threshold": "250"});
+        let read: Identify = serde_json::from_value(sent).unwrap();
+        assert_eq!(
+            (read.intents, read.large_threshold),
+            (Some(3_257_983), Some(250))
+        );
+        let shard = serde_json::json!({"token": "t", "shard": ["0", "1"]});
+        assert!(serde_json::from_value::<Identify>(shard).is_err());
     }
 
     #[test]

@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::routing::post;
 use serde::Deserialize;
 
@@ -13,22 +15,29 @@ use super::channels::channel_dto::ChannelDto;
 use super::channels::channel_slow_mode::validate_slow_mode_seconds;
 use super::channels::channel_validation::validate_channel_name;
 use super::error::ApiError;
-use super::extract::{Json, WRITE};
+use super::extract::{Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::hub::Event;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{NewPrivateThread, PrivateThreadError};
+use crate::ratelimit::Class;
+use crate::store::{NewPrivateThread, PrivateThreadError, Whose};
 
 const BODY_LIMIT: usize = 4 * 1024;
 
-/// What starting one takes in the channel it is for. Stricter than the thread itself calls for,
-/// until its review: docs/discord-compat/design.md, "Private threads".
-const NEEDED: Permissions = Permissions::VIEW_CHANNEL
-    .union(Permissions::SEND_MESSAGES)
-    .union(Permissions::MANAGE_CHANNELS)
-    .union(Permissions::MANAGE_ROLES);
+/// What starting one takes in the channel it is for. This is the one place that says so; the
+/// `CREATE_PRIVATE_THREADS` a bot is shown is held to it by a test below. Bots get by with less,
+/// because the app has no place for these threads yet: docs/discord-compat/design.md, "Private
+/// threads".
+const fn needed(by_a_bot: bool) -> Permissions {
+    let writes = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    let manages = Permissions::MANAGE_CHANNELS.union(Permissions::MANAGE_ROLES);
+    match by_a_bot {
+        true => writes,
+        false => writes.union(manages),
+    }
+}
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -54,16 +63,18 @@ fn yes() -> bool {
 /// The caller is its first member and brings in the others, who have to see the channel too.
 async fn start(
     Participant(ctx): Participant<WRITE>,
+    parts: Parts,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<StartRequest>,
 ) -> Result<Json<ChannelDto>, ApiError> {
+    enforce(&state, &parts, Some(&ctx), Class::PrivateThread)?;
     let under = ChannelId(parse_uuid(&channel_id)?);
     let held = state
         .store
         .permissions_in_channel(ctx.user_id, under)
         .await?;
-    if !held.contains(NEEDED) {
+    if !held.contains(needed(state.store.is_bot(ctx.user_id).await?)) {
         return Err(ApiError::Forbidden);
     }
     let new = NewPrivateThread {
@@ -81,14 +92,105 @@ async fn start(
                 "a private thread belongs to a text channel, not to a thread",
             ));
         }
-        Err(PrivateThreadError::TooMany) => {
-            return Err(ApiError::Conflict("the channel has too many threads"));
+        Err(PrivateThreadError::TooMany(whose)) => {
+            return Err(too_many(whose));
         }
         Err(PrivateThreadError::Channel(err)) => return Err(err.into()),
     };
     if made.fresh {
         let channel = Arc::new(made.channel.clone());
         state.hub.publish(Event::ChannelCreated(channel, true));
+    } else if !holds(
+        &state,
+        ctx.user_id,
+        made.channel.id,
+        Permissions::VIEW_CHANNEL,
+    )
+    .await?
+    {
+        // Taken out of it since, so what it is called now is no longer theirs to read.
+        return Err(ApiError::Forbidden);
     }
     Ok(Json(ChannelDto::with_restricted(made.channel, true)))
+}
+
+/// Beside the refusal of one more open thread, and of one more at all.
+pub(crate) const TOO_MANY_OPEN: &str = "too_many_open_private_threads";
+pub(crate) const TOO_MANY: &str = "too_many_private_threads";
+
+pub(super) fn too_many(whose: Whose) -> ApiError {
+    let (code, message) = match whose {
+        Whose::Channel => (
+            TOO_MANY_OPEN,
+            "the channel has too many open private threads",
+        ),
+        Whose::Maker => (
+            TOO_MANY_OPEN,
+            "whoever started it has too many open private threads",
+        ),
+        Whose::Server => (
+            TOO_MANY_OPEN,
+            "the server has too many open private threads",
+        ),
+        Whose::MakerAll => (
+            TOO_MANY,
+            "whoever started it has too many private threads, closed ones included; delete some",
+        ),
+        Whose::All => (
+            TOO_MANY,
+            "the server has too many private threads, closed ones included; delete some",
+        ),
+    };
+    ApiError::Coded {
+        status: StatusCode::CONFLICT,
+        message,
+        code,
+    }
+}
+
+/// What naming one takes, for a change that comes through no route.
+pub(crate) fn may_be_called(name: &str) -> bool {
+    validate_channel_name(name).is_ok()
+}
+
+async fn holds(
+    state: &AppState,
+    user: UserId,
+    thread: ChannelId,
+    rights: Permissions,
+) -> Result<bool, ApiError> {
+    let held = state.store.permissions_in_channel(user, thread).await?;
+    Ok(held.contains(rights))
+}
+
+/// Whether `user` started this private thread and still writes in it. They may name it and delete
+/// it, and have no other right there for having started it.
+pub(super) async fn made_private_thread(
+    state: &AppState,
+    user: UserId,
+    channel: ChannelId,
+) -> Result<bool, ApiError> {
+    let thread = state.store.private_thread(channel).await?;
+    let is_own = thread.is_some_and(|thread| thread.made_by == Some(user));
+    let writes = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    Ok(is_own && holds(state, user, channel, writes).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use slimm_discord::permissions::{resolved, to_discord};
+
+    use super::*;
+
+    const CREATE_PRIVATE_THREADS: u64 = 1 << 36;
+
+    #[test]
+    fn a_bot_is_shown_the_right_to_start_one_exactly_when_it_has_it() {
+        let writes = needed(true).bits();
+        assert_ne!(to_discord(writes) & CREATE_PRIVATE_THREADS, 0);
+        assert_ne!(resolved(writes) & CREATE_PRIVATE_THREADS, 0);
+        // Not seeing a channel at all is said by its own bit there.
+        let but_sending = !Permissions::SEND_MESSAGES.bits() & !Permissions::ADMINISTRATOR.bits();
+        assert_eq!(to_discord(but_sending) & CREATE_PRIVATE_THREADS, 0);
+    }
 }

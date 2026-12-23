@@ -24,6 +24,7 @@ mod attachments;
 mod bootstrap;
 mod bot_command_options;
 mod bot_commands;
+mod bot_permissions;
 mod bot_prefix;
 mod bot_token;
 mod bot_ui;
@@ -130,6 +131,7 @@ mod last_online;
 mod login_throttle;
 mod media_compression;
 mod private_files;
+mod private_thread_room;
 mod private_threads;
 mod safety;
 mod saved_messages;
@@ -189,10 +191,11 @@ pub use bot_commands::{
     MAX_BOT_COMMAND_USAGE_LEN, MAX_BOT_COMMANDS, MAX_BOT_PREFIX_LEN, RESERVED_BOT_PREFIXES,
     SetBotCommandsError, VisibleBotCommand, validate_bot_prefix,
 };
+pub use bot_permissions::UpdateBotPermissionsError;
 pub use bot_prefix::SetBotPrefixError;
 pub use bot_token::{ReissueError, ReissuedToken};
 pub use bot_ui::VisibleBotUi;
-pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot, UpdateBotPermissionsError};
+pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot};
 pub use call_transcript_marks::{
     MAX_MARKS_PER_AUTHOR, MAX_MARKS_PER_TRANSCRIPT, MarkKind, MarkSource, NewMark, PutMark,
     TranscriptMark,
@@ -251,6 +254,8 @@ pub use debug_logs::{
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
 pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
 pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::moves::{Move, Moves};
+pub use discord::rights::{DiscordRight, DiscordRights};
 pub use discord::webhooks::WEBHOOKS_PER_CHANNEL;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
@@ -317,7 +322,8 @@ pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
     NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::PoolStats;
+pub use pool_access::{PoolStats, Turn};
+pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
@@ -363,7 +369,7 @@ pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, Spac
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
-pub use thread_care::ThreadMember;
+pub use thread_care::{Joined, ThreadMember, ThreadPeople};
 pub use thread_listing::ThreadListItem;
 pub use threads::{
     MAX_THREADS_PER_CHANNEL, OpenThreadError, OpenedThread, ThreadParent, ThreadSummary,
@@ -420,6 +426,7 @@ pub struct Store {
     /// Lets one [`Store::begin_write`] at a time wait for SQLite's write lock, so
     /// queued writers cannot hold every connection in `pool` while they wait.
     write_gate: Arc<tokio::sync::Semaphore>,
+    judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
     /// `Store` - which is what makes it fresh on every process restart too,
@@ -450,6 +457,7 @@ impl Store {
         Self {
             pool,
             write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
             key_origin: None,

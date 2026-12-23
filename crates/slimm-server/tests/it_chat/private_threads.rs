@@ -13,19 +13,22 @@ const SEND: i64 = Permissions::SEND_MESSAGES.bits();
 const MANAGE: i64 = Permissions::MANAGE_CHANNELS.bits();
 const ROLES: i64 = Permissions::MANAGE_ROLES.bits();
 
-struct Desk {
-    app: TestApp,
-    under: String,
-    thread: String,
+pub struct Desk {
+    pub app: TestApp,
+    pub under: String,
+    pub thread: String,
 }
 
-fn id(text: &str) -> ChannelId {
+pub fn id(text: &str) -> ChannelId {
     ChannelId(Uuid::parse_str(text).unwrap())
 }
 
 impl Desk {
-    async fn open(name: &str) -> Self {
-        let app = TestApp::start(name).await;
+    pub async fn open(name: &str) -> Self {
+        Self::open_in(TestApp::start(name).await).await
+    }
+
+    pub async fn open_in(app: TestApp) -> Self {
         let under = app.create_channel("desk").await;
         let mut desk = Self {
             app,
@@ -40,13 +43,13 @@ impl Desk {
         desk
     }
 
-    async fn start(&self, token: &str, id: Uuid) -> (u16, Value) {
+    pub async fn start(&self, token: &str, id: Uuid) -> (u16, Value) {
         let path = format!("/channels/{}/private-threads", self.under);
         let body = json!({"id": id, "name": "ticket", "invitable": false});
         self.ask(token, "POST", &path, Some(body)).await
     }
 
-    async fn ask(
+    pub async fn ask(
         &self,
         token: &str,
         method: &str,
@@ -57,13 +60,13 @@ impl Desk {
         (status.as_u16(), said)
     }
 
-    async fn member(&self, by: &str, method: &str, who: UserId) -> u16 {
+    pub async fn member(&self, by: &str, method: &str, who: UserId) -> u16 {
         let path = format!("/channels/{}/thread-members/{who}", self.thread);
         self.ask(by, method, &path, None).await.0
     }
 
     /// Sets a row of the member's in the channel above.
-    async fn above(&self, who: UserId, allow: i64, deny: i64) {
+    pub async fn above(&self, who: UserId, allow: i64, deny: i64) {
         let path = format!("/channels/{}/overwrites/member/{who}", self.under);
         let row = json!({"allow": allow, "deny": deny});
         let admin = &self.app.admin.token;

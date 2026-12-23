@@ -32,6 +32,7 @@ mod places;
 mod polls;
 mod presences;
 mod private;
+mod rights;
 mod roles;
 mod shown;
 mod threads;

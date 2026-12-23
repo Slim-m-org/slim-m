@@ -2,11 +2,14 @@
 //! What the Discord-compatible API keeps beside the native tables.
 
 pub(crate) mod audit;
-mod channel_extras;
+pub(super) mod channel_extras;
 pub(crate) mod commands;
 pub(crate) mod extras;
 pub(crate) mod ids;
 pub(crate) mod interactions;
 pub(crate) mod lookups;
+pub(crate) mod moves;
 mod old_twins;
+pub(crate) mod private_threads;
+pub(crate) mod rights;
 pub(crate) mod webhooks;

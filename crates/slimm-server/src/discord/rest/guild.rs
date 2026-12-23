@@ -17,6 +17,7 @@ use slimm_discord::role::Role;
 use super::caller::{Ask, At, Caller, switch};
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
+use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 
 pub(super) fn routes() -> Router<Discord> {
@@ -68,8 +69,8 @@ async fn preview(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Value>> {
     })))
 }
 
-fn rights(slim: i64) -> Json<Value> {
-    Json(json!({"permissions": permissions::resolved(slim).to_string()}))
+fn rights(bits: u64) -> Json<Value> {
+    Json(json!({"permissions": bits.to_string()}))
 }
 
 /// What a member may do in the server, from all of their roles.
@@ -85,7 +86,8 @@ async fn rights_of(
     let user = caller.member(user).await?;
     let path = format!("/members/{user}/permissions");
     let held: Held = caller.native.get(&path).await?;
-    Ok(rights(held.permissions))
+    let held = Permissions::from_bits(held.permissions);
+    Ok(rights(caller.view.rights_shown(user, held, None).await?))
 }
 
 /// What somebody with this one role may do in the server.
@@ -99,7 +101,8 @@ async fn rights_with(
     let all = caller.view.roles().await?;
     let everyone = all.iter().find(|role| role.is_everyone);
     let everyone = everyone.map_or(0, |role| role.permissions.bits());
-    Ok(rights(role.permissions.bits() | everyone))
+    let bits = role.permissions.bits() | everyone;
+    Ok(rights(permissions::resolved(bits)))
 }
 
 async fn channels(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Channel>>> {

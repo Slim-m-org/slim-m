@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT ch.id AS \"id!: ChannelId\", ch.category_id AS \"home!: ChannelCategoryId\"\n           FROM channels ch\n           WHERE ch.deleted_at IS NULL AND ch.permissions_synced = 1\n             AND ch.room_lobby_id IS NULL AND ch.private_under IS NULL\n             AND (ch.category_id = ?\n                  OR ch.category_id IN (\n                      SELECT s.id FROM channel_categories s\n                      WHERE s.parent_id = ? AND s.permissions_synced = 1\n                        AND s.deleted_at IS NULL))\n           ORDER BY ch.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "home!: ChannelCategoryId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "category_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "e51b4d862361d9e5204bd662588a310cad219c435d25744cb108b6533a55e602"
+}

@@ -4,9 +4,9 @@
 
 use std::collections::HashSet;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::put;
+use axum::{Extension, Router};
 use serde::Deserialize;
 
 use super::AppState;
@@ -14,6 +14,7 @@ use super::categories::{CategoryDto, require_manage_channels};
 use super::category_sight::CategorySight;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
+use super::in_process::Moving;
 use super::messages::parse_uuid;
 use crate::hub::Event;
 use crate::ids::ChannelCategoryId;
@@ -42,9 +43,11 @@ struct ReorderCategoriesRequest {
 
 /// Applies the arrangement in one transaction and answers every category the caller is listed,
 /// in tree order; the hidden ones and the headings they may not manage keep their places. Publishes one `CategoryChanged` only when something moved.
+/// `moving` is not a client's to set: see [`Moving`].
 async fn reorder(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
+    moving: Option<Extension<Moving>>,
     Json(req): Json<ReorderCategoriesRequest>,
 ) -> Result<Json<Vec<CategoryDto>>, ApiError> {
     require_manage_channels(&state, ctx.user_id).await?;
@@ -56,7 +59,13 @@ async fn reorder(
         unfileable: sight.unfileable(),
     };
 
-    match state.store.reorder_categories_around(&groups, &reach).await {
+    let outcome = match moving {
+        Some(Extension(Moving::Categories(moves))) => {
+            state.store.move_categories_around(&moves, &reach).await
+        }
+        _ => state.store.reorder_categories_around(&groups, &reach).await,
+    };
+    match outcome {
         Ok(outcome) => {
             if !outcome.moved.is_empty() {
                 state.hub.publish(Event::CategoryChanged);

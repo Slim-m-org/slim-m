@@ -31,7 +31,7 @@ pub struct ChannelPatch<'a> {
 }
 
 impl ChannelPatch<'_> {
-    pub(super) fn is_empty(&self) -> bool {
+    pub(in crate::store) fn is_empty(&self) -> bool {
         self.name.is_none()
             && self.topic.is_none()
             && self.slow_mode_seconds.is_none()
@@ -46,7 +46,10 @@ impl ChannelPatch<'_> {
 }
 
 /// The one `UPDATE` a non-empty patch makes; shared by the pool write and the discarding transaction.
-pub(super) fn settings_update(id: ChannelId, patch: &ChannelPatch<'_>) -> QueryBuilder<Sqlite> {
+pub(in crate::store) fn settings_update(
+    id: ChannelId,
+    patch: &ChannelPatch<'_>,
+) -> QueryBuilder<Sqlite> {
     let mut builder = QueryBuilder::new("UPDATE channels SET ");
     let mut set = builder.separated(", ");
     if let Some(name) = patch.name {
