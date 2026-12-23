@@ -139,8 +139,8 @@ What follows was tried with the nginx config on a local machine, not on the live
 The download buttons need a server that has `/get/{system}`, so that release comes first.
 The order below keeps every page whole at each step.
 
-1. Copy `nginx.conf` to `site/` and `home/` to `site/html/`, and restart the container.
-   Nothing links to `home/` yet.
+1. Copy `home/` to `site/html/`.
+   Nothing links to it yet, and nothing needs a restart.
 2. Let the site's router answer below `/home/` too, on both host names.
    The App Store listing still names the older one for `/privacy` and `/support`, so it stays:
 
@@ -149,10 +149,10 @@ The order below keeps every page whole at each step.
       - "traefik.http.routers.slimm-site.priority=1000"
    ```
 
+   Changed labels need `docker compose up -d` for the service, a restart does not pick them up.
    `/home/base.css` has to answer on both names before the next step.
-3. Copy `privacy/`, `support/` and `index.html` to `site/html/`.
-   Leave `_later/` out: it holds text for things that are not released.
-   nginx answers 404 for it in case it gets copied along.
+3. Copy `privacy/`, `support/` and `index.html` to `site/html/`, then `nginx.conf` to `site/`, and restart the container.
+   The config comes last because it forbids styles inside a page, and the old pages have theirs there.
 4. Add a router for `/` alone, and remove the one that forwards `/` to `/app/` together with its redirect middleware:
 
    ```yaml
@@ -175,6 +175,7 @@ Then check on the live site:
 
 nginx does not send `Strict-Transport-Security`, that is the proxy's business.
 To go back, restore the forwarding router and remove `slimm-home`; the rest can stay.
+If the old pages are ever put back, the old `nginx.conf` goes back with them.
 
 ## The review server
 
