@@ -27,6 +27,7 @@
 //! half-applied. Same checks as [`set`], run per entry before any of them
 //! write.
 
+use axum::Extension;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -35,6 +36,7 @@ use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::admin_audit::PermissionChanges;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
@@ -271,7 +273,7 @@ async fn set(
     Path((channel_id, kind, id)): Path<(String, String, String)>,
     State(state): State<AppState>,
     Json(req): Json<SetOverwriteRequest>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
@@ -315,7 +317,14 @@ async fn set(
         }
     }
     publish_changed(&state, before);
-    Ok(StatusCode::NO_CONTENT)
+    let mut changes = PermissionChanges::default();
+    changes.add(
+        target_type,
+        target_id,
+        Some((old_allow, old_deny)),
+        (allow, deny),
+    );
+    Ok((changes.recorded(), StatusCode::NO_CONTENT))
 }
 
 /// One entry of a [`batch_set`] request: same shape as [`SetOverwriteRequest`]
@@ -351,7 +360,7 @@ async fn batch_set(
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<BatchSetRequest>,
-) -> Result<Json<OverwritesDto>, ApiError> {
+) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
 
@@ -363,6 +372,7 @@ async fn batch_set(
     let mut named = std::collections::HashSet::new();
     let mut entries = Vec::with_capacity(req.overwrites.len());
     let mut targets = Vec::with_capacity(req.overwrites.len());
+    let mut earlier = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
         let allow = Permissions::from_bits(item.allow);
@@ -397,6 +407,7 @@ async fn batch_set(
         reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
 
         targets.push(target);
+        earlier.push((old_allow, old_deny));
         entries.push(OverwriteBatchEntry {
             target_type,
             target_id,
@@ -424,10 +435,13 @@ async fn batch_set(
             deny: o.deny.bits(),
         })
         .collect();
-    Ok(Json(OverwritesDto {
-        overwrites,
-        synced: Some(false),
-    }))
+    Ok((
+        PermissionChanges::of_batch(&entries, &earlier).recorded(),
+        Json(OverwritesDto {
+            overwrites,
+            synced: Some(false),
+        }),
+    ))
 }
 
 /// Clears an overwrite. Idempotent: clearing one that is not set still
@@ -442,7 +456,7 @@ async fn clear(
     parts: Parts,
     Path((channel_id, kind, id)): Path<(String, String, String)>,
     State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
@@ -454,11 +468,11 @@ async fn clear(
         Target::Role(role_id) => ("role", role_id.0),
         Target::Member(user_id) => ("member", user_id.0),
     };
-    let old_deny = state
+    let old = state
         .store
         .overwrite_for(channel_id, target_type, target_id)
-        .await?
-        .map_or(Permissions::NONE, |(_, deny)| deny);
+        .await?;
+    let old_deny = old.map_or(Permissions::NONE, |(_, deny)| deny);
     refuse_ungrantable(caller_permissions, old_deny)?;
     let ladder = Ladder::of(&state, ctx.user_id).await?;
     reach_target(&state, &ladder, ctx.user_id, target, old_deny).await?;
@@ -479,5 +493,12 @@ async fn clear(
         }
     }
     publish_changed(&state, before);
-    Ok(StatusCode::NO_CONTENT)
+    let mut changes = PermissionChanges::default();
+    changes.add(
+        target_type,
+        target_id,
+        old,
+        (Permissions::NONE, Permissions::NONE),
+    );
+    Ok((changes.recorded(), StatusCode::NO_CONTENT))
 }

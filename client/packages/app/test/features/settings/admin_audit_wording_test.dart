@@ -277,10 +277,10 @@ void main() {
     });
   }
 
-  test('an unknown action falls back to the humanised action name', () {
+  test('an unknown action reads as a neutral line', () {
     expect(
       describeAdminChange(_change('widget.do_thing'), _names),
-      'widget do thing',
+      'made a change (widget do thing)',
     );
   });
 

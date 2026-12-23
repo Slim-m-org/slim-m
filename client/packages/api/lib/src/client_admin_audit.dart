@@ -10,11 +10,29 @@ import 'client_transport.dart';
 extension SlimmApiAdminAudit on SlimmApi {
   /// One page of admin changes, newest first. Requires MANAGE_SERVER.
   ///
-  /// [before] is the [AdminChange.id] of the oldest change already held.
-  Future<List<AdminChange>> listAdminChanges({int? before, int? limit}) async {
+  /// [before] is the [AdminChange.id] of the oldest change already held. The
+  /// filters need [Version.supportsAuditLogFilters]; an older server ignores them.
+  Future<List<AdminChange>> listAdminChanges({
+    int? before,
+    int? limit,
+    String? actor,
+    String? action,
+    String? group,
+    String? target,
+    String? q,
+    int? afterTime,
+    int? beforeTime,
+  }) async {
     final query = <String, String>{
       if (before != null) 'before': '$before',
       if (limit != null) 'limit': '$limit',
+      if (actor != null) 'actor': actor,
+      if (action != null) 'action': action,
+      if (group != null) 'group': group,
+      if (target != null) 'target': target,
+      if (q != null && q.isNotEmpty) 'q': q,
+      if (afterTime != null) 'after_time': '$afterTime',
+      if (beforeTime != null) 'before_time': '$beforeTime',
     };
     final json = await send(
       'GET',

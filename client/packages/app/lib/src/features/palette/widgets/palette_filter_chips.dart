@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/removable_filter_chip.dart';
 import '../../messages/providers/message_search_query.dart';
 import 'palette_filter_suggestions.dart';
 
@@ -94,95 +95,20 @@ class PaletteFilterChipsState extends State<PaletteFilterChips> {
             canRequestFocus: false,
             skipTraversal: true,
             onKeyEvent: (_, event) => _onKey(i, event),
-            child: _FilterChip(
-              filter: filter,
+            child: RemovableFilterChip(
+              key: ValueKey('palette-filter-${filter.typed}'),
+              icon: searchKeyIcon(filter.key),
+              name: filter.key.word,
+              value: filter.label ?? filter.value,
+              semanticLabel:
+                  'Remove filter ${filter.key.word}: '
+                  '${filter.label ?? filter.value}',
               focusNode: _nodes[i],
               touch: widget.touch,
               onRemove: () => widget.onRemove(filter),
             ),
           ),
       ],
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.filter,
-    required this.focusNode,
-    required this.touch,
-    required this.onRemove,
-  });
-
-  final SearchFilter filter;
-  final FocusNode focusNode;
-  final bool touch;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final shown = filter.label ?? filter.value;
-    return AppTouchHitArea(
-      touch: touch,
-      child: FocusableTapTarget(
-        key: ValueKey('palette-filter-${filter.typed}'),
-        focusNode: focusNode,
-        onTap: onRemove,
-        semanticLabel: 'Remove filter ${filter.key.word}: $shown',
-        ringRadius: AppRadii.full,
-        builder: (context, focused, hovered) => Container(
-          height: touch ? AppSizes.icon32 : AppSizes.icon24,
-          padding: const EdgeInsets.only(
-            left: AppSpacing.s8,
-            right: AppSpacing.s4,
-          ),
-          decoration: BoxDecoration(
-            color: hovered ? tokens.surfaceSunken : tokens.surfaceBase,
-            border: Border.all(color: tokens.borderStrong),
-            borderRadius: BorderRadius.circular(AppRadii.full),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.s4,
-            children: [
-              Icon(
-                searchKeyIcon(filter.key),
-                size: AppSizes.icon12,
-                color: tokens.textSecondary,
-              ),
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '${filter.key.word}:',
-                        style: AppText.code.copyWith(
-                          fontSize: AppText.caption.fontSize,
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                      TextSpan(
-                        text: ' $shown',
-                        style: AppText.caption.copyWith(
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Icon(
-                AppIcons.dismiss,
-                size: AppSizes.icon12,
-                color: hovered ? tokens.textPrimary : tokens.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

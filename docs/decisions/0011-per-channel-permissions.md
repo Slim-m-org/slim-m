@@ -272,3 +272,11 @@ A category holding a sub-category the caller is not listed is not theirs to move
 That is the one existence leak accepted on purpose: such a category is listed with `fileable` true and `manageable` false, which says it holds at least one sub-category the caller cannot see, and a move of it answers 404 where a rename succeeds. It cannot be closed without letting the move take the hidden sub-category along. No answer names the hidden sub-category or its id.
 Deleting a category the caller manages still moves the channels in it they cannot see to where its own go (uncategorised, or its parent), and deleting a sub-category moves its channels into its parent even when that parent is only a heading to them. Accepted: the answer is 204 either way, nothing about the hidden channels is said, and every moved channel keeps its own overwrites, so nobody's view changes.
 A create naming the id of a deleted category answers 409 to everyone rather than handing back the stored row.
+
+## Amended 2026-12-23: filtering the audit log must not reveal what it hides
+
+`GET /space/audit-log` takes filters, and a row hidden from its reader can match only through what an unfiltered read already shows: actor, action and time.
+It never matches `target`, and matches `q` only by its actor's name.
+The check runs on every row a `target` or `q` scan returns, and the scan goes on until the page is full, so a short page says nothing either.
+Rows about invites never match `target`, since their stored target is a live code.
+A permission write now records whose override changed and which bits, inside the row's detail, so redaction covers it with the rest.
