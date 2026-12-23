@@ -14,13 +14,17 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/modules/widgets/module_scene.dart';
 import 'package:slimm_app/src/features/modules/widgets/module_scene_frame.dart';
 import 'package:slimm_app/src/features/modules/widgets/module_scene_fullscreen.dart';
 import 'package:slimm_app/src/features/modules/widgets/module_scene_view.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import '../../support/fake_voice.dart';
 
 String _sceneJson({int cols = 3, int rows = 3}) => jsonEncode({
   r'$slim': 'scene/1',
@@ -40,6 +44,12 @@ String _sceneJson({int cols = 3, int rows = 3}) => jsonEncode({
   'status': 'ready',
 });
 
+/// The full screen route reads the call, so the app under test carries a scope with none.
+Widget _scoped(Widget child) => ProviderScope(
+  overrides: [voiceControllerProvider.overrideWith(FakeVoiceController.new)],
+  child: child,
+);
+
 ModuleScene _scene({int cols = 3, int rows = 3}) =>
     parseModuleScene(_sceneJson(cols: cols, rows: rows))!;
 
@@ -55,12 +65,14 @@ Future<void> _pumpFullscreen(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(Brightness.dark, AppTokens.dark),
-      home: ModuleSceneFullscreen(
-        initial: _scene(rows: rows),
-        runCommand: _run,
-        title: 'game-of-life',
+    _scoped(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: ModuleSceneFullscreen(
+          initial: _scene(rows: rows),
+          runCommand: _run,
+          title: 'game-of-life',
+        ),
       ),
     ),
   );
@@ -90,12 +102,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: ModuleSceneFullscreen(
-          initial: _scene(cols: 7, rows: 6),
-          runCommand: _run,
-          title: 'connect-four',
+      _scoped(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: ModuleSceneFullscreen(
+            initial: _scene(cols: 7, rows: 6),
+            runCommand: _run,
+            title: 'connect-four',
+          ),
         ),
       ),
     );
@@ -124,15 +138,17 @@ void main() {
     addTearDown(tester.view.reset);
     String? sentAction;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: ModuleSceneFullscreen(
-          initial: _scene(cols: 7, rows: 6),
-          runCommand: (input) async {
-            sentAction = jsonDecode(input)['action'] as String;
-            return const api.RunModuleCommandResult(ok: true, output: 'x');
-          },
-          title: 'connect-four',
+      _scoped(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: ModuleSceneFullscreen(
+            initial: _scene(cols: 7, rows: 6),
+            runCommand: (input) async {
+              sentAction = jsonDecode(input)['action'] as String;
+              return const api.RunModuleCommandResult(ok: true, output: 'x');
+            },
+            title: 'connect-four',
+          ),
         ),
       ),
     );
@@ -200,13 +216,15 @@ void main() {
 
     var expanded = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: Scaffold(
-          body: ModuleSceneView(
-            initial: _scene(),
-            runCommand: _run,
-            onExpand: () => expanded++,
+      _scoped(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: Scaffold(
+            body: ModuleSceneView(
+              initial: _scene(),
+              runCommand: _run,
+              onExpand: () => expanded++,
+            ),
           ),
         ),
       ),
@@ -227,10 +245,12 @@ void main() {
 
     // The Dock panel's shape: an ephemeral run that already has the pane.
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: Scaffold(
-          body: ModuleSceneView(initial: _scene(), runCommand: _run),
+      _scoped(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: Scaffold(
+            body: ModuleSceneView(initial: _scene(), runCommand: _run),
+          ),
         ),
       ),
     );
@@ -250,18 +270,20 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(Brightness.dark, AppTokens.dark),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ModuleSceneView(
-                initial: _scene(),
-                runCommand: _run,
-                onExpand: () => showModuleSceneFullscreen(
-                  context,
+        _scoped(
+          MaterialApp(
+            theme: buildTheme(Brightness.dark, AppTokens.dark),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ModuleSceneView(
                   initial: _scene(),
                   runCommand: _run,
-                  title: 'tic-tac-toe',
+                  onExpand: () => showModuleSceneFullscreen(
+                    context,
+                    initial: _scene(),
+                    runCommand: _run,
+                    title: 'tic-tac-toe',
+                  ),
                 ),
               ),
             ),
