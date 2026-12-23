@@ -6,6 +6,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 use uuid::Uuid;
 
 use super::numbers::take_person_number;
+use super::privates::take_threads;
 use super::rules::{OF_CATEGORIES, OF_CHANNELS, keep_out_by_waiting_roles};
 use super::to_column;
 use crate::ids::{RoleId, UserId};
@@ -32,6 +33,8 @@ pub(crate) struct Claim {
     pub roles: Vec<RoleId>,
     /// Roles they had on Discord that an admin has to give, and their names.
     pub held_back: Vec<(RoleId, String)>,
+    /// The role of everyone, when they are in private threads now: its change makes a client look again.
+    pub sees_more: Option<RoleId>,
     /// Bots know the member by another number now.
     pub renumbered: bool,
 }
@@ -147,6 +150,10 @@ pub(super) async fn claim_person(
     let roles: Vec<u64> = serde_json::from_str(&roles)?;
     let mut claim = welcome(conn, key, (member, id), (&roles, nickname.as_deref())).await?;
     move_rules(conn, imported, member).await?;
+    if take_threads(conn, imported, member).await? {
+        let everyone = sqlx::query_scalar("SELECT id FROM roles WHERE is_everyone = 1");
+        claim.sees_more = everyone.fetch_optional(&mut *conn).await?;
+    }
     keep_out_by_waiting_roles(conn, Some(member), None).await?;
     // A block or a note is about the person, whichever account they use.
     for sql in [

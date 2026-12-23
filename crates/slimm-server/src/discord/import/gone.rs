@@ -6,14 +6,15 @@
 use std::time::Duration;
 
 use super::check::Repairs;
-use super::job::Job;
+use super::job::{Job, Stop};
 use super::{Imports, Refusal};
 use crate::ids::{ChannelId, MessageId};
 use crate::state::AppState;
-use crate::store::discord_import::{ChannelRow, Going, Gone};
+use crate::store::discord_import::{ChannelRow, Going, Gone, Settled};
 
-/// So many may go although Discord showed nothing, once it said that the bot may read there.
-const FEW: usize = 100;
+/// So many may go in a whole copy although Discord showed nothing of their channels. A fault there
+/// can empty every channel at once, so they are counted together.
+const FEW: i64 = 100;
 const TRY_AGAIN_AFTER: Duration = Duration::from_secs(30);
 
 /// Deletes messages of a channel that are not on Discord any more. `is_shown` when Discord
@@ -35,18 +36,16 @@ pub(super) async fn remove(
     // Two stretches of a channel can overlap.
     gone.sort_unstable_by_key(|id| id.0);
     gone.dedup();
-    let all = gone.len();
     if let Some(up_to) = store.kept_up_to(channel.snowflake).await? {
         let said = |id: &MessageId| slimm_discord::ids::Snowflake::from_uuid(id.0);
         gone.retain(|id| said(id).is_none_or(|number| number.unix_ms() as i64 > up_to));
     }
-    if !is_shown && gone.len() > FEW {
-        let detail = format!(
-            "Discord shows nothing there any more, {all} messages are here; the owner of this Space decides whether they go"
-        );
-        job.note("many_gone", &channel.name, &detail).await?;
+    if gone.is_empty() {
+        return Ok(repairs);
+    }
+    if !is_shown {
         store
-            .ask_about_emptied(job.guild_column(), channel.snowflake, all as i64)
+            .note_emptied(job.guild_column(), channel.snowflake, gone.len() as i64)
             .await?;
         return Ok(repairs);
     }
@@ -54,8 +53,51 @@ pub(super) async fn remove(
     Ok(repairs)
 }
 
-/// Asks about every channel and thread that was deleted on Discord.
-pub(super) async fn ask(job: &Job) -> anyhow::Result<()> {
+/// Decides about the channels that Discord showed nothing of, once all of them were read.
+async fn settle_emptied(job: &Job) -> Result<(), Stop> {
+    let store = &job.state.store;
+    let import = store.discord_import(job.id).await?;
+    let since = import.map_or(0, |import| import.created_at);
+    let settled = store
+        .settle_emptied((job.guild_column(), since), FEW)
+        .await?;
+    let (going, asked) = match settled {
+        Settled::Each { going, asked } => (going, asked),
+        Settled::TooMuch { lost, all } => {
+            return Err(Stop::Later(format!(
+                "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; go on later to look again, or cancel the copy if the server really was emptied: what is here stays"
+            )));
+        }
+    };
+    for one in asked {
+        let detail = format!(
+            "Discord shows nothing there any more, {} messages are here; the owner of this Space decides whether they go",
+            one.messages
+        );
+        job.note("many_gone", &one.name, &detail).await?;
+    }
+    if going.is_empty() {
+        return Ok(());
+    }
+    run(&job.state).await?;
+    let all = store.discord_channels(job.guild_column()).await?;
+    for one in going {
+        let detail = format!(
+            "{} removed, because Discord shows nothing there",
+            one.messages
+        );
+        job.note("repaired", &one.name, &detail).await?;
+        // The message a thread hung off may be among them.
+        if let Some(channel) = all.iter().find(|c| c.snowflake == one.channel) {
+            super::posts::show_loose_threads(job, channel).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Asks about every channel and thread that Discord shows nothing of or has deleted.
+pub(super) async fn ask(job: &Job) -> Result<(), Stop> {
+    settle_emptied(job).await?;
     let store = &job.state.store;
     for name in store.ask_about_deleted(job.guild_column()).await? {
         let why =
@@ -131,9 +173,7 @@ async fn carry_out(state: &AppState, going: &Going) -> anyhow::Result<()> {
     family.reverse();
     for id in family.iter().filter_map(|channel| channel.channel_id) {
         let mut after = i64::MIN;
-        while let Some((last, found)) = store
-            .some_copied_messages(&key, (id, going.up_to), after)
-            .await?
+        while let Some((last, found)) = store.some_copied_messages(&key, (id, going), after).await?
         {
             after = last;
             delete(state, &key, id, found).await?;

@@ -55,6 +55,9 @@ pub struct Channel {
     pub is_private: bool,
     pub is_archived: bool,
     pub archived_at: Option<String>,
+    pub is_locked: bool,
+    /// Whether everybody in a private one may bring in others.
+    pub is_invitable: bool,
     pub tags: Vec<Snowflake>,
     /// A forum's tags by id.
     pub offered_tags: Vec<(Snowflake, String)>,
@@ -92,6 +95,8 @@ impl Channel {
             is_private: kind == 12,
             is_archived: about["archived"].as_bool().unwrap_or(false),
             archived_at: text(&about["archive_timestamp"]),
+            is_locked: about["locked"].as_bool().unwrap_or(false),
+            is_invitable: about["invitable"].as_bool().unwrap_or(true),
             tags: list(&value["applied_tags"]).iter().filter_map(id).collect(),
             offered_tags: list(&value["available_tags"])
                 .iter()

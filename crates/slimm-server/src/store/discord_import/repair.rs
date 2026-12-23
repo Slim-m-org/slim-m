@@ -20,6 +20,8 @@ pub(crate) struct Held {
     pub seq: i64,
     pub edited_at: Option<i64>,
     pub deleted_at: Option<i64>,
+    /// Without text, files, cards and buttons.
+    pub is_blank: bool,
 }
 
 /// Messages of a hole written in one transaction.
@@ -41,8 +43,14 @@ impl Store {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
-        let mut query =
-            QueryBuilder::new("SELECT id, seq, edited_at, deleted_at FROM messages WHERE id IN (");
+        let mut query = QueryBuilder::new(
+            "SELECT id, seq, edited_at, deleted_at, content = ''
+                AND NOT EXISTS (SELECT 1 FROM message_attachments a WHERE a.message_id = m.id)
+                AND NOT EXISTS (SELECT 1 FROM discord_import_files f WHERE f.message_id = m.id)
+                AND NOT EXISTS (SELECT 1 FROM message_embeds e WHERE e.message_id = m.id)
+                AND NOT EXISTS (SELECT 1 FROM message_components c WHERE c.message_id = m.id) AS is_blank
+               FROM messages m WHERE id IN (",
+        );
         let mut list = query.separated(", ");
         for id in ids {
             list.push_bind(*id);
@@ -55,6 +63,7 @@ impl Store {
                     seq: row.try_get("seq")?,
                     edited_at: row.try_get("edited_at")?,
                     deleted_at: row.try_get("deleted_at")?,
+                    is_blank: row.try_get("is_blank")?,
                 };
                 Ok((row.try_get("id")?, held))
             })

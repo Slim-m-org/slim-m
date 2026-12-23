@@ -10,6 +10,7 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::numbers::{settle_numbers, share_numbers, take_server_number};
+use super::privates::{NewPrivate, hide};
 use super::rules::{LeftOut, OF_CATEGORIES, OF_CHANNELS, has_rules_of_its_category, write_rules};
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
@@ -31,6 +32,7 @@ pub(crate) struct NewChannelRow {
     /// Out of sight until the message it hangs off is copied.
     pub is_thread: bool,
     pub rules: Vec<Rule>,
+    pub private: Option<NewPrivate>,
 }
 
 #[derive(Debug, Clone)]
@@ -280,6 +282,9 @@ impl Store {
                 continue;
             }
             made.push(ChannelId(channel.id));
+            if let Some(private) = &channel.private {
+                hide(&mut tx, channel.id, private).await?;
+            }
             if let Some(at) = deleted_at {
                 revive(&mut tx, ChannelId(channel.id), at).await?;
             }

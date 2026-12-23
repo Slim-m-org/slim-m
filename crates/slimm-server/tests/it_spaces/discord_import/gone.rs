@@ -5,6 +5,7 @@
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Check, Gone, Options, Refusal, spawn_resume};
+use slimm_server::hub::Event;
 use slimm_server::ids::{ChannelId, MessageId};
 use slimm_server::store::NewMessage;
 use uuid::Uuid;
@@ -209,8 +210,22 @@ async fn channels_and_threads_deleted_on_discord_are_one_question_each() {
         .await
         .unwrap();
     side.restarted().await;
+    // Read all the time, because a deletion waits for whoever is behind.
+    let mut heard = side.state.hub.subscribe();
+    let (tells, mut closed) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(event) = heard.recv().await {
+            if let Event::ChannelDeleted { channel_id } = event {
+                tells.send(channel_id.0).ok();
+            }
+        }
+    });
     spawn_resume(side.state.clone());
     carried_out(&side).await;
+    let closed: Vec<Uuid> = std::iter::from_fn(|| closed.try_recv().ok()).collect();
+    // Whoever has the one open that stays keeps it open.
+    assert!(closed.contains(&memes_here));
+    assert!(!closed.contains(&archive_here));
     assert_eq!(asked(&side).await, []);
     for channel in [thread, memes, archive] {
         assert_eq!(side.held(channel).await, Vec::<u64>::new());

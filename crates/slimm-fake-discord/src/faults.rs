@@ -27,6 +27,10 @@ pub struct Plan {
     pub token_revoked: bool,
     /// Searching answers "not indexed yet", as a new server does.
     pub no_search: bool,
+    /// The Message Content Intent is off.
+    pub no_content: bool,
+    /// The bot may not ask who is in a thread.
+    pub no_member_lists: bool,
 }
 
 #[derive(Default)]

@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use super::family::{EVERYTHING, Span, id_at};
 use super::job::{self, Job};
-use super::rights;
+use super::rights::{self, End};
 use super::walk::{self, Trouble};
+use super::words;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::discord_import::{
     Below, ChannelRow, FIRST_LIVE_SEQ, Note, PlacedMessage, Resumed, SEQ_STEP, SecondLook,
@@ -143,20 +144,24 @@ pub(super) async fn read_again(
         false => None,
     };
     let mut seen = None;
-    let mut cursor = match (resumed, is_whole) {
+    let mut below = match (resumed, is_whole) {
         (Some(resumed), _) => {
             seen = resumed.look.before;
             pass.go_on(resumed)?;
             match seen {
-                Some(before) => Cursor::Before(before.0),
+                Some(before) => before,
                 None => return Ok(pass.repairs),
             }
         }
-        (None, true) => Cursor::Before(walk::newest_of(job, channel).await?.0 + 1),
-        (None, false) => Cursor::Before(id_at(until)),
+        (None, true) => Snowflake(walk::newest_of(job, channel).await?.0 + 1),
+        (None, false) => Snowflake(id_at(until)),
     };
+    let mut older = None;
     loop {
-        let page = job.patiently(|| job.source.page(id.0, cursor, 0)).await?;
+        let page = match older.take() {
+            Some(page) => page,
+            None => words::page(job, (id, Cursor::Before(below.0)), 0).await?,
+        };
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
         pass.missed.is_shown |= !page.is_empty();
         pass.page(&page).await?;
@@ -170,10 +175,17 @@ pub(super) async fn read_again(
         match oldest {
             // Missing ones need the next that is here below them, or the end.
             Some(oldest) if written_at(oldest) < from && pass.missing.is_empty() => break,
-            Some(oldest) => cursor = Cursor::Before(oldest.0),
-            // Only an empty page is the end: what is not seen here is taken for deleted.
+            Some(oldest) => below = oldest,
+            // What is not seen here is taken for deleted, so the end has to be sure.
             None => {
-                rights::is_end(job, channel, seen).await?;
+                match rights::end(job, channel, (seen, below)).await? {
+                    End::More(page) => {
+                        older = Some(page);
+                        continue;
+                    }
+                    End::Emptied => pass.missed.is_shown = false,
+                    End::Reached => {}
+                }
                 pass.remove_between(0).await?;
                 pass.fill(None).await?;
                 if is_kept {
@@ -263,13 +275,15 @@ impl Pass<'_> {
                 back.push((message, author));
                 continue;
             }
-            let changed = message
-                .edited_at
-                .filter(|at| here.edited_at.is_none_or(|known| known < *at));
             if here.deleted_at.is_some() {
                 continue;
             }
-            if changed.is_some() {
+            let is_newer = message
+                .edited_at
+                .is_some_and(|at| here.edited_at.is_none_or(|known| known < at));
+            // Copied while Discord sent no text, so it never was here whole.
+            let was_empty = here.is_blank && message.has_content();
+            if is_newer || was_empty {
                 let _turn = self.job.writing.lock().await;
                 store
                     .edit_discord_message(self.channel.snowflake, &message)

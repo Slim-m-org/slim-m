@@ -26,6 +26,8 @@ pub enum ReadError {
     Ended(End),
     /// Discord refused the request itself.
     Refused { status: u16, code: u64 },
+    /// The bot may not read the text of messages, so everything it gets is empty.
+    NoContent,
     /// No answer after several tries; asking again later may work.
     Unavailable(String),
 }
@@ -47,6 +49,7 @@ impl fmt::Display for ReadError {
             Self::Forbidden => f.write_str("the bot may not read this"),
             Self::NotFound => f.write_str("Discord does not have this any more"),
             Self::Ended(end) => end.fmt(f),
+            Self::NoContent => f.write_str("Message Content Intent is switched off for the bot in Discord's developer portal, so Discord sends messages without their text; switch it on and go on, nothing is lost"),
             Self::Refused { status, code } => {
                 write!(f, "Discord refused with {status} (code {code})")
             }

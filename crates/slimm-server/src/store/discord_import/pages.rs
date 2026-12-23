@@ -66,6 +66,12 @@ impl PlacedMessage {
     pub(super) fn is_made_up(&self) -> bool {
         self.snowflake.0 == 0
     }
+
+    /// Whether anything of it could be missing here.
+    pub fn has_content(&self) -> bool {
+        let is_empty = self.content.is_empty() && self.files.is_empty() && self.cards.is_empty();
+        !is_empty || self.components.is_some()
+    }
 }
 
 pub(crate) struct Page<'a> {

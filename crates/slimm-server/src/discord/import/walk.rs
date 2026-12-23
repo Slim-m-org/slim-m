@@ -16,7 +16,9 @@ use super::family::{self, Families, head_of};
 use super::job::{Job, Stop, tally};
 use super::layout::chosen;
 use super::map::{Mapped, map};
-use super::{posts, rights};
+use super::posts;
+use super::rights::{self, End};
+use super::words;
 use crate::ids::ChannelId;
 use crate::store::discord_import::{
     ChannelRow, ChannelState, Note, Page, PersonRow, PlacedMessage, Uneven,
@@ -49,7 +51,11 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
         );
         // An earlier copy may have begun one that is not wanted this time.
         let head = head_of(channel);
-        is_open && channel.kind != 4 && chosen(job, head) && !job.is_closed(head)
+        is_open
+            && channel.kind != 4
+            && chosen(job, head)
+            && !job.is_closed(head)
+            && !job.is_closed(channel.snowflake)
     });
     open.iter().for_each(|channel| families.begin(channel));
     for channel in open {
@@ -209,25 +215,29 @@ async fn history(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         None => Snowflake(newest_of(job, channel).await?.0 + 1),
     };
     let mut left = (channel.expected - channel.copied).max(0) as u64;
-    let mut page = job
-        .patiently(|| job.source.page(id.0, Cursor::Before(start.0), left))
-        .await?;
+    let mut page = words::page(job, (id, Cursor::Before(start.0)), left).await?;
     let mut seen = channel.before;
-    while let Some(oldest) = page.iter().filter_map(|m| inbound::id(&m["id"])).min() {
+    loop {
+        let Some(oldest) = page.iter().filter_map(|m| inbound::id(&m["id"])).min() else {
+            match rights::end(job, channel, (seen, seen.unwrap_or(start))).await? {
+                End::More(older) => page = older,
+                End::Reached | End::Emptied => break,
+            }
+            continue;
+        };
         seen = Some(oldest);
         left = left.saturating_sub(page.len() as u64);
-        // A short page is the last one, unless Discord counted more than that.
-        let is_last = page.len() < PAGE && left == 0;
+        // A short page is the last one, unless Discord counted more; `End::More` lacks one message.
+        let is_last = page.len() < PAGE - 1 && left == 0;
         let write = write(job, (id, channel_id), &page, (oldest, is_last));
         if is_last {
             return write.await;
         }
-        let ask = job.patiently(|| job.source.page(id.0, Cursor::Before(oldest.0), left));
+        let ask = words::page(job, (id, Cursor::Before(oldest.0)), left);
         let (written, next) = tokio::join!(write, ask);
         written?;
         page = next?;
     }
-    rights::is_end(job, channel, seen).await?;
     Ok(was_read(job, id).await?)
 }
 

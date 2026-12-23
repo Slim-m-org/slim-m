@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What happens on Discord during a copy or between two, and here in the meantime.
 
+use serde_json::json;
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::permissions::VIEW_CHANNEL as VIEW;
 use slimm_fake_discord::world::Form;
 use slimm_fake_discord::{Overwrite, Spec};
 use slimm_server::discord::import::{Check, Options};
-use slimm_server::ids::{ChannelId, UserId};
+use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
 use uuid::Uuid;
 
@@ -112,7 +113,20 @@ async fn a_thread_outlives_the_message_it_was_opened_on() {
     let said = side.held(thread.id).await;
 
     side.fake.delete(general, thread.id);
+    // A copy can go on for hours after that, so nobody waits for its end.
+    for sql in [
+        "CREATE TABLE seen_in (phase TEXT)",
+        "CREATE TRIGGER sees AFTER UPDATE OF parent_message_id ON channels WHEN NEW.parent_message_id IS NOT NULL
+         BEGIN INSERT INTO seen_in SELECT phase FROM discord_imports WHERE state = 'running'; END",
+    ] {
+        sqlx::query(sql).execute(&side.pool).await.unwrap();
+    }
     side.copy(Options::default()).await;
+    let phases: Vec<String> = sqlx::query_scalar("SELECT phase FROM seen_in")
+        .fetch_all(&side.pool)
+        .await
+        .unwrap();
+    assert_eq!(phases, ["history"]);
     let after = hangs_off(&side, thread.id).await.unwrap();
     assert_ne!(after.0, before.0);
     assert_eq!(after.1, format!("*started a thread: {}*", thread.name));
@@ -402,4 +416,37 @@ async fn what_is_said_in_a_thread_that_is_archived_at_the_last_moment_arrives() 
     side.fake.faults().change(|plan| plan.latency_ms = 0);
     side.done().await;
     assert_eq!(side.held(thread).await, [first, second]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_deleted_here_is_no_work_for_a_later_copy() {
+    let side = Side::new("import-deleted-here", small()).await;
+    let general = side.fake.world().channels[6].id;
+    let said = side.fake.say(general, 3, "a word too many");
+    side.copy(Options::default()).await;
+    let here = MessageId(side.id(Kind::Message, said).await);
+    let store = &side.state.store;
+    assert!(
+        store
+            .delete_message(here, side.admin)
+            .await
+            .unwrap()
+            .deleted
+    );
+    let changed = json!({
+        "content": "said otherwise",
+        "edited_timestamp": "2031-01-01T00:00:00.000000+00:00",
+        "reactions": [{ "count": 3, "emoji": { "id": null, "name": "x" } }],
+    });
+    side.fake.change(said, changed);
+    let report = side.copy(Options::default()).await;
+    assert!(about(&report, "repaired").is_empty(), "{report:?}");
+    assert!(!side.held(general).await.contains(&said));
+    let reactions = "SELECT COUNT(*) FROM imported_reactions WHERE message_id = ?";
+    let reactions: i64 = sqlx::query_scalar(reactions)
+        .bind(here)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    assert_eq!(reactions, 0);
 }

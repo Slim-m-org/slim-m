@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Discord's channels and threads as rows of slim-m, in the order Discord shows them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound_space::{Channel, Guild, Place, Rule};
-use slimm_discord::permissions::{VIEW_CHANNEL, to_slim};
+use slimm_discord::permissions::to_slim;
 use slimm_discord::reach::Reach;
 
 use super::book::Book;
 use super::job::{Job, note};
-use super::posts::made_up_id;
+use super::privates;
 use crate::limits::MAX_NAME_CHARS;
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
@@ -67,7 +67,12 @@ fn rule_set(rules: &[Rule]) -> HashSet<(bool, u64, u64, u64)> {
 }
 
 impl Layout {
-    pub fn new(job: &Job, guild: &Guild, channels: &[Channel], threads: &[Channel]) -> Self {
+    pub fn new(
+        job: &Job,
+        guild: &Guild,
+        channels: &[Channel],
+        (threads, left_out): (&[Channel], &HashSet<Snowflake>),
+    ) -> Self {
         let reach = Reach::of(guild);
         let mut layout = Self::default();
         let mut categories: Vec<_> = channels
@@ -100,7 +105,7 @@ impl Layout {
         for (n, channel) in rest.iter().enumerate() {
             layout.channel(job, channels, (channel, &reach), n as i64);
         }
-        layout.threads(job, threads, rest.len() as i64);
+        layout.threads(job, threads, left_out);
         layout
     }
 
@@ -254,63 +259,37 @@ impl Layout {
         }
     }
 
-    fn threads(&mut self, job: &Job, threads: &[Channel], after: i64) {
-        let taken: HashSet<_> = self.channels.iter().map(|c| c.id).collect();
-        let private_id = made_up_id(job, Kind::Channel, job.guild);
-        let mut private = 0;
+    fn threads(&mut self, job: &Job, threads: &[Channel], left_out: &HashSet<Snowflake>) {
+        let taken: HashMap<_, _> = self
+            .channels
+            .iter()
+            .map(|c| (c.id, c.name.clone()))
+            .collect();
+        let mut stay: BTreeMap<&str, usize> = BTreeMap::new();
         for thread in threads {
             let parent = thread
                 .parent
                 .map(|p| p.imported_uuid(Kind::Channel, &job.key));
-            if !parent.is_some_and(|p| taken.contains(&p))
-                || (thread.is_private && !job.options.private_threads)
-            {
+            let Some(parent) = parent.and_then(|p| taken.get(&p)) else {
+                continue;
+            };
+            if left_out.contains(&thread.id) {
+                *stay.entry(parent).or_default() += 1;
+                self.known(job, thread, ChannelState::Skipped);
                 continue;
             }
             let row = self.row(job, thread);
-            if thread.is_private {
-                // A thread here is open to its whole channel, which a private one must not be.
-                let nobody = Rule {
-                    is_role: true,
-                    target: job.guild,
-                    allow: 0,
-                    deny: VIEW_CHANNEL,
-                };
-                self.channels.push(NewChannelRow {
-                    category: Some(private_id),
-                    position: after + private,
-                    rules: vec![nobody],
-                    ..row
-                });
-                self.notes.push(note(
-                    "private_thread",
-                    &thread.name,
-                    "is a channel only administrators see",
-                ));
-                private += 1;
-            } else {
-                self.channels.push(NewChannelRow {
-                    is_thread: true,
-                    category: None,
-                    ..row
-                });
-            }
+            self.channels.push(NewChannelRow {
+                is_thread: !thread.is_private,
+                private: privates::of(job, thread),
+                category: None,
+                ..row
+            });
             self.known(job, thread, ChannelState::Waiting);
         }
-        if private > 0 {
-            self.categories.push(NewChannelRow {
-                id: private_id,
-                name: "Private threads".to_owned(),
-                position: self.categories.len() as i64,
-                created_at: written_at(job.guild),
-                rules: vec![Rule {
-                    is_role: true,
-                    target: job.guild,
-                    allow: 0,
-                    deny: VIEW_CHANNEL,
-                }],
-                ..NewChannelRow::default()
-            });
+        for (channel, count) in stay {
+            self.notes
+                .push(privates::note_left_out(job, channel, count));
         }
     }
 }

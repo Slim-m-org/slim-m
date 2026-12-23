@@ -16,6 +16,7 @@ mod layout;
 mod map;
 mod people;
 mod posts;
+mod privates;
 mod removal;
 mod report;
 mod resume;
@@ -24,6 +25,7 @@ mod run;
 mod status;
 mod structure;
 mod walk;
+mod words;
 
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};

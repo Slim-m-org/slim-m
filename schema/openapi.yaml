@@ -25226,6 +25226,13 @@ components:
           description: Why the copy paused by itself or failed.
         progress:
           $ref: "#/components/schemas/DiscordImportProgress"
+        private_threads_fit:
+          type: integer
+          format: int64
+          description: >
+            How many private threads of the server fit into this Space, those copied before
+            included: 4000 less the others it has. It holds 5000, and the rest stays free for new
+            ones.
         report:
           oneOf:
             - $ref: "#/components/schemas/DiscordImportReport"
@@ -25375,6 +25382,13 @@ components:
         messages:
           type: [integer, "null"]
           format: int64
+        private_threads:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            How many private threads the channel has, open and archived. Absent when Discord took
+            too long to say, and for channels that cannot have any. When there are more than
+            `private_threads_fit` in all, those that rested longest stay on Discord.
         history_hidden:
           type: boolean
           description: >

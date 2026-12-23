@@ -125,7 +125,8 @@ async fn take_out(state: &AppState, channel: &Copied, done: &mut Removed) -> any
         }
         store.note_discord_removal(done).await?;
     }
-    store.forget_copied_channel(channel).await
+    is_done(store.forget_copied_channel(channel).await, "a channel")?;
+    Ok(())
 }
 
 /// The messages of a channel that stays, but for those of members and of people who claimed theirs.
@@ -159,7 +160,7 @@ async fn empty(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow
 async fn spaces_and_roles(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Result<()> {
     let store = &state.store;
     for category in store.empty_copied_categories(guild).await? {
-        store.forget_copied_category(category).await?;
+        is_done(store.forget_copied_category(category).await, "a category")?;
     }
     state.hub.publish(Event::CategoryChanged);
     for (role, name, is_held) in store.copied_roles(guild).await? {
@@ -192,15 +193,44 @@ async fn emoji(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Resu
 }
 
 async fn people(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Result<()> {
+    let store = &state.store;
+    let mut after = UserId(uuid::Uuid::nil());
     loop {
-        let some = state.store.forget_some_copied_people(guild).await?;
-        if some.is_empty() {
+        let some = store.unneeded_copied_people(guild, after).await?;
+        let Some(last) = some.last() else {
             return Ok(());
+        };
+        after = UserId(*last);
+        let mut gone = Vec::new();
+        if is_done(store.forget_copied_people(&some).await, "people")? {
+            gone = some;
+        } else {
+            for one in some {
+                if is_done(store.forget_copied_people(&[one]).await, "a person")? {
+                    gone.push(one);
+                }
+            }
         }
-        done.people += some.len() as i64;
+        done.people += gone.len() as i64;
         let _guard = state.media.profile_guard().await;
-        for user in some {
-            state.media.delete_avatar(&user.to_string()).await?;
+        for user in gone {
+            let user = UserId(user).to_string();
+            state.media.delete_avatar(&user).await?;
         }
     }
+}
+
+/// Whether a step worked. One that never will, because something else in the database still names
+/// what should go, is left out, or the removal would try it for ever. Nobody sees what stays then.
+fn is_done(result: anyhow::Result<()>, what: &str) -> anyhow::Result<bool> {
+    let Err(err) = result else { return Ok(true) };
+    let is_named = err
+        .downcast_ref::<sqlx::Error>()
+        .and_then(sqlx::Error::as_database_error)
+        .is_some_and(sqlx::error::DatabaseError::is_foreign_key_violation);
+    if !is_named {
+        return Err(err);
+    }
+    tracing::error!(error = %err, what, "something copied from Discord stays, because something else still names it");
+    Ok(false)
 }

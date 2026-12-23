@@ -51,6 +51,14 @@ A channel with `history_hidden` is copied only for those who read its history on
 In a Space nobody else uses yet, the first copy gives everyone the rights they have on Discord. In a Space that is in use they stay as they are, unless `everyone_rights` is on; offer it as a switch, off by default. Rights with power over others are never among them.
 A good line below the list is the largest number divided by 100, as time.
 
+`private_threads` of a channel says how many private threads it has, open and archived; it is missing when Discord took too long, and for channels that cannot have any.
+`private_threads_fit` in `GET /discord-import` says how many of them fit into this Space, those copied before included.
+When the chosen channels have more than that together, say before Start: "This server has 6,200 private threads and 4,000 fit. The ones that rested longest stay on Discord. The report names the channels."
+When a number is missing, say that a Space takes at most 4000 and that the report names what stays.
+Private threads are seen by their members and by whoever manages channels here. Say that beside the switch.
+
+Before a later copy, one sentence belongs in the summary: "Names, topics, the order of channels, permissions, roles and removed pins stay as they are here, because you may have changed them."
+
 Options worth a switch, all on by default: name and picture of the server, files, pictures of people, private threads.
 `check` belongs behind "Advanced".
 In a first copy `counts` is enough, and `full` reads everything twice.
@@ -63,6 +71,8 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - `seconds_left` is missing until there is a speed.
 - Everybody can use the Space meanwhile. New messages take their place after the history.
 - A channel that is being copied fills from newest to oldest. A client that reaches the oldest message so far believes that the channel begins there, because the page is shorter than it asked for. The client should show "History is still being copied" there, or ask again when the reader comes back.
+- It pauses when the Message Content Intent is switched off meanwhile, because every message would come empty. `problem` says so; Continue after it is on again, nothing is lost.
+- It pauses at its end when Discord shows nothing in channels that held three quarters or more of everything copied. `problem` says how many. Offer Continue, which looks again, and Cancel, which keeps everything.
 - It also pauses when the live line to Discord is down for five minutes, because the owner could not stop the copy meanwhile. Continue works once Discord is back.
 - A short fault of the server itself is tried again without a word. It pauses with a `problem` when that does not help, or when the disk is nearly full; Continue goes on from the same place.
 - Files arrive after their messages. A client that has the message open sees them after it loads the channel again.
@@ -75,6 +85,10 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | --- | --- |
 | `no_access`, `not_read` | The bot was not allowed to read this. Worth a second import after the right is given. |
 | `channel_left_out`, `file_missing`, `emoji_left_out`, `thread_unplaced`, `count` | Something is not here. |
+| `private_threads_left_out` | `count` private threads of this channel stayed on Discord, because they were not wanted or there was no place for them. |
+| `thread_members` | Discord did not say who is in `count` private threads. New ones are seen only by whoever manages channels, and those copied before got nothing new. |
+| `not_compared` | The number of messages could not be compared with Discord's, because some private threads of the channel are not here. |
+| `kept_as_here` | A later copy: what it does not change. |
 | `no_room` | `count` messages of this channel are missing, because there was no place left between the messages around them. |
 | `thread_hidden` | These threads are copied, but nobody sees them, administrators neither, because no message leads to them. A later copy that includes their channel puts that right. |
 | `history_hidden` | Somebody sees this channel on Discord but not its history, so they do not see it here until an administrator opens it. |
@@ -84,7 +98,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
 | `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |
 | `repaired` | The check found and fixed something. Nothing to do; what it could not fix is `no_room` or `count`. |
-| `role_rights`, `role_rules`, `managed_role`, `age_restricted`, `private_thread` | Rights that differ. The administrator should read these before inviting people. |
+| `role_rights`, `role_rules`, `managed_role`, `age_restricted` | Rights that differ. The administrator should read these before inviting people. |
 | `announcement`, `stage`, `forum`, `name_cut`, `topic_cut`, `time_moved`, `emoji_renamed`, `reply_without_original`, `same_file_twice`, `avatars`, `picture`, `bans` | Looks different from Discord. |
 | `message_part`, `kept_only` | Kept but shown nowhere. |
 
@@ -94,6 +108,7 @@ Unknown kinds may come later; show subject and detail.
 
 `gone` in `GET /discord-import` lists channels that Discord has nothing of any more, the largest first.
 It is there after the copy ended as well, until somebody answers.
+Emptied channels are named at the end of a copy only. When more than a hundred messages are missing in all of them together, each is a question, also one with a single message. When nearly everything is missing there is no question; the copy pauses, see above.
 
 - With `is_deleted` the channel or thread itself is gone on Discord: "#name was deleted on Discord. Delete the copy too?"
 - Without it the channel is only empty there: "Discord shows no messages in #name any more. Delete these 1,204 here?"
@@ -106,7 +121,8 @@ It is there after the copy ended as well, until somebody answers.
 
 - `is_imported` on a profile draws the badge "From Discord". The badge is built. The profile card should offer no direct message, call or moderation, because nobody is behind the account.
 - A person claims their messages by linking Discord in their account settings. Say so on the profile card of an imported person, and on the screen for linked accounts.
-- Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts an hour, and a member has eight tries for both, then one every five minutes.
+- Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts an hour, stops working when a role it gives is moved above whoever made it, and a member has eight tries for both, then one every five minutes.
+- The screen that makes a code says before it: "Whoever uses this code gets every message of this person for good. It cannot be taken back once it is used."
 - Roles that hold power over others are not handed over by linking or by a code; an administrator gives them by hand. `held_back` lists the members and the roles they still miss for the owner, and gets shorter by itself when a role is given.
 - `PUT /discord-import/names` with `shown: false` shows everybody who has no account here as "Discord member" without a picture, and their account name says nothing either. Names inside the text of messages stay. Offer it while `copied.has_people` is true.
 - `DELETE /discord-import/people/{user_id}` is for somebody who wants their words removed without having an account here. It deletes their messages for good, and a later import does not bring them back. It needs a confirmation.

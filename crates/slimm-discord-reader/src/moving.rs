@@ -124,6 +124,10 @@ impl Source for Move {
         })
     }
 
+    fn reads_content(&self) -> BoxFuture<'_, Result<bool, ReadError>> {
+        Box::pin(self.reader.reads_content_now())
+    }
+
     fn guild(&self) -> BoxFuture<'_, Result<Value, ReadError>> {
         Box::pin(self.get(LISTS, format!("/guilds/{}?with_counts=true", self.guild)))
     }
@@ -170,6 +174,18 @@ impl Source for Move {
         Box::pin(self.rows(
             LISTS,
             format!("/guilds/{}/members?limit=1000&after={after}", self.guild),
+        ))
+    }
+
+    fn thread_members(
+        &self,
+        thread: u64,
+        after: u64,
+    ) -> BoxFuture<'_, Result<Vec<Value>, ReadError>> {
+        // Only with the members beside them does Discord hand them out in pages.
+        Box::pin(self.rows(
+            LISTS,
+            format!("/channels/{thread}/thread-members?with_member=true&limit=100&after={after}"),
         ))
     }
 

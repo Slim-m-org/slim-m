@@ -86,7 +86,17 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
                 read_again(job, finished, vec![EVERYTHING]).await?;
             }
             let until = store.discord_channel_seen_at(head).await? - TOO_FRESH_MS;
-            let spans = differing(job, head, until).await?;
+            // Discord counts those as well, so its count cannot match and says nothing.
+            let is_partly = store.leaves_threads_out(head).await?
+                || family.iter().any(|c| job.is_closed(c.snowflake));
+            let spans = match is_partly {
+                true => {
+                    let why = "some of its private threads are not here whole, and Discord counts them with it, so the counts were not compared";
+                    job.note("not_compared", &family[0].name, why).await?;
+                    Vec::new()
+                }
+                false => differing(job, head, until).await?,
+            };
             if !spans.is_empty() || is_later {
                 let differs = !spans.is_empty();
                 let readable: Vec<_> = family
@@ -159,7 +169,7 @@ async fn read_again(
     mut channels: Vec<ChannelRow>,
     spans: Vec<Span>,
 ) -> Result<(), Stop> {
-    channels.retain(|c| !c.is_forum() && c.channel_id.is_some());
+    channels.retain(|c| !c.is_forum() && c.channel_id.is_some() && !job.is_closed(c.snowflake));
     let spans = Arc::new(spans);
     let mut channels = channels.into_iter();
     let mut readers = JoinSet::new();

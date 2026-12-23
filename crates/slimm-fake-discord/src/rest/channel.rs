@@ -63,7 +63,7 @@ pub async fn messages(
     };
     fake.a_page_was_asked(channel);
     // Without the right to read history the answer is a list with nothing in it.
-    if fake.is_blind(&chan) {
+    if fake.is_blind(&chan) || fake.answers_nothing(channel) {
         return Json(json!([])).into_response();
     }
     let limit = page.limit.unwrap_or(50);

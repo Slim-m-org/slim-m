@@ -41,7 +41,7 @@ A message that somebody deletes takes its side rows with it.
 | Stage (13) | here | An ordinary voice channel, which the report says. |
 | Forum (15), media (16) | here | A channel with one message per post, and the post itself as the thread of that message. The message says the title and the tags. |
 | Public thread (10, 11) | here | Under the message it hangs off. A thread without such a message gets a line that says who started it. |
-| Private thread (12) | here | A channel that only administrators see, in a category "Private threads", because a thread here is open to everybody in its channel. Can be turned off. |
+| Private thread (12) | here | A private thread, open or archived, locked or not, with its members. See "Private threads" below. Can be turned off. |
 | Directory (14), unknown kinds | aside | Named in the report. |
 | `name` | here | Cut to 64 characters; the whole name stays aside. |
 | `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it are written as in a message, but a person who is not known yet stays a number. |
@@ -118,6 +118,27 @@ Where somebody lost the channel or its history there and would still see it here
 It goes on with the next copy after an administrator has made the channel here as strict.
 A channel that an administrator opened here on purpose goes on, because nobody lost anything on Discord.
 A channel that is copied for the first time gets the rules of today, whatever its category allows here.
+
+### Private threads
+
+A copied private thread is a private thread here, as `design.md` describes them.
+Its members on Discord are its members here: with their own account when they linked or claimed it, otherwise with the copied one.
+Whoever links or claims later takes the place of the copied account.
+Whoever manages channels in the channel around it sees it too; on Discord that takes Manage Threads.
+
+A later copy asks who is in each thread before it reads anything new.
+Somebody who is out of it on Discord goes out here, and so does an account that is not linked any more.
+Somebody who was taken out here is not let in again.
+Somebody whom a member here let in stays, and also sees what a later copy brings.
+When Discord does not say who is in a thread that was copied before, nothing new is added to it, and the report says so (`thread_members`).
+
+A Space holds 5000 private threads, open and archived together.
+A copy fills it to 4000 at most, so that people can still start new ones.
+When there are more, the open ones come first and then those with the newest messages.
+The report names each channel with the number that stayed on Discord (`private_threads_left_out`), and the number that fits is known before the start (`private_threads_fit`).
+A later copy brings more of them when there are places again.
+The counts of such a channel are not compared with Discord's, which include the threads that stayed (`not_compared`).
+The smaller bounds for open threads do not hold up a copy, but nobody can start another one until fewer are open.
 
 ### Power that comes with a later copy
 
@@ -210,8 +231,17 @@ In a first copy that takes a fault twice over; the option `check: full` reads ev
 Discord's count runs about a minute late, so the last five minutes before the copy began are not compared.
 
 Without the right to read the history Discord answers with an empty list and no error.
-So an empty page counts as the end of a channel only when a message that was read before can still be read, or when the bot's rights, worked out from the server, its roles and the channel's rules, say that it may read there.
+An answer can also be empty by mistake, and what is deleted here does not come back.
+So an empty page never counts by itself: it is asked for again with the last message that was read in it.
+When older ones come with it, the reading goes on from there.
+It is the end when only that message comes back, or when the oldest message Discord shows is not older.
+When everything stays empty, Discord is asked three times within seven seconds, and the bot's rights, worked out from the server, its roles and the channel's rules, must say each time that it may read there.
 A channel where it may not is named in the report as `no_access`, and nothing is deleted in it.
+
+The Message Content Intent can be switched off while a copy runs, and then Discord sends messages without text, files and cards and no error.
+So when a message has nothing in it, which hardly any has, Discord is asked whether the switch is on.
+While it is off the copy pauses and says so, that page is not stored, and going on reads it again.
+A message that is here without any content although Discord has some gets it from the next copy that reads the channel again.
 
 ## Copying again
 
@@ -242,7 +272,8 @@ These are not brought up to date in what an earlier copy made, because the Space
 It is deleted here as well:
 
 - A message that is missing between others that Discord still shows was deleted there, and it goes here, however many there are.
-- Where Discord shows nothing of a channel at all, although the bot may read it, up to a hundred messages go. With more, nothing is deleted, the report says `many_gone`, and the owner of the Space decides.
+- Where Discord shows nothing of a channel at all, although the bot may read it, this is counted over the whole copy, because a fault at Discord can empty every channel at once. Up to a hundred messages in all go. With more, none of them is deleted, the report says `many_gone`, and the owner of the Space decides for each channel.
+  When three quarters or more of everything copied would go that way, Discord is not believed: the copy pauses and says why, and going on reads those channels once more. If the server really was emptied, the owner cancels the copy, and what is here stays.
 - A channel or thread that is gone on Discord stays here, the report says `channel_gone`, and the owner decides whether it goes as well.
 - When a reading stops halfway, it deletes nothing.
 
@@ -272,8 +303,10 @@ It runs in the background, in blocks, and goes on after a restart; no new copy b
 | The numbers from Discord but for the server's, the token, the reports | Who asked to be left out, so that no later copy brings them back |
 
 Reactions and votes of members on a copied message go with it.
+A forward shows the words of another message, so it goes with that one, also when the person who forwarded it has claimed their account. What the forwarded message itself was, claimed or not, decides, and not who forwarded it.
 A copied message that a thread of members hangs off stays in its place without its words and its author.
 A later copy puts everything back, also between what stayed.
+Something that cannot go because another part of the database still names it stays out of sight, and the removal goes on with the rest.
 When the server stops in the middle of a removal, it goes on with what is left. The numbers shown at the end can then be a little too low or too high, because the last step may be counted twice or not at all.
 
 ## What was weighed

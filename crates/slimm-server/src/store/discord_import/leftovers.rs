@@ -82,38 +82,41 @@ impl Store {
     }
 
     /// Copied people without a message that is still here and who are from no other server, some
-    /// at a time. Their deleted ones do not name them any more.
-    pub(crate) async fn forget_some_copied_people(
+    /// at a time, those after `after`.
+    pub(crate) async fn unneeded_copied_people(
         &self,
         guild: i64,
-    ) -> anyhow::Result<Vec<UserId>> {
-        let mut tx = self.begin_write().await?;
-        let ids: Vec<Uuid> = sqlx::query_scalar(
+        after: UserId,
+    ) -> anyhow::Result<Vec<Uuid>> {
+        Ok(sqlx::query_scalar(
             "SELECT p.user_id FROM imported_people p JOIN users u ON u.id = p.user_id
               WHERE u.is_webhook = 1
                 AND NOT EXISTS (SELECT 1 FROM json_each(p.guilds) WHERE value != ?)
                 AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.author_id = p.user_id AND m.deleted_at IS NULL)
-              LIMIT 100",
+                AND p.user_id > ? ORDER BY p.user_id LIMIT 100",
         )
         .bind(guild)
-        .fetch_all(&mut *tx)
-        .await?;
-        if ids.is_empty() {
-            tx.commit().await?;
-            return Ok(Vec::new());
-        }
+        .bind(after)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Takes them out, and their deleted messages do not name them any more.
+    pub(crate) async fn forget_copied_people(&self, ids: &[Uuid]) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
         for head in [
             "UPDATE messages SET author_id = NULL WHERE author_id",
             "DELETE FROM message_repost_authors WHERE author_id",
+            "UPDATE private_threads SET made_by = NULL WHERE made_by",
             "DELETE FROM channel_overwrites WHERE target_type = 'member' AND target_id",
             "DELETE FROM category_overwrites WHERE target_type = 'member' AND target_id",
             "DELETE FROM discord_id_overrides WHERE kind = 4 AND id",
             "DELETE FROM users WHERE id",
         ] {
-            delete_by_id(&mut tx, head, &ids).await?;
+            delete_by_id(&mut tx, head, ids).await?;
         }
         tx.commit().await?;
-        Ok(ids.into_iter().map(UserId).collect())
+        Ok(())
     }
 
     /// Whatever is left in the tables of the copy. What was asked to stay away stays away, and

@@ -331,3 +331,25 @@ async fn a_later_copy_that_dies_often_brings_the_same() {
         assert_eq!(text(&side, all[at + 1]).await, "said otherwise");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_copy_says_what_it_leaves_as_it_is() {
+    let spec = Spec {
+        messages: 500,
+        people: 20,
+        ..Spec::default()
+    };
+    let side = Side::new("import-kept-as-here", spec).await;
+    let first = side.copy(Options::default()).await;
+    assert!(about(&first, "kept_as_here").is_empty());
+    sqlx::query(
+        "UPDATE channels SET name = 'ours', topic = 'ours too' WHERE private_under IS NULL",
+    )
+    .execute(&side.pool)
+    .await
+    .unwrap();
+    let second = side.copy(Options::default()).await;
+    assert_eq!(about(&second, "kept_as_here").len(), 1);
+    let changed = "SELECT COUNT(*) FROM channels WHERE private_under IS NULL AND name != 'ours'";
+    assert_eq!(side.count(changed).await, 0);
+}

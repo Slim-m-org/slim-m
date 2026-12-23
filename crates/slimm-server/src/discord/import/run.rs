@@ -15,7 +15,7 @@ use super::job::{Job, Stop};
 use super::layout::chosen;
 use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
-use super::{files, gone, people, posts, report, rights, structure};
+use super::{files, gone, people, posts, privates, report, rights, structure, words};
 use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
 use crate::store::now_ms;
 
@@ -26,6 +26,7 @@ const CONFIRM_EVERY: Duration = Duration::from_secs(60);
 
 const NO_LINE: &str =
     "Discord's live connection is down, so the server's owner could not stop the copy";
+const KEPT: &str = "names, topics, the order of channels, permissions, roles and removed pins stay as they are here, because the owner may have changed them";
 const NO_ROOM: &str = "this server's disk is nearly full";
 
 /// An error of this server is tried again this often in a row, a little later each time.
@@ -105,11 +106,15 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     if job.options.identity {
         people::identity(job).await?;
     }
+    if store.is_later_discord_copy(job.id).await? {
+        job.note("kept_as_here", "a later copy", KEPT).await?;
+    }
     structure::copy(job).await?;
     store
         .set_discord_import_phase(job.id, Phase::People)
         .await?;
     people::copy(job).await?;
+    privates::members(job).await?;
     people::emoji(job).await?;
     store
         .set_discord_import_phase(job.id, Phase::History)
@@ -123,6 +128,8 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
         // What was made or said on Discord while the long walk went on.
         let listing = structure::copy(job).await?;
         walk::copy(job).await?;
+        // As late as can be: whoever was taken out by now must not see what is read next.
+        privates::members(job).await?;
         store.close_passed_over_channels(job.guild_column()).await?;
         posts::of_late_threads(job).await?;
         catch_up(job, listing).await?;
@@ -167,7 +174,8 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
     let mut complete = Vec::new();
     for channel in job.state.store.discord_channels(job.guild_column()).await? {
         let head = head_of(&channel);
-        if !chosen(job, head) || job.is_closed(head) || channel.state != ChannelState::Done {
+        let is_closed = job.is_closed(head) || job.is_closed(channel.snowflake);
+        if !chosen(job, head) || is_closed || channel.state != ChannelState::Done {
             continue;
         }
         let has_news = newest
@@ -212,12 +220,17 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
     let id = channel.snowflake;
     let mut top = walk::newest_of(job, channel).await?;
     loop {
-        let page = job
-            .patiently(|| job.source.page(id.0, Cursor::After(top.0), u64::MAX))
-            .await?;
+        let ask = || words::page(job, (id, Cursor::After(top.0)), u64::MAX);
+        let mut page = ask().await?;
+        if page.is_empty() {
+            // One empty answer can be a mistake, and it would pass for "nothing new".
+            page = ask().await?;
+        }
         let Some(newest) = page.iter().filter_map(|m| inbound::id(&m["id"])).max() else {
-            return rights::is_end(job, channel, Some(top)).await;
+            return rights::still_reads(job, channel, top).await;
         };
+        // Something is shown there after all.
+        job.state.store.is_not_gone(id).await?;
         let read = walk::read(job, &page);
         let _turn = job.writing.lock().await;
         let saved = job

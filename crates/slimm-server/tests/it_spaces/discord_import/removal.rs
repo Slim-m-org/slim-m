@@ -5,7 +5,7 @@ use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Imports, Options, Refusal, claimed};
 use slimm_server::ids::{ChannelId, MessageId, RoleId, UserId};
-use slimm_server::store::NewMessage;
+use slimm_server::store::{ChannelGone, NewMessage, NewPrivateThread, SendError};
 use uuid::Uuid;
 
 use super::world::{Side, config, discord, linked};
@@ -308,4 +308,90 @@ async fn words_claimed_right_before_a_removal_stay() {
     .await
     .unwrap();
     assert_eq!(left as u64, moved);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_private_thread_of_members_keeps_the_channel_it_is_under() {
+    let side = Side::new("import-removed-private", small()).await;
+    side.with_keeper().await;
+    let store = &side.state.store;
+    store.create_channel("lobby", "text").await.unwrap();
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    side.copy(Options::default()).await;
+    let under = ChannelId(
+        side.id(Kind::Channel, side.fake.world().channels[7].id)
+            .await,
+    );
+    let thread = ChannelId(Uuid::now_v7());
+    let new = NewPrivateThread {
+        id: thread,
+        under,
+        name: "ours",
+        slow_mode_seconds: 0,
+        by: robin,
+        invitable: true,
+    };
+    store.start_private_thread(new).await.unwrap();
+    let mine = say(&side, robin, thread, "between us").await;
+    let name = name(&side).await;
+    let removing = side.imports().remove(&side.state, side.admin, &name);
+    removing.await.unwrap();
+    removed(&side).await;
+    for id in [under, thread] {
+        assert!(store.channel(id).await.unwrap().is_some());
+    }
+    assert!(store.message(mine).await.unwrap().is_some());
+    let removal = side.imports().removal(&side.state).await.unwrap();
+    assert_eq!(removal.unwrap().done.kept, ["#off-topic"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_something_else_still_names_does_not_hold_the_removal_up() {
+    let side = Side::new("import-removed-named", small()).await;
+    side.with_keeper().await;
+    side.state
+        .store
+        .create_channel("lobby", "text")
+        .await
+        .unwrap();
+    side.copy(Options::default()).await;
+    // As a table does that came after the removal was written.
+    for sql in [
+        "CREATE TABLE names (person BLOB REFERENCES users(id), channel BLOB REFERENCES channels(id))",
+        "INSERT INTO names (person) SELECT user_id FROM imported_people LIMIT 1 OFFSET 5",
+        "INSERT INTO names (channel) SELECT channel_id FROM discord_channels WHERE kind = 0 LIMIT 1 OFFSET 2",
+    ] {
+        sqlx::query(sql).execute(&side.pool).await.unwrap();
+    }
+    let name = name(&side).await;
+    let removing = side.imports().remove(&side.state, side.admin, &name);
+    removing.await.unwrap();
+    removed(&side).await;
+    for (left, sql) in [
+        (1, "SELECT COUNT(*) FROM channels WHERE deleted_at IS NULL"),
+        (2, "SELECT COUNT(*) FROM channels"),
+        (0, "SELECT COUNT(*) FROM messages"),
+        (1, "SELECT COUNT(*) FROM imported_people"),
+    ] {
+        assert_eq!(side.count(sql).await, left, "{sql}");
+    }
+    side.copy(Options::default()).await;
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_stored_in_a_channel_that_was_deleted_a_moment_ago() {
+    let side = Side::new("import-removed-late-word", small()).await;
+    let store = &side.state.store;
+    store.create_channel("hall", "text").await.unwrap();
+    let channel = store.create_channel("lobby", "text").await.unwrap().id;
+    say(&side, side.admin, channel, "in time").await;
+    assert!(store.delete_channel(channel).await.unwrap());
+    // The right to write was checked before that.
+    let late = NewMessage::plain(channel, side.admin, MessageId(Uuid::now_v7()), "too late");
+    let Err(SendError::Internal(why)) = store.send_message(late).await else {
+        panic!("it was accepted");
+    };
+    assert!(why.is::<ChannelGone>(), "{why}");
+    assert_eq!(side.count("SELECT COUNT(*) FROM messages").await, 1);
 }

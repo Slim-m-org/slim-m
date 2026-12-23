@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_discord::ids::Kind;
 use slimm_server::discord::import::{self, Options};
-use slimm_server::ids::UserId;
+use slimm_server::ids::{RoleId, UserId};
 use slimm_server::permissions::Permissions;
 
 use super::api::ask;
@@ -377,4 +377,73 @@ async fn a_member_who_came_by_a_code_and_leaves_is_not_copied_again() {
         .await
         .unwrap();
     assert_eq!(back, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_gives_no_role_that_is_above_its_maker_by_now() {
+    let desk = Desk::new("import-code-rank").await;
+    let side = &desk.side;
+    let (_, by) = desk.administrator("deputy", 500).await;
+    let plain = side.fake.world().roles[1];
+    let role = side.id(Kind::Role, plain).await;
+    let moves = async |sql| {
+        let done = sqlx::query(sql).bind(role).execute(&side.pool).await;
+        done.unwrap();
+    };
+    moves("UPDATE roles SET permissions = 0, position = 5 WHERE id = ?").await;
+    moves("DELETE FROM channel_overwrites WHERE target_id = ?").await;
+    moves("DELETE FROM category_overwrites WHERE target_id = ?").await;
+    sqlx::query("UPDATE imported_people SET roles = json_array(?) WHERE user_id = ?")
+        .bind(plain as i64)
+        .bind(desk.person)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    let (status, issued) = desk.issue(&by, desk.person).await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let code = issued["code"].as_str().unwrap();
+    moves("UPDATE roles SET position = 900 WHERE id = ?").await;
+    desk.is_dead("a", code).await;
+    // Below them again, it gives the role.
+    moves("UPDATE roles SET position = 499 WHERE id = ?").await;
+    let (robin, token) = desk.member("robin").await;
+    assert_eq!(desk.tries(&token, CLAIM, code).await.0, StatusCode::OK);
+    let holders = side.state.store.members_with_role(RoleId(role)).await;
+    assert!(holders.unwrap().contains(&robin));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_code_is_made_while_the_copy_is_taken_out_or_for_somebody_who_goes() {
+    let desk = Desk::new("import-code-going").await;
+    let side = &desk.side;
+    let made = "INSERT INTO discord_removals (id, guild_id, guild_name, started_at) SELECT 1, guild_id, guild_name, 1 FROM discord_imports";
+    sqlx::query(made).execute(&side.pool).await.unwrap();
+    let (status, _) = desk.issue(&desk.owner, desk.person).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    sqlx::query("DELETE FROM discord_removals")
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    desk.code().await;
+
+    // Their words are still here right after they asked, and would go to whoever has a code.
+    let store = &side.state.store;
+    let blocks = "INSERT INTO imported_people_blocked (tag, created_at) VALUES (?, 1)";
+    sqlx::query(blocks)
+        .bind(tag(&side.key().await, desk.discord as u64))
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    let (status, _) = desk.issue(&desk.owner, desk.person).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(store.user_profile(desk.person).await.unwrap().is_some());
+}
+
+/// How somebody who asked to be left out is remembered.
+fn tag(key: &[u8; 32], id: u64) -> Vec<u8> {
+    use hmac::Mac;
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(key).unwrap();
+    mac.update(b"blocked-person");
+    mac.update(&id.to_be_bytes());
+    mac.finalize().into_bytes().to_vec()
 }

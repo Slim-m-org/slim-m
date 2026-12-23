@@ -43,6 +43,9 @@ pub trait Source: Send + Sync + 'static {
     /// without it.
     fn is_silent(&self) -> bool;
 
+    /// Whether messages come with their text now.
+    fn reads_content(&self) -> Answer<'_, bool>;
+
     fn guild(&self) -> Answer<'_, Value>;
     /// The bot's own membership, with its roles.
     fn me(&self) -> Answer<'_, Value>;
@@ -56,6 +59,8 @@ pub trait Source: Send + Sync + 'static {
         before: Option<String>,
     ) -> Answer<'_, ThreadPage>;
     fn members(&self, after: u64) -> Answer<'_, Vec<Value>>;
+    /// Up to a hundred people of a thread, those with a higher number than `after`.
+    fn thread_members(&self, thread: u64, after: u64) -> Answer<'_, Vec<Value>>;
     fn bans(&self, after: u64) -> Answer<'_, Vec<Value>>;
     /// A list slim-m only keeps: `scheduled-events`, `soundboard-sounds` and so on.
     fn list(&self, name: &'static str) -> Answer<'_, Value>;

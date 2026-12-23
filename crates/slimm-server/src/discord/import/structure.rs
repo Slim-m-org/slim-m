@@ -14,6 +14,7 @@ use slimm_discord_reader::ReadError;
 use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
+use super::privates;
 use crate::hub::{Event, Renumbered};
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
@@ -79,7 +80,8 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
             .map(|thread| thread.id)
             .collect(),
     };
-    let mut rows = Layout::new(job, &guild, &read, &threads);
+    let left_out = privates::left_out(job, &threads).await?;
+    let mut rows = Layout::new(job, &guild, &read, (&threads, &left_out));
     {
         let mut book = job.book.write().expect("nothing panics under this lock");
         let here = rows.known.iter().filter(|row| row.channel_id.is_some());
@@ -132,7 +134,8 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
         // Read inside the turn, so that nobody's change since is told before this.
         let _in_order = job.state.hub.channel_news().await;
         if let Some(channel) = store.channel(id).await? {
-            let restricted = store.channel_restricted(id).await?;
+            let is_private = channel.private_under.is_some();
+            let restricted = is_private || store.channel_restricted(id).await?;
             job.state
                 .hub
                 .publish(Event::ChannelCreated(Arc::new(channel), restricted));
@@ -295,7 +298,7 @@ async fn threads(job: &Job, channels: &[Channel]) -> Result<(Vec<Channel>, Vec<V
     for channel in holders {
         for private in [false, true] {
             // Private threads exist in ordinary channels alone.
-            if private && (channel.kind != 0 || !job.options.private_threads) {
+            if private && channel.kind != 0 {
                 continue;
             }
             let mut before: Option<String> = None;
@@ -319,6 +322,7 @@ async fn threads(job: &Job, channels: &[Channel]) -> Result<(Vec<Channel>, Vec<V
                     }
                     // Deleted since it was listed, which its own walk finds as well.
                     Err(ReadError::NotFound) => break,
+                    Err(ReadError::Forbidden) if private && !job.options.private_threads => break,
                     Err(ReadError::Forbidden) => {
                         let what = if private {
                             "private threads"

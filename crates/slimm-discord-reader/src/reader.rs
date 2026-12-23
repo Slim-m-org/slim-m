@@ -94,6 +94,9 @@ pub struct Bot {
     pub reads_content: bool,
 }
 
+/// Message Content Intent, for a verified bot and for one in few servers.
+const READS_CONTENT: u64 = 1 << 18 | 1 << 19;
+
 pub struct Reader {
     pub(crate) http: Http,
     pub(crate) files: Files,
@@ -122,7 +125,7 @@ impl Reader {
             application: id_of(&about["id"]).ok_or_else(broken)?,
             name: me["username"].as_str().unwrap_or("bot").to_owned(),
             reads_members: flags & (1 << 14 | 1 << 15) != 0,
-            reads_content: flags & (1 << 18 | 1 << 19) != 0,
+            reads_content: flags & READS_CONTENT != 0,
         };
         let reader = Arc::new(Self {
             files: Files::new(&config.file_origins)?,
@@ -185,6 +188,15 @@ impl Reader {
         let value = self.http.get(FIRST, &format!("/guilds/{guild}")).await?;
         let owner = id_of(&value["owner_id"]);
         Ok((owner.ok_or(ReadError::NotFound)?, value))
+    }
+
+    /// Whether Discord sends the text of messages, which can be switched off at any time.
+    pub(crate) async fn reads_content_now(&self) -> Result<bool, ReadError> {
+        let about = self.http.get(FIRST, "/applications/@me").await?;
+        let flags = about["flags"].as_u64();
+        let flags =
+            flags.ok_or_else(|| ReadError::Unavailable("the bot has no flags".to_owned()))?;
+        Ok(flags & READS_CONTENT != 0)
     }
 
     pub(crate) fn upgrade(weak: &Weak<Self>) -> Option<Arc<Self>> {

@@ -218,6 +218,10 @@ pub fn router(fake: Fake) -> Router {
         )
         .route("/channels/{channel}/messages/pins", get(channel::pins))
         .route(
+            "/channels/{thread}/thread-members",
+            get(guild::thread_members),
+        )
+        .route(
             "/channels/{channel}/messages/{message}",
             get(channel::message).delete(channel::delete),
         )

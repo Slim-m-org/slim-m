@@ -158,6 +158,8 @@ struct ImportDto {
     options: OptionsDto,
     problem: Option<String>,
     progress: Progress,
+    /// How many private threads of the server fit, with those that are here already.
+    private_threads_fit: i64,
     report: Option<Report>,
     created_at: i64,
     finished_at: Option<i64>,
@@ -236,6 +238,7 @@ impl From<Status> for ImportDto {
             code_seconds_left,
             options: status.options.into(),
             problem: status.problem,
+            private_threads_fit: status.private_places,
             progress: status.progress,
             report: status.report,
             created_at: status.created_at,
@@ -253,6 +256,8 @@ struct ChannelDto {
     category: Option<String>,
     /// How many messages Discord counts; absent while it does not say.
     messages: Option<u64>,
+    /// Absent when Discord took too long, and for channels that have none.
+    private_threads: Option<u64>,
     /// Somebody sees it on Discord but not its history, and will not see the copy.
     history_hidden: bool,
 }
@@ -265,6 +270,7 @@ impl From<Choice> for ChannelDto {
             kind: choice.kind,
             category: choice.category,
             messages: choice.messages,
+            private_threads: choice.private_threads,
             history_hidden: choice.hides_history,
         }
     }

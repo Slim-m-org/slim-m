@@ -188,6 +188,7 @@ class DiscordImport {
     this.spaceConfirmed = false,
     required this.options,
     required this.progress,
+    this.privateThreadsFit,
     required this.createdAt,
     this.guildId,
     this.guildName,
@@ -212,6 +213,9 @@ class DiscordImport {
   final bool spaceConfirmed;
   final DiscordImportOptions options;
   final DiscordImportProgress progress;
+
+  /// How many private threads of the server fit here, those copied before included.
+  final int? privateThreadsFit;
   final int createdAt;
   final String? guildId;
   final String? guildName;
@@ -243,6 +247,7 @@ class DiscordImport {
       progress: DiscordImportProgress.fromJson(
         json['progress'] as Map<String, dynamic>,
       ),
+      privateThreadsFit: json['private_threads_fit'] as int?,
       createdAt: json['created_at'] as int,
       guildId: json['guild_id'] as String?,
       guildName: json['guild_name'] as String?,
@@ -400,6 +405,7 @@ class DiscordImportChannel {
     required this.kind,
     this.category,
     this.messages,
+    this.privateThreads,
     this.historyHidden = false,
   });
 
@@ -412,6 +418,9 @@ class DiscordImportChannel {
   final String? category;
   final int? messages;
 
+  /// Open and archived; null when Discord took too long, and where there cannot be any.
+  final int? privateThreads;
+
   /// Somebody sees it on Discord but not its history, and will not see the copy.
   final bool historyHidden;
 
@@ -422,6 +431,7 @@ class DiscordImportChannel {
         kind: json['kind'] as String,
         category: json['category'] as String?,
         messages: json['messages'] as int?,
+        privateThreads: json['private_threads'] as int?,
         historyHidden: json['history_hidden'] as bool? ?? false,
       );
 }

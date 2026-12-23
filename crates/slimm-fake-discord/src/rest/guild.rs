@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 pub use super::shapes::{channel_json, guild_json};
 use super::{Fake, error};
-use crate::seed::from_iso;
+use crate::seed::{from_iso, iso, ms_of};
 use crate::world::Chan;
 
 pub async fn me(State(fake): State<Fake>) -> Json<Value> {
@@ -23,7 +23,11 @@ pub async fn me(State(fake): State<Fake>) -> Json<Value> {
 /// Both privileged intents on, for a bot in fewer than a hundred servers.
 pub async fn application(State(fake): State<Fake>) -> Json<Value> {
     let id = fake.world().people.id(1).to_string();
-    Json(json!({ "id": id, "name": "mover", "flags": (1 << 15) | (1 << 19), "bot_public": false }))
+    let content = match fake.faults().read(|plan| plan.no_content) {
+        true => 0,
+        false => 1 << 19,
+    };
+    Json(json!({ "id": id, "name": "mover", "flags": (1 << 15) | content, "bot_public": false }))
 }
 
 pub async fn gateway(State(fake): State<Fake>) -> Json<Value> {
@@ -139,6 +143,31 @@ pub async fn bans(
     Json(list).into_response()
 }
 
+pub async fn thread_members(
+    State(fake): State<Fake>,
+    Path(thread): Path<u64>,
+    Query(page): Query<Page>,
+) -> Response {
+    let known = fake.chan(thread);
+    let Some(_) = known.filter(|chan| chan.is_thread() && !fake.is_removed_channel(chan)) else {
+        return error(StatusCode::NOT_FOUND, 10003, "Unknown Channel");
+    };
+    if fake.faults().read(|plan| plan.no_member_lists) {
+        return error(StatusCode::FORBIDDEN, 50001, "Missing Access");
+    }
+    let list: Vec<Value> = fake
+        .thread_members(thread)
+        .into_iter()
+        .filter(|id| *id > page.after.unwrap_or(0))
+        .take(page.limit.unwrap_or(100).min(100))
+        .map(|id| {
+            json!({ "id": thread.to_string(), "user_id": id.to_string(), "flags": 0,
+                "join_timestamp": iso(ms_of(thread) + 1000) })
+        })
+        .collect();
+    Json(list).into_response()
+}
+
 /// Things slim-m has no place for, one of each.
 pub async fn other_list(
     State(fake): State<Fake>,
@@ -215,7 +244,7 @@ pub async fn archived_threads(
     let opened = fake.opened().into_iter();
     found.extend(opened.filter_map(|(chan, archived, value)| {
         let at = archived.filter(|at| *at < before)?;
-        (chan.parent == Some(channel) && !private).then_some((at, value))
+        (chan.parent == Some(channel) && (chan.kind == 12) == private).then_some((at, value))
     }));
     found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     let limit = page.limit.unwrap_or(50).min(100);

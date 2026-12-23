@@ -399,3 +399,36 @@ async fn nothing_new_goes_to_somebody_who_took_the_link_back() {
     import::sweep(&side.state).await.unwrap();
     assert_eq!(author("said after the unlink").await.unwrap(), Some(robin));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_that_was_taken_away_stays_away_after_a_later_copy() {
+    let side = copied("import-claim-once").await;
+    let store = &side.state.store;
+    let (discord, person, _) = busiest(&side).await;
+    // Without power, so that it is given at once.
+    let role = RoleId(side.id(Kind::Role, side.fake.world().roles[1]).await);
+    for sql in [
+        "UPDATE roles SET permissions = 0 WHERE id = ?",
+        "DELETE FROM channel_overwrites WHERE target_id = ?",
+        "DELETE FROM category_overwrites WHERE target_id = ?",
+    ] {
+        let done = sqlx::query(sql).bind(role).execute(&side.pool).await;
+        done.unwrap();
+    }
+    side.fake
+        .set_member_roles(discord as u64, &[side.fake.world().roles[1]]);
+    sqlx::query("UPDATE imported_people SET roles = json_array(?) WHERE user_id = ?")
+        .bind(side.fake.world().roles[1] as i64)
+        .bind(person)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    links(&side, robin, discord).await;
+    let holders = async || store.members_with_role(role).await.unwrap();
+    assert!(holders().await.contains(&robin));
+    store.unassign_role(robin, role).await.unwrap();
+    side.copy(Options::default()).await;
+    links(&side, robin, discord).await;
+    assert!(!holders().await.contains(&robin));
+}

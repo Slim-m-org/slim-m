@@ -25,6 +25,17 @@ const KEPT_PARTS: [&str; 5] = [
 ];
 
 impl Store {
+    /// Whether something of its server was here before this copy began.
+    pub(crate) async fn is_later_discord_copy(&self, import: Uuid) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM discord_imports i JOIN discord_channels c ON c.guild_id = i.guild_id
+                             WHERE i.id = ? AND c.seen_at < i.created_at)",
+        )
+        .bind(import)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// Messages that went with their channel come back in their old places.
     pub(crate) async fn restore_discord_messages(
         &self,

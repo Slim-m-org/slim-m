@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::Imports;
 use super::job::Options;
+use super::privates;
 use super::report::{self, Progress, Report};
 use crate::state::AppState;
 use crate::store::discord_import::ImportState;
@@ -53,6 +54,8 @@ pub struct Status {
     pub options: Options,
     pub problem: Option<String>,
     pub progress: Progress,
+    /// How many private threads of the server have a place here, with those that are here already.
+    pub private_places: i64,
     pub report: Option<Report>,
     pub created_at: i64,
     pub finished_at: Option<i64>,
@@ -66,6 +69,8 @@ pub struct Choice {
     pub kind: &'static str,
     pub category: Option<String>,
     pub messages: Option<u64>,
+    /// Not known when Discord took too long.
+    pub private_threads: Option<u64>,
     /// Somebody sees it on Discord but not its history, and does not see the copy.
     pub hides_history: bool,
 }
@@ -116,9 +121,9 @@ impl Imports {
                 }
             }
         }));
-        let counts = tokio::time::timeout(Duration::from_secs(10), counts)
-            .await
-            .unwrap_or_default();
+        let counts = tokio::time::timeout(Duration::from_secs(10), counts);
+        let (counts, private) = tokio::join!(counts, privates::counted(&source, &channels));
+        let counts = counts.unwrap_or_default();
         Ok(channels
             .into_iter()
             .enumerate()
@@ -135,6 +140,7 @@ impl Imports {
                         .as_ref()
                         .is_some_and(|reach| reach.hides_history(&channel.rules)),
                     messages: counts.get(n).copied().flatten(),
+                    private_threads: private.get(&channel.id).copied(),
                     id: channel.id,
                     name: channel.name,
                 })
@@ -183,6 +189,7 @@ impl Imports {
             })
         };
         let progress = report::progress(&state.store, &import).await?;
+        let private_places = privates::places(&state.store, import.guild_id).await?;
         Ok(Some(Status {
             id: import.id,
             state: import.state.as_str(),
@@ -197,6 +204,7 @@ impl Imports {
                 .as_deref()
                 .and_then(|text| serde_json::from_str(text).ok()),
             progress,
+            private_places,
             bot_name: import.bot_name,
             is_settled: self.address() == Some(import.space.as_str()),
             space: import.space,

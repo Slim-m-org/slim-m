@@ -190,6 +190,8 @@ async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
         Err(err @ (ReadError::Ended(_) | ReadError::Token)) => return Err(err.into()),
         Err(_) => return Ok(()),
     };
+    // Its files would be missing as well, and pass for gone.
+    super::words::are_missing(job, std::slice::from_ref(&value)).await?;
     let Some(message) = Message::read(&value) else {
         return Ok(());
     };

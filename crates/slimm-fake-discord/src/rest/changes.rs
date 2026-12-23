@@ -25,6 +25,7 @@ pub struct Overwrite {
 struct Opened {
     chan: Chan,
     archived_ms: Option<u64>,
+    is_locked: bool,
 }
 
 #[derive(Default)]
@@ -41,7 +42,11 @@ pub(super) struct Changes {
     blind: HashSet<u64>,
     /// Channels that hide their history after so many more answers.
     blind_after: HashMap<u64, u64>,
+    /// After so many more pages of a channel, so many are empty for no reason.
+    empty: HashMap<u64, (u64, u64)>,
     threads: Vec<Opened>,
+    /// Who is in a private thread now, where that changed.
+    in_threads: HashMap<u64, Vec<u64>>,
     /// Fields of messages that say something else now.
     messages: HashMap<u64, Value>,
     /// Messages pinned since, by channel, oldest pin first.
@@ -97,6 +102,14 @@ impl Fake {
                 message[name] = value.clone();
             }
         }
+        if self.faults().read(|plan| plan.no_content) {
+            message["content"] = json!("");
+            for part in ["attachments", "embeds", "components"] {
+                message[part] = json!([]);
+            }
+            let fields = message.as_object_mut().expect("a message has fields");
+            fields.remove("poll");
+        }
         message
     }
 
@@ -129,6 +142,26 @@ impl Fake {
     /// The same after `answers` more pages of the channel.
     pub fn hide_history_after(&self, channel: u64, answers: u64) {
         self.changes().blind_after.insert(channel, answers);
+    }
+
+    /// After `answers` more pages of the channel the next `times` are empty for no reason.
+    pub fn answer_nothing(&self, channel: u64, answers: u64, times: u64) {
+        self.changes().empty.insert(channel, (answers, times));
+    }
+
+    pub(super) fn answers_nothing(&self, channel: u64) -> bool {
+        let mut changes = self.changes();
+        match changes.empty.get_mut(&channel) {
+            Some((0, 0)) | None => false,
+            Some((0, times)) => {
+                *times -= 1;
+                true
+            }
+            Some((answers, _)) => {
+                *answers -= 1;
+                false
+            }
+        }
     }
 
     pub(super) fn a_page_was_asked(&self, channel: u64) {
@@ -188,6 +221,7 @@ impl Fake {
                 archived: false,
             },
             archived_ms: None,
+            is_locked: false,
         });
         changes.rules.insert(id, rules.to_vec());
         id
@@ -216,8 +250,44 @@ impl Fake {
                 archived: false,
             },
             archived_ms: None,
+            is_locked: false,
         });
         id
+    }
+
+    /// Opens a private thread with these people in it.
+    pub fn open_private(&self, parent: u64, name: &str, people: &[u64]) -> u64 {
+        let id = self.open_thread(parent, None, name);
+        let mut changes = self.changes();
+        let opened = changes.threads.last_mut().expect("just opened");
+        (opened.chan.kind, opened.chan.form) = (12, Form::Private);
+        changes.in_threads.insert(id, people.to_vec());
+        id
+    }
+
+    /// Lets people into a private thread and takes out everybody else.
+    pub fn set_thread_members(&self, thread: u64, people: &[u64]) {
+        self.changes().in_threads.insert(thread, people.to_vec());
+    }
+
+    /// Who is in a thread, in the order of their numbers.
+    pub fn thread_members(&self, thread: u64) -> Vec<u64> {
+        let people = &self.world().people;
+        let changed = self.changes().in_threads.get(&thread).cloned();
+        let mut found = changed.unwrap_or_else(|| {
+            let some = (0..4).map(|n| mix(&[thread, 77, n]) % people.count);
+            let some = some.filter(|n| !people.has_left(*n));
+            some.map(|n| people.id(n)).collect()
+        });
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    pub fn lock(&self, thread: u64) {
+        let mut changes = self.changes();
+        let opened = changes.threads.iter_mut().find(|t| t.chan.id == thread);
+        opened.expect("only opened threads are locked").is_locked = true;
     }
 
     pub fn archive(&self, thread: u64) {
@@ -314,7 +384,7 @@ fn opened_json(fake: &Fake, opened: &Opened, said: &[Added]) -> Value {
         "message_count": said.len(), "total_message_sent": said.len(), "member_count": 1,
         "rate_limit_per_user": 0, "flags": 0,
         "thread_metadata": {
-            "archived": opened.archived_ms.is_some(), "locked": false, "auto_archive_duration": 1440,
+            "archived": opened.archived_ms.is_some(), "locked": opened.is_locked, "auto_archive_duration": 1440,
             "archive_timestamp": iso(archived_at), "create_timestamp": iso(ms_of(chan.id)),
         },
     })

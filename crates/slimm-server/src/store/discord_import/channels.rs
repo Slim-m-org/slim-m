@@ -300,6 +300,7 @@ impl Store {
         guild: i64,
         finished: bool,
     ) -> anyhow::Result<()> {
+        super::gone::forget_unasked(&mut *self.pool.acquire().await?, guild).await?;
         // What a copy that was given up had looked at may have changed since.
         sqlx::query(
             "DELETE FROM discord_second_looks

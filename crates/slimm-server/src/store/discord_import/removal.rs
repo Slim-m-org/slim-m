@@ -189,7 +189,7 @@ impl Store {
     pub(crate) async fn copied_discord_channels(&self, guild: i64) -> anyhow::Result<Vec<Copied>> {
         let rows: Vec<(i64, ChannelId, String)> = sqlx::query_as(
             "SELECT d.snowflake, d.channel_id, d.name FROM discord_channels d
-              WHERE d.guild_id = ? AND d.channel_id IS NOT NULL ORDER BY d.kind NOT IN (10, 11), d.snowflake",
+              WHERE d.guild_id = ? AND d.channel_id IS NOT NULL ORDER BY d.kind NOT IN (10, 11, 12), d.snowflake",
         )
         .bind(guild)
         .fetch_all(&self.pool)
@@ -293,6 +293,12 @@ impl Store {
                 AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = discord_id_overrides.id)",
             "DELETE FROM discord_count_offsets WHERE channel = ?1",
             "DELETE FROM discord_channels WHERE snowflake = ?1",
+            "DELETE FROM thread_members WHERE channel_id = ?2",
+            "DELETE FROM thread_locks WHERE channel_id = ?2",
+            "DELETE FROM private_threads WHERE channel_id = ?2",
+            "DELETE FROM discord_channel_extras WHERE channel_id = ?2",
+            // Threads that members had here and deleted.
+            "UPDATE channels SET private_under = NULL WHERE private_under = ?2",
             "DELETE FROM channels WHERE id = ?2",
         ] {
             sqlx::query(sql)

@@ -114,11 +114,17 @@ impl Store {
         );
         let mut members: Vec<ThreadMember> = rows.bind(thread).fetch_all(&self.pool).await?;
         let all: Vec<UserId> = members.iter().map(|member| member.user_id).collect();
-        let seeing: HashSet<UserId> = self
+        let mut seeing: HashSet<UserId> = self
             .viewers_among(thread, &all)
             .await?
             .into_iter()
             .collect();
+        // Copied accounts have no rights, and still are who was in it on Discord.
+        let copied = sqlx::query_scalar(
+            "SELECT m.user_id FROM thread_members m JOIN imported_people p ON p.user_id = m.user_id WHERE m.channel_id = ?",
+        );
+        let copied: Vec<UserId> = copied.bind(thread).fetch_all(&self.pool).await?;
+        seeing.extend(copied);
         members.retain(|member| seeing.contains(&member.user_id));
         Ok(members)
     }

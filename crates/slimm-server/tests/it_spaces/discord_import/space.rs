@@ -35,7 +35,7 @@ async fn channels_roles_and_rules_are_laid_out_as_on_discord() {
 
     let shown: Vec<String> = sqlx::query_scalar(
         "SELECT c.name FROM channels c LEFT JOIN channel_categories g ON g.id = c.category_id
-          WHERE c.parent_message_id IS NULL AND c.deleted_at IS NULL AND (g.name IS NULL OR g.name != 'Private threads')
+          WHERE c.parent_message_id IS NULL AND c.deleted_at IS NULL AND c.private_under IS NULL
           ORDER BY g.position IS NOT NULL, g.position, c.position",
     )
     .fetch_all(&side.pool)

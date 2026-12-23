@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound;
 use slimm_discord::inbound_space::{Channel, Guild, Rule};
@@ -16,6 +17,7 @@ use tokio::sync::Mutex;
 use super::family::head_of;
 use super::job::Job;
 use super::walk::Trouble;
+use super::words;
 use crate::store::discord_import::ChannelRow;
 
 /// How old the bot's rights may be for a channel that is empty anyway.
@@ -71,27 +73,87 @@ async fn must_read(job: &Job, channel: &ChannelRow, since: Instant) -> Result<()
     }
 }
 
-/// After an empty page: whether it was the end. A message that was read there before has to be
-/// readable still; without one the bot's rights decide.
-pub(super) async fn is_end(
+/// After a page with nothing newer than `seen`: whether the bot still reads the channel. A message
+/// that was read there before proves it; without one the bot's rights decide.
+pub(super) async fn still_reads(
     job: &Job,
     channel: &ChannelRow,
-    seen: Option<Snowflake>,
+    seen: Snowflake,
 ) -> Result<(), Trouble> {
     let answered = Instant::now();
-    if seen.is_none() && channel.top.is_none() && channel.copied == 0 {
-        // Nothing was ever said there, so an older answer will do: a server has many of these.
-        let since = answered.checked_sub(FRESH).unwrap_or(answered);
-        return Ok(must_read(job, channel, since).await?);
-    }
-    if let Some(seen) = seen {
-        let up_to = Cursor::Before(seen.0 + 1);
-        let page = job
-            .patiently(|| job.source.page(channel.snowflake.0, up_to, 0))
-            .await?;
-        if !page.is_empty() {
-            return Ok(());
-        }
+    if !page(job, channel, Cursor::Before(seen.0 + 1))
+        .await?
+        .is_empty()
+    {
+        return Ok(());
     }
     Ok(must_read(job, channel, answered).await?)
+}
+
+/// What an empty page below some message means.
+pub(super) enum End {
+    /// Another answer shows that nothing older is there.
+    Reached,
+    /// Discord shows nothing in the whole channel, however often it is asked.
+    Emptied,
+    /// It was a mistake: these are older.
+    More(Vec<Value>),
+}
+
+/// How long to wait before each time a channel is asked that lost everything it had.
+const ASKED_AFTER: [Duration; 3] = [
+    Duration::ZERO,
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+];
+
+/// After an empty page below `below`: whether that was the end. What is missing here is deleted
+/// for good, so one empty answer proves nothing: the oldest message has to show it.
+pub(super) async fn end(
+    job: &Job,
+    channel: &ChannelRow,
+    (seen, below): (Option<Snowflake>, Snowflake),
+) -> Result<End, Trouble> {
+    let has_none_here = seen.is_none() && channel.copied == 0;
+    if has_none_here && channel.top.is_none() {
+        // Nothing was ever said there, so an older answer will do: a server has many of these.
+        let now = Instant::now();
+        must_read(job, channel, now.checked_sub(FRESH).unwrap_or(now)).await?;
+        return Ok(End::Reached);
+    }
+    let times = if has_none_here { 1 } else { ASKED_AFTER.len() };
+    // With the last one that was read in it, a page is not empty at the end either.
+    let from = seen.map_or(below.0, |seen| seen.0 + 1);
+    let mut is_empty = true;
+    for wait in &ASKED_AFTER[..times] {
+        tokio::time::sleep(*wait).await;
+        let answered = Instant::now();
+        let mut found = page(job, channel, Cursor::Before(from)).await?;
+        let shows_any = !found.is_empty();
+        found.retain(|message| inbound::id(&message["id"]).is_some_and(|id| id < below));
+        if !found.is_empty() {
+            return Ok(End::More(found));
+        }
+        if shows_any {
+            return Ok(End::Reached);
+        }
+        let oldest = page(job, channel, Cursor::After(0)).await?;
+        let oldest = oldest.iter().filter_map(|m| inbound::id(&m["id"])).min();
+        is_empty = oldest.is_none();
+        match oldest {
+            Some(oldest) if oldest >= below => return Ok(End::Reached),
+            Some(_) => {}
+            None => must_read(job, channel, answered).await?,
+        }
+    }
+    match is_empty {
+        true => Ok(End::Emptied),
+        false => {
+            Err(ReadError::Unavailable("it showed older messages and then none".to_owned()).into())
+        }
+    }
+}
+
+async fn page(job: &Job, channel: &ChannelRow, cursor: Cursor) -> Result<Vec<Value>, ReadError> {
+    words::page(job, (channel.snowflake, cursor), 0).await
 }
