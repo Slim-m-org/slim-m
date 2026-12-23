@@ -29,6 +29,13 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk and the link check it before every start and on every gateway event that touches it.
 - The same rule holds when somebody uses a bot of their own.
 - It governs this bot. Discord itself lets administrators read their server with other tools.
+- In the Space, all of it is for the Space's owner alone (`require_owner`): looking, beginning, starting, pausing, cancelling, answering and taking a copy out. Handing out a claim code and removing one person's words stay with every administrator.
+
+## Who can read a copied channel
+
+- `crates/slimm-discord/src/reach.rs` works out who reads a channel on Discord from the rights of the whole server and the rules of the channel together. Comparing only rules is wrong, because many servers close everything to everyone without a word in any channel.
+- `rules_for_readers` writes that set as rules a Space understands, and `discord_channels.readers` keeps it. A later copy compares the kept set with today's (`closed.rs`, `openness.rs`).
+- `openness_table.rs` runs through the combinations and expects that nobody reads more here than there.
 
 ## The public bot
 
@@ -51,12 +58,13 @@ Points marked "owner" are built under the recommended answer and stay switchable
   Deleting an account is the exception: the stored number says who the person is on Discord, so it goes with them.
   Nobody else can come by it, because the server makes the ids of people.
   The running server forgets it within six hours.
-- Two numbers can change: the Space's own at the first copy, and a person's when they claim their Discord account.
+- Two numbers can change: the Space's own at the first copy (and at the first of another server once that copy was removed), and a person's when they claim their Discord account.
   `pass_discord_number(conn, number, copy, to)` hands a copied account's number to the member inside the claim's transaction, also when somebody else had claimed that copy before; that person goes by their own id again.
   Until the copy's messages have moved, the copy goes by the member's number too; `account_behind` in `store/discord/ids.rs` is where the import says who claimed whom.
   After the commit `discord_renumbered` has to be called: it forgets the remembered numbers and has the bots' sessions start anew.
   For the Space's number that happens at once, for people ten minutes after the first claim, so that a hundred claims are one restart, and spread over two minutes more, so that not every bot starts in one moment; new messages carry the new number right away.
   Such a restart does not count towards a bot's 1000 a day.
+  A member can begin to link their account six times, and then once in ten minutes, because every claim is such a restart.
 - A thread goes by its own stored number if it has one, and otherwise by that of its first message.
 - The everyone role has the Space's own number, and a thread has the number of the message it hangs off, as on Discord.
 
@@ -76,6 +84,8 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Recommended and built: each Discord author becomes an account that cannot sign in, marked as imported. It shows their name and picture with a "from Discord" badge and is left out of the member list, mentions and counts.
 - Linking the Discord account claims it: the messages move to the real account and the badge goes away.
 - A deletion request removes that person's imported words like any member's account deletion, and keeps a block so a later import does not bring them back.
+- Somebody who cannot link their account gets a one-time code from an administrator (decided by the owner on 2026-12-22, `store/discord_import/claim_codes.rs`). It needs the administrator's password and a rank above every role it gives, lasts an hour, is stored as a hash, and dies with the copied account. The view `discord_people` says who is who, by a link or by a code, and everything in the importer asks it.
+- What moves to a member needs the link or the code to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
 
 ## Slash commands (owner)
 
@@ -214,6 +224,7 @@ For the owner to decide: whether a webhook may show a picture for one message.
 - What is left is noise, which is bounded: 250 open threads for one account, 500 in a channel, 2000 in the server, and 20 started at once and then ten a minute (`Class::PrivateThread`).
 - Only open ones count, as on Discord. One that is locked or put away gives its place back, and needs one again to be opened (`store/private_thread_room.rs`). A message opens one that was put away: a bot's is refused when there is no place, a person's goes through and counts.
 - All of them together, closed ones too, are at most 5000, which Discord does not have. Each is judged for everybody who lists the channels: with 5000 the list took 61 ms for a member and 161 ms for a manager, who is sent 2 MB (development build on a busy machine; 1 ms without any). One account has at most 2500 of them, so that one busy bot leaves places for others. Whoever reaches either bound is told to delete some.
+  A copied server fills the Space to 4000 at most, so that 1000 stay free, and is not held up by the bounds for open ones (`mapping.md`, Private threads).
   Open: a busy ticket server reaches 5000 in a year or two. The way out is to leave the private threads that were put away out of the channel list and load them on demand, as Discord does with archived threads. The list then costs only what the open ones cost: with 2000 it took 25 ms for a member and 68 ms for a manager.
 - Whoever started one may name it, put it away, take it out again and delete it for as long as they can write in it. Deleting is more than Discord allows a maker; a ticket bot without a large right needs it to stay below the bounds. Locking stays with those who manage it, and a locked one is neither taken out nor deleted by its maker.
 - All that one request changes of a thread is stored at once (`Store::edit_thread`), or nothing when it would open the thread again and there is no place. Whether a bot's message may open one is asked inside the insert of the message, whatever kind it is.

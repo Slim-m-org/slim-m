@@ -45,9 +45,9 @@ pub fn routes() -> Router<AppState> {
 }
 
 #[derive(Serialize)]
-struct ResetCodeIssued {
-    code: String,
-    expires_at: i64,
+pub(super) struct ResetCodeIssued {
+    pub code: String,
+    pub expires_at: i64,
 }
 
 #[derive(Deserialize)]

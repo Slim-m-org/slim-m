@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Copying a made-up Discord server and comparing what arrived with what is there.
+
+mod again;
+mod api;
+mod changes;
+mod claim_codes;
+mod claims;
+mod empty;
+mod erase;
+mod gone;
+mod live;
+mod owner;
+mod parts;
+mod privates;
+mod readers;
+mod removal;
+mod resume;
+mod rights;
+mod space;
+mod whole;
+mod words;
+mod world;

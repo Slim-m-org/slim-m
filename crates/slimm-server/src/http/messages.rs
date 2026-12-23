@@ -172,27 +172,35 @@ async fn delete(
 
     let outcome = state.store.delete_message(message_id, ctx.user_id).await?;
     if outcome.deleted {
-        self::message_forwards::publish_cascaded(&state, outcome.cascade).await;
-        state.hub.publish(Event::Message(MessageEvent::Deleted {
-            op_seq: outcome.op_seq,
-            channel_id,
-            message_id,
-            batch: None,
-        }));
-        // The DB trigger already dropped the pin row; tell live clients too.
-        if outcome.was_pinned {
-            state.hub.publish(Event::Message(MessageEvent::Unpinned {
-                channel_id,
-                message_id,
-            }));
-        }
-        super::threads::notify_reply(&state, channel_id).await;
-        // File reclamation only, best-effort; see the note on this function.
-        for hex in outcome.freed_attachments {
-            crate::blobs::release(&state.store, &state.media, &hex).await;
-        }
+        announce_deletion(&state, (channel_id, message_id), outcome).await;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Tells live clients about a deleted message and reclaims its files, best-effort.
+pub(crate) async fn announce_deletion(
+    state: &AppState,
+    (channel_id, message_id): (ChannelId, MessageId),
+    outcome: crate::store::MessageDeletion,
+) {
+    self::message_forwards::publish_cascaded(state, outcome.cascade).await;
+    state.hub.publish(Event::Message(MessageEvent::Deleted {
+        op_seq: outcome.op_seq,
+        channel_id,
+        message_id,
+        batch: None,
+    }));
+    // The DB trigger already dropped the pin row; tell live clients too.
+    if outcome.was_pinned {
+        state.hub.publish(Event::Message(MessageEvent::Unpinned {
+            channel_id,
+            message_id,
+        }));
+    }
+    super::threads::notify_reply(state, channel_id).await;
+    for hex in outcome.freed_attachments {
+        crate::blobs::release(&state.store, &state.media, &hex).await;
+    }
 }
 
 /// Mirrors `ForbiddenException.notAuthorCode` in the client.

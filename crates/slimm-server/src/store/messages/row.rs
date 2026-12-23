@@ -48,6 +48,18 @@ pub(in crate::store) async fn probe_id(
     )
 }
 
+/// The channel was deleted before the message was stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelGone;
+
+impl std::fmt::Display for ChannelGone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the channel was deleted")
+    }
+}
+
+impl std::error::Error for ChannelGone {}
+
 /// Allocates the channel's next message `seq`, inserts the row and returns the message as stored.
 pub(in crate::store) async fn insert_message_row(
     conn: &mut SqliteConnection,
@@ -55,15 +67,21 @@ pub(in crate::store) async fn insert_message_row(
 ) -> anyhow::Result<Message> {
     refuse_reopening(&mut *conn, row.channel_id, row.author_id).await?;
     // RETURNING sees the updated row, so `next_seq - 1` is this message's seq.
-    let seq = sqlx::query_scalar!(
+    let place = sqlx::query!(
         r#"UPDATE channel_seq_counters SET next_seq = next_seq + 1
-           WHERE channel_id = ? AND stream = 'message'
-           RETURNING next_seq - 1 AS "seq!: i64""#,
+           WHERE channel_id = ?1 AND stream = 'message'
+           RETURNING next_seq - 1 AS "seq!: i64",
+                     EXISTS (SELECT 1 FROM channels WHERE id = ?1 AND deleted_at IS NOT NULL) AS "is_gone!: bool""#,
         row.channel_id
     )
     .fetch_optional(&mut *conn)
     .await?
     .context("channel has no message sequence counter")?;
+    // It was there when the caller's rights were checked, and whatever is in it now goes with it.
+    if place.is_gone {
+        return Err(ChannelGone.into());
+    }
+    let seq = place.seq;
 
     sqlx::query!(
         r#"INSERT INTO messages (id, channel_id, author_id, seq, content, created_at, reply_to_id)

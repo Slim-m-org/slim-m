@@ -30,6 +30,7 @@ pub struct AppState {
     pub code_runner: CodeRunner,
     pub call_audio: CallAudio,
     pub tts: TtsService,
+    pub discord_imports: crate::discord::import::Imports,
 }
 
 impl AppState {

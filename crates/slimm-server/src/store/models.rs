@@ -189,6 +189,28 @@ pub struct User {
     /// webhook holds no roles in the first place, so there is nothing for it
     /// to do beyond posting through its one delivery route.
     pub is_webhook: bool,
+    /// Set for an account that stands for somebody from a copied Discord server. Underneath it
+    /// is a webhook's, which keeps it out of everything a member takes part in.
+    pub imported: Option<Imported>,
+}
+
+/// Who an imported account stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Imported {
+    Person,
+    Bot,
+    Webhook,
+}
+
+impl Imported {
+    /// From what [`super::users`] selects: 1 for a person, 2 for a bot, 3 for a webhook.
+    pub(super) fn from_column(kind: Option<i64>) -> Option<Self> {
+        Some(match kind? {
+            2 => Self::Bot,
+            3 => Self::Webhook,
+            _ => Self::Person,
+        })
+    }
 }
 
 /// A message. `author_id` is null once the author's account is anonymized.

@@ -19,7 +19,8 @@ use serde::Serialize;
 use crate::auth::HashError;
 use crate::permissions::Permissions;
 use crate::store::{
-    CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError, PutOut, SendError,
+    ChannelGone, CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError,
+    PutOut, SendError,
 };
 
 /// The fixed body a 500 always carries, never a stack trace or type path.
@@ -374,17 +375,11 @@ impl From<anyhow::Error> for ApiError {
         if err.is::<PutOut>() {
             return ApiError::bad_token("token_invalid");
         }
+        if err.is::<ChannelGone>() {
+            return ApiError::NotFound("channel not found");
+        }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal
-    }
-}
-
-impl From<crate::media::FitError> for ApiError {
-    fn from(err: crate::media::FitError) -> Self {
-        match err {
-            crate::media::FitError::Busy => ApiError::Unavailable,
-            crate::media::FitError::Failed(e) => e.into(),
-        }
     }
 }
 

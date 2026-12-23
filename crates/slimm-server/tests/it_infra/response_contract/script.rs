@@ -27,6 +27,7 @@ mod content_messages_window;
 mod content_roles;
 mod content_taken_back;
 mod debug_logs;
+mod discord_import;
 mod discord_link;
 mod dock;
 mod exports;
@@ -288,6 +289,7 @@ pub async fn run(c: &mut Contract) {
 
     push_calls(c, root, &channel, &bob_id).await;
     invite_calls(c, root, bob_token).await;
+    discord_import::discord_import_calls(c, root).await;
     // Last: a refusal leaves no state behind.
     refusals::refusal_calls(c, bob_token, &admin_id, &code).await;
     farewell_calls(c, root, &bob_id, &code, &channel).await;

@@ -20,15 +20,19 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'message_row_harness.dart';
 
-api.UserProfile _profile({bool isWebhook = false, bool isBot = false}) =>
-    api.UserProfile(
-      id: 'w1',
-      username: 'webhook-w1',
-      displayName: 'CI Bot',
-      createdAt: 0,
-      isWebhook: isWebhook,
-      isBot: isBot,
-    );
+api.UserProfile _profile({
+  bool isWebhook = false,
+  bool isImported = false,
+  bool isBot = false,
+}) => api.UserProfile(
+  id: 'w1',
+  username: 'webhook-w1',
+  displayName: 'CI Bot',
+  createdAt: 0,
+  isWebhook: isWebhook,
+  isImported: isImported,
+  isBot: isBot,
+);
 
 void main() {
   group('the wire field', () {
@@ -159,6 +163,15 @@ void main() {
       await pumpRow(tester, _profile(), webhookUsername: 'Grafana');
 
       expect(find.text('Grafana'), findsNothing);
+      expect(find.text('CI Bot'), findsOneWidget);
+    });
+
+    testWidgets('somebody copied from Discord is badged as that', (
+      tester,
+    ) async {
+      await pumpRow(tester, _profile(isImported: true));
+
+      expect(find.text('FROM DISCORD'), findsOneWidget);
       expect(find.text('CI Bot'), findsOneWidget);
     });
 

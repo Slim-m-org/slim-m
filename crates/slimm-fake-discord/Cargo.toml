@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+[package]
+name = "slimm-fake-discord"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "A made-up Discord for testing the importer: generated data, real limits, faults on request"
+publish = false
+
+[dependencies]
+axum.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+image.workspace = true

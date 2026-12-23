@@ -26,7 +26,7 @@ use crate::store::now_ms;
 /// The free-space floor is measured on the volume, so a file already received there is in the
 /// free figure and must not be charged to it a second time.
 #[derive(Clone, Copy)]
-pub(super) struct Incoming {
+pub(crate) struct Incoming {
     stored: i64,
     unwritten: i64,
 }
@@ -41,7 +41,7 @@ impl Incoming {
     }
 
     /// `bytes` already received into a file on the media volume.
-    pub(super) fn on_volume(bytes: i64) -> Self {
+    pub(crate) fn on_volume(bytes: i64) -> Self {
         Self {
             stored: bytes,
             unwritten: 0,
@@ -100,7 +100,7 @@ pub(super) async fn room_for(state: &AppState, incoming: i64) -> Result<(), ApiE
 }
 
 /// Checks and claims `incoming` bytes, held until the guard drops.
-pub(super) async fn reserve_room(
+pub(crate) async fn reserve_room(
     state: &AppState,
     incoming: Incoming,
     exclude: Option<Uuid>,

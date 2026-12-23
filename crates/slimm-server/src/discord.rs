@@ -7,6 +7,7 @@
 //! - [`view`] turns what those answer into Discord's objects, [`compose`] goes the other way.
 //! - [`ids`] translates every id.
 //! - [`voice`] lets a bot into calls, with the bridge that carries its sound.
+//! - [`import`] copies a whole Discord server into this Space, and is apart from the rest.
 //!
 //! Nothing here decides who may do or see what; the native routes and the native
 //! socket's filter do.
@@ -29,6 +30,7 @@ pub(crate) mod extras;
 pub(crate) mod fault;
 pub(crate) mod gateway;
 pub(crate) mod ids;
+pub mod import;
 pub(crate) mod interactions;
 pub(crate) mod native;
 pub(crate) mod origin;

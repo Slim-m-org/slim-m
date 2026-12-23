@@ -29,7 +29,7 @@ mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
 pub mod db;
-mod discord;
+pub mod discord;
 pub mod emoji;
 pub mod ephemeral;
 pub mod export;
@@ -267,6 +267,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let code_runner = code_runner::CodeRunner::new(&config)?;
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
     let tts = tts::TtsService::of(&call_audio, voice.clone(), hub.clone());
+    let discord_imports = discord::import::Imports::new(&config);
     let state = state::AppState {
         store,
         auth,
@@ -281,7 +282,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         code_runner,
         call_audio,
         tts,
+        discord_imports,
     };
+    discord::import::spawn_resume(state.clone());
     admin_alerts::spawn_monitor(
         state.clone(),
         admin_alerts::MonitorSettings::from_config(&config),

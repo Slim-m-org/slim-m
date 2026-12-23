@@ -226,7 +226,7 @@ fn content_length(headers: &HeaderMap) -> Option<u64> {
 /// spuriously. Only a trailing incomplete sequence is trimmed - a genuinely
 /// invalid byte earlier leaves the slice intact so the text check still
 /// (correctly) refuses it.
-pub(super) fn sniffable(prefix: &[u8]) -> &[u8] {
+pub(crate) fn sniffable(prefix: &[u8]) -> &[u8] {
     match std::str::from_utf8(prefix) {
         Ok(_) => prefix,
         Err(err) if err.error_len().is_none() => &prefix[..err.valid_up_to()],

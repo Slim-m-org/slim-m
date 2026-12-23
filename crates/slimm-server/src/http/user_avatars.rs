@@ -141,3 +141,12 @@ pub(crate) async fn avatar_of(state: &AppState, user_id: UserId) -> Result<Respo
     })?;
     Ok(serve(bytes, content_type, "avatar"))
 }
+
+impl From<media::FitError> for ApiError {
+    fn from(err: media::FitError) -> Self {
+        match err {
+            media::FitError::Busy => ApiError::Unavailable,
+            media::FitError::Failed(e) => e.into(),
+        }
+    }
+}

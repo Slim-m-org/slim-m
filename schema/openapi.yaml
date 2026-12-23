@@ -101,6 +101,8 @@ tags:
       searched, and synced through the ordinary channel and message routes.
   - name: messages
     description: Sending, reading, editing, and reacting to messages.
+  - name: imports
+    description: An administrator copying a Discord server into the space.
   - name: exports
     description: Downloading your own data, and an administrator exporting the space.
   - name: attachments
@@ -1701,6 +1703,8 @@ paths:
         Answers Discord's authorize URL for the client to open in a browser.
         It carries a one-time state, valid for ten minutes, that ties the
         callback to the caller. Only the `identify` scope is requested.
+        At most six begin in a row, then one in ten minutes, because a finished link can
+        change the number bots know a member by.
         501 when the server has no Discord application configured.
       responses:
         "200":
@@ -7277,6 +7281,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PinCount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/history-copy:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: getChannelHistoryCopy
+      tags: [messages]
+      summary: Whether a channel's older messages are still being copied in.
+      description: >
+        For whoever sees the channel or thread. A copy fills a channel from its newest message
+        to its oldest, so while this is true the oldest message here is not the first one.
+        False once the channel is filled, and in every channel that is not copied. Ask it when
+        a reader reaches the oldest message. Served when `history_copy` is in `capabilities`.
+      responses:
+        "200":
+          description: Whether older messages are still to come.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelHistoryCopy"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -16464,6 +16496,447 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
 
+  /discord-import:
+    get:
+      operationId: getDiscordImport
+      tags: [imports]
+      summary: The copy of a Discord server that is going on, or the last one.
+      description: >
+        The owner of this Space only. `import` is null when nobody ever started one. The bot
+        token is in no answer. Ask every few seconds while `state` is `running`.
+      responses:
+        "200":
+          description: What a screen shows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImportOverview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: beginDiscordImport
+      tags: [imports]
+      summary: Take in the bot of a Discord server and get a code for its owner.
+      description: >
+        The owner of this Space only. The token is checked with Discord, stored sealed and
+        deleted when the copy ends. Nothing is read from the server's channels until
+        its current owner sent the returned `code` with the bot's `/move` command and
+        pressed the button there. A bot without the Message Content intent is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeginDiscordImportRequest"
+      responses:
+        "201":
+          description: The copy waits for the owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Another copy is not finished, or Discord refused the token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: cancelDiscordImport
+      tags: [imports]
+      summary: Stop a copy for good.
+      description: >
+        The owner of this Space only. The token is deleted. What is copied stays, and a
+        later copy of the same server goes on from it.
+      responses:
+        "200":
+          description: The copy is over.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/code:
+    post:
+      operationId: renewDiscordImportCode
+      tags: [imports]
+      summary: A new code for the owner; the old one stops working.
+      description: >
+        The owner of this Space only, and only while `state` is `waiting`.
+      responses:
+        "200":
+          description: With the new code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/channels:
+    get:
+      operationId: listDiscordImportChannels
+      tags: [imports]
+      summary: The channels of the Discord server, to choose from.
+      description: >
+        The owner of this Space only, and only after the owner agreed. In the order Discord
+        shows them. Counting takes up to ten seconds; what is not counted by then
+        has no `messages`.
+      responses:
+        "200":
+          description: Its channels, without categories and threads.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiscordImportChannel"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/start:
+    post:
+      operationId: startDiscordImport
+      tags: [imports]
+      summary: Begin to copy, or go on with a paused copy.
+      description: >
+        The owner of this Space only. Leave `options` out to go on where it stopped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartDiscordImportRequest"
+      responses:
+        "200":
+          description: The copy runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/pause:
+    post:
+      operationId: pauseDiscordImport
+      tags: [imports]
+      summary: Pause the copy.
+      description: >
+        The owner of this Space only. Start it again to go on.
+      responses:
+        "200":
+          description: The copy rests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/removal:
+    post:
+      operationId: removeDiscordImport
+      tags: [imports]
+      summary: Take the last copied server out again.
+      description: >
+        The owner of this Space only, with the server's name as confirmation. Goes on in
+        the background, also after a restart; the overview says how far it is.
+        What members wrote or claimed stays, with the channel it is in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportRemovalRequest"
+      responses:
+        "202":
+          description: It has begun.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/gone/{channel_id}:
+    post:
+      operationId: answerDiscordImportGone
+      tags: [imports]
+      summary: Decide about a channel that Discord has nothing of any more.
+      description: >
+        The owner of this Space only, for a channel in `gone` of the overview. With `delete`
+        its copied messages go in the background, also after a restart, and the
+        channel with them when it is deleted on Discord and nobody here added
+        anything. Without it they stay, and no later copy asks again about them.
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportGoneRequest"
+      responses:
+        "202":
+          description: It is decided.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/names:
+    put:
+      operationId: setDiscordImportNames
+      tags: [imports]
+      summary: Show or hide who the people from Discord are.
+      description: >
+        The owner of this Space only. Hidden, everybody who has no account here appears as
+        "Discord member" without a picture. Names inside the text of messages stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportNamesRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/people/{user_id}:
+    delete:
+      operationId: eraseDiscordImportPerson
+      tags: [imports]
+      summary: Remove somebody from Discord and everything copied from them.
+      description: >
+        Administrators only, for a person's request. Takes the id of an account with
+        `is_imported`. Their messages are deleted in the background and a later copy
+        does not bring them back; of their Discord id only a keyed hash is kept.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Their messages are being deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/people/{user_id}/claim-code:
+    post:
+      operationId: issueDiscordClaimCode
+      tags: [imports]
+      summary: Issue a one-time code that makes a member somebody copied from Discord.
+      description: >
+        For a person who cannot link their Discord account: an administrator vouches for
+        them. Requires ADMINISTRATOR, a person's own password in the body as for a reset
+        code, and a rank above every role the copied person would get. The code works once
+        and for an hour, an earlier one for the same person stops working, and only its
+        hash is stored. It dies when that Discord account is linked, when the person is
+        erased and when a copy is taken out. Written to the moderation audit log as
+        `discord_claim_code_issue`. Refused with 409 for a bot or webhook, a banned
+        person, an account that is claimed already, and while a copy is being taken out.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordProofRequest"
+      responses:
+        "200":
+          description: The issued code and its expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResetCodeIssued"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/discord-claim/preview:
+    post:
+      operationId: lookUpDiscordClaim
+      tags: [imports]
+      summary: Whom a claim code is for, without using it.
+      description: >
+        Claiming cannot be undone, so an app shows this first. Refused for the same reasons
+        as claiming; both share one small budget of tries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordClaimRequest"
+      responses:
+        "200":
+          description: The copied person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordClaimPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/discord-claim:
+    post:
+      operationId: claimDiscordPerson
+      tags: [imports]
+      summary: Become the person a claim code is for.
+      description: >
+        Does what linking that Discord account does: their messages, nickname and roles
+        become the caller's, except roles with power over others, which are named in
+        `held_back` for an administrator to give. A wrong, used or old code is a 404. A bot
+        and a trial account get a 403; somebody who linked another Discord account, or
+        claimed another person with a code, a 409. Written to the moderation audit log as
+        `discord_claim`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordClaimRequest"
+      responses:
+        "200":
+          description: What the caller has now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordClaim"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /exports:
     get:
       operationId: listExports
@@ -17476,7 +17949,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, history_copy]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -17494,6 +17967,11 @@ components:
             threads (`listCanvasComments`). `discord_api` means bots written
             for Discord can connect, under `/api/v10`; a client shows what
             counts for such bots only when it is there.
+            `discord_claim_codes` means a
+            member can become somebody copied from Discord with a code from an
+            administrator (`claimDiscordPerson`). `history_copy` means a channel
+            says whether its older messages are still being copied in
+            (`getChannelHistoryCopy`).
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -17951,6 +18429,14 @@ components:
           description: >
             Present and true only for a passwordless trial account, which
             `POST /account/keep` turns into a normal one. Absent otherwise.
+        is_imported:
+          type: boolean
+          description: >
+            Present and true only for an account that stands for somebody from
+            a copied Discord server. Nobody can sign in to it, and it is in no
+            member list, mention or count. The interface draws a "from
+            Discord" badge from this; `is_bot` and `is_webhook` say what they
+            were on Discord. Absent otherwise.
         invite_code:
           type: [string, "null"]
           description: >
@@ -21122,6 +21608,8 @@ components:
             - message_pin_changed
             - message_preview_removed
             - webhook_rename
+            - discord_claim_code_issue
+            - discord_claim
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -21134,6 +21622,8 @@ components:
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or
             `Voice room` when the lobby is gone.
+            `discord_claim_code_issue` is a code for the subject, an account
+            copied from Discord, and `discord_claim` that the actor used it.
         reason:
           type: [string, "null"]
         until:
@@ -24971,6 +25461,437 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds after which the link answers 404.
+    DiscordImportOverview:
+      type: object
+      required: [names_shown, import, held_back, removal, gone]
+      properties:
+        names_shown:
+          type: boolean
+          description: Whether people from Discord appear under their own names and pictures.
+        import:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImport"
+            - type: "null"
+        held_back:
+          type: array
+          description: >
+            Members who had roles on Discord with power over others, and which
+            of those they do not have here. An administrator gives them by hand.
+          items:
+            $ref: "#/components/schemas/DiscordImportHeldBack"
+        removal:
+          description: The removal of a copy that goes on, or the last one.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportRemoval"
+            - type: "null"
+        gone:
+          type: array
+          description: >
+            Channels and threads that Discord has nothing of any more and that are
+            still here. An administrator decides whether the copy goes too.
+          items:
+            $ref: "#/components/schemas/DiscordImportGone"
+        copied:
+          description: >
+            The server that removing a copy and showing names are about: the last
+            one of which something is here, whatever became of a newer import.
+            Null when nothing from Discord is here. A removal is still refused
+            while an import is not over.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportCopied"
+            - type: "null"
+
+    DiscordImportCopied:
+      type: object
+      required: [guild_id, guild_name, has_people]
+      properties:
+        guild_id:
+          type: string
+          description: Discord's id of the server.
+        guild_name:
+          type: string
+          description: What `guild_name` of a removal has to say.
+        has_people:
+          type: boolean
+          description: >
+            Whether there are people from Discord without an account here, so
+            that showing or hiding their names makes a difference.
+
+    DiscordImportRemoval:
+      type: object
+      required:
+        [guild_name, started_at, messages, channels, roles, emoji, people, channels_kept, roles_kept, kept]
+      properties:
+        guild_name:
+          type: string
+        started_at:
+          type: integer
+          format: int64
+        finished_at:
+          type: [integer, "null"]
+          format: int64
+          description: Absent while it goes on.
+        messages:
+          type: integer
+          format: int64
+          description: Removed so far, like the next four.
+        channels:
+          type: integer
+          format: int64
+        roles:
+          type: integer
+          format: int64
+        emoji:
+          type: integer
+          format: int64
+        people:
+          type: integer
+          format: int64
+        channels_kept:
+          type: integer
+          format: int64
+          description: Channels and threads that stay because members use them.
+        roles_kept:
+          type: integer
+          format: int64
+          description: Roles that stay because a member has them.
+        kept:
+          type: array
+          description: The first 200 names of what stays, with `#` or `@` before each.
+          items:
+            type: string
+
+    DiscordImportGone:
+      type: object
+      required: [channel_id, name, is_deleted, messages, is_deleting]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+          description: The copy here, a channel or a thread.
+        name:
+          type: string
+        is_deleted:
+          type: boolean
+          description: Deleted on Discord with its threads, and not only empty there.
+        messages:
+          type: integer
+          format: int64
+          description: How many of its messages were here when it was noticed.
+        is_deleting:
+          type: boolean
+          description: It was decided that they go, and that is going on.
+
+    DiscordImportGoneRequest:
+      type: object
+      required: [delete]
+      properties:
+        delete:
+          type: boolean
+
+    DiscordImportRemovalRequest:
+      type: object
+      required: [guild_name]
+      properties:
+        guild_name:
+          type: string
+          description: The name of the copied server, as a confirmation.
+
+    DiscordImportHeldBack:
+      type: object
+      required: [user_id, role_ids]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    DiscordImport:
+      type: object
+      required:
+        [id, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [waiting, ready, running, paused, done, cancelled, failed]
+          description: >
+            `waiting` for the owner of the Discord server, `ready` once they
+            agreed. `failed` when the agreement ended or the token stopped
+            working, with the reason in `problem`.
+        phase:
+          type: string
+          enum: [agreement, structure, people, history, finishing]
+        bot_name:
+          type: string
+        guild_id:
+          type: [string, "null"]
+          description: Discord's id of the server, once its owner agreed.
+        guild_name:
+          type: [string, "null"]
+        space:
+          type: string
+          description: The address the owner sees as the one that receives everything.
+        space_confirmed:
+          type: boolean
+          description: >
+            Whether whoever runs this server has set that address. Otherwise it
+            comes from the request that began the copy, and the owner is warned.
+        code:
+          type: [string, "null"]
+          description: What the owner types after `/move`, while `state` is `waiting`.
+        code_seconds_left:
+          type: [integer, "null"]
+          format: int64
+        options:
+          $ref: "#/components/schemas/DiscordImportOptions"
+        problem:
+          type: [string, "null"]
+          description: Why the copy paused by itself or failed.
+        progress:
+          $ref: "#/components/schemas/DiscordImportProgress"
+        private_threads_fit:
+          type: integer
+          format: int64
+          description: >
+            How many private threads of the server fit into this Space, those copied before
+            included: 4000 less the others it has. It holds 5000, and the rest stays free for new
+            ones.
+        report:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportReport"
+            - type: "null"
+        created_at:
+          type: integer
+          format: int64
+        finished_at:
+          type: [integer, "null"]
+          format: int64
+
+    DiscordImportOptions:
+      type: object
+      properties:
+        channels:
+          type: [array, "null"]
+          items:
+            type: string
+          description: >
+            Discord ids of the channels to copy, everything when absent.
+            Threads go with their channel.
+        identity:
+          type: boolean
+          description: Take over the server's name and picture. Default true.
+        private_threads:
+          type: boolean
+          description: >
+            Copy private threads, each into a channel only administrators see.
+            Default true.
+        files:
+          type: boolean
+          description: Copy the files of messages. Default true.
+        avatars:
+          type: boolean
+          description: Copy the pictures of people. Default true.
+        everyone_rights:
+          type: boolean
+          description: >
+            Give everyone the rights they have on Discord although people use
+            this Space already. Rights with power over others are never among
+            them. Default false; a Space nobody uses yet takes them anyway.
+        check:
+          type: string
+          enum: [counts, quick, full, "off"]
+          description: >
+            How messages that were missed, or deleted or edited since an earlier
+            copy, are looked for. `counts` reads a channel again where Discord
+            counts differently, and what an earlier copy finished it reads again
+            whole, so that nothing changed since is missed. `quick` reads only the
+            last 1000 messages of what is finished, and may miss older edits;
+            `full` reads everything a second time, new channels as well.
+            Default `counts`.
+
+    DiscordImportProgress:
+      type: object
+      required:
+        [channels, channels_done, messages, messages_expected, messages_checked, messages_to_check, files_waiting, files_failed]
+      properties:
+        channels:
+          type: integer
+          format: int64
+          description: Channels and threads to copy.
+        channels_done:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        messages_expected:
+          type: integer
+          format: int64
+          description: What Discord counts, which is not always exact.
+        messages_checked:
+          type: integer
+          format: int64
+          description: >
+            Messages of an earlier copy that were compared with Discord so far.
+            Such a copy brings little that is new, so this is how far it is.
+        messages_to_check:
+          type: integer
+          format: int64
+        files_waiting:
+          type: integer
+          format: int64
+        files_failed:
+          type: integer
+          format: int64
+        seconds_left:
+          type: [integer, "null"]
+          format: int64
+          description: An estimate, absent until there is a speed.
+
+    DiscordImportReport:
+      type: object
+      required: [channels, messages, people, seconds, differences]
+      properties:
+        channels:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        people:
+          type: integer
+          format: int64
+        seconds:
+          type: integer
+          format: int64
+          description: How long it read, without the pauses.
+        differences:
+          type: array
+          description: Everything that is not as it was on Discord.
+          items:
+            $ref: "#/components/schemas/DiscordImportDifference"
+
+    DiscordImportDifference:
+      type: object
+      required: [kind, subject, detail, count]
+      properties:
+        kind:
+          type: string
+          description: >
+            What kind of difference, such as `channel_left_out`, `file_missing`
+            or `role_rights`. Later versions may add kinds.
+        subject:
+          type: string
+        detail:
+          type: string
+        count:
+          type: integer
+          format: int64
+
+    DiscordImportChannel:
+      type: object
+      required: [id, name, kind, history_hidden]
+      properties:
+        id:
+          type: string
+          description: Discord's id.
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [text, voice, forum]
+        category:
+          type: [string, "null"]
+        messages:
+          type: [integer, "null"]
+          format: int64
+        private_threads:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            How many private threads the channel has, open and archived. Absent when Discord took
+            too long to say, and for channels that cannot have any. When there are more than
+            `private_threads_fit` in all, those that rested longest stay on Discord.
+        history_hidden:
+          type: boolean
+          description: >
+            Somebody sees it on Discord but not what was said before. They do not
+            see the copy, because here whoever sees a channel reads all of it.
+
+    BeginDiscordImportRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+          description: The token of a bot that is in the Discord server.
+        guild_id:
+          type: [string, "null"]
+          description: Discord's id of the only server to look at, for a bot that is in several.
+
+    StartDiscordImportRequest:
+      type: object
+      properties:
+        options:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportOptions"
+            - type: "null"
+
+    DiscordImportNamesRequest:
+      type: object
+      required: [shown]
+      properties:
+        shown:
+          type: boolean
+
+    DiscordClaimRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: Dashes, spaces and lower case do not matter.
+
+    DiscordClaimPreview:
+      type: object
+      required: [user_id, display_name, messages, avatar_updated_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        messages:
+          type: integer
+          format: int64
+        avatar_updated_at:
+          type: [integer, "null"]
+          format: int64
+
+    DiscordClaim:
+      type: object
+      required: [display_name, messages, held_back]
+      properties:
+        display_name:
+          type: string
+          description: The name that account had here.
+        messages:
+          type: integer
+          format: int64
+        held_back:
+          type: array
+          items:
+            type: string
+          description: Names of roles an administrator has to give.
+
     DataExport:
       type: object
       required: [id, kind, status, processed, total, created_at]
@@ -25330,6 +26251,13 @@ components:
               description: >-
                 Who pinned it. Null once that account has been anonymized,
                 exactly as author_id is.
+
+    ChannelHistoryCopy:
+      type: object
+      required: [is_copying]
+      properties:
+        is_copying:
+          type: boolean
 
     PinCount:
       type: object

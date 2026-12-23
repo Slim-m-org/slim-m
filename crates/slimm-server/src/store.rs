@@ -55,6 +55,7 @@ mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
 pub(crate) mod discord;
+pub(crate) mod discord_import;
 mod dms;
 mod dock_sources;
 mod emoji;
@@ -294,12 +295,13 @@ pub use message_ops::{MessageOpEntry, MessageOpKind, MessageOpsPage};
 pub use message_retention::{MAX_MESSAGE_RETENTION_DAYS, PrunedMessage, SweptMessageRetention};
 pub use message_search::{FtsQuery, SearchError};
 pub use message_search_filters::{HasKind, MessageSearchFilters};
+pub use messages::row::ChannelGone;
 pub use messages::{Edited, MessageDeletion, NewMessage, SendError, SendRules, Sent};
 pub use messages_bulk::{BulkDeleteError, BulkDeletion, DeletedMessage};
 pub(crate) use models::{
     CANVAS_CHANNEL_KIND, CANVAS_OPEN_SQL, DM_CHANNEL_KIND, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,
 };
-pub use models::{Channel, ChannelCategory, ChannelRoom, Message, User};
+pub use models::{Channel, ChannelCategory, ChannelRoom, Imported, Message, User};
 pub use moderation_history::{AuditLogEntry, HistoryCursor, ModerationHistoryItem};
 pub use module_health::{EventCandidate, ModuleHealth};
 pub use module_kv::KvSetError;
@@ -518,6 +520,7 @@ impl Store {
             profile_color_rgb: None,
             is_bot: false,
             is_webhook: false,
+            imported: None,
         })
     }
 }

@@ -30,6 +30,7 @@ mod attachment_range;
 mod attachment_uploads;
 mod attachment_voice;
 mod attachments;
+pub(crate) use attachments::sniffable;
 mod auth;
 mod bot_announce;
 mod bot_commands;
@@ -42,7 +43,7 @@ mod data_key;
 mod download_slots;
 mod own_pictures;
 mod proxy_hint;
-mod storage_room;
+pub(crate) mod storage_room;
 pub mod uplink_test;
 mod upload_drain;
 mod upload_errors;
@@ -171,6 +172,11 @@ mod post_commit;
 mod presence;
 mod push;
 mod reaction_emoji;
+pub(crate) use channels::channel_is_gone;
+pub(crate) use messages::announce_deletion;
+pub(crate) use messages::message_forwards::publish_cascaded;
+pub(crate) use reaction_emoji::reaction_key;
+pub(crate) use threads::notify_reply;
 mod reactions;
 mod read_states;
 mod read_sync;
@@ -182,8 +188,11 @@ mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
 mod data_exports;
+mod discord_claims;
+mod discord_imports;
 mod download_links;
 mod favorites;
+mod history_copy;
 mod hold_music;
 mod media_compression;
 pub(crate) mod private_threads;
@@ -391,6 +400,9 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(role_preview::routes())
         .merge(safety::routes())
         .merge(data_exports::routes())
+        .merge(discord_claims::routes())
+        .merge(discord_imports::routes())
+        .merge(history_copy::routes())
         .merge(download_links::routes())
         .merge(dms::routes())
         .merge(group_dms::routes())

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! People from Discord who come here themselves, and those who want nothing of theirs here.
+
+use std::time::Duration;
+
+use slimm_discord::ids::Snowflake;
+
+use crate::http::announce_deletion;
+use crate::hub::{Event, Renumbered};
+use crate::ids::UserId;
+use crate::state::AppState;
+use crate::store::discord_import::Claim;
+
+const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
+
+/// A member linked their Discord account: what was copied from them is theirs now.
+/// The names of roles an admin has to give are returned.
+pub async fn claimed(
+    state: &AppState,
+    member: UserId,
+    external_id: &str,
+) -> anyhow::Result<Vec<String>> {
+    let Some(id) = Snowflake::parse(external_id) else {
+        return Ok(Vec::new());
+    };
+    let Some(claim) = state.store.claim_discord_person(member, id).await? else {
+        return Ok(Vec::new());
+    };
+    Ok(announce_claim(state, member, claim))
+}
+
+/// Tells everybody that `member` is somebody from Discord now, and moves their messages.
+pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
+    for role_id in claim.roles.iter().chain(&claim.sees_more) {
+        state.hub.publish(Event::RoleChanged {
+            role_id: *role_id,
+            change: None,
+        });
+    }
+    state.hub.publish(Event::ProfileChanged(member));
+    if claim.renumbered {
+        state.discord_renumbered(Renumbered::Person);
+    }
+    let store = state.store.clone();
+    tokio::spawn(async move {
+        if let Err(err) = store.move_claimed_messages().await {
+            tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
+        }
+    });
+    claim.held_back.into_iter().map(|(_, name)| name).collect()
+}
+
+/// Removes an imported person with everything they wrote, for good. False when the account
+/// is not one. The words go in the background; a restart goes on with it.
+pub async fn erase(state: &AppState, user: UserId) -> anyhow::Result<bool> {
+    if !state.store.block_imported_person(user).await? {
+        return Ok(false);
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        if let Err(err) = sweep(&state).await {
+            tracing::error!(error = %err, "an imported person was not removed whole; the next start goes on");
+        }
+    });
+    Ok(true)
+}
+
+/// Finishes every claim and every removal, whatever interrupted them. A running copy that had
+/// not heard of one yet may have added to it, so this runs at the end of each copy as well.
+pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
+    let store = &state.store;
+    store.move_claimed_messages().await?;
+    for user in store.blocked_imported_accounts().await? {
+        loop {
+            let some = store.some_messages_of(user).await?;
+            if some.is_empty() {
+                break;
+            }
+            // Everybody connected hears of each one, and a line that is flooded is cut.
+            tokio::time::sleep(BETWEEN_BLOCKS).await;
+            for (channel_id, message_id) in some {
+                // Forwards of their words by others go along, as with any deleted message.
+                state.hub.wait_for_publish_headroom().await;
+                let gone = store.erase_discord_message(channel_id, message_id).await?;
+                announce_deletion(state, (channel_id, message_id), gone).await;
+            }
+        }
+        store.empty_deleted_messages_of(user).await?;
+        store.forget_discord_mentions_of(user).await?;
+        match store.delete_account(user).await {
+            Ok(_) => {
+                let _guard = state.media.profile_guard().await;
+                state.media.delete_avatar(&user.to_string()).await?;
+                state.hub.publish(Event::ProfileChanged(user));
+            }
+            Err(err) => {
+                tracing::error!(error = ?err, "an imported account could not be removed; the next start tries again")
+            }
+        }
+    }
+    Ok(())
+}

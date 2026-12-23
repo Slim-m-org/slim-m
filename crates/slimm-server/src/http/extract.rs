@@ -267,6 +267,9 @@ pub(crate) const TTS: u8 = 24;
 /// Drawing a picture of a canvas board; see [`Class::CanvasRender`].
 pub(crate) const CANVAS_RENDER: u8 = 25;
 
+/// Trying a claim code; see [`Class::ClaimCode`].
+pub(crate) const CLAIM_CODE: u8 = 26;
+
 /// Panics on an unknown code rather than falling back.
 ///
 /// It used to end `_ => Class::Refresh`, which meant a new code compiled clean
@@ -302,6 +305,7 @@ fn class_of(code: u8) -> Class {
         PROFILE_EDIT => Class::ProfileEdit,
         TTS => Class::Tts,
         CANVAS_RENDER => Class::CanvasRender,
+        CLAIM_CODE => Class::ClaimCode,
         other => unreachable!("no rate-limit class for code {other}"),
     }
 }

@@ -44,11 +44,15 @@ pub enum Capability {
     /// Whether bots written for Discord can connect, so a client offers what counts for them only
     /// (docs/discord-compat/design.md).
     DiscordApi,
+    /// Whether an administrator can hand out a code that makes a member somebody copied from Discord.
+    DiscordClaimCodes,
+    /// A channel says whether its older messages are still being copied in.
+    HistoryCopy,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 10] = [
+    pub const ALL: [Capability; 12] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -59,6 +63,8 @@ impl Capability {
         Capability::CanvasExport,
         Capability::CanvasComments,
         Capability::DiscordApi,
+        Capability::DiscordClaimCodes,
+        Capability::HistoryCopy,
     ];
 
     /// The name this goes over the wire under.
@@ -74,6 +80,8 @@ impl Capability {
             Capability::CanvasExport => "canvas_export",
             Capability::CanvasComments => "canvas_comments",
             Capability::DiscordApi => "discord_api",
+            Capability::DiscordClaimCodes => "discord_claim_codes",
+            Capability::HistoryCopy => "history_copy",
         }
     }
 
@@ -108,6 +116,11 @@ impl Capability {
                 "/channels/00000000-0000-0000-0000-000000000000/canvas/comment-counts",
             ),
             Capability::DiscordApi => (Method::GET, "/api/v10/gateway"),
+            Capability::DiscordClaimCodes => (Method::POST, "/me/discord-claim"),
+            Capability::HistoryCopy => (
+                Method::GET,
+                "/channels/00000000-0000-0000-0000-000000000000/history-copy",
+            ),
         }
     }
 }

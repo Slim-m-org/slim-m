@@ -40,6 +40,11 @@ pub(crate) fn canonical(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// The key of a reaction that came from elsewhere, or `None` when it is no emoji.
+pub(crate) fn reaction_key(text: &str) -> Option<String> {
+    matches!(parse(text), Some(ReactionEmoji::Single(_))).then(|| canonical(text).into_owned())
+}
+
 /// The picker's shortcodes, sorted; generated from `tests/fixtures/picker_emoji.json`.
 static PICKER_SHORTCODES: LazyLock<std::collections::HashSet<&str>> =
     LazyLock::new(|| include_str!("picker_shortcodes.txt").lines().collect());

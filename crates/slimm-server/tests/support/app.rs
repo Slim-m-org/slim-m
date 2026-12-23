@@ -83,6 +83,7 @@ pub fn builder(store: Store) -> StateBuilder {
         code_runner: CodeRunner::disabled(),
         call_audio: CallAudio::disabled(),
         tts: TtsService::disabled(),
+        discord_imports: slimm_server::discord::import::Imports::nowhere(),
     })
 }
 

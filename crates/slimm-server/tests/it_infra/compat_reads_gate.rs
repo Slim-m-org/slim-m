@@ -9,6 +9,9 @@ use std::path::Path;
 
 use crate::support::{code_only, rust_files_under};
 
+/// The copy of a Discord server, which works for the Space's administrator and answers no bot.
+const NOT_FOR_BOTS: [&str; 2] = ["import", "import.rs"];
+
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
     ("all_discord_rights", "every member sees what a role may do"),
@@ -253,8 +256,11 @@ fn a_read_past_the_native_routes_names_what_checked_it() {
     let root = src.join("discord");
     let (mut unnamed, mut used) = (Vec::new(), BTreeSet::new());
     for path in rust_files_under(&root) {
-        let code = code_only(&std::fs::read_to_string(&path).unwrap());
         let file = path.strip_prefix(&root).unwrap();
+        if NOT_FOR_BOTS.iter().any(|own| file.starts_with(own)) {
+            continue;
+        }
+        let code = code_only(&std::fs::read_to_string(&path).unwrap());
         let file = file.to_str().unwrap().to_owned();
         for read in store_calls(&code) {
             let is_open = OPEN.iter().any(|(name, _)| *name == read);

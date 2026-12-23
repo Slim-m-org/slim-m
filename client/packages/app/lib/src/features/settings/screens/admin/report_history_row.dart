@@ -165,6 +165,14 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
     'Preview removed',
   ),
   api.AuditLogAction.webhookRename => (AppBadgeVariant.tag, 'Webhook renamed'),
+  api.AuditLogAction.discordClaimCodeIssue => (
+    AppBadgeVariant.tag,
+    'Claim code issued',
+  ),
+  api.AuditLogAction.discordClaim => (
+    AppBadgeVariant.tag,
+    'Discord account claimed',
+  ),
   api.AuditLogAction.unknown => (AppBadgeVariant.tag, 'Other action'),
 };
 

@@ -23,6 +23,7 @@ use axum::http::request::Parts;
 use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
 use serde::Deserialize;
+use tokio::sync::OwnedMutexGuard;
 
 use self::channel_discard::discard_hidden_canvas;
 pub(crate) use self::channel_dto::{ChannelDto, restricted_after_write};
@@ -458,38 +459,49 @@ async fn delete(
     let private = state.store.private_threads_under(channel_id).await?;
     match state.store.mark_channel_deleted(channel_id).await {
         Ok(deleted) => {
-            super::module_rooms::end_channel(&state, channel_id);
-            // Only a genuine delete is worth publishing; a retry changes nothing.
-            if deleted {
-                // They went with it, and are told of first, while clients still know where they were.
-                for &channel_id in &private {
-                    super::module_rooms::end_channel(&state, channel_id);
-                    state.hub.publish(Event::ChannelDeleted { channel_id });
-                }
-                state.hub.publish(Event::ChannelDeleted { channel_id });
-            }
-            drop(in_order);
-            // Out of the turn, since a large board takes long to purge.
-            if deleted {
-                for &channel_id in private.iter().chain([&channel_id]) {
-                    state.store.purge_channel_canvas(channel_id).await;
-                }
-            }
-            // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
-            end_voice_room(&state, channel_id).await;
-            if deleted {
-                forget_transcripts_in_background(&state, channel_id);
-                for thread in private {
-                    end_voice_room(&state, thread).await;
-                    forget_transcripts_in_background(&state, thread);
-                }
-            }
+            channel_is_gone(&state, (channel_id, &private), deleted, in_order).await;
             Ok(StatusCode::NO_CONTENT)
         }
         Err(DeleteChannelError::LastChannel) => Err(ApiError::Conflict(
             "cannot delete the deployment's last channel",
         )),
         Err(DeleteChannelError::Internal(e)) => Err(e.into()),
+    }
+}
+
+/// Tells of a deleted channel with the private threads that went with it, and ends whatever
+/// goes on there; `is_news` unless it was gone before.
+pub(crate) async fn channel_is_gone(
+    state: &AppState,
+    (channel_id, private): (ChannelId, &[ChannelId]),
+    is_news: bool,
+    in_order: OwnedMutexGuard<()>,
+) {
+    super::module_rooms::end_channel(state, channel_id);
+    // Only a genuine delete is worth publishing; a retry changes nothing.
+    if is_news {
+        // They went with it, and are told of first, while clients still know where they were.
+        for &channel_id in private {
+            super::module_rooms::end_channel(state, channel_id);
+            state.hub.publish(Event::ChannelDeleted { channel_id });
+        }
+        state.hub.publish(Event::ChannelDeleted { channel_id });
+    }
+    drop(in_order);
+    // Out of the turn, since a large board takes long to purge.
+    if is_news {
+        for &channel_id in private.iter().chain([&channel_id]) {
+            state.store.purge_channel_canvas(channel_id).await;
+        }
+    }
+    // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
+    end_voice_room(state, channel_id).await;
+    if is_news {
+        forget_transcripts_in_background(state, channel_id);
+        for &thread in private {
+            end_voice_room(state, thread).await;
+            forget_transcripts_in_background(state, thread);
+        }
     }
 }
 

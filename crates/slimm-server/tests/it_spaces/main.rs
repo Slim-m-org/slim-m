@@ -44,6 +44,7 @@ mod channel_topic;
 mod channels;
 mod credential_authors;
 mod data_key_confirm;
+mod discord_import;
 mod first_overwrites;
 mod hide_bots_in_member_list;
 mod judging_turn;

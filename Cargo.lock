@@ -3026,6 +3026,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "slimm-discord-reader"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "reqwest",
+ "serde_json",
+ "sha2 0.10.9",
+ "slimm-fake-discord",
+ "tokio",
+ "tokio-tungstenite 0.29.0",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "slimm-fake-discord"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "image",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "slimm-server"
 version = "0.128.0"
 dependencies = [
@@ -3064,6 +3093,8 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "slimm-discord",
+ "slimm-discord-reader",
+ "slimm-fake-discord",
  "socket2",
  "sqlx",
  "tikv-jemallocator",

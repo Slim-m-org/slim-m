@@ -46,6 +46,13 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("PATCH", "/bots/{bot_id}/permissions", MOD_LOG),
     ("PATCH", "/webhooks/{webhook_id}", MOD_LOG),
     ("POST", "/admin/users/{user_id}/reset-code", MOD_LOG),
+    (
+        "POST",
+        "/discord-import/people/{user_id}/claim-code",
+        MOD_LOG,
+    ),
+    ("POST", "/me/discord-claim", MOD_LOG),
+    ("POST", "/me/discord-claim/preview", OWN_ACCOUNT),
     ("POST", "/bots", MOD_LOG),
     ("POST", "/bots/{bot_id}/revoke", MOD_LOG),
     ("POST", "/bots/{bot_id}/token", MOD_LOG),

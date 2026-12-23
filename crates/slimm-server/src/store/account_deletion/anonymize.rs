@@ -60,6 +60,16 @@ pub(super) async fn anonymize_authored_content(
         "UPDATE admin_audit_log SET actor_id = NULL WHERE actor_id = ?",
         user_id
     );
+    exec!(
+        tx,
+        "UPDATE discord_imports SET started_by = NULL WHERE started_by = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "UPDATE discord_removals SET started_by = NULL WHERE started_by = ?",
+        user_id
+    );
     let revoked_at = now_ms();
     exec!(
         tx,

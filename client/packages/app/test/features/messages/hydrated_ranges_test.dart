@@ -129,6 +129,29 @@ void main() {
       expect(extras.highestUnhydrated('c1', 251), HydratedRanges.newest);
     });
 
+    test('pages of a copied history with gaps leave no hole behind', () {
+      const base = 1 << 40;
+      final pages = [
+        for (var p = 0; p < 3; p++)
+          [
+            for (var n = 49; n >= 0; n--)
+              ..._page(
+                'c1',
+                base - (p * 50 + n) * 1024,
+                base - (p * 50 + n) * 1024,
+              ),
+          ],
+      ];
+      int? before;
+      for (final page in pages) {
+        extras.applyPage('c1', page, before: before, limit: 50);
+        before = page.first.seq;
+      }
+
+      expect(extras.highestUnhydrated('c1', pages.last.first.seq), isNull);
+      expect(extras.highestUnhydrated('c1', 1), pages.last.first.seq - 1);
+    });
+
     test('a sweep forgets a closed channel but not an open one', () async {
       final db = SlimmDatabase(NativeDatabase.memory());
       addTearDown(db.close);

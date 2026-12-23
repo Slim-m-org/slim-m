@@ -25,6 +25,7 @@ mod gif_picker;
 mod gif_stamp;
 mod group_dms;
 mod hidden_message_404_text;
+mod imported_order;
 mod link_preview;
 mod link_preview_cache;
 mod link_preview_catch_up;

@@ -167,6 +167,12 @@ enum AuditLogAction {
   /// A moderator removed the link previews of someone else's message.
   messagePreviewRemoved,
   webhookRename,
+
+  /// An administrator made a code for the subject, an account copied from Discord.
+  discordClaimCodeIssue,
+
+  /// The actor became the subject, an account copied from Discord, with such a code.
+  discordClaim,
   unknown;
 
   static AuditLogAction parse(String wire) => switch (wire) {
@@ -196,6 +202,8 @@ enum AuditLogAction {
         'message_pin_changed' => AuditLogAction.messagePinChanged,
         'message_preview_removed' => AuditLogAction.messagePreviewRemoved,
         'webhook_rename' => AuditLogAction.webhookRename,
+        'discord_claim_code_issue' => AuditLogAction.discordClaimCodeIssue,
+        'discord_claim' => AuditLogAction.discordClaim,
         _ => AuditLogAction.unknown,
       };
 }

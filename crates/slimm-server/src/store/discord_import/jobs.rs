@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The copy itself: its state, its sealed token and its report.
+
+use std::collections::BTreeMap;
+
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::ids::UserId;
+use crate::store::{Store, now_ms};
+
+const TOKEN: &str = "discord-import-token";
+
+macro_rules! words {
+    ($name:ident { $($variant:ident = $word:literal),+ }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(crate) enum $name { $($variant),+ }
+
+        impl $name {
+            pub(crate) fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $word),+ }
+            }
+
+            pub(crate) fn parse(word: &str) -> anyhow::Result<Self> {
+                match word {
+                    $($word => Ok(Self::$variant),)+
+                    _ => anyhow::bail!("{word} is not a known {}", stringify!($name)),
+                }
+            }
+        }
+    };
+}
+pub(super) use words;
+
+words!(ImportState {
+    Waiting = "waiting",
+    Ready = "ready",
+    Running = "running",
+    Paused = "paused",
+    Done = "done",
+    Cancelled = "cancelled",
+    Failed = "failed"
+});
+
+impl ImportState {
+    pub(crate) fn is_over(self) -> bool {
+        matches!(self, Self::Done | Self::Cancelled | Self::Failed)
+    }
+}
+
+words!(Phase {
+    Agreement = "agreement",
+    Structure = "structure",
+    People = "people",
+    History = "history",
+    Finishing = "finishing"
+});
+
+#[derive(Debug, Clone)]
+pub(crate) struct Import {
+    pub id: Uuid,
+    pub state: ImportState,
+    pub phase: Phase,
+    pub bot_name: String,
+    pub only_guild: Option<i64>,
+    pub guild_id: Option<i64>,
+    pub guild_name: String,
+    pub owner_id: Option<i64>,
+    pub space: String,
+    pub agreed_at: Option<i64>,
+    pub options: String,
+    pub problem: Option<String>,
+    pub report: Option<String>,
+    pub created_at: i64,
+    pub finished_at: Option<i64>,
+    pub active_ms: i64,
+}
+
+/// One difference between the two servers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Note {
+    pub kind: &'static str,
+    pub subject: String,
+    pub detail: String,
+    pub count: i64,
+    /// Whether it adds to what was noted before; else it is the same finding again.
+    pub adds: bool,
+}
+
+const COLUMNS: &str = "id, state, phase, bot_name, only_guild, guild_id, guild_name, owner_id, space, \
+                       agreed_at, options, problem, report, created_at, finished_at, active_ms";
+
+fn import_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Import> {
+    Ok(Import {
+        id: row.try_get("id")?,
+        state: ImportState::parse(row.try_get("state")?)?,
+        phase: Phase::parse(row.try_get("phase")?)?,
+        bot_name: row.try_get("bot_name")?,
+        only_guild: row.try_get("only_guild")?,
+        guild_id: row.try_get("guild_id")?,
+        guild_name: row.try_get("guild_name")?,
+        owner_id: row.try_get("owner_id")?,
+        space: row.try_get("space")?,
+        agreed_at: row.try_get("agreed_at")?,
+        options: row.try_get("options")?,
+        problem: row.try_get("problem")?,
+        report: row.try_get("report")?,
+        created_at: row.try_get("created_at")?,
+        finished_at: row.try_get("finished_at")?,
+        active_ms: row.try_get("active_ms")?,
+    })
+}
+
+impl Store {
+    /// `None` when another copy is not over yet.
+    pub(crate) async fn create_discord_import(
+        &self,
+        by: UserId,
+        token: &str,
+        about: (&str, &str, Option<i64>),
+    ) -> anyhow::Result<Option<Uuid>> {
+        let (bot_name, space, only_guild) = about;
+        let id = Uuid::now_v7();
+        let sealed = self.data_key.seal(TOKEN, token)?;
+        let now = now_ms();
+        let made = sqlx::query(
+            "INSERT INTO discord_imports (id, state, token, bot_name, space, only_guild, started_by, created_at, updated_at)
+             SELECT ?1, 'waiting', ?2, ?3, ?4, ?5, ?6, ?7, ?7
+              WHERE NOT EXISTS (SELECT 1 FROM discord_imports
+                                 WHERE state IN ('waiting', 'ready', 'running', 'paused'))",
+        )
+        .bind(id)
+        .bind(sealed)
+        .bind(bot_name)
+        .bind(space)
+        .bind(only_guild)
+        .bind(by)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok((made.rows_affected() == 1).then_some(id))
+    }
+
+    pub(crate) async fn discord_import(&self, id: Uuid) -> anyhow::Result<Option<Import>> {
+        let sql = format!("SELECT {COLUMNS} FROM discord_imports WHERE id = ?");
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(import_of).transpose()
+    }
+
+    /// The one that is not over, or else the last one.
+    pub(crate) async fn latest_discord_import(&self) -> anyhow::Result<Option<Import>> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM discord_imports ORDER BY created_at DESC, id DESC LIMIT 1"
+        );
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(import_of).transpose()
+    }
+
+    /// The bot token while the copy is not over.
+    pub(crate) async fn discord_import_token(&self, id: Uuid) -> anyhow::Result<Option<String>> {
+        let sealed: Option<Option<String>> =
+            sqlx::query_scalar("SELECT token FROM discord_imports WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        sealed
+            .flatten()
+            .map(|sealed| self.data_key.open(TOKEN, &sealed))
+            .transpose()
+    }
+
+    /// The owner agreed: which server it is, who owns it and what it is called.
+    pub(crate) async fn agree_discord_import(
+        &self,
+        id: Uuid,
+        guild: (i64, &str),
+        owner: i64,
+        agreed_at: i64,
+    ) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = 'ready', phase = 'structure', guild_id = ?, guild_name = ?,
+                    owner_id = ?, agreed_at = ?, updated_at = ?
+              WHERE id = ? AND state = 'waiting'",
+        )
+        .bind(guild.0)
+        .bind(guild.1)
+        .bind(owner)
+        .bind(agreed_at)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    pub(crate) async fn set_discord_import_options(
+        &self,
+        id: Uuid,
+        options: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query("UPDATE discord_imports SET options = ?, updated_at = ? WHERE id = ?")
+            .bind(options)
+            .bind(now_ms())
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Moves between states that are not the end; false when it already is over.
+    pub(crate) async fn set_discord_import_state(
+        &self,
+        id: Uuid,
+        state: ImportState,
+        problem: Option<&str>,
+    ) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = ?, problem = ?, updated_at = ?
+              WHERE id = ? AND state IN ('waiting', 'ready', 'running', 'paused')",
+        )
+        .bind(state.as_str())
+        .bind(problem)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    pub(crate) async fn set_discord_import_phase(
+        &self,
+        id: Uuid,
+        phase: Phase,
+    ) -> anyhow::Result<()> {
+        sqlx::query("UPDATE discord_imports SET phase = ?, updated_at = ? WHERE id = ?")
+            .bind(phase.as_str())
+            .bind(now_ms())
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn add_discord_import_time(&self, id: Uuid, ms: i64) -> anyhow::Result<()> {
+        sqlx::query("UPDATE discord_imports SET active_ms = active_ms + ? WHERE id = ?")
+            .bind(ms)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Ends it for good; the token goes in the same step.
+    pub(crate) async fn end_discord_import(
+        &self,
+        id: Uuid,
+        state: ImportState,
+        problem: Option<&str>,
+        report: Option<&str>,
+    ) -> anyhow::Result<bool> {
+        debug_assert!(state.is_over());
+        let now = now_ms();
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = ?1, problem = ?2, report = COALESCE(?3, report),
+                    token = NULL, updated_at = ?4, finished_at = ?4
+              WHERE id = ?5 AND state IN ('waiting', 'ready', 'running', 'paused')",
+        )
+        .bind(state.as_str())
+        .bind(problem)
+        .bind(report)
+        .bind(now)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Adds differences to the report.
+    pub(crate) async fn note_discord_import(&self, id: Uuid, notes: &[Note]) -> anyhow::Result<()> {
+        if notes.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.begin_write().await?;
+        write_notes(&mut tx, id, notes).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn discord_import_notes(
+        &self,
+        id: Uuid,
+    ) -> anyhow::Result<Vec<(String, String, String, i64)>> {
+        let rows = sqlx::query_as(
+            "SELECT kind, subject, detail, count FROM discord_import_notes WHERE import_id = ? ORDER BY kind, subject",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+}
+
+pub(super) async fn write_notes(
+    conn: &mut sqlx::SqliteConnection,
+    id: Uuid,
+    notes: &[Note],
+) -> anyhow::Result<()> {
+    // Two channels of one name found in one go are two; the same finding in a later step is not.
+    let mut together: BTreeMap<(&str, &str), Note> = BTreeMap::new();
+    for note in notes {
+        let known = together.entry((note.kind, &note.subject));
+        known
+            .and_modify(|known| known.count += note.count)
+            .or_insert_with(|| note.clone());
+    }
+    for note in together.into_values() {
+        sqlx::query(
+            "INSERT INTO discord_import_notes (import_id, kind, subject, detail, count) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT DO UPDATE SET detail = excluded.detail,
+                 count = CASE WHEN ?6 THEN count + excluded.count ELSE MAX(count, excluded.count) END",
+        )
+        .bind(id)
+        .bind(note.kind)
+        .bind(&note.subject)
+        .bind(&note.detail)
+        .bind(note.count)
+        .bind(note.adds)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}

@@ -126,7 +126,7 @@ pub(crate) async fn for_messages(
 
 /// Tells live clients what became of the forwarded copies of a deleted
 /// message, in whichever channels they live, then reclaims files they freed.
-pub(in crate::http) async fn publish_cascaded(state: &AppState, cascade: ForwardCascade) {
+pub(crate) async fn publish_cascaded(state: &AppState, cascade: ForwardCascade) {
     crate::forward_events::publish_detached(&state.store, &state.hub, &cascade.detached).await;
     let mut channels = Vec::new();
     for copy in cascade.deleted {

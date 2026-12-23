@@ -34,6 +34,60 @@ const MODULE: Option<&str> = Some("id");
 
 /// Every admin change the log records.
 pub const AUDITED_ROUTES: &[AuditedRoute] = &[
+    route(
+        Method::POST,
+        "/discord-import",
+        "discord_import.begin",
+        None,
+    ),
+    route(
+        Method::DELETE,
+        "/discord-import",
+        "discord_import.cancel",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/code",
+        "discord_import.code",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/start",
+        "discord_import.start",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/pause",
+        "discord_import.pause",
+        None,
+    ),
+    route(
+        Method::PUT,
+        "/discord-import/names",
+        "discord_import.names",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/removal",
+        "discord_import.remove",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/gone/{channel_id}",
+        "discord_import.gone",
+        CH,
+    ),
+    route(
+        Method::DELETE,
+        "/discord-import/people/{user_id}",
+        "discord_import.erase",
+        Some("user_id"),
+    ),
     route(Method::PATCH, "/space/settings", "space.update", None),
     route(Method::PUT, "/space/join-gate", "space.join_gate", None),
     route(
