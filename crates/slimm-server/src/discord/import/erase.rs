@@ -9,6 +9,7 @@ use crate::http::announce_deletion;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
 use crate::state::AppState;
+use crate::store::discord_import::Claim;
 
 const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
 
@@ -25,6 +26,11 @@ pub async fn claimed(
     let Some(claim) = state.store.claim_discord_person(member, id).await? else {
         return Ok(Vec::new());
     };
+    Ok(announce_claim(state, member, claim))
+}
+
+/// Tells everybody that `member` is somebody from Discord now, and moves their messages.
+pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
     for role_id in &claim.roles {
         state.hub.publish(Event::RoleChanged {
             role_id: *role_id,
@@ -41,7 +47,7 @@ pub async fn claimed(
             tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
         }
     });
-    Ok(claim.held_back.into_iter().map(|(_, name)| name).collect())
+    claim.held_back.into_iter().map(|(_, name)| name).collect()
 }
 
 /// Removes an imported person with everything they wrote, for good. False when the account

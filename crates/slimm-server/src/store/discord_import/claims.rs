@@ -51,44 +51,9 @@ impl Store {
     ) -> anyhow::Result<Option<Claim>> {
         let key = self.discord_key().await?;
         let mut tx = self.begin_write().await?;
-        let known: Option<Known> = sqlx::query_as(
-            "SELECT p.user_id, p.roles, p.nickname, p.is_banned != 0, p.is_bot OR p.is_webhook
-               FROM imported_people p JOIN users u ON u.id = p.user_id
-              WHERE p.snowflake = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
-        )
-        .bind(to_column(id))
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some((imported, roles, nickname, false, false)) = known else {
-            return Ok(None);
-        };
-        let roles: Vec<u64> = serde_json::from_str(&roles)?;
-        let mut claim = welcome(&mut tx, &key, (member, id), (&roles, nickname.as_deref())).await?;
-        move_rules(&mut tx, imported, member).await?;
-        keep_out_by_waiting_roles(&mut tx, Some(member), None).await?;
-        // A block or a note is about the person, whichever account they use.
-        for sql in [
-            "INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
-             SELECT blocker_id, ?2, created_at FROM user_blocks WHERE blocked_id = ?1 AND blocker_id != ?2 ON CONFLICT DO NOTHING",
-            "INSERT INTO user_notes (author_id, subject_id, body, created_at, updated_at)
-             SELECT author_id, ?2, body, created_at, updated_at FROM user_notes WHERE subject_id = ?1 ON CONFLICT DO NOTHING",
-        ] {
-            sqlx::query(sql).bind(imported).bind(member).execute(&mut *tx).await?;
-        }
-        claim.renumbered = take_person_number(&mut tx, (id, imported.0), member).await?;
-        sqlx::query("DELETE FROM imported_people WHERE user_id = ?")
-            .bind(imported)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO imported_people_claims (imported_id, user_id, created_at) VALUES (?, ?, ?)
-                     ON CONFLICT DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at")
-            .bind(imported)
-            .bind(member)
-            .bind(now_ms())
-            .execute(&mut *tx)
-            .await?;
+        let claim = claim_person(&mut tx, &key, (member, id)).await?;
         tx.commit().await?;
-        Ok(Some(claim))
+        Ok(claim)
     }
 
     /// Roles that members had on Discord and only an administrator gives, as long as they are missing.
@@ -161,7 +126,54 @@ impl Store {
     }
 }
 
-/// Whether a member who claimed a copied account still has that person's Discord account linked.
+/// Gives `member` everything of a copied person. `None` and nothing written when there is
+/// nobody to claim.
+pub(super) async fn claim_person(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    (member, id): (UserId, Snowflake),
+) -> anyhow::Result<Option<Claim>> {
+    let known: Option<Known> = sqlx::query_as(
+        "SELECT p.user_id, p.roles, p.nickname, p.is_banned != 0, p.is_bot OR p.is_webhook
+           FROM imported_people p JOIN users u ON u.id = p.user_id
+          WHERE p.snowflake = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
+    )
+    .bind(to_column(id))
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((imported, roles, nickname, false, false)) = known else {
+        return Ok(None);
+    };
+    let roles: Vec<u64> = serde_json::from_str(&roles)?;
+    let mut claim = welcome(conn, key, (member, id), (&roles, nickname.as_deref())).await?;
+    move_rules(conn, imported, member).await?;
+    keep_out_by_waiting_roles(conn, Some(member), None).await?;
+    // A block or a note is about the person, whichever account they use.
+    for sql in [
+        "INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
+         SELECT blocker_id, ?2, created_at FROM user_blocks WHERE blocked_id = ?1 AND blocker_id != ?2 ON CONFLICT DO NOTHING",
+        "INSERT INTO user_notes (author_id, subject_id, body, created_at, updated_at)
+         SELECT author_id, ?2, body, created_at, updated_at FROM user_notes WHERE subject_id = ?1 ON CONFLICT DO NOTHING",
+    ] {
+        sqlx::query(sql).bind(imported).bind(member).execute(&mut *conn).await?;
+    }
+    claim.renumbered = take_person_number(conn, (id, imported.0), member).await?;
+    sqlx::query("DELETE FROM imported_people WHERE user_id = ?")
+        .bind(imported)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("INSERT INTO imported_people_claims (imported_id, user_id, created_at) VALUES (?, ?, ?)
+                 ON CONFLICT DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at")
+        .bind(imported)
+        .bind(member)
+        .bind(now_ms())
+        .execute(&mut *conn)
+        .await?;
+    Ok(Some(claim))
+}
+
+/// Whether a member who claimed a copied account is still that person: they linked their
+/// Discord account, or an administrator vouched for them.
 pub(crate) async fn is_still_linked(
     conn: &mut SqliteConnection,
     imported: Uuid,
@@ -171,8 +183,7 @@ pub(crate) async fn is_still_linked(
         return Ok(false);
     };
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM linked_accounts
-          WHERE user_id = ? AND provider = 'discord' AND external_id = CAST(? AS TEXT))",
+        "SELECT EXISTS (SELECT 1 FROM discord_people WHERE user_id = ? AND external_id = CAST(? AS TEXT))",
     )
     .bind(member)
     .bind(to_column(number))
@@ -220,6 +231,40 @@ pub(super) async fn welcome(
     Ok(claim)
 }
 
+/// A copied role that somebody can be given.
+pub(super) struct Given {
+    id: RoleId,
+    name: String,
+    pub position: i64,
+    /// Over other people or the Space, by itself or in some channel.
+    pub has_power: bool,
+}
+
+pub(super) async fn given_role(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    role: u64,
+) -> anyhow::Result<Option<Given>> {
+    let id = RoleId(Snowflake(role).imported_uuid(Kind::Role, key));
+    // A right that a channel or category gives a role is as much of a power as its own.
+    let known: Option<(String, i64, bool)> = sqlx::query_as(
+        "SELECT name, position, permissions & ?2 != 0
+             OR EXISTS (SELECT 1 FROM channel_overwrites WHERE target_type = 'role' AND target_id = ?1 AND allow & ?2 != 0)
+             OR EXISTS (SELECT 1 FROM category_overwrites WHERE target_type = 'role' AND target_id = ?1 AND allow & ?2 != 0)
+           FROM roles WHERE id = ?1 AND is_everyone = 0 AND managed_bot_id IS NULL",
+    )
+    .bind(id)
+    .bind(POWERS.bits())
+    .fetch_optional(conn)
+    .await?;
+    Ok(known.map(|(name, position, has_power)| Given {
+        id,
+        name,
+        position,
+        has_power,
+    }))
+}
+
 async fn give_roles(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
@@ -228,34 +273,22 @@ async fn give_roles(
 ) -> anyhow::Result<Claim> {
     let mut claim = Claim::default();
     for role in roles {
-        let role = RoleId(Snowflake(*role).imported_uuid(Kind::Role, key));
-        // A right that a channel or category gives a role is as much of a power as its own.
-        let known: Option<(String, bool)> = sqlx::query_as(
-            "SELECT name, permissions & ?2 != 0
-                 OR EXISTS (SELECT 1 FROM channel_overwrites WHERE target_type = 'role' AND target_id = ?1 AND allow & ?2 != 0)
-                 OR EXISTS (SELECT 1 FROM category_overwrites WHERE target_type = 'role' AND target_id = ?1 AND allow & ?2 != 0)
-               FROM roles WHERE id = ?1 AND is_everyone = 0 AND managed_bot_id IS NULL",
-        )
-        .bind(role)
-        .bind(POWERS.bits())
-        .fetch_optional(&mut *conn)
-        .await?;
-        let Some((name, has_power)) = known else {
+        let Some(role) = given_role(conn, key, *role).await? else {
             continue;
         };
-        if has_power {
-            claim.held_back.push((role, name));
+        if role.has_power {
+            claim.held_back.push((role.id, role.name));
             continue;
         }
         let given = sqlx::query(
             "INSERT INTO member_roles (user_id, role_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
         )
         .bind(member)
-        .bind(role)
+        .bind(role.id)
         .execute(&mut *conn)
         .await?;
         if given.rows_affected() == 1 {
-            claim.roles.push(role);
+            claim.roles.push(role.id);
         }
     }
     Ok(claim)
@@ -296,7 +329,7 @@ pub(super) async fn account_of(
     id: Snowflake,
 ) -> anyhow::Result<Uuid> {
     let known: Option<Uuid> = sqlx::query_scalar(
-        "SELECT user_id FROM linked_accounts WHERE provider = 'discord' AND external_id = CAST(?1 AS TEXT)
+        "SELECT user_id FROM discord_people WHERE external_id = CAST(?1 AS TEXT)
          UNION ALL SELECT user_id FROM imported_people WHERE snowflake = ?1 LIMIT 1",
     )
     .bind(to_column(id))

@@ -240,8 +240,7 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let linked: Vec<(i64, UserId)> = sqlx::query_as(
             "SELECT m.snowflake, m.user_id FROM discord_members m
-               JOIN linked_accounts l ON l.user_id = m.user_id AND l.provider = 'discord'
-                AND l.external_id = CAST(m.snowflake AS TEXT)
+               JOIN discord_people d ON d.user_id = m.user_id AND d.external_id = CAST(m.snowflake AS TEXT)
               WHERE NOT EXISTS (SELECT 1 FROM discord_id_overrides o
                                  WHERE o.kind = 4 AND o.snowflake = m.snowflake AND o.id = m.user_id)",
         )

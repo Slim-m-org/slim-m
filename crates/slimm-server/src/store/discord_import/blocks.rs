@@ -8,6 +8,7 @@ use sha2::Sha256;
 use slimm_discord::ids::Snowflake;
 use sqlx::{QueryBuilder, SqliteConnection};
 
+use super::claim_codes::forget_codes;
 use super::from_column;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Store, now_ms};
@@ -48,6 +49,7 @@ pub(crate) async fn discord_ids_of(
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT snowflake FROM imported_people WHERE user_id = ?1
          UNION SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
+         UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_id_overrides WHERE kind = 4 AND id = ?1",
     )
     .bind(user)
@@ -103,6 +105,9 @@ impl Store {
         }
         let ids = discord_ids_of(&mut tx, user).await?;
         block_people(&mut tx, &key, &ids).await?;
+        for id in ids {
+            forget_codes(&mut tx, Some(id)).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }

@@ -46,11 +46,13 @@ pub(crate) enum ModerationAction {
     MessagePinChanged,
     MessagePreviewRemoved,
     WebhookRename,
+    DiscordClaimCodeIssue,
+    DiscordClaim,
 }
 
 impl ModerationAction {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 28] = [
         Self::Remove,
         Self::Kick,
         Self::Restore,
@@ -77,6 +79,8 @@ impl ModerationAction {
         Self::MessagePinChanged,
         Self::MessagePreviewRemoved,
         Self::WebhookRename,
+        Self::DiscordClaimCodeIssue,
+        Self::DiscordClaim,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -107,6 +111,8 @@ impl ModerationAction {
             Self::MessagePinChanged => "message_pin_changed",
             Self::MessagePreviewRemoved => "message_preview_removed",
             Self::WebhookRename => "webhook_rename",
+            Self::DiscordClaimCodeIssue => "discord_claim_code_issue",
+            Self::DiscordClaim => "discord_claim",
         }
     }
 }
@@ -260,6 +266,8 @@ mod tests {
                 ModerationAction::VoiceKick => 23,
                 ModerationAction::Kick => 24,
                 ModerationAction::VoiceSilence => 25,
+                ModerationAction::DiscordClaimCodeIssue => 26,
+                ModerationAction::DiscordClaim => 27,
             }
         }
         let mut seen = vec![false; ModerationAction::ALL.len()];

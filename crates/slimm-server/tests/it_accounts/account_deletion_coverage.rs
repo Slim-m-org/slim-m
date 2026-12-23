@@ -279,7 +279,14 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
         OnDelete::Keep("Discord's number of that server's owner, not an account here"),
     ),
     ("discord_imports", "started_by", OnDelete::Anonymize),
+    ("discord_claim_codes", "issued_by", OnDelete::Purge),
+    (
+        "discord_claim_codes",
+        "imported_id",
+        OnDelete::CascadesFrom("imported_people"),
+    ),
     ("discord_members", "user_id", OnDelete::Purge),
+    ("discord_vouched", "user_id", OnDelete::Purge),
     ("discord_removals", "started_by", OnDelete::Anonymize),
     ("imported_people", "user_id", OnDelete::Purge),
     (

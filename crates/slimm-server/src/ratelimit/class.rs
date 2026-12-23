@@ -330,6 +330,9 @@ classes! {
     /// copied person, and then every bot starts its session anew, so nobody does it over and
     /// over; six in a row leave room for windows closed halfway.
     AccountLink,
+    /// Trying a claim code for a copied account, to look at it or to use it. Somebody needs two
+    /// tries once in their life here; the rest is for typing it wrong.
+    ClaimCode,
     /// Presenting a second factor: the sign-in challenge, and the enrolled
     /// member's own confirm/disable/reissue calls.
     ///
@@ -512,6 +515,8 @@ impl Class {
             Class::SignInAlert => (3.0, 1.0 / 600.0),
             // See this variant's own doc comment for how these were sized.
             Class::AccountLink => (6.0, 1.0 / 600.0),
+            // See this variant's own doc comment for how these were sized.
+            Class::ClaimCode => (8.0, 1.0 / 300.0),
             // See this variant's own doc comment for how these were sized.
             Class::Totp => (8.0, 1.0 / 10.0),
             // See this variant's own doc comment for how these were sized.

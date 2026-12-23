@@ -38,6 +38,7 @@ use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 pub use crate::store::discord_import::{Gone, Removal, Removed};
+pub(crate) use erase::announce_claim;
 pub use erase::{claimed, erase, sweep};
 pub use job::{Check, Options};
 pub use report::{Difference, Progress, Report};

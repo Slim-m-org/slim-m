@@ -8,6 +8,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{QueryBuilder, Row, SqliteConnection};
 use uuid::Uuid;
 
+use super::claim_codes::forget_codes;
 use super::to_column;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::forward_cascade::{ForwardCascade, cascade_to_copies};
@@ -170,6 +171,7 @@ impl Store {
                 .bind(guild)
                 .execute(&mut *tx)
                 .await?;
+            forget_codes(&mut tx, None).await?;
         }
         tx.commit().await?;
         Ok(done)

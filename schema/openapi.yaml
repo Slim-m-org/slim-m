@@ -16385,6 +16385,131 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /discord-import/people/{user_id}/claim-code:
+    post:
+      operationId: issueDiscordClaimCode
+      tags: [imports]
+      summary: Issue a one-time code that makes a member somebody copied from Discord.
+      description: >
+        For a person who cannot link their Discord account: an administrator vouches for
+        them. Requires ADMINISTRATOR, a person's own password in the body as for a reset
+        code, and a rank above every role the copied person would get. The code works once
+        and for an hour, an earlier one for the same person stops working, and only its
+        hash is stored. It dies when that Discord account is linked, when the person is
+        erased and when a copy is taken out. Written to the moderation audit log as
+        `discord_claim_code_issue`. Refused with 409 for a bot or webhook, a banned
+        person, an account that is claimed already, and while a copy is being taken out.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordProofRequest"
+      responses:
+        "200":
+          description: The issued code and its expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResetCodeIssued"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/discord-claim/preview:
+    post:
+      operationId: lookUpDiscordClaim
+      tags: [imports]
+      summary: Whom a claim code is for, without using it.
+      description: >
+        Claiming cannot be undone, so an app shows this first. Refused for the same reasons
+        as claiming; both share one small budget of tries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordClaimRequest"
+      responses:
+        "200":
+          description: The copied person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordClaimPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/discord-claim:
+    post:
+      operationId: claimDiscordPerson
+      tags: [imports]
+      summary: Become the person a claim code is for.
+      description: >
+        Does what linking that Discord account does: their messages, nickname and roles
+        become the caller's, except roles with power over others, which are named in
+        `held_back` for an administrator to give. A wrong, used or old code is a 404. A bot
+        and a trial account get a 403; somebody who linked another Discord account, or
+        claimed another person with a code, a 409. Written to the moderation audit log as
+        `discord_claim`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordClaimRequest"
+      responses:
+        "200":
+          description: What the caller has now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordClaim"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /exports:
     get:
       operationId: listExports
@@ -17377,7 +17502,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_claim_codes]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -17392,7 +17517,9 @@ components:
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
             exists. `canvas_comments` means canvas objects take comment
-            threads (`listCanvasComments`).
+            threads (`listCanvasComments`). `discord_claim_codes` means a
+            member can become somebody copied from Discord with a code from an
+            administrator (`claimDiscordPerson`).
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -21029,6 +21156,8 @@ components:
             - message_pin_changed
             - message_preview_removed
             - webhook_rename
+            - discord_claim_code_issue
+            - discord_claim
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -21038,6 +21167,8 @@ components:
             reason is the new label. `voice_silence`'s reason starts with the
             state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from.
+            `discord_claim_code_issue` is a code for the subject, an account
+            copied from Discord, and `discord_claim` that the actor used it.
         reason:
           type: [string, "null"]
         until:
@@ -24718,6 +24849,46 @@ components:
       properties:
         shown:
           type: boolean
+
+    DiscordClaimRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: Dashes, spaces and lower case do not matter.
+
+    DiscordClaimPreview:
+      type: object
+      required: [user_id, display_name, messages, avatar_updated_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        messages:
+          type: integer
+          format: int64
+        avatar_updated_at:
+          type: [integer, "null"]
+          format: int64
+
+    DiscordClaim:
+      type: object
+      required: [display_name, messages, held_back]
+      properties:
+        display_name:
+          type: string
+          description: The name that account had here.
+        messages:
+          type: integer
+          format: int64
+        held_back:
+          type: array
+          items:
+            type: string
+          description: Names of roles an administrator has to give.
 
     DataExport:
       type: object

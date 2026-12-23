@@ -136,9 +136,9 @@ impl Store {
         .fetch_one(&mut *tx)
         .await?;
         if !others {
-            sqlx::query("DELETE FROM discord_members")
-                .execute(&mut *tx)
-                .await?;
+            for sql in ["DELETE FROM discord_members", "DELETE FROM discord_vouched"] {
+                sqlx::query(sql).execute(&mut *tx).await?;
+            }
         }
         for sql in [
             "DELETE FROM discord_objects WHERE guild_id = ?1",

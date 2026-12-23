@@ -90,6 +90,12 @@ pub(super) async fn purge_personal_data(
     );
     hide_numbers(tx, &copied).await?;
     exec!(tx, "DELETE FROM discord_members WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM discord_vouched WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM discord_claim_codes WHERE issued_by = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);

@@ -94,6 +94,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         .fetch_one(&c.pool)
         .await
         .unwrap();
+    claim_somebody(c, root).await;
     c.bare(
         "eraseDiscordImportPerson",
         "DELETE",
@@ -169,4 +170,38 @@ async fn until(c: &mut Contract, root: &str, state: &str) -> Value {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the copy never was {state}");
+}
+
+/// Somebody signs up and is the busiest person of the copy, by a code from the administrator.
+async fn claim_somebody(c: &mut Contract, root: &str) {
+    let person: uuid::Uuid = sqlx::query_scalar(
+        "SELECT user_id FROM imported_people WHERE is_bot = 0 AND is_webhook = 0 AND is_banned = 0
+          ORDER BY user_id DESC LIMIT 1",
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    let issued = c
+        .json(
+            "issueDiscordClaimCode",
+            "POST",
+            &format!("/discord-import/people/{person}/claim-code"),
+            root,
+            json!({ "password": super::PASSWORD }),
+        )
+        .await;
+    let store = &c.state.store;
+    let member = store.create_user("claimer", "Claimer").await.unwrap().id;
+    let token = store
+        .open_session(member, "cli")
+        .await
+        .unwrap()
+        .access_token;
+    let code = json!({ "code": text(&issued, "code") });
+    for (operation, path) in [
+        ("lookUpDiscordClaim", "/me/discord-claim/preview"),
+        ("claimDiscordPerson", "/me/discord-claim"),
+    ] {
+        c.json(operation, "POST", path, &token, code.clone()).await;
+    }
 }

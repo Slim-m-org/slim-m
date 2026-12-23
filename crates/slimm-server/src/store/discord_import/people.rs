@@ -66,7 +66,7 @@ pub(super) async fn save_person(
     let id = Snowflake(person.snowflake);
     // A linked account is that person, whether or not anything of theirs was copied before.
     let linked: Option<UserId> = sqlx::query_scalar(
-        "SELECT user_id FROM linked_accounts WHERE provider = 'discord' AND external_id = CAST(? AS TEXT)",
+        "SELECT user_id FROM discord_people WHERE external_id = CAST(? AS TEXT)",
     )
     .bind(to_column(id))
     .fetch_optional(&mut *conn)
@@ -186,11 +186,10 @@ impl Store {
             );
         }
         // A linked account is that person, whether or not anything of theirs was copied before.
-        let linked: Vec<(String, UserId)> = sqlx::query_as(
-            "SELECT external_id, user_id FROM linked_accounts WHERE provider = 'discord'",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let linked: Vec<(String, UserId)> =
+            sqlx::query_as("SELECT external_id, user_id FROM discord_people")
+                .fetch_all(&self.pool)
+                .await?;
         for (id, user) in linked {
             if let Some(id) = Snowflake::parse(&id) {
                 people.insert(id, user);
@@ -207,8 +206,9 @@ impl Store {
             "SELECT p.snowflake, p.display_name, CASE WHEN u.is_webhook = 0 THEN u.username END
                FROM imported_people p JOIN users u ON u.id = p.user_id
              UNION
-             SELECT CAST(l.external_id AS INTEGER), l.username, u.username
-               FROM linked_accounts l JOIN users u ON u.id = l.user_id WHERE l.provider = 'discord'",
+             SELECT CAST(d.external_id AS INTEGER), COALESCE(l.username, u.display_name), u.username
+               FROM discord_people d JOIN users u ON u.id = d.user_id
+               LEFT JOIN linked_accounts l ON l.user_id = d.user_id AND l.provider = 'discord'",
         )
         .fetch_all(&self.pool)
         .await?;

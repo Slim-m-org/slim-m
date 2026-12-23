@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::world::Side;
 
-async fn copied(prefix: &str) -> Side {
+pub async fn copied(prefix: &str) -> Side {
     let spec = Spec {
         messages: 1500,
         people: 40,
@@ -26,7 +26,7 @@ async fn copied(prefix: &str) -> Side {
 }
 
 /// The busiest ordinary person of the copy: their Discord id and account.
-async fn busiest(side: &Side) -> (i64, UserId, i64) {
+pub async fn busiest(side: &Side) -> (i64, UserId, i64) {
     sqlx::query_as(
         "SELECT p.snowflake, p.user_id, COUNT(*) FROM imported_people p JOIN messages m ON m.author_id = p.user_id
           WHERE p.is_bot = 0 AND p.is_webhook = 0 AND p.is_banned = 0 AND m.deleted_at IS NULL AND p.roles != '[]'
@@ -37,7 +37,7 @@ async fn busiest(side: &Side) -> (i64, UserId, i64) {
     .unwrap()
 }
 
-async fn links(side: &Side, member: UserId, discord: i64) -> Vec<String> {
+pub async fn links(side: &Side, member: UserId, discord: i64) -> Vec<String> {
     let account = LinkedAccount {
         provider: "discord".to_owned(),
         external_id: discord.to_string(),
@@ -57,7 +57,7 @@ async fn links(side: &Side, member: UserId, discord: i64) -> Vec<String> {
         .unwrap()
 }
 
-async fn written_by(side: &Side, user: UserId) -> i64 {
+pub async fn written_by(side: &Side, user: UserId) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE author_id = ? AND deleted_at IS NULL")
         .bind(user)
         .fetch_one(&side.pool)
@@ -65,7 +65,7 @@ async fn written_by(side: &Side, user: UserId) -> i64 {
         .unwrap()
 }
 
-async fn until(what: impl AsyncFn() -> bool) {
+pub async fn until(what: impl AsyncFn() -> bool) {
     for _ in 0..400 {
         if what().await {
             return;
@@ -310,7 +310,7 @@ async fn found(side: &Side, discord: i64) -> Option<Uuid> {
     store.discord_object(Kind::User, number).await.unwrap()
 }
 
-async fn number(side: &Side, user: UserId) -> i64 {
+pub async fn number(side: &Side, user: UserId) -> i64 {
     let store = &side.state.store;
     store.discord_number(Kind::User, user.0).await.unwrap().0 as i64
 }

@@ -335,6 +335,21 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(STAFF_RECORD),
     ),
     (
+        "discord_claim_codes",
+        "imported_id",
+        Fate::Excluded(NOT_A_MEMBER),
+    ),
+    (
+        "discord_claim_codes",
+        "issued_by",
+        Fate::Excluded(CREDENTIAL),
+    ),
+    (
+        "discord_vouched",
+        "user_id",
+        Fate::Excluded("which copied account became theirs; its messages export as their own"),
+    ),
+    (
         "discord_members",
         "user_id",
         Fate::Excluded("that they got their roles of the copied server; the roles show on them"),

@@ -33,7 +33,7 @@ async fn owner(side: &Side) -> String {
     session.unwrap().access_token
 }
 
-async fn ask(
+pub async fn ask(
     side: &Side,
     token: &str,
     (method, path): (&str, &str),
@@ -58,6 +58,7 @@ async fn only_administrators_reach_any_of_it() {
     let token = token_with(&side, rights).await;
     let somebody = format!("/discord-import/people/{}", side.admin);
     let gone = format!("/discord-import/gone/{}", uuid::Uuid::now_v7());
+    let code = format!("{somebody}/claim-code");
     for route in [
         ("GET", "/discord-import"),
         ("POST", "/discord-import"),
@@ -69,6 +70,7 @@ async fn only_administrators_reach_any_of_it() {
         ("POST", "/discord-import/removal"),
         ("PUT", "/discord-import/names"),
         ("DELETE", somebody.as_str()),
+        ("POST", code.as_str()),
         ("POST", gone.as_str()),
     ] {
         let body = json!({ "token": TOKEN, "shown": true, "guild_name": "x", "delete": true });
