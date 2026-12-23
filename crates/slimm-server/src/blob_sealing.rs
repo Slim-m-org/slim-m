@@ -76,7 +76,7 @@ pub async fn media_for(
 /// load, admitted as the server admits it, and [`media_for`]. Never creates a key, and refuses
 /// when blobs must be sealed and no key is there to seal them.
 pub async fn open_for_tool(config: &Config) -> anyhow::Result<(Store, Media)> {
-    let store = Store::new(crate::db::connect(config).await?);
+    let store = Store::new(crate::db::open(config).await?);
     let found = source::read_present(
         config.data_key.as_deref(),
         config.data_key_file.as_deref(),

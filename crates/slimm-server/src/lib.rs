@@ -166,7 +166,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
-    let pool = db::connect(&config).await?;
+    let pool = db::open(&config).await?;
 
     let store = store::Store::new(pool)
         .with_avatars_dir(std::path::Path::new(&config.attachments_dir).join("avatars"));
@@ -402,7 +402,7 @@ pub async fn import_emoji(dir: &std::path::Path) -> anyhow::Result<()> {
 pub async fn clear_totp(username: &str) -> anyhow::Result<()> {
     init_tracing_to_stderr();
     let config = config::Config::from_env()?;
-    let pool = db::connect(&config).await?;
+    let pool = db::open(&config).await?;
     let store = store::Store::new(pool);
 
     let Some(user_id) = store.live_user_id_by_username(username).await? else {
