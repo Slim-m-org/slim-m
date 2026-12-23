@@ -10,6 +10,7 @@ use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
 
 use super::events::{Outcome, Translator};
+use super::leftovers::{Lately, asked};
 use super::line::{Line, Out};
 use super::members;
 use crate::discord::Discord;
@@ -21,6 +22,8 @@ use crate::hub::{Event, Listening, Outdated};
 
 /// How long a session waits for a bot whose connection broke.
 const PATIENCE: Duration = Duration::from_secs(120);
+/// The same when a newer session has taken its place: a second copy of the bot may still blink.
+const PATIENCE_REPLACED: Duration = Duration::from_secs(10);
 
 /// What a socket tells the session.
 pub(super) enum Order {
@@ -32,6 +35,10 @@ pub(super) enum Order {
         reply: tokio::sync::oneshot::Sender<bool>,
     },
     Members(Box<RequestMembers>),
+    /// The bot has every frame up to this one.
+    Seen(u64),
+    /// An ended session of the bot left something behind.
+    TakeOver,
     /// Ends the session if no connection holds it.
     EndIfAlone,
     End,
@@ -63,6 +70,7 @@ pub(super) struct Session {
     heard: Heard,
     pub(super) translator: Translator,
     line: Line,
+    pub(super) lately: Lately,
     _listening: Listening,
 }
 
@@ -76,6 +84,7 @@ impl Session {
             _listening: listening,
             translator: Translator::default(),
             line: Line::new(share),
+            lately: Lately::default(),
             discord,
             native,
             terms,
@@ -91,13 +100,24 @@ impl Session {
         )
     }
 
+    fn is_ours(&self, private: bool) -> bool {
+        match private {
+            true => self.terms.has_dms,
+            false => self.terms.has_guild,
+        }
+    }
+
+    /// Remembers a command or press that was just queued, in case the bot never gets it.
+    pub(super) fn remember(&mut self, event: &Event, private: bool) {
+        if asked(event).is_some() && self.is_ours(private) {
+            let seq = self.line.seq();
+            self.lately.add(event.clone(), seq, private);
+        }
+    }
+
     /// Queues an event, if the bot asked for its kind.
     pub(super) fn tell(&mut self, name: &str, data: Value, private: bool) -> anyhow::Result<()> {
-        let ours = if private {
-            self.terms.has_dms
-        } else {
-            self.terms.has_guild
-        };
+        let ours = self.is_ours(private);
         let always = matches!(name, "READY" | "RESUMED" | "USER_UPDATE");
         if (ours || always) && wants(self.terms.intents, name, private) {
             self.line.push(name, data)?;
@@ -107,11 +127,39 @@ impl Session {
 
     /// Follows the server until the bot, its token or its patience is gone.
     pub(super) async fn run(mut self, mut orders: mpsc::Receiver<Order>) {
+        self.take_over().await;
         let last = self.follow(&mut orders).await;
         if let Some(last) = last {
             self.line.end(last);
         }
-        self.discord.sessions.remove(&self.terms.id);
+        let sessions = &self.discord.sessions;
+        sessions.remove(&self.terms.id);
+        let bot = self.native.ctx().user_id;
+        if sessions.leftovers.leave(bot, self.lately) {
+            for other in sessions.others(&self.terms.id, bot) {
+                let _ = other.try_send(Order::TakeOver);
+            }
+        }
+    }
+
+    /// Tells the bot what an earlier session of it was told and may never have got.
+    async fn take_over(&mut self) {
+        let bot = self.native.ctx().user_id;
+        let parts = (self.terms.has_guild, self.terms.has_dms);
+        let leftovers = &self.discord.sessions.leftovers;
+        for event in leftovers.take(bot, parts, &self.lately) {
+            let Some((id, _)) = asked(&event) else {
+                continue;
+            };
+            let answered = self.discord.app.store.discord_answer(id).await;
+            if !matches!(answered, Ok(None)) {
+                continue;
+            }
+            if let Err(error) = self.translate(event.clone()).await {
+                tracing::warn!(%error, "a command was not handed on to a bot's new session");
+            }
+            self.lately.is_second(&event);
+        }
     }
 
     async fn follow(&mut self, orders: &mut mpsc::Receiver<Order>) -> Option<Out> {
@@ -125,6 +173,7 @@ impl Session {
                         Some(Order::EndIfAlone) if self.line.is_alone() => return None,
                         Some(Order::EndIfAlone) => {}
                         Some(Order::Attach { out, seen, reply }) => {
+                            self.lately.seen(seen.unwrap_or(0));
                             let kept = self.line.attach(out, seen);
                             let _ = reply.send(kept);
                             if !kept {
@@ -132,15 +181,21 @@ impl Session {
                             }
                             alone_since = None;
                         }
+                        Some(Order::Seen(seq)) => self.lately.seen(seq),
+                        Some(Order::TakeOver) => self.take_over().await,
                         Some(Order::Members(wanted)) => self.send_members(*wanted).await,
                     }
                     continue;
                 }
                 _ = check.tick() => {
                     let since = *alone_since.get_or_insert_with(Instant::now);
+                    let patience = match self.discord.sessions.is_replaced(&self.terms.id) {
+                        true => PATIENCE_REPLACED,
+                        false => PATIENCE,
+                    };
                     if !self.line.is_alone() {
                         alone_since = None;
-                    } else if since.elapsed() > PATIENCE {
+                    } else if since.elapsed() > patience {
                         return None;
                     }
                     continue;

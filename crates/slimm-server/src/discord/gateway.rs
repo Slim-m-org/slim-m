@@ -5,7 +5,7 @@
 //! - [`session`] outlives a socket by a little: it follows this server's events and keeps
 //!   the last ones for a bot that comes back.
 //! - [`line`] keeps a session's last frames, [`ledger`] counts what they hold, and
-//!   [`registry`] knows the sessions.
+//!   [`registry`] knows the sessions. [`leftovers`] are the commands one could not deliver.
 //! - [`events`] turns a native event, once the native filter let it through, into Discord's.
 //! - [`packing`] compresses frames the way a library asked for.
 
@@ -24,6 +24,7 @@ use crate::ratelimit::Class;
 
 mod events;
 mod ledger;
+mod leftovers;
 mod line;
 mod members;
 mod packing;

@@ -26,6 +26,14 @@ pub enum Renumbered {
 /// How long the changes of people are gathered. On the day a server moves many link their
 /// accounts, and a start is not cheap for a large bot.
 const GATHER: Duration = Duration::from_secs(10 * 60);
+/// Then the sessions start anew spread over this time, and not all in one moment.
+const SPREAD_MS: u64 = 2 * 60 * 1000;
+
+/// Up to [`SPREAD_MS`], another one for every session.
+fn spread() -> Duration {
+    let random = uuid::Uuid::now_v7().as_u128() as u64 & 0xFFFF_FFFF;
+    Duration::from_millis(random % SPREAD_MS)
+}
 
 #[derive(Clone, Copy, Default)]
 struct Counts {
@@ -42,6 +50,8 @@ pub struct Outdated {
     server: u64,
     /// When the first person changed that the session has not started anew for.
     since: Option<Instant>,
+    /// How long after that.
+    wait: Duration,
 }
 
 impl Hub {
@@ -69,6 +79,7 @@ impl Renumbering {
             counts,
             server,
             since: None,
+            wait: GATHER + spread(),
         }
     }
 }
@@ -77,7 +88,7 @@ impl Outdated {
     /// Ends when the session has to start anew. It may be dropped and asked again at any time.
     pub(crate) async fn passed(&mut self) {
         loop {
-            let due = self.since.map(|since| since + GATHER);
+            let due = self.since.map(|since| since + self.wait);
             tokio::select! {
                 changed = self.counts.changed() => {
                     if changed.is_err() {
@@ -126,6 +137,23 @@ mod tests {
             assert!(is_quiet(&mut session, 60).await);
         }
         hub.renumbered(Renumbered::Person);
-        assert!(!is_quiet(&mut session, 61).await);
+        assert!(!is_quiet(&mut session, 61 + SPREAD_MS / 1000).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_sessions_do_not_all_start_anew_in_one_moment() {
+        let hub = Hub::new();
+        let mut sessions: Vec<Outdated> = (0..40).map(|_| hub.watch_numbers()).collect();
+        hub.renumbered(Renumbered::Person);
+        let begin = Instant::now();
+        let starts = sessions.iter_mut().map(async |one| {
+            one.passed().await;
+            begin.elapsed()
+        });
+        let starts = futures_util::future::join_all(starts).await;
+        let (first, last) = (starts.iter().min().unwrap(), starts.iter().max().unwrap());
+        let spread = Duration::from_millis(SPREAD_MS);
+        assert!(*first >= GATHER && *last <= GATHER + spread, "{starts:?}");
+        assert!(*last - *first > spread / 4, "{starts:?}");
     }
 }

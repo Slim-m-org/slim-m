@@ -49,8 +49,7 @@ A bot that registers commands through the Discord-compatible API needs nothing f
 
 ## Known gaps on the client side
 
-- Markdown in the description and the fields of an embed is drawn as plain text.
-- Buttons of one row get uneven widths.
+- A title of an embed that is a link is drawn as plain text, so that nothing in it leads anywhere else.
 - A private answer leaves the screen after 2 minutes, while its buttons work for 15.
 - A bot that deletes a private answer cannot take it off the screen; only its buttons stop working.
 - Nothing says "name used /command" above an answer; bots receive that in `interaction_metadata`, the native message does not carry it.

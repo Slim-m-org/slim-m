@@ -125,3 +125,69 @@ async fn neither_a_channel_nor_a_category_nor_a_role_takes_a_number() {
     ids.dedup();
     assert_eq!(ids.len(), all, "{listed}");
 }
+
+async fn forget_everything_settled(world: &World) -> Store {
+    sqlx::query("DELETE FROM discord_id_overrides")
+        .execute(&world.app.pool)
+        .await
+        .unwrap();
+    Store::new(world.app.pool.clone())
+}
+
+/// Rows from before anything had a number: the smaller id is not the older one.
+#[tokio::test]
+async fn of_old_twins_the_oldest_keeps_the_number() {
+    let world = World::start("places-old").await;
+    let role = json!({"name": "mods", "permissions": 0});
+    let role = admin_makes(&world, "/roles", role).await;
+    let role = role["id"].as_str().unwrap().to_owned();
+    let people = [&world.app.admin.id.to_string(), &world.bot_uuid];
+    let group = below(&world.general_uuid);
+    let body = json!({"id": group, "user_ids": people});
+    let member = &world.app.member.token;
+    world.native(member, "POST", "/dms/groups", body).await;
+    let twin = json!({"id": below(&role), "name": "twin", "permissions": 0});
+    admin_makes(&world, "/roles", twin).await;
+
+    let updated = forget_everything_settled(&world).await;
+    assert_eq!(updated.settle_old_discord_numbers().await.unwrap(), 2);
+    let general = Uuid::parse_str(&world.general_uuid).unwrap();
+    let held = named(&world, Kind::Channel, &world.general).await;
+    assert_eq!(held, Some(general));
+    let held = named(&world, Kind::Role, &number(&role)).await;
+    assert_eq!(held.unwrap().to_string(), role);
+    let groups = updated.discord_number(Kind::Channel, group).await.unwrap();
+    assert_ne!(groups.to_string(), world.general);
+    // The next start changes nothing.
+    assert_eq!(updated.settle_old_discord_numbers().await.unwrap(), 0);
+    let again = updated.discord_number(Kind::Channel, group).await.unwrap();
+    assert_eq!(again, groups);
+}
+
+/// There is no number to be had in a crowded millisecond, so the one after it has to do.
+#[tokio::test]
+async fn a_twin_from_a_crowded_moment_gets_a_later_number() {
+    let world = World::start("places-crowd").await;
+    let ms = 1_700_000_000_000_i64;
+    let id = |n: u128| Uuid::from_u128(((ms as u128) << 80) | (7 << 76) | (0b10 << 62) | n);
+    let (first, twin) = (id(0), id(1 << 30));
+    for (at, id) in (0..70).map(id).chain([twin]).enumerate() {
+        let sql = "INSERT INTO roles (id, name, permissions, is_everyone, position, created_at)
+                   VALUES (?, ?, 0, 0, ?, ?)";
+        sqlx::query(sql)
+            .bind(id)
+            .bind(format!("old {at}"))
+            .bind(100 + i64::try_from(at).unwrap())
+            .bind(ms)
+            .execute(&world.app.pool)
+            .await
+            .unwrap();
+    }
+    let store = &world.app.store;
+    assert_eq!(store.settle_old_discord_numbers().await.unwrap(), 1);
+    let by_rule = Snowflake::from_uuid(first).unwrap();
+    let kept = store.discord_number(Kind::Role, first).await.unwrap();
+    assert_eq!(kept, by_rule);
+    let own = store.discord_number(Kind::Role, twin).await.unwrap();
+    assert_eq!(own.unix_ms(), by_rule.unix_ms() + 1);
+}
