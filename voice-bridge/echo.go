@@ -9,7 +9,7 @@ import (
 
 const (
 	// LiveKit reports every second on a track that it receives, or with the next packet after it.
-	reportsWithin = 4 * time.Second
+	reportsWithin = 5 * time.Second
 	mostPatience  = time.Minute
 	// pauseIn is longer than the bridge leaves between two packets, even when a bot is quiet.
 	pauseIn = time.Second
@@ -49,11 +49,19 @@ func (e *Echo) forget() {
 	e.waiting = time.Time{}
 }
 
-// isLost says that sound goes out and does not arrive. It says so once per track.
-func (e *Echo) isLost(now time.Time) bool {
+// isLost says that sound goes out and does not arrive, though LiveKit answered all the while. It
+// says so once per track.
+func (e *Echo) isLost(now time.Time, pulse Pulse) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.waiting.IsZero() || now.Sub(e.last) > pauseIn || now.Sub(e.waiting) < max(e.patience, reportsWithin) {
+	if e.waiting.IsZero() || now.Sub(e.last) > pauseIn {
+		return false
+	}
+	since := e.waiting
+	if pulse.steady.After(since) {
+		since = pulse.steady
+	}
+	if pulse.last.Sub(since) < max(e.patience, reportsWithin) {
 		return false
 	}
 	e.waiting, e.patience = time.Time{}, min(2*max(e.patience, reportsWithin), mostPatience)

@@ -206,7 +206,6 @@ void main() {
     await tester.tap(find.text('Leave'));
     await _settle(tester);
     expect(requests.single['custom_id'], 'leave');
-    expect(requests.single['rich_forms'], isTrue);
     final failure = find.bySemanticsLabel('Dismiss');
     expect(failure, findsOneWidget);
     expect(
@@ -498,7 +497,7 @@ void main() {
                     customId: 's',
                     placeholder: long,
                     options: [],
-                    picks: api.BotFieldKind.person,
+                    picks: api.BotFieldKind.people,
                   ),
                 ),
               ),

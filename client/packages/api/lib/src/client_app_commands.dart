@@ -31,7 +31,6 @@ extension SlimmApiAppCommands on SlimmApi {
         body: {
           'id': id,
           'options': [for (final o in options) o.toJson()],
-          'rich_forms': true,
           if (targetId != null) 'target_id': targetId,
         },
       );

@@ -10,7 +10,8 @@ use std::collections::HashMap;
 use serde_json::Value;
 use slimm_discord::component::{
     ACTION_ROW, BUTTON, CHANNEL_SELECT, Component, MENTIONABLE_SELECT, ROLE_SELECT, STRING_SELECT,
-    STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY, STYLE_SUCCESS, USER_SELECT,
+    STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY, STYLE_SUCCESS,
+    SelectOption as Offered, USER_SELECT,
 };
 use slimm_discord::emoji::PartialEmoji;
 use slimm_discord::error::FieldErrors;
@@ -18,7 +19,7 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::text::with_standard_emoji;
 
 use super::controls;
-use crate::components::form::{FieldKind, MAX_PICKED};
+use crate::components::form::{ChannelKind, FieldKind, MAX_CHOSEN};
 use crate::components::{
     Button, ButtonStyle, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_LABEL_CHARS, MAX_ROWS,
     MAX_URL_CHARS, Select, SelectOption, checked_link,
@@ -83,19 +84,23 @@ pub(super) fn check_control(one: &Component, at: &str, wrong: &mut FieldErrors) 
             let said = "Must be between 1 and 25 in length.";
             wrong.add(&field("options"), "BASE_TYPE_BAD_LENGTH", said);
         }
-        for (number, option) in options.iter().enumerate() {
-            let part = |name: &str| field(&format!("options.{number}.{name}"));
-            wrong.length(&part("label"), &option.label, 1, OPTION_TEXT_MAX);
-            wrong.length(&part("value"), &option.value, 1, OPTION_TEXT_MAX);
-            let about = option.description.as_deref().unwrap_or("");
-            wrong.length(&part("description"), about, 0, OPTION_TEXT_MAX);
-        }
+        check_options(options, at, wrong);
     } else {
         let said = "Value of field \"type\" must be one of (2, 3, 5, 6, 7, 8).";
         wrong.add(&field("type"), "UNION_TYPE_CHOICES", said);
     }
     if let Some(id) = &one.custom_id {
         wrong.length(&field("custom_id"), id, 1, 100);
+    }
+}
+
+pub(in crate::discord) fn check_options(options: &[Offered], at: &str, wrong: &mut FieldErrors) {
+    for (number, option) in options.iter().enumerate() {
+        let part = |name: &str| format!("{at}.options.{number}.{name}");
+        wrong.length(&part("label"), &option.label, 1, OPTION_TEXT_MAX);
+        wrong.length(&part("value"), &option.value, 1, OPTION_TEXT_MAX);
+        let about = option.description.as_deref().unwrap_or("");
+        wrong.length(&part("description"), about, 0, OPTION_TEXT_MAX);
     }
 }
 
@@ -185,7 +190,11 @@ pub(super) fn to_rows(
 
 /// The plain text a control shows. A custom emoji has no character of its own, so
 /// beside a text it is left out and alone it is written by name.
-pub(crate) fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
+pub(in crate::discord) fn label(
+    text: Option<&str>,
+    emoji: Option<&PartialEmoji>,
+    most: usize,
+) -> String {
     let text = text
         .map(str::trim)
         .filter(|text| !text.is_empty())
@@ -200,12 +209,12 @@ pub(crate) fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String 
     };
     match plain_label(&whole) {
         plain if draws_nothing(&plain) => NO_LABEL.to_owned(),
-        plain => plain.chars().take(MAX_LABEL_CHARS).collect(),
+        plain => plain.chars().take(most).collect(),
     }
 }
 
 /// Smaller text on a control, left out when there is nothing to see.
-pub(crate) fn small_text(text: Option<&String>) -> Option<String> {
+fn small_text(text: Option<&String>) -> Option<String> {
     let plain = plain_label(&with_standard_emoji(text?));
     (!draws_nothing(&plain)).then_some(plain)
 }
@@ -221,7 +230,7 @@ pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Bu
         }),
         (sent, _) => sent.clone(),
     };
-    let shown = label(sent.label.as_deref(), named.as_ref());
+    let shown = label(sent.label.as_deref(), named.as_ref(), MAX_LABEL_CHARS);
     let address = sent.url.as_ref().filter(|_| sent.style == Some(STYLE_LINK));
     let opens = address.and_then(|url| checked_link(url, is_hidden_char).ok());
     let dead = address.is_some() && opens.is_none();
@@ -276,7 +285,7 @@ fn menu(sent: &Component, extras: &mut Extras) -> Select {
     }
     let count = match picks {
         None => u8::try_from(options.len()).unwrap_or(u8::MAX).max(1),
-        Some(_) => MAX_PICKED,
+        Some(_) => MAX_CHOSEN,
     };
     let bound = |value: Option<i64>, low: u8| {
         let value = value.and_then(|value| u8::try_from(value).ok());
@@ -298,35 +307,42 @@ fn menu(sent: &Component, extras: &mut Extras) -> Select {
 /// What the menus that Discord's client fills by itself pick from.
 fn picks(kind: u8) -> Option<FieldKind> {
     match kind {
-        USER_SELECT => Some(FieldKind::Person),
-        ROLE_SELECT => Some(FieldKind::Role),
-        MENTIONABLE_SELECT => Some(FieldKind::PersonOrRole),
-        CHANNEL_SELECT => Some(FieldKind::Channel),
+        USER_SELECT => Some(FieldKind::People),
+        ROLE_SELECT => Some(FieldKind::Roles),
+        MENTIONABLE_SELECT => Some(FieldKind::PeopleAndRoles),
+        CHANNEL_SELECT => Some(FieldKind::Channels),
         _ => None,
     }
 }
 
-/// Only what slim-m tells apart; a category or a thread cannot be picked.
-pub(crate) fn channel_kinds(input: &Component) -> Vec<String> {
-    let types = input.extra.get("channel_types").and_then(Value::as_array);
-    let types: Vec<u64> = types
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_u64)
-        .collect();
-    let mut kinds = Vec::new();
-    for (kind, theirs) in [("text", [0, 5, 15]), ("voice", [2, 13, 13])] {
-        if types.iter().any(|one| theirs.contains(one)) {
-            kinds.push(kind.to_owned());
+/// The kinds here that a menu asks for by Discord's numbers. Those there is nothing like are left out.
+pub(in crate::discord) fn channel_kinds(input: &Component) -> Vec<ChannelKind> {
+    let asked = input.extra.get("channel_types").and_then(Value::as_array);
+    let mut found = Vec::new();
+    for kind in asked.into_iter().flatten().filter_map(Value::as_u64) {
+        let kinds: &[ChannelKind] = match kind {
+            0 => &[ChannelKind::Text, ChannelKind::Canvas],
+            // Announcements and forums are text channels for the people here.
+            5 | 15 => &[ChannelKind::Text],
+            2 => &[ChannelKind::Voice],
+            4 => &[ChannelKind::Category],
+            11 => &[ChannelKind::Thread],
+            12 => &[ChannelKind::PrivateThread],
+            _ => &[],
+        };
+        for kind in kinds {
+            if !found.contains(kind) {
+                found.push(*kind);
+            }
         }
     }
-    kinds
+    found
 }
 
 fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
     let mut options = Vec::new();
     for option in sent.options.as_deref().unwrap_or_default() {
-        let shown = label(Some(&option.label), option.emoji.as_ref());
+        let shown = label(Some(&option.label), option.emoji.as_ref(), MAX_LABEL_CHARS);
         if shown != option.label {
             kept.option_labels
                 .insert(option.value.clone(), option.label.clone());
@@ -370,6 +386,18 @@ mod tests {
             ("\u{2705}", ButtonStyle::Success)
         );
         assert!(extras.controls["ok"].no_label);
+    }
+
+    #[test]
+    fn an_emoji_with_the_id_0_is_the_character_itself() {
+        for id in [json!(0), json!("0"), json!(null)] {
+            let emoji = json!({"id": id, "name": "\u{23ee}"});
+            let sent = json!({"type": 2, "style": 1, "custom_id": "a", "emoji": emoji});
+            let (made, extras) = made(sent);
+            assert_eq!(made.label, "\u{23ee}", "{id}");
+            let kept = extras.controls["a"].emoji.clone();
+            assert_eq!(kept, Some(PartialEmoji::unicode("\u{23ee}")));
+        }
     }
 
     #[test]

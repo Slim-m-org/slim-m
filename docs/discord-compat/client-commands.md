@@ -85,7 +85,6 @@ A screen reader hears the words everywhere.
 - A bot that deletes a private answer cannot take it off the screen; only its buttons stop working.
 - A private answer has no line about its command on the person's other devices.
 - The role list of a form holds the roles somebody has, because only role managers may read the full list.
-- A link written `[words](address)` in an embed is not drawn as a link.
 - A title of an embed that is a link is drawn as plain text, so that nothing in it leads anywhere else.
 
 ## Threads that bots start
@@ -186,29 +185,38 @@ Such a menu has `picks`, with the kinds of the form fields below, and `channel_k
 
 7 of the 40 bots wrap their fields in labels (18), and some of those put something else than a text field inside; 2 use the newest kinds.
 
-### On the wire
+### What the server does
 
-A field has a `kind`; without one it is a text field.
-A client says `rich_forms: true` when it presses, runs a command or sends a message that starts one.
-Without that the server refuses to open a form an older client would show wrongly, with the code `form_needs_newer_app`, and the bot can still answer in another way.
-What is typed or ticked goes back in `fields`, what is picked in `choices`.
-The server checks each answer against the form, and that a person, role or channel exists and may be picked.
+It takes every kind in the table below from a bot and gives it to the app as a field with a `kind`, see `BotFormField` in `schema/openapi.yaml`.
+Native bots can use the same fields.
+Only the colour picker (28) and a component that is `disabled` are refused, with an error at their place, and no form opens for the person.
+A form of nothing but texts is refused too, since the native form needs a field.
 
-| Kind | Discord's type | How it looks | Answer |
+The app sends what was typed in `fields` and what was chosen in `choices`.
+Each choice is checked against what the bot offered and what the person can see.
+The bot gets it back in the layout it sent, with Discord's numbers and the objects behind them in `resolved`.
+
+An app that knows only text fields shows one for every field, with "Update the app to answer this" in it.
+What the bot chose from the start is sent when the person leaves it alone; what they type there is refused with a sentence that says to update.
+Its "Submit" stays off while a required field has nothing in it, so a form that needs a choice can only be sent from a newer app.
+
+### How the app draws it
+
+Each field is its label, the description in small text below it, and then the control.
+Texts between the fields are drawn like a message.
+
+| Type | Control | How it looks | Answer |
 | --- | --- | --- | --- |
-| `text` | 4 | a text field | `fields`: the text |
-| `select` | 3 | a search field with the options below it; what is chosen stands above | `choices`: the values |
-| `person`, `role`, `person_or_role`, `channel` | 5, 6, 7, 8 | the same, with the pickers of a command | `choices`: ids |
-| `radio` | 21 | every option in a list, one ticked | `choices`: the value |
-| `checkboxes` | 22 | every option in a list, several ticked | `choices`: the values |
-| `checkbox` | 23 | a switch beside the label | `fields`: `true` or `false` |
-| `note` | 10 | message text | none |
+| 4 | text | A text field. | the text |
+| 3 | menu of up to 25 texts | A field that finds the option by name and opens the list below itself, inside the form. Each choice becomes a row with a button that clears it. | the chosen values |
+| 5, 6, 7, 8 | person, role, both, channel | The same field, over the people, roles and channels the person sees. `default_values` are chosen at the start, `channel_kinds` limits the channels. Threads are not offered. | their ids |
+| 19 | files | Buttons that open the file picker (on phones one for photos and one for files), with the added files as rows below. Files can also be dropped on the field or pasted. | the uploaded files |
+| 21 | one of two to ten | Radio buttons, with the option's description below its label. | the chosen value, or nothing |
+| 22 | any of one to ten | Checkboxes. At `max_values` the others cannot be ticked. | the chosen values |
+| 23 | yes or no | One checkbox with the label beside it. | true or false |
 
-- The form can be sent once every required field is filled and each choice has at least `min_values`.
-- What was entered stays when sending fails.
-- The lists open inside the form, never as a second dialog over it.
-
-### Not there
-
-- Asking for files (19) is refused, naming the field.
-- A role is only offered if somebody holds it, since only a role manager may read the whole list.
+- The lists open inside the form, because the form is a sheet or dialog itself (`docs/design/desktop-vs-mobile.md`, rule 4).
+- "Submit" stays off until every required field is filled, each choice has at least `min_values`, each text its `min_length`, and every file is uploaded.
+- What was entered stays when the form is refused, and the reason stands in the form.
+- A form that asks for files says beside the field that they go to this bot, which can download and keep them.
+- `file_types` is checked after the upload, because only then the server has said what the file is.

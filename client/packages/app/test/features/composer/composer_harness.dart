@@ -53,6 +53,15 @@ class Sends {
   List<String> ids = const [];
   List<String> spoilerIds = const [];
 
+  /// The lines taken for a spoken `/tts`, in the order the composer took them.
+  final lines = <String>[];
+
+  Future<void> Function(StagedSend) takeLine(String line) => (attachments) {
+    if (attachments.dropped) return Future.value();
+    lines.add(line);
+    return call(attachments);
+  };
+
   Future<void> call(StagedSend attachments) async {
     count += 1;
     ids = attachments.ids;
@@ -340,6 +349,7 @@ Widget composerHarness({
         brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
       ).copyWith(platform: platform),
       builder: (context, child) => OnScreenKeyboardWatch(child: child!),
+      navigatorObservers: [HiddenKeyboardObserver()],
       home: Scaffold(
         body: RepaintBoundary(
           key: snapshotBoundary,
@@ -352,6 +362,7 @@ Widget composerHarness({
                   channelId: channelId,
                   channelName: channelName,
                   onSend: sends.call,
+                  onTakeLine: sends.takeLine,
                   onQueueSend: onQueueSend,
                   clipboardPasteStart:
                       clipboardPaste?.start ?? startClipboardImagePaste,

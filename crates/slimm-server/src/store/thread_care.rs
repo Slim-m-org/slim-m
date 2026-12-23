@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 
+use super::removals::removed;
 use super::{MAX_IDS_PER_QUERY, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -35,6 +36,8 @@ pub enum Joined {
     /// By a row of their own; whoever wrote in a thread of a message is in it without one.
     Already,
     Full,
+    /// They were put out of the Space in the meantime.
+    Gone,
 }
 
 /// Whom a message in a thread is for, whether or not they still see it.
@@ -153,6 +156,9 @@ impl Store {
         .bind(thread)
         .fetch_one(&mut *tx)
         .await?;
+        if removed(&mut tx, user).await? {
+            return Ok(Joined::Gone);
+        }
         if is_in {
             return Ok(Joined::Already);
         }

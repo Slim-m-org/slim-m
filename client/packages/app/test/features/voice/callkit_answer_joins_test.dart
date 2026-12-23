@@ -469,6 +469,34 @@ void main() {
     });
   });
 
+  group('a ring iOS let lapse', () {
+    test('declines nothing and leaves the ring to the server', () async {
+      final rig = await _rig(outstanding: [_outstanding('dm-1', 'ring-1')]);
+      await rig.nativeSends('ringing');
+      rig.events.add(_ringFrame);
+      await rig.settle();
+
+      await rig.nativeSends('unanswered');
+      await rig.settle();
+
+      expect(rig.declined, isEmpty);
+      expect(rig.ring.callKit, CallKitPhase.none);
+      expect(rig.ring.incoming?.ringId, 'ring-1');
+      expect(rig.ended, isEmpty, reason: 'iOS already ended it');
+    });
+
+    test('says nothing about a newer system ring', () async {
+      final rig = await _rig();
+      await rig.nativeSends('ringing', id: 'uuid-1');
+      await rig.nativeSends('ringing', id: 'uuid-2');
+
+      await rig.nativeSends('unanswered', id: 'uuid-1');
+      await rig.settle();
+
+      expect(rig.ring.callKit, CallKitPhase.ringing);
+    });
+  });
+
   group('a decline from the Android notification', () {
     test('declines the ring the app already holds', () async {
       final rig = await _rig();

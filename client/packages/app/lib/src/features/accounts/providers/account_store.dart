@@ -51,11 +51,52 @@ class AccountStore {
     }
   }
 
+  /// Every database file the saved index names, or null when that cannot be said for certain.
+  ///
+  /// Stricter than [load], which carries on without an entry it cannot use: a file is deleted for not being in this answer.
+  Future<Set<String>?> namedDatabases() async {
+    try {
+      final raw = await _keys.read(accountIndexHandle);
+      if (raw == null) return null;
+      final rows = (jsonDecode(raw) as Map<String, dynamic>)['accounts'];
+      final files = <String>{};
+      for (final row in rows as List<dynamic>) {
+        final file = (row as Map<String, dynamic>)['dbFile'] as String;
+        if (file.isEmpty) return null;
+        files.add(file);
+      }
+      return files;
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.auth,
+        'Could not read the saved account list; no database is deleted',
+        error,
+        stack,
+      );
+      return null;
+    }
+  }
+
   Future<void> save(AccountIndex index) =>
       _keys.put(accountIndexHandle, jsonEncode(index.toJson()));
 
   Future<String?> readSession(Account account) =>
       _keys.read(account.sessionHandle);
+
+  /// Whether any tab holds a sign-in for [account]; unknown counts as yes, as dropping it deletes its database.
+  Future<bool> mayHoldSession(Account account) async {
+    try {
+      return await readSession(account) != null;
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.auth,
+        'Could not check for a saved sign-in; keeping the account',
+        error,
+        stack,
+      );
+      return true;
+    }
+  }
 
   Future<void> writeSession(Account account, String tokenJson) =>
       _keys.put(account.sessionHandle, tokenJson);

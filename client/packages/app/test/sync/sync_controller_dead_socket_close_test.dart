@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -83,8 +84,7 @@ class _FirstSocketDeadApi extends api.SlimmApi {
       _opened++ == 0 ? dead : super.openWebSocket(url);
 }
 
-Future<void> _reconnectOver(_Close mode) async {
-  final dead = _DeadChannel(mode);
+Future<SyncLiveRig> _liveOver(_DeadChannel dead) async {
   late SyncLiveRig rig;
   rig = await SyncLiveRig.build(
     (router) => router.on(
@@ -117,6 +117,12 @@ Future<void> _reconnectOver(_Close mode) async {
   );
   rig.signIn();
   await rig.waitFor(() => rig.status == SyncStatus.live);
+  return rig;
+}
+
+Future<void> _reconnectOver(_Close mode) async {
+  final dead = _DeadChannel(mode);
+  final rig = await _liveOver(dead);
 
   final controller = rig.container.read(syncControllerProvider.notifier);
   await controller.start().timeout(
@@ -129,6 +135,35 @@ Future<void> _reconnectOver(_Close mode) async {
 }
 
 void main() {
+  test('a sign-out clears at once and leaves the next sign-in live while the '
+      'old socket is still closing', () async {
+    final rig = await _liveOver(_DeadChannel(_Close.hangs));
+    final container = rig.container;
+    container
+        .read(messageExtrasProvider.notifier)
+        .applyLocalReactionToggle('m1', 'x', true);
+    container.read(sessionProvider)
+      ..clear()
+      ..set(
+        const api.TokenPair(
+          userId: 'carol',
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: 0,
+        ),
+      );
+    await pumpEventQueue(times: 1);
+    expect(container.read(messageExtrasProvider), isEmpty);
+
+    await rig.waitFor(() => rig.status == SyncStatus.live);
+    final later = <SyncStatus>[];
+    container.listen(syncControllerProvider, (_, next) => later.add(next));
+    // Past the two seconds a socket is given to close.
+    await Future<void>.delayed(const Duration(milliseconds: 2300));
+    expect(later, isEmpty);
+    expect(container.read(initialSyncCompleteProvider), isTrue);
+  });
+
   test(
     'a reconnect over a socket that never finishes closing reaches live',
     () => _reconnectOver(_Close.hangs),

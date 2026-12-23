@@ -35,6 +35,7 @@ import 'package:slimm_design_system/design_system.dart' show AppHaptics;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../audio/after_frame_shown.dart';
+import '../../../audio/call_start_yields.dart';
 import '../../../audio/notification_sound.dart';
 import '../../../audio/sound_output_router.dart';
 import '../../voice/providers/dm_call_ring_controller.dart';
@@ -94,10 +95,15 @@ class NotificationSoundController {
       (_, _) => _playUi(NotificationSound.messageSent),
     );
     _ref.read(hapticsSettingsProvider);
+    // The registry is shared by every account, so another account's call also silences this one's ring.
+    if (_ref.read(soundYieldsToCallProvider)) {
+      _removeCallYield = _ref.read(callStartYieldsProvider).add(stopAllForCall);
+    }
   }
 
   final Ref _ref;
   final SoundPlayer _player;
+  void Function()? _removeCallYield;
 
   /// Resolves once the call stage is on screen; the join cue waits for it.
   final Future<void> Function() _callShown;
@@ -312,6 +318,7 @@ class NotificationSoundController {
 
   void dispose() {
     _disposed = true;
+    _removeCallYield?.call();
     unawaited(_messages.cancel());
     _voiceSub.close();
     _ringSub.close();

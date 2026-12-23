@@ -304,7 +304,7 @@ class _GifPickerBodyState extends ConsumerState<GifPickerBody> {
               channelId: widget.channelId,
             )),
           )
-          .value;
+          .valueOrNull;
       if (preview != null) {
         ref.read(pickedGifPreviewsProvider).remember(attachment.id, preview);
       }

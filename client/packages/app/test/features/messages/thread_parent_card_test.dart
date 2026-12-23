@@ -115,6 +115,7 @@ Future<ProviderContainer> _pumpThread(
   WidgetTester tester,
   Size size, {
   http.Response? threadParentResponse,
+  http.Response? parentMessageResponse,
   Set<String> blocked = const {},
   List<Override> overrides = const [],
 }) async {
@@ -156,6 +157,9 @@ Future<ProviderContainer> _pumpThread(
         if (request.method == 'GET' &&
             request.url.path == '/channels/c1/thread-parent') {
           return threadParentResponse ?? _threadParentJson();
+        }
+        if (request.url.path == '/channels/parent-channel/messages/parent-1') {
+          return parentMessageResponse ?? http.Response('{}', 404);
         }
         if (request.method == 'GET' && request.url.path == '/users') {
           return _usersJson(request.url);
@@ -304,6 +308,42 @@ void main() {
     expect(find.text('Message from someone you blocked.'), findsOneWidget);
     expect(find.text('the original question'), findsNothing);
     expect(find.text('Alice'), findsNothing);
+
+    await _settle(tester);
+  });
+
+  testWidgets('a bot\'s re-post this run never loaded shows the stub too', (
+    tester,
+  ) async {
+    await _pumpThread(
+      tester,
+      const Size(1400, 900),
+      blocked: {'carol'},
+      threadParentResponse: _threadParentJson(
+        parentChannelId: 'parent-channel',
+        parentChannelName: 'general',
+        parentMessageId: 'parent-1',
+        parentContent: 'what carol said',
+        parentAuthorId: 'starboard',
+        parentAuthorDisplayName: 'starboard',
+      ),
+      parentMessageResponse: http.Response(
+        jsonEncode({
+          'id': 'parent-1',
+          'channel_id': 'parent-channel',
+          'author_id': 'starboard',
+          'seq': 1,
+          'content': 'what carol said',
+          'created_at': 0,
+          'repost_of_author_id': 'carol',
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+
+    expect(find.text('Message from someone you blocked.'), findsOneWidget);
+    expect(find.textContaining('what carol said'), findsNothing);
 
     await _settle(tester);
   });

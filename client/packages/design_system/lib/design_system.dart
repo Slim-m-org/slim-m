@@ -24,6 +24,7 @@ export 'src/custom_theme_checks.dart';
 export 'src/components/core.dart';
 export 'src/components/forms.dart';
 export 'src/components/surfaces.dart';
+export 'src/fade_switcher_layout.dart';
 export 'src/high_contrast.dart';
 export 'src/mention_colours.dart';
 export 'src/on_screen_keyboard.dart';

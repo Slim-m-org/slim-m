@@ -22,14 +22,14 @@ extension SlimmApiInteractions on SlimmApi {
         body: {
           'id': id,
           'custom_id': customId,
-          'rich_forms': true,
           if (values != null) 'values': values,
         },
       );
 
   /// Sends the answers to the form the bot opened for the press
   /// [interactionId]. [id] is the caller's own UUID, so a retry is the same
-  /// submission. [choices] are the answers of the fields that are not typed in.
+  /// submission. [choices] are the answers of the fields that are not typed
+  /// in; one left out keeps what the bot chose from the start.
   Future<void> submitInteractionForm({
     required String channelId,
     required String interactionId,

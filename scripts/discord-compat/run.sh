@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 # Runs a real discord.js and a real discord.py bot against a server of its own; see person.py,
-# person_places.py and content.py.
-# usage: scripts/discord-compat/run.sh [discordjs|discordpy ...]     (SLIMM_SERVER_BIN skips the build)
+# person_places.py and content.py. A third one reads the gateway with erlpack; see terms.py.
+# usage: scripts/discord-compat/run.sh [discordjs|discordpy|erlpack ...]     (SLIMM_SERVER_BIN skips the build)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -12,7 +12,7 @@ if [[ -z "$bin" ]]; then
   bin="${CARGO_TARGET_DIR:-$root/target}/debug/slimm-server"
 fi
 bots=("$@")
-[[ ${#bots[@]} -gt 0 ]] || bots=(discordjs discordpy)
+[[ ${#bots[@]} -gt 0 ]] || bots=(discordjs discordpy erlpack)
 
 # Another name and subnet let two of these run at once.
 net="${COMPAT_NAME:-move-api}" subnet="${COMPAT_SUBNET:-10.213.78}" port=8481
@@ -38,7 +38,9 @@ server=$!
 status=0
 for bot in "${bots[@]}"; do
   docker build -q -t "$net-$bot" "$here/$bot" >/dev/null
-  for round in person person_places content; do
+  rounds=(person person_places content)
+  [[ "$bot" != erlpack ]] || rounds=(terms)
+  for round in "${rounds[@]}"; do
     python3 -I "$here/$round.py" "http://$gateway:$port" "$net" "$bot" "$work" || status=1
   done
 done

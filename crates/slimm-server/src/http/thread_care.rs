@@ -241,6 +241,7 @@ async fn add(
         Joined::New => {}
         Joined::Already => return Ok(StatusCode::NO_CONTENT),
         Joined::Full => return Err(ApiError::Conflict(FULL)),
+        Joined::Gone => return Err(ApiError::NotFound("member not found")),
     }
     let change = Event::ThreadMembersChanged {
         channel_id: thread.id,
@@ -291,7 +292,7 @@ async fn try_bring_in(
         }
         match state.store.join_thread(thread.id, *user).await? {
             Joined::New => added.push(*user),
-            Joined::Already => {}
+            Joined::Already | Joined::Gone => {}
             Joined::Full => break,
         }
     }

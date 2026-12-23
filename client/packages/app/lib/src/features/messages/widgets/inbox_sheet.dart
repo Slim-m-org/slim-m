@@ -22,6 +22,7 @@ import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../settings/providers/display_density.dart';
 import '../providers/inbox.dart';
+import '../providers/repost_checker.dart';
 import 'author_label.dart';
 import 'mark_read_action.dart';
 import 'message_jump.dart';
@@ -74,6 +75,7 @@ class _InboxSheetState extends ConsumerState<_InboxSheet>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(inboxRepostCheckProvider);
     final inbox = ref.watch(inboxProvider);
     final entries = inbox.valueOrNull ?? const <InboxEntry>[];
     return SafeArea(

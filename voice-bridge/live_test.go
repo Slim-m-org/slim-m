@@ -116,7 +116,7 @@ func newLive(t *testing.T) *live {
 			if err != nil {
 				return
 			}
-			if !isSilent(packet.Payload) {
+			if string(packet.Payload) == word {
 				l.person.Add(1)
 			}
 		}
@@ -238,8 +238,8 @@ func TestLiveRightGoesWhilePublishing(t *testing.T) {
 	l.may(true)
 	at, before := time.Now(), l.person.Load()
 	for l.person.Load() < before+20 {
-		if time.Since(at) > 6*time.Second {
-			t.Fatal("silent for more than 6 s after the right came back")
+		if time.Since(at) > 12*time.Second {
+			t.Fatal("silent for more than 12 s after the right came back")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

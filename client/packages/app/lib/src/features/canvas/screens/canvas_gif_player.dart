@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Plays the animated GIF stamps on the board (decision 0121): each frame is
-/// swapped in as the object's bitmap, so the painter needs no clock of its own.
+/// swapped in as the object's bitmap, so the painter needs no clock of its own
+/// and a frame repaints the picture's box without rebuilding the board's cached ink.
 library;
 
 import 'dart:async';
@@ -84,7 +85,9 @@ class CanvasGifPlayer {
     }
   }
 
-  void _stop(String id) => _playing.remove(id);
+  void _stop(String id) {
+    if (_playing.remove(id) != null) document.endImageFrames(id);
+  }
 
   Future<void> _play(String id, String attachmentId) async {
     final run = Object();
@@ -109,7 +112,7 @@ class CanvasGifPlayer {
           frame.image.dispose();
           return;
         }
-        document.setImageBitmap(id, frame.image);
+        document.setImageFrame(id, frame.image);
         await wait(_held(frame.duration));
       }
     } on Object catch (error, stack) {
@@ -122,7 +125,7 @@ class CanvasGifPlayer {
       );
     } finally {
       codec?.dispose();
-      if (identical(_playing[id], run)) _playing.remove(id);
+      if (identical(_playing[id], run)) _stop(id);
     }
   }
 

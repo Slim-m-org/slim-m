@@ -20,6 +20,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
+import 'package:slimm_app/src/routing/chat_arrival_tracker.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/screens/home_shell.dart';
 import 'package:slimm_data/data.dart';
@@ -196,9 +197,11 @@ Future<void> pumpAtWidth(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
+  final router = testRouter(location);
+  addTearDown(trackChatArrivals(router, container));
   final app = MaterialApp.router(
     theme: buildTheme(Brightness.light, AppTokens.light),
-    routerConfig: testRouter(location),
+    routerConfig: router,
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(

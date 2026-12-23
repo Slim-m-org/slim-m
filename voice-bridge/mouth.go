@@ -39,7 +39,8 @@ type Mouth struct {
 	quiet bool
 }
 
-// into sets the track the sound goes to; nil when the bot may not speak.
+// into sets the track the sound goes to; nil when the bot may not speak. The numbers and times go
+// on, because after a short mute it is the same track, and LiveKit drops what looks older there.
 func (m *Mouth) into(track sink) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -47,7 +48,7 @@ func (m *Mouth) into(track sink) {
 		return
 	}
 	m.track = track
-	m.clock = Clock{}
+	m.clock.pause()
 }
 
 func (m *Mouth) say(heard Heard) {

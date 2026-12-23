@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/providers/armed_stamp.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_edge_style.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/stamp_content.dart';
-import 'package:slimm_app/src/features/canvas/screens/canvas_text_focus.dart';
+import 'package:slimm_app/src/features/canvas/widgets/canvas_text_focus.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_tool_model.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';

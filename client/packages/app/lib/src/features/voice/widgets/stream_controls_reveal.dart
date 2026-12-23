@@ -13,6 +13,8 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerEvent;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 
 /// How long a touch keeps the controls up once nothing holds them.
 const Duration kStreamControlsTouchHold = Duration(seconds: 4);
@@ -69,6 +71,7 @@ class StreamControlsReveal extends StatefulWidget {
     this.initiallyShown = false,
     this.tapToggles = false,
     this.idleHides = false,
+    this.wakesOnKey = false,
   });
 
   /// [hold] is told true while a control needs the strip to stay (a menu is
@@ -89,6 +92,9 @@ class StreamControlsReveal extends StatefulWidget {
   /// A mouse resting on the video stops counting after [kStreamControlsTouchHold], and the cursor hides with the controls.
   final bool idleHides;
 
+  /// A key press brings the controls back, so a keyboard can reach them once they idled out.
+  final bool wakesOnKey;
+
   @override
   State<StreamControlsReveal> createState() => _StreamControlsRevealState();
 }
@@ -106,10 +112,32 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   void initState() {
     super.initState();
     if (widget.initiallyShown) _touch(PointerDeviceKind.touch);
+    if (widget.wakesOnKey) HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  // Only keys that move or activate focus: push to talk and typing must not cover the picture.
+  static final Set<LogicalKeyboardKey> _wakeKeys = {
+    LogicalKeyboardKey.tab,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.space,
+  };
+
+  bool _onKey(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        mounted &&
+        _wakeKeys.contains(event.logicalKey)) {
+      _touch(PointerDeviceKind.touch);
+    }
+    return false;
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _timer?.cancel();
     _idleTimer?.cancel();
     super.dispose();

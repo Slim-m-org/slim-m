@@ -14,20 +14,16 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
-import '../../../providers/providers.dart';
 import '../../../format.dart';
 import '../../../widgets/transfer_meter.dart';
-import 'composer_attachment_server.dart';
 import 'picker_temp_files.dart';
 import 'staged_attachment_model.dart';
 import 'unload_guard.dart';
-import '../providers/composer_actions.dart';
-import '../providers/upload_activity.dart';
 
+export 'attachment_staging_provider.dart';
 export 'staged_attachment_model.dart';
 
 /// The files one message carries; the server refuses a send with more.
@@ -49,12 +45,18 @@ class AttachmentStagingController extends ChangeNotifier {
     this.maxBytes,
     this.tempFiles,
     this.holdKeepAlive,
+    this.limit = kMaxStagedAttachments,
+    this.holder = 'one message holds',
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   /// Holds the process alive while a queued send waits and runs; returns its release.
   final void Function() Function()? holdKeepAlive;
   void Function()? _releaseKeepAlive;
+
+  /// How many files are taken, and by what, as a refusal names it.
+  final int limit;
+  final String holder;
 
   void _releaseHold() {
     final release = _releaseKeepAlive;
@@ -114,6 +116,9 @@ class AttachmentStagingController extends ChangeNotifier {
 
   Future<void> Function(StagedSend staged)? _queuedSend;
 
+  /// The files that were staged when Send was pressed; later ones belong to the next message.
+  Set<String> _queuedFiles = const {};
+
   /// Whether a send was pressed while uploads ran and waits for them.
   bool get hasQueuedSend => _queuedSend != null;
 
@@ -121,26 +126,40 @@ class AttachmentStagingController extends ChangeNotifier {
   /// files that uploaded; the closure carries its own text, so it outlives the composer.
   void queueSend(Future<void> Function(StagedSend staged) send) {
     _queuedSend = send;
+    _queuedFiles = {for (final a in _items) a.localId};
     _releaseKeepAlive ??= holdKeepAlive?.call();
     notifyListeners();
   }
 
   void _flushQueuedSend() {
     final send = _queuedSend;
-    if (send == null || hasBlockingAttachment) return;
+    if (send == null) return;
+    final waitedFor = _items
+        .where((a) => _queuedFiles.contains(a.localId))
+        .toList();
+    if (waitedFor.any((a) => a is! UploadedAttachment)) {
+      // Only a retry or a removal moves it on, so nothing needs the process kept alive.
+      if (uploadingCount == 0) _releaseHold();
+      return;
+    }
     _queuedSend = null;
-    unawaited(sendReady(send).whenComplete(_releaseHold));
+    final files = _queuedFiles;
+    _queuedFiles = const {};
+    final done = waitedFor.isEmpty
+        ? send(const StagedSend.dropped())
+        : sendReady(send, only: files);
+    unawaited(done.whenComplete(_releaseHold));
   }
 
   int get failedCount => _items.whereType<FailedAttachment>().length;
 
-  /// Whether another file would take this message past what the server takes.
-  bool get isFull => _items.length >= kMaxStagedAttachments;
+  /// Whether another file would be one more than is taken.
+  bool get isFull => _items.length >= limit;
 
   /// The sentence a refused [filename] gets once [isFull].
-  String _fullRefusal(String filename) => _refuse(
-    '$filename was not added: one message holds up to '
-    '$kMaxStagedAttachments files.',
+  String _fullRefusal(String filename) => refuse(
+    '$filename was not added: $holder up to '
+    '$limit ${limit == 1 ? 'file' : 'files'}.',
   );
 
   bool _isStaged(String attachmentId) => _items
@@ -148,7 +167,7 @@ class AttachmentStagingController extends ChangeNotifier {
       .any((a) => a.attachment.id == attachmentId);
 
   String _duplicateRefusal(String filename) =>
-      _refuse('$filename is already attached.');
+      refuse('$filename is already attached.');
 
   String? _refusal;
 
@@ -163,7 +182,8 @@ class AttachmentStagingController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _refuse(String message) {
+  /// Says [message] about a file that was not taken.
+  String refuse(String message) {
     _refusal = message;
     notifyListeners();
     return message;
@@ -231,6 +251,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// The tile is shown before the content is read, so a large pick appears at
   /// once. Answers the refusal sentence, or null when it was staged.
   Future<String?> stageFile(FileSource file) async {
+    if (_closed) return null;
     if (isFull) {
       _syncReading();
       return _fullRefusal(file.name);
@@ -253,7 +274,7 @@ class AttachmentStagingController extends ChangeNotifier {
           '${file.name} is ${formatByteSize(length)}, over this server\'s '
           'limit of ${formatByteSize(limit)} per file.';
       onFailure?.call(file.name, message);
-      return _refuse(message);
+      return refuse(message);
     }
     if (length <= kInMemoryAttachmentBytes) {
       return stage(await file.readAll(), file.name);
@@ -270,6 +291,7 @@ class AttachmentStagingController extends ChangeNotifier {
 
   /// [stage] for any [AttachmentBody], including a streamed one.
   Future<String?> stageBody(AttachmentBody body, String filename) async {
+    if (_closed) return null;
     if (isFull) return _fullRefusal(filename);
     final item = _uploading('staged-${_nextLocalId++}', filename, body);
     _items.add(item);
@@ -298,6 +320,7 @@ class AttachmentStagingController extends ChangeNotifier {
     if (current is! FailedAttachment) return;
     final item = _uploading(localId, current.filename, current.body);
     _items[index] = item;
+    if (_queuedSend != null) _releaseKeepAlive ??= holdKeepAlive?.call();
     notifyListeners();
     unawaited(_runUpload(item));
   }
@@ -305,10 +328,15 @@ class AttachmentStagingController extends ChangeNotifier {
   /// Hands the uploaded ids to [send], taking them out of the staging in the
   /// same synchronous step so a second send finds nothing left to post. They
   /// go back if [send] throws before the message was queued.
-  Future<void> sendReady(Future<void> Function(StagedSend staged) send) async {
-    final taken = _items.whereType<UploadedAttachment>().toList();
+  Future<void> sendReady(
+    Future<void> Function(StagedSend staged) send, {
+    Set<String>? only,
+  }) async {
+    bool wanted(StagedAttachment a) =>
+        a is UploadedAttachment && (only == null || only.contains(a.localId));
+    final taken = _items.whereType<UploadedAttachment>().where(wanted).toList();
     if (taken.isNotEmpty) {
-      _items.removeWhere((a) => a is UploadedAttachment);
+      _items.removeWhere(wanted);
       notifyListeners();
     }
     try {
@@ -363,7 +391,10 @@ class AttachmentStagingController extends ChangeNotifier {
   /// For an explicit remove, never teardown: a failed file's kept session goes.
   void _drop(StagedAttachment a) {
     _stopIfUploading(a);
-    if (a is FailedAttachment) onAbandon?.call(_resumeKey(a.localId));
+    // A retry still waiting for a slot has not taken its kept session yet.
+    if (a is FailedAttachment || a is UploadingAttachment) {
+      onAbandon?.call(_resumeKey(a.localId));
+    }
   }
 
   @override
@@ -373,8 +404,12 @@ class AttachmentStagingController extends ChangeNotifier {
     if (_queuedSend != null) scheduleMicrotask(_flushQueuedSend);
   }
 
+  /// Set once the account or thread this belonged to is gone, so a pick that lands late stages nothing.
+  bool _closed = false;
+
   @override
   void dispose() {
+    _closed = true;
     _queuedSend = null;
     _releaseHold();
     _items.forEach(_stopIfUploading);
@@ -449,63 +484,3 @@ class AttachmentStagingController extends ChangeNotifier {
     notifyListeners();
   }
 }
-
-/// The staging for one channel, alive for the whole session like the text
-/// drafts in `channel_drafts.dart`: a picked file is back on the composer
-/// when its channel is reopened, whether the screen switched channels or was
-/// torn down for voice, a call or the canvas. In memory only - the bytes are
-/// for the tile's preview and the server sweeps an unsent upload after a day,
-/// so a restart starts clean. A different account signing in on this process
-/// empties every channel's staging, the same boundary the drafts keep.
-final attachmentStagingProvider =
-    Provider.family<AttachmentStagingController, String>((ref, channelId) {
-      final controller = AttachmentStagingController(
-        holdKeepAlive: () => ref.read(uploadActivityProvider.notifier).hold(),
-        upload: (body, filename, report) async {
-          final client = ref.read(composerActionsProvider);
-          final capabilities = await serverUploadCapabilities(ref, body.length);
-          return ref
-              .read(uploadActivityProvider.notifier)
-              .track(
-                report.resumeKey,
-                channelId: channelId,
-                total: body.length,
-                upload: (tracked) => client.uploadAttachmentAuto(
-                  body.source,
-                  length: body.length,
-                  capabilities: capabilities,
-                  filename: filename,
-                  channelId: channelId,
-                  onProgress: report.call,
-                  onSending: (sending) {
-                    report.onSending(sending);
-                    tracked(sending);
-                  },
-                  onQueued: report.onQueued,
-                  onRetrying: report.onRetrying,
-                  resumeKey: report.resumeKey,
-                  cancel: body.cancel,
-                ),
-              );
-        },
-        onAbandon: (key) =>
-            ref.read(composerActionsProvider).abandonUpload(key),
-        tempFiles: ref.read(pickerTempFilesProvider),
-        maxBytes: () => serverAttachmentLimit(ref),
-        onFailure: (filename, error) => api.AppLog.warning(
-          api.LogTag.media,
-          'Could not upload $filename',
-          error: error,
-        ),
-      );
-      final session = ref.read(sessionProvider);
-      final account = session.tokens?.userId;
-      final sub = session.changes.listen((tokens) {
-        if (tokens?.userId != account) ref.invalidateSelf();
-      });
-      ref.onDispose(() {
-        sub.cancel();
-        controller.dispose();
-      });
-      return controller;
-    });

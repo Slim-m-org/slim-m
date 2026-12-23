@@ -137,6 +137,43 @@ void main() {
     );
   });
 
+  testWidgets('rotating again waits until the shown URL is dismissed', (
+    tester,
+  ) async {
+    var posts = 0;
+    await _pump(tester, (request) {
+      if (request.method == 'GET' && request.url.path == '/webhooks') {
+        return http.Response('[${_webhookJson()}]', 200, headers: _json);
+      }
+      if (request.method == 'POST') {
+        posts++;
+        return http.Response(
+          jsonEncode({
+            'webhook': jsonDecode(_webhookJson()),
+            'delivery_path': '/webhooks/wh-1/token-$posts',
+          }),
+          200,
+          headers: _json,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    await tester.tap(find.bySemanticsLabel('Rotate sonarr'));
+    await pumpFrames(tester);
+    await tester.tap(find.widgetWithText(AppButton, 'Rotate').last);
+    await waitUntil(tester, () => posts == 1);
+
+    await tester.tap(find.bySemanticsLabel('Rotate sonarr'));
+    await pumpFrames(tester);
+
+    expect(find.widgetWithText(AppButton, 'Rotate'), findsNothing);
+    expect(posts, 1);
+    expect(
+      find.text('http://localhost:8080/webhooks/wh-1/token-1'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a rotated URL is still shown after its row left the list', (
     tester,
   ) async {

@@ -62,6 +62,7 @@ class SelectChoice {
     required this.label,
     required this.value,
     this.description,
+    this.isDefault = false,
   });
 
   final String label;
@@ -70,10 +71,14 @@ class SelectChoice {
   final String value;
   final String? description;
 
+  /// Chosen before anybody touched it; only in a bot's form.
+  final bool isDefault;
+
   factory SelectChoice.fromJson(Map<String, dynamic> json) => SelectChoice(
         label: json['label'] as String,
         value: json['value'] as String,
         description: json['description'] as String?,
+        isDefault: json['default'] as bool? ?? false,
       );
 }
 
@@ -99,7 +104,7 @@ class MessageSelect {
   /// is offered, and the values are ids.
   final BotFieldKind? picks;
 
-  /// Which kinds of channel are taken; empty for all.
+  /// Which kinds of channel are taken, named as in a form's field; empty for all.
   final List<String> channelKinds;
 
   /// Zero lets a member choose nothing.
@@ -121,7 +126,7 @@ class MessageSelect {
         disabled: json['disabled'] as bool? ?? false,
         // One this build does not know is left to the options.
         picks: BotFieldKind.values
-            .where((kind) => kind.isPicked && kind.wire == json['picks'])
+            .where((kind) => kind.isOfIds && kind.wire == json['picks'])
             .firstOrNull,
         channelKinds: (json['channel_kinds'] as List<dynamic>? ?? const [])
             .cast<String>(),

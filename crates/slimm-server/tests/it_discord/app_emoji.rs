@@ -122,7 +122,7 @@ async fn a_name_the_space_has_as_well_changes_nobodys_text() {
     );
     let native = listed["name"].as_str().unwrap();
     assert!(
-        native.starts_with("party_") && native.len() == 16,
+        native.starts_with("party_") && native.len() == 17,
         "{native}"
     );
     assert_eq!(world.newest_native_text().await, format!("so :{native}:"));
@@ -288,4 +288,56 @@ async fn people_who_manage_emoji_delete_them_and_so_does_the_bots_leaving() {
             .unwrap();
         assert_eq!(unused, 1, "the sweep of unused files takes the picture");
     }
+}
+
+/// The unique index would refuse it as well, but as a fault of the server's.
+#[tokio::test]
+async fn a_new_name_may_not_be_one_the_bot_uses() {
+    let world = World::start("app-emoji-rename").await;
+    let own = world.own_emoji("blob").await;
+    world.own_emoji("drop").await;
+    let path = at(&own_shelf(&world), &own);
+    let new = json!({"name": "drop"});
+    let said = world.refused(("PATCH", &path), new, 400, 50035).await;
+    assert!(said["errors"]["name"].is_object(), "{said}");
+    world.ok("PATCH", &path, json!({"name": "blob"})).await;
+}
+
+#[tokio::test]
+async fn nobody_stamps_a_screen_with_it() {
+    let world = World::start("app-emoji-stamp").await;
+    world.own_emoji("blob").await;
+    native_emoji(&world, "party").await;
+    let native = world.native_list(true).await[0]["name"].clone();
+    let path = format!("/channels/{}/voice/screen-stamps", world.general_uuid);
+    let member = &world.app.member.token;
+    let refusal = async |name: &str| {
+        let stamp = json!({"id": Uuid::now_v7(), "target_user_id": world.app.admin.id.to_string(),
+            "x": 0.5, "y": 0.5, "size": 0.1, "emoji": format!(":{name}:")});
+        let (_, said) = world.app.call("POST", &path, member, Some(stamp)).await;
+        said["error"].as_str().unwrap().to_owned()
+    };
+    let unusable = "that is not a usable emoji";
+    assert_eq!(refusal(native.as_str().unwrap()).await, unusable);
+    assert_ne!(refusal("party").await, unusable);
+}
+
+/// Old messages keep the name when the bot is gone, and must not show another picture then.
+#[tokio::test]
+async fn the_space_never_takes_a_name_a_bots_emoji_had() {
+    let world = World::start("app-emoji-kept-name").await;
+    let own = world.own_emoji("blob").await;
+    native_emoji(&world, "party").await;
+    let native = world.native_list(true).await[0]["name"].clone();
+    let path = at(&own_shelf(&world), &own);
+    world.ok("DELETE", &path, Value::Null).await;
+    let party = world.native_list(false).await[0]["id"].clone();
+    let path = format!("/emoji/{}", party.as_str().unwrap());
+    let admin = &world.app.admin.token;
+    let body = Some(json!({"name": native}));
+    let (status, said) = world.app.call("PATCH", &path, admin, body).await;
+    assert_eq!(
+        (status.as_u16(), &said["code"]),
+        (409, &json!("name_taken"))
+    );
 }

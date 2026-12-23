@@ -9,7 +9,6 @@ use super::super::error::ApiError;
 use super::MessageDto;
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::Interaction;
 
 /// Hands `content` to its bot when it spells a command, once however often it is sent.
 /// `None` means that it is an ordinary message after all.
@@ -18,7 +17,6 @@ pub(super) async fn run(
     place: (UserId, ChannelId, MessageId),
     content: &str,
     slow_mode_window_ms: Option<i64>,
-    rich_forms: bool,
 ) -> Result<Option<MessageDto>, ApiError> {
     let (author_id, channel_id, message_id) = place;
     let command = app_commands::typed(state, author_id, channel_id, content).await;
@@ -30,10 +28,7 @@ pub(super) async fn run(
         };
     };
     let display_name = app_commands::name_of(state, author_id).await?;
-    let interaction = Interaction {
-        rich_forms,
-        ..command.interaction(place)
-    };
+    let interaction = command.interaction(place);
     let mut sent = store
         .send_command(message_id, &interaction, slow_mode_window_ms)
         .await?;

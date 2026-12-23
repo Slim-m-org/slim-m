@@ -10,7 +10,7 @@ use crate::support;
 use support::app::call_as as call;
 use support::overwrite_harness::{app, general_channel_id, new_store, register};
 
-async fn join(
+pub(super) async fn join(
     router: &Router,
     store: &slimm_server::store::Store,
     root: &str,
@@ -31,7 +31,7 @@ async fn join(
     (code, token)
 }
 
-async fn messages(router: &Router, root: &str, channel: &str) -> Vec<Value> {
+pub(super) async fn messages(router: &Router, root: &str, channel: &str) -> Vec<Value> {
     let (_, body) = call(
         router,
         "GET",

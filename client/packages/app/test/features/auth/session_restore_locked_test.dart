@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Storage that cannot be read yet at launch (a phone woken by a push before
-/// it is unlocked, a desktop keyring not yet open) must not sign anyone out.
+/// it is unlocked, a desktop keychain not yet open) must not sign anyone out.
 /// It used to delete the stored session, which left the server session alive
 /// and push notifications arriving on a device that showed the sign-in screen.
 library;

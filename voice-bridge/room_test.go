@@ -28,6 +28,8 @@ type stage struct {
 	// stuck holds up the look at who is there.
 	stuck chan struct{}
 	left  chan struct{}
+	// still is since when it answers nothing.
+	still time.Time
 }
 
 type played struct {
@@ -54,6 +56,16 @@ func (s *stage) publish() (voice, error) {
 		<-slow
 	}
 	return mine, nil
+}
+
+// answered is now, as long as LiveKit does not stand still.
+func (s *stage) answered() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.still.IsZero() {
+		return s.still
+	}
+	return time.Now()
 }
 
 // tidy is for the real thing alone, see TestLiveFullReconnect.

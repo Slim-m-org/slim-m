@@ -84,6 +84,8 @@ class _WebhooksPaneState extends ConsumerState<WebhooksPane>
   }
 
   Future<void> _create() async {
+    // A pending reveal is the only copy of the last URL, so a second create waits for it.
+    if (ref.read(webhookSecretRevealProvider) != null) return;
     final channel = _channel;
     final label = _label.text.trim();
     if (channel == null || label.isEmpty) return;
@@ -115,6 +117,7 @@ class _WebhooksPaneState extends ConsumerState<WebhooksPane>
   Widget build(BuildContext context) {
     final webhooks = ref.watch(webhooksProvider);
     final justCreated = ref.watch(webhookSecretRevealProvider);
+    final revealPending = justCreated != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -157,7 +160,8 @@ class _WebhooksPaneState extends ConsumerState<WebhooksPane>
                     maxLength: api.InputLimits.name,
                     controller: _label,
                     semanticLabel: 'Webhook label',
-                    onSubmitted: (_) => _busy || !_ready ? null : _create(),
+                    onSubmitted: (_) =>
+                        _busy || !_ready || revealPending ? null : _create(),
                   ),
                 ),
                 Align(
@@ -165,7 +169,9 @@ class _WebhooksPaneState extends ConsumerState<WebhooksPane>
                   child: AppButton(
                     label: ActionLabels.createWebhook,
                     variant: AppButtonVariant.primary,
-                    onPressed: _busy || !_ready ? null : _create,
+                    onPressed: _busy || !_ready || revealPending
+                        ? null
+                        : _create,
                   ),
                 ),
                 if (actionError case final error?)
@@ -236,6 +242,8 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
   }
 
   Future<void> _rotate() async {
+    // A pending reveal is the only copy of the last URL, so a second rotate waits for it.
+    if (ref.read(webhookSecretRevealProvider) != null) return;
     final confirmed = await confirmDangerousAction(
       context,
       title: 'Rotate ${widget.webhook.label}?',
@@ -266,6 +274,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
   @override
   Widget build(BuildContext context) {
     final webhook = widget.webhook;
+    final revealPending = ref.watch(webhookSecretRevealProvider) != null;
     return SettingsDetailRow(
       icon: AppIcons.webhook,
       title: webhook.label,
@@ -288,7 +297,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
           AppIconButton(
             icon: AppIcons.retry,
             semanticLabel: 'Rotate ${webhook.label}',
-            onPressed: _busy ? null : _rotate,
+            onPressed: _busy || revealPending ? null : _rotate,
           ),
           AppIconButton(
             icon: AppIcons.revoke,

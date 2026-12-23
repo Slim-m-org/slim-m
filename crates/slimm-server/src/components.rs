@@ -116,19 +116,6 @@ fn validate_row(
     Ok(())
 }
 
-/// Whether a channel of `kind` is among `wanted`, where none named means all.
-pub(crate) fn channel_kind_fits(wanted: &[String], kind: &str) -> bool {
-    wanted.is_empty() || wanted.iter().any(|one| one == kind)
-}
-
-fn check_channel_kinds(kinds: &[String]) -> Result<(), &'static str> {
-    let known = |one: &String| matches!(one.as_str(), "text" | "voice");
-    match kinds.iter().all(known) {
-        true => Ok(()),
-        false => Err("a channel kind is text or voice"),
-    }
-}
-
 /// A `custom_id` or option value: 1 to 100 characters, none invisible.
 pub(crate) fn check_custom_id(id: &str, hidden: fn(char) -> bool) -> Result<(), &'static str> {
     if id.is_empty() || id.chars().count() > MAX_CUSTOM_ID_CHARS {

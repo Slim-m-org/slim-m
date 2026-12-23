@@ -65,7 +65,9 @@ class GlobalHotkeysController extends StateNotifier<GlobalHotkeyAvailability?> {
     _host?.addListener(_onHostChanged);
     _events = source.events.listen(_onEvent);
     _ref.listen(
-      voiceSettingsControllerProvider,
+      voiceSettingsControllerProvider.select(
+        (settings) => (settings.pushToTalkEnabled, settings.pushToTalkKey),
+      ),
       (_, _) => _sync(retryUnavailable: true),
     );
     _ref.listen(

@@ -86,3 +86,9 @@ class AppCommandSuggester {
 final appCommandSuggesterProvider = Provider(
   (ref) => AppCommandSuggester(ref.watch(apiProvider)),
 );
+
+/// The categories this person is shown, for a menu that takes them.
+final shownCategoriesProvider =
+    FutureProvider.autoDispose<List<api.ChannelCategory>>(
+      (ref) => ref.watch(apiProvider).listCategories(),
+    );

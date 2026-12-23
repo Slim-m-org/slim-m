@@ -187,6 +187,26 @@ void main() {
     await controller.leave();
   });
 
+  testWidgets('an unmeasured reading shows as waiting, not as silence', (
+    tester,
+  ) async {
+    final session = await _pump(tester);
+    final controller = _container(
+      tester,
+    ).read(voiceControllerProvider.notifier);
+    await controller.join('channel-1');
+    await pumpFrames(tester);
+
+    session.inputGateController.add(
+      const InputGateReading(levelDb: -80, voice: false, measured: false),
+    );
+    await pumpFrames(tester);
+    final meter = tester.widget<InputLevelMeter>(_meter());
+    expect(meter.levelDb, isNull);
+    expect(meter.status, InputLevelStatus.waiting);
+    await controller.leave();
+  });
+
   testWidgets('automatic sensitivity is off by default, locks the line and '
       'reaches the session', (tester) async {
     final session = await _pump(tester);

@@ -222,6 +222,18 @@ impl Store {
     /// could have that channel deleted while the count still reads above one -
     /// see docs/decisions/0005-threads.md.
     pub async fn delete_channel(&self, id: ChannelId) -> Result<bool, DeleteChannelError> {
+        let deleted = self.mark_channel_deleted(id).await?;
+        if deleted {
+            self.purge_channel_canvas(id).await;
+        }
+        Ok(deleted)
+    }
+
+    /// The delete without the purge of the board, for a caller that has news to tell in between.
+    pub(crate) async fn mark_channel_deleted(
+        &self,
+        id: ChannelId,
+    ) -> Result<bool, DeleteChannelError> {
         let now = now_ms();
         let mut tx = self.begin_write().await?;
 
@@ -243,9 +255,6 @@ impl Store {
 
         if affected > 0 {
             tx.commit().await?;
-            if let Err(err) = self.purge_deleted_channel_canvas(Some(id)).await {
-                tracing::warn!(error = %err, channel = %id, "purging a deleted channel's canvas failed; the sweep retries");
-            }
             return Ok(true);
         }
 
@@ -264,6 +273,13 @@ impl Store {
             Err(DeleteChannelError::LastChannel)
         } else {
             Ok(false)
+        }
+    }
+
+    /// Purges a deleted channel's canvas; what a failure or a stop leaves, the canvas sweep takes.
+    pub(crate) async fn purge_channel_canvas(&self, id: ChannelId) {
+        if let Err(err) = self.purge_deleted_channel_canvas(Some(id)).await {
+            tracing::warn!(error = %err, channel = %id, "purging a deleted channel's canvas failed; the sweep retries");
         }
     }
 }

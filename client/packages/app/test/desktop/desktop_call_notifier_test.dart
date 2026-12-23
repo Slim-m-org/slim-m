@@ -172,6 +172,53 @@ void main() {
     expect(notifications.cancelled, [LocalAlertChannel.calls]);
   });
 
+  test('one account\'s ring ending keeps another account\'s notice', () async {
+    final otherEvents = StreamController<api.ServerEvent>.broadcast();
+    addTearDown(otherEvents.close);
+    final other = ProviderContainer(
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        liveEventsProvider.overrideWithValue(otherEvents.stream),
+        localNotificationsProvider.overrideWithValue(notifications),
+        taskbarAttentionProvider.overrideWithValue(taskbar),
+        mockApiOverride(
+          (request) async => http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ],
+    )..read(desktopCallNotifierProvider);
+    addTearDown(other.dispose);
+
+    await ring('r1');
+    otherEvents.add(
+      const api.CallRinging(
+        channelId: 'c2',
+        ringId: 'r2',
+        callerId: 'someone-else',
+      ),
+    );
+    await settle();
+    otherEvents.add(
+      const api.CallRingEnded(
+        channelId: 'c2',
+        ringId: 'r2',
+        outcome: api.CallOutcome.timedOut,
+      ),
+    );
+    await settle();
+
+    expect(notifications.cancelled, isEmpty);
+    expect(taskbar.calls, ['flash', 'flash']);
+
+    await endRing('r1');
+    expect(notifications.cancelled, [LocalAlertChannel.calls]);
+    expect(taskbar.calls.last, 'stop');
+  });
+
   test('a ring this account started raises nothing', () async {
     await ring('r1', callerId: 'me');
 

@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::channels::channel_create::insert_channel_in_tx;
 use super::private_thread_room::{Whose, room};
+use super::removals::must_be_here;
 use super::{
     Channel, ChannelDefaults, CreateChannelError, CreatedChannel, MAX_IDS_PER_QUERY, NewChannel,
     Store, TEXT_CHANNEL_KIND, now_ms,
@@ -87,6 +88,7 @@ impl Store {
         }
         let now = now_ms();
         let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, new.by).await?;
         let place: Option<(Option<uuid::Uuid>, i64)> = sqlx::query_as(
             "SELECT category_id, position FROM channels
              WHERE id = ? AND deleted_at IS NULL AND kind = 'text'

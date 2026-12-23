@@ -39,6 +39,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 
 use crate::command_suggestions::Suggestions;
 use crate::ephemeral::EphemeralBudget;
+use crate::form_files::FormFiles;
 use crate::presence::PresenceTracker;
 use crate::presence::canvas_viewers::CanvasViewers;
 use crate::presence::held_cursors::HeldCursors;
@@ -126,6 +127,7 @@ pub struct Hub {
     held_cursors: HeldCursors,
     ephemeral_budget: EphemeralBudget,
     private_messages: PrivateMessages,
+    form_files: FormFiles,
     suggestions: Suggestions,
     listening_bots: ListeningBots,
     renumbering: renumbering::Renumbering,
@@ -171,6 +173,7 @@ impl Hub {
             held_cursors: HeldCursors::default(),
             ephemeral_budget: EphemeralBudget::default(),
             private_messages: PrivateMessages::default(),
+            form_files: FormFiles::default(),
             suggestions: Suggestions::default(),
             listening_bots: ListeningBots::default(),
             renumbering: renumbering::Renumbering::default(),
@@ -435,6 +438,11 @@ impl Hub {
     /// Private messages whose buttons can still be pressed.
     pub fn private_messages(&self) -> PrivateMessages {
         self.private_messages.clone()
+    }
+
+    /// What people gave bots in forms, for as long as those may fetch it.
+    pub fn form_files(&self) -> FormFiles {
+        self.form_files.clone()
     }
 
     /// Autocomplete questions waiting for a bot.

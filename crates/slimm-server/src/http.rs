@@ -84,6 +84,7 @@ pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;
+mod form_choices;
 mod identity_proof;
 pub(crate) mod in_process;
 mod interaction_forms;
@@ -140,7 +141,6 @@ pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
     hold_render_slots, set_picture_budget, set_render_deadline, try_hold_render_slots,
 };
-pub(crate) use interaction_forms::FORM_NEEDS_NEWER_APP;
 pub(crate) use messages::message_layouts::PieceDto;
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
@@ -244,6 +244,7 @@ mod welcome;
 mod write_refusal;
 pub(crate) mod ws;
 
+pub(crate) use asset_response::only_as_download;
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;

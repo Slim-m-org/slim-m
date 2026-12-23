@@ -465,7 +465,28 @@ A member's client shows the button as pending, and shows an error on that messag
 Presses are rate limited per member.
 A press is best effort like typing: if you were offline, it is lost.
 
-A submitted form arrives as the same frame with `kind` `form_submit`, the answers in `fields` and the press you opened the form on in `origin_interaction_id`.
+To ask for more than a press, answer it with a form: `POST /channels/{channelId}/interactions/{interactionId}/form`.
+Only the presser sees it.
+
+```json
+{ "custom_id": "report", "title": "Report",
+  "texts": [{ "at": 0, "text": "Only the moderators read this." }],
+  "fields": [
+    { "custom_id": "what", "label": "What happened", "multiline": true, "max_length": 1000 },
+    { "custom_id": "who", "label": "Who", "kind": "people", "max_values": 3 },
+    { "custom_id": "how", "label": "How bad", "kind": "radio", "options": [
+      { "label": "Annoying", "value": "low", "default": true },
+      { "label": "Dangerous", "value": "high" }] },
+    { "custom_id": "proof", "label": "Pictures", "kind": "files", "required": false, "max_values": 5 }
+  ] }
+```
+
+A field without a `kind` is a text.
+The others are `select`, `radio`, `checkboxes`, `checkbox`, `people`, `roles`, `people_and_roles`, `channels` and `files`; `BotFormField` in `schema/openapi.yaml` has what each takes.
+A person whose app is older than these sees a text field that says to update, so keep them optional where the form makes sense without them.
+
+A submitted form arrives as the same frame with `kind` `form_submit`, the texts in `fields`, everything chosen in `choices` and the press you opened the form on in `origin_interaction_id`.
+Files are ids in `choices` and are described in `attachments`; fetch each at `/attachments/{id}` with your token within 15 minutes.
 A press accepts one submission, so you hear each form at most once.
 
 See `docs/decisions/0039-bot-message-buttons.md`.

@@ -74,6 +74,13 @@ Check:
 Fix: use the `slim-m-web` image, which fetches both files at build time and serves them (`docker/web.Dockerfile`).
 If you build the web client yourself, run `tool/fetch_web_assets.sh` and remove `build/web` before building, because `flutter build web` does not copy a file that appears in `web/` later.
 
+## The web client says another slim-m tab is using the saved channels
+
+Cause: a tab that was open before an update still runs the older version, and the two cannot share the browser's local database.
+Rarely, one of the tabs could not load the shared `drift_worker.js`, so it needs the database to itself.
+Fix: close the other slim-m tabs and the installed web app, then reload the one you want to keep.
+Nothing is deleted; drafts and unsent messages stay in the database.
+
 ## Push notifications do not arrive
 
 Cause, most likely: the server has no relay configured.

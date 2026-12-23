@@ -24,6 +24,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'app_lock_preference.dart';
+import '../features/accounts/providers/account_server_moves.dart'
+    show carryMovedSpacePreferences;
 import '../features/background/providers/app_background_controller.dart';
 import '../features/messages/providers/attachment_preview_quality.dart';
 import '../desktop/providers/close_to_tray_preference.dart';
@@ -164,7 +166,8 @@ Map<String, Future<void>> _voiceDeviceRestores(VoiceController voice) => {
 
 /// Restores every preference bootstrap needs, concurrently off the one cached
 /// preferences future, each degrading on its own.
-Future<void> restoreStartupPreferences(ProviderContainer container) {
+Future<void> restoreStartupPreferences(ProviderContainer container) async {
+  await _carryMovedPreferences(container);
   final voice = container.read(voiceControllerProvider.notifier);
   final restores = <String, Future<void>>{
     for (final entry in restorablePreferences.entries)
@@ -172,10 +175,27 @@ Future<void> restoreStartupPreferences(ProviderContainer container) {
     ..._voiceDeviceRestores(voice),
     'participant volumes': voice.volumes.restoreParticipantVolumes(),
   };
-  return Future.wait([
+  await Future.wait([
     for (final entry in restores.entries)
       restoreOrDefault(container, entry.key, entry.value),
-  ]).then((_) => _logSavedVoiceChoices(container));
+  ]);
+  await _logSavedVoiceChoices(container);
+}
+
+/// Settings kept per Space follow a server that moved, before any restore reads them.
+Future<void> _carryMovedPreferences(ProviderContainer container) async {
+  try {
+    await carryMovedSpacePreferences(
+      await container.read(preferencesProvider.future),
+    );
+  } on Object catch (error, stack) {
+    AppLog.swallowed(
+      LogTag.data,
+      'Could not carry settings over to a moved server; they start from the defaults',
+      error,
+      stack,
+    );
+  }
 }
 
 Future<void> _logSavedVoiceChoices(ProviderContainer container) async {

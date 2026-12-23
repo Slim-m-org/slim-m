@@ -277,7 +277,17 @@ class StagedSend {
     this.ids, {
     this.spoilerIds = const [],
     this.attachments = const [],
-  });
+  }) : dropped = false;
+
+  /// What a queued send gets once every file it waited for was removed: nothing to send.
+  const StagedSend.dropped()
+    : ids = const [],
+      spoilerIds = const [],
+      attachments = const [],
+      dropped = true;
+
+  /// True when the files are gone, so the text goes back to the composer unsent.
+  final bool dropped;
 
   final List<String> ids;
 

@@ -113,9 +113,6 @@ struct RunRequest {
     /// The person or message a context menu command was used on.
     #[serde(default)]
     target_id: Option<String>,
-    /// Whether this client can draw every kind of form field.
-    #[serde(default)]
-    rich_forms: bool,
 }
 
 /// Hands a command to its bot as one interaction, once however often it is sent.
@@ -147,10 +144,7 @@ async fn run(
     reachable(&state, &offer)?;
     let display_name = name_of(&state, ctx.user_id).await?;
     let place = (ctx.user_id, channel_id, id);
-    let fresh = Interaction {
-        rich_forms: req.rich_forms,
-        ..interaction(&offer, place, InteractionKind::Command)
-    };
+    let fresh = interaction(&offer, place, InteractionKind::Command);
     let input = InteractionInput {
         command: Some(run),
         ..InteractionInput::default()
@@ -196,7 +190,6 @@ fn interaction(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
-        rich_forms: false,
         command_kind: Some(offer.command.kind),
     }
 }

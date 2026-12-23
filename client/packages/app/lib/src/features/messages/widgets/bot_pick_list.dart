@@ -20,6 +20,7 @@ class BotPickList extends StatefulWidget {
     required this.onChosen,
     this.options = const [],
     this.channelKinds = const [],
+    this.prompt,
     this.enabled = true,
     this.autofocus = false,
   });
@@ -33,6 +34,9 @@ class BotPickList extends StatefulWidget {
   final ValueChanged<List<String>> onChosen;
   final List<api.SelectChoice> options;
   final List<String> channelKinds;
+
+  /// What the empty field shows, in the bot's words.
+  final String? prompt;
   final bool enabled;
   final bool autofocus;
 
@@ -46,19 +50,15 @@ class _BotPickListState extends State<BotPickList> {
   late final _option = api.AppCommandOption(
     name: widget.label,
     type: switch (widget.kind) {
-      api.BotFieldKind.person => api.AppCommandOptionType.user,
-      api.BotFieldKind.role => api.AppCommandOptionType.role,
-      api.BotFieldKind.personOrRole => api.AppCommandOptionType.mentionable,
-      api.BotFieldKind.channel => api.AppCommandOptionType.channel,
+      api.BotFieldKind.people => api.AppCommandOptionType.user,
+      api.BotFieldKind.roles => api.AppCommandOptionType.role,
+      api.BotFieldKind.peopleAndRoles => api.AppCommandOptionType.mentionable,
+      api.BotFieldKind.channels => api.AppCommandOptionType.channel,
       _ => api.AppCommandOptionType.text,
     },
     choices: [
       for (final option in widget.options)
         api.AppCommandChoice(name: option.label, value: option.value),
-    ],
-    channelTypes: [
-      for (final kind in widget.channelKinds)
-        kind == 'voice' ? kDiscordVoice : kDiscordText,
     ],
   );
 
@@ -114,14 +114,18 @@ class _BotPickListState extends State<BotPickList> {
       staysOpen: widget.chosen.length + 1 < widget.maxValues,
       taken: entry.picked == null ? {...widget.chosen} : const {},
       details: _details,
+      prompt: widget.prompt,
     );
     return KeyedSubtree(
       key: key,
       child: switch (widget.kind) {
-        api.BotFieldKind.person ||
-        api.BotFieldKind.role ||
-        api.BotFieldKind.personOrRole => PersonOrRolePicker(slot: slot),
-        api.BotFieldKind.channel => ChannelPicker(slot: slot),
+        api.BotFieldKind.people ||
+        api.BotFieldKind.roles ||
+        api.BotFieldKind.peopleAndRoles => PersonOrRolePicker(slot: slot),
+        api.BotFieldKind.channels => ChannelPicker(
+          slot: slot,
+          kinds: widget.channelKinds,
+        ),
         _ => ChoicePicker(slot: slot),
       },
     );

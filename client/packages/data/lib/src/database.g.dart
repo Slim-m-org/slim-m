@@ -3794,6 +3794,183 @@ class CanvasPersonalLayoutsCompanion
   }
 }
 
+class $StoreOwnersTable extends StoreOwners
+    with TableInfo<$StoreOwnersTable, StoreOwnerRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StoreOwnersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _slotMeta = const VerificationMeta('slot');
+  @override
+  late final GeneratedColumn<int> slot = GeneratedColumn<int>(
+      'slot', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+      'user_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [slot, userId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'store_owners';
+  @override
+  VerificationContext validateIntegrity(Insertable<StoreOwnerRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('slot')) {
+      context.handle(
+          _slotMeta, slot.isAcceptableOrUnknown(data['slot']!, _slotMeta));
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(_userIdMeta,
+          userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta));
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {slot};
+  @override
+  StoreOwnerRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoreOwnerRow(
+      slot: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}slot'])!,
+      userId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}user_id'])!,
+    );
+  }
+
+  @override
+  $StoreOwnersTable createAlias(String alias) {
+    return $StoreOwnersTable(attachedDatabase, alias);
+  }
+}
+
+class StoreOwnerRow extends DataClass implements Insertable<StoreOwnerRow> {
+  /// Always 0, so there is never a second row.
+  final int slot;
+  final String userId;
+  const StoreOwnerRow({required this.slot, required this.userId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['slot'] = Variable<int>(slot);
+    map['user_id'] = Variable<String>(userId);
+    return map;
+  }
+
+  StoreOwnersCompanion toCompanion(bool nullToAbsent) {
+    return StoreOwnersCompanion(
+      slot: Value(slot),
+      userId: Value(userId),
+    );
+  }
+
+  factory StoreOwnerRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoreOwnerRow(
+      slot: serializer.fromJson<int>(json['slot']),
+      userId: serializer.fromJson<String>(json['userId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'slot': serializer.toJson<int>(slot),
+      'userId': serializer.toJson<String>(userId),
+    };
+  }
+
+  StoreOwnerRow copyWith({int? slot, String? userId}) => StoreOwnerRow(
+        slot: slot ?? this.slot,
+        userId: userId ?? this.userId,
+      );
+  StoreOwnerRow copyWithCompanion(StoreOwnersCompanion data) {
+    return StoreOwnerRow(
+      slot: data.slot.present ? data.slot.value : this.slot,
+      userId: data.userId.present ? data.userId.value : this.userId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoreOwnerRow(')
+          ..write('slot: $slot, ')
+          ..write('userId: $userId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(slot, userId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoreOwnerRow &&
+          other.slot == this.slot &&
+          other.userId == this.userId);
+}
+
+class StoreOwnersCompanion extends UpdateCompanion<StoreOwnerRow> {
+  final Value<int> slot;
+  final Value<String> userId;
+  const StoreOwnersCompanion({
+    this.slot = const Value.absent(),
+    this.userId = const Value.absent(),
+  });
+  StoreOwnersCompanion.insert({
+    this.slot = const Value.absent(),
+    required String userId,
+  }) : userId = Value(userId);
+  static Insertable<StoreOwnerRow> custom({
+    Expression<int>? slot,
+    Expression<String>? userId,
+  }) {
+    return RawValuesInsertable({
+      if (slot != null) 'slot': slot,
+      if (userId != null) 'user_id': userId,
+    });
+  }
+
+  StoreOwnersCompanion copyWith({Value<int>? slot, Value<String>? userId}) {
+    return StoreOwnersCompanion(
+      slot: slot ?? this.slot,
+      userId: userId ?? this.userId,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (slot.present) {
+      map['slot'] = Variable<int>(slot.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoreOwnersCompanion(')
+          ..write('slot: $slot, ')
+          ..write('userId: $userId')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$SlimmDatabase extends GeneratedDatabase {
   _$SlimmDatabase(QueryExecutor e) : super(e);
   $SlimmDatabaseManager get managers => $SlimmDatabaseManager(this);
@@ -3806,6 +3983,7 @@ abstract class _$SlimmDatabase extends GeneratedDatabase {
       $PendingAttachmentsTable(this);
   late final $CanvasPersonalLayoutsTable canvasPersonalLayouts =
       $CanvasPersonalLayoutsTable(this);
+  late final $StoreOwnersTable storeOwners = $StoreOwnersTable(this);
   late final Index messagesChannelSeq = Index('messages_channel_seq',
       'CREATE INDEX messages_channel_seq ON messages (channel_id, seq DESC)');
   late final Index messagesAuthor = Index('messages_author',
@@ -3825,6 +4003,7 @@ abstract class _$SlimmDatabase extends GeneratedDatabase {
         channelDrafts,
         pendingAttachments,
         canvasPersonalLayouts,
+        storeOwners,
         messagesChannelSeq,
         messagesAuthor,
         messagesPending,
@@ -5514,6 +5693,132 @@ typedef $$CanvasPersonalLayoutsTableProcessedTableManager
         ),
         CanvasPersonalLayoutRow,
         PrefetchHooks Function()>;
+typedef $$StoreOwnersTableCreateCompanionBuilder = StoreOwnersCompanion
+    Function({
+  Value<int> slot,
+  required String userId,
+});
+typedef $$StoreOwnersTableUpdateCompanionBuilder = StoreOwnersCompanion
+    Function({
+  Value<int> slot,
+  Value<String> userId,
+});
+
+class $$StoreOwnersTableFilterComposer
+    extends Composer<_$SlimmDatabase, $StoreOwnersTable> {
+  $$StoreOwnersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get slot => $composableBuilder(
+      column: $table.slot, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get userId => $composableBuilder(
+      column: $table.userId, builder: (column) => ColumnFilters(column));
+}
+
+class $$StoreOwnersTableOrderingComposer
+    extends Composer<_$SlimmDatabase, $StoreOwnersTable> {
+  $$StoreOwnersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get slot => $composableBuilder(
+      column: $table.slot, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+      column: $table.userId, builder: (column) => ColumnOrderings(column));
+}
+
+class $$StoreOwnersTableAnnotationComposer
+    extends Composer<_$SlimmDatabase, $StoreOwnersTable> {
+  $$StoreOwnersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get slot =>
+      $composableBuilder(column: $table.slot, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+}
+
+class $$StoreOwnersTableTableManager extends RootTableManager<
+    _$SlimmDatabase,
+    $StoreOwnersTable,
+    StoreOwnerRow,
+    $$StoreOwnersTableFilterComposer,
+    $$StoreOwnersTableOrderingComposer,
+    $$StoreOwnersTableAnnotationComposer,
+    $$StoreOwnersTableCreateCompanionBuilder,
+    $$StoreOwnersTableUpdateCompanionBuilder,
+    (
+      StoreOwnerRow,
+      BaseReferences<_$SlimmDatabase, $StoreOwnersTable, StoreOwnerRow>
+    ),
+    StoreOwnerRow,
+    PrefetchHooks Function()> {
+  $$StoreOwnersTableTableManager(_$SlimmDatabase db, $StoreOwnersTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StoreOwnersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StoreOwnersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StoreOwnersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> slot = const Value.absent(),
+            Value<String> userId = const Value.absent(),
+          }) =>
+              StoreOwnersCompanion(
+            slot: slot,
+            userId: userId,
+          ),
+          createCompanionCallback: ({
+            Value<int> slot = const Value.absent(),
+            required String userId,
+          }) =>
+              StoreOwnersCompanion.insert(
+            slot: slot,
+            userId: userId,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$StoreOwnersTable, StoreOwnerRow>(table),
+                    BaseReferences<_$SlimmDatabase, $StoreOwnersTable,
+                        StoreOwnerRow>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$StoreOwnersTableProcessedTableManager = ProcessedTableManager<
+    _$SlimmDatabase,
+    $StoreOwnersTable,
+    StoreOwnerRow,
+    $$StoreOwnersTableFilterComposer,
+    $$StoreOwnersTableOrderingComposer,
+    $$StoreOwnersTableAnnotationComposer,
+    $$StoreOwnersTableCreateCompanionBuilder,
+    $$StoreOwnersTableUpdateCompanionBuilder,
+    (
+      StoreOwnerRow,
+      BaseReferences<_$SlimmDatabase, $StoreOwnersTable, StoreOwnerRow>
+    ),
+    StoreOwnerRow,
+    PrefetchHooks Function()>;
 
 class $SlimmDatabaseManager {
   final _$SlimmDatabase _db;
@@ -5530,4 +5835,6 @@ class $SlimmDatabaseManager {
       $$PendingAttachmentsTableTableManager(_db, _db.pendingAttachments);
   $$CanvasPersonalLayoutsTableTableManager get canvasPersonalLayouts =>
       $$CanvasPersonalLayoutsTableTableManager(_db, _db.canvasPersonalLayouts);
+  $$StoreOwnersTableTableManager get storeOwners =>
+      $$StoreOwnersTableTableManager(_db, _db.storeOwners);
 }

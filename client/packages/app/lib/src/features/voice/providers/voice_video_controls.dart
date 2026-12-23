@@ -96,18 +96,27 @@ class VoiceVideoControls {
     return ok;
   }
 
+  /// Counts what was asked of the camera, so a restart between its two steps sees a later ask.
+  /// The state cannot say it: the roster shows the camera off meanwhile.
+  int _asks = 0;
+
+  /// Speak was taken away; a restart under way leaves the camera off, even if it is given back.
+  void noteSpeakLost() => _asks++;
+
   /// Turns a live camera off and on again so a new quality takes effect;
   /// the device, mute and hidden choices live outside the track and carry over.
   Future<void> restartCamera() async {
     final connected = _current.state == VoiceSessionState.connected;
     if (!connected || !_current.cameraEnabled || _current.cameraPending) return;
     final generation = _callGeneration();
+    final ask = ++_asks;
+    bool wanted() => generation == _callGeneration() && ask == _asks;
     _access.state = _current.copyWith(cameraPending: true);
     final (off, offCause) = await setCameraWithin(_session, false);
-    final (on, onCause) = off && generation == _callGeneration()
+    final (on, onCause) = off && wanted()
         ? await setCameraWithin(_session, true)
         : (false, null);
-    if (generation != _callGeneration()) {
+    if (!wanted()) {
       if (_current.cameraPending) {
         _access.state = _current.copyWith(cameraPending: false);
       }
@@ -126,6 +135,8 @@ class VoiceVideoControls {
 
   /// Starts or stops publishing the camera without touching the user's choice
   /// of device; the roster repaint reports the result.
-  Future<bool> setCameraPublishing(bool on) async =>
-      (await setCameraWithin(_session, on)).$1;
+  Future<bool> setCameraPublishing(bool on) async {
+    _asks++;
+    return (await setCameraWithin(_session, on)).$1;
+  }
 }

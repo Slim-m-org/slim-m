@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::form::{FieldKind, MAX_PICKED};
+use super::form::{ChannelKind, FieldKind, MAX_CHOSEN};
 
 pub const MAX_OPTIONS: usize = 25;
 pub const MAX_PLACEHOLDER_CHARS: usize = 100;
@@ -51,7 +51,7 @@ pub struct Select {
     pub picks: Option<FieldKind>,
     /// Which kinds of channel can be picked; empty for all.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub channel_kinds: Vec<String>,
+    pub channel_kinds: Vec<ChannelKind>,
     /// Where `picks` is set the server's own choice, for apps that know no such menu.
     #[serde(default)]
     pub options: Vec<SelectOption>,
@@ -77,17 +77,16 @@ pub(super) fn validate(select: &mut Select, hidden: fn(char) -> bool) -> Result<
             return Err("a select placeholder cannot hold control or invisible characters");
         }
     }
-    super::check_channel_kinds(&select.channel_kinds)?;
     let choices = match select.picks {
         None => {
             validate_options(&mut select.options, hidden)?;
             select.options.len()
         }
-        Some(kind) if kind.is_picked() => {
+        Some(kind) if kind.is_of_ids() => {
             select.options.clear();
-            usize::from(MAX_PICKED)
+            usize::from(MAX_CHOSEN)
         }
-        Some(_) => return Err("a menu picks a person, role, person_or_role or channel"),
+        Some(_) => return Err("a menu picks people, roles, people_and_roles or channels"),
     };
     if select.max_values == 0 || usize::from(select.max_values) > choices {
         return Err("max_values must be between 1 and the number of options");

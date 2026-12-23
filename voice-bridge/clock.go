@@ -22,7 +22,8 @@ const (
 // to real time.
 type Clock struct {
 	started bool
-	// filled says that the newest time went to a frame of silence and not to the bot.
+	// filled says that the bot's own clock says nothing about the next packet, because the newest
+	// one was a frame of silence or the bot was muted since.
 	filled  bool
 	in, out uint32
 	at      time.Time
@@ -69,6 +70,9 @@ func (c *Clock) place(in, length uint32, now time.Time) (out uint32, starts, ok 
 	c.out += uint32(step)
 	return c.out, starts, true
 }
+
+// pause has the next packet follow real time and not the bot's clock.
+func (c *Clock) pause() { c.filled = c.started }
 
 // fill returns the time for a frame of silence, or false while the bot sends sound itself.
 func (c *Clock) fill(now time.Time) (uint32, bool) {

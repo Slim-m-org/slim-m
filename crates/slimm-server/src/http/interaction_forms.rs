@@ -3,7 +3,6 @@
 //! reaches the bot as an interaction of its own. See
 //! docs/decisions/0083-bot-token-reissue-select-menus-and-forms.md.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
@@ -17,23 +16,20 @@ use uuid::Uuid;
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{INTERACTION, Json, WRITE};
+use super::form_choices::Asking;
 use super::hidden_chars::is_hidden_char;
 use super::interactions::require_live_bot;
 use super::interactions::{InteractionDto, answer, own_interaction, record_and_publish};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::picked;
 use crate::components::form::{self, Answers, Form};
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId};
 use crate::permissions::Permissions;
 use crate::store::{Interaction, InteractionInput, InteractionKind, SubmissionClaim, now_ms};
 
-/// Both bodies are a few short fields; refused well before axum's 2 MB default.
-const BODY_LIMIT: usize = 64 * 1024;
-
-/// The bot can still ask in another way, so it is told apart from a form that is wrong.
-pub(crate) const FORM_NEEDS_NEWER_APP: &str = "form_needs_newer_app";
+/// Room for menus with all their options; refused well before axum's 2 MB default.
+const BODY_LIMIT: usize = 256 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -60,13 +56,6 @@ async fn open(
     let id = InteractionId(parse_uuid(&interaction_id)?);
     form::validate(&mut form, is_hidden_char).map_err(ApiError::BadRequest)?;
     let interaction = own_interaction(&state, ctx.user_id, channel_id, id).await?;
-    if form.needs_rich_app() && !interaction.rich_forms {
-        return Err(ApiError::Coded {
-            status: StatusCode::CONFLICT,
-            message: "this member's app can only show text fields in a form",
-            code: FORM_NEEDS_NEWER_APP,
-        });
-    }
     if !state.store.set_interaction_form(id, &form).await? {
         // A retry of an open whose reply was lost finishes the job instead of failing.
         let same = state.store.interaction_form(id).await?.as_ref() == Some(&form);
@@ -77,6 +66,13 @@ async fn open(
             return Ok(StatusCode::NO_CONTENT);
         }
     }
+    let asking = Asking {
+        state: &state,
+        person: interaction.clicker_id,
+        bot: ctx.user_id,
+        channel: channel_id,
+    };
+    asking.narrow(&mut form).await?;
     answer(&state, &interaction).await?;
     state.hub.publish(Event::InteractionForm {
         interaction: Arc::new(interaction),
@@ -89,11 +85,9 @@ async fn open(
 struct SubmitRequest {
     /// Chosen by the client, so a retried submission is the same one.
     id: String,
-    #[serde(default)]
-    fields: BTreeMap<String, String>,
-    /// What was chosen in the fields that are not typed in, by their `custom_id`.
-    #[serde(default)]
-    choices: BTreeMap<String, Vec<String>>,
+    /// Texts and what was chosen in the other fields, by the field's `custom_id`.
+    #[serde(flatten)]
+    answers: Answers,
 }
 
 /// The member sends their answers to the form the bot opened for them. Any
@@ -122,22 +116,20 @@ async fn submit(
         .await?
         .filter(|i| i.clicker_id == ctx.user_id && i.channel_id == channel_id)
         .ok_or(GONE)?;
-    let form = state.store.interaction_form(origin_id).await?.ok_or(GONE)?;
+    let form = state.store.interaction_form(origin_id).await?;
+    let mut form = form.ok_or(GONE)?;
     require_live_bot(&state, origin.bot_id, channel_id).await?;
-    let given = Answers {
-        fields: req.fields,
-        choices: req.choices,
+    let asking = Asking {
+        state: &state,
+        person: ctx.user_id,
+        bot: origin.bot_id,
+        channel: channel_id,
     };
-    let mut answers = form
-        .check_answers(given, is_hidden_char)
+    asking.narrow(&mut form).await?;
+    let answers = form
+        .check_answers(req.answers, is_hidden_char)
         .map_err(ApiError::BadRequest)?;
-    for field in form.fields.iter().filter(|field| field.kind.is_picked()) {
-        let Some(picked) = answers.choices.get_mut(&field.custom_id) else {
-            continue;
-        };
-        let kinds = (field.kind, field.channel_kinds.as_slice());
-        *picked = picked::checked(&state.store, ctx.user_id, kinds, picked).await?;
-    }
+    let files = asking.look_up(&form, &answers).await?;
     let display_name = state
         .store
         .user_profile(ctx.user_id)
@@ -156,9 +148,9 @@ async fn submit(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
-        rich_forms: false,
         command_kind: None,
     };
+    let given = asking.keep(&files, fresh.created_at).await?;
     match state
         .store
         .claim_form_submission(origin_id, id, &answers)
@@ -169,9 +161,14 @@ async fn submit(
         }
         SubmissionClaim::Fresh | SubmissionClaim::Replay => {}
     }
+    // A retry of one that arrived gives the bot no more time.
+    if state.store.interaction(id).await?.is_none() {
+        let held = state.hub.form_files();
+        given.into_iter().for_each(|file| held.hold(file));
+    }
     let input = InteractionInput {
-        fields: answers.fields,
-        choices: answers.choices,
+        answers,
+        files,
         origin_id: Some(origin_id),
         ..InteractionInput::default()
     };

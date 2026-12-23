@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Places one connection: shown at once under its final id, then settled by the server's reply.
 ///
-/// A direct await like `CanvasQuickPlacement`, since a connection is a one-off. The server derives the stored box from the ends, so the box sent is only the hull this client already knows.
+/// A direct await like `CanvasQuickPlacement`; several may be in flight, each under its own id. The server derives the stored box from the ends, so the box sent is only the hull this client already knows.
 library;
+
+import 'dart:async';
 
 import 'dart:ui' show Rect;
 
@@ -22,6 +24,7 @@ class CanvasEdgePlacement {
     required this.timedOutUntil,
     required this.authorId,
     required this.clearedSincePlacement,
+    required this.removeSaved,
   });
 
   final api.SlimmApi client;
@@ -33,15 +36,14 @@ class CanvasEdgePlacement {
   /// Whether a clear already applied here swept the object while its reply was in flight.
   final bool Function(api.CanvasObject object) clearedSincePlacement;
 
-  bool _inFlight = false;
+  /// Removes on the server a connection that was deleted before the server had it.
+  final Future<void> Function(String id) removeSaved;
 
   /// Places [spec], or returns null after saying why it could not be.
   Future<api.CanvasObject?> place(
     CanvasEdgeSpec spec, {
     required void Function(String message) onError,
   }) async {
-    if (_inFlight) return null;
-    _inFlight = true;
     final id = newCanvasObjectId();
     final edges = document.edges;
     final shown = CanvasEdgeInput(
@@ -52,7 +54,10 @@ class CanvasEdgePlacement {
       spec: spec,
       hull: _hullOf(spec),
     );
-    edges.applyPlaced(shown);
+    document.picks.requested(id);
+    edges
+      ..applyPlaced(shown)
+      ..saving(id);
     try {
       final placed = await retryCanvasRequest(
         () => client.placeCanvasObject(
@@ -66,20 +71,24 @@ class CanvasEdgePlacement {
           props: spec.toProps(),
         ),
       );
+      final deleted = edges.saved(id);
       if (clearedSincePlacement(placed)) {
         document
           ..removeObject(id)
           ..refresh();
+      } else if (deleted) {
+        unawaited(removeSaved(id));
+        return null;
       } else {
         applyWireEdge(document, placed);
       }
       return placed;
     } on api.ApiException catch (error) {
+      // Nothing to say about a connection that was already thrown away.
+      if (edges.saved(id)) return null;
       edges.kill(id);
       onError(_explain(error, timedOutUntil()));
       return null;
-    } finally {
-      _inFlight = false;
     }
   }
 

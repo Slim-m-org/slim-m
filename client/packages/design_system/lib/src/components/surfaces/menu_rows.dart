@@ -91,12 +91,13 @@ String _fitMiddle(
   }
 
   if (fits(text)) return text;
-  var kept = text.length - 1;
+  final glyphs = text.characters;
+  var kept = glyphs.length - 1;
   while (kept > 1) {
     final tail = (kept * 0.6).ceil();
     final head = kept - tail;
     final candidate =
-        '${text.substring(0, head).trimRight()}$_ellipsis${text.substring(text.length - tail).trimLeft()}';
+        '${glyphs.take(head).toString().trimRight()}$_ellipsis${glyphs.takeLast(tail).toString().trimLeft()}';
     if (fits(candidate)) {
       painter.dispose();
       return candidate;

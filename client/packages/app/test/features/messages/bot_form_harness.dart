@@ -40,29 +40,28 @@ const remindForm = api.BotForm(
 const fruits = [
   api.SelectChoice(label: 'Apple', value: 'a', description: 'Red'),
   api.SelectChoice(label: 'Banana', value: 'b'),
-  api.SelectChoice(label: 'Cherry', value: 'c'),
+  api.SelectChoice(label: 'Cherry', value: 'c', isDefault: true),
 ];
 
 const kindsForm = api.BotForm(
   customId: 'kinds',
   title: 'Kinds',
   submitLabel: 'Set reminder',
+  texts: [
+    api.BotFormText(at: 0, text: 'Read **me**'),
+    api.BotFormText(at: 1, text: 'After the fruit'),
+    api.BotFormText(at: 4, text: 'The end'),
+  ],
   fields: [
-    api.BotFormField(
-      customId: 'note 0',
-      label: '',
-      kind: api.BotFieldKind.note,
-      description: 'Read me',
-    ),
     api.BotFormField(
       customId: 'fruit',
       label: 'Fruit',
       kind: api.BotFieldKind.select,
       description: 'For the salad',
       options: fruits,
+      placeholder: 'Update the app to answer this',
       minValues: 2,
       maxValues: 2,
-      chosen: ['c'],
     ),
     api.BotFormField(
       customId: 'one',
@@ -77,11 +76,13 @@ const kindsForm = api.BotForm(
       customId: 'rules',
       label: 'I read the rules',
       kind: api.BotFieldKind.checkbox,
+      required: false,
     ),
     api.BotFormField(
       customId: 'who',
       label: 'Who',
-      kind: api.BotFieldKind.person,
+      kind: api.BotFieldKind.people,
+      prompt: 'Who comes?',
       required: false,
     ),
   ],
@@ -98,6 +99,7 @@ class BotFormHarness {
 Future<BotFormHarness> pumpBotForm(
   WidgetTester tester, {
   int status = 200,
+  FutureOr<http.Response> Function(http.Request)? other,
   double width = 1280,
   List<Override> overrides = const [],
 }) async {
@@ -115,6 +117,9 @@ Future<BotFormHarness> pumpBotForm(
       apiProvider.overrideWith((ref) {
         final client = testApi(
           (request) async {
+            if (other != null && !request.url.path.endsWith('/submit')) {
+              return other(request);
+            }
             paths.add(request.url.path);
             requests.add(jsonDecode(request.body) as Map<String, dynamic>);
             return http.Response(

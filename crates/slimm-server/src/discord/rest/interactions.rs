@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The first answer to an interaction.
 
-use std::collections::HashMap;
-
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -20,12 +18,10 @@ use uuid::Uuid;
 use super::caller::{Ask, At, switch};
 use super::visit::Visit;
 use crate::discord::Discord;
-use crate::discord::compose::{Uploaded, change, draft, native_names, read};
+use crate::discord::compose::{Uploaded, change, draft, read};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::interactions::answer::Answering;
 use crate::discord::interactions::{modal, number, wire_kind};
-use crate::discord::view::View;
-use crate::http::FORM_NEEDS_NEWER_APP;
 use crate::http::ws::bridge::type_in;
 use crate::ids::MessageId;
 
@@ -181,9 +177,8 @@ async fn open(answering: Answering<'_>, callback: &Callback) -> Answer<Done> {
     if wire_kind(interaction.kind) == Some(MODAL_SUBMIT) {
         return Err(wrong_kind());
     }
-    let modal = data::<Modal>(callback)?;
-    let view = answering.bot.view;
-    let form = modal::form(&modal, &known(view, &modal).await?)?;
+    let mut form = modal::form(&data::<Modal>(callback)?)?;
+    modal::to_native_ids(answering.bot.view, &mut form).await?;
     let sent = callback
         .data
         .as_ref()
@@ -200,33 +195,8 @@ async fn open(answering: Answering<'_>, callback: &Callback) -> Answer<Done> {
         .native
         .done(axum::http::Method::POST, &path, Some(&form))
         .await;
-    if let Err(refused) = &opened
-        && refused.code.as_deref() == Some(FORM_NEEDS_NEWER_APP)
-    {
-        let said = "The app of this person only shows text inputs in a modal.";
-        return Err(FieldErrors::one("data.components", "COMPONENT_TYPE_INVALID", said).into());
-    }
     opened.or_unknown(error::UNKNOWN_INTERACTION)?;
     Ok(Done { message: None })
-}
-
-/// Looks up whom the texts of `modal` name, and what it has chosen already.
-async fn known(view: &View, modal: &Modal) -> anyhow::Result<modal::Known> {
-    let ids = view.ids();
-    let mut picked = HashMap::new();
-    for (kind, id) in modal::presets(modal) {
-        let found = match kind.as_str() {
-            "user" => ids.find_user(id).await?.map(|user| user.to_string()),
-            "role" => ids.find_role(id).await?.map(|role| role.to_string()),
-            "channel" => ids.find_channel(id).await?.map(|one| one.to_string()),
-            _ => None,
-        };
-        picked.extend(found.map(|found| (id, found)));
-    }
-    Ok(modal::Known {
-        names: native_names(view, &modal::texts(modal)).await?,
-        picked,
-    })
 }
 
 fn suggest(visit: &Visit, callback: Callback) -> Answer<StatusCode> {

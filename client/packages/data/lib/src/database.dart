@@ -270,6 +270,10 @@ extension MessageRowMapping on MessageRow {
       );
 }
 
+/// The schema this build reads and writes; two browser tabs share one open
+/// database only when they agree on it.
+const slimmSchemaVersion = 38;
+
 @DriftDatabase(
   tables: [
     Channels,
@@ -277,14 +281,15 @@ extension MessageRowMapping on MessageRow {
     ChannelCategories,
     ChannelDrafts,
     PendingAttachments,
-    CanvasPersonalLayouts
+    CanvasPersonalLayouts,
+    StoreOwners
   ],
 )
 class SlimmDatabase extends _$SlimmDatabase {
   SlimmDatabase(super.e);
 
   @override
-  int get schemaVersion => 37;
+  int get schemaVersion => slimmSchemaVersion;
 
   /// An older build that opens this cache stamps its own lower version on it
   /// and keeps the newer columns, so the next upgrade meets columns it already has.
@@ -292,13 +297,22 @@ class SlimmDatabase extends _$SlimmDatabase {
     Migrator m,
     TableInfo<Table, Object?> table,
     GeneratedColumn column,
+  ) =>
+      _addMissingColumns(m, table, [column]);
+
+  Future<void> _addMissingColumns(
+    Migrator m,
+    TableInfo<Table, Object?> table,
+    List<GeneratedColumn> columns,
   ) async {
     final existing = await customSelect(
       'SELECT name FROM pragma_table_info(?)',
       variables: [Variable.withString(table.actualTableName)],
     ).get();
-    if (existing.any((row) => row.read<String>('name') == column.name)) return;
-    await m.addColumn(table, column);
+    final names = {for (final row in existing) row.read<String>('name')};
+    for (final column in columns) {
+      if (!names.contains(column.name)) await m.addColumn(table, column);
+    }
   }
 
   /// Caches from before v26 already hold messages_channel_seq, made by hand at open.
@@ -306,6 +320,21 @@ class SlimmDatabase extends _$SlimmDatabase {
         index.createStatementsByDialect.values.first
             .replaceFirst('CREATE INDEX ', 'CREATE INDEX IF NOT EXISTS '),
       );
+
+  /// Finishes what an earlier creation began, by this build or an older one: a
+  /// browser stores the tables before the version that says they are complete.
+  Future<void> _create(Migrator m) async {
+    for (final entity in allSchemaEntities) {
+      if (entity is Index) {
+        await _createIndexOnce(entity);
+        continue;
+      }
+      await m.create(entity);
+      if (entity is TableInfo<Table, Object?>) {
+        await _addMissingColumns(m, entity, entity.$columns);
+      }
+    }
+  }
 
   /// Each step runs when the upgrade starts below its version (and at or
   /// above [_UpgradeStep.minFrom]); order matters, a step may rely on earlier ones.
@@ -429,8 +458,13 @@ class SlimmDatabase extends _$SlimmDatabase {
           () => _addColumnOnce(
               m, pendingAttachments, pendingAttachments.attachmentInfo),
         ),
+        // An older build that ran in between may have changed whose rows these are.
+        _UpgradeStep(37, () async {
+          await m.deleteTable(storeOwners.actualTableName);
+          await m.createTable(storeOwners);
+        }),
         _UpgradeStep(
-            37, () => _addColumnOnce(m, channels, channels.privateUnder)),
+            38, () => _addColumnOnce(m, channels, channels.privateUnder)),
       ];
 
   /// How each schema version is reached. Most add a column in place that the
@@ -440,12 +474,15 @@ class SlimmDatabase extends _$SlimmDatabase {
   /// op log existed).
   @override
   MigrationStrategy get migration => MigrationStrategy(
+        onCreate: _create,
         onUpgrade: (m, from, to) async {
           for (final step in _upgradeSteps(m)) {
             if (step.applies(from)) await step.run();
           }
         },
         beforeOpen: (details) async {
+          // A browser's file is not encrypted, so what is deleted must not stay readable in it.
+          await customStatement('PRAGMA secure_delete = ON');
           // The ids of a send that landed or was discarded have nothing left to retry.
           await customStatement(
             'DELETE FROM pending_attachments WHERE message_id NOT IN '

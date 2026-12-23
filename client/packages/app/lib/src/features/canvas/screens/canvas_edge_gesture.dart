@@ -72,6 +72,7 @@ class CanvasEdgeGesture {
     required this.tool,
     required this.touch,
     required this.manageCanvas,
+    required this.onPlaced,
   }) {
     document.selectedObjectId.addListener(syncDots);
     document.edges.pickKey = pickKey;
@@ -84,6 +85,9 @@ class CanvasEdgeGesture {
   final bool Function() touch;
   final bool Function() manageCanvas;
 
+  /// A connection landed, asked for with [startedWith] armed.
+  final void Function(String id, CanvasTool startedWith) onPlaced;
+
   CanvasDocument get document => engine.document;
   CanvasEdges get _edges => document.edges;
 
@@ -94,6 +98,7 @@ class CanvasEdgeGesture {
     timedOutUntil: () => ref.read(meProvider).valueOrNull?.timedOutUntil,
     authorId: () => ref.read(meProvider).valueOrNull?.id,
     clearedSincePlacement: engine.sync.clearedSincePlacement,
+    removeSaved: engine.ops.eraseHiddenEdge,
   );
 
   final _labels = EdgeLabels(fontFamily: AppFonts.sans);
@@ -241,19 +246,21 @@ class CanvasEdgeGesture {
     cancelPick();
     if (target == null) return;
     final style = ref.read(canvasActiveEdgeStyleProvider);
-    final placed = await _placement.place(
+    await _place(
       CanvasEdgeSpec(
         from: AttachedEnd(from),
         to: AttachedEnd(target),
         arrow: style.arrow,
         colorKey: style.colorKey,
       ),
-      onError: engine.reportError,
     );
-    if (placed != null) {
-      engine.ops.recordDraw([placed.id]);
-      document.selectedObjectId.value = placed.id;
-    }
+  }
+
+  /// The reply can be slow, so what the person does meanwhile is noted before it is sent.
+  Future<void> _place(CanvasEdgeSpec spec) async {
+    final startedWith = tool();
+    final placed = await _placement.place(spec, onError: engine.reportError);
+    if (placed != null) onPlaced(placed.id, startedWith);
   }
 
   /// A press at [world]; true when it belongs to a connection and the select gesture must stand down.
@@ -374,15 +381,14 @@ class CanvasEdgeGesture {
   Future<void> end() async {
     final drag = _drag;
     _drag = null;
-    switch (drag) {
-      case _Draw draw:
-        await _finishDraw(draw);
-      case _Reattach reattach:
-        await _finishReattach(reattach);
-      case null:
-        break;
-    }
+    final sent = switch (drag) {
+      _Draw draw => _finishDraw(draw),
+      _Reattach reattach => _finishReattach(reattach),
+      null => null,
+    };
+    // Before the reply: by then another line may be being drawn.
     _edges.draft.value = null;
+    await sent;
     syncDots();
   }
 
@@ -400,11 +406,7 @@ class CanvasEdgeGesture {
       arrow: style.arrow,
       colorKey: style.colorKey,
     );
-    final placed = await _placement.place(spec, onError: engine.reportError);
-    if (placed != null) {
-      engine.ops.recordDraw([placed.id]);
-      document.selectedObjectId.value = placed.id;
-    }
+    await _place(spec);
   }
 
   Future<void> _finishReattach(_Reattach drag) async {

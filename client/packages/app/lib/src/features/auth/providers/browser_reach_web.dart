@@ -6,6 +6,7 @@
 /// address is up without needing the server to allow this origin.
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
@@ -34,3 +35,14 @@ Future<bool?> answersOutsideBrowserRules(Uri server) async {
 }
 
 bool browserSaysOnline() => web.window.navigator.onLine;
+
+/// Each time the browser says its network connection is back.
+Stream<void> browserCameOnline() {
+  late final StreamController<void> events;
+  final online = (() => events.add(null)).toJS;
+  events = StreamController<void>(
+    onListen: () => web.window.addEventListener('online', online),
+    onCancel: () => web.window.removeEventListener('online', online),
+  );
+  return events.stream;
+}

@@ -43,12 +43,49 @@ class JellyfinDirectClient {
       'MediaBrowser ${token == null ? '' : 'Token="$token", '}'
       'Client="slim-m", Device="slim-m", DeviceId="$deviceId", Version="1"';
 
+  static const int _maxRedirects = 3;
+
+  /// A GET that follows a redirect only within the server it was sent to.
+  Future<http.Response> _get(
+    Uri uri, {
+    Map<String, String> headers = const {},
+  }) async {
+    var at = uri;
+    for (var hop = 0; ; hop++) {
+      final request = http.Request('GET', at)
+        ..followRedirects = false
+        ..headers.addAll(headers);
+      final response = await http.Response.fromStream(
+        await _http.send(request),
+      );
+      final location = response.headers['location'];
+      if (response.statusCode < 300 ||
+          response.statusCode >= 400 ||
+          location == null ||
+          hop == _maxRedirects) {
+        return response;
+      }
+      final next = at.resolve(location);
+      if (!_sameServer(at, next)) return response;
+      at = next;
+    }
+  }
+
+  /// The same host and port, or that host's move from http to https.
+  static bool _sameServer(Uri from, Uri to) =>
+      from.host == to.host &&
+      (from.origin == to.origin ||
+          (from.scheme == 'http' &&
+              to.scheme == 'https' &&
+              from.port == 80 &&
+              to.port == 443));
+
   /// Whether the media server answers at [baseUrl] from this device.
   Future<bool> reachable(String baseUrl) async {
     try {
-      final response = await _http
-          .get(Uri.parse('$baseUrl/System/Info/Public'))
-          .timeout(_timeout);
+      final response = await _get(
+        Uri.parse('$baseUrl/System/Info/Public'),
+      ).timeout(_timeout);
       return response.statusCode == 200;
     } on Object catch (error, stack) {
       AppLog.swallowed(
@@ -66,15 +103,20 @@ class JellyfinDirectClient {
     required String username,
     required String password,
   }) async {
-    final response = await _http
-        .post(
-          Uri.parse('$baseUrl/Users/AuthenticateByName'),
-          headers: {
+    // A password is never re-sent wherever a redirect points.
+    final request =
+        http.Request('POST', Uri.parse('$baseUrl/Users/AuthenticateByName'))
+          ..followRedirects = false
+          ..headers.addAll({
             'authorization': _auth(),
             'content-type': 'application/json',
-          },
-          body: jsonEncode({'Username': username, 'Pw': password}),
-        )
+          })
+          ..bodyBytes = utf8.encode(
+            jsonEncode({'Username': username, 'Pw': password}),
+          );
+    final response = await _http
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(_timeout);
     if (response.statusCode == 401 || response.statusCode == 400) {
       throw const JellyfinSignInRefused();
@@ -97,12 +139,10 @@ class JellyfinDirectClient {
     JellyfinSession session,
     String itemId,
   ) async {
-    final response = await _http
-        .get(
-          Uri.parse('$baseUrl/Users/${session.userId}/Items/$itemId'),
-          headers: {'authorization': _auth(session.token)},
-        )
-        .timeout(_timeout);
+    final response = await _get(
+      Uri.parse('$baseUrl/Users/${session.userId}/Items/$itemId'),
+      headers: {'authorization': _auth(session.token)},
+    ).timeout(_timeout);
     if (response.statusCode == 200) return true;
     if (response.statusCode == 404) return false;
     if (response.statusCode == 401) throw const JellyfinUnauthorized();

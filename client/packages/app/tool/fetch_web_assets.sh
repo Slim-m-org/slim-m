@@ -17,8 +17,8 @@ WEB=web
 # Digests are the contract: a mismatched worker fails at runtime in the browser, not at build.
 SQLITE3_VERSION=3.6.0
 SQLITE3_SHA=13d3f11d05b39ba0618a7115fb41640a5d48b6300f5d3f325f554b42bd6688a4
-DRIFT_VERSION=2.35.0
-DRIFT_SHA=df0066e75363a9bed59a14eedbbded421c1f5910f8379812df164716aa2e6eed
+DRIFT_VERSION=2.35.2
+DRIFT_SHA=191fc9db018d2bbecb1723e81118fcf2c5c094df8644c2fcba2ed51df061e90a
 
 pinned() {
   local name=$1

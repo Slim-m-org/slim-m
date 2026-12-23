@@ -3,6 +3,8 @@
 
 use flate2::{Compress, Compression, FlushCompress};
 
+use super::encoding::Written;
+
 /// The largest block zstd allows in the window announced below.
 const ZSTD_BLOCK: usize = 128 * 1024;
 /// Magic number, no flags, and a window of 128 KiB.
@@ -36,16 +38,20 @@ impl Packing {
         }
     }
 
-    pub(super) fn pack(&mut self, frame: &str) -> anyhow::Result<Packed> {
+    pub(super) fn pack(&mut self, frame: Written<'_>) -> anyhow::Result<Packed> {
         match self {
-            Self::Plain => Ok(Packed::Text(frame.to_owned())),
-            Self::Zlib(stream) => deflate(stream, frame.as_bytes()).map(Packed::Binary),
+            Self::Plain => Ok(match frame {
+                Written::Text(text) => Packed::Text(text.to_owned()),
+                Written::Term(term) => Packed::Binary(term),
+            }),
+            Self::Zlib(stream) => deflate(stream, frame.bytes()).map(Packed::Binary),
             Self::Zstd(opened) => {
+                let frame = frame.bytes();
                 let mut out = Vec::with_capacity(frame.len() + 16);
                 if !std::mem::replace(opened, true) {
                     out.extend(ZSTD_OPENING);
                 }
-                for block in frame.as_bytes().chunks(ZSTD_BLOCK) {
+                for block in frame.chunks(ZSTD_BLOCK) {
                     // Size above a two-bit type, raw, above the bit that marks a last block.
                     let header = u32::try_from(block.len())? << 3;
                     out.extend(&header.to_le_bytes()[..3]);
@@ -76,7 +82,7 @@ mod tests {
     use super::*;
 
     fn bytes(packing: &mut Packing, frame: &str) -> Vec<u8> {
-        match packing.pack(frame).unwrap() {
+        match packing.pack(Written::Text(frame)).unwrap() {
             Packed::Binary(bytes) => bytes,
             Packed::Text(_) => panic!("not compressed"),
         }

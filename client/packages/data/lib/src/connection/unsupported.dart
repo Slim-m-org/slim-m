@@ -16,8 +16,27 @@ Future<QueryExecutor> openSlimmDatabase({
   String? directoryPath,
   String? fileName,
   void Function(DatabaseResetReason reason)? onReset,
+  bool lastTry = true,
 }) {
   throw UnsupportedError(
     'no sqlite3 backend compiled for this platform',
   );
+}
+
+/// Always throws, as [openSlimmDatabase] does.
+Future<void> clearSlimmDatabase({String? fileName}) {
+  throw UnsupportedError('only a browser database is cleared by the app');
+}
+
+/// Always throws, as [openSlimmDatabase] does.
+Future<void> deleteSlimmDatabase({
+  required String fileName,
+  String? directoryPath,
+}) {
+  throw UnsupportedError('no sqlite3 backend compiled for this platform');
+}
+
+/// Always throws, as [openSlimmDatabase] does.
+Future<List<String>> generatedDatabaseFiles({String? directoryPath}) {
+  throw UnsupportedError('no sqlite3 backend compiled for this platform');
 }

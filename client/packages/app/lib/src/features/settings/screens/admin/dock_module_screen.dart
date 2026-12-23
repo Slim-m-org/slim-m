@@ -177,6 +177,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
         verified: dockIsVerified(widget.source),
         approved: initial,
         localNetwork: _localFor(manifest, current, initial),
+        withdrawnReason: _withdrawnReason(manifest),
       );
       if (choice == null || !mounted) return;
       consented = true;
@@ -229,6 +230,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       manifest: manifest,
       verified: dockIsVerified(widget.source),
       isUpdate: wasInstalled,
+      withdrawnReason: _withdrawnReason(manifest),
     );
     if (!agreed || !mounted) return;
     final tokenSlot = _tokenSlot;
@@ -314,6 +316,12 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     setState(() => _busy = false);
   }
 
+  String? _withdrawnReason(api.DockManifest manifest) => dockWithdrawnReason(
+    ref.read(dockCatalogProvider).valueOrNull,
+    widget.source,
+    manifest,
+  );
+
   /// False when the admin declined or left the screen; true when no consent was due.
   Future<bool> _consented(
     api.DockManifest manifest,
@@ -327,6 +335,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       newCapabilities: asked,
       verified: verified,
       firstInstall: !wasInstalled,
+      withdrawn: _withdrawnReason(manifest) != null,
     );
     if (!needed) return true;
     final agreed = await showDockInstallConsent(
@@ -338,6 +347,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       installed: current,
       localNetwork: _localFor(manifest, current, approved),
       changes: dockConsentChanges(manifest, current),
+      withdrawnReason: _withdrawnReason(manifest),
     );
     return agreed && mounted;
   }
@@ -498,6 +508,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
           sourceRepo: sourceRepo,
           verified: dockIsVerified(widget.source),
           installed: installed,
+          withdrawnReason: _withdrawnReason(m),
           approvedHostCapabilities: _approvedFor(m, installed),
           reapprove: _reapprovalsFor(m, installed),
           onApproveAgain: installed == null

@@ -153,12 +153,10 @@ void main() {
           ],
         },
       ],
-      'rich_forms': true,
     });
     expect(bodies.last, {
       'id': 'r2',
       'options': <Object>[],
-      'rich_forms': true,
       'target_id': 'm1',
     });
   });

@@ -15,6 +15,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
+import '../../composer/providers/picker_holders.dart';
 import '../../composer/widgets/photo_name.dart';
 
 export 'picked_copies_none.dart' if (dart.library.io) 'picked_copies_io.dart';
@@ -112,22 +113,6 @@ final systemPhotoPickerProvider = Provider<SystemPhotoPicker>((ref) {
   return ({required bool videos, required bool multiple}) =>
       _pickFromSystem(log, made, videos: videos, multiple: multiple);
 });
-
-/// The paths the photo picker copied, so they can be deleted once unread.
-class PickedCopyLog {
-  final Set<String> _paths = {};
-
-  void record(Iterable<String> paths) => _paths.addAll(paths);
-
-  /// Hands over every recorded path and forgets them.
-  List<String> drain() {
-    final taken = _paths.toList();
-    _paths.clear();
-    return taken;
-  }
-}
-
-final pickedCopyLogProvider = Provider<PickedCopyLog>((ref) => PickedCopyLog());
 
 final class _PickedXFile extends PlatformFile {
   _PickedXFile(this._file, this.name);

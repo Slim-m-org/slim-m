@@ -136,6 +136,15 @@ abstract final class Routes {
   static bool opensDetails(Uri uri) =>
       queryParam(uri, _openDetailsQuery) == '1';
 
+  /// The channel [uri] reads the chat of, from a `openChat` channel route or a message link; null for any other.
+  static String? chatArrivalChannel(Uri uri) {
+    final parts = uri.pathSegments;
+    if (parts.length < 2 || parts.first != 'channels') return null;
+    final isMessage = parts.length == 4 && parts[2] == 'm';
+    if (!isMessage && !(parts.length == 2 && opensChat(uri))) return null;
+    return parts[1];
+  }
+
   /// The pattern go_router matches, as distinct from a built path.
   static const channelPattern = '/channels/:channelId';
 

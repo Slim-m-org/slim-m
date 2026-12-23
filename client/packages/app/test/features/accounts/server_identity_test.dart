@@ -11,6 +11,7 @@ import 'package:slimm_app/src/features/accounts/providers/account.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_providers.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_unread.dart';
 import 'package:slimm_app/src/features/accounts/widgets/account_server_label.dart';
+import 'package:slimm_app/src/features/accounts/widgets/from_container.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/widgets/space_icon.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -77,6 +78,19 @@ Widget _naming(AccountEntry entry) => ServerIdentity(
   builder: (context, name, _) => Text(name, textDirection: TextDirection.ltr),
 );
 
+/// Runs [onPaint] in the first paint, after that frame's builds are done.
+class _OnPaint extends CustomPainter {
+  _OnPaint(this.onPaint);
+
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(_OnPaint oldDelegate) => false;
+}
+
 void main() {
   setUp(() {
     _disposed.clear();
@@ -121,6 +135,37 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('renamed'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a change heard after the build but in the same frame asks for '
+      'the frame that shows it', (tester) async {
+    final value = StateProvider<String>((ref) => 'before');
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      Column(
+        textDirection: TextDirection.ltr,
+        children: [
+          FromContainer<String>(
+            container: container,
+            provider: value,
+            builder: (context, text) =>
+                Text(text, textDirection: TextDirection.ltr),
+          ),
+          CustomPaint(
+            painter: _OnPaint(
+              () => container.read(value.notifier).state = 'after',
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(find.text('before'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+
+    await tester.pump();
+    expect(find.text('after'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

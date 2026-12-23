@@ -79,6 +79,13 @@ Future<ui.Image> paintLoungeGlow(CanvasDocument document) async {
     Offset.zero & loungeGlowSize,
     Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
   );
+  FramePainter.still(
+      document: document,
+      ink: AppCanvasColors.annotation,
+      inkColors: canvasPenInkByKey,
+    )
+    ..paint(canvas, loungeGlowSize)
+    ..dispose();
   StrokePainter(
     document: document,
     ink: AppCanvasColors.annotation,

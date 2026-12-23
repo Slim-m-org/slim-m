@@ -31,15 +31,27 @@ const String interruptedSendReason =
 /// did reach the server before the process died lands on the same row instead
 /// of posting twice.
 ///
-/// **Only ever called as the store is opened**, before the run that opens it
+/// **Without a limit, only ever called as the store is opened**, before the run that opens it
 /// can issue a send of its own. A row found then belongs to a process that no
 /// longer exists; the same sweep run mid-session could catch a live request.
+/// Another browser tab can have one too, so [startedBefore] limits the sweep to
+/// sends older than any that can still be running. With that limit it is also
+/// safe to run later, which is how a send cut off just before the open ends.
 /// A top-level function taking the store, the shape `message_store_batch`
 /// already uses, rather than a method on [MessageStore]: that class sits three
 /// lines under its file's ceiling, and this has exactly one caller.
-Future<int> failInterruptedSends(MessageStore store) =>
+Future<int> failInterruptedSends(
+  MessageStore store, {
+  DateTime? startedBefore,
+}) =>
     (store.db.update(store.db.messages)
-          ..where((m) => m.pending.equalsExp(const Constant(true))))
+          ..where((m) => m.pending.equalsExp(const Constant(true)))
+          ..where(
+            (m) => startedBefore == null
+                ? const Constant(true)
+                : m.createdAt
+                    .isSmallerThanValue(startedBefore.millisecondsSinceEpoch),
+          ))
         .write(
       const MessagesCompanion(
         pending: Value(false),

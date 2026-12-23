@@ -261,6 +261,24 @@ async fn emoji_have_a_budget_of_their_own() {
     assert_eq!(world.get(&own).await["items"].as_array().unwrap().len(), 1);
 }
 
+/// Two processes of one bot put up the same set, so half of it is refused for its name.
+#[tokio::test]
+async fn only_a_picture_that_is_checked_counts_for_the_hour() {
+    let (world, limiter, key) = limited_with("emoji-hour-names", PLAIN).await;
+    let own = own_shelf(&world);
+    leave(&limiter, Class::BotOwnEmojiHourly, &key, 2.0);
+    world.ok("POST", &own, still("blob")).await;
+    for _ in 0..3 {
+        world
+            .refused(("POST", &own), still("blob"), 400, 50035)
+            .await;
+    }
+    let broken = asked("broken", "png", b"no picture");
+    world.refused(("POST", &own), broken, 400, 50035).await;
+    let late = world.call("POST", &own, still("blob2")).await;
+    assert_eq!(late.status, 429, "{}", late.body);
+}
+
 /// Adding and deleting over and over ends for the hour, and the Space's emoji are not touched.
 #[tokio::test]
 async fn a_bot_adds_no_more_of_its_own_than_its_hour_allows() {

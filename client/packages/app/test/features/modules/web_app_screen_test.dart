@@ -265,6 +265,18 @@ void main() {
     expect(rig.host.calls, isEmpty);
   });
 
+  webAppTest('a full room still seats a player who already holds a seat', (
+    tester,
+  ) async {
+    final rig = WebAppRig(
+      server: WebAppServer(playing: 12, players: const ['self', 'other']),
+    );
+    await rig.pump(tester);
+    await rig.openPage(tester);
+    expect(find.text('This room is full right now.'), findsNothing);
+    expect(rig.server.sessions, 1);
+  });
+
   webAppTest('switching account closes the page', (tester) async {
     final rig = WebAppRig();
     await rig.pump(tester);

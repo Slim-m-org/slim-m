@@ -62,4 +62,49 @@ void main() {
 
     expect(log.entries.single.detail, isNot(contains('\n')));
   });
+
+  test('an edit names what was edited, not always a note', () {
+    final log = CanvasActivityLog(
+      isBlocked: (_) => false,
+      kindOf: (id) => {'f': 'frame', 'e': 'edge'}[id],
+    );
+    addTearDown(log.dispose);
+    for (final id in ['f', 'e', 'gone']) {
+      log.recordEditedLive('op-$id', id);
+    }
+
+    expect(log.entries.map(describeCanvasActivityEntry), [
+      'A frame was edited.',
+      'A connection was edited.',
+      'An object was edited.',
+    ]);
+  });
+
+  test('stamps and module tiles are not called strokes', () {
+    String placed(String kind) => describeCanvasActivityEntry(
+      CanvasActivityEntry(
+        id: kind,
+        kind: CanvasActivityKind.placed,
+        actorId: null,
+        objectKind: kind,
+        at: DateTime(2026),
+      ),
+    );
+
+    expect(placed('emoji'), 'Someone placed an emoji stamp.');
+    expect(placed('module'), 'Someone placed a module tile.');
+    expect(
+      describeCanvasActivityEntry(
+        CanvasActivityEntry(
+          id: 'c',
+          kind: CanvasActivityKind.cleared,
+          actorId: 'a',
+          clearScope: const api.CanvasClearScope(kinds: ['emoji', 'module']),
+          at: DateTime(2026),
+        ),
+        nameFor: (_) => 'Alice',
+      ),
+      'Alice cleared the emoji stamps, module tiles.',
+    );
+  });
 }

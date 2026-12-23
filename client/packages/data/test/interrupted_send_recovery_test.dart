@@ -54,6 +54,19 @@ void main() {
     );
   });
 
+  test('with a time limit, a send that may still be running is left alone',
+      () async {
+    await pending('local-1');
+    final now = DateTime.now();
+
+    final early = now.subtract(const Duration(minutes: 5));
+    expect(await failInterruptedSends(store, startedBefore: early), 0);
+
+    final late = now.add(const Duration(minutes: 5));
+    expect(await failInterruptedSends(store, startedBefore: late), 1);
+    expect(await store.failedMessages(), hasLength(1));
+  });
+
   test('the sweep turns it into a failure both paths can act on', () async {
     await pending('local-1');
 

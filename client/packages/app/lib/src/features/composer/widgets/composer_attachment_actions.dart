@@ -18,6 +18,7 @@ import 'composer_clipboard_paste.dart';
 import 'composer_extras.dart';
 import 'composer_photo_strip.dart';
 import 'gif_picker.dart' as gif;
+import 'picker_temp_files.dart';
 import 'poll_composer_sheet.dart';
 
 class ComposerAttachmentActions {
@@ -75,9 +76,10 @@ class ComposerAttachmentActions {
         canPasteImage: composerClipboardPasteAvailable(
           platform: Theme.of(context).platform,
         ),
-        onPasteImage: keepKeyboard(
-          () => unawaited(pasteClipboardImage(stageAttachment, setError)),
-        ),
+        onPasteImage: keepKeyboard(() {
+          final target = attachments();
+          unawaited(pasteClipboardImage(target.stage, setError));
+        }),
         onPoll: keepKeyboard(() => showPollComposerSheet(context, channelId)),
         onCode: keepKeyboard(onInsertCode),
         // Only when there is something to launch; an empty menu entry would dead-end.
@@ -117,12 +119,18 @@ class ComposerAttachmentActions {
   /// Cleared up front so a successful retry leaves no stale failure on screen.
   Future<void> pickAttachment(AttachmentSource source) {
     setError(null);
+    // The staging the pick began in, not whichever one is docked when the picker closes.
+    final target = attachments();
     return runAttachmentPick(
       pick: ref.read(attachmentBatchPickerProvider(source)),
       focus: focus,
       isMounted: isMounted,
       onPickerFailed: () => setError('Could not open the file picker.'),
-      stage: stageFile,
+      stage: target.stageFile,
+      tempFiles: ref.read(pickerTempFilesProvider),
+      onStageFailed: (name) {
+        if (isMounted()) setError('Could not read $name.');
+      },
     );
   }
 
@@ -138,8 +146,9 @@ class ComposerAttachmentActions {
   /// Pasted files stage under their own names, each through the picker's path.
   void handlePastedFiles(List<DropItem> files) {
     setError(null);
+    final target = attachments();
     for (final file in files) {
-      unawaited(stageFile(dropFileSource(file)));
+      unawaited(target.stageFile(dropFileSource(file)));
     }
   }
 

@@ -485,7 +485,7 @@ impl View {
             signature: cdn::Signed {
                 hash: &file.id,
                 reader: self.bot().0,
-                private: file.private,
+                access: cdn::Access::on_message(file.private),
             },
         };
         let url = self.origin.http(&place.signed_path(&page.key));

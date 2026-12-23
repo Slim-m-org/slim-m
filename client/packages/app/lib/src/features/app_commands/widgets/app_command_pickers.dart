@@ -38,6 +38,7 @@ class AppCommandSlot {
     this.staysOpen = false,
     this.taken = const {},
     this.details = const {},
+    this.prompt,
   });
 
   final api.AppCommandOption option;
@@ -56,6 +57,9 @@ class AppCommandSlot {
 
   /// A few more words on some of the choices, by value.
   final Map<Object, String> details;
+
+  /// Stands in the empty field instead of the picker's own words.
+  final String? prompt;
 }
 
 bool _matches(String name, String query) =>
@@ -81,7 +85,7 @@ AppCommandPickField _field(
     for (final pick in all)
       if (!slot.taken.contains(pick.value) && matching(pick)) pick,
   ],
-  placeholder: placeholder,
+  placeholder: slot.prompt ?? placeholder,
   busy: busy,
   emptyMessage: emptyMessage,
   enabled: slot.enabled,
@@ -268,12 +272,25 @@ List<_HeldRole> _heldRoles(List<api.UserProfile> members) {
 const int kDiscordText = 0;
 const int kDiscordVoice = 2;
 
+/// The channels this person sees. Threads are not among them.
 class ChannelPicker extends ConsumerWidget {
-  const ChannelPicker({super.key, required this.slot});
+  const ChannelPicker({super.key, required this.slot, this.kinds});
 
   final AppCommandSlot slot;
 
+  /// The kinds a bot's menu takes, by their names in the schema, empty for
+  /// all; null for a command, which goes by the types of its option.
+  final List<String>? kinds;
+
+  bool _takes(String kind) => kinds!.isEmpty || kinds!.contains(kind);
+
   bool _accepts(api.Channel channel) {
+    if (kinds != null) {
+      return _takes(switch (channel.kind) {
+        'voice' || 'canvas' => channel.kind,
+        _ => 'text',
+      });
+    }
     final types = slot.option.channelTypes;
     if (types.isEmpty) return true;
     return types.contains(
@@ -285,6 +302,9 @@ class ChannelPicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final loaded = ref.watch(myVisibleChannelsProvider);
+    final categories = kinds != null && _takes('category')
+        ? ref.watch(shownCategoriesProvider)
+        : const AsyncData(<api.ChannelCategory>[]);
     return _field(
       slot,
       [
@@ -302,10 +322,25 @@ class ChannelPicker extends ConsumerWidget {
                 ),
               ),
             ),
+        for (final category
+            in categories.valueOrNull ?? const <api.ChannelCategory>[])
+          AppCommandPick(
+            value: category.id,
+            label: category.name,
+            body: _NamedRow(
+              name: category.name,
+              detail: 'Category',
+              leading: Icon(
+                AppIcons.category,
+                size: AppSizes.icon16,
+                color: tokens.textSecondary,
+              ),
+            ),
+          ),
       ],
       placeholder: 'Search channels',
-      busy: loaded.isLoading,
-      emptyMessage: loaded.hasError
+      busy: loaded.isLoading || categories.isLoading,
+      emptyMessage: loaded.hasError || categories.hasError
           ? 'Could not load the channels.'
           : 'Nothing matches.',
       matching: (pick) => _matches(pick.label, slot.entry.text),

@@ -16,7 +16,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart' show Channel, ChannelKinds;
-import 'package:slimm_design_system/design_system.dart' show AppIcons;
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';

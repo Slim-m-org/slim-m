@@ -9,9 +9,12 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
 import '../../../providers/providers.dart';
+import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../providers/canvas_comments.dart';
+import '../providers/canvas_typed_text.dart';
+import 'canvas_comment_drafts.dart';
 import 'canvas_comment_field.dart';
 import 'canvas_comment_text.dart';
 
@@ -39,9 +42,9 @@ class CanvasCommentsPanel extends ConsumerStatefulWidget {
 }
 
 class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
-  final _draft = TextEditingController();
+  late final CanvasCommentDrafts _drafts;
   bool _busy = false;
-  String? _error;
+  String? _deleting;
 
   CanvasThreadKey get _key =>
       (channelId: widget.channelId, objectId: widget.objectId);
@@ -49,6 +52,18 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
   @override
   void initState() {
     super.initState();
+    _drafts = CanvasCommentDrafts(
+      outbox: ref.read(canvasCommentOutboxProvider),
+      order: ref.read(canvasCommentOrderProvider),
+      thread: ref.read(canvasThreadProvider(_key).notifier),
+      key: _key,
+    );
+    ref.listenManual(canvasThreadProvider(_key), (_, thread) {
+      if (thread.loaded) {
+        _drafts.onThread(thread.comments, deleting: _deleting);
+      }
+    }, fireImmediately: true);
+    _drafts.addListener(() => setState(() {}));
     Future<void>.microtask(
       () => ref
           .read(canvasCommentCountsProvider(widget.channelId).notifier)
@@ -58,38 +73,33 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
 
   @override
   void dispose() {
-    _draft.dispose();
+    _drafts.dispose();
     super.dispose();
   }
 
-  Future<void> _run(
-    Future<void> Function() write, {
-    VoidCallback? onDone,
-  }) async {
+  /// Runs a change that holds no text; one at a time.
+  Future<void> _run(Future<void> Function() write) async {
     if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
+    _drafts.error = null;
     try {
       await write();
-      onDone?.call();
     } on api.ApiException catch (error, stack) {
       api.reportFailure(api.LogTag.ui, 'change a canvas comment', error, stack);
-      if (mounted) {
-        setState(() => _error = 'That did not go through. Try again.');
-      }
+      if (mounted) _drafts.error = 'That did not go through. Try again.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _post() async {
-    final body = _draft.text.trim();
-    if (body.isEmpty) return;
-    final thread = ref.read(canvasThreadProvider(_key).notifier);
-    await _run(() => thread.post(body), onDone: _draft.clear);
-  }
+  Future<void> _delete(String commentId) => _run(() async {
+    _deleting = commentId;
+    try {
+      await ref.read(canvasThreadProvider(_key).notifier).remove(commentId);
+    } finally {
+      _deleting = null;
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +107,11 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
     final thread = ref.watch(canvasThreadProvider(_key));
     final controller = ref.read(canvasThreadProvider(_key).notifier);
     final selfId = ref.watch(meProvider).valueOrNull?.id;
+    final blocked = ref.watch(blocksProvider.select((s) => s.ids));
+    final comments = [
+      for (final comment in thread.comments)
+        if (!blocked.contains(comment.authorId)) comment,
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -128,9 +143,11 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
           )
         else if (!thread.loaded)
           const Center(child: AppSpinner())
-        else if (thread.comments.isEmpty)
+        else if (comments.isEmpty)
           Text(
-            'No comments yet.',
+            thread.comments.isEmpty
+                ? 'No comments yet.'
+                : 'Comments from people you blocked are hidden.',
             style: AppText.ui.copyWith(color: tokens.textSecondary),
           )
         else
@@ -138,40 +155,47 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
             constraints: const BoxConstraints(maxHeight: 320),
             child: ListView.separated(
               shrinkWrap: true,
-              itemCount: thread.comments.length,
+              itemCount: comments.length,
+              findItemIndexCallback: (key) {
+                final at = comments.indexWhere((c) => _rowKey(c) == key);
+                return at < 0 ? null : at;
+              },
               separatorBuilder: (_, _) =>
                   const SizedBox(height: AppSpacing.s12),
               itemBuilder: (context, index) {
-                final comment = thread.comments[index];
+                final comment = comments[index];
                 final mine =
                     comment.authorId != null && comment.authorId == selfId;
                 return _CommentRow(
-                  key: ValueKey('canvas-comment-${comment.id}'),
+                  key: _rowKey(comment),
                   comment: comment,
                   channelId: widget.channelId,
                   canEdit: widget.canWrite && mine,
                   canDelete: widget.canWrite && (mine || widget.canModerate),
-                  onEdit: (body) =>
-                      _run(() => controller.edit(comment.id, body)),
-                  onDelete: () => _run(() => controller.remove(comment.id)),
+                  editing: _drafts.editing(comment.id),
+                  busy: _drafts.saving(comment.id),
+                  onEdit: () => _drafts.openEdit(comment),
+                  onCancelEdit: () => _drafts.cancelEdit(comment.id),
+                  onSave: () => _drafts.saveEdit(comment),
+                  onDelete: () => _delete(comment.id),
                 );
               },
             ),
           ),
-        if (_error case final message?) ...[
+        if (_drafts.error case final message?) ...[
           const SizedBox(height: AppSpacing.s8),
           AppErrorState(
             message: message,
-            onDismiss: () => setState(() => _error = null),
+            onDismiss: () => _drafts.error = null,
           ),
         ],
         const SizedBox(height: AppSpacing.s12),
         if (widget.canWrite)
           CanvasCommentField(
             channelId: widget.channelId,
-            controller: _draft,
-            busy: _busy,
-            onSubmit: _post,
+            controller: _drafts.box,
+            busy: _drafts.posting,
+            onSubmit: _drafts.post,
           )
         else
           Text(
@@ -183,14 +207,21 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
   }
 }
 
-class _CommentRow extends ConsumerStatefulWidget {
+ValueKey<String> _rowKey(api.CanvasComment comment) =>
+    ValueKey('canvas-comment-${comment.id}');
+
+class _CommentRow extends ConsumerWidget {
   const _CommentRow({
     super.key,
     required this.comment,
     required this.channelId,
     required this.canEdit,
     required this.canDelete,
+    required this.editing,
+    required this.busy,
     required this.onEdit,
+    required this.onCancelEdit,
+    required this.onSave,
     required this.onDelete,
   });
 
@@ -198,38 +229,18 @@ class _CommentRow extends ConsumerStatefulWidget {
   final String channelId;
   final bool canEdit;
   final bool canDelete;
-  final Future<void> Function(String body) onEdit;
-  final Future<void> Function() onDelete;
+
+  /// The field's text while this comment is open for editing.
+  final TextEditingController? editing;
+  final bool busy;
+  final VoidCallback onEdit;
+  final VoidCallback onCancelEdit;
+  final VoidCallback onSave;
+  final VoidCallback onDelete;
 
   @override
-  ConsumerState<_CommentRow> createState() => _CommentRowState();
-}
-
-class _CommentRowState extends ConsumerState<_CommentRow> {
-  TextEditingController? _editing;
-
-  @override
-  void dispose() {
-    _editing?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final controller = _editing;
-    final body = controller?.text.trim() ?? '';
-    if (body.isEmpty) return;
-    if (body != widget.comment.body) await widget.onEdit(body);
-    if (!mounted) return;
-    setState(() {
-      _editing = null;
-      controller?.dispose();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final comment = widget.comment;
     final authorId = comment.authorId;
     final profile = authorId == null
         ? null
@@ -237,7 +248,7 @@ class _CommentRowState extends ConsumerState<_CommentRow> {
     final name = authorId == null
         ? 'Deleted user'
         : profile?.displayName ?? 'Unknown';
-    final editing = _editing;
+    final editing = canEdit ? this.editing : null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -269,34 +280,39 @@ class _CommentRowState extends ConsumerState<_CommentRow> {
                     ),
                   ),
                   const Spacer(),
-                  if (widget.canEdit && editing == null)
+                  if (canEdit && editing == null)
                     AppIconButton(
                       icon: AppIcons.edit,
                       semanticLabel: 'Edit comment',
                       tooltip: 'Edit comment',
                       size: AppIconButtonSize.sm,
-                      onPressed: () => setState(
-                        () => _editing = TextEditingController(
-                          text: comment.body,
-                        ),
-                      ),
+                      onPressed: onEdit,
                     ),
-                  if (widget.canDelete)
+                  if (editing != null)
+                    AppIconButton(
+                      icon: AppIcons.dismiss,
+                      semanticLabel: 'Cancel edit',
+                      tooltip: 'Cancel edit',
+                      size: AppIconButtonSize.sm,
+                      onPressed: onCancelEdit,
+                    ),
+                  if (canDelete)
                     AppIconButton(
                       icon: AppIcons.delete,
                       semanticLabel: 'Delete comment',
                       tooltip: 'Delete comment',
                       size: AppIconButtonSize.sm,
-                      onPressed: widget.onDelete,
+                      onPressed: onDelete,
                     ),
                 ],
               ),
               if (editing != null)
                 CanvasCommentField(
-                  channelId: widget.channelId,
+                  channelId: channelId,
                   controller: editing,
                   placeholder: 'Edit comment',
-                  onSubmit: _save,
+                  busy: busy,
+                  onSubmit: onSave,
                 )
               else
                 CanvasCommentText(text: comment.body),

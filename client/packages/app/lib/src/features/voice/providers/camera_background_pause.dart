@@ -46,7 +46,7 @@ class CameraBackgroundPause {
     }
   }
 
-  /// The call ended, so there is nothing to bring back.
+  /// The call ended or Speak was taken away, so there is nothing to bring back.
   void forget() => _pausedByUs = false;
 }
 
@@ -66,10 +66,10 @@ final cameraBackgroundHostProvider = Provider<void>((ref) {
   );
   ref.listen<bool>(
     voiceControllerProvider.select(
-      (s) => s.state == VoiceSessionState.connected,
+      (s) => s.state == VoiceSessionState.connected && s.canPublish,
     ),
-    (_, connected) {
-      if (!connected) pause.forget();
+    (_, mayPublish) {
+      if (!mayPublish) pause.forget();
     },
   );
 });

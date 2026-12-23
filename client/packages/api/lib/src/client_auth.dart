@@ -227,9 +227,22 @@ extension SlimmApiAuth on SlimmApi {
   }
 
   /// Ends this session. Any live WebSocket on it is closed by the server.
-  Future<void> logout() async {
-    await send('POST', '/auth/logout', expectNoContent: true);
-    session.clear();
+  ///
+  /// [close] waits for it, and [abort] gives it up.
+  Future<void> logout({Future<void>? abort}) async {
+    final signIn = session.signIns;
+    final sent =
+        send('POST', '/auth/logout', expectNoContent: true, abort: abort);
+    link.logout = sent
+        .then<void>((_) {}, onError: (Object _) {})
+        .whenComplete(() => link.logout = null);
+    await sent;
+    _clearIfStill(signIn);
+  }
+
+  /// A reply this late may land after somebody signed in again, whom it says nothing about.
+  void _clearIfStill(int signIn) {
+    if (session.signIns == signIn) session.clear();
   }
 
   /// Deletes the signed-in account. Irreversible.
@@ -239,6 +252,7 @@ extension SlimmApiAuth on SlimmApi {
   ///
   /// A trial account has no password to give, so it leaves [password] null.
   Future<void> deleteAccount({String? password, String? code}) async {
+    final signIn = session.signIns;
     await send(
       'DELETE',
       '/account',
@@ -248,6 +262,6 @@ extension SlimmApiAuth on SlimmApi {
       },
       expectNoContent: true,
     );
-    session.clear();
+    _clearIfStill(signIn);
   }
 }

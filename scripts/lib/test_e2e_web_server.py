@@ -93,5 +93,51 @@ class LosesADownload(unittest.TestCase):
             self.assertEqual([status("/a.wasm") for _ in range(3)], [503, 503, 200])
 
 
+class ServesAnotherBuild(unittest.TestCase):
+    def _serve(self, bundle):
+        import tempfile
+        import threading
+        from pathlib import Path
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        Path(directory.name, "main.dart.js").write_bytes(bundle)
+        server = e2e_web_server.make_server(0, directory.name)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}"
+
+    def test_a_deploy_changes_the_build_id_in_the_bundle_and_nothing_else(self):
+        import urllib.request
+
+        base = self._serve(b"run('" + e2e_web_server.BUILD_PLACEHOLDER + b"')")
+        for build in ("one", "two"):
+            urllib.request.urlopen(f"{base}/__e2e/build/{build}").close()
+            with urllib.request.urlopen(f"{base}/main.dart.js?v=1") as response:
+                self.assertEqual(response.headers["Cache-Control"], "no-cache")
+                self.assertEqual(response.read().decode(), f"run('{build}')")
+
+    def test_a_bundle_without_the_id_refuses_a_deploy(self):
+        import urllib.error
+        import urllib.request
+
+        base = self._serve(b"run('')")
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(f"{base}/__e2e/build/one")
+        refused.exception.close()
+        self.assertEqual(refused.exception.code, 409)
+
+    def test_every_e2e_build_command_compiles_the_id_in(self):
+        scripts = e2e_web_server.HEADERS_CONF.parents[1] / "scripts"
+        define = f"--dart-define=SLIMM_WEB_BUILD={e2e_web_server.BUILD_PLACEHOLDER.decode()}"
+        for name in ("e2e-stack.sh", "e2e-parallel.sh", "e2e-playwright-parallel.sh"):
+            builds = [line for line in (scripts / name).read_text().splitlines()
+                      if "flutter build web" in line and not line.lstrip().startswith("#")]
+            self.assertTrue(builds, name)
+            for line in builds:
+                self.assertIn(define, line)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,14 +24,13 @@ use crate::components::ComponentRow;
 use crate::components::layout::{Piece, addresses, flatten};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 
-mod components;
+pub(super) mod components;
 mod embeds;
 mod files;
 mod layout;
 mod line_ends;
 mod polls;
 
-pub(crate) use components::{channel_kinds, label, small_text};
 pub(crate) use embeds::to_bodies as embed_bodies;
 pub(crate) use files::{
     FILES_MAX, Kept, OwnFiles, Uploaded, native_ids, read, read_body, read_json, read_pictures,

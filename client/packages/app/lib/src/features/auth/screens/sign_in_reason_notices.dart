@@ -11,6 +11,7 @@ import '../../../providers/providers.dart';
 import '../../../providers/web_session.dart';
 import '../../../widgets/server_notice.dart';
 import '../../share/widgets/share_waiting_notice.dart';
+import '../providers/pending_sign_outs.dart';
 import 'sign_in_session_ended_notice.dart';
 
 class SignInReasonNotices extends StatelessWidget {
@@ -25,9 +26,37 @@ class SignInReasonNotices extends StatelessWidget {
     children: [
       const SessionEndedNotice(),
       const ShareWaitingNotice(),
+      _UnfinishedSignOutNotice(server: server),
       _NoStayingSignedInNotice(server: server),
     ],
   );
+}
+
+/// Says that an earlier sign-out has not reached the server, until it has.
+class _UnfinishedSignOutNotice extends ConsumerWidget {
+  const _UnfinishedSignOutNotice({required this.server});
+
+  final Uri? server;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final Uri at = server ?? ref.watch(serverUrlProvider);
+    final pending = ref.watch(pendingSignOutsProvider);
+    return ListenableBuilder(
+      listenable: pending,
+      builder: (context, _) => pending.waitsFor(at)
+          ? const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.s8),
+              child: ServerNotice(
+                icon: AppIcons.info,
+                message:
+                    'The server did not answer, so your sign-out is not '
+                    'finished yet. Trying again.',
+              ),
+            )
+          : const SizedBox.shrink(),
+    );
+  }
 }
 
 /// Says up front that a reload will ask again, where this browser keeps no session (decision 0141).

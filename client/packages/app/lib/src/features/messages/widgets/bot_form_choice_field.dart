@@ -9,46 +9,40 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/labeled_field.dart';
+import 'bot_form_labels.dart';
 import 'bot_pick_list.dart';
-import 'message_text.dart';
 
-String botFieldLabel(api.BotFormField field) =>
-    field.required ? field.label : '${field.label} (optional)';
+/// The least height of a row that is ticked, on a phone and on a desktop.
+const double _rowHeight = 48;
 
 class BotFormChoiceField extends StatelessWidget {
   const BotFormChoiceField({
     super.key,
     required this.field,
     required this.chosen,
-    required this.ticked,
     required this.enabled,
     required this.onChosen,
-    required this.onTicked,
   });
 
   final api.BotFormField field;
 
-  /// Option values, or ids of people, roles and channels.
+  /// Option values, ids of people, roles and channels, or [api.botBoxTicked].
   final List<String> chosen;
-
-  /// What a checkbox field holds.
-  final bool ticked;
   final bool enabled;
   final ValueChanged<List<String>> onChosen;
-  final ValueChanged<bool> onTicked;
 
   @override
   Widget build(BuildContext context) => switch (field.kind) {
-    api.BotFieldKind.text => const SizedBox.shrink(),
-    api.BotFieldKind.note => MessageBody(
-      content: field.description ?? '',
-      maskedLinks: true,
-      knownUsernames: const {},
-      runnable: false,
+    // A box has its label beside it.
+    api.BotFieldKind.checkbox => _InSight(this),
+    api.BotFieldKind.radio || api.BotFieldKind.checkboxes => _labelled(
+      Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: field.label,
+        child: _InSight(this),
+      ),
     ),
-    api.BotFieldKind.checkbox => _tick(context),
-    api.BotFieldKind.radio ||
-    api.BotFieldKind.checkboxes => _labelled(_InSight(this)),
     _ => _labelled(
       BotPickList(
         label: field.label,
@@ -56,6 +50,7 @@ class BotFormChoiceField extends StatelessWidget {
         options: field.options,
         channelKinds: field.channelKinds,
         maxValues: field.maxValues,
+        prompt: field.prompt,
         chosen: chosen,
         enabled: enabled,
         onChosen: onChosen,
@@ -63,57 +58,11 @@ class BotFormChoiceField extends StatelessWidget {
     ),
   };
 
-  Widget _labelled(Widget child) =>
-      LabeledField(label: botFieldLabel(field), helper: _helper, child: child);
-
-  String? get _helper {
-    final (said, hint) = (field.description, _hint);
-    if (said == null || hint == null) return said ?? hint;
-    // The bot's words need not end like a sentence.
-    final ends = RegExp(r'[.!?]$').hasMatch(said);
-    return ends ? '$said $hint' : '$said. $hint';
-  }
-
-  /// How many to choose, where that is not just one.
-  String? get _hint {
-    final (min, max) = (field.minValues, field.maxValues);
-    if (max <= 1) return null;
-    if (min <= 1) return max == field.options.length ? null : 'Up to $max.';
-    return min == max ? 'Choose $max.' : 'Choose $min to $max.';
-  }
-
-  Widget _tick(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
-      spacing: AppSpacing.s12,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // The switch says it; twice would be read twice.
-              ExcludeSemantics(
-                child: Text(
-                  botFieldLabel(field),
-                  style: AppText.ui.copyWith(color: tokens.textPrimary),
-                ),
-              ),
-              if (field.description case final said?)
-                Text(
-                  said,
-                  style: AppText.caption.copyWith(color: tokens.textSecondary),
-                ),
-            ],
-          ),
-        ),
-        AppToggle(
-          value: ticked,
-          semanticLabel: botFieldLabel(field),
-          onChanged: enabled ? onTicked : null,
-        ),
-      ],
-    );
-  }
+  Widget _labelled(Widget child) => LabeledField(
+    label: botFieldLabel(field),
+    description: botFieldHelper(field),
+    child: child,
+  );
 }
 
 /// Radio buttons and checkboxes: every option in sight, a tap chooses.
@@ -122,19 +71,32 @@ class _InSight extends StatelessWidget {
 
   final BotFormChoiceField host;
 
+  api.BotFormField get _field => host.field;
+  bool get _isRadio => _field.kind == api.BotFieldKind.radio;
+
+  List<api.SelectChoice> get _options =>
+      _field.kind == api.BotFieldKind.checkbox
+      ? [
+          api.SelectChoice(
+            label: botFieldLabel(_field),
+            value: api.botBoxTicked,
+            description: _field.description,
+          ),
+        ]
+      : _field.options;
+
   void _toggle(String value) {
-    final field = host.field;
     final chosen = host.chosen;
-    if (field.kind == api.BotFieldKind.radio) {
-      // An optional one can be taken back; there is no other way to say none.
-      final again = chosen.contains(value) && !field.required;
-      host.onChosen(again ? const [] : [value]);
-    } else if (chosen.contains(value)) {
+    if (chosen.contains(value)) {
+      // A required one of several can only be swapped for another.
+      if (_isRadio && _field.required) return;
       host.onChosen([
         for (final one in chosen)
           if (one != value) one,
       ]);
-    } else if (chosen.length < field.maxValues) {
+    } else if (_field.maxValues == 1) {
+      host.onChosen([value]);
+    } else if (chosen.length < _field.maxValues) {
       host.onChosen([...chosen, value]);
     }
   }
@@ -142,6 +104,8 @@ class _InSight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final isFull =
+        _field.maxValues > 1 && host.chosen.length >= _field.maxValues;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.all(color: tokens.borderSubtle),
@@ -149,32 +113,78 @@ class _InSight extends StatelessWidget {
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final option in host.field.options)
-            _row(option, tokens, host.chosen.contains(option.value)),
+          for (final option in _options) _row(tokens, option, isFull: isFull),
         ],
       ),
     );
   }
 
-  IconData _mark(bool chosen) {
-    final mark = host.field.kind == api.BotFieldKind.radio
-        ? AppIcons.radioMark
-        : AppIcons.boxMark;
-    return chosen ? mark.on : mark.off;
-  }
-
-  Widget _row(api.SelectChoice option, AppTokens tokens, bool chosen) =>
-      AppListRow(
-        label: option.label,
-        subtitle: option.description,
-        selected: chosen,
-        stateDescription: chosen ? 'chosen' : 'not chosen',
-        leading: Icon(
-          _mark(chosen),
-          size: AppSizes.icon16,
-          color: chosen ? tokens.accent : tokens.textSecondary,
+  Widget _row(
+    AppTokens tokens,
+    api.SelectChoice option, {
+    required bool isFull,
+  }) {
+    final chosen = host.chosen.contains(option.value);
+    final mark = _isRadio ? AppIcons.radioMark : AppIcons.boxMark;
+    final enabled = host.enabled && (chosen || !isFull);
+    final quiet = enabled || chosen ? tokens.textPrimary : tokens.textSecondary;
+    return Semantics(
+      container: true,
+      checked: chosen,
+      inMutuallyExclusiveGroup: _isRadio ? true : null,
+      child: FocusableTapTarget(
+        isButton: false,
+        enabled: enabled,
+        semanticLabel: [option.label, ?option.description].join('. '),
+        onTap: () {
+          AppHaptics.selection();
+          _toggle(option.value);
+        },
+        builder: (context, focused, hovered) => ExcludeSemantics(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: _rowHeight),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s12,
+              vertical: AppSpacing.s8,
+            ),
+            decoration: BoxDecoration(
+              color: hovered && enabled ? tokens.surfaceRaised : null,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+            ),
+            child: Row(
+              spacing: AppSpacing.s12,
+              children: [
+                Icon(
+                  chosen ? mark.on : mark.off,
+                  size: AppSizes.icon20,
+                  color: chosen ? tokens.accent : tokens.textSecondary,
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        option.label,
+                        style: AppText.ui.copyWith(color: quiet),
+                      ),
+                      if (option.description case final said?)
+                        Text(
+                          said,
+                          style: AppText.caption.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        onTap: host.enabled ? () => _toggle(option.value) : null,
-      );
+      ),
+    );
+  }
 }

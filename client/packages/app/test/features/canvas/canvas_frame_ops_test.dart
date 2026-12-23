@@ -315,6 +315,32 @@ void main() {
   );
 
   test(
+    'a cancelled frame drag ends the watchers preview where the frame was',
+    () {
+      final rig = _Rig()
+        ..put(_frame('f', outer))
+        ..put(_note('a', inInner, inFrame: 'f'));
+      rig.ops.beginSelect(
+        const Offset(300, 6),
+        manageCanvas: false,
+        selfId: 'me',
+      );
+      rig.ops.dragSelect(const Offset(420, 76), lockAspect: false);
+      expect(rig.ops.activeMove!.box.x, outer.left + 120);
+
+      final ended = rig.ops.cancelSelect();
+
+      expect(ended?.id, 'f');
+      expect(ended?.box, (
+        x: outer.left,
+        y: outer.top,
+        w: outer.width,
+        h: outer.height,
+      ));
+    },
+  );
+
+  test(
     'one undo puts the frame and its members back, and redo moves them again',
     () async {
       final rig = _Rig()

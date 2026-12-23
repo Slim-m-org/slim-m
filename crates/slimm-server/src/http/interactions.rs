@@ -18,10 +18,10 @@ use super::AppState;
 use super::ephemeral_anchor::Anchor;
 use super::error::ApiError;
 use super::extract::{Authed, INTERACTION, Json, enforce};
+use super::form_choices::{Asking, Wanted};
 use super::messages::message_layouts::controls_of;
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::picked;
 use crate::components::{self, INTERACTION_WINDOW_MS};
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
@@ -53,9 +53,6 @@ struct ClickRequest {
     /// The options chosen when `custom_id` names a select menu.
     #[serde(default)]
     values: Option<Vec<String>>,
-    /// Whether this client can draw every kind of form field.
-    #[serde(default)]
-    rich_forms: bool,
 }
 
 #[derive(Serialize)]
@@ -87,7 +84,13 @@ async fn click(
     let (bot_id, rows) = pressable(&state, ctx.user_id, channel_id, message_id).await?;
     require_live_bot(&state, bot_id, channel_id).await?;
     let pressed = (req.custom_id.as_str(), req.values);
-    let (kind, input) = press_input(&state, ctx.user_id, &rows, pressed).await?;
+    let asking = Asking {
+        state: &state,
+        person: ctx.user_id,
+        bot: bot_id,
+        channel: channel_id,
+    };
+    let (kind, input) = press_input(&asking, &rows, pressed).await?;
     let display_name = state
         .store
         .user_profile(ctx.user_id)
@@ -106,7 +109,6 @@ async fn click(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
-        rich_forms: req.rich_forms,
         command_kind: None,
     };
     record_and_publish(&state, fresh, display_name, input).await
@@ -157,8 +159,7 @@ pub(super) async fn require_live_bot(
 
 /// What the press is: a button, or a choice from a menu that must be a legal one.
 async fn press_input(
-    state: &AppState,
-    person: UserId,
+    asking: &Asking<'_>,
     rows: &[components::ComponentRow],
     (custom_id, values): (&str, Option<Vec<String>>),
 ) -> Result<(InteractionKind, InteractionInput), ApiError> {
@@ -176,8 +177,12 @@ async fn press_input(
     let values = match select.picks {
         Some(_) if !select.takes(values.len()) => return Err(NOT_OFFERED),
         Some(kind) => {
-            let kinds = (kind, select.channel_kinds.as_slice());
-            picked::checked(&state.store, person, kinds, &values).await?
+            let channel_kinds = &select.channel_kinds;
+            let wanted = Wanted {
+                kind,
+                channel_kinds,
+            };
+            asking.picked_in_menu(wanted, &values).await?
         }
         None if !select.accepts(&values) => return Err(NOT_OFFERED),
         None => values,

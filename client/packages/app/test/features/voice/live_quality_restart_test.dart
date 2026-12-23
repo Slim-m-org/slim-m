@@ -21,6 +21,13 @@ const _screens = [
   ScreenShareSource(id: 'screen-2', name: 'Screen 2'),
 ];
 
+Future<void> _takeSpeakAndGiveItBack(FakeSession session) async {
+  session.publishPermissions.add(false);
+  await pumpEventQueue();
+  session.publishPermissions.add(true);
+  await pumpEventQueue();
+}
+
 void main() {
   final harness = VoiceHarness();
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -103,6 +110,29 @@ void main() {
 
       expect(session.shareCalls.map((c) => c.enabled), [false]);
     });
+
+    for (final how in ['Speak was taken and given back', 'Stop was pressed']) {
+      test('does not start again when $how while it stops', () async {
+        final (controller, settings, session) = await sharing(desktop());
+        final gate = session.shareStopGate = Completer<void>();
+        await settings.setScreenShareFps(ScreenShareFps.fps60);
+        await Future<void>.delayed(_settle);
+        session.shareStopGate = null;
+
+        if (how == 'Stop was pressed') {
+          await controller.share.setScreenShare(false);
+        } else {
+          await _takeSpeakAndGiveItBack(session);
+        }
+        gate.complete();
+        await Future<void>.delayed(_settle);
+
+        expect(session.shareCalls.map((c) => c.enabled), isNot(contains(true)));
+        expect(controller.state.screenSharing, isFalse);
+        expect(controller.state.error, isNull);
+        await controller.leave();
+      });
+    }
 
     test('does nothing after the share has stopped', () async {
       final (controller, settings, session) = await sharing(desktop());
@@ -222,6 +252,55 @@ void main() {
 
       expect(session.cameraToggles, [false]);
       expect(controller.state.cameraPending, isFalse);
+      await controller.leave();
+    });
+
+    test(
+      'Speak taken and given back mid-restart leaves the camera off',
+      () async {
+        final (controller, settings, session) = await sharing(
+          FakeSession(),
+          startShare: false,
+        );
+        await controller.toggleCamera();
+        session.cameraToggles.clear();
+        session.cameraGate = Completer<void>();
+        await settings.setCameraQuality(CameraQuality.dataSaver);
+        await Future<void>.delayed(_settle);
+
+        await _takeSpeakAndGiveItBack(session);
+        session.cameraGate!.complete();
+        await Future<void>.delayed(_settle);
+
+        expect(session.cameraToggles, [false]);
+        expect(controller.state.cameraEnabled, isFalse);
+        expect(controller.state.cameraPending, isFalse);
+        expect(controller.state.error, isNull);
+        await controller.leave();
+      },
+    );
+
+    test('Speak lost while the camera reopens leaves it shown off', () async {
+      final (controller, settings, session) = await sharing(
+        FakeSession(),
+        startShare: false,
+      );
+      await controller.toggleCamera();
+      session.cameraToggles.clear();
+      final stopping = session.cameraGate = Completer<void>();
+      await settings.setCameraQuality(CameraQuality.dataSaver);
+      await Future<void>.delayed(_settle);
+      final opening = session.cameraGate = Completer<void>();
+      stopping.complete();
+      await pumpEventQueue();
+      expect(session.cameraToggles, [false, true]);
+
+      await _takeSpeakAndGiveItBack(session);
+      opening.complete();
+      await Future<void>.delayed(_settle);
+
+      expect(controller.state.cameraEnabled, isFalse);
+      expect(controller.state.error, isNull);
       await controller.leave();
     });
 

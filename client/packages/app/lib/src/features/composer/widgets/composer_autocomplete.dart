@@ -196,6 +196,7 @@ class _RowState extends State<_Row> {
       label: autocompleteSemanticLabel(suggestion),
       button: true,
       excludeSemantics: true,
+      onTap: onTap,
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,

@@ -324,7 +324,7 @@ void main() {
           customId: 'who',
           placeholder: 'Pick somebody',
           options: [api.SelectChoice(label: 'Person 0', value: 'p0')],
-          picks: api.BotFieldKind.person,
+          picks: api.BotFieldKind.people,
         ),
       ),
       overrides: [
@@ -362,7 +362,7 @@ void main() {
           placeholder: 'Pick rooms',
           options: [],
           maxValues: 2,
-          picks: api.BotFieldKind.channel,
+          picks: api.BotFieldKind.channels,
           channelKinds: ['voice'],
         ),
       ),

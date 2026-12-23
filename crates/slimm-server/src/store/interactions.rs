@@ -2,18 +2,14 @@
 //! A button click awaiting the bot's answer. See
 //! `docs/decisions/0039-bot-message-buttons.md`.
 
-use std::collections::BTreeMap;
-
 use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
-use crate::components::{
-    INTERACTION_WINDOW_MS,
-    form::{Answers, Form},
-};
+use crate::components::INTERACTION_WINDOW_MS;
+use crate::components::form::{Answers, Form};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 
-use super::{Store, now_ms};
+use super::{AttachmentSummary, Store, now_ms};
 
 /// What was used: a button on a message, a choice from its select menu, a form
 /// submitted, a bot's entry in a message's menu, or a bot's control in a call.
@@ -61,9 +57,9 @@ pub struct InteractionInput {
     /// The values chosen from a select menu.
     pub values: Vec<String>,
     /// A form's answers by field `custom_id`.
-    pub fields: BTreeMap<String, String>,
-    /// What was chosen in a form's menus and pickers, by field `custom_id`.
-    pub choices: BTreeMap<String, Vec<String>>,
+    pub answers: Answers,
+    /// What was given to the bot in the form, which it may fetch while the interaction lives.
+    pub files: Vec<AttachmentSummary>,
     /// The press a form was opened on, so a bot can tell which one it answers.
     pub origin_id: Option<InteractionId>,
     /// Which command was run, and with what.
@@ -114,8 +110,6 @@ pub struct Interaction {
     pub option_id: Option<String>,
     pub created_at: i64,
     pub answered: bool,
-    /// Whether the app it came from can draw a form with more than text fields.
-    pub rich_forms: bool,
     /// Discord's number for the kind of command, on a command.
     pub command_kind: Option<u8>,
 }
@@ -169,7 +163,7 @@ impl Store {
         let row = sqlx::query(
             "SELECT id, bot_id, clicker_id, channel_id, message_id, custom_id,
                     created_at, answered_at, kind, option_id, COALESCE(wire_id, id) AS wire_id,
-                    rich_forms, command_kind
+                    command_kind
              FROM interactions WHERE id = ? AND created_at > ?",
         )
         .bind(id)
@@ -191,7 +185,6 @@ impl Store {
                 kind: InteractionKind::parse(&kind),
                 option_id: r.try_get("option_id")?,
                 answered: answered_at.is_some(),
-                rich_forms: r.try_get("rich_forms")?,
                 command_kind: r.try_get("command_kind")?,
             })
         })
@@ -313,8 +306,8 @@ pub(in crate::store) async fn insert_interaction(
     let done = sqlx::query(
         "INSERT OR IGNORE INTO interactions
             (id, bot_id, clicker_id, channel_id, message_id, custom_id, created_at, kind,
-             option_id, wire_id, rich_forms, command_kind)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             option_id, wire_id, command_kind)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.id)
     .bind(new.bot_id)
@@ -326,7 +319,6 @@ pub(in crate::store) async fn insert_interaction(
     .bind(new.kind.as_str())
     .bind(&new.option_id)
     .bind(new.wire_id)
-    .bind(new.rich_forms)
     .bind(new.command_kind)
     .execute(conn)
     .await?;

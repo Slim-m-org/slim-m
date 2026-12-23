@@ -163,7 +163,7 @@ serve_web() {
     # Flutter copies web/ into build/web once and never re-syncs a new file into it.
     rm -rf "$web_dir"
     # Bundled canvaskit: the default fetches it from gstatic, which failed once on a runner and left a blank page.
-    ( cd "$ROOT/client/packages/app" && flutter build web --release --no-web-resources-cdn --source-maps )
+    ( cd "$ROOT/client/packages/app" && flutter build web --release --no-web-resources-cdn --dart-define=SLIMM_WEB_BUILD=e2e-web-build --source-maps )
   fi
   # Kept with the evidence so a console stack from CI can be mapped back to Dart.
   if [[ -f "$web_dir/main.dart.js.map" ]]; then mkdir -p "$WORK/shots" && cp "$web_dir/main.dart.js.map" "$WORK/shots/"; fi

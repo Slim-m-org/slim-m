@@ -9,16 +9,19 @@
 /// position, since that is exactly the shape a real channel switch takes.
 library;
 
+import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_drafts.dart';
+import 'package:slimm_app/src/features/composer/providers/tts_speak.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_screen.dart';
@@ -28,8 +31,10 @@ import 'package:slimm_app/src/features/composer/widgets/staged_attachment_tile.d
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 import '../../support/fake_sync.dart';
 import '../../support/fake_api.dart';
+import '../voice/voice_controller_harness.dart' show FixedVoiceController;
 
 const _tokens = api.TokenPair(
   userId: 'bob',
@@ -79,6 +84,7 @@ Future<_Harness> _mount(
   WidgetTester tester, {
   required String initial,
   String? savedDraft,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = const Size(500, 800);
   tester.view.devicePixelRatio = 1;
@@ -103,6 +109,7 @@ Future<_Harness> _mount(
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       storeProvider.overrideWith((ref) async => store),
       syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
+      ...overrides,
       mockApiOverride((request) async {
         if (request.method == 'GET' && request.url.path == '/me') {
           return http.Response(
@@ -340,6 +347,91 @@ void main() {
         'saved on teardown',
       );
 
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets('a spoken line is gone from a chat closed and reopened while it '
+      'waited', (tester) async {
+    final spoken = Completer<int>();
+    final h = await _mount(
+      tester,
+      initial: 'c1',
+      overrides: [
+        ttsSpeakProvider.overrideWithValue((_, _) => spoken.future),
+        voiceControllerProvider.overrideWith(
+          (ref) => FixedVoiceController(
+            ref,
+            const VoiceState(
+              state: VoiceSessionState.connected,
+              channelId: 'c1',
+            ),
+          ),
+        ),
+      ],
+    );
+    TextEditingController field() =>
+        tester.widget<TextField>(_composerField).controller!;
+
+    await tester.enterText(_composerField, '/tts hello');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _flush(tester);
+    await _switchTo(tester, h.container, 'c1');
+    expect(field().text, '/tts hello', reason: 'no answer yet, so it is kept');
+
+    spoken.complete(1);
+    await _flush(tester);
+
+    expect(h.posted, ['hello']);
+    expect(field().text, isEmpty);
+    await _unmount(tester);
+    expect(h.container.read(channelDraftsProvider).draftFor('c1'), isEmpty);
+  });
+
+  testWidgets(
+    'a spoken line is not sent as whoever signed in while it waited',
+    (tester) async {
+      final spoken = Completer<int>();
+      final h = await _mount(
+        tester,
+        initial: 'c1',
+        overrides: [
+          ttsSpeakProvider.overrideWithValue((_, _) => spoken.future),
+          voiceControllerProvider.overrideWith(
+            (ref) => FixedVoiceController(
+              ref,
+              const VoiceState(
+                state: VoiceSessionState.connected,
+                channelId: 'c1',
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.enterText(_composerField, '/tts hello');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      h.container
+          .read(sessionProvider)
+          .adopt(
+            const api.TokenPair(
+              userId: 'carol',
+              accessToken: 'c',
+              refreshToken: 'c',
+              accessExpiresAt: 0,
+            ),
+          );
+      await _flush(tester);
+
+      spoken.complete(1);
+      await _flush(tester);
+
+      expect(h.posted, isEmpty);
+      expect(await tester.runAsync(h.store.failedMessages), isEmpty);
       await _unmount(tester);
     },
   );

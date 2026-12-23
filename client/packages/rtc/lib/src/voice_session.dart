@@ -87,6 +87,7 @@ class VoiceSession {
     Duration cameraJoinTimeout = kJoinCameraTimeout,
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
+    bool Function()? mayConfigureInputGate,
   }) : _core = VoiceSessionCore(
           roomFactory: roomFactory,
           broadcast: broadcast,
@@ -109,6 +110,7 @@ class VoiceSession {
           cameraJoinTimeout: cameraJoinTimeout,
           signalOpen: signalOpen,
           audioSession: audioSession,
+          mayConfigureInputGate: mayConfigureInputGate,
         );
 
   final VoiceSessionCore _core;
@@ -393,6 +395,9 @@ class VoiceSession {
 
   /// The source id of a share that stopped because its window or screen went away.
   Stream<String> get screenShareSourceLost => _core.share.sourceWatch.lost;
+
+  /// Fires when a share stopped because its encoder sent no picture; starting it again uses another.
+  Stream<void> get screenShareSentNothing => _core.share.sentNothing;
 
   /// Ends a share of the app's own window before it is hidden; true when it did.
   Future<bool> endOwnWindowShare() => _core.share.endOwnWindowShare();

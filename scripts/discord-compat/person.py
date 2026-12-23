@@ -72,7 +72,8 @@ class Bot:
     def __init__(self, token, script="bot"):
         self.said = []
         self.name = f"{NETWORK}-{KIND}"
-        run = {"discordjs": ["node", f"{script}.js"], "discordpy": ["python", "-u", f"{script}.py"]}[KIND]
+        run = {"discordjs": ["node", f"{script}.js"], "discordpy": ["python", "-u", f"{script}.py"],
+               "erlpack": ["node", f"{script}.js"]}[KIND]
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
         self.process = subprocess.Popen(
             ["docker", "run", "--rm", "--name", self.name, "--network", NETWORK, "--cap-drop", "ALL",

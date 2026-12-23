@@ -151,7 +151,7 @@ impl View {
             let own = cdn::Signed {
                 hash: &native.id,
                 reader: self.bot().0,
-                private: native.private,
+                access: cdn::Access::on_message(native.private),
             };
             let own = own.query(&key);
             let change = |address: &str| {

@@ -56,6 +56,7 @@ Widget _harness({required api.Me me}) => ProviderScope(
         controller: TextEditingController(),
         channelName: 'general',
         onSend: (_) async {},
+        onTakeLine: (_) => (_) async {},
         replyingTo: null,
         onCancelReply: () {},
       ),

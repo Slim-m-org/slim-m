@@ -150,13 +150,13 @@ void main() {
           'select': {'custom_id': 'who', ...more},
         }).select!;
     final channels = read({
-      'picks': 'channel',
+      'picks': 'channels',
       'channel_kinds': ['voice'],
     });
-    expect(channels.picks, BotFieldKind.channel);
+    expect(channels.picks, BotFieldKind.channels);
     expect(channels.channelKinds, ['voice']);
     expect(channels.options, isEmpty);
-    for (final kind in ['planet', 'text', null]) {
+    for (final kind in ['planet', 'text', 'files', null]) {
       final select = read({
         'picks': kind,
         'options': [
@@ -239,7 +239,6 @@ void main() {
     expect(sent['POST /channels/c1/messages/m1/interactions'], {
       'id': 'p1',
       'custom_id': 'day',
-      'rich_forms': true,
       'values': ['mon', 'tue'],
     });
     expect(sent['POST /channels/c1/interactions/i1/submit'], {

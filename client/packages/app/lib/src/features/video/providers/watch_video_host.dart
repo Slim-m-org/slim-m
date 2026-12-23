@@ -29,6 +29,7 @@ class WatchVideoHandle {
     required this.load,
     required this.release,
     this.view,
+    this.lost,
   });
 
   final EmbeddedVideoPlayer player;
@@ -36,6 +37,9 @@ class WatchVideoHandle {
   /// The picture for the call stage; null for the desktop's shared player,
   /// which the stage draws itself.
   final Widget? view;
+
+  /// Fires when something else takes the player; null for hosts that own theirs.
+  final Stream<void>? lost;
 
   /// Replaces the video.
   final Future<void> Function(
@@ -146,8 +150,16 @@ WatchVideoHandle _desktop(
     autoplay: autoplay,
   );
   final player = desktop.player!;
+  final lost = StreamController<void>.broadcast();
+  final taken = container.listen<DesktopVideo?>(desktopVideoProvider, (
+    _,
+    next,
+  ) {
+    if (!identical(next?.owner, stage)) lost.add(null);
+  });
   return WatchVideoHandle(
     player: player,
+    lost: lost.stream,
     load: (id, at, name, {autoplay = true}) async {
       current = youtubeWatchUrl(id);
       desktop.playIn(
@@ -158,6 +170,8 @@ WatchVideoHandle _desktop(
       );
     },
     release: () async {
+      taken.close();
+      unawaited(lost.close());
       if (identical(container.read(desktopVideoProvider)?.owner, stage)) {
         desktop.close();
       }

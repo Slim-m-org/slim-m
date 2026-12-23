@@ -8,15 +8,17 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{patch, post};
 use serde::Deserialize;
 
 use super::super::AppState;
 use super::super::channel_validation::{validate_channel_name, validate_user_limit};
-use super::super::channels::ChannelDto;
+use super::super::channels::{ChannelDto, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
+use super::super::post_commit::run_to_completion;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -29,7 +31,11 @@ const ROOM_NAME_PREFIX_CHARS: usize = 50;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/channels/{channel_id}/voice/room", post(open_room))
+        // Not an audited route, so nothing else runs it to its end when the caller hangs up.
+        .route(
+            "/channels/{channel_id}/voice/room",
+            post(open_room).layer(from_fn(run_to_completion)),
+        )
         .route("/channels/{channel_id}/room", patch(update_room))
         .layer(DefaultBodyLimit::max(4 * 1024))
 }
@@ -51,6 +57,8 @@ async fn open_room(
     if !permissions.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
         return Err(ApiError::Forbidden);
     }
+    // The lobby is read in the turn too: its room takes the place and category read here.
+    let in_order = state.hub.channel_news().await;
     let lobby = state
         .store
         .channel(lobby_id)
@@ -70,12 +78,13 @@ async fn open_room(
         .store
         .open_voice_room(&lobby, ctx.user_id, &format!("{short}'s room"))
         .await?;
-    let restricted = state.store.channel_restricted(room.id).await?;
+    let restricted = restricted_after_write(&state.store, room.id).await;
     if created {
         state
             .hub
             .publish(Event::ChannelCreated(Arc::new(room.clone()), restricted));
     }
+    drop(in_order);
     Ok(Json(ChannelDto::with_restricted(room, restricted)))
 }
 
@@ -138,7 +147,7 @@ async fn update_room(
         )
         .await?
         .ok_or(ApiError::NotFound("room not found"))?;
-    let restricted = state.store.channel_restricted(channel_id).await?;
+    let restricted = restricted_after_write(&state.store, channel_id).await;
     // A name, lock or limit moves nobody's permissions, so the cache epoch stays.
     state
         .hub

@@ -147,4 +147,24 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets('a refusal still puts the chip back after the row is gone', (
+    tester,
+  ) async {
+    final server = _Reactions(403)..hold = true;
+    final (container, ref) = await _mount(tester, server);
+
+    await tester.runAsync(() async {
+      final toggle = _tap(ref);
+      await _settle();
+      await tester.pumpWidget(const SizedBox());
+      server.waiting.removeAt(0).complete();
+      await toggle;
+    });
+
+    expect(
+      container.read(messageExtrasProvider.notifier).extrasFor('m1').reactions,
+      isEmpty,
+    );
+  });
 }

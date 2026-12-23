@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The object a bot is sent when somebody uses its command, control or form.
 
-use std::collections::HashMap;
-
 use serde_json::{Map, Value, json};
-use slimm_discord::component::{
-    BUTTON, CHANNEL_SELECT, CHECKBOX, CHECKBOX_GROUP, Component, MENTIONABLE_SELECT, RADIO_GROUP,
-    STRING_SELECT, TEXT_INPUT, USER_SELECT,
-};
+use slimm_discord::component::{BUTTON, STRING_SELECT, numbered};
 use slimm_discord::ids::Kind;
 use slimm_discord::interaction::{Interaction as Wire, InteractionData, Modal, Resolved};
-use uuid::Uuid;
 
 use super::resolved::Finder;
+use super::submitted::answered;
 use super::{Pass, number, wire_kind};
 use crate::discord::view::View;
-use crate::ids::{ChannelId, RoleId, UserId};
+use crate::ids::ChannelId;
 use crate::store::{Channel, CommandRun, Interaction, InteractionInput, InteractionKind};
 
 const IN_GUILD: u8 = 0;
@@ -118,19 +113,19 @@ async fn data(
                 None => None,
             };
             let modal = modal.and_then(|sent| serde_json::from_str::<Modal>(&sent).ok());
-            let modal = modal.unwrap_or_default().components;
+            let sent = numbered(modal.unwrap_or_default().components);
             let mut finder = Finder::new(view, channel.id);
-            let picked = pick(view, &modal, input, &mut finder).await?;
-            data.components = answered(modal, input, &picked);
+            let chosen = finder.form(&sent, interaction, input).await?;
+            data.components = answered(sent, &input.answers.fields, &chosen);
             data.resolved = finder.done();
         }
         InteractionKind::Select => {
             let kind = menu_kind(view, interaction).await?;
             let mut finder = Finder::new(view, channel.id);
-            let values = match kind {
-                STRING_SELECT => input.values.clone(),
-                _ => numbers(view, kind, &input.values).await?,
-            };
+            let mut values = Vec::with_capacity(input.values.len());
+            for value in &input.values {
+                values.extend(finder.number(kind, value).await?);
+            }
             finder.menu(kind, &values).await?;
             data.component_type = Some(kind);
             data.values = Some(values);
@@ -151,90 +146,6 @@ async fn menu_kind(view: &View, interaction: &Interaction) -> anyhow::Result<u8>
     Ok(control
         .and_then(|control| control.kind)
         .unwrap_or(STRING_SELECT))
-}
-
-/// By field, the numbers of the people, roles and channels chosen in a form.
-type Picked = HashMap<String, Vec<String>>;
-
-async fn pick(
-    view: &View,
-    modal: &[Component],
-    input: &InteractionInput,
-    finder: &mut Finder<'_>,
-) -> anyhow::Result<Picked> {
-    let mut asked = Vec::new();
-    for component in modal {
-        component.walk(&mut |one| asked.push(one));
-    }
-    let mut picked = Picked::new();
-    for one in asked
-        .into_iter()
-        .filter(|one| one.is_select() && one.kind != STRING_SELECT)
-    {
-        let name = one.custom_id.clone().unwrap_or_default();
-        let chosen = input.choices.get(&name).map_or(&[][..], Vec::as_slice);
-        let numbers = numbers(view, one.kind, chosen).await?;
-        finder.menu(one.kind, &numbers).await?;
-        picked.insert(name, numbers);
-    }
-    Ok(picked)
-}
-
-/// The numbers of the people, roles or channels picked in a menu of `kind`.
-async fn numbers(view: &View, kind: u8, picked: &[String]) -> anyhow::Result<Vec<String>> {
-    let ids = view.ids();
-    let mut numbers = Vec::with_capacity(picked.len());
-    for id in picked.iter().filter_map(|id| Uuid::parse_str(id).ok()) {
-        let is_person = view.person(UserId(id)).await?.is_some();
-        let number = match kind {
-            USER_SELECT => ids.user(UserId(id)).await?,
-            MENTIONABLE_SELECT if is_person => ids.user(UserId(id)).await?,
-            CHANNEL_SELECT => ids.channel(ChannelId(id)).await?,
-            _ => ids.role(RoleId(id)).await?,
-        };
-        numbers.push(number.to_string());
-    }
-    Ok(numbers)
-}
-
-/// The form's layout with nothing left but each field and what was entered into it.
-fn answered(
-    components: Vec<Component>,
-    input: &InteractionInput,
-    picked: &Picked,
-) -> Vec<Component> {
-    let answer = |one: Component| -> Component {
-        let id = one.custom_id.clone().unwrap_or_default();
-        let typed = input.fields.get(&id).cloned().unwrap_or_default();
-        let chosen = picked.get(&id).or_else(|| input.choices.get(&id));
-        let chosen = chosen.cloned().unwrap_or_default();
-        let mut shown = Component {
-            kind: one.kind,
-            id: one.id,
-            ..Component::default()
-        };
-        // A radio group's empty answer is null, and a checkbox answers with a boolean.
-        let mut put = |name: &str, value: Value| {
-            shown.custom_id = one.custom_id.clone();
-            shown.extra.insert(name.to_owned(), value);
-        };
-        match one.kind {
-            TEXT_INPUT => put("value", Value::from(typed)),
-            CHECKBOX => put("value", Value::from(typed == "true")),
-            RADIO_GROUP => put("value", Value::from(chosen.first().cloned())),
-            CHECKBOX_GROUP => put("values", Value::from(chosen)),
-            _ if one.is_select() => put("values", Value::from(chosen)),
-            _ => {
-                shown.components = answered(one.components, input, picked);
-                shown.component = one.component.map(|child| {
-                    let mut child = answered(vec![*child], input, picked);
-                    Box::new(child.pop().unwrap_or_default())
-                });
-            }
-        }
-        shown
-    };
-    components.into_iter().map(answer).collect()
 }
 
 async fn command(
@@ -271,43 +182,4 @@ async fn command(
 /// Left out when empty, as Discord does.
 pub(super) fn unless_empty(resolved: Resolved) -> Option<Resolved> {
     (!resolved.is_empty()).then_some(resolved)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_form_is_answered_in_the_layout_it_was_sent_in() {
-        let sent = json!([
-            {"type": 1, "components": [{"type": 4, "custom_id": "a", "label": "A", "style": 1}]},
-            {"type": 18, "label": "B", "component": {"type": 4, "custom_id": "b", "style": 2}},
-            {"type": 18, "label": "C", "component": {"type": 3, "custom_id": "c"}},
-            {"type": 18, "label": "D", "component": {"type": 23, "custom_id": "d"}},
-            {"type": 18, "label": "E", "component": {"type": 21, "custom_id": "e"}},
-        ]);
-        let input = InteractionInput {
-            fields: [
-                ("a".to_owned(), "x".to_owned()),
-                ("b".to_owned(), "y".to_owned()),
-                ("d".to_owned(), "true".to_owned()),
-            ]
-            .into(),
-            choices: [("c".to_owned(), vec!["one".to_owned()])].into(),
-            ..InteractionInput::default()
-        };
-        let back = answered(
-            serde_json::from_value(sent).unwrap(),
-            &input,
-            &Picked::new(),
-        );
-        let expected = json!([
-            {"type": 1, "components": [{"type": 4, "custom_id": "a", "value": "x"}]},
-            {"type": 18, "component": {"type": 4, "custom_id": "b", "value": "y"}},
-            {"type": 18, "component": {"type": 3, "custom_id": "c", "values": ["one"]}},
-            {"type": 18, "component": {"type": 23, "custom_id": "d", "value": true}},
-            {"type": 18, "component": {"type": 21, "custom_id": "e", "value": null}},
-        ]);
-        assert_eq!(serde_json::to_value(back).unwrap(), expected);
-    }
 }

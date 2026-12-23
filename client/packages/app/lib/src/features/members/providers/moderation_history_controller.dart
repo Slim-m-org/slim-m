@@ -101,7 +101,7 @@ class ModerationHistoryController
     try {
       final page = await _ref
           .read(apiProvider)
-          .moderationHistory(
+          .moderationHistoryPage(
             after: after?.eventTime,
             afterKind: after?.cursorKind,
             afterId: after?.id,
@@ -109,9 +109,11 @@ class ModerationHistoryController
           );
       if (!mounted || generation != _generation) return;
       state = ModerationHistoryState(
-        items: [...onto, ...page],
+        items: [...onto, ...page.items],
         loading: false,
-        more: page.length >= moderationHistoryPageSize,
+        // A full page of kinds this build cannot read has no cursor to continue from.
+        more:
+            page.rawCount >= moderationHistoryPageSize && page.items.isNotEmpty,
       );
     } on Object catch (e, stack) {
       final sentence = reportFailureSentence(

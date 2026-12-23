@@ -11,6 +11,7 @@ import 'package:slimm_app/src/features/accounts/providers/account.dart';
 import 'package:slimm_app/src/desktop/desktop_window_shell.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_host_factory.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
+import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
 import 'package:slimm_app/src/push/providers/notification_tap_router.dart';
 import 'package:slimm_app/src/push/providers/push_channel_providers.dart';
 import 'package:slimm_app/src/providers/session_provider.dart';
@@ -23,6 +24,8 @@ class _CountingShell extends DesktopWindowShell {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('every account in one tab claims the same tab id', () {
     final host = createAccountHost(
       DesktopWindowShell(),
@@ -37,6 +40,26 @@ void main() {
     }
 
     expect(open().read(crossTabProvider), same(open().read(crossTabProvider)));
+  });
+
+  test('every account reads the one native game view host', () {
+    final host = createAccountHost(
+      DesktopWindowShell(),
+      Uri.parse(officialServer),
+    );
+    ProviderContainer open() {
+      final container = host.createContainer(
+        AccountSlot(chooseServer: (_, _) => throw UnimplementedError()),
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    final first = open().read(webAppHostProvider);
+    final second = open().read(webAppHostProvider);
+
+    expect(first, isNotNull);
+    expect(second, same(first));
   });
 
   group('debug log routing', () {

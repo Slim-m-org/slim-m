@@ -36,14 +36,19 @@ Future<void> setReaction(
     }
   }
 
+  final inFlight = ref.read(reactionTogglesInFlightProvider);
   final serverHolds = await sendReactionInOrder(
-    ref.read(reactionTogglesInFlightProvider),
+    inFlight,
     (messageId: messageId, emoji: emoji),
     want: !wasActive,
     held: wasActive,
     send: send,
   );
-  if (serverHolds != null && serverHolds != hasReacted(ref, messageId, emoji)) {
+  final heldLocally = extras
+      .extrasFor(messageId)
+      .reactions
+      .any((r) => r.emoji == emoji && r.reacted);
+  if (serverHolds != null && serverHolds != heldLocally) {
     extras.applyLocalReactionToggle(messageId, emoji, serverHolds);
   }
 }

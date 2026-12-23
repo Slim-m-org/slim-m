@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/audio/call_start_yields.dart';
 import 'package:slimm_app/src/audio/notification_sound.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
@@ -204,4 +205,42 @@ void main() {
     expect(setup.player.looping, isNull);
     await setup.dispose();
   });
+
+  test('another account starting a call silences this one\'s ring', () async {
+    final yields = CallStartYields();
+    final setup = await _wire(
+      extra: [
+        callStartYieldsProvider.overrideWithValue(yields),
+        soundYieldsToCallProvider.overrideWithValue(true),
+      ],
+    );
+    _ring(setup);
+    await pumpEventQueue();
+    expect(setup.player.looping, NotificationSound.callRing);
+
+    await yields.callStarting();
+
+    expect(setup.player.looping, isNull);
+    await setup.dispose();
+  });
+
+  test(
+    'a host where sounds do not take the call audio keeps ringing',
+    () async {
+      final yields = CallStartYields();
+      final setup = await _wire(
+        extra: [
+          callStartYieldsProvider.overrideWithValue(yields),
+          soundYieldsToCallProvider.overrideWithValue(false),
+        ],
+      );
+      _ring(setup);
+      await pumpEventQueue();
+
+      await yields.callStarting();
+
+      expect(setup.player.looping, NotificationSound.callRing);
+      await setup.dispose();
+    },
+  );
 }

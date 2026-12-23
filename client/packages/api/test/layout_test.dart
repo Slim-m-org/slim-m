@@ -72,25 +72,4 @@ void main() {
       isEmpty,
     );
   });
-
-  test('a form field is a text field unless it says otherwise', () {
-    final text = BotFormField.fromJson({'custom_id': 'a', 'label': 'A'});
-    expect(text.kind, BotFieldKind.text);
-    final menu = BotFormField.fromJson({
-      'custom_id': 'b',
-      'label': 'B',
-      'kind': 'select',
-      'description': 'pick',
-      'options': [
-        {'label': 'One', 'value': '1'},
-      ],
-      'min_values': 0,
-      'max_values': 3,
-      'chosen': ['1'],
-    });
-    expect(menu.kind, BotFieldKind.select);
-    expect(menu.options.single.value, '1');
-    expect((menu.minValues, menu.maxValues), (0, 3));
-    expect(menu.chosen, ['1']);
-  });
 }

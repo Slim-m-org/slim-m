@@ -145,12 +145,21 @@ class CallTranscriptController
     }
   }
 
+  /// The read in flight, so a caller that asked while it ran can wait for its page.
+  Future<void>? _reading;
+
   /// Reads the page after the last loaded line, or the first page.
-  Future<void> loadMore() async {
+  Future<void> loadMore() {
     if (state.busy) {
       _again = true;
-      return;
+      return _reading ?? Future<void>.value();
     }
+    final read = _read();
+    _reading = read;
+    return read;
+  }
+
+  Future<void> _read() async {
     state = state.copyWith(busy: true, clearError: true);
     try {
       final after = state.lines.isEmpty ? null : state.lines.last.seq;

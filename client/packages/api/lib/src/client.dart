@@ -189,7 +189,12 @@ class SlimmApi {
 
   void close() {
     link.edge.close();
-    link.client.close();
+    final logout = link.logout;
+    if (logout == null) {
+      link.client.close();
+    } else {
+      unawaited(logout.whenComplete(link.client.close));
+    }
   }
 
   /// Whether requests are currently going over the server's own network.

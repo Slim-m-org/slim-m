@@ -188,13 +188,7 @@ pub(super) async fn send(
     // After the hook, so that what it changed is also what the bot is given.
     if maybe_command {
         let place = (ctx.user_id, channel_id, id);
-        let taken = super::message_commands::run(
-            &state,
-            place,
-            content,
-            slow_mode_window_ms,
-            req.rich_forms,
-        );
+        let taken = super::message_commands::run(&state, place, content, slow_mode_window_ms);
         if let Some(taken) = taken.await? {
             return Ok(Json(taken));
         }

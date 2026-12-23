@@ -52,9 +52,6 @@ pub(super) struct SendRequest {
     /// command everybody sees who ran it.
     #[serde(default)]
     pub(super) interaction_id: Option<String>,
-    /// Whether this client can draw every kind of form field, should the text be a command.
-    #[serde(default)]
-    pub(super) rich_forms: bool,
     /// The member whose words a bot is re-posting, so a viewer who blocked them
     /// does not see the repost. Honoured only from a bot; discarded otherwise.
     #[serde(default)]

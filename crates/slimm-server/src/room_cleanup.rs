@@ -37,15 +37,19 @@ pub async fn remove_if_empty(
             return;
         }
     }
+    let in_order = hub.channel_news().await;
     if voice.recent_joins().pending_at(channel_id, now_ms()) {
         return;
     }
-    match store.delete_channel(channel_id).await {
+    match store.mark_channel_deleted(channel_id).await {
         Ok(true) => {
+            hub.publish(Event::ChannelDeleted { channel_id });
+            // The turn is given up first, so a slow SFU holds up nobody's change.
+            drop(in_order);
+            store.purge_channel_canvas(channel_id).await;
             if let Err(VoiceError::Internal(err)) = voice.delete_room(channel_id).await {
                 tracing::warn!(%err, "could not end the removed empty voice room");
             }
-            hub.publish(Event::ChannelDeleted { channel_id });
         }
         Ok(false) => {}
         Err(err) => tracing::warn!(?err, "could not remove an empty voice room"),

@@ -9,17 +9,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/voice/providers/call_audio.dart';
 import 'package:slimm_app/src/features/voice/providers/call_captions.dart';
 import 'package:slimm_app/src/features/voice/providers/call_transcript.dart';
 import 'package:slimm_app/src/features/voice/providers/live_call_transcript.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_captions_strip.dart';
 import 'package:slimm_app/src/features/voice/widgets/captions_menu.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/fake_blocks.dart';
+import '../../support/fake_voice.dart';
+import 'fake_voice_session.dart';
 
 api.CallAudioState _session({String? transcriptId = 't1', bool on = true}) =>
     api.CallAudioState(
@@ -101,6 +107,12 @@ List<Override> _overrides({
   channelPermissionsProvider.overrideWith((ref, id) async => bits),
   callTranscriptProvider.overrideWith(transcript ?? _Lines.new),
   userProfileProvider.overrideWith((ref, id) async => null),
+  voiceControllerProvider.overrideWith(
+    (ref) => FakeVoiceController(ref, session: FakeSession()),
+  ),
+  blocksProvider.overrideWith(
+    (ref) => FixedBlocksController(ref, const BlocksState(settled: true)),
+  ),
   if (captionsOn) voiceSettingsControllerProvider.overrideWith(_CaptionsOn.new),
 ];
 
@@ -241,5 +253,44 @@ void main() {
     await tester.tap(find.text('Show captions'));
     await tester.pump();
     expect(find.byKey(callCaptionsKey), findsOneWidget);
+  });
+
+  testWidgets('a line from a member the viewer muted is not shown', (
+    tester,
+  ) async {
+    final container = await _pump(tester, _overrides(session: _session()));
+    await container
+        .read(voiceControllerProvider.notifier)
+        .setLocallyMuted('kiki', true);
+    (container.read(callTranscriptProvider('t1').notifier) as _Lines).say(2);
+    await tester.pump();
+    expect(find.textContaining('line 2'), findsNothing);
+  });
+
+  testWidgets('muting a speaker takes their shown line away', (tester) async {
+    final container = await _pump(tester, _overrides(session: _session()));
+    (container.read(callTranscriptProvider('t1').notifier) as _Lines).say(2);
+    await tester.pump();
+    expect(find.textContaining('line 2'), findsOneWidget);
+
+    await container
+        .read(voiceControllerProvider.notifier)
+        .setLocallyMuted('kiki', true);
+    await tester.pump();
+    expect(find.textContaining('line 2'), findsNothing);
+  });
+
+  testWidgets('blocking a speaker takes their shown line away', (tester) async {
+    final container = await _pump(tester, _overrides(session: _session()));
+    (container.read(callTranscriptProvider('t1').notifier) as _Lines).say(2);
+    await tester.pump();
+    expect(find.textContaining('line 2'), findsOneWidget);
+
+    container.read(blocksProvider.notifier).state = const BlocksState(
+      ids: {'kiki'},
+      settled: true,
+    );
+    await tester.pump();
+    expect(find.textContaining('line 2'), findsNothing);
   });
 }

@@ -52,9 +52,10 @@ class UnreadSection extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final channel = entry.channel;
     final key = (channelId: channel.id, lastReadSeq: channel.lastReadSeq);
-    final run =
-        ref.watch(unreadRunProvider(key)).valueOrNull ?? const <Message>[];
-    final hidden = entry.unread - run.length;
+    final unreadRun =
+        ref.watch(unreadRunProvider(key)).valueOrNull ?? const UnreadRun();
+    final run = unreadRun.messages;
+    final hidden = entry.unread - run.length - unreadRun.blocked;
     if (run.isNotEmpty) ref.watch(unreadExtrasProvider(key));
     return Container(
       margin: const EdgeInsets.symmetric(

@@ -8,6 +8,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -20,11 +21,14 @@ import 'canvas_commit_queue.dart';
 import 'canvas_frame_ops.dart';
 import 'canvas_history.dart';
 import 'canvas_history_step.dart';
+import '../widgets/canvas_clear_scope.dart';
 import '../widgets/canvas_note_sizing.dart';
-import 'canvas_object_op_chain.dart';
+import '../providers/canvas_object_op_chain.dart';
+import '../providers/canvas_object_copies.dart';
 import '../providers/canvas_object_inputs.dart';
 import '../providers/canvas_text_props.dart';
-import '../widgets/canvas_note_blocks.dart' show toggleNoteTask;
+import '../providers/canvas_typed_text.dart';
+import '../providers/text_outbox.dart';
 import '../widgets/canvas_text_content.dart';
 import 'canvas_retry.dart';
 
@@ -47,7 +51,7 @@ part 'canvas_ops_controller_edit.dart';
 /// Moving several objects at once as one undo step.
 part 'canvas_ops_controller_group.dart';
 
-/// The eraser's sweep and its batched removal, and the clear.
+/// The eraser's sweep and its batched removal, the clear, and the edits of connections.
 part 'canvas_ops_controller_erase.dart';
 
 /// Delete, which is always for good, and the undo that places its rows again.
@@ -69,6 +73,9 @@ class _DrawEntry extends _UndoEntry {
   _DrawEntry(this.objectIds);
 
   final List<String> objectIds;
+
+  /// Copies of what an undo took back before the server had it, kept here so a retry of a half-failed one still has them.
+  final Map<String, api.CanvasObject> unsaved = {};
 }
 
 class _EraseEntry extends _UndoEntry {
@@ -85,12 +92,13 @@ sealed class _RedoEntry {
   const _RedoEntry();
 }
 
-/// Re-applies an undone draw by restoring the remove op that undid it.
+/// Re-applies an undone draw by restoring the remove op that undid it, and drawing again what was never saved.
 class _RedoRestore extends _RedoEntry {
-  _RedoRestore(this.opIds, this.objectIds);
+  _RedoRestore(this.opIds, this.objectIds, this.unsaved);
 
   final List<String> opIds;
   final List<String> objectIds;
+  final Iterable<api.CanvasObject> unsaved;
 }
 
 /// Re-applies an undone erase by removing the same objects again.
@@ -141,7 +149,9 @@ class CanvasOpsController {
     this.onUnknownOutcome,
     this.onWrite,
     this.isLocked = _nothingLocked,
-  });
+    this.typed,
+    Map<String, api.CanvasObject?>? deleted,
+  }) : _deleted = deleted ?? {};
 
   bool _disposed = false;
 
@@ -157,10 +167,16 @@ class CanvasOpsController {
   void dispose() => _disposed = true;
 
   /// Mints the op id once so every retry of one request is the same op.
-  Future<T> _sendOp<T>(Future<T> Function(String opId) send) {
-    onWrite?.call();
+  Future<T> _sendOp<T>(
+    Future<T> Function(String opId) send, {
+    bool Function()? giveUp,
+  }) {
+    if (!_disposed) onWrite?.call();
     final opId = newCanvasOpId();
-    return retryCanvasRequest(() => send(opId), giveUp: () => _disposed);
+    return retryCanvasRequest(
+      () => send(opId),
+      giveUp: giveUp ?? () => _disposed,
+    );
   }
 
   final _objectOps = ObjectOpChain();
@@ -168,39 +184,48 @@ class CanvasOpsController {
   /// [_sendOp] after every earlier change to the same object has settled.
   Future<T> _sendObjectOp<T>(
     String objectId,
-    Future<T> Function(String opId) send,
-  ) => _objectOps.run(objectId, () => _sendOp(send));
+    Future<T> Function(String opId) send, {
+    bool Function()? giveUp,
+  }) => _objectOps.run(objectId, () => _sendOp(send, giveUp: giveUp));
 
-  /// Reads the feed again when a refused change may still have landed, so the screen follows the server rather than the rollback.
+  /// Reads the board again when a refused change may still have landed, so the screen follows the server rather than the rollback.
   void _settleUnknownOutcome(api.ApiException error) {
-    if (error is api.TransportException) unawaited(onUnknownOutcome?.call());
+    if (error is api.TransportException) unawaited(readAgain());
   }
 
-  /// A history step whose object is missing here, with nothing to send, drops its entry.
-  Null _gone() {
-    _history.markGone();
-    return null;
-  }
-
-  /// A history step on an object the server no longer has is skipped quietly; any other failure is reported.
-  void _reportHistoryFailure(api.ApiException error, String message) {
-    if (error is api.NotFoundException && _history.isBusy) {
-      _history.markGone();
-    } else {
-      onError(message);
-    }
+  /// The feed, then the region: the change may have been heard of already, and the feed says nothing twice.
+  Future<void> readAgain() async {
+    await onUnknownOutcome?.call();
+    if (!_disposed) await onRemoveFailed?.call();
   }
 
   /// Called as this viewer sends a change to the board.
   final VoidCallback? onWrite;
 
-  /// Called after a change failed with no reply, where the server may have applied it.
+  /// Reads the feed again, for when this board may not show what the server holds.
   final Future<void> Function()? onUnknownOutcome;
 
   static bool _nothingLocked(String objectId) => false;
 
   /// Whether an object is locked in place; a drag, a resize and an erase all pass through one.
   final bool Function(String objectId) isLocked;
+
+  /// Text typed into objects and not saved yet, which goes with an object this person removes.
+  final TextOutbox<CanvasTyped>? typed;
+
+  /// What `canvasDeletedIdsProvider` holds.
+  final Map<String, api.CanvasObject?> _deleted;
+
+  /// Ids an undo is placing, which the person can delete before the reply.
+  final _placing = <String>{};
+  bool deletedHere(String id) => _deleted.containsKey(id);
+
+  /// Forgets that [id] was deleted, now that it is typed in again; false while an undo that placed it still takes it back.
+  bool cameBack(String id) {
+    if (_placing.contains(id)) return false;
+    _deleted.remove(id);
+    return true;
+  }
 
   final String channelId;
   final api.SlimmApi client;
@@ -210,8 +235,8 @@ class CanvasOpsController {
   /// A sentence to show once an op this controller submitted fails.
   final void Function(String message) onError;
 
-  /// Reads the region again after a remove the server refused, so the
-  /// objects hidden for it come back from the server, the way a restore does.
+  /// Reads the region again, so what a refused change hid or rolled back is
+  /// shown as the server has it, the way a restore does.
   final Future<void> Function()? onRemoveFailed;
 
   /// Called for an object this controller placed again, so its bitmap is fetched.
@@ -254,17 +279,6 @@ class CanvasOpsController {
     ),
   );
 
-  /// One request that changes several objects, sent after earlier changes to each have settled.
-  /// The ids are chained in order, so two batches over the same objects never wait on each other crosswise.
-  Future<T> _sendChained<T>(Iterable<String> ids, Future<T> Function() send) {
-    var chained = () => retryCanvasRequest(send, giveUp: () => _disposed);
-    for (final id in ids.toSet().toList()..sort()) {
-      final inner = chained;
-      chained = () => _objectOps.run(id, inner);
-    }
-    return chained();
-  }
-
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
 
@@ -301,10 +315,24 @@ class CanvasOpsController {
   }
 
   /// Reverses the most recent drawn or erased gesture and makes it available to [redo]; an entry leaves the stack only once its reversal succeeded.
-  Future<void> undo() => _history.undo();
+  Future<void> undo() => _afterTyped(_history.undo);
+
+  /// Waits for typed text on its way, which is a newer step than any on the stack; not taken when it came back or was thrown away, null when there is none.
+  Future<TextAnswers<CanvasTyped>>? _typedSaved() =>
+      typed?.settled((text) => text.channelId == channelId);
+
+  /// The clear the person pressed last, until it is done.
+  Future<void>? _clearing;
+
+  /// At once when nothing waits, so what the person takes back leaves the board as they press.
+  Future<void> _afterTyped(Future<void> Function() step) async {
+    if (_clearing case final clearing?) await clearing;
+    final saved = _typedSaved();
+    if (saved == null || (await saved).taken) await step();
+  }
 
   Future<_RedoEntry?> _undoStep(_UndoEntry entry) => switch (entry) {
-    _DrawEntry(:final objectIds) => _undoDraw(objectIds),
+    final _DrawEntry draw => _undoDraw(draw),
     _EraseEntry(:final opIds, :final objectIds) => _restore(opIds, objectIds),
     final _PurgeEntry purge => _undoPurge(purge),
     _MoveEntry(
@@ -339,13 +367,10 @@ class CanvasOpsController {
 
   /// Re-applies the most recently undone gesture, or does nothing if there
   /// is none. Any fresh edit since the undo has already dropped it.
-  Future<void> redo() => _history.redo();
+  Future<void> redo() => _afterTyped(_history.redo);
 
   Future<_UndoEntry?> _redoStep(_RedoEntry entry) => switch (entry) {
-    _RedoRestore(:final opIds, :final objectIds) => _redoRestore(
-      opIds,
-      objectIds,
-    ),
+    final _RedoRestore restore => _redoRestore(restore),
     _RedoRemove(:final objectIds) => _redoRemove(objectIds),
     _RedoPurge(:final objectIds) => _redoPurge(objectIds),
     final _RedoMove move => _redoMove(move),
@@ -375,9 +400,11 @@ class CanvasOpsController {
     StepOutcome.gone => _gone(),
   };
 
-  Future<_UndoEntry?> _redoRestore(List<String> opIds, List<String> ids) async {
-    if (!await _restoreOps(opIds, 'That could not be redone.')) return null;
-    return _DrawEntry(ids);
+  Future<_UndoEntry?> _redoRestore(_RedoRestore entry) async {
+    if (!await _restoreOps(entry.opIds, 'That could not be redone.')) {
+      return null;
+    }
+    return _DrawEntry([...entry.objectIds, ..._drawAgain(entry.unsaved)]);
   }
 
   Future<_UndoEntry?> _redoRemove(List<String> ids) async {
@@ -398,13 +425,20 @@ class CanvasOpsController {
     return _EraseEntry(removed.opIds, removable);
   }
 
-  /// Cancels or arms anything of [objectIds] still in the placement queue,
+  /// Cancels or arms anything of [entry] still in the placement queue,
   /// and removes the rest - already committed, or removed meanwhile, since
   /// only a killed (never-landed) id needs nothing further - with ordinary ops.
-  Future<_RedoEntry?> _undoDraw(List<String> objectIds) async {
+  Future<_RedoEntry?> _undoDraw(_DrawEntry entry) async {
+    final unsaved = entry.unsaved;
     final immediate = <String>[];
-    for (final id in objectIds) {
-      switch (commits.undoPlacement(id)) {
+    for (final id in entry.objectIds) {
+      if (unsaved.containsKey(id)) continue;
+      final copy = canvasObjectCopy(document, id);
+      final outcome = commits.undoPlacement(id);
+      if (outcome != UndoPlacementOutcome.unresolved && copy != null) {
+        unsaved[id] = copy;
+      }
+      switch (outcome) {
         case UndoPlacementOutcome.cancelled:
           document.kill(id);
         case UndoPlacementOutcome.armed:
@@ -421,58 +455,17 @@ class CanvasOpsController {
       }
     }
     document.refresh();
-    if (immediate.isEmpty) return const _Skipped();
     final removed = await _submitRemove(immediate);
     if (!removed.ok) return null;
-    if (removed.opIds.isEmpty) return const _Skipped();
-    return _RedoRestore(removed.opIds, immediate);
+    final opIds = removed.opIds;
+    if (opIds.isEmpty && unsaved.isEmpty) return const _Skipped();
+    return _RedoRestore(opIds, opIds.isEmpty ? [] : immediate, unsaved.values);
   }
 
   /// Ink and shapes are what the eraser takes; an image or a note goes through the object menu's Delete.
   static bool _isInk(CanvasStroke stroke) =>
       stroke.kind == CanvasObjectKind.stroke ||
       stroke.kind == CanvasObjectKind.shape;
-
-  /// Removes [ids] in ops of at most [maxRemoveIdsPerOp]. `opIds` names only
-  /// the ops that removed something, since a no-op has nothing to restore.
-  Future<({bool ok, List<String> opIds})> _submitRemove(
-    List<String> ids, {
-    String errorMessage = 'That stroke could not be erased.',
-  }) async {
-    final opIds = <String>[];
-    var affected = 0;
-    try {
-      for (var i = 0; i < ids.length; i += maxRemoveIdsPerOp) {
-        final chunk = ids.sublist(
-          i,
-          math.min(i + maxRemoveIdsPerOp, ids.length),
-        );
-        final result = await _sendOp(
-          (id) => client.submitCanvasOp(
-            channelId,
-            id: id,
-            kind: 'remove',
-            objectIds: chunk,
-          ),
-        );
-        document.confirmRemoved(chunk, result.op.seq);
-        if (result.op.affected > 0) opIds.add(result.op.id);
-        affected += result.op.affected;
-      }
-    } on api.ApiException {
-      onError(errorMessage);
-      _rereadRegion(ids);
-      return (ok: false, opIds: opIds);
-    }
-    // Locked or already-gone ids were skipped server-side, so they may not be hidden here.
-    if (affected < ids.length) _rereadRegion(ids);
-    return (ok: true, opIds: opIds);
-  }
-
-  void _rereadRegion(List<String> ids) {
-    document.forgetRemoved(ids);
-    unawaited(onRemoveFailed?.call());
-  }
 
   /// Undoes an erase or a clear. The local resurrect is not attempted - the
   /// removed stroke's payload was freed on removal - so a live
@@ -506,6 +499,5 @@ class CanvasOpsController {
     }
   }
 
-  void _pushUndo(_UndoEntry entry, {bool keepRedo = false}) =>
-      _history.pushUndo(entry, keepRedo: keepRedo);
+  void _pushUndo(_UndoEntry entry) => _history.pushUndo(entry);
 }

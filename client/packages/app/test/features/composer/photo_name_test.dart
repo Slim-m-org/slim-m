@@ -41,16 +41,19 @@ void main() {
     );
   });
 
-  test('a readable title is kept as it is', () {
-    expect(
-      readablePhotoName(
-        title: 'IMG_1234.HEIC',
-        cacheName: '87b4cc89a1f04e3d9b0c5d6e7f8a9b0c.jpg',
-        taken: taken,
-      ),
-      'IMG_1234.HEIC',
-    );
-  });
+  test(
+    'a readable title keeps its stem and takes the cached copy extension',
+    () {
+      expect(
+        readablePhotoName(
+          title: 'IMG_1234.HEIC',
+          cacheName: '87b4cc89a1f04e3d9b0c5d6e7f8a9b0c.jpg',
+          taken: taken,
+        ),
+        'IMG_1234.jpg',
+      );
+    },
+  );
 
   group('names from the Android photo picker', () {
     test('a bare media id is named from when it was picked', () {

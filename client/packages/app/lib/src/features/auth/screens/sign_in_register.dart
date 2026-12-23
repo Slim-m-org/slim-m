@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart';
 import '../../../providers/toasts.dart';
 import '../../first_run/providers/first_run_inviter.dart';
 import '../../settings/widgets/totp_sign_in_prompt.dart';
+import '../providers/pending_sign_outs.dart';
 import '../providers/sign_in_identity.dart';
 import 'sign_in_invite_redeem.dart';
 
@@ -105,6 +106,7 @@ Future<bool> signInToAccount(
   String? invite,
 }) async {
   final (:username, :password) = credentials;
+  await ref.read(pendingSignOutsProvider).standAside();
   final outcome = await api.login(
     username: username,
     password: password,

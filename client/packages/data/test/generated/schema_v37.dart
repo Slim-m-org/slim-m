@@ -95,11 +95,6 @@ class Channels extends Table with TableInfo {
       type: DriftSqlType.string,
       requiredDuringInsert: false,
       $customConstraints: 'NULL');
-  late final GeneratedColumn<String> privateUnder = GeneratedColumn<String>(
-      'private_under', aliasedName, true,
-      type: DriftSqlType.string,
-      requiredDuringInsert: false,
-      $customConstraints: 'NULL');
   late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
       'category_id', aliasedName, true,
       type: DriftSqlType.string,
@@ -180,7 +175,6 @@ class Channels extends Table with TableInfo {
         position,
         opCursor,
         parentMessageId,
-        privateUnder,
         categoryId,
         slowModeSeconds,
         joinMuted,
@@ -600,6 +594,46 @@ class CanvasPersonalLayouts extends Table with TableInfo {
   bool get dontWriteConstraints => true;
 }
 
+class StoreOwners extends Table with TableInfo {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  StoreOwners(this.attachedDatabase, [this._alias]);
+  late final GeneratedColumn<int> slot = GeneratedColumn<int>(
+      'slot', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL');
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+      'user_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  @override
+  List<GeneratedColumn> get $columns => [slot, userId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'store_owners';
+  @override
+  Set<GeneratedColumn> get $primaryKey => {slot};
+  @override
+  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
+    throw UnsupportedError('TableInfo.map in schema verification code');
+  }
+
+  @override
+  StoreOwners createAlias(String alias) {
+    return StoreOwners(attachedDatabase, alias);
+  }
+
+  @override
+  List<String> get customConstraints => const ['PRIMARY KEY(slot)'];
+  @override
+  bool get dontWriteConstraints => true;
+}
+
 class DatabaseAtV37 extends GeneratedDatabase {
   DatabaseAtV37(QueryExecutor e) : super(e);
   late final Channels channels = Channels(this);
@@ -609,6 +643,7 @@ class DatabaseAtV37 extends GeneratedDatabase {
   late final PendingAttachments pendingAttachments = PendingAttachments(this);
   late final CanvasPersonalLayouts canvasPersonalLayouts =
       CanvasPersonalLayouts(this);
+  late final StoreOwners storeOwners = StoreOwners(this);
   late final Index messagesChannelSeq = Index('messages_channel_seq',
       'CREATE INDEX messages_channel_seq ON messages (channel_id, seq DESC)');
   late final Index messagesAuthor = Index('messages_author',
@@ -628,6 +663,7 @@ class DatabaseAtV37 extends GeneratedDatabase {
         channelDrafts,
         pendingAttachments,
         canvasPersonalLayouts,
+        storeOwners,
         messagesChannelSeq,
         messagesAuthor,
         messagesPending,

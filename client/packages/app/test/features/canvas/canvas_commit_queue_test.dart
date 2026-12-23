@@ -322,6 +322,42 @@ void main() {
     },
   );
 
+  test(
+    'a stroke undone while sending is still removed once the canvas closed',
+    () {
+      fakeAsync((async) {
+        final sent = <Map<String, dynamic>>[];
+        final harness = _Harness(
+          testApi((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            sent.add(body);
+            if (!request.url.path.endsWith('/canvas/ops')) {
+              return _json(_objectFor(body), 201);
+            }
+            return _json({
+              'op': {
+                'id': body['id'],
+                'seq': 2,
+                'kind': body['kind'],
+                'affected': 1,
+                'created_at': 0,
+              },
+              'fresh': true,
+            }, 201);
+          }),
+        );
+        harness.queue.add(_commit('a'));
+        expect(harness.queue.undoPlacement('a'), UndoPlacementOutcome.armed);
+        harness.queue.close();
+        async.flushMicrotasks();
+
+        expect(sent.map((b) => b['kind']), ['stroke', 'remove']);
+        expect(sent.last['object_ids'], ['a']);
+        expect(harness.armedLanded, isEmpty, reason: 'the pane has gone');
+      });
+    },
+  );
+
   test('a brief outage does not kill queued ink', () {
     fakeAsync((async) {
       var outage = true;

@@ -85,7 +85,7 @@ async fn a_channel_menu_names_no_channel_its_reader_cannot_see() {
         stage.world.say(body).await;
         let shown = seen(&stage.world).await;
         assert_eq!(names(&shown["components"]), ["general"], "{shown}");
-        assert_eq!(shown["components"][0]["select"]["picks"], "channel");
+        assert_eq!(shown["components"][0]["select"]["picks"], "channels");
         assert!(!shown.to_string().contains(&secret), "nor its id: {shown}");
         id = shown["id"].as_str().unwrap().to_owned();
     }
@@ -175,7 +175,7 @@ async fn a_role_menu_names_only_roles_somebody_holds() {
     let place = format!("/members/{}/roles/{held}", app.member.id);
     let admin = app.admin.token.clone();
     stage.world.native(&admin, "PUT", &place, Value::Null).await;
-    for (kind, picks) in [(ROLES, "role"), (EITHER, "person_or_role")] {
+    for (kind, picks) in [(ROLES, "roles"), (EITHER, "people_and_roles")] {
         let body = json!({"content": "x", "components": [menu(kind)]});
         stage.world.say(body).await;
         let shown = seen(&stage.world).await;
@@ -204,15 +204,15 @@ async fn a_native_bot_can_ask_for_such_a_menu_too() {
     let send = |select: Value| json!({"id": Uuid::now_v7(), "content": "x", "components": [{"select": select}]});
     // Its own options would be words of the bot's under the names of others.
     let forged = json!([{"label": "Nobody", "value": "x"}]);
-    let menu = json!({"custom_id": "a", "picks": "person", "max_values": 25, "options": forged});
+    let menu = json!({"custom_id": "a", "picks": "people", "max_values": 25, "options": forged});
     let sent = world.native(&world.bot, "POST", &path, send(menu)).await;
     let shown = names(&sent["components"]);
     assert!(shown.contains(&"member".to_owned()), "{shown:?}");
     assert!(!shown.contains(&"Nobody".to_owned()), "{shown:?}");
     for wrong in [
-        json!({"custom_id": "a", "picks": "person", "max_values": 26}),
+        json!({"custom_id": "a", "picks": "people", "max_values": 26}),
         json!({"custom_id": "a", "picks": "select"}),
-        json!({"custom_id": "a", "picks": "channel", "channel_kinds": ["canvas"]}),
+        json!({"custom_id": "a", "picks": "channels", "channel_kinds": ["forum"]}),
         json!({"custom_id": "a"}),
     ] {
         let body = Some(send(wrong.clone()));

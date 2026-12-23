@@ -128,6 +128,23 @@ void main() {
     expect(await store.allCategories(), isEmpty);
   });
 
+  test('a store that has become somebody else\'s is neither written nor read',
+      () async {
+    final store = await _store();
+    await settleStoreOwner(store, 'alice');
+    await store.saveDraft('c1', 'mine', now: 1, owner: 'alice');
+    expect(await store.drafts(owner: 'alice'), {'c1': 'mine'});
+
+    await settleStoreOwner(store, 'bob');
+    await store.saveDraft('c1', 'words of bob', now: 2, owner: 'bob');
+    await store.saveDraft('c1', 'mine', now: 3, owner: 'alice');
+    await store.saveDraft('c2', 'mine', now: 3, owner: 'alice');
+    expect(await store.drafts(), {'c1': 'words of bob'});
+    await store.saveDraft('c1', '', now: 4, owner: 'alice');
+    expect(await store.drafts(), {'c1': 'words of bob'});
+    expect(await store.drafts(owner: 'alice'), isEmpty);
+  });
+
   test('removing a channel takes its draft with it', () async {
     final store = await _store();
     await _seedChannels(store, ['c1', 'c2']);

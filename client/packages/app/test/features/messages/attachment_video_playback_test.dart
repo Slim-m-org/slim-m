@@ -4,6 +4,7 @@
 ///
 /// Like the reopen test this needs a real libmpv, and it answers from a
 /// loopback server started inside the test.
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:io';
@@ -61,6 +62,9 @@ Future<List<String>> _failuresFor(void Function(HttpResponse) answer) async {
   return failures;
 }
 
+/// libmpv's own probe precedes the settle and has no bound: about 9 s was measured on a busy machine.
+const _verdictWait = Duration(seconds: 90);
+
 void main() {
   setUpAll(MediaKit.ensureInitialized);
 
@@ -72,7 +76,7 @@ void main() {
 
     await pollUntil(
       () => failures.isNotEmpty,
-      timeout: kPlaybackErrorSettle * 4,
+      timeout: _verdictWait,
       reason: 'a 404 never surfaced as Could not play',
     );
     expect(failures, ['Could not play']);
@@ -92,7 +96,7 @@ void main() {
 
       await pollUntil(
         () => failures.isNotEmpty,
-        timeout: kPlaybackErrorSettle * 4,
+        timeout: _verdictWait,
         reason: 'an unreadable file never surfaced as Could not play',
       );
       expect(failures, ['Could not play']);
