@@ -63,9 +63,9 @@ pub use event::{
     ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, SpokenAct, SpokenCandidate,
     SpokenConfirm, VoiceRemovalReason,
 };
-use event_class::is_ephemeral;
+use event_class::{is_ephemeral, sender_of};
 pub(crate) use event_class::{moves_permissions, moves_places};
-pub use event_util::{CastBallot, ReactionMoved};
+pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
 pub use handshake::{PendingGuard, UserSocketGuard};
 pub use listening_bots::{Listening, ListeningBots};
 use memory_guard::MemoryGuard;
@@ -264,10 +264,19 @@ impl Hub {
         if moves_places(&event) {
             self.places_epoch.fetch_add(1, Ordering::Release);
         }
+        let sender = sender_of(&event);
         if is_ephemeral(&event) {
             let _ = self.ephemeral_sender.send(event);
         } else {
             let _ = self.sender.send(event);
+        }
+        if let Some((channel_id, user_id)) = sender
+            && self.typing.stop(channel_id, user_id)
+        {
+            self.publish(Event::TypingStopped {
+                channel_id,
+                user_id,
+            });
         }
     }
 
@@ -452,6 +461,7 @@ mod headroom_tests {
             channel_id,
             message_id: MessageId::generate(),
             op_seq: None,
+            batch: None,
         })
     }
 

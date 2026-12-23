@@ -15,6 +15,8 @@ use uuid::Uuid;
 
 use super::super::Store;
 use super::super::member_gate::MemberGate;
+use super::super::private_threads::narrowed;
+use super::super::thread_care::lock_deny;
 use super::super::timeouts::TIMEOUT_DENY;
 use super::connector_cap::{CAP_COLUMN, TRIAL_COLUMN, effective_for};
 use super::{ChannelOverwrite, RoleContext};
@@ -69,6 +71,11 @@ impl Store {
         let requested = channel_id;
         let Some(channel) = self.channel(channel_id).await? else {
             return Ok(Vec::new());
+        };
+        let is_private = channel.private_under.is_some();
+        let locked = match is_private || channel.parent_message_id.is_some() {
+            true => self.thread_is_locked(requested).await?,
+            false => false,
         };
         // A thread has no overwrites of its own; see `permission_channel`.
         let Some(channel) = self.permission_channel(channel).await? else {
@@ -171,12 +178,20 @@ impl Store {
             everyone_perms,
             ..RoleContext::none()
         };
+        let members = match is_private {
+            true => self.members_of_threads(&[requested]).await?,
+            false => HashMap::new(),
+        };
+        let members = members.get(&requested);
         let mut viewers = Vec::new();
         for &user_id in candidates {
             let context = contexts.get(&user_id.0).unwrap_or(&unknown);
-            let perms = context
-                .evaluate_for(user_id, &overwrites)
-                .permissions
+            let mut held = context.evaluate_for(user_id, &overwrites).permissions;
+            if is_private {
+                held = narrowed(held, members.is_some_and(|all| all.contains(&user_id)));
+            }
+            let perms = held
+                .remove(lock_deny(held, locked))
                 .remove(deny_for(user_id));
             if perms.contains(needed) {
                 viewers.push(user_id);
@@ -286,25 +301,40 @@ impl Store {
         member_id: Option<UserId>,
         deny_in: impl Fn(ChannelId) -> Permissions,
     ) -> anyhow::Result<Vec<(super::super::Channel, Permissions, bool)>> {
-        let by_channel = self
-            .overwrites_by_channel(channels.iter().map(|channel| channel.id))
-            .await?;
+        let private = Self::private_among(&channels);
+        let ids = channels.iter().map(|channel| channel.id);
+        let ids = ids.chain(private.iter().map(|(_, under)| *under));
+        let by_channel = self.overwrites_by_channel(ids).await?;
+        let private: Vec<ChannelId> = private.into_iter().map(|(id, _)| id).collect();
+        let locked = self.locked_among(&private).await?;
+        let own = match member_id {
+            Some(user_id) => self.threads_of_member(&private, user_id).await?,
+            None => Default::default(),
+        };
 
         let empty = Vec::new();
         Ok(channels
             .into_iter()
             .map(|channel| {
-                let overwrites = by_channel.get(&channel.id.0).unwrap_or(&empty);
+                let judged_by = channel.private_under.unwrap_or(channel.id);
+                let overwrites = by_channel.get(&judged_by.0).unwrap_or(&empty);
                 let evaluated = roles.evaluate_as(member_id, overwrites);
-                let perms = evaluated.permissions.remove(deny_in(channel.id));
-                let restricted = !evaluate(
-                    roles.everyone_perms,
-                    &[],
-                    evaluated.everyone_overwrite,
-                    &[],
-                    None,
-                )
-                .contains(Permissions::VIEW_CHANNEL);
+                let mut perms = evaluated.permissions;
+                if channel.private_under.is_some() {
+                    perms = narrowed(perms, own.contains(&channel.id));
+                    perms = perms.remove(lock_deny(perms, locked.contains(&channel.id)));
+                }
+                let perms = perms.remove(deny_in(channel.id));
+                let everyone_sees = channel.private_under.is_none();
+                let restricted = !everyone_sees
+                    || !evaluate(
+                        roles.everyone_perms,
+                        &[],
+                        evaluated.everyone_overwrite,
+                        &[],
+                        None,
+                    )
+                    .contains(Permissions::VIEW_CHANNEL);
                 (channel, perms, restricted)
             })
             .collect())
@@ -420,12 +450,20 @@ impl Store {
         resolved_ids.dedup();
         let by_channel = self.overwrites_by_channel(resolved_ids.into_iter()).await?;
 
+        let threads = ordinary.iter().filter(|(id, channel)| *id != channel.id);
+        let threads: Vec<ChannelId> = threads.map(|(id, _)| *id).collect();
+        let locked = self.locked_among(&threads).await?;
+        let own = self.threads_of_member(&resolved.private, user_id).await?;
+
         let empty = Vec::new();
         for (requested_id, channel) in ordinary {
             let overwrites = by_channel.get(&channel.id.0).unwrap_or(&empty);
-            let perms = roles
-                .evaluate_for(user_id, overwrites)
-                .permissions
+            let mut held = roles.evaluate_for(user_id, overwrites).permissions;
+            if resolved.private.contains(&requested_id) {
+                held = narrowed(held, own.contains(&requested_id));
+            }
+            let perms = held
+                .remove(lock_deny(held, locked.contains(&requested_id)))
                 .remove(timeout_deny)
                 .remove(gate.deny_in(Some(requested_id)));
             result.insert(requested_id, mask_unless_viewable(perms));

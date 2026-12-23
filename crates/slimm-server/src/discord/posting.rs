@@ -14,7 +14,7 @@ use super::fault::{Answer, OrUnknown};
 use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
-use crate::ids::{ChannelId, MessageId};
+use crate::ids::{ChannelId, MessageId, UserId};
 
 /// A bot at work: how it acts, and how it sees.
 #[derive(Clone, Copy)]
@@ -35,6 +35,7 @@ impl Bot<'_> {
             return Err(error::EMPTY_MESSAGE.into());
         }
         let id = id.unwrap_or_else(Uuid::now_v7);
+        self.bring_in(channel, &draft.mentioned).await?;
         let (mut reply, mut ping, mut forward) = (None, false, None);
         match draft.reference {
             Some(Pointer::Reply { to, ping: loud }) => (reply, ping) = (Some(to), loud),
@@ -66,6 +67,27 @@ impl Bot<'_> {
             store.set_discord_extras(MessageId(id), None).await?;
         }
         Ok(sent?)
+    }
+
+    /// Whoever is mentioned in a private thread comes into it, as there, if they may and the bot
+    /// may bring them. Before the message, or they would not hear of it.
+    async fn bring_in(self, channel: ChannelId, people: &[UserId]) -> Answer<()> {
+        if people.is_empty() {
+            return Ok(());
+        }
+        let thread = self.view.store().channel(channel).await?;
+        if !thread.is_some_and(|thread| thread.private_under.is_some()) {
+            return Ok(());
+        }
+        let native = self.native.lookup();
+        for person in people {
+            let path = format!("/channels/{channel}/thread-members/{person}");
+            let brought = native.done(Method::PUT, &path, None::<&()>).await;
+            if let Err(refused) = brought {
+                tracing::debug!(status = %refused.status, "a mentioned member stays out");
+            }
+        }
+        Ok(())
     }
 
     /// Changes only what `draft` names. `press` is the click the change answers.

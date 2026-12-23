@@ -7,6 +7,8 @@
 use uuid::Uuid;
 
 use super::Store;
+use super::private_threads::narrowed;
+use super::thread_care::lock_deny;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::{Overwrite, Permissions, evaluate};
 
@@ -293,10 +295,17 @@ impl Store {
     /// docs/decisions/0005-threads.md. `None` means that parent no longer
     /// resolves to a live channel, so the caller should deny rather than fall
     /// back to the thread's own (nonexistent) overwrite bucket.
+    ///
+    /// A private thread is judged by the channel it is under, then [`narrowed`] to its members.
+    /// That channel is taken deleted or not: a trigger deletes the two together, and who saw a
+    /// thread just deleted has to be told.
     pub(super) async fn permission_channel(
         &self,
         channel: super::Channel,
     ) -> anyhow::Result<Option<super::Channel>> {
+        if let Some(under) = channel.private_under {
+            return self.channel_including_deleted(under).await;
+        }
         let Some(parent_message_id) = channel.parent_message_id else {
             return Ok(Some(channel));
         };
@@ -307,7 +316,11 @@ impl Store {
         .fetch_optional(&self.pool)
         .await?;
         match parent_channel_id {
-            Some(parent_channel_id) => self.channel(parent_channel_id).await,
+            // No thread is ever opened in a private one; if there were, its rows would let all in.
+            Some(parent_channel_id) => Ok(self
+                .channel(parent_channel_id)
+                .await?
+                .filter(|parent| parent.private_under.is_none())),
             None => Ok(None),
         }
     }
@@ -322,6 +335,11 @@ impl Store {
         user_id: UserId,
         channel: super::Channel,
     ) -> anyhow::Result<Permissions> {
+        let (thread, is_private) = (channel.id, channel.private_under.is_some());
+        let locked = match is_private || channel.parent_message_id.is_some() {
+            true => self.thread_is_locked(thread).await?,
+            false => false,
+        };
         // A thread never has overwrites of its own; see `permission_channel`.
         let Some(channel) = self.permission_channel(channel).await? else {
             return Ok(Permissions::NONE);
@@ -334,7 +352,12 @@ impl Store {
 
         let roles = self.load_roles(user_id).await?;
         let overwrites = self.channel_overwrites(channel_id).await?;
-        Ok(roles.evaluate_for(user_id, &overwrites).permissions)
+        let mut held = roles.evaluate_for(user_id, &overwrites).permissions;
+        if is_private {
+            let is_member = self.threads_of_member(&[thread], user_id).await?;
+            held = narrowed(held, is_member.contains(&thread));
+        }
+        Ok(held.remove(lock_deny(held, locked)))
     }
 
     /// What `user_id` would hold in a channel synced with `category`: its

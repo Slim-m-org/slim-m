@@ -11,7 +11,7 @@ use super::super::session::Session;
 use super::Told;
 use crate::discord::native::dto::Message;
 use crate::discord::view::{ToldMessage, View};
-use crate::hub::{MessageEvent, ReactionMoved};
+use crate::hub::{MessageEvent, ReactionChange, ReactionMoved};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 pub(super) async fn told(
@@ -23,8 +23,10 @@ pub(super) async fn told(
     match event {
         MessageEvent::Created { .. } => {
             let message: Message = serde_json::from_value(frame["message"].take())?;
-            let told = whole(session, view, "MESSAGE_CREATE", message).await?;
-            Ok(vec![told])
+            let place = ChannelId(message.channel_id);
+            let mut told = vec![whole(session, view, "MESSAGE_CREATE", message).await?];
+            told.extend(session.taken_out(view, place).await?);
+            Ok(told)
         }
         MessageEvent::Edited { message, .. } => {
             changed(session, view, message.channel_id, message.id).await
@@ -42,9 +44,19 @@ pub(super) async fn told(
         MessageEvent::Deleted {
             channel_id,
             message_id,
+            batch,
             ..
         } => {
             let guild = view.guild_of(channel_id.0).await?;
+            if let Some(batch) = batch {
+                // The first stands for all of them.
+                return match batch.first() == Some(message_id) {
+                    true => Ok(vec![
+                        together(view, *channel_id, batch).await?.within(guild),
+                    ]),
+                    false => Ok(Vec::new()),
+                };
+            }
             let (channel_id, id) = place(view, *channel_id, *message_id).await?;
             let data = json!({"id": id, "channel_id": channel_id});
             Ok(vec![Told::new("MESSAGE_DELETE", data).within(guild)])
@@ -54,7 +66,12 @@ pub(super) async fn told(
             message_id,
             moved: Some(moved),
             ..
-        } => reaction(view, (*channel_id, *message_id), moved).await,
+        } => match moved.as_ref() {
+            ReactionChange::One(moved) => reaction(view, (*channel_id, *message_id), moved).await,
+            ReactionChange::Cleared { emoji, .. } => {
+                cleared(view, (*channel_id, *message_id), emoji.as_deref()).await
+            }
+        },
         MessageEvent::Pinned {
             channel_id,
             message_id,
@@ -114,6 +131,15 @@ async fn whole(
     if guild.is_some() && !may_read && !speaks_to_bot {
         blank(&mut wire);
     }
+    if guild.is_some()
+        && !may_read
+        && let Some(Some(parent)) = &mut wire.referenced_message
+    {
+        let bot = view.ids().user(view.bot()).await?;
+        if parent.author.id != bot && !parent.mentions.iter().any(|one| one.id == bot) {
+            blank(parent);
+        }
+    }
     let mut data = serde_json::to_value(&wire)?;
     if let Some(member) = member {
         data["member"] = serde_json::to_value(member.without_user())?;
@@ -128,6 +154,34 @@ fn blank(message: &mut WireMessage) {
     message.attachments.clear();
     message.components.clear();
     message.poll = None;
+}
+
+async fn together(view: &View, channel: ChannelId, all: &[MessageId]) -> anyhow::Result<Told> {
+    let mut ids = Vec::with_capacity(all.len());
+    for id in all {
+        ids.push(view.ids().message(*id).await?);
+    }
+    let channel_id = view.ids().channel(channel).await?;
+    let data = json!({"ids": ids, "channel_id": channel_id});
+    Ok(Told::new("MESSAGE_DELETE_BULK", data))
+}
+
+async fn cleared(
+    view: &View,
+    (channel, message): (ChannelId, MessageId),
+    emoji: Option<&str>,
+) -> anyhow::Result<Vec<Told>> {
+    let guild = view.guild_of(channel.0).await?;
+    let (channel_id, message_id) = place(view, channel, message).await?;
+    let mut data = json!({"channel_id": channel_id, "message_id": message_id});
+    let name = match emoji {
+        Some(emoji) => {
+            data["emoji"] = json!(view.reaction_emoji(emoji).await?);
+            "MESSAGE_REACTION_REMOVE_EMOJI"
+        }
+        None => "MESSAGE_REACTION_REMOVE_ALL",
+    };
+    Ok(vec![Told::new(name, data).within(guild)])
 }
 
 async fn reaction(

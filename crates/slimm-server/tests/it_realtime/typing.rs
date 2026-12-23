@@ -179,6 +179,38 @@ async fn typing_lapses_without_a_refresh() {
     );
 }
 
+/// The message itself ends the typing, long before the TTL would, and the next keystroke
+/// shows it again.
+#[tokio::test]
+async fn sending_the_message_ends_the_typing() {
+    let (store, _guard) = support::new_store("slimm-typing-test").await;
+    let rights = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    store.create_role("everyone", rights, true).await.unwrap();
+    let channel = store.create_channel("general", "text").await.unwrap();
+    let state = support::app::builder(store.clone())
+        .hub(Hub::with_typing_ttl(Duration::from_secs(60)))
+        .build();
+    let (token, alice_ticket, alice_id) = support::ws::user_ticket(&store, "alice").await;
+    let (bob_ticket, _bob_id) = user_ticket_and_id(&store, "bob").await;
+    let addr = serve(state.clone()).await;
+    let mut alice_ws = connect(addr, &alice_ticket).await;
+    let mut bob_ws = connect(addr, &bob_ticket).await;
+    let place = channel.id.to_string();
+
+    send_typing(&mut alice_ws, &place).await;
+    next_of_type(&mut bob_ws, "typing.started", &place).await;
+    let body = json!({ "id": uuid::Uuid::now_v7(), "content": "hello" });
+    let uri = format!("/channels/{place}/messages");
+    let app = slimm_server::http::router(state);
+    let (status, _) = support::app::call_as(&app, "POST", &uri, &token, Some(body)).await;
+    assert!(status.is_success(), "{status}");
+    let stopped = next_of_type(&mut bob_ws, "typing.stopped", &place).await;
+    assert_eq!(stopped["user_id"], alice_id.to_string());
+
+    send_typing(&mut alice_ws, &place).await;
+    next_of_type(&mut bob_ws, "typing.started", &place).await;
+}
+
 /// A refresh sent well within the TTL keeps the state alive rather than
 /// letting it lapse, and does not re-fan-out a second `typing.started`.
 ///

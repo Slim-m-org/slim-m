@@ -19,6 +19,7 @@ use super::extract::{
     require_manage_server,
 };
 use super::manager_limited::ManagerLimited;
+use crate::hub::Event;
 use crate::media;
 use crate::ratelimit::Class;
 use crate::store::{InviteCheck, now_ms};
@@ -68,6 +69,7 @@ async fn upload_banner(
     })?;
     let at = now_ms();
     state.store.set_space_banner(Some(at)).await?;
+    state.hub.publish(Event::SpaceSettingsChanged);
     Ok(Json(BannerDto {
         banner_updated_at: at,
     }))
@@ -82,6 +84,7 @@ async fn delete_banner(
     require_manage_server(&state, ctx.user_id).await?;
     let _guard = state.media.profile_guard().await;
     state.store.set_space_banner(None).await?;
+    state.hub.publish(Event::SpaceSettingsChanged);
     if let Err(err) = state.media.delete_space_banner().await {
         tracing::warn!(error = %err, "failed to delete a cleared space banner file");
     }
@@ -112,7 +115,7 @@ async fn get_invite_banner(
     }
 }
 
-async fn banner_response(state: &AppState) -> Result<Response, ApiError> {
+pub(crate) async fn banner_response(state: &AppState) -> Result<Response, ApiError> {
     if state
         .store
         .space_landing()

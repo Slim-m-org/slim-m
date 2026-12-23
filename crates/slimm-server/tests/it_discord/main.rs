@@ -5,7 +5,11 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod audit_hidden;
+mod audit_log;
 mod bans;
+mod channel_edit;
+mod clearing;
 mod command_delivery;
 mod commands;
 mod coverage;
@@ -15,18 +19,26 @@ mod emoji_and_text;
 mod files;
 mod gateway;
 mod guild;
+mod guild_edit;
 mod hidden;
 mod interactions;
+mod invites;
+mod leaving;
 mod limits;
 mod member_edit;
 mod messages;
+mod not_here;
 mod numbers;
 mod numbers_of_places;
+mod overwrites;
+mod place_events;
 mod private_answers;
+mod private_threads;
 mod renumbered;
 mod role_edit;
 mod shared;
 mod socket;
+mod threads;
 mod tokens;
 mod typed_commands;
 mod voice;

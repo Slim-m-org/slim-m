@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE private_threads SET made_by = NULL WHERE made_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "2f3aee642e98532723fff322cff485c36c26583416357ffd55e7c951070da201"
+}

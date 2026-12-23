@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-# Runs a real discord.js and a real discord.py bot against a server of its own; see person.py.
+# Runs a real discord.js and a real discord.py bot against a server of its own; see person.py and person_places.py.
 # usage: scripts/discord-compat/run.sh [discordjs|discordpy ...]     (SLIMM_SERVER_BIN skips the build)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,7 +35,9 @@ server=$!
 status=0
 for bot in "${bots[@]}"; do
   docker build -q -t "move-api-$bot" "$here/$bot" >/dev/null
-  python3 -I "$here/person.py" "http://$gateway:$port" "$net" "$bot" "$work" || status=1
+  for side in person.py person_places.py; do
+    python3 -I "$here/$side" "http://$gateway:$port" "$net" "$bot" "$work" || status=1
+  done
 done
 [[ "$status" == 0 ]] || tail -n 40 "$work/server.log"
 exit "$status"

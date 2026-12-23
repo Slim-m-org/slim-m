@@ -37,14 +37,17 @@ use super::AppState;
 use super::category_sight::CategorySight;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
+use super::first_overwrites;
 use super::messages::parse_uuid;
+use super::overwrites::BatchOverwriteEntry;
 use super::post_commit::run_to_completion;
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
-    ChannelDefaults, ChannelPatch, CreateChannelError, DM_CHANNEL_KIND, DeleteChannelError,
+    Audience, Beginning, ChannelDefaults, ChannelPatch, CreateChannelError, DM_CHANNEL_KIND,
+    DeleteChannelError, NewChannel, VOICE_CHANNEL_KIND,
 };
 use crate::voice::VoiceError;
 
@@ -58,7 +61,8 @@ pub(super) mod channel_slow_mode;
 pub(super) mod channel_update_checks;
 pub(super) mod channel_validation;
 
-const CHANNEL_BODY_LIMIT: usize = 4 * 1024;
+/// Room for the most overwrites a new channel may bring.
+const CHANNEL_BODY_LIMIT: usize = 16 * 1024;
 
 /// The channel routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
@@ -114,6 +118,17 @@ struct CreateRequest {
     /// Absent means `everything`. Needs MANAGE_CHANNELS like the rest of create.
     #[serde(default)]
     default_notification: Option<String>,
+    /// Who sees and does what here from the first moment, in place of the category's rows.
+    /// Needs MANAGE_ROLES as well; see [`first_overwrites`].
+    #[serde(default)]
+    overwrites: Option<Vec<BatchOverwriteEntry>>,
+    #[serde(default)]
+    topic: Option<String>,
+    #[serde(default)]
+    slow_mode_seconds: Option<i64>,
+    /// Voice only: the most people in the call, 0 for no limit.
+    #[serde(default)]
+    user_limit: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -245,7 +260,31 @@ async fn create(
     if restricted && !base_permissions.contains(Permissions::MANAGE_ROLES) {
         return Err(ApiError::Forbidden);
     }
-    let private_to = restricted.then_some(ctx.user_id);
+    if restricted && req.overwrites.is_some() {
+        return Err(ApiError::BadRequest(
+            "restricted and overwrites cannot be asked for together",
+        ));
+    }
+    let topic = req.topic.as_deref().map(validate_channel_topic);
+    let topic = topic.transpose()?.flatten();
+    let slow_mode_seconds = validate_slow_mode_seconds(req.slow_mode_seconds.unwrap_or(0))?;
+    let user_limit = validate_user_limit(req.user_limit.unwrap_or(0))?;
+    if user_limit != 0 && kind != VOICE_CHANNEL_KIND {
+        return Err(ApiError::BadRequest(
+            "user_limit only applies to a voice channel",
+        ));
+    }
+    let rows = match &req.overwrites {
+        Some(asked) => {
+            Some(first_overwrites::judge(&state, ctx.user_id, base_permissions, asked).await?)
+        }
+        None => None,
+    };
+    let audience = match (&rows, restricted) {
+        (Some(rows), _) => Audience::Rows(rows),
+        (None, true) => Audience::PrivateTo(ctx.user_id),
+        (None, false) => Audience::Inherited,
+    };
     if let Some(category) = category_id
         && CategorySight::of(&state, ctx.user_id)
             .await?
@@ -262,18 +301,25 @@ async fn create(
 
     let created = state
         .store
-        .create_channel_with_id(
-            id,
-            name,
-            kind,
-            category_id,
-            private_to,
-            ChannelDefaults {
-                join_muted: req.join_muted == Some(true),
-                creates_rooms: req.creates_rooms == Some(true),
-                canvas_enabled: canvas_enabled_at_create(kind, req.canvas_enabled),
-                voice_enabled: voice_enabled_at_create(kind, req.voice_enabled),
-                notification: default_notification,
+        .create_channel_begun(
+            &NewChannel {
+                id,
+                name,
+                kind,
+                category_id,
+                defaults: ChannelDefaults {
+                    join_muted: req.join_muted == Some(true),
+                    creates_rooms: req.creates_rooms == Some(true),
+                    canvas_enabled: canvas_enabled_at_create(kind, req.canvas_enabled),
+                    voice_enabled: voice_enabled_at_create(kind, req.voice_enabled),
+                    notification: default_notification,
+                },
+            },
+            &Beginning {
+                audience,
+                topic: topic.as_deref(),
+                slow_mode_seconds,
+                user_limit,
             },
         )
         .await?;
@@ -445,17 +491,27 @@ async fn delete(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
 
+    let private = state.store.private_threads_under(channel_id).await?;
     match state.store.delete_channel(channel_id).await {
         Ok(deleted) => {
             super::module_rooms::end_channel(&state, channel_id);
             // Only a genuine delete is worth publishing; a retry changes nothing.
             if deleted {
+                // They went with it, and are told of first, while clients still know where they were.
+                for &channel_id in &private {
+                    super::module_rooms::end_channel(&state, channel_id);
+                    state.hub.publish(Event::ChannelDeleted { channel_id });
+                }
                 state.hub.publish(Event::ChannelDeleted { channel_id });
             }
             // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
             end_voice_room(&state, channel_id).await;
             if deleted {
                 forget_transcripts_in_background(&state, channel_id);
+                for thread in private {
+                    end_voice_room(&state, thread).await;
+                    forget_transcripts_in_background(&state, thread);
+                }
             }
             Ok(StatusCode::NO_CONTENT)
         }

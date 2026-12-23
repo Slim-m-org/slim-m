@@ -115,6 +115,13 @@ class _Describer {
         : 'changed the prefix of ${_user()}';
   }
 
+  String _privateThread() {
+    final name = _name(names.channels);
+    return name == null
+        ? 'started a private thread'
+        : 'started the private thread $name';
+  }
+
   bool get _onlyName {
     final fields = change.fields;
     return fields.length == 1 && fields.first == 'name';
@@ -172,6 +179,8 @@ class _Describer {
     'channel.overwrites' => 'changed permissions on ${_channel()}',
     'channel.overwrites_sync' =>
       'synced permissions on ${_channel()} with its category',
+    'channel.private_thread' => _privateThread(),
+    'channel.thread_lock' => 'locked or unlocked ${_channel()}',
     'channel.overwrite_set' => 'set a permission override on ${_channel()}',
     'channel.overwrite_clear' =>
       'cleared a permission override on ${_channel()}',

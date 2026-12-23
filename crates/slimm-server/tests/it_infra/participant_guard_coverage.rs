@@ -191,6 +191,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "PUT /channels/{channel_id}/retention",
             "POST /channels",
             "PATCH /channels/{channel_id}",
+            "PUT /channels/{channel_id}/thread-lock",
             "DELETE /channels/{channel_id}",
             "PUT /channels/{channel_id}/overwrites",
             "PUT /channels/{channel_id}/overwrites/{kind}/{id}",

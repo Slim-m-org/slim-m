@@ -6,11 +6,14 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
+use slimm_discord::time;
+use slimm_server::permissions::Permissions;
 use slimm_server::ratelimit::{Class, RateLimiter};
 
 use super::interactions::stage_in;
+use super::member_edit::MODERATOR;
 use super::support::app::TestApp;
-use super::world::{PLAIN, Reply, World};
+use super::world::{PLAIN, Reply, World, now_ms};
 
 #[tokio::test]
 async fn only_a_bots_own_token_opens_the_door() {
@@ -64,17 +67,21 @@ async fn wrong_fields_are_named_the_way_discord_names_them() {
 
 /// A world whose rate limits the test can move, and the bot's key in them.
 async fn limited(name: &str) -> (World, RateLimiter, String) {
+    limited_with(name, PLAIN).await
+}
+
+async fn limited_with(name: &str, rights: i64) -> (World, RateLimiter, String) {
     let limiter = RateLimiter::new();
     let shared = limiter.clone();
     let prefix = format!("discord-{name}");
     let app = TestApp::start_with(&prefix, |state| state.limiter(shared)).await;
-    let world = World::in_app(app, PLAIN).await;
+    let world = World::in_app(app, rights).await;
     let key = format!("u:{}", world.bot_uuid);
     (world, limiter, key)
 }
 
 /// Leaves `left` calls, as of an hour from now: until the next call nothing is added to them.
-fn leave(limiter: &RateLimiter, class: Class, key: &str, left: f64) {
+pub(super) fn leave(limiter: &RateLimiter, class: Class, key: &str, left: f64) {
     let later = Instant::now() + Duration::from_secs(3600);
     let probe = uuid::Uuid::now_v7();
     // A cost above the burst is always refused, which is how the burst is found.
@@ -214,6 +221,40 @@ async fn one_interaction_takes_only_so_many_answers() {
     assert_eq!(stage.answer(&second, json!({"type": 5})).await.status, 200);
 }
 
+/// A library repeats a refused call once a single one is allowed again, so a call that needs two
+/// would never get through, and what its first part does would be done every time.
+#[tokio::test]
+async fn a_call_of_several_native_steps_takes_the_last_one_left() {
+    let rights = MODERATOR | Permissions::MANAGE_SERVER.bits();
+    let (world, limiter, key) = limited_with("one-left", rights).await;
+    let guild = format!("/guilds/{}", world.guild);
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"name": "Renamed", "icon": null, "banner": null, "afk_channel_id": null});
+    let reply = world.call("PATCH", &guild, change).await;
+    assert_eq!(
+        (reply.status.as_u16(), &reply.body["name"]),
+        (200, &json!("Renamed"))
+    );
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"username": "Helper", "avatar": null, "banner": null});
+    world.ok("PATCH", "/users/@me", change).await;
+    leave(&limiter, Class::Write, &key, 1.0);
+    let until = time::iso(now_ms() + 600_000);
+    let change = json!({"nick": "Mia", "communication_disabled_until": until});
+    let member = world.ok("PATCH", &world.member_path(), change).await;
+    assert!(member["communication_disabled_until"].is_string());
+    let messages = format!("/channels/{}/messages", world.general);
+    let before = world.get(&messages).await.as_array().unwrap().len();
+    leave(&limiter, Class::Write, &key, 1.0);
+    let path = format!("/channels/{}/threads", world.general);
+    let reply = world
+        .call("POST", &path, json!({"name": "Talk", "type": 11}))
+        .await;
+    assert_eq!(reply.status, 201);
+    let after = world.get(&messages).await.as_array().unwrap().len();
+    assert_eq!(after, before + 1);
+}
+
 #[tokio::test]
 async fn files_are_limited_by_address() {
     let (world, limiter, _) = limited("file-flood").await;
@@ -233,4 +274,14 @@ async fn files_are_limited_by_address() {
     for path in paths {
         assert_eq!(fetch(path).await, 429, "{path}");
     }
+}
+
+/// An answer from no native route still costs a read.
+#[tokio::test]
+async fn an_answer_for_what_slim_m_lacks_is_paid_for() {
+    let (world, limiter, key) = limited("never-charged").await;
+    leave(&limiter, Class::AuthedRead, &key, 0.0);
+    let path = format!("/guilds/{}/auto-moderation/rules", world.guild);
+    let reply = world.call("GET", &path, Value::Null).await;
+    assert_eq!(reply.status.as_u16(), 429, "{}", reply.body);
 }

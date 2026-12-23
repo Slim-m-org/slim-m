@@ -13,6 +13,7 @@ DELETE /channels/$channelId/messages/$messageId
 DELETE /channels/$channelId/messages/$messageId/link-previews
 DELETE /channels/$channelId/messages/$messageId/pin
 DELETE /channels/$channelId/overwrites/${kind.wire}/$id
+DELETE /channels/$channelId/thread-members/$userId
 DELETE /channels/$channelId/voice/call-audio
 DELETE /channels/$channelId/voice/heartbeat
 DELETE /debug-logs/$id
@@ -33,6 +34,7 @@ DELETE /members/$userId/nickname
 DELETE /members/$userId/removal
 DELETE /members/$userId/roles/$roleId
 DELETE /members/$userId/timeout
+DELETE /messages/$messageId/reactions
 DELETE /messages/$messageId/reactions/${Uri.encodeComponent(emoji)}
 DELETE /messages/$messageId/save
 DELETE /notification-preferences/categories/$categoryId
@@ -65,6 +67,8 @@ PUT /channels/$channelId/messages/$messageId/pin
 PUT /channels/$channelId/overwrites
 PUT /channels/$channelId/read
 PUT /channels/$channelId/retention
+PUT /channels/$channelId/thread-lock
+PUT /channels/$channelId/thread-members/$userId
 PUT /channels/$channelId/unread
 PUT /channels/$channelId/voice/call-audio/consent
 PUT /channels/$channelId/voice/deafened

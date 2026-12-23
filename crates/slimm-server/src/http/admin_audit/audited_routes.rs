@@ -166,6 +166,18 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         CH,
     ),
     route(
+        Method::POST,
+        "/channels/{channel_id}/private-threads",
+        "channel.private_thread",
+        None,
+    ),
+    route(
+        Method::PUT,
+        "/channels/{channel_id}/thread-lock",
+        "channel.thread_lock",
+        CH,
+    ),
+    route(
         Method::PUT,
         "/channels/{channel_id}/overwrites/{kind}/{id}",
         "channel.overwrite_set",

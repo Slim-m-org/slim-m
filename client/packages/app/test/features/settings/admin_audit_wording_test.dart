@@ -118,6 +118,18 @@ void main() {
       _change('channel.create', target: 'c9', detail: {'name': 'lounge'}),
       'created #lounge',
     ),
+    (
+      _change(
+        'channel.private_thread',
+        target: 'c9',
+        detail: {'name': 'Ticket'},
+      ),
+      'started the private thread Ticket',
+    ),
+    (
+      _change('channel.private_thread', target: 'c9'),
+      'started a private thread',
+    ),
     (_change('channel.reorder'), 'reordered channels'),
     (
       _change(

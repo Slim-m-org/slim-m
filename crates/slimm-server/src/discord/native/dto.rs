@@ -28,6 +28,35 @@ pub(crate) struct Person {
     pub(crate) is_webhook: bool,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct Invite {
+    pub(crate) code: String,
+    pub(crate) max_uses: Option<i64>,
+    pub(crate) uses: i64,
+    pub(crate) expires_at: Option<i64>,
+    pub(crate) created_at: i64,
+    pub(crate) usable: bool,
+    pub(crate) role_grant: Option<Uuid>,
+    pub(crate) created_by: Option<Uuid>,
+    pub(crate) channel_id: Option<Uuid>,
+}
+
+impl From<crate::store::Invite> for Invite {
+    fn from(invite: crate::store::Invite) -> Self {
+        Self {
+            usable: invite.is_usable(crate::store::now_ms()),
+            code: invite.code,
+            max_uses: invite.max_uses,
+            uses: invite.uses,
+            expires_at: invite.expires_at,
+            created_at: invite.created_at,
+            role_grant: invite.role_grant.map(|id| id.0),
+            created_by: invite.created_by.map(|id| id.0),
+            channel_id: invite.channel_id.map(|id| id.0),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub(crate) struct Message {
     pub(crate) id: Uuid,

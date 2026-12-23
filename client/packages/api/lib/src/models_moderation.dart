@@ -167,7 +167,9 @@ class Invite {
     required this.revoked,
     required this.usable,
     this.roleGrant,
+    this.createdBy,
     this.createdByName,
+    this.channelId,
     this.allowTrial = false,
   });
 
@@ -190,8 +192,15 @@ class Invite {
   /// A role every account redeeming this code receives, or null for none.
   final String? roleGrant;
 
+  /// The account that issued it, or null when it is gone.
+  final String? createdBy;
+
   /// Who issued it, or null when they are gone.
   final String? createdByName;
+
+  /// The channel it was made for, which only bots show with it. Null for none,
+  /// and for one the caller does not see.
+  final String? channelId;
 
   /// Whether this code may also create a passwordless trial account.
   final bool allowTrial;
@@ -205,6 +214,8 @@ class Invite {
         revoked: json['revoked'] as bool,
         usable: json['usable'] as bool,
         roleGrant: json['role_grant'] as String?,
+        createdBy: json['created_by'] as String?,
+        channelId: json['channel_id'] as String?,
         createdByName: json['created_by_name'] as String?,
         allowTrial: json['allow_trial'] as bool? ?? false,
       );

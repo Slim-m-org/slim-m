@@ -15,6 +15,7 @@ use crate::hub::{Event, RoleChange, moves_places};
 use crate::ids::UserId;
 
 mod bans;
+mod invites;
 mod messages;
 mod people;
 mod places;
@@ -69,27 +70,47 @@ impl Translator {
 
 impl Session {
     pub(super) async fn translate(&mut self, event: Event) -> anyhow::Result<Outcome> {
+        // One that was handed on by an earlier session can still come in by itself.
+        if self.lately.was_handed_on(&event) {
+            return Ok(Outcome::Go);
+        }
         let (app, ctx) = (self.discord.app.clone(), self.native.ctx().clone());
         let shown = self.translator.filter.show(&app, &ctx, event.clone()).await;
         let view = self.view().sharing(self.discord.sessions.shared.of(&event));
         let told = match shown {
             Shown::Frame(frame) => {
                 if self.is_own_removal(&event) {
-                    let guild = json!({"id": view.guild_id().await?, "unavailable": false});
-                    self.tell("GUILD_DELETE", guild, false)?;
+                    self.tell_left().await?;
                     return Ok(Outcome::Go);
                 }
                 self.told(&view, &event, frame).await?
             }
             // A channel can also go out of sight, of which the native filter says nothing.
             Shown::Nothing if self.may_see_others(&event) => self.channel_changes(&view).await?,
-            Shown::Nothing => return Ok(Outcome::Go),
+            Shown::Nothing => self.told_to_bots(&view, &event).await?,
             Shown::Unknown => return Ok(Outcome::Restart),
         };
         for one in told {
             self.tell(one.name, one.data, one.private)?;
+            self.remember(&event, one.private);
         }
         Ok(Outcome::Go)
+    }
+
+    /// Events no native client has a frame for, so what the bot may see is decided here.
+    async fn told_to_bots(&self, view: &View, event: &Event) -> anyhow::Result<Vec<Told>> {
+        match event {
+            Event::ThreadMembersChanged {
+                channel_id,
+                added,
+                removed,
+            } if view.sees(*channel_id).await? => {
+                places::thread_people(self, view, *channel_id, (added, removed)).await
+            }
+            Event::InviteCreated { code } => invites::made(view, code).await,
+            Event::InviteEnded { code } => invites::ended(view, code).await,
+            _ => Ok(Vec::new()),
+        }
     }
 
     fn is_own_removal(&self, event: &Event) -> bool {
@@ -142,6 +163,9 @@ impl Session {
             } => people::voice(view, Some(*channel_id), *user_id).await?,
             Event::VoiceParticipantLeft { user_id, .. } => {
                 people::voice(view, None, *user_id).await?
+            }
+            Event::ChannelCreated(channel, _) if channel.is_thread() => {
+                self.thread(view, channel.id).await?
             }
             Event::RoleChanged { role_id, change } => {
                 let created = matches!(change.as_deref(), Some(RoleChange::Created(_)));

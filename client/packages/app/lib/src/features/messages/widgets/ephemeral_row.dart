@@ -106,7 +106,14 @@ class EphemeralRow extends StatelessWidget {
                   knownRoleNames: knownRoleNames,
                   customEmoji: customEmoji,
                 ),
-              EmbedList(embeds: message.embeds),
+              EmbedList(
+                embeds: message.embeds,
+                names: EmbedNames(
+                  usernames: knownUsernames,
+                  roleNames: knownRoleNames,
+                  customEmoji: customEmoji,
+                ),
+              ),
               if (message.attachments.isNotEmpty)
                 MessageAttachments(attachments: message.attachments),
               MessageButtons(

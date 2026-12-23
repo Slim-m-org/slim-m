@@ -3189,6 +3189,194 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/private-threads:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    post:
+      operationId: createPrivateThread
+      tags: [channels]
+      summary: Start a private thread under a text channel.
+      description: >
+        A channel that only its members see, and whoever holds
+        MANAGE_CHANNELS in the channel it is under. Nobody may do more in it
+        than in that channel, it takes no overwrites, whoever loses sight of
+        that channel loses the thread, and it is deleted together with it. The
+        caller is its first member. Requires VIEW_CHANNEL, SEND_MESSAGES,
+        MANAGE_CHANNELS and MANAGE_ROLES in the channel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                  description: >
+                    A UUIDv7 of the caller's. Asking again with the same one
+                    answers the same thread.
+                name:
+                  type: string
+                  maxLength: 64
+                slow_mode_seconds:
+                  type: integer
+                  format: int64
+                  default: 0
+                invitable:
+                  type: boolean
+                  default: true
+                  description: Whether everybody in it may bring in others.
+      responses:
+        "200":
+          description: The thread, a channel with `private_under`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-lock:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    put:
+      operationId: setThreadLock
+      tags: [channels]
+      summary: Lock or unlock a thread.
+      description: >
+        A locked thread takes no message and no file but from those who hold
+        MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
+        gone from every permission answer about the thread. Requires that same
+        bit. Setting what is already set changes nothing. A private thread
+        also takes `invitable` here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked]
+              properties:
+                locked:
+                  type: boolean
+                invitable:
+                  type: [boolean, "null"]
+                  description: >
+                    Of a private thread only: whether everybody in it may
+                    bring in others. Left out or null, it stays as it is.
+      responses:
+        "204":
+          description: The thread is as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listThreadMembers
+      tags: [channels]
+      summary: Who is in a thread.
+      description: >
+        The author of the message it hangs off, everybody who wrote in it and
+        whoever was asked in, less those who left and did not write since.
+        They are told of its replies. Being in a thread shows nobody what they
+        could not see already. The people in a private thread are those it was
+        opened to, and who else writes in it is not. Requires VIEW_CHANNEL.
+      responses:
+        "200":
+          description: The people in the thread, by when they joined it.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ThreadMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: addThreadMember
+      tags: [channels]
+      summary: Join a thread, or bring somebody into it.
+      description: >
+        Joining needs VIEW_CHANNEL, bringing in somebody else SEND_MESSAGES as
+        well. They have to see the thread already; one who does not answers
+        404 like one who is no member. For a private thread they have to see
+        the channel it is under, and one that is not `invitable` takes the
+        account that started it or MANAGE_CHANNELS.
+      responses:
+        "204":
+          description: They are in the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: removeThreadMember
+      tags: [channels]
+      summary: Leave a thread, or take somebody out of it.
+      description: >
+        Taking out somebody else needs MANAGE_CHANNELS. Whoever is out is not
+        told of replies until they write in the thread or are brought back.
+        Asked again it answers the same; for somebody who never was in the
+        thread it answers 404.
+      responses:
+        "204":
+          description: They are out of the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels/{channelId}/threads:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
@@ -7392,6 +7580,50 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/reactions:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: clearReactions
+      tags: [messages]
+      summary: Take other people's reactions off a message.
+      description: >
+        Without a query every reaction goes; `emoji` limits it to one reaction
+        and `user_id` to what one person left, and both together to that one.
+        Needs MANAGE_MESSAGES in the channel. A message the caller cannot see
+        answers as a missing one. Idempotent: clearing what is not there
+        succeeds. Subscribers get the usual `message.reactions` tally.
+      parameters:
+        - name: emoji
+          in: query
+          description: The reaction, in any form that adding one takes.
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          description: The person whose reactions go.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: They are gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /messages/{messageId}/reactions/{emoji}:
     parameters:
       - name: messageId
@@ -11487,6 +11719,7 @@ paths:
         what it wrote stays attributed to it, exactly as revoking a person's
         session does.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        A bot may always revoke itself, which is how one leaves.
       responses:
         "204":
           description: Revoked.
@@ -20707,7 +20940,8 @@ components:
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `voice_silence`'s reason starts with the
+            reason is the new label. `nickname_set`'s reason is the new name,
+            and is null once the subject's account is deleted. `voice_silence`'s reason starts with the
             state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from.
         reason:
@@ -20752,9 +20986,19 @@ components:
         usable:
           type: boolean
           description: Whether the invite can be redeemed right now.
+        created_by:
+          type: [string, "null"]
+          format: uuid
+          description: The account that issued it, or null when it is gone.
         created_by_name:
           type: [string, "null"]
           description: Who issued it; null when they are gone, and on a just-created invite.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it was made for, which bots show with it. Null for
+            none, and for one the caller does not see.
         allow_trial:
           type: boolean
           description: >
@@ -20785,6 +21029,13 @@ components:
             and the role's permissions must already be held by the caller:
             an invite that grants a role is role assignment with a delay, so
             it is gated exactly as assigning one directly is.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it is made for, which bots show with it; one the
+            caller sees, or the answer is 404. The invite still lets people
+            into the whole server.
         reuse:
           type: boolean
           description: >
@@ -22352,6 +22603,13 @@ components:
             message's own channel, resolved live rather than copied. A
             thread never appears in `listChannels`; reach one through
             `openThread`.
+        private_under:
+          type: string
+          format: uuid
+          description: >
+            Set only on a private thread: the channel it belongs to, which
+            whoever sees the thread sees too. Unlike a thread of a message it
+            is listed in `listChannels`.
         category_id:
           type: [string, "null"]
           format: uuid
@@ -22583,6 +22841,14 @@ components:
             The top-level category to create this under. Absent or null
             creates a top-level category. A retry with an id already used
             returns the stored category whatever this says.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            The category's overwrites from the start, in place of a copy of its
+            parent's, with the rules `CreateChannelRequest.overwrites` has.
 
     UpdateCategoryRequest:
       type: object
@@ -22707,6 +22973,33 @@ components:
           description: >
             The notification level members get here until they choose their
             own. Absent means `everything`.
+        topic:
+          type: string
+          description: >
+            The channel's header from the start, with the rules
+            `UpdateChannelRequest.topic` has. Blank is the same as absent.
+        slow_mode_seconds:
+          type: integer
+          minimum: 0
+          maximum: 21600
+        user_limit:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: >
+            Voice channels only: the most people in the call, 0 for no limit.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            Who may do what here, written with the channel itself, in place of
+            the category's overwrites it would otherwise start with. Requires
+            MANAGE_ROLES as well, and nothing may be allowed that the caller
+            does not hold. The role ladder is not run on the targets: a channel
+            that is new takes nothing from anybody. Cannot be sent together
+            with `restricted`.
 
     UpdateChannelRequest:
       type: object
@@ -23062,6 +23355,12 @@ components:
           format: int64
           default: 0
           description: Same as `SetOverwriteRequest.deny`.
+        remove:
+          type: boolean
+          default: false
+          description: >
+            Takes the overwrite away instead of leaving an empty one; `allow`
+            and `deny` are then not read. Checked as clearing it is.
 
     BatchSetOverwritesRequest:
       type: object
@@ -25505,6 +25804,18 @@ components:
           description: >-
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
+
+    ThreadMember:
+      type: object
+      required: [user_id, joined_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        joined_at:
+          type: integer
+          format: int64
+          description: When they came in or first wrote, in epoch milliseconds.
 
     ThreadListItem:
       description: >-

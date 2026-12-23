@@ -3,6 +3,7 @@
 //! permissions, and which of the two channels it fans out on.
 
 use super::{CanvasEvent, Event, MessageEvent};
+use crate::ids::{ChannelId, UserId};
 use crate::store::InteractionKind;
 
 /// Whether this event means somebody's permissions may have moved.
@@ -27,7 +28,9 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::ChannelDeleted { .. }
         // A roster change is a permission change for the person added or removed.
         | Event::DmChanged { .. }
-        | Event::DmLeft { .. } => true,
+        | Event::DmLeft { .. }
+        // A lock takes the right to write in the thread.
+        | Event::ThreadChanged { .. } => true,
         Event::Message(MessageEvent::Created { .. })
         | Event::Message(MessageEvent::Edited { .. })
         | Event::Message(MessageEvent::Deleted { .. })
@@ -99,6 +102,9 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::InteractionForm { .. }
@@ -126,6 +132,7 @@ pub(crate) fn moves_places(event: &Event) -> bool {
         | Event::ChannelCreated(..)
         | Event::ChannelUpdated(..)
         | Event::ChannelDeleted { .. }
+        | Event::ThreadChanged { .. }
         | Event::CategoryChanged => true,
         Event::Stamped { event, .. } => moves_places(event),
         _ => false,
@@ -248,6 +255,10 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::BlocksChanged { .. }
         | Event::AccountNotificationsChanged { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
         | Event::VoiceNotice { .. }
@@ -257,5 +268,15 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
             interaction.kind == InteractionKind::Autocomplete
         }
         Event::Stamped { event, .. } => is_ephemeral(event),
+    }
+}
+
+/// Whose new message this is and where: they are done typing it.
+pub(super) fn sender_of(event: &Event) -> Option<(ChannelId, UserId)> {
+    match event {
+        Event::Message(MessageEvent::Created { message, .. }) => {
+            Some((message.channel_id, message.author_id?))
+        }
+        _ => None,
     }
 }

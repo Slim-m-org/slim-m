@@ -25,6 +25,7 @@ mod content_group_dm_calls;
 mod content_media_slots;
 mod content_messages_window;
 mod content_roles;
+mod content_taken_back;
 mod debug_logs;
 mod discord_link;
 mod dock;
@@ -226,7 +227,7 @@ pub async fn run(c: &mut Contract) {
     web_app_calls(c, root, &channel).await;
     let message = message_calls(c, root, &channel).await;
     bulk_delete_by_author_call(c, root, bob_token, &bob_id, &channel).await;
-    thread_calls(c, root, &channel, &message).await;
+    thread_calls(c, root, &channel, &message, &bob_id).await;
     channel_retention_calls(c, root, &channel).await;
     emoji_calls(c, root).await;
     soundboard_calls(c, root).await;

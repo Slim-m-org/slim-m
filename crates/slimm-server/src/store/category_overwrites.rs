@@ -59,6 +59,43 @@ where
     Ok(())
 }
 
+/// Sets each row on a category; an empty one removes that target.
+pub(super) async fn write_category_rows(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    category: ChannelCategoryId,
+    entries: &[OverwriteBatchEntry],
+) -> Result<(), sqlx::Error> {
+    for entry in entries {
+        if entry.allow == Permissions::NONE && entry.deny == Permissions::NONE {
+            sqlx::query!(
+                "DELETE FROM category_overwrites
+                     WHERE category_id = ? AND target_type = ? AND target_id = ?",
+                category,
+                entry.target_type,
+                entry.target_id
+            )
+            .execute(&mut **tx)
+            .await?;
+            continue;
+        }
+        let (allow, deny) = (entry.allow.bits(), entry.deny.bits());
+        sqlx::query!(
+            "INSERT INTO category_overwrites (category_id, target_type, target_id, allow, deny)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON CONFLICT(category_id, target_type, target_id)
+                 DO UPDATE SET allow = excluded.allow, deny = excluded.deny",
+            category,
+            entry.target_type,
+            entry.target_id,
+            allow,
+            deny
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
 impl Store {
     pub async fn category_overwrites(
         &self,
@@ -131,34 +168,7 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
-        for entry in entries {
-            if entry.allow == Permissions::NONE && entry.deny == Permissions::NONE {
-                sqlx::query!(
-                    "DELETE FROM category_overwrites
-                     WHERE category_id = ? AND target_type = ? AND target_id = ?",
-                    category,
-                    entry.target_type,
-                    entry.target_id
-                )
-                .execute(&mut *tx)
-                .await?;
-                continue;
-            }
-            let (allow, deny) = (entry.allow.bits(), entry.deny.bits());
-            sqlx::query!(
-                "INSERT INTO category_overwrites (category_id, target_type, target_id, allow, deny)
-                 VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT(category_id, target_type, target_id)
-                 DO UPDATE SET allow = excluded.allow, deny = excluded.deny",
-                category,
-                entry.target_type,
-                entry.target_id,
-                allow,
-                deny
-            )
-            .execute(&mut *tx)
-            .await?;
-        }
+        write_category_rows(&mut tx, category, entries).await?;
         if !nested {
             copy_into_synced_sub_categories(&mut tx, category).await?;
         }

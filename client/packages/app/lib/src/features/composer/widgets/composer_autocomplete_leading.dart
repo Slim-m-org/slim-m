@@ -38,7 +38,7 @@ class AutocompleteLeading extends StatelessWidget {
     if (suggestion.userId != null) {
       return UserAvatar(
         userId: suggestion.userId!,
-        name: suggestion.label,
+        name: suggestion.userName ?? suggestion.label,
         size: AppAvatarSize.s16,
       );
     }

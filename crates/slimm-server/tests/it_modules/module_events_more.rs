@@ -8,7 +8,7 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::http::spawn_module_events;
-use slimm_server::hub::{Event, MessageEvent, ReactionMoved};
+use slimm_server::hub::{Event, MessageEvent, ReactionChange, ReactionMoved};
 use slimm_server::ids::{ChannelId, MessageId, RoleId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::presence::Visibility;
@@ -93,11 +93,11 @@ fn reacted(
         channel_id: channel,
         message_id: message,
         reactors: Arc::new(reactors),
-        moved: Some(Arc::new(ReactionMoved {
+        moved: Some(Arc::new(ReactionChange::One(ReactionMoved {
             emoji: "a".to_owned(),
             user_id: moved.0,
             added: moved.1,
-        })),
+        }))),
         version: 1,
     })
 }

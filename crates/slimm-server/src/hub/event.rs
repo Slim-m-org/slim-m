@@ -430,6 +430,19 @@ pub enum Event {
         /// What was chosen or typed; carried by the event and never stored.
         input: Arc<crate::store::InteractionInput>,
     },
+    /// A thread was locked, unlocked, named or put away. No native client has a frame for it;
+    /// the bots on the Discord-shaped connection are told what changed in what they see.
+    ThreadChanged { channel_id: ChannelId },
+    /// Who is in a thread changed. Only those bots hear it, and only of a thread they see.
+    ThreadMembersChanged {
+        channel_id: ChannelId,
+        added: Vec<UserId>,
+        removed: Vec<UserId>,
+    },
+    /// Somebody made an invite. Its code lets people in, so who is told is decided for each.
+    InviteCreated { code: String },
+    /// An invite was revoked, or its last use was taken.
+    InviteEnded { code: String },
     /// A message `author_id` just sent was a command and went to its bot instead.
     ///
     /// Private to the author, whose clients drop it like a deleted one. It has no op

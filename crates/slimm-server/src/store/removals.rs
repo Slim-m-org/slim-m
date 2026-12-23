@@ -421,6 +421,7 @@ pub(super) async fn remove_one(
 
     if removal.may_return {
         drop_roles(tx, user_id).await?;
+        drop_private_threads(tx, user_id).await?;
         record_removal(tx, user_id, removal, now).await?;
         return Ok(Some(revoked));
     }
@@ -446,6 +447,18 @@ async fn drop_roles(tx: &mut SqliteConnection, user_id: UserId) -> Result<(), sq
            (SELECT id FROM roles WHERE managed_bot_id IS NOT NULL OR is_bots_role = 1)",
         user_id
     )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Being in one is a right somebody was given, like a role, so coming back does not restore it.
+async fn drop_private_threads(tx: &mut SqliteConnection, user: UserId) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM thread_members WHERE user_id = ? AND channel_id IN
+           (SELECT id FROM channels WHERE private_under IS NOT NULL)",
+    )
+    .bind(user)
     .execute(&mut *tx)
     .await?;
     Ok(())

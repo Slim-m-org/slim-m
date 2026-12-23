@@ -101,6 +101,12 @@ impl Caller {
         self.native.charge(&self.discord, class)
     }
 
+    /// For after a step that was paid for: the rest of the same call is free. See "One path" in
+    /// docs/discord-compat/design.md for why.
+    pub(super) fn has_paid(&mut self) {
+        self.native = self.native.lookup();
+    }
+
     /// Refuses any other server's number.
     pub(super) async fn guild(&self, id: Snowflake) -> Answer<()> {
         match self.view.guild_id().await? == id {
@@ -114,7 +120,7 @@ impl Caller {
     pub(super) async fn channel(&self, id: Snowflake) -> Answer<Channel> {
         let found = self.view.ids().find_channel(id).await?;
         let Some(found) = found else {
-            return Err(error::MISSING_ACCESS.into());
+            return Err(self.no_thread(id).await?);
         };
         let channel = self.view.store().channel(found).await?;
         if let Some(channel) = channel
@@ -132,6 +138,19 @@ impl Caller {
             true => Err(error::UNKNOWN_CHANNEL.into()),
             false => Err(error::MISSING_ACCESS.into()),
         }
+    }
+
+    /// A thread that is gone, or was never started, has the number of a message. Whoever sees
+    /// that message's channel sees for themselves that no thread hangs there.
+    async fn no_thread(&self, id: Snowflake) -> Answer<Fault> {
+        let store = self.view.store();
+        if let Some(message) = self.view.ids().find_message(id).await?
+            && let Some(message) = store.message(message).await?
+            && self.view.sees(message.channel_id).await?
+        {
+            return Ok(error::UNKNOWN_CHANNEL.into());
+        }
+        Ok(error::MISSING_ACCESS.into())
     }
 
     pub(super) async fn message(&self, id: Snowflake) -> Answer<MessageId> {
@@ -175,16 +194,21 @@ impl Caller {
         View::new(self.discord.clone(), &self.native, self.view.origin.clone())
     }
 
-    /// Both ids of a message's address.
+    /// Both ids of a message's address. A thread's first message is outside it here, and there
+    /// it is in a forum post, so it is found by either address.
     pub(super) async fn place(
         &self,
         channel: Snowflake,
         message: Snowflake,
     ) -> Answer<(ChannelId, MessageId)> {
-        Ok((
-            self.channel(channel).await?.id,
-            self.message(message).await?,
-        ))
+        let channel = self.channel(channel).await?;
+        let message = self.message(message).await?;
+        if channel.parent_message_id == Some(message)
+            && let Some(parent) = self.view.store().thread_parent(channel.id).await?
+        {
+            return Ok((parent.parent_channel_id, message));
+        }
+        Ok((channel.id, message))
     }
 }
 

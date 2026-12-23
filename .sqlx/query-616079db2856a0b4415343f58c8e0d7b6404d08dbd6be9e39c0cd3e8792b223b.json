@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM reactions\n               WHERE message_id = ?1 AND (?2 IS NULL OR emoji = ?2) AND (?3 IS NULL OR user_id = ?3)\n               RETURNING emoji, user_id AS \"user_id: UserId\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "emoji",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "reactions",
+            "name": "emoji"
+          }
+        }
+      },
+      {
+        "name": "user_id: UserId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "reactions",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "616079db2856a0b4415343f58c8e0d7b6404d08dbd6be9e39c0cd3e8792b223b"
+}

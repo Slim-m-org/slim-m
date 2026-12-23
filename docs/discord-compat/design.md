@@ -41,6 +41,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A snowflake is looked up by its kind and an index range over one millisecond, then compared. No table with a row per message.
 - `discord_id_overrides (kind, snowflake, id)` holds the exceptions and wins over the rule: a person who claimed their Discord account, an id outside Discord's time range, and the second of two objects of one kind that would share a number.
 - Every row whose id a client may choose is settled by `settle_number`, or by `settle_numbers` for a page of an import, inside the transaction that stores it: when its number is taken, it gets one of its own.
+  Channels, categories and roles from before that are settled by `settle_old_discord_numbers` when the server starts, and of two that share a number the older one keeps it.
   Channels and messages are held against each other too, because a thread is found by the number of its message.
   `tests/it_infra/numbered_tables_gate.rs` names those tables, and a new table with a Discord number fails there until it is listed.
 - A number that was given stays, also after a message is deleted, because its row stays too.
@@ -48,10 +49,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
   Nobody else can come by it, because the server makes the ids of people.
   The running server forgets it within six hours.
 - Two numbers can change: the Space's own at the first copy, and a person's when they claim their Discord account.
-  `pass_discord_number` hands a copied account's number to the member inside the claim's transaction.
+  `pass_discord_number(conn, number, copy, to)` hands a copied account's number to the member inside the claim's transaction, also when somebody else had claimed that copy before; that person goes by their own id again.
   Until the copy's messages have moved, the copy goes by the member's number too; `account_behind` in `store/discord/ids.rs` is where the import says who claimed whom.
   After the commit `discord_renumbered` has to be called: it forgets the remembered numbers and has the bots' sessions start anew.
-  For the Space's number that happens at once, for people ten minutes after the first claim, so that a hundred claims are one restart; new messages carry the new number right away.
+  For the Space's number that happens at once, for people ten minutes after the first claim, so that a hundred claims are one restart, and spread over two minutes more, so that not every bot starts in one moment; new messages carry the new number right away.
   Such a restart does not count towards a bot's 1000 a day.
 - A thread goes by its own stored number if it has one, and otherwise by that of its first message.
 - The everyone role has the Space's own number, and a thread has the number of the message it hangs off, as on Discord.
@@ -89,6 +90,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A channel the bot cannot see and a channel that never was are the same answer (403, code 50001).
 - The permissions of a member, on interactions, members and channels, are computed from the roles and overwrites of the moment. Bits that have no counterpart here follow the nearest one that has.
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
+- A call that takes several native steps is charged once, before the first, and the steps run on `lookup()`. A library repeats a refused call as soon as one step can be paid for; with a charge for each, the first step would use that up every time and the call would never end.
+  Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
+- `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
 - READY carries `private_channels` and `relationships` (Discord.Net).
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
@@ -104,7 +108,9 @@ Points marked "owner" are built under the recommended answer and stay switchable
   When it runs out, the bot that holds most loses its oldest events and has to start a new session; the others notice nothing.
 - A command, a press or a form is refused when the bot has no session here, and otherwise it arrives.
   A session that can still be resumed counts, for the two minutes it may be: the bot gets the command when it comes back.
-  Only a session that has to start anew in just that time loses it.
+  A bot whose process died identifies instead, and its new session is handed what the old one still had: every command, press and form it neither answered nor confirmed by a heartbeat or a RESUME, in that session or another, for as long as its token works (15 minutes).
+  Each is handed on once only, because it may be what the bot died of.
+  A bot can therefore get one twice when it dies between getting it and answering it; Discord would have lost it.
   A bot that says goodbye (close code 1000 or 1001) ends its session at once.
 - Answers to an interaction are not among the bot's 50 calls a second, as on Discord; each interaction has a limit of its own.
 - An event is read and translated once for all bots that hear of it.
@@ -117,6 +123,26 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Kick Members also removes people, as on Discord. There is no separate permission for it, and roles that already held it gained this with the update.
 - Deleting what the person wrote needs Ban Members as well, for a kick too.
 - A kick ends the person's sessions and takes their roles. Their invites, their bots and their webhooks go on working, and they come back by signing in.
+
+## Private threads
+
+- A private thread is a channel with `private_under`, the channel it belongs to (migration 0331).
+  It has no overwrites and takes none.
+- Whoever is in it, or manages channels in that channel, has there exactly what they have in that channel, less what a lock takes. Everybody else has nothing.
+  So nobody gains a right through one, somebody who loses sight of the channel loses the thread, and nobody can be added who does not see the channel.
+- A trigger deletes it together with that channel. A kick ends the membership; somebody who comes back is not in it.
+- One function decides (`store/private_threads.rs`, `narrowed`), and every way of working out rights calls it. `tests/it_chat/private_threads.rs` compares them.
+
+**Open: what starting one takes.**
+On Discord it is Create Private Threads and Send Messages in Threads, and many ticket bots ask for nothing more.
+Today it takes Send Messages, Manage Channels and Manage Roles here (`NEEDED` in `http/private_threads.rs`), as for a private channel, until this is reviewed.
+
+Recommended: Send Messages alone for bots, and for people as before until the app has a place for private threads.
+
+- What the strict rule guards against is a room that hides from those who run the server, or that gives somebody more than they had. Neither can happen: managers of the channel see every thread under it, and it gives nobody a right they lack in the channel.
+- What is left is noise: a bot could start up to 500 in a channel, each a line in the channel list of those who are in it and of the managers. The write limit slows it, and a manager can take Send Messages from the bot.
+- A bot that starts one could then not rename it, because that takes Manage Channels natively. The account that started a thread (`private_threads.made_by`) has to be let past that check for the name alone in the same change.
+- The answer to `Create Private Threads` in the permissions a bot is shown has to follow the same rule, or libraries refuse before they ask.
 
 ## The link
 

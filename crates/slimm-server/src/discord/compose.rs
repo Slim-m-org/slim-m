@@ -18,7 +18,7 @@ use super::extras::{Extras, Named};
 use super::fault::{Answer, Fault};
 use super::view::View;
 use crate::components::ComponentRow;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 
 mod components;
 mod embeds;
@@ -45,6 +45,8 @@ pub(crate) struct Draft {
     pub(crate) named: Named,
     pub(crate) reference: Option<Pointer>,
     pub(crate) ephemeral: bool,
+    /// Whom the text mentions by name, heard of it or not.
+    pub(crate) mentioned: Vec<UserId>,
 }
 
 /// The message a new one replies to or forwards.
@@ -110,6 +112,7 @@ pub(crate) async fn draft(
             draft.extras.keep_text(&sent, &native);
         }
         draft.content = Some(native);
+        draft.mentioned = mentioned(view, &sent).await?;
     }
     if let Some(sent) = embeds {
         let (native, kept) = embeds::to_bodies(sent, &names);
@@ -148,6 +151,19 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
             false => components::check(components, wrong),
         }
     }
+}
+
+async fn mentioned(view: &View, sent: &str) -> anyhow::Result<Vec<UserId>> {
+    let mut people = Vec::new();
+    for (_, token) in scan_discord(sent) {
+        if let DiscordToken::User(id) = token
+            && let Some(user) = view.ids().find_user(id).await?
+            && !people.contains(&user)
+        {
+            people.push(user);
+        }
+    }
+    Ok(people)
 }
 
 /// Looks up every name the texts of a message mention by number.

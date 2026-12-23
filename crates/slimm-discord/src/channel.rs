@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::Snowflake;
+use crate::member::Member;
 use crate::user::User;
 
 pub const TEXT: u8 = 0;
@@ -57,6 +58,9 @@ pub struct Channel {
     pub member_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_message_sent: Option<i64>,
+    /// The asking bot's own place in a thread, only in an answer to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<ThreadMember>,
     /// Only on an interaction: the caller's rights there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<String>,
@@ -90,6 +94,9 @@ pub struct ThreadMetadata {
     pub locked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub create_timestamp: Option<String>,
+    /// Only of a private thread: whether its members may bring in others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invitable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -99,4 +106,6 @@ pub struct ThreadMember {
     pub user_id: Snowflake,
     pub join_timestamp: String,
     pub flags: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<Member>,
 }

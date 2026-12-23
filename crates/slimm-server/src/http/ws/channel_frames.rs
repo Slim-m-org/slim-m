@@ -26,6 +26,7 @@ pub(super) fn to_frame(
             channel_id,
             message_id,
             op_seq,
+            ..
         }) => ServerFrame::MessageDeleted {
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),
@@ -338,6 +339,10 @@ pub(super) fn to_frame(
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)

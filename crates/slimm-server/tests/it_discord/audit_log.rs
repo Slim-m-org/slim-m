@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Both native audit logs, read as Discord's and told as they grow.
+
+use serde_json::{Value, json};
+use slimm_server::ids::MessageId;
+use slimm_server::permissions::Permissions;
+use uuid::Uuid;
+
+use super::hidden::closed_channel;
+use super::member_edit::MODERATOR;
+use super::socket::{EVERYTHING, Live};
+use super::world::{World, make_bot, number};
+
+const GUILD_MODERATION: u64 = 1 << 2;
+const READER: i64 = MODERATOR | Permissions::VIEW_MODERATION_HISTORY.bits();
+const MANAGER: i64 = READER | Permissions::MANAGE_SERVER.bits();
+
+impl World {
+    async fn log(&self, query: &str) -> Vec<Value> {
+        let path = format!("/guilds/{}/audit-logs{query}", self.guild);
+        let log = self.get(&path).await;
+        log["audit_log_entries"].as_array().unwrap().clone()
+    }
+
+    fn owner_number(&self) -> String {
+        number(&self.app.admin.id.to_string())
+    }
+
+    async fn owner_does(&self, method: &str, path: &str, body: Value) -> Value {
+        self.native(&self.app.admin.token, method, path, body).await
+    }
+}
+
+#[tokio::test]
+async fn an_entry_says_who_did_what_to_whom_and_why() {
+    let world = World::with("audit-entry", READER).await;
+    let who = world.member_number();
+    let ban = format!("/guilds/{}/bans/{who}", world.guild);
+    world.call_because(("PUT", &ban), json!({}), "Spam").await;
+    world.ok("DELETE", &ban, Value::Null).await;
+    let kick = world.member_path();
+    world
+        .call_because(("DELETE", &kick), Value::Null, "Once more")
+        .await;
+
+    let path = format!("/guilds/{}/audit-logs?action_type=22", world.guild);
+    let log = world.get(&path).await;
+    let entries = log["audit_log_entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    let entry = &entries[0];
+    assert_eq!(
+        (&entry["user_id"], &entry["target_id"], &entry["reason"]),
+        (&json!(world.bot_id), &json!(who), &json!("Spam"))
+    );
+    let users: Vec<&Value> = log["users"].as_array().unwrap().iter().collect();
+    for id in [&world.bot_id, &who] {
+        assert!(users.iter().any(|user| user["id"] == json!(id)), "{log}");
+    }
+    let acts: Vec<u64> = world
+        .log("?limit=3")
+        .await
+        .iter()
+        .map(|entry| entry["action_type"].as_u64().unwrap())
+        .collect();
+    assert_eq!(acts, [20, 23, 22]);
+}
+
+#[tokio::test]
+async fn pages_go_both_ways_through_both_logs() {
+    let world = World::with("audit-pages", MANAGER).await;
+    for name in ["One", "Two"] {
+        world.app.create_role(name, 0).await;
+        world
+            .ok("PATCH", &world.member_path(), json!({"nick": name}))
+            .await;
+    }
+    let all = world.log("").await;
+    let ids: Vec<&str> = all.iter().map(|e| e["id"].as_str().unwrap()).collect();
+    let numbers: Vec<u64> = ids.iter().map(|id| id.parse().unwrap()).collect();
+    assert!(numbers.is_sorted_by(|a, b| a > b), "{ids:?}");
+    assert!(ids.len() >= 4, "{all:?}");
+    for at in 0..ids.len() {
+        let before = world.log(&format!("?before={}", ids[at])).await;
+        assert_eq!(before, all[at + 1..], "before {at}");
+        let after = world.log(&format!("?after={}", ids[at])).await;
+        let mut newer = all[..at].to_vec();
+        newer.reverse();
+        assert_eq!(after, newer, "after {at}");
+    }
+    let first = world.log("?after=0&limit=1").await;
+    assert_eq!(first[0], all[all.len() - 1]);
+    for limit in ["0", "101"] {
+        let path = format!("/guilds/{}/audit-logs?limit={limit}", world.guild);
+        world.refused(("GET", &path), Value::Null, 400, 50035).await;
+    }
+}
+
+#[tokio::test]
+async fn it_can_be_asked_for_one_actor_target_or_act() {
+    let world = World::with("audit-filter", MANAGER).await;
+    let who = world.member_number();
+    world
+        .ok("PATCH", &world.member_path(), json!({"nick": "Bob"}))
+        .await;
+    let member = world.app.member.id;
+    let by_owner = json!({"nickname": "Rob"});
+    world
+        .owner_does("PUT", &format!("/members/{member}/nickname"), by_owner)
+        .await;
+    let role = world.app.create_role("Reds", 0).await;
+    let path = format!("/members/{member}/roles/{role}");
+    world.owner_does("PUT", &path, Value::Null).await;
+
+    let nicks = |entries: &[Value]| -> Vec<Value> {
+        let all = entries.iter();
+        all.map(|entry| entry["changes"][0]["new_value"].clone())
+            .collect()
+    };
+    let owner = world.owner_number();
+    let named = world.log("?action_type=24").await;
+    assert_eq!(nicks(&named), [json!("Rob"), json!("Bob")]);
+    let owners = world.log(&format!("?action_type=24&user_id={owner}")).await;
+    assert_eq!(nicks(&owners), [json!("Rob")]);
+    assert_eq!(world.log(&format!("?target_id={who}")).await.len(), 3);
+    assert_eq!(
+        world
+            .log(&format!("?target_id={}", number(&role)))
+            .await
+            .len(),
+        1
+    );
+    assert_eq!(world.log("?user_id=1").await, [] as [Value; 0]);
+    assert_eq!(world.log("?target_id=1").await, [] as [Value; 0]);
+    assert_eq!(world.log("?action_type=121").await, [] as [Value; 0]);
+
+    let given = &world.log("?action_type=25").await[0];
+    assert_eq!(given["target_id"], json!(who));
+    assert_eq!(
+        given["changes"],
+        json!([{"key": "$add", "new_value": [{"id": number(&role), "name": "Reds"}]}])
+    );
+}
+
+#[tokio::test]
+async fn deleted_messages_and_pins_say_where_and_how_many() {
+    let world = World::with("audit-messages", READER).await;
+    let mut said = Vec::new();
+    for text in ["a", "b", "c"] {
+        let sent = world.person_says(&world.app.member.token, text).await;
+        said.push(number(sent["id"].as_str().unwrap()));
+    }
+    let messages = format!("/channels/{}/messages", world.general);
+    let pin = format!("{messages}/pins/{}", said[0]);
+    world.ok("PUT", &pin, Value::Null).await;
+    world.ok("DELETE", &pin, Value::Null).await;
+    world
+        .ok("DELETE", &format!("{messages}/{}", said[0]), Value::Null)
+        .await;
+    let both = json!({"messages": said[1..]});
+    world
+        .ok("POST", &format!("{messages}/bulk-delete"), both)
+        .await;
+
+    let deleted = world.log("?action_type=72").await;
+    let count = |n: &str| json!({"channel_id": world.general, "count": n});
+    assert_eq!(deleted[0]["options"], count("2"));
+    assert_eq!(deleted[1]["options"], count("1"));
+    assert_eq!(deleted[0]["target_id"], json!(world.member_number()));
+    let place = json!({"channel_id": world.general, "message_id": said[0]});
+    for act in ["74", "75"] {
+        let pins = world.log(&format!("?action_type={act}")).await;
+        assert_eq!((pins.len(), &pins[0]["options"]), (1, &place), "{act}");
+    }
+}
+
+/// Each needs its own right, and a channel the bot does not see stays unnamed.
+#[tokio::test]
+async fn a_bot_reads_only_what_its_rights_reach() {
+    let world = World::with("audit-rights", READER).await;
+    let path = format!("/guilds/{}/audit-logs", world.guild);
+    let server = MODERATOR | Permissions::MANAGE_SERVER.bits();
+    let (without, _) = make_bot(&world.app, "without", server).await;
+    let refused = world.call_as(&without, "GET", &path, Value::Null).await;
+    assert_eq!(refused.body["code"], 50013);
+
+    world.app.create_role("Reds", 0).await;
+    assert_eq!(world.log("?action_type=30").await, [] as [Value; 0]);
+    let (manager, _) = make_bot(&world.app, "manager", MANAGER).await;
+    let created = format!("{path}?action_type=30");
+    let reply = world.call_as(&manager, "GET", &created, Value::Null).await;
+    assert_eq!(
+        reply.body["audit_log_entries"][0]["changes"][0]["new_value"],
+        "Reds"
+    );
+}
+
+/// The act is told, as natively, and neither the channel's name nor where a message was.
+#[tokio::test]
+async fn an_unseen_channel_stays_unnamed() {
+    let rights = Permissions::VIEW_MODERATION_HISTORY.union(Permissions::MANAGE_SERVER);
+    let world = World::with("audit-hidden", rights.bits()).await;
+    let hidden = closed_channel(&world).await;
+    let id = Uuid::now_v7();
+    let at = format!("/channels/{hidden}/messages");
+    let said = json!({"id": id, "content": "psst"});
+    world.owner_does("POST", &at, said).await;
+    let member = world.app.member.id;
+    let deleted = world.app.store.delete_message(MessageId(id), member);
+    deleted.await.unwrap();
+    let gone = &world.log("?action_type=72").await[0];
+    assert_eq!(gone["options"], json!({"channel_id": "0", "count": "1"}));
+    let made = &world.log("?action_type=10").await[0];
+    assert_eq!(
+        (&made["target_id"], &made["changes"]),
+        (&json!(number(&hidden)), &Value::Null)
+    );
+    let shut = &world.log("?action_type=14").await[0];
+    assert_eq!(shut["options"], json!({"id": "0", "type": "0"}));
+}
+
+#[tokio::test]
+async fn a_bot_is_told_of_every_new_entry_it_may_read() {
+    let world = World::with("audit-live", READER).await;
+    world
+        .ok("PATCH", &world.member_path(), json!({"nick": "Old"}))
+        .await;
+    let mut live = Live::start(&world, EVERYTHING | GUILD_MODERATION).await;
+    world.app.create_role("Unseen", 0).await;
+    world
+        .ok("PATCH", &world.member_path(), json!({"nick": "New"}))
+        .await;
+    let told = live.next("GUILD_AUDIT_LOG_ENTRY_CREATE").await;
+    assert_eq!(told["guild_id"], json!(world.guild));
+    let mut entry = told.clone();
+    entry.as_object_mut().unwrap().remove("guild_id");
+    assert_eq!(entry, world.log("?limit=1").await[0]);
+    assert_eq!(entry["changes"][0]["new_value"], "New");
+
+    let deaf = World::with("audit-unasked", READER).await;
+    let mut live = Live::start(&deaf, EVERYTHING & !GUILD_MODERATION).await;
+    deaf.ok("PATCH", &deaf.member_path(), json!({"nick": "New"}))
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let names = live.until_quiet().await;
+    assert!(
+        !names.iter().any(|name| name.contains("AUDIT")),
+        "{names:?}"
+    );
+}
+
+/// Managing the server does not let anybody into a private thread, so its name stays out.
+#[tokio::test]
+async fn a_private_threads_name_is_only_for_who_sees_it() {
+    let world = World::with("audit-thread", MANAGER).await;
+    let id = Uuid::now_v7().to_string();
+    let under = &world.general_uuid;
+    let new = json!({"id": id, "name": "Ticket of Mia"});
+    let path = format!("/channels/{under}/private-threads");
+    world.owner_does("POST", &path, new).await;
+    let path = format!("/channels/{id}/thread-lock");
+    world
+        .owner_does("PUT", &path, json!({"locked": true}))
+        .await;
+
+    let made = &world.log("?action_type=110").await[0];
+    let shut = &world.log("?action_type=111").await[0];
+    for entry in [made, shut] {
+        assert_eq!(
+            (&entry["target_id"], &entry["changes"]),
+            (&json!(number(&id)), &Value::Null)
+        );
+    }
+    let keeper = MANAGER | Permissions::MANAGE_CHANNELS.bits();
+    let (keeper, _) = make_bot(&world.app, "keeper", keeper).await;
+    let path = format!("/guilds/{}/audit-logs?action_type=110", world.guild);
+    let log = world.call_as(&keeper, "GET", &path, Value::Null).await.body;
+    let changes = log["audit_log_entries"][0]["changes"].as_array().unwrap();
+    let name = changes.iter().find(|change| change["key"] == "name");
+    assert_eq!(name.unwrap()["new_value"], "Ticket of Mia", "{log}");
+}

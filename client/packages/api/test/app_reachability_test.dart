@@ -39,6 +39,8 @@ import 'package:slimm_test_support/source_gates.dart';
 /// Each of these is a real gap rather than a decision, except the first. They
 /// are listed so the gap is visible and counted, not so it is forgiven.
 const Map<String, String> _allowlist = {
+  'clearReactions': 'moderation bots take reactions off a message; the app has '
+      'no control for it yet (2026-12-22)',
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
       'region it paints and follows the op stream (2026-11-27)',
   'canvasObject': 'one object by id for HTTP-only agents; the app already '
@@ -88,6 +90,21 @@ const Map<String, String> _allowlist = {
       '"delete this author\'s recent messages" as a single action yet. Same '
       'shape bulkDeleteMessages itself carried in this allowlist until MOD13 '
       'built the multi-select that finally called it',
+  'createPrivateThread':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no way to start one yet (2026-12-22)',
+  'setThreadLock':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'listThreadMembers':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'addThreadMember':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
+  'removeThreadMember':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no thread members or lock control yet (2026-12-22)',
   'uploadAttachmentStream': 'the single-request half of '
       'uploadAttachmentAuto, which is what the composer calls: it picks this '
       'for small files and for servers without upload sessions, so the app '

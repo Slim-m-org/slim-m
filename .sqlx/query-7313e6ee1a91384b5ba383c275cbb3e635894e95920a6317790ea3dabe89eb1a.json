@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: ChannelId\", name AS \"name!\", kind AS \"kind!\", topic,\n                  position AS \"position!: i64\",\n                  parent_message_id AS \"parent_message_id: crate::ids::MessageId\",\n                  category_id AS \"category_id: crate::ids::ChannelCategoryId\",\n                  created_at AS \"created_at!\",\n                  slow_mode_seconds AS \"slow_mode_seconds!: i64\",\n                  join_muted AS \"join_muted!: bool\",\n                  canvas_enabled AS \"canvas_enabled!: bool\",\n                  voice_enabled AS \"voice_enabled!: bool\",\n                  default_notification AS \"default_notification!\",\n                  creates_rooms AS \"creates_rooms!: bool\",\n                  user_limit AS \"user_limit!: i64\",\n                  room_owner_id AS \"room_owner_id: crate::ids::UserId\",\n                  room_lobby_id AS \"room_lobby_id: ChannelId\",\n                  room_locked AS \"room_locked!: bool\"\n           FROM channels WHERE id = ?",
+  "query": "SELECT id AS \"id!: ChannelId\", name AS \"name!\", kind AS \"kind!\", topic,\n                  position AS \"position!: i64\",\n                  parent_message_id AS \"parent_message_id: crate::ids::MessageId\",\n                  category_id AS \"category_id: crate::ids::ChannelCategoryId\",\n                  created_at AS \"created_at!\",\n                  slow_mode_seconds AS \"slow_mode_seconds!: i64\",\n                  join_muted AS \"join_muted!: bool\",\n                  canvas_enabled AS \"canvas_enabled!: bool\",\n                  voice_enabled AS \"voice_enabled!: bool\",\n                  default_notification AS \"default_notification!\",\n                  creates_rooms AS \"creates_rooms!: bool\",\n                  user_limit AS \"user_limit!: i64\",\n                  room_owner_id AS \"room_owner_id: crate::ids::UserId\",\n                  room_lobby_id AS \"room_lobby_id: ChannelId\",\n                  room_locked AS \"room_locked!: bool\",\n                  private_under AS \"private_under: ChannelId\"\n           FROM channels WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -200,6 +200,17 @@
             "name": "room_locked"
           }
         }
+      },
+      {
+        "name": "private_under: ChannelId",
+        "ordinal": 18,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "private_under"
+          }
+        }
       }
     ],
     "parameters": {
@@ -223,8 +234,9 @@
       false,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "8c1c31466da1156df72bf5a6ea8e31dbc9812718eb2dde512760b98efc8f3766"
+  "hash": "7313e6ee1a91384b5ba383c275cbb3e635894e95920a6317790ea3dabe89eb1a"
 }

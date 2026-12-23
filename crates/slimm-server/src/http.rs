@@ -72,6 +72,7 @@ mod ephemeral_report;
 mod error;
 mod escalation;
 mod extract;
+mod first_overwrites;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
@@ -176,6 +177,7 @@ mod download_links;
 mod favorites;
 mod hold_music;
 mod media_compression;
+mod private_threads;
 mod request_trace;
 mod route_timing;
 mod safety;
@@ -202,6 +204,7 @@ mod surface_lock;
 mod surface_state;
 mod sync;
 mod sync_ops;
+mod thread_care;
 mod threads;
 mod totp;
 mod transport_check;
@@ -214,6 +217,7 @@ mod version;
 mod viewable_message;
 mod voice;
 pub(crate) use bot_ui::use_call_control;
+pub(crate) use invites::{invite_code_key, may_see_invite, sees_every_invite};
 pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
@@ -233,7 +237,10 @@ pub(crate) mod ws;
 
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
+pub(crate) use space_banner::banner_response as space_banner_image;
+pub(crate) use space_icon::icon_response as space_icon_image;
 pub(crate) use user_avatars::avatar_of;
+pub(crate) use user_banners::banner_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.
@@ -390,6 +397,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(uplink_test::routes())
         .merge(sync::routes())
         .merge(read_states::routes())
+        .merge(private_threads::routes())
+        .merge(thread_care::routes())
         .merge(threads::routes())
         .merge(bots::routes())
         .merge(app_commands::routes())

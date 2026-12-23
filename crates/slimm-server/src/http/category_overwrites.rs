@@ -20,6 +20,7 @@ use super::overwrites::{
     parse_target, reach_target, refuse_ungrantable, require_member_target, require_writable_here,
 };
 use super::role_ladder::Ladder;
+use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -109,8 +110,7 @@ async fn batch_set(
     let mut targets = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
-        let allow = Permissions::from_bits(item.allow);
-        let deny = Permissions::from_bits(item.deny);
+        let (allow, deny) = item.bits();
         check_bits(allow, deny)?;
         let (target_type, target_id): (&'static str, uuid::Uuid) = match target {
             Target::Role(role_id) => ("role", role_id.0),
@@ -149,6 +149,8 @@ async fn batch_set(
     let before = visible_before(&state, &synced, &targets).await?;
     state.store.set_category_overwrites(id, &entries).await?;
     publish_changed(&state, before);
+    // Who is listed the category follows its rows, even when no channel in it does.
+    state.hub.publish(Event::CategoryChanged);
     Ok(Json(category_dto(&state, id).await?))
 }
 
@@ -201,6 +203,7 @@ async fn sync_category(
     let before = visible_before(&state, &channels, &targets).await?;
     state.store.sync_category_permissions(category.id).await?;
     publish_changed(&state, before);
+    state.hub.publish(Event::CategoryChanged);
     Ok(Json(category_dto(&state, category.id).await?))
 }
 

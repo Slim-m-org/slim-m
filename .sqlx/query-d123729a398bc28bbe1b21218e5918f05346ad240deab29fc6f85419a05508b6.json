@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE channels SET deleted_at = ?\n             WHERE id = ? AND deleted_at IS NULL AND kind != 'dm'\n               AND (parent_message_id IS NOT NULL OR private_under IS NOT NULL\n                    OR room_owner_id IS NOT NULL OR room_lobby_id IS NOT NULL\n                    OR (SELECT COUNT(*) FROM channels\n                        WHERE deleted_at IS NULL AND kind != 'dm'\n                          AND parent_message_id IS NULL AND private_under IS NULL\n                          AND room_owner_id IS NULL AND room_lobby_id IS NULL) > 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d123729a398bc28bbe1b21218e5918f05346ad240deab29fc6f85419a05508b6"
+}

@@ -60,6 +60,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             channel_id: channel,
             message_id: message,
             op_seq: Some(8),
+            batch: None,
         }),
         Event::Message(MessageEvent::ReactionsChanged {
             channel_id: channel,
