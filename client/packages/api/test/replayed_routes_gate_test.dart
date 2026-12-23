@@ -7,6 +7,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'support/send_calls.dart';
+
 final _call = RegExp(r"""send\(\s*'(PUT|DELETE)',\s*'([^']+)'""");
 
 String _withoutComments(String source) =>
@@ -16,7 +18,8 @@ Set<String> _sentRoutes() {
   final found = <String>{};
   for (final file in Directory('lib/src').listSync().whereType<File>()) {
     if (!file.path.endsWith('.dart')) continue;
-    final source = _withoutComments(file.readAsStringSync());
+    final source =
+        inlinePathConstants(_withoutComments(file.readAsStringSync()));
     for (final m in _call.allMatches(source)) {
       found.add('${m[1]} ${m[2]}');
     }

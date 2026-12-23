@@ -96,18 +96,31 @@ def votes_of(poll: dict) -> list[int]:
     return [counts.get(a["answer_id"], 0) for a in poll["answers"]]
 
 
+def words_differ(there: dict, content: str, extras: dict):
+    said = there["type"] in SAID
+    # A line of Discord itself, such as somebody joining, is put into words here, and text inside components too.
+    has_text = there["content"] or not there.get("components")
+    if said and has_text and extras.get("text", content) != there["content"]:
+        yield "text"
+    if not said and extras.get("type") != there["type"]:
+        yield "kind of line"
+
+
+def extras_differ(there: dict, extras: dict, embeds, votes: str):
+    if there.get("embeds") and not embeds and "embeds" not in extras:
+        yield "embeds"
+    if "poll" in there and json.loads(votes) != votes_of(there["poll"]):
+        yield "poll"
+    yield from (part for part in ("components", "sticker_items") if there.get(part) and part not in extras)
+
+
 def differences(there: dict, here: tuple, pinned: dict):
     """Names every field that is not what Discord says."""
     _, created, content, edited, person, name, is_webhook, _, extras, files, reactions, pin, embeds, votes = here
     extras, snowflake = json.loads(extras or "{}"), int(there["id"])
     if created != (snowflake >> 22) + EPOCH:
         yield "time"
-    # A line of Discord itself, such as somebody joining, is put into words here, and text inside components too.
-    has_text = there["content"] or not there.get("components")
-    if there["type"] in SAID and has_text and extras.get("text", content) != there["content"]:
-        yield "text"
-    if there["type"] not in SAID and extras.get("type") != there["type"]:
-        yield "kind of line"
+    yield from words_differ(there, content, extras)
     if edited != millis(there.get("edited_timestamp")):
         yield "edited"
     yield from author_differs(there, person, name, is_webhook)
@@ -117,13 +130,7 @@ def differences(there: dict, here: tuple, pinned: dict):
         yield "reactions"
     if pin != pinned.get(snowflake):
         yield "pin"
-    if there.get("embeds") and not embeds and "embeds" not in extras:
-        yield "embeds"
-    if "poll" in there and json.loads(votes) != votes_of(there["poll"]):
-        yield "poll"
-    for part in ("components", "sticker_items"):
-        if there.get(part) and part not in extras:
-            yield part
+    yield from extras_differ(there, extras, embeds, votes)
 
 
 class Comparison:

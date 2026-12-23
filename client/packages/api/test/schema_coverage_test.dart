@@ -40,6 +40,8 @@ import 'package:test/test.dart';
 
 import 'package:slimm_test_support/source_gates.dart';
 
+import 'support/send_calls.dart';
+
 /// Routes reachable through something other than `_send`, so their absence
 /// from the scanned call set is not drift. Each key is `METHOD /normalized/path`.
 const Map<String, String> _allowlist = {
@@ -325,7 +327,7 @@ Set<String> _extractClientRouteKeys(Directory srcDir) {
   );
 
   for (final file in files) {
-    final text = stripComments(file.readAsStringSync());
+    final text = inlinePathConstants(stripComments(file.readAsStringSync()));
     final literalLedCount = _literalLedCall.allMatches(text).length;
     final parsed = _fullCall.allMatches(text).toList();
 

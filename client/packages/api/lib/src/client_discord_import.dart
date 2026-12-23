@@ -5,12 +5,14 @@ import 'models.dart';
 import 'client.dart';
 import 'client_transport.dart';
 
+const _copy = '/discord-import';
+
 /// Copying a Discord server into the space, for administrators
 /// (`docs/discord-compat/import-screens.md`). While it runs, poll
 /// [getDiscordImport].
 extension SlimmApiDiscordImport on SlimmApi {
   Future<DiscordImportOverview> getDiscordImport() async {
-    final json = await send('GET', '/discord-import');
+    final json = await send('GET', _copy);
     return DiscordImportOverview.fromJson(json as Map<String, dynamic>);
   }
 
@@ -21,7 +23,7 @@ extension SlimmApiDiscordImport on SlimmApi {
   }) async {
     final json = await send(
       'POST',
-      '/discord-import',
+      _copy,
       body: {'token': token, if (guildId != null) 'guild_id': guildId},
     );
     return DiscordImport.fromJson(json as Map<String, dynamic>);
@@ -29,7 +31,7 @@ extension SlimmApiDiscordImport on SlimmApi {
 
   /// Stops for good; what is copied stays.
   Future<DiscordImport> cancelDiscordImport() async {
-    final json = await send('DELETE', '/discord-import');
+    final json = await send('DELETE', _copy);
     return DiscordImport.fromJson(json as Map<String, dynamic>);
   }
 

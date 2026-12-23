@@ -43,6 +43,19 @@ typedef ToJsonOwners = Map<String, String>;
 
 final RegExp _callStart = RegExp(r"\bsend\(\s*'([A-Z]+)'\s*,\s*'([^']*)'");
 
+/// Puts the path back where a call names a constant of its file, `send('GET', _copy)`.
+String inlinePathConstants(String text) {
+  final paths = {
+    for (final m in RegExp(r"^const (\w+) = ('/[^']*');", multiLine: true)
+        .allMatches(text))
+      m.group(1)!: m.group(2)!,
+  };
+  return text.replaceAllMapped(
+    RegExp(r"(\bsend\(\s*'[A-Z]+'\s*,\s*)(\w+)"),
+    (m) => '${m[1]}${paths[m[2]] ?? m[2]}',
+  );
+}
+
 /// `/channels/$id/x` -> `/channels/{}/x`, matching the schema side's
 /// placeholder form.
 String placeholderInterpolations(String path) =>
@@ -54,7 +67,8 @@ List<SendCall> extractSendCalls(Directory srcDir, ToJsonOwners toJsonOwners) {
       );
   final texts = {
     for (final f in files)
-      f.path.split('/').last: stripComments(f.readAsStringSync()),
+      f.path.split('/').last:
+          inlinePathConstants(stripComments(f.readAsStringSync())),
   };
   final calls = <SendCall>[];
   for (final entry in texts.entries) {
