@@ -16,8 +16,8 @@ pub(super) mod permissions_batch;
 pub(super) mod permissions_preview;
 pub(super) mod permissions_resolve;
 
-pub use channel_overwrites::ChannelOverwrite;
-pub(super) use channel_overwrites::{everyone_role_id, set_overwrite};
+pub use channel_overwrites::{ChannelOverwrite, OverwritePair};
+pub(super) use channel_overwrites::{everyone_role_id, overwrite_pair, set_overwrite};
 
 /// A user's roles, resolved once and reused by every permission read path.
 pub(super) struct RoleContext {
@@ -151,7 +151,7 @@ impl Store {
         &self,
         channel_id: ChannelId,
         role_id: RoleId,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<OverwritePair>> {
         self.delete_overwrite(channel_id, "role", role_id.0).await
     }
 
@@ -160,7 +160,7 @@ impl Store {
         &self,
         channel_id: ChannelId,
         user_id: UserId,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<OverwritePair>> {
         self.delete_overwrite(channel_id, "member", user_id.0).await
     }
 
@@ -169,8 +169,9 @@ impl Store {
         channel_id: ChannelId,
         target_type: &str,
         target_id: Uuid,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<OverwritePair>> {
         let mut tx = self.begin_write().await?;
+        let was = overwrite_pair(&mut tx, channel_id, target_type, target_id).await?;
         sqlx::query!(
             "DELETE FROM channel_overwrites
              WHERE channel_id = ? AND target_type = ? AND target_id = ?",
@@ -183,7 +184,7 @@ impl Store {
         super::category_overwrites::mark_unsynced(&mut *tx, channel_id).await?;
         super::voice_rooms::copy_lobby_overwrites_into_rooms(&mut tx, channel_id).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(was)
     }
 
     /// The user's guild-level permissions, ignoring any channel. Applies the

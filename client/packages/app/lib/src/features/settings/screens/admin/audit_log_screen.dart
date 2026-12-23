@@ -36,7 +36,10 @@ class AuditLogScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsScreenScaffold(
     title: 'Audit log',
-    backTooltip: 'Back to Space settings',
+    // Only a channel's settings opens the log on a target, and back returns there.
+    backTooltip: targetId != null && Navigator.of(context).canPop()
+        ? 'Back to channel settings'
+        : 'Back to Space settings',
     backFallback: Routes.spaceSettings,
     scrollable: false,
     child: AuditLogPane(targetId: targetId),
@@ -161,6 +164,7 @@ Iterable<String> _namedIds(api.AdminChange change) => [
   if (change.actorId case final actor?) actor,
   if (change.action == 'role.assign' || change.action == 'role.unassign')
     ?change.targetId,
+  if (change.param('kind') == 'member') ?change.param('id'),
   for (final o in change.overwrites)
     if (o.kind == 'member') o.id,
 ];

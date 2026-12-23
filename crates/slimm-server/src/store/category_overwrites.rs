@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::Store;
 use super::overwrites_batch::OverwriteBatchEntry;
-use super::permissions::ChannelOverwrite;
+use super::permissions::{ChannelOverwrite, OverwritePair};
 use super::sub_category_overwrites::{copy_into_synced_sub_categories, synced_channels_beneath};
 use super::voice_rooms::copy_lobby_overwrites_into_rooms;
 use crate::ids::{ChannelCategoryId, ChannelId};
@@ -57,6 +57,45 @@ where
     .await
     .context("mark channel unsynced")?;
     Ok(())
+}
+
+type Row = (String, Uuid, i64, i64);
+
+fn overwrites_of(rows: Vec<Row>) -> Vec<ChannelOverwrite> {
+    rows.into_iter()
+        .map(|(target_type, target_id, allow, deny)| ChannelOverwrite {
+            target_type,
+            target_id,
+            allow: Permissions::from_bits(allow),
+            deny: Permissions::from_bits(deny),
+        })
+        .collect()
+}
+
+pub(super) async fn category_rows(
+    conn: &mut sqlx::SqliteConnection,
+    category: ChannelCategoryId,
+) -> Result<Vec<ChannelOverwrite>, sqlx::Error> {
+    let rows = sqlx::query_as(
+        "SELECT target_type, target_id, allow, deny FROM category_overwrites WHERE category_id = ?",
+    )
+    .bind(category)
+    .fetch_all(conn)
+    .await?;
+    Ok(overwrites_of(rows))
+}
+
+async fn channel_rows(
+    conn: &mut sqlx::SqliteConnection,
+    channel: ChannelId,
+) -> Result<Vec<ChannelOverwrite>, sqlx::Error> {
+    let rows = sqlx::query_as(
+        "SELECT target_type, target_id, allow, deny FROM channel_overwrites WHERE channel_id = ?",
+    )
+    .bind(channel)
+    .fetch_all(conn)
+    .await?;
+    Ok(overwrites_of(rows))
 }
 
 impl Store {
@@ -113,8 +152,19 @@ impl Store {
         &self,
         category: ChannelCategoryId,
         entries: &[OverwriteBatchEntry],
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Vec<OverwritePair>> {
         let mut tx = self.begin_write().await?;
+        let held = category_rows(&mut tx, category).await?;
+        let was = entries
+            .iter()
+            .map(|e| {
+                held.iter()
+                    .find(|o| o.target_type == e.target_type && o.target_id == e.target_id)
+                    .map_or((Permissions::NONE, Permissions::NONE), |o| {
+                        (o.allow, o.deny)
+                    })
+            })
+            .collect();
         let nested = sqlx::query_scalar!(
             r#"SELECT parent_id IS NOT NULL AS "nested!: bool"
                FROM channel_categories WHERE id = ?"#,
@@ -166,7 +216,7 @@ impl Store {
             copy_category_overwrites(&mut tx, channel, home).await?;
         }
         tx.commit().await?;
-        Ok(())
+        Ok(was)
     }
 
     /// Whether `channel` follows its category; None for a missing channel.
@@ -182,8 +232,11 @@ impl Store {
         .await?)
     }
 
-    /// Syncs `channel` to its category. False when it has none.
-    pub async fn sync_channel_permissions(&self, channel: ChannelId) -> anyhow::Result<bool> {
+    /// Syncs `channel` to its category, returning its rows before and after; None when it has none.
+    pub async fn sync_channel_permissions(
+        &self,
+        channel: ChannelId,
+    ) -> anyhow::Result<Option<(Vec<ChannelOverwrite>, Vec<ChannelOverwrite>)>> {
         let mut tx = self.begin_write().await?;
         let category = sqlx::query_scalar!(
             r#"SELECT category_id AS "category_id: ChannelCategoryId"
@@ -194,10 +247,12 @@ impl Store {
         .await?
         .flatten();
         let Some(category) = category else {
-            return Ok(false);
+            return Ok(None);
         };
+        let before = channel_rows(&mut tx, channel).await?;
         copy_category_overwrites(&mut tx, channel, category).await?;
+        let after = channel_rows(&mut tx, channel).await?;
         tx.commit().await?;
-        Ok(true)
+        Ok(Some((before, after)))
     }
 }

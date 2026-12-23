@@ -9,6 +9,7 @@ mod admin_audit;
 mod admin_audit_exempt;
 mod admin_audit_hardening;
 mod admin_audit_permissions;
+mod admin_audit_reading;
 mod admin_audit_replay;
 mod admin_audit_search;
 mod admin_audit_slow_body;

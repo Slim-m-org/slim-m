@@ -275,8 +275,13 @@ A create naming the id of a deleted category answers 409 to everyone rather than
 
 ## Amended 2026-12-23: filtering the audit log must not reveal what it hides
 
-`GET /space/audit-log` takes filters, and a row hidden from its reader can match only through what an unfiltered read already shows: actor, action and time.
+`GET /space/audit-log` takes filters.
+A row about a channel or category its reader cannot see keeps its action, actor, time and target id, and nothing else.
 It never matches `target`, and matches `q` only by its actor's name.
-The check runs on every row a `target` or `q` scan returns, and the scan goes on until the page is full, so a short page says nothing either.
+What the reader may see is worked out for every channel and category before any text is compared, so a name they may not see is never searched at all.
+A category is judged by its own rows, as `GET /categories/{id}/overwrites` judges it; one channel inside it being visible does not open it.
+Who a permission write changed, and which rights, is told only to a reader who could read those overrides on their own route.
+Everybody else sees that permissions changed, and neither `target` nor `q` matches on the details.
+`target` searches only what a row kept, so an override left out past the 36th is not found by it.
 Rows about invites never match `target`, since their stored target is a live code.
-A permission write now records whose override changed and which bits, inside the row's detail, so redaction covers it with the rest.
+A permission write records whose override changed and which bits, inside the row's detail, so redaction covers it with the rest; before and after are read inside the write's own transaction.

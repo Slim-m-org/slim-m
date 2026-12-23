@@ -76,14 +76,20 @@ fn every_action_recorded_outside_the_middleware_is_listed() {
     );
 }
 
-async fn seed(d: &Deployment, actor: UserId, action: &str, target: Option<&str>, detail: Value) {
+pub(crate) async fn seed(
+    d: &Deployment,
+    actor: UserId,
+    action: &str,
+    target: Option<&str>,
+    detail: Value,
+) {
     d.store
         .record_admin_change(actor, action, target, &detail.to_string())
         .await
         .unwrap();
 }
 
-async fn get(router: &Router, token: &str, query: &str) -> Vec<Value> {
+pub(crate) async fn get(router: &Router, token: &str, query: &str) -> Vec<Value> {
     let response = router
         .clone()
         .oneshot(bare("GET", &format!("/space/audit-log?{query}"), token))
