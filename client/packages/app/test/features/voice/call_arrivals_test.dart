@@ -2,6 +2,7 @@
 /// Who is announced as joining or leaving, over a scripted roster.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -225,5 +226,86 @@ void main() {
     final notifier = c.container.read(callArrivalsProvider.notifier);
     expect(notifier.claimAnnouncement(c.now.announceSerial), isTrue);
     expect(notifier.claimAnnouncement(c.now.announceSerial), isFalse);
+  });
+
+  scripted('two drops in a row lose nobody', (c) {
+    c.show(call(const ['Kiki', 'Taka']));
+    c.wait(const Duration(seconds: 10));
+    c.announced.clear();
+    c.show(call(const ['Kiki', 'Taka'], reconnecting: true));
+    c.wait(const Duration(seconds: 3));
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 2));
+    c.show(call(const [], reconnecting: true));
+    c.wait(const Duration(seconds: 3));
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 6));
+    c.show(call(const ['Kiki', 'Taka']));
+    expect(c.announced, isEmpty);
+  });
+
+  scripted('a second drop within the memory is not cut short by the first', (
+    c,
+  ) {
+    c.show(call(const ['Kiki']));
+    c.wait(const Duration(seconds: 10));
+    c.announced.clear();
+    c.show(call(const ['Kiki'], reconnecting: true));
+    c.wait(const Duration(seconds: 3));
+    c.show(call(const ['Kiki']));
+    c.wait(const Duration(seconds: 15));
+    c.show(call(const ['Kiki'], reconnecting: true));
+    c.wait(kArrivalRemember);
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 6));
+    c.show(call(const ['Kiki']));
+    expect(c.announced, isEmpty);
+  });
+
+  scripted('opened during my reconnect, those from before it are not new', (c) {
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 6));
+    c.show(call(const ['Kiki']));
+    expect(c.announced, isEmpty);
+  }, initial: call(const ['Kiki'], reconnecting: true));
+
+  test('opened just after a join, a roster still filling up is silent', () {
+    fakeAsync((async) {
+      final initial = call(const []).copyWith(joinedAt: clock.now());
+      async.elapse(const Duration(seconds: 1));
+      final c = Call(async, initial: initial);
+      c.wait(const Duration(seconds: 1));
+      c.show(call(const ['Kiki']));
+      expect(c.announced, isEmpty);
+      c.wait(kArrivalSettle);
+      c.show(call(const ['Kiki', 'Taka']));
+      expect(c.announced, ['Taka']);
+      c.container.dispose();
+      async.flushTimers();
+    });
+  });
+
+  scripted('somebody in the leave grace at a drop is still remembered', (c) {
+    c.show(call(const ['Kiki']));
+    c.wait(const Duration(seconds: 10));
+    c.announced.clear();
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 1));
+    c.show(call(const [], reconnecting: true));
+    c.wait(const Duration(seconds: 1));
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 8));
+    c.show(call(const ['Kiki']));
+    expect(c.announced, isEmpty);
+  });
+
+  scripted('a leave waiting out its grace is dropped by an outage', (c) {
+    c.show(call(const ['Kiki']));
+    c.wait(const Duration(seconds: 10));
+    c.show(call(const []));
+    c.wait(const Duration(seconds: 1));
+    c.show(call(const [], reconnecting: true));
+    c.wait(kArrivalLeaveGrace);
+    expect(c.left, isEmpty);
   });
 }

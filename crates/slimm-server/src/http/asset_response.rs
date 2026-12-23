@@ -22,7 +22,7 @@ pub(crate) fn serve(bytes: Vec<u8>, content_type: &str, filename: &str) -> Respo
     response
 }
 
-/// [`serve`] for an asset at a fixed URL that an admin can replace, so a cache must revalidate.
+/// [`serve`] for an asset at a fixed URL that can be replaced, so a cache must revalidate.
 pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &str) -> Response {
     let mut response = serve(bytes, content_type, filename);
     response.headers_mut().insert(

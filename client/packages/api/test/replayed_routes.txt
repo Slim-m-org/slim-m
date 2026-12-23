@@ -105,3 +105,5 @@ PUT /space/join-gate
 PUT /users/$userId/note
 PUT /voice-notifications/channels/$channelId
 PUT /voice/transcripts/$transcriptId/marks/$markId
+DELETE /bots/$botUserId/avatar
+DELETE /bots/$botUserId/banner

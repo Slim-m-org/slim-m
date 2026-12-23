@@ -128,7 +128,7 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
 
     final actions = ref.read(memberActionsProvider);
     await _run(
-      'upload the avatar',
+      'upload the picture',
       () => actions.uploadAvatar(bytes, botId: widget.botId),
     );
   }
@@ -136,7 +136,7 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
   Future<void> _remove() async {
     final actions = ref.read(memberActionsProvider);
     await _run(
-      'remove the avatar',
+      'remove the picture',
       () => actions.deleteAvatar(botId: widget.botId),
     );
   }
@@ -148,9 +148,15 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final botId = widget.botId;
-    final ok = await guard(whatFailed: whatFailed, action: action);
-    if (ok) refreshPictureOwner(container, botId);
-    if (mounted) setState(() => _busy = false);
+    final failure = await runGuarded(whatFailed: whatFailed, action: action);
+    if (failure == null) refreshPictureOwner(container, botId);
+    if (mounted) {
+      if (failure != null) setActionError(failure);
+      setState(() => _busy = false);
+    } else if (botId != null) {
+      // The sheet is gone, so the bot's row says it instead.
+      container.read(botPictureErrorProvider(botId).notifier).state = failure;
+    }
   }
 
   @override
@@ -191,7 +197,9 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
                 Builder(
                   builder: (button) => AppButton(
                     label: 'Change',
-                    semanticLabel: 'Change profile picture',
+                    semanticLabel: widget.botId == null
+                        ? 'Change profile picture'
+                        : "Change ${owner?.displayName ?? 'bot'}'s picture",
                     onPressed: enabled
                         ? () => _onTapChange(hasAvatar, button)
                         : null,

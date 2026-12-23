@@ -14,9 +14,10 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerEvent;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+    show HardwareKeyboard, KeyDownEvent, KeyEvent;
 
 import '../../../widgets/hover_reveal.dart';
+import '../../../widgets/keyboard_focus_within.dart';
 
 /// How long a touch keeps the controls up once nothing holds them.
 const Duration kStreamControlsTouchHold = Duration(seconds: 4);
@@ -103,35 +104,28 @@ class StreamControlsReveal extends StatefulWidget {
 
 class _StreamControlsRevealState extends State<StreamControlsReveal> {
   bool _hovered = false;
-  bool _focused = false;
+  late final KeyboardFocusWithin _keyboard;
   bool _touched = false;
   bool _usedTouch = false;
   int _holds = 0;
+  int _menus = 0;
+  bool _pressClosesMenu = false;
   Timer? _timer;
   Timer? _idleTimer;
 
   @override
   void initState() {
     super.initState();
+    // Made now, not on first use: it has to have seen the input before a focus change.
+    _keyboard = KeyboardFocusWithin(() => setState(() {}));
     if (widget.initiallyShown) _touch(PointerDeviceKind.touch);
     if (widget.wakesOnKey) HardwareKeyboard.instance.addHandler(_onKey);
   }
 
-  // Only keys that move or activate focus: push to talk and typing must not cover the picture.
-  static final Set<LogicalKeyboardKey> _wakeKeys = {
-    LogicalKeyboardKey.tab,
-    LogicalKeyboardKey.arrowUp,
-    LogicalKeyboardKey.arrowDown,
-    LogicalKeyboardKey.arrowLeft,
-    LogicalKeyboardKey.arrowRight,
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.space,
-  };
-
   bool _onKey(KeyEvent event) {
     if (event is KeyDownEvent &&
         mounted &&
-        _wakeKeys.contains(event.logicalKey)) {
+        KeyboardFocusWithin.focusKeys.contains(event.logicalKey)) {
       _touch(PointerDeviceKind.touch);
     }
     return false;
@@ -142,6 +136,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _timer?.cancel();
     _idleTimer?.cancel();
+    _keyboard.dispose();
     super.dispose();
   }
 
@@ -183,6 +178,8 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
   }
 
   void _toggleTouch() {
+    // The tap that dismissed a menu is spent on it.
+    if (_pressClosesMenu) return;
     if (!_touched) return _touch(PointerDeviceKind.touch);
     _timer?.cancel();
     setState(() => _touched = false);
@@ -198,27 +195,20 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
 
   // A menu is outside this region, so closing one with the pointer away must not blink the controls off.
   void _holdForMenu(bool open) {
+    _menus = (_menus + (open ? 1 : -1)).clamp(0, 1 << 20);
     _hold(open);
     if (mounted && !open && _holds == 0 && !_hovered) _linger();
   }
 
   static void _ignore(bool _) {}
 
-  // Focus a mouse click left behind does not count: the pointer is over the strip then, and leaving must hide it.
-  void _onFocusChange(bool focused) {
-    final visible =
-        focused &&
-        !_hovered &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    if (_focused != visible) setState(() => _focused = visible);
-  }
-
   @override
   Widget build(BuildContext context) {
     // A screen reader needs the controls to stay, so idling never hides them there.
     final keepShown =
         widget.idleHides && MediaQuery.accessibleNavigationOf(context);
-    final shown = keepShown || _hovered || _focused || _touched || _holds > 0;
+    final shown =
+        keepShown || _hovered || _keyboard.holds || _touched || _holds > 0;
     return MouseRegion(
       cursor: widget.idleHides && !shown
           ? SystemMouseCursors.none
@@ -229,6 +219,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (e) {
+          _pressClosesMenu = _menus > 0;
           if (e.kind != PointerDeviceKind.touch) _moved(e);
           if (!widget.tapToggles) _touch(e.kind);
         },
@@ -238,7 +229,9 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            onFocusChange: _onFocusChange,
+            // A click's focus does not count: the pointer is over the strip, and leaving must hide it.
+            onFocusChange: (focused) =>
+                _keyboard.changed(focused, byPointer: _hovered),
             // Any menu opened from the controls pins this, so the view stays up while it is open.
             child: HoverRevealScope(
               pin: _holdForMenu,

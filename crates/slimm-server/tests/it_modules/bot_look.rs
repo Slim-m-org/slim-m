@@ -2,6 +2,8 @@
 //! A bot's picture, banner and colour: set by its own token on `/me`, or on
 //! `/bots/{bot_id}` by somebody who may change the bot's other settings.
 
+use std::time::Duration;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -322,4 +324,58 @@ async fn a_connectors_account_and_a_removed_bot_are_refused() {
         StatusCode::CONFLICT,
     )
     .await;
+}
+
+#[tokio::test]
+async fn an_upload_for_a_bot_deleted_while_it_waited_answers_404_and_leaves_no_file() {
+    for kind in KINDS {
+        let (store, _guard) = support::new_store("slimm-bot-look-deleted").await;
+        let (root, _) = register(&store, "root").await;
+        let state = support::app::state(store);
+        let app = http::router(state.clone());
+        let (bot, _) = make_bot(&app, &root, "jelly", 0).await;
+
+        let held = state.media.profile_guard().await;
+        let (waiting, token, uri) = (app.clone(), root.clone(), format!("/bots/{bot}/{kind}"));
+        let upload =
+            tokio::spawn(async move { send(&waiting, "POST", &uri, &token, small_png()).await });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let uri = format!("/members/{bot}/account");
+        ok(&app, "DELETE", &uri, &root, None).await;
+        drop(held);
+
+        let (status, body) = upload.await.unwrap();
+        assert_eq!(status, StatusCode::NOT_FOUND, "{kind}: {body}");
+        let left = state.media.profile_files().await.unwrap();
+        assert!(left.is_empty(), "{kind}: {left:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_picture_is_always_revalidated_with_or_without_its_version_in_the_address() {
+    let (store, _guard) = support::new_store("slimm-bot-look-cache").await;
+    let (root, root_id) = register(&store, "root").await;
+    let app = support::app::app(store);
+    for kind in KINDS {
+        let (status, body) = send(&app, "POST", &format!("/me/{kind}"), &root, small_png()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let version = &body[format!("{kind}_updated_at")];
+        for uri in [
+            format!("/users/{root_id}/{kind}"),
+            format!("/users/{root_id}/{kind}?v={version}"),
+        ] {
+            let request = Request::builder()
+                .uri(&uri)
+                .header("authorization", format!("Bearer {root}"))
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            assert_eq!(
+                response.headers()["cache-control"],
+                "private, no-cache",
+                "{uri}"
+            );
+        }
+    }
 }

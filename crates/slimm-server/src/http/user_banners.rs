@@ -9,7 +9,7 @@ use axum::http::request::Parts;
 use axum::response::Response;
 
 use super::AppState;
-use super::asset_response::serve;
+use super::asset_response::serve_revalidated;
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
@@ -26,14 +26,15 @@ pub(super) async fn upload_banner(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    store_banner(&state, ctx.user_id, &body).await
+    store_banner(&state, ctx.user_id, &body, ApiError::Unauthorized).await
 }
 
-/// The checks and the write behind every banner upload, whoever it is for.
+/// The checks and the write behind every banner upload; `gone` answers for an account deleted meanwhile.
 pub(super) async fn store_banner(
     state: &AppState,
     target: UserId,
     body: &[u8],
+    gone: ApiError,
 ) -> Result<Json<UserDto>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("banner is empty"));
@@ -61,11 +62,13 @@ pub(super) async fn store_banner(
             tracing::error!(error = %err, "failed to write an uploaded banner");
             ApiError::Internal
         })?;
-    let user = state
-        .store
-        .set_banner_updated(target)
-        .await?
-        .ok_or(ApiError::Unauthorized)?;
+    let Some(user) = state.store.set_banner_updated(target).await? else {
+        // The account went while this waited its turn, so the file just written has no owner.
+        if let Err(err) = state.media.delete_user_banner(&user_id).await {
+            tracing::warn!(error = %err, "failed to delete a deleted account's banner");
+        }
+        return Err(gone);
+    };
     state.hub.publish(Event::ProfileChanged(target));
     Ok(Json(to_dto(&state.store, user).await?))
 }
@@ -128,5 +131,5 @@ pub(super) async fn get_banner(
         tracing::error!("stored banner bytes no longer match the upload allowlist");
         ApiError::Internal
     })?;
-    Ok(serve(bytes, content_type, "banner"))
+    Ok(serve_revalidated(bytes, content_type, "banner"))
 }

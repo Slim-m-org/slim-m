@@ -155,7 +155,8 @@ void main() {
     await _join(tester, ['Kiki']);
 
     expect(_joined, findsOneWidget);
-    expect(find.text('Kiki joined'), findsOneWidget);
+    expect(find.text('Kiki'), findsOneWidget);
+    expect(find.text(' joined'), findsOneWidget);
     expect(_close, findsNothing);
     expect(_strip, findsNothing);
     await _drain(tester);
