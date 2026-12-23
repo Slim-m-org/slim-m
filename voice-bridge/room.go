@@ -63,7 +63,6 @@ func (r *Room) again() {
 }
 
 func (r *Room) run() {
-	defer guarded(r.call.lose)
 	started := time.Now()
 	hall, err := enter(r)
 	if err != nil {
@@ -78,7 +77,7 @@ func (r *Room) run() {
 // attend stays in a call until it ends, and leaves it then without waiting for anything else.
 func (r *Room) attend(hall hall) {
 	r.hall = hall
-	context.AfterFunc(r.call.ctx, hall.leave)
+	context.AfterFunc(r.call.ctx, func() { r.call.safely(func() { hall.leave() }) })
 	r.call.server.send(Notice{Op: "joined"})
 	go r.keep(r.lookSound, lookAgain, r.settleSound)
 	go r.keep(nil, lookForSilence, func() { r.call.mouth.fill(time.Now()) })
@@ -103,6 +102,7 @@ func (r *Room) settleSound() {
 	r.mu.Lock()
 	speak, voice := r.speak, r.voice
 	r.mu.Unlock()
+	r.hall.tidy(voice)
 	may := speak && r.hall.mayPublish()
 	switch {
 	case may && voice == nil:
@@ -112,10 +112,11 @@ func (r *Room) settleSound() {
 			return
 		}
 		r.give(published)
-	case may:
+	case may && !voice.isLost():
 		// A right that went and came back at once left the voice published and unused.
 		r.give(voice)
 	case voice != nil:
+		// Without the right, or lost: then the next look publishes another.
 		r.unpublished(func(one any) bool { return one == voice })
 		voice.unpublish()
 	}

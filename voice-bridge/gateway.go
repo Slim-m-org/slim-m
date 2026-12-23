@@ -187,7 +187,7 @@ func (c *Call) identify(line *Line) error {
 		"ssrc": media.ssrc, "ip": address, "port": c.bridge.config.PublicPort, "modes": modes,
 		"experiments": []string{}, "streams": []string{},
 	}})
-	time.AfterFunc(unreachedAfter, func() { c.bridge.unreached(media, line) })
+	time.AfterFunc(unreachedAfter, func() { c.safely(func() { c.bridge.unreached(media, line) }) })
 	return nil
 }
 
@@ -234,6 +234,9 @@ func (c *Call) choose(line *Line, chosen choice) error {
 		"mode": chosen.Data.Mode, "secret_key": key, "dave_protocol_version": 0,
 		"audio_codec": "opus", "video_codec": nil, "media_session_id": c.start.Session,
 	}})
+	if chosen.Data.Mode == modeLite {
+		slog.Info("a bot uses the old encryption, which protects less", "bot", c.start.User)
+	}
 	c.settled = true
 	c.media.nudge()
 	c.ears.settled()

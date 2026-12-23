@@ -120,7 +120,10 @@ func (m *Media) open(packet []byte, from netip.AddrPort) (Heard, bool) {
 func (m *Media) discard(why string) {
 	m.seal = nil
 	m.closed = true
-	go m.lose(why)
+	go func() {
+		defer guarded(func(string) {})
+		m.lose(why)
+	}()
 }
 
 func (m *Media) allowed(now time.Time) bool {

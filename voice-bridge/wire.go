@@ -38,6 +38,7 @@ func newLine(socket *websocket.Conn) *Line {
 }
 
 func (l *Line) write() {
+	defer guarded(func(string) { l.close(websocket.CloseAbnormalClosure, "") })
 	defer l.socket.Close()
 	for {
 		select {

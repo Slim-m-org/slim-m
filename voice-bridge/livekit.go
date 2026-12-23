@@ -3,11 +3,14 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -21,6 +24,8 @@ type hall interface {
 	mayPublish() bool
 	// publish offers the bot's sound to the others. It may take as long as LiveKit likes.
 	publish() (voice, error)
+	// tidy takes back what else was published in the bot's name.
+	tidy(keep voice)
 	guests() []guest
 	leave()
 }
@@ -29,6 +34,8 @@ type hall interface {
 type voice interface {
 	sink
 	unpublish()
+	// isLost says that LiveKit has dropped the sound, whatever it or the SDK told.
+	isLost() bool
 }
 
 // guest is somebody else in the call.
@@ -42,7 +49,10 @@ type mic struct {
 	listen func(bool) error
 }
 
-type liveHall struct{ room *lksdk.Room }
+type liveHall struct {
+	room *lksdk.Room
+	echo *Echo
+}
 
 // enter joins a call. The room is told of what happens there.
 func enter(r *Room) (hall, error) {
@@ -50,23 +60,26 @@ func enter(r *Room) (hall, error) {
 	err := room.JoinWithContextAndToken(r.call.ctx, r.call.start.LiveKitURL, r.call.start.LiveKitToken,
 		lksdk.WithAutoSubscribe(false), lksdk.WithConnectTimeout(connectTime),
 		lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
-	return liveHall{room}, err
+	return liveHall{room, &Echo{}}, err
 }
 
 func callbacks(r *Room) *lksdk.RoomCallback {
-	callback := lksdk.NewRoomCallback()
+	// The SDK calls these on goroutines of its own.
+	call, callback := r.call, lksdk.NewRoomCallback()
 	callback.OnDisconnectedWithReason = func(reason lksdk.DisconnectionReason) {
 		meant := reason == lksdk.ParticipantRemoved || reason == lksdk.DuplicateIdentity || reason == lksdk.RoomClosed
-		r.call.end(ending{code: closeDisconnected, why: string(reason), again: !meant})
+		call.safely(func() { call.end(ending{code: closeDisconnected, why: string(reason), again: !meant}) })
 	}
 	callback.OnParticipantConnected = func(*lksdk.RemoteParticipant) { r.again() }
 	callback.OnParticipantDisconnected = func(*lksdk.RemoteParticipant) { r.again() }
 	callback.OnTrackPublished = func(*lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant) { r.again() }
 	callback.OnLocalTrackUnpublished = func(gone *lksdk.LocalTrackPublication, _ *lksdk.LocalParticipant) {
-		r.unpublished(func(one any) bool { live, ok := one.(*liveVoice); return ok && live.pub == gone })
+		call.safely(func() {
+			r.unpublished(func(one any) bool { live, ok := one.(*liveVoice); return ok && live.pub == gone })
+		})
 	}
 	callback.OnTrackSubscribed = func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, from *lksdk.RemoteParticipant) {
-		go r.call.ears.listen(track, levelExtension(pub.Receiver()), from.Identity())
+		go call.safely(func() { call.ears.listen(track, levelExtension(pub.Receiver()), from.Identity()) })
 	}
 	return callback
 }
@@ -91,11 +104,16 @@ func mayUseMicrophone(grant *livekit.ParticipantPermission) bool {
 type liveVoice struct {
 	*lksdk.LocalTrack
 	pub  *lksdk.LocalTrackPublication
-	room *lksdk.Room
+	hall liveHall
 }
 
 func (h liveHall) publish() (voice, error) {
-	track, err := lksdk.NewLocalTrack(opus)
+	h.echo.forget()
+	track, err := lksdk.NewLocalTrack(opus, lksdk.WithRTCPHandler(func(packet rtcp.Packet) {
+		if _, ok := packet.(*rtcp.ReceiverReport); ok {
+			h.echo.reported()
+		}
+	}))
 	if err != nil {
 		return nil, err
 	}
@@ -105,10 +123,40 @@ func (h liveHall) publish() (voice, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &liveVoice{track, pub, h.room}, nil
+	return &liveVoice{track, pub, h}, nil
 }
 
-func (v *liveVoice) unpublish() { v.room.LocalParticipant.UnpublishTrack(v.pub.SID()) }
+// tidy matters after LiveKit went and came back: the SDK then publishes its old track once more.
+func (h liveHall) tidy(keep voice) {
+	mine, _ := keep.(*liveVoice)
+	for _, pub := range h.room.LocalParticipant.TrackPublications() {
+		if mine == nil || pub != lksdk.TrackPublication(mine.pub) {
+			h.room.LocalParticipant.UnpublishTrack(pub.SID())
+		}
+	}
+}
+
+func (v *liveVoice) unpublish() { v.hall.room.LocalParticipant.UnpublishTrack(v.pub.SID()) }
+
+func (v *liveVoice) WriteRTP(packet *rtp.Packet, options *lksdk.SampleWriteOptions) error {
+	if v.IsBound() {
+		v.hall.echo.sent(time.Now())
+	}
+	return v.LocalTrack.WriteRTP(packet, options)
+}
+
+func (v *liveVoice) isLost() bool {
+	me := v.hall.room.LocalParticipant
+	if !slices.Contains(me.TrackPublications(), lksdk.TrackPublication(v.pub)) {
+		return true
+	}
+	// Without a connection no report can come, and the SDK sees to the connection.
+	if at := me.GetPublisherPeerConnection(); at == nil || at.ConnectionState() != webrtc.PeerConnectionStateConnected {
+		v.hall.echo.forget()
+		return false
+	}
+	return v.hall.echo.isLost(time.Now())
+}
 
 func (h liveHall) guests() []guest {
 	var all []guest

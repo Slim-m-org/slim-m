@@ -13,6 +13,15 @@ func guarded(lose func(why string)) {
 	if mistake := recover(); mistake != nil {
 		slog.Error("a mistake in the voice bridge", "panic", mistake, "stack", string(debug.Stack()))
 		// The goroutine that failed may have left a lock behind.
-		go lose("a mistake in the bridge")
+		go func() {
+			defer guarded(func(string) {})
+			lose("a mistake in the bridge")
+		}()
 	}
+}
+
+// safely does something for a call on a goroutine that has no guard of its own.
+func (c *Call) safely(do func()) {
+	defer guarded(c.lose)
+	do()
 }

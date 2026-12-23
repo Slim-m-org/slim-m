@@ -3,7 +3,10 @@
 package main
 
 import (
+	"context"
+	"math/rand/v2"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,9 +39,15 @@ func ticketFor(room, who string) string {
 type live struct {
 	*testing.T
 	server *websocket.Conn
+	// giving lets one order at a time out.
+	giving sync.Mutex
 	room   *lksdk.Room
 	// stall holds publishing up for a moment, in which LiveKit can take the right.
 	stall atomic.Bool
+	// linger holds back that something was published, while LiveKit can take it again.
+	linger atomic.Bool
+	// mics counts the microphones of the bot that the person sees.
+	mics func() int
 	// The packets that reached the bot and the person.
 	bot, person atomic.Int64
 	lastToBot   atomic.Int64
@@ -53,7 +62,29 @@ func (s stalled) publish() (voice, error) {
 	if s.live.stall.Load() {
 		time.Sleep(100 * time.Millisecond)
 	}
-	return s.hall.publish()
+	made, err := s.hall.publish()
+	if s.live.linger.CompareAndSwap(true, false) {
+		s.live.may(false)
+		s.live.may(true)
+		time.Sleep(200 * time.Millisecond)
+	}
+	return made, err
+}
+
+// may gives the bot its right in LiveKit, or takes it, as the server does.
+func (l *live) may(speak bool) {
+	var sources []livekit.TrackSource
+	if speak {
+		sources = append(sources, livekit.TrackSource_MICROPHONE)
+	}
+	me := l.room.LocalParticipant
+	_, err := lksdk.NewRoomServiceClient(liveKit(l.T), "devkey", "secret").UpdateParticipant(context.Background(), &livekit.UpdateParticipantRequest{
+		Room: l.room.Name(), Identity: me.Identity(),
+		Permission: &livekit.ParticipantPermission{CanSubscribe: true, CanPublish: speak, CanPublishSources: sources},
+	})
+	if err != nil {
+		l.Error(err)
+	}
 }
 
 // talk sends a packet every 20 ms until the test is over.
@@ -103,6 +134,12 @@ func newLive(t *testing.T) *live {
 		t.Fatal(err)
 	}
 	t.Cleanup(person.Disconnect)
+	l.mics = func() (all int) {
+		for _, one := range person.GetRemoteParticipants() {
+			all += len(one.TrackPublications())
+		}
+		return all
+	}
 	track, _ := lksdk.NewLocalTrack(opus)
 	options := &lksdk.TrackPublicationOptions{Name: "microphone", Source: livekit.TrackSource_MICROPHONE}
 	if _, err := person.LocalParticipant.PublishTrack(track, options); err != nil {
@@ -113,7 +150,7 @@ func newLive(t *testing.T) *live {
 		track.WriteRTP(&rtp.Packet{Header: header, Payload: []byte(word)}, nil)
 	})
 	l.server = r.dial("/v1/call", "")
-	l.server.WriteJSON(map[string]any{
+	l.order(map[string]any{
 		"op": "start", "user": "1", "guild": "2", "session": "s", "token": one, "speak": true,
 		"livekit_url": url, "livekit_token": ticketFor(name, uuid.NewString()),
 	})
@@ -142,6 +179,12 @@ func newLive(t *testing.T) *live {
 	return l
 }
 
+func (l *live) order(order map[string]any) {
+	l.giving.Lock()
+	defer l.giving.Unlock()
+	l.server.WriteJSON(order)
+}
+
 // serve answers what the bridge asks, as the server does.
 func (l *live) serve() {
 	l.server.SetReadDeadline(time.Time{})
@@ -151,7 +194,7 @@ func (l *live) serve() {
 			return
 		}
 		if told.Op == "who" {
-			l.server.WriteJSON(map[string]any{"op": "person", "identity": told.Identity, "user": "77"})
+			l.order(map[string]any{"op": "person", "identity": told.Identity, "user": "77"})
 		}
 	}
 }
@@ -165,18 +208,18 @@ func (l *live) flows(when string) {
 func TestLiveQuickMuteAndUnmute(t *testing.T) {
 	l := newLive(t)
 	for range 5 {
-		l.server.WriteJSON(map[string]any{"op": "rights", "speak": false})
-		l.server.WriteJSON(map[string]any{"op": "rights", "speak": true})
+		l.order(map[string]any{"op": "rights", "speak": false})
+		l.order(map[string]any{"op": "rights", "speak": true})
 		l.flows("after a quick mute")
 	}
-	l.server.WriteJSON(map[string]any{"op": "rights", "speak": false})
+	l.order(map[string]any{"op": "rights", "speak": false})
 	time.Sleep(700 * time.Millisecond)
 	before := l.person.Load()
 	time.Sleep(500 * time.Millisecond)
 	if got := l.person.Load(); got != before {
 		t.Fatalf("%d packets of a muted bot", got-before)
 	}
-	l.server.WriteJSON(map[string]any{"op": "rights", "speak": true})
+	l.order(map[string]any{"op": "rights", "speak": true})
 	l.flows("after a long mute")
 }
 
@@ -185,6 +228,80 @@ func TestLiveFullReconnect(t *testing.T) {
 	l.room.Simulate(lksdk.SimulateNodeFailure)
 	time.Sleep(5 * time.Second)
 	l.flows("after LiveKit went and came back")
+	eventually(t, "the bot has more than one microphone", func() bool { return l.mics() == 1 })
+	l.flows("with one microphone")
+}
+
+func TestLiveDroppedBeforePublishingReturns(t *testing.T) {
+	l := newLive(t)
+	l.order(map[string]any{"op": "rights", "speak": false})
+	time.Sleep(700 * time.Millisecond)
+	l.linger.Store(true)
+	l.order(map[string]any{"op": "rights", "speak": true})
+	eventually(t, "nothing was published", func() bool { return !l.linger.Load() })
+	l.flows("after the right went unseen")
+}
+
+// The SDK waits 10 s for an answer to publishing, and LiveKit gives none if the right went meanwhile.
+const silentForGood = 20 * time.Second
+
+type storm struct {
+	mu                   sync.Mutex
+	rounds, late, silent int
+	longest              time.Duration
+}
+
+// The right goes and comes back within milliseconds, in several calls at once, for as long as
+// BRIDGE_TEST_STORM says, such as 10m.
+func TestLiveStorm(t *testing.T) {
+	long, err := time.ParseDuration(os.Getenv("BRIDGE_TEST_STORM"))
+	if err != nil {
+		t.Skip("BRIDGE_TEST_STORM names no time")
+	}
+	s, began := &storm{}, time.Now()
+	t.Run("calls", func(t *testing.T) {
+		for range 8 {
+			t.Run("", func(t *testing.T) {
+				t.Parallel()
+				for time.Since(began) < long {
+					t.Run("", func(t *testing.T) { s.over(newLive(t)) })
+				}
+			})
+		}
+	})
+	t.Logf("%d rounds, %d times silent for good, %d times for more than 2 s, longest wait %v", s.rounds, s.silent, s.late, s.longest)
+	if s.silent > 0 || s.rounds == 0 {
+		t.Fail()
+	}
+}
+
+// over lasts less than the 41 s for which a bot may send no heartbeat.
+func (s *storm) over(l *live) {
+	for began := time.Now(); time.Since(began) < 18*time.Second; {
+		for range 6 {
+			for _, speak := range []bool{false, true} {
+				l.order(map[string]any{"op": "rights", "speak": speak})
+				l.may(speak)
+				time.Sleep(rand.N(12 * time.Millisecond))
+			}
+		}
+		before, at := l.person.Load(), time.Now()
+		for l.person.Load() < before+10 && time.Since(at) < silentForGood {
+			time.Sleep(20 * time.Millisecond)
+		}
+		wait, silent := time.Since(at), l.person.Load() < before+10
+		s.mu.Lock()
+		s.rounds += 6
+		if silent {
+			s.silent++
+		} else if s.longest = max(s.longest, wait); wait > 2*time.Second {
+			s.late++
+		}
+		s.mu.Unlock()
+		if silent {
+			return
+		}
+	}
 }
 
 // LiveKit takes the right in the moment in which the bridge publishes, which then hangs.
@@ -195,20 +312,14 @@ func TestLiveEndAndDeafnessWhilePublishingHangs(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newLive(t)
-			l.server.WriteJSON(map[string]any{"op": "rights", "speak": false})
+			l.order(map[string]any{"op": "rights", "speak": false})
 			time.Sleep(time.Second)
 			l.stall.Store(true)
-			go func() {
-				admin := lksdk.NewRoomServiceClient(liveKit(t), "devkey", "secret")
-				admin.UpdateParticipant(t.Context(), &livekit.UpdateParticipantRequest{
-					Room: l.room.Name(), Identity: l.room.LocalParticipant.Identity(),
-					Permission: &livekit.ParticipantPermission{CanSubscribe: true},
-				})
-			}()
-			l.server.WriteJSON(map[string]any{"op": "rights", "speak": true})
+			go l.may(false)
+			l.order(map[string]any{"op": "rights", "speak": true})
 			time.Sleep(300 * time.Millisecond)
 			at := time.Now()
-			l.server.WriteJSON(order)
+			l.order(order)
 			time.Sleep(2 * time.Second)
 			after := time.Unix(0, l.lastToBot.Load()).Sub(at)
 			t.Logf("the last packet to the bot came %v after the order", after)
