@@ -21,7 +21,8 @@ const NAMES_SHOWN: usize = 200;
 impl Imports {
     /// Begins to remove the last copied server, whose name the administrator typed.
     pub async fn remove(&self, state: &AppState, by: UserId, name: &str) -> Result<(), Refusal> {
-        // Held so that no copy begins meanwhile.
+        // Held so that no copy is at its last step, and none begins meanwhile.
+        let _stopping = self.0.stopping.lock().await;
         let _live = self.0.live.lock().await;
         let store = &state.store;
         let server = store.copied_discord_server().await?;

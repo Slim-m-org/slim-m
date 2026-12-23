@@ -18,7 +18,9 @@ mod gone;
 mod job;
 mod last_time;
 mod layout;
+mod live;
 mod map;
+mod names;
 mod pace;
 mod people;
 mod post_pictures;
@@ -40,9 +42,8 @@ mod words;
 use std::sync::{Arc, RwLock};
 
 use slimm_discord::ids::Snowflake;
-use slimm_discord_reader::{Agreement, Config as ReaderConfig, Offer, Reader, Source};
+use slimm_discord_reader::{Agreement, Config as ReaderConfig, Offer, Source};
 use tokio::sync::{Mutex, Notify};
-use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 pub use crate::store::discord_import::{Gone, Removal, Removed};
@@ -60,8 +61,10 @@ use crate::ids::UserId;
 use crate::state::AppState;
 use crate::store::discord_import::{Import, ImportState, NewImport};
 use code::CodePlace;
-use counts::Counts;
+use connect::Wanted;
 use job::{Job, Stop};
+use live::{ENDED, Live};
+use names::Names;
 use problem::{Problem, SERVER_PROBLEM};
 
 const RUNNING: Refusal = Refusal::Conflict("the copy is running already");
@@ -74,47 +77,16 @@ struct Inner {
     config: ReaderConfig,
     /// This server's own address, where whoever runs it has set one.
     address: Option<String>,
+    /// Never held while Discord is asked.
     live: Mutex<Option<Live>>,
+    /// Held by whoever signs the bot in.
+    turn: Mutex<()>,
+    /// Told when a copy is cancelled, so that nobody goes on connecting for it.
+    cancelled: Notify,
+    /// Held until a copy that ended has written its last.
+    stopping: Mutex<()>,
+    names: Names,
     code: CodePlace,
-}
-
-struct Live {
-    id: Uuid,
-    reader: Arc<Reader>,
-    code: CodePlace,
-    source: Option<Arc<dyn Source>>,
-    /// Everything that runs for this copy; dropping it stops it all.
-    tasks: Vec<AbortHandle>,
-    work: Option<AbortHandle>,
-    /// What there is to choose from, counted while the owner of the Space looks at it.
-    counts: Option<Counts>,
-}
-
-impl Live {
-    fn new(id: Uuid, reader: Arc<Reader>, code: CodePlace) -> Self {
-        Self {
-            id,
-            reader,
-            code,
-            source: None,
-            tasks: Vec::new(),
-            work: None,
-            counts: None,
-        }
-    }
-
-    fn is_working(&self) -> bool {
-        self.work.as_ref().is_some_and(|work| !work.is_finished())
-    }
-}
-
-impl Drop for Live {
-    fn drop(&mut self) {
-        self.code.clear(self.id);
-        for task in self.tasks.iter().chain(&self.work) {
-            task.abort();
-        }
-    }
 }
 
 /// `https://space.example` from any address under it.
@@ -156,7 +128,11 @@ impl Imports {
         Self(Arc::new(Inner {
             config,
             address,
-            live: Mutex::new(None),
+            live: Mutex::default(),
+            turn: Mutex::default(),
+            cancelled: Notify::new(),
+            stopping: Mutex::default(),
+            names: Names::default(),
             code: CodePlace::default(),
         }))
     }
@@ -175,21 +151,13 @@ impl Imports {
         about: (&str, Option<Snowflake>),
     ) -> Result<Status, Refusal> {
         let (space, only) = about;
-        let mut live = self.0.live.lock().await;
-        if state
-            .store
-            .latest_discord_import()
-            .await?
-            .is_some_and(|i| !i.state.is_over())
-        {
-            return Err(Refusal::Conflict("another copy is not finished"));
-        }
-        let removal = state.store.discord_removal().await?;
-        if removal.is_some_and(|removal| removal.finished_at.is_none()) {
-            return Err(Refusal::Conflict("the last copy is still being removed"));
-        }
+        let _turn = self.0.turn.lock().await;
+        self.may_begin(state).await?;
         let only = only.map(|id| id.0 as i64);
-        let reader = self.connect_new(token, only).await?;
+        let reader = self.connect(token, only, Wanted::new(None)).await?;
+        // A removal may have begun meanwhile, and takes the same lock.
+        let mut live = self.0.live.lock().await;
+        self.may_begin(state).await?;
         let new = NewImport {
             bot_name: &reader.bot().name,
             application: reader.bot().application as i64,
@@ -205,6 +173,18 @@ impl Imports {
         self.shown(state).await
     }
 
+    async fn may_begin(&self, state: &AppState) -> Result<(), Refusal> {
+        let last = state.store.latest_discord_import().await?;
+        if last.is_some_and(|import| !import.state.is_over()) {
+            return Err(Refusal::Conflict("another copy is not finished"));
+        }
+        let removal = state.store.discord_removal().await?;
+        if removal.is_some_and(|removal| removal.finished_at.is_none()) {
+            return Err(Refusal::Conflict("the last copy is still being removed"));
+        }
+        Ok(())
+    }
+
     fn offer(&self, state: &AppState, live: &mut Live, space: &str) {
         let code = code::new_code();
         let answer = live.reader.offer(Offer {
@@ -213,44 +193,55 @@ impl Imports {
             is_settled: self.address() == Some(space),
             valid_for: code::LASTS,
         });
-        live.code.show(live.id, code);
+        live.show_code(code);
         let (imports, state, id) = (self.clone(), state.clone(), live.id);
-        let waiting = tokio::spawn(async move {
-            if let Ok(agreement) = answer.await
-                && let Err(err) = imports.agreed(&state, id, agreement).await
-            {
-                tracing::error!(error = %err, "an agreement to a Discord import could not be written down");
+        live.answer = Some(tokio::spawn(async move {
+            let Ok(agreement) = answer.await else { return };
+            match imports.agreed(&state, id, &agreement).await {
+                // On its own, because a new code waits for this task.
+                Ok(true) => {
+                    tokio::spawn(async move {
+                        if let Err(err) = imports.woken(&state).await {
+                            tracing::warn!(?err, "nobody listens for the end of an agreement yet");
+                        }
+                    });
+                }
+                Ok(false) => {}
+                Err(err) => {
+                    tracing::error!(error = %err, "an agreement to a Discord import could not be written down");
+                }
             }
-        });
-        // The code before this one, if any, stops working with its task.
-        for old in live.tasks.drain(..) {
-            old.abort();
-        }
-        live.tasks.push(waiting.abort_handle());
+        }));
     }
 
     /// Another code, when the last one ran out or was seen by somebody else.
     pub async fn renew_code(&self, state: &AppState) -> Result<Status, Refusal> {
-        // Under the lock it does not expire meanwhile.
-        let mut live = self.0.live.lock().await;
-        let import = self.open_import(state).await?;
-        if import.state != ImportState::Waiting {
-            return Err(Refusal::Conflict("the owner has agreed already"));
+        const AGREED: Refusal = Refusal::Conflict("the owner has agreed already");
+        if self.open_import(state).await?.state != ImportState::Waiting {
+            return Err(AGREED);
         }
-        self.woken(state, &mut live, &import).await?;
-        let reader = live.as_ref().map(|live| live.reader.clone());
-        let reader = reader.ok_or(Refusal::Conflict("there is no copy going on"))?;
+        let import = self.woken(state).await?;
+        let reader = {
+            let live = self.0.live.lock().await;
+            let live = live.as_ref().filter(|live| live.id == import.id);
+            live.ok_or(ENDED)?.reader.clone()
+        };
         // Nobody can answer a code that a bot with a dead token shows.
         if let Err(err) = reader.reads_content_now().await {
-            return Err(self.lost(state, &mut live, import.id, err).await?);
+            return Err(self.lost(state, import.id, err).await?);
         }
-        let store = &state.store;
-        if !store.renew_discord_code(import.id).await? {
-            return Err(Refusal::Conflict("the owner has agreed already"));
+        // Whoever agreed until now is told so at Discord, and then it counts.
+        reader.withdraw();
+        let mut live = self.0.live.lock().await;
+        let live_one = live.as_mut().filter(|live| live.id == import.id);
+        let live_one = live_one.ok_or(ENDED)?;
+        if let Some(answer) = live_one.answer.take() {
+            answer.await.ok();
         }
-        if let Some(live) = live.as_mut() {
-            self.offer(state, live, &import.space);
+        if !state.store.renew_discord_code(import.id).await? {
+            return Err(AGREED);
         }
+        self.offer(state, live_one, &import.space);
         drop(live);
         self.shown(state).await
     }
@@ -262,29 +253,20 @@ impl Imports {
             .ok_or(Refusal::Conflict("there is no copy going on"))
     }
 
-    /// The server's owner pressed the button. Its name is the first thing read.
-    async fn agreed(&self, state: &AppState, id: Uuid, agreement: Agreement) -> anyhow::Result<()> {
-        let mut live = self.0.live.lock().await;
-        let Some(live) = live.as_mut().filter(|live| live.id == id) else {
-            return Ok(());
-        };
-        live.code.clear(id);
-        let source = live.reader.open(&agreement).await?;
-        let name = source.guild().await?["name"]
-            .as_str()
-            .unwrap_or("")
-            .to_owned();
-        last_time::choose_again(&state.store, id, agreement.guild as i64).await?;
-        let guild = (agreement.guild as i64, name.as_str());
+    /// Writes down that the server's owner pressed the button, before Discord is asked for anything.
+    async fn agreed(
+        &self,
+        state: &AppState,
+        id: Uuid,
+        agreement: &Agreement,
+    ) -> anyhow::Result<bool> {
+        let store = &state.store;
+        last_time::choose_again(store, id, agreement.guild as i64).await?;
+        let guild = (agreement.guild as i64, agreement.name.as_str());
         let (owner, at) = (agreement.owner as i64, agreement.agreed_at_ms);
-        if state
-            .store
-            .agree_discord_import(id, guild, owner, at)
-            .await?
-        {
-            self.listen(state, live, source);
-        }
-        Ok(())
+        let is_agreed = store.agree_discord_import(id, guild, owner, at).await?;
+        self.0.code.clear(id);
+        Ok(is_agreed)
     }
 
     /// Ends the copy the moment the agreement ends, whether it runs or rests.
@@ -293,9 +275,10 @@ impl Imports {
         live.source = Some(source.clone());
         let task = tokio::spawn(async move {
             let end = source.end().await;
-            imports.over(&state, id, Stop::Ended(end)).await;
+            // On its own, because this task goes with the copy.
+            tokio::spawn(async move { imports.over(&state, id, Stop::Ended(end)).await });
         });
-        live.tasks.push(task.abort_handle());
+        live.listening = Some(task.abort_handle());
     }
 
     /// Begins to copy, or goes on where it stopped. Options count at the first start only.
@@ -330,33 +313,24 @@ impl Imports {
                 store.reopen_discord_channels(guild, looks_again).await?;
             }
         }
-        let mut live = self.0.live.lock().await;
-        self.woken(state, &mut live, &import).await?;
-        drop(live);
+        self.woken(state).await?;
         self.work(state, import.id).await?;
         self.shown(state).await
     }
 
     async fn work(&self, state: &AppState, id: Uuid) -> Result<(), Refusal> {
         let mut live = self.0.live.lock().await;
-        let live = live.as_mut().filter(|live| live.id == id);
-        let live = live.ok_or(Refusal::Conflict("there is no copy going on"))?;
+        let found = live.as_mut().filter(|live| live.id == id).ok_or(ENDED)?;
         // Asked again under the lock: two starts at once must not make two walks.
-        if live.is_working() {
+        if found.is_working() {
             return Err(RUNNING);
         }
-        let source = live
+        let source = found
             .source
             .clone()
             .ok_or(Refusal::Conflict("the owner has not agreed yet"))?;
         let store = &state.store;
-        let import = store
-            .discord_import(id)
-            .await?
-            .ok_or(Refusal::Conflict("there is no copy"))?;
-        store
-            .set_discord_import_state(id, ImportState::Running, None)
-            .await?;
+        let import = store.discord_import(id).await?.ok_or(ENDED)?;
         store.retry_discord_files().await?;
         let key = store.discord_key().await?;
         let job = Arc::new(Job {
@@ -377,20 +351,24 @@ impl Imports {
             closed: RwLock::default(),
             unlisted: RwLock::default(),
         });
+        // Cancelled a moment ago, it must not run again.
+        if !store.run_discord_import(id).await? {
+            *live = None;
+            return Err(ENDED);
+        }
+        found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
-        let work = tokio::spawn(async move {
+        found.work = Some(tokio::spawn(async move {
             match run::run(job).await {
-                Ok(()) => imports.forget(id).await,
+                Ok(()) => drop(imports.forget(id).await),
                 Err(stop) => imports.over(&state, id, stop).await,
             }
-        });
-        live.work = Some(work.abort_handle());
+        }));
         Ok(())
     }
 
     /// Writes down why a copy stopped; only something that may pass leaves it paused.
     async fn over(&self, state: &AppState, id: Uuid, stop: Stop) {
-        let is_over = matches!(stop, Stop::Ended(_));
         let written = match stop {
             Stop::Here => {
                 let why = "this server had a problem; its log says more";
@@ -400,47 +378,13 @@ impl Imports {
             Stop::Later(why) => self.rest(state, id, &why).await,
             Stop::Ended(end) => {
                 let why = Problem::from(end);
-                let store = &state.store;
-                store
-                    .end_discord_import(id, ImportState::Failed, Some(why.kept()), None)
-                    .await
-                    .map(drop)
+                let end = (ImportState::Failed, Some(&why));
+                self.finish(state, id, end).await
             }
-            Stop::Token => {
-                let mut live = self.0.live.lock().await;
-                self.ask_for_token(state, &mut live, id).await
-            }
+            Stop::Token => self.ask_for_token(state, id).await,
         };
         if let Err(err) = written {
             tracing::error!(error = %err, "a stopped Discord import could not be written down");
-        }
-        if is_over {
-            self.forget(id).await;
-        }
-    }
-
-    /// Lets the work go and says that the copy is paused, in one step for whoever starts it again.
-    async fn rest(&self, state: &AppState, id: Uuid, why: &Problem) -> anyhow::Result<()> {
-        let mut live = self.0.live.lock().await;
-        if let Some(live) = live.as_mut().filter(|live| live.id == id) {
-            live.work = None;
-        }
-        let store = &state.store;
-        store
-            .set_discord_import_state(id, ImportState::Paused, Some(why.kept()))
-            .await
-            .map(drop)
-    }
-
-    /// Stops at once and writes nothing down, as a process that dies does.
-    pub async fn halt(&self) {
-        *self.0.live.lock().await = None;
-    }
-
-    async fn forget(&self, id: Uuid) {
-        let mut live = self.0.live.lock().await;
-        if live.as_ref().is_some_and(|live| live.id == id) {
-            *live = None;
         }
     }
 }

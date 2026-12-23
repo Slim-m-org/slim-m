@@ -64,6 +64,10 @@ pub struct Config {
     pub per_second: u32,
     /// Look at this server only: everything about another one is dropped unread.
     pub only_guild: Option<u64>,
+    /// The token has to be of this application's bot; nothing of another one is touched.
+    pub application: Option<u64>,
+    /// Refuse a bot that may not read what messages say.
+    pub needs_content: bool,
     /// Without a word over the live line for this long it counts as cut: `/move stop` would not
     /// be heard. Discord answers a heartbeat every 41 seconds.
     pub silent_after: Duration,
@@ -79,6 +83,8 @@ impl Default for Config {
                 .to_vec(),
             per_second: 45,
             only_guild: None,
+            application: None,
+            needs_content: false,
             silent_after: Duration::from_secs(5 * 60),
         }
     }
@@ -127,6 +133,15 @@ impl Reader {
             reads_members: flags & (1 << 14 | 1 << 15) != 0,
             reads_content: flags & READS_CONTENT != 0,
         };
+        if config
+            .application
+            .is_some_and(|wanted| wanted != bot.application)
+        {
+            return Err(ReadError::OtherBot);
+        }
+        if config.needs_content && !bot.reads_content {
+            return Err(ReadError::NoContent);
+        }
         let reader = Arc::new(Self {
             files: Files::new(&config.file_origins)?,
             http,
@@ -158,6 +173,11 @@ impl Reader {
     pub(crate) fn is_silent(&self) -> bool {
         let heard = self.heard.lock().expect("nothing panics under this lock");
         heard.elapsed() > self.config.silent_after
+    }
+
+    /// Takes back every offer; an owner who agreed already has agreed.
+    pub fn withdraw(&self) {
+        self.consents.withdraw();
     }
 
     /// Waits for a server's owner to answer `offer`; dropping the receiver takes it back.

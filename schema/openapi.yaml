@@ -1000,14 +1000,16 @@ paths:
       tags: [users]
       summary: Find somebody copied from Discord by name.
       description: >
-        People without an account here, whom the member list leaves out. Names that begin with `q`
-        come first. Empty for everybody while an administrator hides their names.
+        People without an account here, whom the member list leaves out, and only those with a
+        message here. Names that begin with `q` come first. It can take half a minute until a new
+        name is found. Empty for everybody while an administrator hides their names.
       parameters:
         - name: q
           in: query
           description: A part of the display name or username. Empty for the first names.
           schema:
             type: string
+            maxLength: 100
         - name: limit
           in: query
           schema:

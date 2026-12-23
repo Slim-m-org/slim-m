@@ -14,6 +14,8 @@ use super::users::{UserDto, to_dtos};
 
 const LIMIT: usize = 20;
 const LIMIT_MAX: usize = 50;
+/// Longer than any name.
+const QUERY_MAX: usize = 100;
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/imported-people", get(find))
@@ -38,9 +40,14 @@ async fn find(
     if !(1..=LIMIT_MAX).contains(&limit) {
         return Err(ApiError::BadRequest("limit must be between 1 and 50"));
     }
+    let text = params.q.trim();
+    if text.chars().count() > QUERY_MAX {
+        return Err(ApiError::BadRequest("q must be at most 100 characters"));
+    }
     let store = &state.store;
-    let found = store
-        .find_imported_people(params.q.trim(), params.people_only, limit)
+    let found = state
+        .discord_imports
+        .find_people(store, text, params.people_only, limit)
         .await?;
     // The order of the names, which reading the profiles does not keep.
     let mut users = store.user_profiles(&found).await?;

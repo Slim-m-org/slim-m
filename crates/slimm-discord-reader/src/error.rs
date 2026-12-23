@@ -19,6 +19,8 @@ pub enum End {
 pub enum ReadError {
     /// Discord does not accept the bot's token.
     Token,
+    /// The token works, but for another bot than the one that is meant.
+    OtherBot,
     /// The bot may not read this.
     Forbidden,
     /// It is not there, or a file's address ran out.
@@ -49,6 +51,7 @@ impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Token => f.write_str("Discord does not accept this bot token"),
+            Self::OtherBot => f.write_str("that token belongs to another bot"),
             Self::Forbidden => f.write_str("the bot may not read this"),
             Self::NotFound => f.write_str("Discord does not have this any more"),
             Self::Ended(end) => end.fmt(f),

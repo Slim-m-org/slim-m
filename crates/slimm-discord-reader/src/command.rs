@@ -159,12 +159,13 @@ async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub:
 
 /// The owner is asked for again: the server may have changed hands since the command.
 async fn pressed(reader: &Arc<Reader>, guild: u64, user: u64, button: Uuid) -> Said {
-    match reader.owner_now(guild).await {
-        Ok((owner, _)) if owner == user => {}
+    let server = match reader.owner_now(guild).await {
+        Ok((owner, server)) if owner == user => server,
         Ok(_) => return Said::new(UPDATE, NOT_OWNER),
         Err(_) => return Said::new(REPLY, FAILED),
-    }
-    match reader.consents.agree(button, guild, user) {
+    };
+    let name = server["name"].as_str().unwrap_or_default();
+    match reader.consents.agree(button, (guild, name), user) {
         Some(agreement) => Said::new(
             UPDATE,
             format!(

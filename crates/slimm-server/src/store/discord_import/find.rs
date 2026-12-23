@@ -1,42 +1,50 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Finding copied people by name.
+//! Copied people whose words are here, for a search of what they wrote.
+
+use sqlx::QueryBuilder;
 
 use crate::ids::UserId;
 use crate::store::Store;
 
+/// Without an account here, and with something to find.
+const FINDABLE: &str = "u.deleted_at IS NULL AND u.is_webhook = 1 AND p.is_webhook = 0
+    AND NOT EXISTS (SELECT 1 FROM imported_people_claims c WHERE c.imported_id = p.user_id)
+    AND EXISTS (SELECT 1 FROM messages m WHERE m.author_id = p.user_id AND m.deleted_at IS NULL)";
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct Findable {
+    pub id: UserId,
+    pub display_name: String,
+    pub username: String,
+    pub is_bot: bool,
+}
+
 impl Store {
-    /// Whoever is called like `text` and has no account here, names that begin with it first.
-    /// Nobody while the names are hidden: a match would tell one.
-    pub(crate) async fn find_imported_people(
-        &self,
-        text: &str,
-        people_only: bool,
-        limit: usize,
-    ) -> anyhow::Result<Vec<UserId>> {
-        if !self.imported_names_shown().await? {
-            return Ok(Vec::new());
+    pub(crate) async fn findable_imported_people(&self) -> anyhow::Result<Vec<Findable>> {
+        let sql = format!(
+            "SELECT u.id, u.display_name, u.username, p.is_bot
+               FROM imported_people p JOIN users u ON u.id = p.user_id WHERE {FINDABLE}"
+        );
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
+    /// Those of `people` who can still be found, in the same order. Somebody may have been
+    /// erased or have claimed their account since the names were read.
+    pub(crate) async fn still_findable(&self, people: &[UserId]) -> anyhow::Result<Vec<UserId>> {
+        let mut query = QueryBuilder::new(format!(
+            "SELECT p.user_id FROM imported_people p JOIN users u ON u.id = p.user_id
+              WHERE {FINDABLE} AND p.user_id IN ("
+        ));
+        let mut ids = query.separated(", ");
+        for id in people {
+            ids.push_bind(*id);
         }
-        let known: Vec<(UserId, String, String)> = sqlx::query_as(
-            "SELECT u.id, u.display_name, u.username FROM imported_people p JOIN users u ON u.id = p.user_id
-              WHERE u.deleted_at IS NULL AND u.is_webhook = 1 AND p.is_webhook = 0
-                AND (NOT ? OR p.is_bot = 0)
-                AND NOT EXISTS (SELECT 1 FROM imported_people_claims c WHERE c.imported_id = p.user_id)",
-        )
-        .bind(people_only)
-        .fetch_all(&self.pool)
-        .await?;
-        // SQLite knows upper and lower case of a to z alone.
-        let text = text.to_lowercase();
-        let mut found: Vec<_> = known
-            .into_iter()
-            .filter_map(|(id, name, username)| {
-                let (name, username) = (name.to_lowercase(), username.to_lowercase());
-                let begins = name.starts_with(&text) || username.starts_with(&text);
-                let has = begins || name.contains(&text) || username.contains(&text);
-                has.then_some((!begins, name, id))
-            })
-            .collect();
-        found.sort_by(|a, b| (a.0, &a.1, a.2.0).cmp(&(b.0, &b.1, b.2.0)));
-        Ok(found.into_iter().take(limit).map(|(.., id)| id).collect())
+        query.push(")");
+        let known: Vec<UserId> = query.build_query_scalar().fetch_all(&self.pool).await?;
+        let mut people = people.to_vec();
+        people.retain(|id| known.contains(id));
+        Ok(people)
     }
 }
