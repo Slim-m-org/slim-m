@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (deleted_at IS NULL\n                   AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = users.id)\n                   AND (NOT EXISTS (SELECT 1 FROM bot_tokens WHERE bot_user_id = users.id)\n                        OR EXISTS (SELECT 1 FROM bot_tokens\n                                   WHERE bot_user_id = users.id AND revoked_at IS NULL))\n                  ) AS \"is_here!: bool\"\n           FROM users WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_here!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5b1a86daa83f83d58bc1df2d3ae66def81c819bce380898f49ca4f2d34627975"
+}

@@ -18,7 +18,7 @@ use serde::Serialize;
 
 use crate::auth::HashError;
 use crate::permissions::Permissions;
-use crate::store::{CreateChannelError, CreateRoleError, OpenError, PushError, SendError};
+use crate::store::{CreateChannelError, CreateRoleError, OpenError, PushError, PutOut, SendError};
 
 /// The fixed body a 500 always carries, never a stack trace or type path.
 ///
@@ -345,6 +345,9 @@ impl From<BytesRejection> for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(err: anyhow::Error) -> Self {
+        if err.is::<PutOut>() {
+            return ApiError::bad_token("token_invalid");
+        }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal
     }

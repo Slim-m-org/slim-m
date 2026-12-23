@@ -7,6 +7,7 @@ use crate::ids::{DeviceId, SessionId, UserId};
 
 use super::bots::{BOT_TOKEN_PREFIX, Bot};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::removals::must_be_here;
 use super::sessions::revoke_session_rows;
 use super::{Store, now_ms};
 
@@ -138,7 +139,11 @@ pub(in crate::store) async fn mint_bot_token(
     name: &str,
     created_by: UserId,
     now: i64,
-) -> Result<String, sqlx::Error> {
+) -> anyhow::Result<String> {
+    // A connector's container is given its token in the connector's own name.
+    if created_by != bot_id {
+        must_be_here(&mut *tx, created_by).await?;
+    }
     let token = format!("{BOT_TOKEN_PREFIX}{}", generate_secret());
     let token_hash = hash_secret(&token);
     let (device_id, session_id) = (DeviceId::generate(), SessionId::generate());

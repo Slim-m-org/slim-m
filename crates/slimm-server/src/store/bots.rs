@@ -33,6 +33,7 @@ use crate::ids::{DeviceId, RoleId, SessionId, UserId};
 use crate::permissions::Permissions;
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::removals::must_be_here;
 use super::roles::role_bots::{
     assign_to_bot, ensure_bots_role, insert_managed_role, set_managed_role,
 };
@@ -133,6 +134,8 @@ impl Store {
         let now = now_ms();
 
         let mut tx = self.begin_write().await?;
+        let maker = must_be_here(&mut tx, created_by).await;
+        maker.map_err(CreateBotError::Internal)?;
         let inserted = sqlx::query!(
             "INSERT INTO users (id, username, display_name, created_at, is_bot, bot_prefix)
              VALUES (?, ?, ?, ?, 1, ?)",
