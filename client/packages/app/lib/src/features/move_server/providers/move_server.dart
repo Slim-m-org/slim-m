@@ -74,7 +74,8 @@ final moveServerCountIntervalProvider = Provider<Duration>(
 );
 
 /// What can be chosen in the copy with this id, asked again until every
-/// channel is counted.
+/// channel is counted. A refusal can be news about the copy itself, such as a
+/// token Discord no longer takes.
 final discordImportChannelsProvider = FutureProvider.autoDispose
     .family<List<DiscordImportChannel>, String>((ref, importId) async {
       var disposed = false;
@@ -83,7 +84,13 @@ final discordImportChannelsProvider = FutureProvider.autoDispose
         disposed = true;
         timer?.cancel();
       });
-      final channels = await ref.watch(apiProvider).listDiscordImportChannels();
+      final List<DiscordImportChannel> channels;
+      try {
+        channels = await ref.watch(apiProvider).listDiscordImportChannels();
+      } on ConflictException {
+        if (!disposed) ref.invalidate(discordImportProvider);
+        rethrow;
+      }
       if (!disposed && channels.any((channel) => channel.isCounting)) {
         final interval = ref.read(moveServerCountIntervalProvider);
         timer = Timer(interval, ref.invalidateSelf);
@@ -135,8 +142,10 @@ class MoveServerActions {
   Future<void> begin(String token) =>
       _then(_api.beginDiscordImport(token: token));
 
-  Future<void> replaceToken(String token) =>
-      _then(_api.replaceDiscordImportToken(token));
+  Future<void> replaceToken(String token) async {
+    await _then(_api.replaceDiscordImportToken(token));
+    _ref.invalidate(discordImportChannelsProvider);
+  }
 
   Future<void> newCode() => _then(_api.renewDiscordImportCode());
 

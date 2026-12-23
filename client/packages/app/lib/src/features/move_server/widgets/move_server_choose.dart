@@ -125,7 +125,11 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
           description: 'The owner agreed; choose what comes over.',
           children: [
             if (list != null) ..._channelRows(list),
-            if (channels.hasError && !channels.isLoading)
+            if (wantsAnotherToken(widget.import))
+              const SettingsInfoLine(
+                'The channels come once the bot has its new token.',
+              )
+            else if (channels.hasError && !channels.isLoading)
               SettingsCardBlock(
                 children: [
                   AppErrorState(
@@ -372,7 +376,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     if (again && _chosenCheck(again) == api.DiscordImportCheck.quick) {
       return 'Takes less time than the first copy.';
     }
-    if (chosen.any((channel) => channel.isCounting)) {
+    if (chosen.any((c) => c.isCounting && c.messages == null)) {
       return 'Discord is still counting the messages. You can start already.';
     }
     final seconds = estimatedSeconds(chosen);

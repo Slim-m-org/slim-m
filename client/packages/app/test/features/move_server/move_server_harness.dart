@@ -87,6 +87,9 @@ class MoveWorld {
   List<Map<String, dynamic>> channels = channelsJson;
   Map<String, dynamic>? removal;
 
+  /// Refuses the list of channels, as with a token Discord no longer takes.
+  bool channelsRefused = false;
+
   /// What of Discord is here, whatever the newest import is about.
   Map<String, dynamic>? copied;
   List<Map<String, dynamic>> gone = [];
@@ -158,6 +161,7 @@ class MoveWorld {
       ]);
     }
     if (call == 'GET /discord-import/channels') {
+      if (channelsRefused) return jsonHttpResponse({'error': 'no'}, 409);
       return jsonHttpResponse(channels);
     }
     if (request.method == 'GET') return jsonHttpResponse(const <Object>[]);

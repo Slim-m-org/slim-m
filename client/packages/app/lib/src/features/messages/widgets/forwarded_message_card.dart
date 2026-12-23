@@ -72,6 +72,20 @@ class ForwardedMessageCard extends ConsumerWidget {
   /// happens to live here does not needlessly re-navigate.
   final String currentChannelId;
 
+  /// Copied from Discord, which does not say who wrote what was forwarded; the
+  /// server names no message then, unlike for an author who left.
+  bool get _isOriginalUnknown =>
+      forwarded.authorId == null &&
+      RegExp(r'^[0-]+$').hasMatch(forwarded.messageId);
+
+  static const ShownAuthor _unknownAuthor = (
+    name: 'Unknown author',
+    spoken: 'an unknown author',
+    picture: null,
+    userId: null,
+    profile: null,
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (forwarded.removed) {
@@ -91,16 +105,18 @@ class ForwardedMessageCard extends ConsumerWidget {
         (m) => authorResolution(m, forwarded.authorId ?? ''),
       ),
     );
-    final author = shownAuthor(
-      authorId: authorId,
-      cachedDisplayName: forwarded.authorDisplayName,
-      resolution: resolution,
-      posted: posted,
-    );
+    final author = _isOriginalUnknown
+        ? _unknownAuthor
+        : shownAuthor(
+            authorId: authorId,
+            cachedDisplayName: forwarded.authorDisplayName,
+            resolution: resolution,
+            posted: posted,
+          );
     final origin = ref.watch(channelByIdProvider(forwarded.channelId));
     final originLabel = channelDisplayLabel(origin.valueOrNull);
     // On tap, not on build: eager lookup would demand a router from every surface a message renders on.
-    final onJump = originLabel == null
+    final onJump = originLabel == null || _isOriginalUnknown
         ? null
         : () => jumpToMessage(
             GoRouter.of(context),

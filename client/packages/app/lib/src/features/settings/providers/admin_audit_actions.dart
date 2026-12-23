@@ -87,6 +87,7 @@ const auditActions = <String>[
   'module.auto_disable',
   'discord_import.begin',
   'discord_import.code',
+  'discord_import.token',
   'discord_import.start',
   'discord_import.pause',
   'discord_import.cancel',
