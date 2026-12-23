@@ -176,12 +176,6 @@ pub(super) async fn purge_personal_data(
         .bind(user_id)
         .execute(&mut **tx)
         .await?;
-    // The role itself stays; it may be shared with a human.
-    exec!(
-        tx,
-        "UPDATE roles SET managed_bot_id = NULL WHERE managed_bot_id = ?",
-        user_id
-    );
     exec!(
         tx,
         "DELETE FROM channel_overwrites WHERE target_type = 'member' AND target_id = ?",

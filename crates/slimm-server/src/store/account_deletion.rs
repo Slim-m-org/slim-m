@@ -21,11 +21,13 @@ macro_rules! exec {
 
 mod anonymize;
 mod blocked_authorship;
+mod bot_role;
 mod bounded;
 mod personal;
 mod welcome;
 
 pub(super) use blocked_authorship::forget_unblocked_author;
+pub use bot_role::RetiredRole;
 pub use bounded::Cleared;
 
 use crate::ids::{ChannelId, MessageId, SessionId, UserId};
@@ -50,6 +52,8 @@ pub struct DeletedAccount {
     pub rooms_renamed: Vec<ChannelId>,
     /// Messages rewritten without this account's name.
     pub rewritten: Vec<DetachedForward>,
+    /// A deleted bot's own role, removed or renamed.
+    pub bot_role: Option<RetiredRole>,
 }
 
 enum CloseAttempt {
@@ -161,6 +165,7 @@ impl Store {
             reactions_changed: cleared.reactions_changed,
             polls_changed: cleared.polls_changed,
             rooms_renamed: cleared.rooms_renamed,
+            bot_role: cleared.bot_role,
             rewritten: closed.rewritten,
         })
     }
@@ -224,6 +229,8 @@ impl Store {
         let mut cleared = bounded::clear_authored_content(self, user_id).await?;
         let mut tx = self.begin_write().await?;
         cleared.rooms_renamed = anonymize::anonymize_authored_content(&mut tx, user_id).await?;
+        // Before the account's own overwrites go: removing a role writes some.
+        cleared.bot_role = bot_role::retire_bot_role(&mut tx, user_id).await?;
         personal::purge_personal_data(&mut tx, user_id).await?;
         sqlx::query!("DELETE FROM account_purges WHERE user_id = ?", user_id)
             .execute(&mut *tx)
