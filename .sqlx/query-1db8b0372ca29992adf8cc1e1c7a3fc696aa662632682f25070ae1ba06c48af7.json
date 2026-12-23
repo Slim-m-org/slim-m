@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE bot_tokens SET revoked_at = ? WHERE session_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1db8b0372ca29992adf8cc1e1c7a3fc696aa662632682f25070ae1ba06c48af7"
+}

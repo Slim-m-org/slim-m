@@ -4928,8 +4928,8 @@ paths:
         Revokes every live session, refuses future sign-in, revokes invites
         they created, the bot tokens they were last shown and the webhooks
         whose URL they were last shown, and drops them from the member list.
-        With a bot's token go the invites it made and the webhook URLs it was
-        shown since this member first held a token of it; the log counts them.
+        The invites a bot made and the webhook URLs it was shown while this
+        member held a token of it go too, whether or not that token still works.
         The bots stay, for an administrator to reissue. Everything they
         wrote stays, still attributed to them: anonymizing content is what
         deleting an account does, and this is deliberately not that.
@@ -20762,13 +20762,17 @@ components:
             - message_pin_changed
             - message_preview_removed
             - webhook_rename
+            - bot_items_revoked
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `nickname_set`'s reason is the new name,
+            reason is the new label. `bot_items_revoked` is a removal that
+            revoked what the subject, a bot, made while the removed member
+            held a token of it; the bot keeps the token it has now, and the
+            reason has the counts. `nickname_set`'s reason is the new name,
             and is null once the subject's account is deleted. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or

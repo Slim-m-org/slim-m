@@ -160,6 +160,10 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
     'Preview removed',
   ),
   api.AuditLogAction.webhookRename => (AppBadgeVariant.tag, 'Webhook renamed'),
+  api.AuditLogAction.botItemsRevoked => (
+    AppBadgeVariant.warn,
+    'Bot links revoked',
+  ),
   api.AuditLogAction.unknown => (AppBadgeVariant.tag, 'Other action'),
 };
 

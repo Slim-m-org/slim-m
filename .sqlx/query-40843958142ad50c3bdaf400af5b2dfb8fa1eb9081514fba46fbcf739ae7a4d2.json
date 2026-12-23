@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT bot_user_id AS \"bot!: UserId\" FROM bot_tokens\n           WHERE created_by = ?1 AND bot_user_id != ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "bot!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "bot_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "40843958142ad50c3bdaf400af5b2dfb8fa1eb9081514fba46fbcf739ae7a4d2"
+}

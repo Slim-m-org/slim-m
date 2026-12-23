@@ -72,3 +72,40 @@ async fn a_container_gets_its_token_after_its_installer_is_gone() {
     let (status, said) = call(&w.router, "POST", &uri, Some(&ops.token), None).await;
     assert_eq!(status, StatusCode::OK, "{said}");
 }
+
+#[tokio::test]
+async fn what_a_connector_made_before_the_host_ran_it_goes_with_the_member_who_held_its_token() {
+    let w = world("slimm-conn-author-kind", &["view_channel"]).await;
+    let ops = administrator(&w.store).await;
+    w.installed(VIEW).await;
+    let shown = w.store.reissue_connector_token(ID, ops.id).await.unwrap();
+    assert!(shown.is_some());
+    let module = w.store.installed_module(ID).await.unwrap().unwrap();
+    let principal = module.bot_user_id.unwrap();
+    let invite = async || {
+        let made = w.store.create_invite(principal, None, None, None).await;
+        made.unwrap().code
+    };
+    let before = invite().await;
+    for change in [
+        "UPDATE invites SET created_at = created_at - 60000",
+        "UPDATE bot_tokens SET created_at = created_at - 60000, revoked_at = revoked_at - 60000",
+        "INSERT INTO connector_host_runs
+           (module_id, run_id, image, egress, egress_private, volume, memory_mib, cpus, pids, created_at)
+         SELECT id, 'run', 'image', '[]', 0, 0, 64, 1, 32, 0 FROM installed_modules",
+    ] {
+        sqlx::query(change).execute(&w.pool).await.unwrap();
+    }
+    let hosts = w.store.reissue_connector_token(ID, principal).await;
+    let (hosts, _) = hosts.unwrap().unwrap();
+    let since = invite().await;
+
+    let removed = w.store.remove_from_space(ops.id, w.owner.id, None).await;
+    assert!(removed.is_ok());
+
+    let live = sqlx::query_scalar("SELECT code FROM invites WHERE revoked_at IS NULL");
+    let live: Vec<String> = live.fetch_all(&w.pool).await.unwrap();
+    assert!(!live.contains(&before));
+    assert!(live.contains(&since), "the host made it alone");
+    assert!(w.store.authenticate_bot(&hosts).await.unwrap().is_some());
+}
