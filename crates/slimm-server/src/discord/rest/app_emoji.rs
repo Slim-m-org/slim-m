@@ -106,7 +106,9 @@ async fn create(
     At(app): At<Snowflake>,
     request: Request,
 ) -> Answer<(StatusCode, Json<Emoji>)> {
-    caller.charge(Class::BotEmoji)?;
+    caller.charge(Class::BotOwnEmoji)?;
+    let native = &caller.native;
+    native.charge_beside(&caller.discord, Class::BotOwnEmojiHourly)?;
     enter(&caller, app).await?;
     let asked: Asked = read_pictures(request).await?;
     let own = (caller.view.bot(), checked(asked.name.as_deref())?);
