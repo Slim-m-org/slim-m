@@ -123,6 +123,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "theme.set_default",
             "discord_import.begin",
             "discord_import.code",
+            "discord_import.token",
             "discord_import.start",
             "discord_import.pause",
             "discord_import.cancel",

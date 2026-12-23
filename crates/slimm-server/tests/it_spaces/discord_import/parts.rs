@@ -101,6 +101,11 @@ async fn every_part_of_every_message_is_here() {
             "the made-up server had no {part}: {seen:?}"
         );
     }
+    let told = |kind: &str| report.differences.iter().find(|d| d.kind == kind);
+    for kind in ["bot_buttons", "file_descriptions", "unknown_parts"] {
+        assert!(told(kind).is_some_and(|d| d.count > 0), "{kind}");
+    }
+    assert!(told("message_part").is_none());
     assert!(
         report.differences.iter().all(|d| d.kind != "file_missing"),
         "{:?}",

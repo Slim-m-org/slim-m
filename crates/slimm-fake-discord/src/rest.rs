@@ -110,6 +110,12 @@ impl Fake {
         number
     }
 
+    /// The bot's token that works now.
+    pub fn token(&self) -> String {
+        let new = self.faults().read(|plan| plan.new_token.clone());
+        new.unwrap_or_else(|| TOKEN.to_owned())
+    }
+
     pub fn faults(&self) -> &Faults {
         &self.0.faults
     }
@@ -328,6 +334,7 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
     let (latency, revoked) = fake
         .faults()
         .read(|plan| (plan.latency_ms, plan.token_revoked));
+    let token = fake.token();
     if latency > 0 {
         tokio::time::sleep(Duration::from_millis(latency)).await;
     }
@@ -335,7 +342,7 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
-    if revoked || sent != Some(&format!("Bot {TOKEN}")) {
+    if revoked || sent != Some(&format!("Bot {token}")) {
         return error(StatusCode::UNAUTHORIZED, 0, "401: Unauthorized");
     }
     let limits = match fake.0.gate.take(&route) {

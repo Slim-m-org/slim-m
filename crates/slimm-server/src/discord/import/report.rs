@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::family::LATELY;
 use super::job::{Check, Job, Options, Stop, note};
 use crate::store::Store;
-use crate::store::discord_import::{Import, ImportState, Note, SAID_AT};
+use crate::store::discord_import::{Import, ImportState, Note};
 
 /// Discord answers a hundred messages a second per channel.
 const PER_CHANNEL: f64 = 100.0;
@@ -106,26 +106,23 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         };
         store.note_discord_import(job.id, &[taken]).await?;
     }
-    for (part, count) in store.count_imported_extras().await? {
-        if part == SAID_AT {
-            let detail = "were said before something that was written here, and show the time of the message above them";
-            let late = Note {
-                count,
-                ..note("time_moved", "messages", detail)
-            };
-            store.note_discord_import(job.id, &[late]).await?;
-            continue;
-        }
-        let kept = Note {
-            count,
-            ..note(
-                "message_part",
-                &part,
-                "kept beside the message, shown nowhere",
-            )
-        };
-        store.note_discord_import(job.id, &[kept]).await?;
+    let mut notes = Vec::new();
+    let late = store.count_moved_discord_times(guild).await?;
+    if late > 0 {
+        let detail = "were said before something that was written here, and show the time of the message above them";
+        notes.push(Note {
+            count: late,
+            ..note("time_moved", "messages", detail)
+        });
     }
+    for (code, count) in store.unshown_discord_parts(guild).await? {
+        let detail = "kept beside the message, shown nowhere";
+        notes.push(Note {
+            count,
+            ..note(code, "messages", detail)
+        });
+    }
+    store.note_discord_import(job.id, &notes).await?;
     let totals = store.discord_import_totals(job.guild_column(), 0).await?;
     let differences = store
         .discord_import_notes(job.id)

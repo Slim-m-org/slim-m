@@ -994,6 +994,49 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /imported-people:
+    get:
+      operationId: listImportedPeople
+      tags: [users]
+      summary: Find somebody copied from Discord by name.
+      description: >
+        People without an account here, whom the member list leaves out. Names that begin with `q`
+        come first. Empty for everybody while an administrator hides their names.
+      parameters:
+        - name: q
+          in: query
+          description: A part of the display name or username. Empty for the first names.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: people_only
+          in: query
+          description: Leaves out bots.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Their profiles, each with `is_imported`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /users/{userId}:
     parameters:
       - name: userId
@@ -17022,6 +17065,41 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /discord-import/token:
+    post:
+      operationId: giveDiscordImportToken
+      tags: [imports]
+      summary: Another token of the same bot, once Discord refused the last one.
+      description: >
+        The owner of this Space only, and only while `problem_code` is `token_refused`. A paused
+        copy runs on where it was; one that waited for the owner of the Discord server gets a new
+        code. A token that does not work or belongs to another bot changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportTokenRequest"
+      responses:
+        "200":
+          description: The token is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /discord-import/channels:
     get:
       operationId: listDiscordImportChannels
@@ -26095,8 +26173,8 @@ components:
           enum: [waiting, ready, running, paused, done, cancelled, failed]
           description: >
             `waiting` for the owner of the Discord server, `ready` once they
-            agreed. `failed` when the agreement ended or the token stopped
-            working, with the reason in `problem`.
+            agreed. `failed` when the agreement ended or nothing happened for
+            14 days, with the reason in `problem` and `problem_code`.
         phase:
           type: string
           enum: [agreement, structure, people, history, finishing]
@@ -26125,7 +26203,19 @@ components:
           $ref: "#/components/schemas/DiscordImportOptions"
         problem:
           type: [string, "null"]
-          description: Why the copy paused by itself or failed.
+          description: Why the copy paused by itself or failed, in English.
+        problem_code:
+          type: [string, "null"]
+          description: >
+            The same as one word: `token_refused` (give another with POST /discord-import/token;
+            also while `waiting` or `ready`), `no_message_content`, `discord_away`,
+            `server_problem`, `disk_full`, `emptied`, or for a failed copy `bot_removed`,
+            `owner_stopped`, `owner_changed` and `expired`. Later versions may add words.
+        invite_url:
+          type: [string, "null"]
+          description: >
+            Where the owner of the Discord server lets the bot in, with the rights it needs.
+            Absent once the token is gone.
         progress:
           $ref: "#/components/schemas/DiscordImportProgress"
         private_threads_fit:
@@ -26258,7 +26348,8 @@ components:
           type: string
           description: >
             What kind of difference, such as `channel_left_out`, `file_missing`
-            or `role_rights`. Later versions may add kinds.
+            or `role_rights`; docs/discord-compat/import-screens.md lists them.
+            Later versions may add kinds.
         subject:
           type: string
         detail:
@@ -26288,14 +26379,31 @@ components:
           type: [integer, "null"]
           format: int64
           description: >
-            How many private threads the channel has, open and archived. Absent when Discord took
-            too long to say, and for channels that cannot have any. When there are more than
+            How many private threads the channel has, open and archived. Absent while they are
+            counted, when Discord did not say, and for channels that cannot have any. When there are more than
             `private_threads_fit` in all, those that rested longest stay on Discord.
         history_hidden:
           type: boolean
           description: >
             Somebody sees it on Discord but not what was said before. They do not
             see the copy, because here whoever sees a channel reads all of it.
+        counting:
+          type: boolean
+          description: >
+            `messages` or `private_threads` is still being counted, so asking again after a few
+            seconds gives more. When it is false, a missing number is one Discord did not say.
+        is_new:
+          type: boolean
+          description: >
+            Something was copied from this server before, and the channel was not there then.
+
+    DiscordImportTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: Kept sealed, never returned, and deleted when the copy ends.
 
     BeginDiscordImportRequest:
       type: object

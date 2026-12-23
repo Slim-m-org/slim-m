@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use super::check::Repairs;
 use super::job::{Job, Stop};
+use super::problem::{EMPTIED, Problem};
 use super::{Imports, Refusal};
 use crate::ids::{ChannelId, MessageId};
 use crate::state::AppState;
-use crate::store::discord_import::{ChannelRow, Going, Gone, Settled};
+use crate::store::discord_import::{ChannelRow, Going, Gone, Note, Settled};
 
 /// So many may go in a whole copy although Discord showed nothing of their channels. A fault there
 /// can empty every channel at once, so they are counted together.
@@ -68,8 +69,11 @@ async fn settle_emptied(job: &Job) -> Result<(), Stop> {
     let (going, asked) = match settled {
         Settled::Each { going, asked } => (going, asked),
         Settled::TooMuch { lost, all } => {
-            return Err(Stop::Later(format!(
-                "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; go on later to look again: if it is still so then, you are asked about each of these channels"
+            return Err(Stop::Later(Problem::new(
+                EMPTIED,
+                format!(
+                    "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; go on later to look again: if it is still so then, you are asked about each of these channels"
+                ),
             )));
         }
     };
@@ -86,11 +90,15 @@ async fn settle_emptied(job: &Job) -> Result<(), Stop> {
     run(&job.state).await?;
     let all = store.discord_channels(job.guild_column()).await?;
     for one in going {
-        let detail = format!(
-            "{} removed, because Discord shows nothing there",
-            one.messages
-        );
-        job.note("repaired", &one.name, &detail).await?;
+        let emptied = Note {
+            count: one.messages,
+            ..super::job::note(
+                "emptied",
+                &one.name,
+                "removed, because Discord shows nothing there",
+            )
+        };
+        store.note_discord_import(job.id, &[emptied]).await?;
         // The message a thread hung off may be among them.
         if let Some(channel) = all.iter().find(|c| c.snowflake == one.channel) {
             super::posts::show_loose_threads(job, channel).await?;

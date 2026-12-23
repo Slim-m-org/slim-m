@@ -296,13 +296,16 @@ impl Store {
             .await?)
     }
 
-    /// How many messages keep which part beside them; the text as sent is there as well and no loss.
-    pub(crate) async fn count_imported_extras(&self) -> anyhow::Result<Vec<(String, i64)>> {
-        Ok(sqlx::query_as(
-            "SELECT part.key, COUNT(*) FROM imported_message_extras, json_each(body) part
-              WHERE part.key NOT IN ('text', 'reply_to') GROUP BY part.key ORDER BY 2 DESC",
+    /// Messages of a server that show the time of the one above them, because theirs would be out of order.
+    pub(crate) async fn count_moved_discord_times(&self, guild: i64) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT COUNT(*) FROM imported_message_extras e CROSS JOIN messages m ON m.id = e.message_id
+              WHERE e.body ->> ?1 IS NOT NULL AND EXISTS
+                    (SELECT 1 FROM discord_channels c WHERE c.channel_id = m.channel_id AND c.guild_id = ?2)",
         )
-        .fetch_all(&self.pool)
+        .bind(super::SAID_AT)
+        .bind(guild)
+        .fetch_one(&self.pool)
         .await?)
     }
 

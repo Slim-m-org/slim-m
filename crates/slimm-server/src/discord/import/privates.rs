@@ -2,17 +2,15 @@
 //! Private threads: which of them there is a place for, and who is in each. They are private
 //! threads here too, so only their members see them and whoever manages channels there.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
 
 use futures_util::{StreamExt, TryStreamExt};
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound;
 use slimm_discord::inbound_space::Channel;
 use slimm_discord::time;
-use slimm_discord_reader::{ReadError, Source};
-use tokio::time::Instant;
+use slimm_discord_reader::ReadError;
 
 use super::job::{Job, Stop, note};
 use super::layout::chosen;
@@ -22,13 +20,12 @@ use crate::store::Store;
 use crate::store::discord_import::{CopiedPrivate, NewPrivate, Note};
 
 /// A Space holds 5000 private threads. The rest stays free, or nobody could start one after a copy.
-const MOST: i64 = 4000;
+pub(super) const MOST: i64 = 4000;
 /// Members in one answer.
 const PAGE: usize = 100;
 const AT_ONCE: usize = 16;
 const COPIED_BEFORE: &str = "private threads copied before";
 const NEW: &str = "new private threads";
-const COUNT_WITHIN: Duration = Duration::from_secs(10);
 
 /// How many private threads of a server have a place here, with those that are here already.
 pub(super) async fn places(store: &Store, guild: Option<i64>) -> anyhow::Result<i64> {
@@ -202,50 +199,4 @@ async fn unknown(job: &Job, thread: &CopiedPrivate) -> anyhow::Result<&'static s
         .expect("nothing panics under this lock");
     unlisted.insert(thread.snowflake);
     Ok(COPIED_BEFORE)
-}
-
-/// How many private threads each channel has, for those that are counted in time. Past the bound
-/// nobody needs to know how many more.
-pub(super) async fn counted(
-    source: &Arc<dyn Source>,
-    channels: &[Channel],
-) -> HashMap<Snowflake, u64> {
-    let until = Instant::now() + COUNT_WITHIN;
-    let Ok(Ok(active)) = tokio::time::timeout_at(until, source.active_threads()).await else {
-        return HashMap::new();
-    };
-    let mut open: HashMap<Snowflake, u64> = HashMap::new();
-    for thread in active.iter().filter_map(Channel::read) {
-        if let Some(parent) = thread.parent.filter(|_| thread.is_private) {
-            *open.entry(parent).or_default() += 1;
-        }
-    }
-    // Private threads exist in ordinary channels alone.
-    let holders = channels.iter().filter(|channel| channel.kind == 0);
-    let counts = holders.map(|channel| {
-        let open = open.get(&channel.id).copied().unwrap_or(0);
-        async move {
-            let resting = tokio::time::timeout_at(until, archived(source, channel.id));
-            Some((channel.id, open + resting.await.ok()??))
-        }
-    });
-    let counts = futures_util::future::join_all(counts).await;
-    counts.into_iter().flatten().collect()
-}
-
-async fn archived(source: &Arc<dyn Source>, channel: Snowflake) -> Option<u64> {
-    let mut count = 0;
-    let mut before = None;
-    while count <= MOST as u64 {
-        let page = source.archived_threads(channel.0, true, before.clone());
-        let page = page.await.ok()?;
-        count += page.threads.len() as u64;
-        let last = page.threads.last().and_then(Channel::read);
-        let last = last.and_then(|thread| thread.archived_at);
-        if !page.has_more || last.is_none() || last == before {
-            break;
-        }
-        before = last;
-    }
-    Some(count)
 }

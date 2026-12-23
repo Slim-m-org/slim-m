@@ -13,6 +13,7 @@ use tokio::time::Instant;
 
 use super::job::{Job, Stop, tally};
 use super::pace::Pace;
+use super::problem::{DISCORD_AWAY, DISK_FULL, Problem};
 use crate::http::storage_room::{Incoming, reserve_room};
 use crate::media::{self, PreparedAttachment, Reservation, StreamError};
 use crate::store::discord_import::{Note, OpenFile, StoredFile};
@@ -87,7 +88,7 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
             if files.pace.is_shut_out() {
                 // Not before all messages are here: this would end their reading as well.
                 if *last.borrow() {
-                    return Err(Stop::Later(SHUT_OUT.to_owned()));
+                    return Err(Stop::Later(Problem::new(DISCORD_AWAY, SHUT_OUT)));
                 }
                 let is_last = last.wait_for(|is_last| *is_last);
                 tokio::time::timeout(SHUT_OUT_REST, is_last).await.ok();
@@ -143,7 +144,7 @@ impl Files {
             let is_last = self.last.wait_for(|is_last| *is_last);
             tokio::time::timeout_at(until, is_last).await.ok();
         } else if until > Instant::now() + LONGEST_REST {
-            return Err(Stop::Later(SHUT_OUT.to_owned()));
+            return Err(Stop::Later(Problem::new(DISCORD_AWAY, SHUT_OUT)));
         } else {
             tokio::time::sleep_until(until).await;
         }
@@ -317,9 +318,10 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<Fetched, Failure> {
         media::attachment_content_type(crate::http::sniffable(pending.sniff_prefix()));
     let Ok(room) = reserve_room(&job.state, Incoming::on_volume(size), None).await else {
         pending.abandon().await.ok();
-        return Err(Failure::Stop(Stop::Later(
-            "this server has no room left for files".to_owned(),
-        )));
+        return Err(Failure::Stop(Stop::Later(Problem::new(
+            DISK_FULL,
+            "this server has no room left for files",
+        ))));
     };
     let hex = pending.hex_id().to_owned();
     let sha256 = media::from_hex(&hex).expect("a hex id from sha256 is well-formed hex");

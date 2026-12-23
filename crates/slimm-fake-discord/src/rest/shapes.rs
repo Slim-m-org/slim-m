@@ -141,7 +141,12 @@ pub fn channel_json(world: &World, chan: &Chan) -> Value {
     });
     match chan.kind {
         0 | 5 => {
-            value["topic"] = json!(format!("All about {} <#{}>", chan.name, chan.id));
+            value["topic"] = json!(format!(
+                "All about {} <#{}>, ask <@{}>",
+                chan.name,
+                chan.id,
+                world.people.id(3)
+            ));
             value["last_message_id"] = json!(last);
             value["rate_limit_per_user"] = json!(if chan.name == "help" { 30 } else { 0 });
             value["default_auto_archive_duration"] = json!(4320);

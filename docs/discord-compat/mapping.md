@@ -44,7 +44,7 @@ A message that somebody deletes takes its side rows with it.
 | Private thread (12) | here | A private thread, open or archived, locked or not, with its members. See "Private threads" below. Can be turned off. |
 | Directory (14), unknown kinds | aside | Named in the report. |
 | `name` | here | Cut to 64 characters; the whole name stays aside. |
-| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it are written as in a message, but a person who is not known yet stays a number. |
+| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it become names (`#general`, `@Ann`), because a topic is plain text here; a time in it becomes the date in UTC. |
 | `position`, `parent_id` | here | Text above voice in each category, as Discord draws it. |
 | `rate_limit_per_user` | here | Slow mode. |
 | `user_limit` | here | Up to 99. |

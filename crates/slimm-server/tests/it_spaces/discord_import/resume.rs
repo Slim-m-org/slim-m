@@ -282,6 +282,9 @@ async fn a_copy_nobody_goes_on_with_ends_and_its_token_goes() {
     side.start(Options::default()).await;
     side.until(|s| s.progress.messages > 500).await;
     assert!(!rests_for(15).await, "somebody works on it");
+    side.imports().halt().await;
+    assert!(!rests_for(15).await, "it goes on when the server is back");
+    side.imports().start(&side.state, None).await.unwrap();
     side.imports().pause(&side.state).await.unwrap();
     let here = side.count("SELECT COUNT(*) FROM messages").await;
     assert!(here > 500);

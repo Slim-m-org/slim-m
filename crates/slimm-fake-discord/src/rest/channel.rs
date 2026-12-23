@@ -2,6 +2,7 @@
 //! Messages, pins, reactors and the count that searching gives.
 
 use std::borrow::Cow;
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, Query, RawQuery, State};
@@ -11,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Fake, error};
+use crate::faults::Plan;
 use crate::messages::{is_pinned, message as build};
 use crate::seed::{from_iso, iso, ms_of};
 use crate::world::Chan;
@@ -261,6 +263,10 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
         bound("max_id").unwrap_or(u64::MAX),
     );
     let is_asked = |id: u64| asked.contains(&("channel_id", id));
+    let is_held = |plan: &Plan| plan.held_counts.iter().any(|id| is_asked(*id));
+    while fake.faults().read(is_held) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     // A channel's threads are counted with it, as on Discord.
     let opened: Vec<Chan> = fake.opened().into_iter().map(|(chan, ..)| chan).collect();
     let made = fake.made();
@@ -275,13 +281,14 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
     if family.iter().any(|chan| fake.is_blind(chan)) {
         return missing_access();
     }
-    let total: usize = family
+    let total = family
         .into_iter()
         .map(|chan| {
             let ids = fake.visible(chan);
             ids.iter().filter(|id| **id > above && **id < below).count()
         })
-        .sum();
+        .sum::<usize>() as i64
+        + fake.faults().read(|plan| plan.miscounts_by);
     Json(json!({ "total_results": total, "messages": [], "doing_deep_historical_index": false }))
         .into_response()
 }

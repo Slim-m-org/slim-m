@@ -22,7 +22,11 @@ pub async fn me(State(fake): State<Fake>) -> Json<Value> {
 
 /// Both privileged intents on, for a bot in fewer than a hundred servers.
 pub async fn application(State(fake): State<Fake>) -> Json<Value> {
-    let id = fake.world().people.id(1).to_string();
+    let bot = match fake.faults().read(|plan| plan.is_other_bot) {
+        true => 2,
+        false => 1,
+    };
+    let id = fake.world().people.id(bot).to_string();
     let content = match fake.faults().read(|plan| plan.no_content) {
         true => 0,
         false => 1 << 19,
