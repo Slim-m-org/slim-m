@@ -35,6 +35,11 @@ class UnreadableFileException extends ApiException {
   const UnreadableFileException(super.message);
 }
 
+/// Something other than the server has answered at its address for a while, so nothing was sent.
+class ForeignAnswerException extends TransportException {
+  const ForeignAnswerException(super.message);
+}
+
 /// The address answered, but not as a slim-m server: no valid `/version`.
 /// Distinct from [TransportException], where nothing answered at all.
 class NotASlimServerException extends ApiException {

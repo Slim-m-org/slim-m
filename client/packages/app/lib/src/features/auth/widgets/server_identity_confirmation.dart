@@ -37,6 +37,15 @@ Future<bool> Function(Uri server) pinnedIdentityCheck(KeyStore keyStore) =>
       }
     };
 
+Future<String?> _pinnedKey(KeyStore keyStore, Uri server) async {
+  try {
+    return await keyStore.read(identityHandleFor(server));
+  } catch (error, stack) {
+    api.reportFailure(api.LogTag.auth, 'read a pinned key', error, stack);
+    return null;
+  }
+}
+
 /// Identity handles of the addresses first met during this run, so the
 /// sign-in that follows does not treat a key saved a moment ago as known.
 final firstContactServersProvider = StateProvider<Set<String>>(
@@ -107,16 +116,20 @@ Future<ServerIdentityProbe> probeServerIdentity(
     if (identity == null) {
       return (answer: IdentityAnswer.unproven, identity: null);
     }
-    final answer = await weighAnswer(
+    final held = await _pinnedKey(keyStore, server);
+    var answer = await weighAnswer(
       keyStore,
       server,
       identity.publicKey,
       await challengeIdentity(client, identity),
     );
-    if (requireSlimServer &&
-        (answer == IdentityAnswer.unanswered ||
-            answer == IdentityAnswer.foreign) &&
-        await pinnedIdentityCheck(keyStore)(server)) {
+    // Only the pinned key can wait for its proof: another key is judged now, and a first one is pinned.
+    if (answer == IdentityAnswer.foreign && held != identity.publicKey) {
+      answer = IdentityAnswer.unproven;
+    }
+    final silent =
+        answer == IdentityAnswer.unanswered || answer == IdentityAnswer.foreign;
+    if (requireSlimServer && silent && held != null) {
       throw const api.ServerNotAnsweringException(_away);
     }
     return (

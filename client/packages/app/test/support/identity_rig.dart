@@ -3,6 +3,7 @@
 /// identity gate's tests: what it records is what would reach a real server.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -41,6 +42,7 @@ enum VersionAnswer {
   answers,
   serverError,
   badGateway,
+  busy,
   gatewayTimeout,
   notFoundPage,
   webPage,
@@ -72,6 +74,10 @@ class IdentityServer {
   ProofAnswer proof = ProofAnswer.absent;
   SimpleKeyPair? keyPair;
   var proofsAsked = 0;
+
+  /// Holds the next answers to the challenge until completed.
+  Completer<void>? proofHeld;
+  var refreshes = 0;
   Duration versionDelay = Duration.zero;
 
   var versionReads = 0;
@@ -91,6 +97,7 @@ class IdentityServer {
 
   Future<void> _handle(HttpRequest req) async {
     final path = req.uri.path;
+    if (path == '/auth/refresh') refreshes++;
     if (path == '/ws') return _socket(req);
     if (path == '/version') return _version(req);
     if (path == '/identity/proof') return _proof(req);
@@ -126,6 +133,8 @@ class IdentityServer {
         return _page(req, 500, '');
       case VersionAnswer.badGateway:
         return _page(req, 502, '<html>Bad gateway</html>');
+      case VersionAnswer.busy:
+        return _page(req, 503, '<html>Unavailable</html>');
       case VersionAnswer.gatewayTimeout:
         return _page(req, 504, '<html>Gateway timeout</html>');
       case VersionAnswer.notFoundPage:
@@ -170,6 +179,7 @@ class IdentityServer {
   Future<void> _proof(HttpRequest req) async {
     proofsAsked++;
     final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
+    await proofHeld?.future;
     if (proof == ProofAnswer.badGateway) {
       return _page(req, 502, '<html>Bad gateway</html>');
     }
@@ -263,6 +273,7 @@ class IdentityRig {
 Future<IdentityRig> identityRig({
   String? pinned = identityKeyA,
   bool realKey = false,
+  Duration? foreignPatience,
 }) async {
   final server = IdentityServer();
   await server.start();
@@ -283,6 +294,8 @@ Future<IdentityRig> identityRig({
       serverUrlProvider.overrideWith((ref) => server.url),
       storeProvider.overrideWith((ref) async => store),
       versionRetryDelaysProvider.overrideWithValue(const []),
+      if (foreignPatience != null)
+        foreignAnswerPatienceProvider.overrideWithValue(foreignPatience),
       // A loaded CI runner can stack a few failed connects into a backoff past the wait budget.
       syncControllerProvider.overrideWith(
         (ref) => SyncController(

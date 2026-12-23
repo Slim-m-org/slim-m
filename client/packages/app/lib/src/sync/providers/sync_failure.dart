@@ -13,7 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../providers/sync_controller.dart';
 
-/// The two kinds of sync failure worth telling apart on screen.
+/// The kinds of sync failure worth telling apart on screen.
 enum SyncFailure {
   /// The request never arrived, or the answer was unreadable. Self-healing:
   /// the backoff loop keeps trying and it comes back on its own.
@@ -22,7 +22,14 @@ enum SyncFailure {
   /// The server answered 401: the session itself is no good. Waiting changes
   /// nothing; signing in again is what fixes it.
   refused,
+
+  /// Something other than the server has answered at its address for a while.
+  foreign,
 }
+
+/// What a person is told for [SyncFailure.foreign].
+const foreignAnswerSentence =
+    'Something other than this Space answers at its address.';
 
 /// Which failure [error] is.
 ///
@@ -32,6 +39,7 @@ enum SyncFailure {
 /// included: claiming the server refused something it never saw is worse).
 SyncFailure syncFailureFor(Object error) => switch (error) {
   api.UnauthorizedException() => SyncFailure.refused,
+  api.ForeignAnswerException() => SyncFailure.foreign,
   _ => SyncFailure.unreachable,
 };
 
@@ -47,8 +55,9 @@ String connectionLabel(SyncStatus status, SyncFailure? failure) =>
     switch (status) {
       SyncStatus.live => 'Connected to the server',
       SyncStatus.connecting => 'Connecting to the server',
-      SyncStatus.offline =>
-        failure == SyncFailure.refused
-            ? 'The server refused this session'
-            : 'Offline, retrying',
+      SyncStatus.offline => switch (failure) {
+        SyncFailure.refused => 'The server refused this session',
+        SyncFailure.foreign => foreignAnswerSentence,
+        _ => 'Offline, retrying',
+      },
     };

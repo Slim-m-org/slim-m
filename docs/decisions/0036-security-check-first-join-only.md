@@ -85,10 +85,22 @@ A server stopped behind a proxy that answers 502 raised the warning for a restar
 This replaces "any error status, a page from something else, an unreadable reply is a change" above.
 
 - Only a slim-m `/version` can raise the warning: another key, no identity, or a failed proof.
-- Anything else in its place (any error status, a web page, an empty or unreadable reply) is no answer.
+- Anything else in its place (any error status but 429 and 503, a web page, an empty or unreadable reply) is no answer.
   Signed-in calls fail as unreachable without being sent, sync shows offline and retries, and each retry asks `/version` again.
   Nothing raises the step and the session is kept.
-- A 5xx or unreadable reply to the challenge is treated the same way where the key has proven itself before.
+- After such an answer only a good `/version` with its proof, or a warning and the person's choice, lets calls through again.
+  A 429, a 503 or a dropped connection that follows lifts nothing.
+- A 5xx to the challenge is treated the same way.
+  A web page in reply to it waits only where the key has proven itself before; elsewhere it is a server without the route.
+- After three minutes of this the app says "Something other than this Space answers at its address." and offers to look again.
 - At sign-in a pinned address that answers this way gets no password and reads as out of reach.
-- A dropped connection and a 429 or 503 behave as before.
+- A 429, a 503 or a dropped connection with no such answer before it behaves as before.
 
+What the hold protects against: something in the server's place that answers with errors or pages, such as a proxy, a captive portal or another service that took over the address, never receives the session or a password.
+
+What it does not protect against:
+
+- A host that drops the connection, or answers 429 or 503, on the identity check from the start, and serves the other routes (see `docs/OPEN-QUESTIONS.md`).
+- The mark is kept in memory, so a relaunch starts without it.
+- On https a session already confirmed is only asked again when sync reaches live.
+- A relay that forwards everything to the real server, as above.

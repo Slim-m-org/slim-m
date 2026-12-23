@@ -24,8 +24,11 @@ enum IdentityAnswer {
   /// It answered, but not with a slim-m `/version`.
   notSlim,
 
-  /// Something answered in its place: a 5xx or a web page. No verdict either.
+  /// A 5xx answered in its place. No verdict either.
   foreign,
+
+  /// The challenge got a web page or other unreadable reply; [weighAnswer] says what it means.
+  garbled,
 
   /// It said it is busy (429 or 503), which says nothing about its key.
   busy,
@@ -56,10 +59,9 @@ bool serverAnswered(Object error) =>
 bool serverBusy(Object error) =>
     error is api.RateLimitedException || error is api.UnavailableException;
 
-/// Whether [error] is a reply no working slim-m server gives, such as a proxy's 502 or web page while the server is away.
+/// Whether [error] is a failing status no working slim-m server gives, such as a proxy's 502.
 bool notFromServer(Object error) =>
-    error is api.UnreadableReplyException ||
-    (error is api.ServerException && error.statusCode >= 500);
+    error is api.ServerException && error.statusCode >= 500;
 
 /// Asks [client] to sign a fresh challenge and checks it against [identity]'s key.
 Future<IdentityAnswer> challengeIdentity(
@@ -81,6 +83,7 @@ Future<IdentityAnswer> challengeIdentity(
       stack,
     );
     if (serverBusy(error)) return IdentityAnswer.busy;
+    if (error is api.UnreadableReplyException) return IdentityAnswer.garbled;
     if (notFromServer(error)) return IdentityAnswer.foreign;
     return serverAnswered(error)
         ? IdentityAnswer.unproven
@@ -120,21 +123,21 @@ Future<bool> verifyIdentityProof(
   );
 }
 
-/// A [IdentityAnswer.foreign] reply to the challenge only waits where [key] has
-/// proven itself at [server] before; elsewhere it reads as a server without the route.
+/// A web page in reply to the challenge only waits where [key] has proven
+/// itself at [server] before; elsewhere it reads as a server without the route.
 Future<IdentityAnswer> weighAnswer(
   KeyStore keyStore,
   Uri server,
   String key,
   IdentityAnswer answer,
 ) async {
-  if (answer != IdentityAnswer.foreign) return answer;
+  if (answer != IdentityAnswer.garbled) return answer;
   try {
     final proved = await keyStore.read(identityProofHandleFor(server));
-    return proved == key ? answer : IdentityAnswer.unproven;
+    return proved == key ? IdentityAnswer.foreign : IdentityAnswer.unproven;
   } catch (error, stack) {
     api.reportFailure(api.LogTag.auth, 'read a proved key', error, stack);
-    return answer;
+    return IdentityAnswer.foreign;
   }
 }
 
@@ -162,6 +165,7 @@ Future<bool> holdsPinnedKey(
       return await keyStore.read(handle) != pinned;
     case IdentityAnswer.unanswered ||
         IdentityAnswer.foreign ||
+        IdentityAnswer.garbled ||
         IdentityAnswer.busy ||
         IdentityAnswer.notSlim ||
         IdentityAnswer.disproven:

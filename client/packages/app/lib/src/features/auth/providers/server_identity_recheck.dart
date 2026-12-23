@@ -40,6 +40,11 @@ final serverIdentityChangeProvider =
       ServerIdentityChange.new,
     );
 
+/// How long something else may answer before the app says so rather than plain offline.
+final foreignAnswerPatienceProvider = Provider<Duration>(
+  (ref) => const Duration(minutes: 3),
+);
+
 /// Bumped when a plain-http connection drops, so the gate holds the next call
 /// that carries the session until the server has answered again.
 final identityRecheckEpochProvider = StateProvider<int>((ref) => 0);
@@ -47,9 +52,31 @@ final identityRecheckEpochProvider = StateProvider<int>((ref) => 0);
 class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
   bool _missingAccepted = false;
 
-  /// Whether the last read got something that was not this server's answer, so nothing is vouched for yet.
-  bool get unconfirmed => _unconfirmed;
-  bool _unconfirmed = false;
+  /// Whether something answered in this server's place and no verdict has come since.
+  bool get unconfirmed => _unconfirmedServer != null;
+
+  /// Whether that is still what answers, and has been for [foreignAnswerPatienceProvider].
+  bool get foreignForLong =>
+      _foreignLast &&
+      _unconfirmedFor.elapsed >= ref.read(foreignAnswerPatienceProvider);
+
+  Uri? _unconfirmedServer;
+  bool _foreignLast = false;
+  final _unconfirmedFor = Stopwatch();
+
+  void _foreign(Uri server) {
+    _unconfirmedServer = server;
+    _foreignLast = true;
+    _unconfirmedFor.start();
+  }
+
+  void _confirmed() {
+    _unconfirmedServer = null;
+    _foreignLast = false;
+    _unconfirmedFor
+      ..stop()
+      ..reset();
+  }
 
   /// Reads the server again, unless a read is already under way.
   void askAgain() {
@@ -99,38 +126,47 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
   IdentityMismatch? get _missing =>
       _missingAccepted ? null : const IdentityMismatch(null);
 
-  IdentityMismatch? _settled(IdentityMismatch? mismatch) {
-    _unconfirmed = false;
-    return mismatch;
-  }
-
   @override
   Future<IdentityMismatch?> build() async {
+    var current = true;
+    ref.onDispose(() => current = false);
     final proven = state.valueOrNull;
-    IdentityMismatch? unanswered(String pinned) =>
-        proven?.presented?.publicKey == pinned ? null : proven;
-    IdentityMismatch? noAnswer(String pinned) {
-      _unconfirmed = true;
-      return unanswered(pinned);
+    // A build that was overtaken must not lift or set what the newer one found.
+    IdentityMismatch? verdict(IdentityMismatch? mismatch) {
+      if (current) _confirmed();
+      return mismatch;
     }
 
-    if (!ref.watch(sessionProvider).isSignedIn) return _settled(null);
+    IdentityMismatch? unanswered(String pinned) {
+      if (current) _foreignLast = false;
+      return proven?.presented?.publicKey == pinned ? null : proven;
+    }
+
+    IdentityMismatch? answeredFor(Uri server, String pinned) {
+      final kept = unanswered(pinned);
+      if (current) _foreign(server);
+      return kept;
+    }
+
+    if (!ref.watch(sessionProvider).isSignedIn) return verdict(null);
 
     final server = ref.watch(serverUrlProvider);
+    if (_unconfirmedServer != server) _confirmed();
     final keyStore = ref.watch(keyStoreProvider);
     final pinned = await keyStore.read(identityHandleFor(server));
-    if (pinned == null) return _settled(null);
+    if (pinned == null) return verdict(null);
 
     _recheckOnReconnect(server);
     final read = await ref.watch(serverVersionReadProvider.future);
-    _unconfirmed = false;
     final version = read.version;
     if (version == null) {
-      return read.answered ? noAnswer(pinned) : unanswered(pinned);
+      return read.answered ? answeredFor(server, pinned) : unanswered(pinned);
     }
     final identity = version.identity;
-    if (identity == null) return _missing;
-    if (identity.publicKey != pinned) return IdentityMismatch(identity);
+    if (identity == null) return verdict(_missing);
+    if (identity.publicKey != pinned) {
+      return verdict(IdentityMismatch(identity));
+    }
 
     final answer = await weighAnswer(
       keyStore,
@@ -138,13 +174,13 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
       pinned,
       await challengeIdentity(ref.read(apiProvider), identity),
     );
-    if (answer == IdentityAnswer.foreign) return noAnswer(pinned);
+    if (answer == IdentityAnswer.foreign) return answeredFor(server, pinned);
     if (answer == IdentityAnswer.unanswered || answer == IdentityAnswer.busy) {
       return unanswered(pinned);
     }
     final reading = (answer: answer, identity: identity);
     return await holdsPinnedKey(keyStore, server, pinned, reading)
-        ? null
-        : _missing;
+        ? verdict(null)
+        : verdict(_missing);
   }
 }
