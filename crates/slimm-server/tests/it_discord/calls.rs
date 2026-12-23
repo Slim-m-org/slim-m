@@ -165,6 +165,7 @@ impl Stage {
         assert_eq!(start["op"], "start");
         assert_eq!(start["token"], server["token"]);
         assert_eq!(start["session"], state["session_id"]);
+        assert_eq!(start["session"], json!(self.live.session));
         assert_eq!(start["livekit_url"], "ws://livekit:7880");
         call.say(json!({"op": "waiting"})).await;
         let token = server["token"].as_str().unwrap().to_owned();
@@ -306,6 +307,21 @@ async fn a_bot_mutes_itself_without_a_new_connection() {
         call.next().await,
         json!({"op": "rights", "speak": false, "deaf": true})
     );
+}
+
+/// A bot that starts anew has no voice connection, so it needs to hear where to open one.
+#[tokio::test]
+async fn a_new_session_that_joins_the_same_call_gets_a_connection_of_its_own() {
+    let mut stage = Stage::start("calls-anew", SPEAKER).await;
+    let lounge = stage.lounge.clone();
+    let (first, _old, _) = stage.join(&lounge).await;
+    let intents = EVERYTHING | VOICE_STATES;
+    let mut anew = Live::open(stage.addr, "").await;
+    anew.identify(&stage.world.bot, intents).await;
+    anew.next("GUILD_CREATE").await;
+    stage.live = anew;
+    let (second, _new, _) = stage.join(&lounge).await;
+    assert_ne!(first, second);
 }
 
 #[tokio::test]

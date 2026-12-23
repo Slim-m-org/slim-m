@@ -102,9 +102,14 @@ impl View {
             Some(channel) => Some(self.ids().channel(channel).await?),
             None => None,
         };
+        // Only the bot itself learns its session. Of others it is told that they have one.
+        let session = match self.discord.calls.of(user) {
+            Some(call) if user == self.bot() => call.session.clone(),
+            _ => id.to_string(),
+        };
         let mut state = json!({
             "guild_id": self.guild_id().await?, "channel_id": channel,
-            "user_id": id, "session_id": id.to_string(),
+            "user_id": id, "session_id": session,
             "deaf": silence.deafened, "mute": silence.muted,
             "self_deaf": heard.is_deafened, "self_mute": heard.is_muted,
             "self_video": heard.has_video, "self_stream": heard.is_sharing_screen,

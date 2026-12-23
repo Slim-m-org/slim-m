@@ -351,7 +351,8 @@ impl Session {
             return;
         }
         let view = self.view();
-        match voice::change(&view, &self.native, &self.terms.origin, asked).await {
+        let from = (&self.terms.origin, self.terms.id.as_str());
+        match voice::change(&view, &self.native, from, asked).await {
             Ok(told) => {
                 for (name, data) in told {
                     let _ = self.tell(name, data, false);
@@ -366,7 +367,8 @@ impl Session {
         if self.discord.calls.of(bot).is_some() {
             return;
         }
-        if let Ok(state) = self.view().voice_state(bot, None).await {
+        if let Ok(mut state) = self.view().voice_state(bot, None).await {
+            state["session_id"] = json!(self.terms.id);
             let _ = self.tell("VOICE_STATE_UPDATE", state, false);
         }
     }

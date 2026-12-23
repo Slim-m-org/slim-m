@@ -10,7 +10,7 @@ Discord's documents are `discord/discord-api-docs` at 5d4d536 (`developers/topic
 
 | Point | Fact | Source |
 | --- | --- | --- |
-| Joining | Opcode 4 on the main gateway, answered by `VOICE_STATE_UPDATE` (with `session_id`) and `VOICE_SERVER_UPDATE` (token and endpoint). A full channel is answered with nothing. | "Retrieving Voice Server Information" |
+| Joining | Opcode 4 on the main gateway, answered by `VOICE_STATE_UPDATE` (with the `session_id` of the bot's `READY`) and `VOICE_SERVER_UPDATE` (token and endpoint). A full channel is answered with nothing. | "Retrieving Voice Server Information" |
 | Version | 8 is recommended, below 4 is refused. discord.js, discord.py, Koe (Lavalink) and JDA all ask for 8. | "Voice Gateway Versioning"; `Networking.ts`, `gateway.py`, `MediaGatewayV8Connection.java`, `JDAInfo` |
 | Address | Every library puts `wss://` in front of the endpoint itself, and each keeps a path in it. | `Networking.ts` createWebSocket, `gateway.py` from_connection_state, Koe buildWebsocketURI, `AudioWebSocket.java` |
 | Handshake | Identify, Ready (`ssrc`, `ip`, `port`, `modes`), IP discovery over UDP, Select Protocol, Session Description (`mode`, `secret_key`, `dave_protocol_version`). | "Establishing a Voice Websocket Connection" and on |

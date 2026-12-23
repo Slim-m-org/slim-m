@@ -42,6 +42,9 @@ enum Phase {
 pub(crate) struct Call {
     pub(crate) channel: ChannelId,
     bot: UserId,
+    /// The session that asked for the call. Eris shows the bridge this one, not the one in the
+    /// voice state, so both have to be the same.
+    pub(crate) session: String,
     /// What the bot shows on its voice connection. It is the only thing that lets it in there.
     token: Mutex<String>,
     since: Instant,
@@ -64,10 +67,11 @@ enum Leaving {
 }
 
 impl Call {
-    fn new(bot: UserId, channel: ChannelId, own: (bool, bool)) -> Self {
+    fn new((bot, session): (UserId, &str), channel: ChannelId, own: (bool, bool)) -> Self {
         Self {
             channel,
             bot,
+            session: session.to_owned(),
             token: Mutex::new(crate::auth::generate_secret()),
             since: Instant::now(),
             own: Mutex::new(own),
@@ -172,7 +176,7 @@ struct Ticket {
 pub(crate) async fn change(
     view: &View,
     native: &Native,
-    origin: &Origin,
+    (origin, session): (&Origin, &str),
     asked: VoiceAsk,
 ) -> anyhow::Result<Vec<Told>> {
     let discord = &view.discord;
@@ -190,8 +194,9 @@ pub(crate) async fn change(
             return Ok(Vec::new());
         };
         call.leave(Leaving::Left);
+        let state = view.voice_state(bot, None).await;
         discord.calls.forget(&call);
-        let state = view.voice_state(bot, None).await?;
+        let state = state?;
         return Ok(vec![("VOICE_STATE_UPDATE", state)]);
     }
     let wanted = match number(&asked.channel_id) {
@@ -202,7 +207,8 @@ pub(crate) async fn change(
         return Ok(Vec::new());
     };
     let own = (asked.self_mute, asked.self_deaf);
-    if let Some(call) = current.filter(|call| call.channel == channel && call.is_held()) {
+    let is_same = |call: &Arc<Call>| call.channel == channel && call.session == session;
+    if let Some(call) = current.filter(|call| is_same(call) && call.is_held()) {
         call.set_own_state(own);
         let state = view.voice_state(bot, Some(channel)).await?;
         return Ok(vec![("VOICE_STATE_UPDATE", state)]);
@@ -215,7 +221,7 @@ pub(crate) async fn change(
             return Ok(Vec::new());
         }
     };
-    let call = Arc::new(Call::new(bot, channel, own));
+    let call = Arc::new(Call::new((bot, session), channel, own));
     let token = call.token();
     if let Some(old) = discord.calls.put(call.clone()) {
         old.leave(Leaving::Moved);
@@ -223,7 +229,7 @@ pub(crate) async fn change(
     let user = view.ids().user(bot).await?;
     let start = json!({
         "op": "start", "user": user.to_string(), "guild": guild.to_string(),
-        "session": user.to_string(), "token": token,
+        "session": session, "token": token,
         "livekit_url": settings.livekit_url.as_ref().unwrap_or(&ticket.url),
         "livekit_token": ticket.token,
     });
@@ -260,7 +266,11 @@ mod tests {
 
     fn call(bot: u128, channel: u128) -> Arc<Call> {
         let (bot, channel) = (Uuid::from_u128(bot), Uuid::from_u128(channel));
-        Arc::new(Call::new(UserId(bot), ChannelId(channel), (false, false)))
+        Arc::new(Call::new(
+            (UserId(bot), "s"),
+            ChannelId(channel),
+            (false, false),
+        ))
     }
 
     #[test]
