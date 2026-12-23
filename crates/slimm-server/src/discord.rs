@@ -79,5 +79,6 @@ pub(crate) fn mount(native: Router, app: AppState) -> Router {
         .merge(gateway::router(&discord))
         .merge(voice::router(&discord));
     let others = cap_inflight(others, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
-    native.merge(guard_panics(rest.merge(others)))
+    // Behind the others and not merged with them, which would copy every native route.
+    guard_panics(rest.merge(others)).fallback_service(native)
 }
