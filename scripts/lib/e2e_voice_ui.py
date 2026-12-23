@@ -212,24 +212,24 @@ def reset_share_volume(client, caption, label):
 
 
 def _unwatched(client):
-    return sum(L.holds(n["t"].lower(), L.SHOW_STREAM) for n in client.nodes())
+    return sum(L.holds(n["t"].lower(), L.STAGE_WATCH) for n in client.nodes())
 
 
 def watch_streams(client, count=1, tries=3, timeout=30):
-    """Presses Watch stream on [count] shares; a share starts as a grey box until then."""
-    client.wait_for(L.SHOW_STREAM)
+    """Presses the tile's Watch button on [count] shares; nothing is shown until then."""
+    client.wait_for(L.STAGE_WATCH)
     # A share that arrives between two looks would read as a press that did nothing.
     deadline = time.time() + timeout
     while _unwatched(client) < count and time.time() < deadline:
         time.sleep(0.25)
     for _ in range(count):
-        client.wait_for(L.SHOW_STREAM)
+        button = client.wait_for(L.STAGE_WATCH)["t"]
         for left_to_try in reversed(range(tries)):
             before = _unwatched(client)
-            client.click(L.SHOW_STREAM, settle=3)
+            client.click(button, settle=3)
             if _unwatched(client) < before:
                 break
-            print(f"  {client.name}: a press on Watch stream changed nothing")
+            print(f"  {client.name}: a press on Watch changed nothing")
             if not left_to_try:
                 client.shot("watch-stream-stuck")
-                raise AssertionError(f"{client.name}: {before} share(s) still offer Watch stream after {tries} presses")
+                raise AssertionError(f"{client.name}: {before} share(s) still offer Watch after {tries} presses")

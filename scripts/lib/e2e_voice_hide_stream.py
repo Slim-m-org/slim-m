@@ -67,10 +67,10 @@ def _hide_show_and_unseen(a, b, pb, room_id):
     a.click(L.SHARE_SCREEN, settle=6)
     _wait_sharing(room_id, 1)
     sids = list(_share_sids(room_id).values())
-    # A share starts unwatched: bob sees the grey box until he presses Watch stream.
-    b.wait_for(L.SHOW_STREAM)
+    # A share starts unwatched: bob has only the Watch button on alice's tile.
+    b.wait_for(L.STAGE_WATCH)
     _assert_nothing_decodes(pb, "unwatched stream")
-    b.click(L.SHOW_STREAM, settle=3)
+    ui.watch_streams(b)
     wait_for_videos(pb, sids, 1)
     print("  bob decodes alice's share once he watches it")
 
