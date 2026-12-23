@@ -24,6 +24,8 @@ type hall interface {
 	mayPublish() bool
 	// publish offers the bot's sound to the others. It may take as long as LiveKit likes.
 	publish() (voice, error)
+	// answered is when LiveKit last showed that it is there at all.
+	answered() time.Time
 	// tidy takes back what else was published in the bot's name.
 	tidy(keep voice)
 	guests() []guest
@@ -52,6 +54,8 @@ type mic struct {
 type liveHall struct {
 	room *lksdk.Room
 	echo *Echo
+	// pulse is for the goroutine that settles the sound.
+	pulse *Pulse
 }
 
 // enter joins a call. The room is told of what happens there.
@@ -60,7 +64,7 @@ func enter(r *Room) (hall, error) {
 	err := room.JoinWithContextAndToken(r.call.ctx, r.call.start.LiveKitURL, r.call.start.LiveKitToken,
 		lksdk.WithAutoSubscribe(false), lksdk.WithConnectTimeout(connectTime),
 		lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
-	return liveHall{room, &Echo{}}, err
+	return liveHall{room, &Echo{}, &Pulse{last: time.Now(), steady: time.Now()}}, err
 }
 
 func callbacks(r *Room) *lksdk.RoomCallback {
@@ -121,9 +125,46 @@ func (h liveHall) publish() (voice, error) {
 		Name: "microphone", Source: livekit.TrackSource_MICROPHONE, Stereo: true, DisableDTX: true,
 	})
 	if err != nil {
+		h.withdraw(track)
 		return nil, err
 	}
 	return &liveVoice{track, pub, h}, nil
+}
+
+// withdraw takes back a track that the SDK gave up on. LiveKit may still get to the request, and
+// would show the others a microphone that the SDK does not know. The next publish tells it.
+func (h liveHall) withdraw(track *lksdk.LocalTrack) {
+	at := h.room.LocalParticipant.GetPublisherPeerConnection()
+	if at == nil {
+		return
+	}
+	for _, sender := range at.GetSenders() {
+		if sender.Track() == webrtc.TrackLocal(track) {
+			at.RemoveTrack(sender)
+		}
+	}
+}
+
+func (h liveHall) answered() time.Time {
+	me := h.room.LocalParticipant
+	answers, ok := answersOn(me.GetPublisherPeerConnection())
+	if !ok {
+		// Before a bot's first sound there is only the connection on which it hears.
+		answers, ok = answersOn(me.GetSubscriberPeerConnection())
+	}
+	if ok {
+		h.pulse.look(answers, time.Now())
+	}
+	return h.pulse.last
+}
+
+// answersOn counts LiveKit's answers to ICE, which asks every two seconds.
+func answersOn(at *webrtc.PeerConnection) (uint64, bool) {
+	if at == nil {
+		return 0, false
+	}
+	pair, ok := at.SCTP().Transport().ICETransport().GetSelectedCandidatePairStats()
+	return pair.ResponsesReceived, ok
 }
 
 // tidy matters after LiveKit went and came back: the SDK then publishes its old track once more.
@@ -155,7 +196,7 @@ func (v *liveVoice) isLost() bool {
 		v.hall.echo.forget()
 		return false
 	}
-	return v.hall.echo.isLost(time.Now())
+	return v.hall.echo.isLost(time.Now(), *v.hall.pulse)
 }
 
 func (h liveHall) guests() []guest {
