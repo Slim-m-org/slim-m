@@ -215,3 +215,32 @@ async fn a_private_create_that_fails_leaves_no_channel_behind() {
         "the channel row must not survive a transaction that could not finish writing its overwrites"
     );
 }
+
+/// A database error between the channel row and its counters: a row kept then would be a private channel without its restriction, and a retry would call it done.
+#[tokio::test]
+async fn a_create_the_database_stops_halfway_leaves_no_channel_behind() {
+    let (store, pool, _guard) =
+        support::new_store_with_pool("slimm-channel-create-private-test").await;
+    let (_token, admin) = register_admin(&store).await;
+    let id = ChannelId::generate();
+    let create = || {
+        store.create_channel_with_id(id, "secret", "text", None, Some(admin), Default::default())
+    };
+
+    sqlx::query(
+        "CREATE TRIGGER stop BEFORE INSERT ON channel_seq_counters
+         BEGIN SELECT RAISE(ABORT, 'stop'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    create().await.expect_err("the counters cannot be written");
+    sqlx::query("DROP TRIGGER stop")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(store.channel(id).await.unwrap().is_none());
+    assert!(create().await.unwrap().fresh, "the retry makes the channel");
+    assert!(store.channel_restricted(id).await.unwrap());
+}

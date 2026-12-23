@@ -103,5 +103,8 @@ mod space_settings_integrity;
 mod space_setup;
 mod space_themes_http;
 mod space_welcome;
+mod space_welcome_deletion;
+mod space_welcome_deletion_edges;
+mod space_welcome_deletion_failures;
 mod voice_transcript_setting;
 mod wide_id_lists;

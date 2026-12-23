@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::Handoff;
 use crate::store::{Cleared, ClosedAccount, DeletedAccount};
+use crate::store::{DetachedForward, Handoff};
 
 use super::super::AppState;
 
@@ -33,7 +33,7 @@ pub(in crate::http) async fn finish_closed_account(
     }
     super::super::linked_accounts::purge_avatar_files(state, user_id).await;
     super::super::dock::purge_module_member_data(state, user_id).await;
-    announce_closed_account(state, user_id, closed.handoff).await;
+    announce_closed_account(state, user_id, closed.handoff, &closed.rewritten).await;
     let background = state.clone();
     let clear = tokio::spawn(async move {
         let cleared = background.store.clear_account(user_id).await;
@@ -42,7 +42,15 @@ pub(in crate::http) async fn finish_closed_account(
     let _ = tokio::time::timeout(CLEAR_WAIT, clear).await;
 }
 
-async fn announce_closed_account(state: &AppState, user_id: UserId, handoff: Option<Handoff>) {
+async fn announce_closed_account(
+    state: &AppState,
+    user_id: UserId,
+    handoff: Option<Handoff>,
+    rewritten: &[DetachedForward],
+) {
+    // The post is last, so it stays in; a copy left out shows its old quote until it is refetched.
+    let live = &rewritten[rewritten.len().saturating_sub(MAX_ANNOUNCED_MESSAGES)..];
+    crate::forward_events::publish_detached(&state.store, &state.hub, live).await;
     super::announce_member_gone(state, user_id, true).await;
     // An evicted profile re-resolves to the tombstone, so cached author labels stop naming them.
     state.hub.publish(Event::ProfileChanged(user_id));
@@ -56,7 +64,7 @@ pub(in crate::http) async fn announce_deleted_account(
     user_id: UserId,
     deleted: DeletedAccount,
 ) {
-    announce_closed_account(state, user_id, deleted.handoff).await;
+    announce_closed_account(state, user_id, deleted.handoff, &deleted.rewritten).await;
     announce_cleared_account(
         state,
         Cleared {
