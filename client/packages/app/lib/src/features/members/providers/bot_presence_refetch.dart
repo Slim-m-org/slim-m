@@ -50,7 +50,13 @@ BotPresenceWatch watchBotPresence(
     try {
       final profile = await profiles.profile(userId);
       if (profile?.isBot ?? false) schedule();
-    } catch (_) {
+    } catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.sync,
+        'Whether a moved member is a bot',
+        error,
+        stack,
+      );
       // Unknown is treated as a bot: a needless fetch beats a list that stays wrong.
       schedule();
     }
