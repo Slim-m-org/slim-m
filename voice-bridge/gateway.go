@@ -229,6 +229,7 @@ func (c *Call) choose(line *Line, chosen choice) error {
 		"audio_codec": "opus", "video_codec": nil, "media_session_id": c.start.Session,
 	}})
 	c.settled = true
+	c.media.nudge()
 	c.ears.settled()
 	return nil
 }

@@ -112,6 +112,22 @@ func (m *Media) allowed(now time.Time) bool {
 	return true
 }
 
+// nudge sends the bot a packet without sound.
+//
+// discord.py's reader sleeps on its socket for up to 30 seconds and only a packet ends that. It
+// goes back to sleep on the old socket after a handshake, so without one it misses the answer to
+// its next discovery, and a bot that changes calls stays silent for that long.
+func (m *Media) nudge() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.seal == nil || m.sent >= lastNonce {
+		return
+	}
+	m.buf = m.seal.report(m.buf, m.ssrc, ownNonce(m.sent))
+	m.sent++
+	m.port.send(m.buf, m.at)
+}
+
 func (m *Media) say(said Said) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

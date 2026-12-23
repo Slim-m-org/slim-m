@@ -14,9 +14,9 @@ import (
 const (
 	// waitForBot is how long a call lives without the bot's own connection.
 	waitForBot = 60 * time.Second
-	// lingerFor is how long a bot that changed calls keeps its old connection, so that it hears
-	// of the new call before the old one closes.
-	lingerFor = 5 * time.Second
+	// lingerFor is how long a bot that changed calls keeps its old connection. discord.js takes
+	// the new address best before the old connection closes, discord.py only once it has closed.
+	lingerFor = 250 * time.Millisecond
 )
 
 // Call is one bot in one voice channel.
@@ -59,6 +59,7 @@ func (c *Call) attach(line *Line, media *Media) {
 	c.media, c.settled, c.seq, c.said = media, false, 0, nil
 	c.swap(line)
 	if old != nil {
+		old.nudge()
 		c.bridge.port.remove(old)
 	}
 	if c.ended {
@@ -137,7 +138,12 @@ func (c *Call) end(code int, why string, linger bool) {
 		if linger {
 			wait = lingerFor
 		}
-		time.AfterFunc(wait, func() { line.close(code, "Disconnected.") })
+		time.AfterFunc(wait, func() {
+			if media != nil {
+				media.nudge()
+			}
+			line.close(code, "Disconnected.")
+		})
 	}
 	c.server.send(Notice{Op: "ended", Why: why})
 	c.server.close(websocket.CloseNormalClosure, "")

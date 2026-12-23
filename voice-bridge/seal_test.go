@@ -97,3 +97,20 @@ func TestOwnNoncesAreDistinctAndNeverABots(t *testing.T) {
 		}
 	}
 }
+
+func TestAReportOpensUnderTheBotsKeyAndIsNotSound(t *testing.T) {
+	seal, err := newSeal(modeAES, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := seal.report(nil, 7, ownNonce(0))
+	nonce := make([]byte, seal.aead.NonceSize())
+	copy(nonce, report[len(report)-nonceTail:])
+	plain, err := seal.aead.Open(nil, nonce, report[8:len(report)-nonceTail], report[:8])
+	if err != nil || len(plain) != 0 {
+		t.Fatal("a library cannot open the report", err)
+	}
+	if _, err := seal.open(report); err == nil {
+		t.Fatal("the report was taken for sound")
+	}
+}

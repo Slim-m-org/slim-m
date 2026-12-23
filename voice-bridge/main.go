@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,10 +19,32 @@ import (
 )
 
 func main() {
+	// The image holds nothing but this program, so it also answers its own health check.
+	if len(os.Args) > 1 && os.Args[1] == "healthy" {
+		os.Exit(healthy())
+	}
 	if err := run(); err != nil {
 		slog.Error("the voice bridge stopped", "error", err)
 		os.Exit(1)
 	}
+}
+
+func healthy() int {
+	config, err := environment()
+	if err != nil {
+		return 1
+	}
+	_, port, _ := net.SplitHostPort(config.Listen)
+	client := http.Client{Timeout: 2 * time.Second}
+	reply, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		return 1
+	}
+	defer reply.Body.Close()
+	if reply.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }
 
 func run() error {

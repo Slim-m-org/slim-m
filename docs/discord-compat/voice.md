@@ -89,7 +89,7 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 ### The UDP port
 
 - One port for all bots, 50101 by default, next to LiveKit's range.
-- `BRIDGE_PUBLIC_ADDRESS` names the address that Ready tells a bot. Left empty it is looked up from the name of the Space, which is right unless a CDN sits in front of it or bots run on a network that cannot reach the public address.
+- `BRIDGE_PUBLIC_ADDRESS` (in `.env`: `VOICE_BRIDGE_PUBLIC_ADDRESS`) names the address that Ready tells a bot. Left empty it is looked up from the name of the Space, which is right unless a CDN sits in front of it or bots run on a network that cannot reach the public address.
 - Docker's port mapping and a router's forwarding are both fine: the bridge answers to where a packet came from.
 - When a bot was told the port and nothing arrives, the bridge logs that the port seems to be closed.
 

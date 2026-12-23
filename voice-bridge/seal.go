@@ -21,6 +21,8 @@ const (
 	nonceTail = 4
 	tagSize   = 16
 	opusType  = 0x78
+	// receiverReport is RTCP packet type 201.
+	receiverReport = 201
 )
 
 // modes is what a bot may choose from, the preferred one first.
@@ -110,6 +112,16 @@ func (s *Seal) close(buf []byte, said Said, nonce uint32) []byte {
 	var full [chacha20poly1305.NonceSizeX]byte
 	binary.BigEndian.PutUint32(full[:], nonce)
 	packet = s.aead.Seal(packet, full[:s.aead.NonceSize()], said.Payload, packet[:rtpHeader])
+	return binary.BigEndian.AppendUint32(packet, nonce)
+}
+
+// report builds an empty receiver report, the smallest packet a voice server may send.
+func (s *Seal) report(buf []byte, ssrc, nonce uint32) []byte {
+	packet := append(buf[:0], 0x80, receiverReport, 0, 1)
+	packet = binary.BigEndian.AppendUint32(packet, ssrc)
+	var full [chacha20poly1305.NonceSizeX]byte
+	binary.BigEndian.PutUint32(full[:], nonce)
+	packet = s.aead.Seal(packet, full[:s.aead.NonceSize()], nil, packet[:8])
 	return binary.BigEndian.AppendUint32(packet, nonce)
 }
 

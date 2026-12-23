@@ -8,12 +8,13 @@
 #   caddy      the only thing bound to 443. Terminates TLS automatically
 #              (Let's Encrypt) for the API domain.
 #
-# Four more are opt-in, each behind a compose profile named in
+# Five more are opt-in, each behind a compose profile named in
 # COMPOSE_PROFILES (see deploy/.env.example and deploy/README.md), and
 # `restore` is a one-off tool run by hand (docs/OPERATING.md):
 #   litestream continuously streams the SQLite file to S3-compatible
 #              storage; enable it once you have a real bucket.
 #   listener   the call-audio listener.
+#   voice-bridge  lets Discord voice bots into calls.
 #   backup     a nightly verified backup of the database, media and modules.
 #   web        the web client, routed from your own proxy.
 #
@@ -91,6 +92,10 @@ services:
       SLIMM_LISTENER_URL: ${SLIMM_LISTENER_URL:-}
       SLIMM_LISTENER_SECRET: ${SLIMM_LISTENER_SECRET:-}
       SLIMM_LISTENER_LIVEKIT_URL: ${SLIMM_LISTENER_LIVEKIT_URL:-}
+      # Discord voice bots: blank leaves them out of calls. The voice-bridge profile below runs the service.
+      SLIMM_VOICE_BRIDGE_URL: ${SLIMM_VOICE_BRIDGE_URL:-}
+      SLIMM_VOICE_BRIDGE_SECRET: ${SLIMM_VOICE_BRIDGE_SECRET:-}
+      SLIMM_VOICE_BRIDGE_LIVEKIT_URL: ${SLIMM_VOICE_BRIDGE_LIVEKIT_URL:-}
       # Both blank means push is off, which is a supported way to run; docs/OPERATING.md.
       SLIMM_PUSH_RELAY_URL: ${SLIMM_PUSH_RELAY_URL:-}
       SLIMM_PUSH_RELAY_KEY: ${SLIMM_PUSH_RELAY_KEY:-}
@@ -149,6 +154,35 @@ services:
           memory: 512M
         reservations:
           memory: 128M
+
+  # Optional bridge for Discord voice bots, off unless COMPOSE_PROFILES=voice-bridge; deploy/README.md, Discord voice bots.
+  voice-bridge:
+    <<: *hardened
+    profiles: ["voice-bridge"]
+    build:
+      context: .
+      dockerfile: docker/voice-bridge.Dockerfile
+    restart: unless-stopped
+    environment:
+      # The bridge refuses to start with fewer than 32 characters. Not `:?`, which compose would check even with the profile off.
+      BRIDGE_SECRET: ${SLIMM_VOICE_BRIDGE_SECRET:-}
+      BRIDGE_PUBLIC_ADDRESS: ${VOICE_BRIDGE_PUBLIC_ADDRESS:-}
+      BRIDGE_PUBLIC_PORT: ${VOICE_BRIDGE_UDP_PORT:-50101}
+      BRIDGE_MAX_CALLS: ${VOICE_BRIDGE_MAX_CALLS:-50}
+    ports:
+      - "${VOICE_BRIDGE_UDP_PORT:-50101}:50101/udp"
+    expose:
+      - "9500"
+    networks:
+      default: {}
+      internal:
+        aliases:
+          - voice-bridge-api
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 256M
 
   # Optional call-audio listener, off unless COMPOSE_PROFILES=listener; deploy/README.md, Call audio.
   listener:
