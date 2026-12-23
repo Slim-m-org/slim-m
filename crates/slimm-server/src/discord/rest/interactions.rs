@@ -177,7 +177,8 @@ async fn open(answering: Answering<'_>, callback: &Callback) -> Answer<Done> {
     if wire_kind(interaction.kind) == Some(MODAL_SUBMIT) {
         return Err(wrong_kind());
     }
-    let form = modal::form(&data::<Modal>(callback)?)?;
+    let mut form = modal::form(&data::<Modal>(callback)?)?;
+    modal::to_native_ids(answering.bot.view, &mut form).await?;
     let sent = callback
         .data
         .as_ref()

@@ -113,17 +113,20 @@ Server and client are done together, in one change with its own entry in `schema
 
 7 of the 40 bots wrap their fields in labels (18), and some of those put something else than a text field inside; 2 use the newest kinds.
 
-### What a person sees today
+### What the server does
 
-A label with a text field works: its label is the field's label, and its description is shown as the placeholder when there is none.
-Plain text between the fields is left out.
-A form with anything else in it is refused as a whole; the bot gets an error that names the field (`This server only shows text inputs in a modal.`), and no form opens for the person.
+It takes every kind in the table below from a bot and gives it to the app as a field with a `kind`, see `BotFormField` in `schema/openapi.yaml`.
+Native bots can use the same fields.
+Only the colour picker (28) and a component that is `disabled` are refused, with an error at their place, and no form opens for the person.
+A form of nothing but texts is refused too, since the native form needs a field.
 
-### What the server has to send for it
+The app sends what was typed in `fields` and what was chosen in `choices`.
+Each choice is checked against what the bot offered and what the person can see.
+The bot gets it back in the layout it sent, with Discord's numbers and the objects behind them in `resolved`.
 
-The native form holds only text fields, and its answers are one text for each field.
-Proposal: a `kind` on `BotFormField` (absent means text), with `options`, `min_values` and `max_values` as a menu on a message has them and a `description` of its own, and answers that may be a list of texts as well as one text.
-An older client would show an empty text field for such a control, so the client has to say that it can draw them; without that the server refuses the form as today.
+An app that knows only text fields shows one for every field, with "Update the app to answer this" in it.
+What the bot chose from the start is sent when the person leaves it alone; what they type there is refused with a sentence that says to update.
+Its "Submit" stays off while a required field has nothing in it, so a form that needs a choice can only be sent from a newer app.
 
 ### What the app must draw
 
@@ -133,7 +136,7 @@ Each field is its label, the description in small text below it, and then the co
 | --- | --- | --- | --- |
 | 4 | text | As today. | the text |
 | 3 | menu of up to 25 texts | The menu of a message, at full width. With `max_values` over 1 it stays open and shows a tick at each choice. | the chosen values |
-| 5, 6, 7, 8 | person, role, both, channel | A search field with the results below it, like the member search, and the chosen ones as chips. `default_values` are chosen at the start, `channel_types` limits the channels. | their ids |
+| 5, 6, 7, 8 | person, role, both, channel | A search field with the results below it, like the member search, and the chosen ones as chips. `default_values` are chosen at the start, `channel_kinds` limits the channels. | their ids |
 | 19 | files | The attachment picker with the chosen files as rows, up to `max_values` (at most 10). `file_types` limits what can be picked. | the uploaded files |
 | 21 | one of two to ten | Radio buttons, with an optional description for each. | the chosen value, or nothing |
 | 22 | any of one to ten | Checkboxes, with `min_values` and `max_values`. | the chosen values |
@@ -142,5 +145,6 @@ Each field is its label, the description in small text below it, and then the co
 
 - `required` is true when it is absent. "Send" stays off until every required field is filled and each choice has at least `min_values`.
 - What was entered stays when the form is refused, and the reason stands at the field.
-- Five fields are the most, so the dialog scrolls in a small window and "Send" stays visible.
+- Up to 40 fields and texts, so the dialog scrolls and "Send" stays visible.
+- A form with files says before it is sent that they go to this bot.
 - Order of work, by use: menus of texts, then people, roles and channels, then the rest.

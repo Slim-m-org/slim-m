@@ -22,6 +22,8 @@ mod emoji_and_text;
 mod expressions;
 mod file_edits;
 mod files;
+mod form_files;
+mod form_menus;
 mod forms;
 mod gateway;
 mod guild;

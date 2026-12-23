@@ -82,6 +82,7 @@ pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;
+mod form_choices;
 mod identity_proof;
 pub(crate) mod in_process;
 mod interaction_forms;
@@ -238,6 +239,7 @@ mod welcome;
 mod write_refusal;
 pub(crate) mod ws;
 
+pub(crate) use asset_response::only_as_download;
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;

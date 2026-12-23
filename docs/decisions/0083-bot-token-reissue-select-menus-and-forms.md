@@ -39,6 +39,27 @@ The server fills every field, rejects unknown keys, empty required fields, overl
 A press accepts one submission, recorded in the same migration (`submitted_id`, `submitted_fields`) by a conditional write: the same id with the same answers is a retry, anything else gets 409.
 Only the member the form was opened for may submit it, and only while the press is inside its 15 minutes.
 
+## Choices and files in a form (2026-12-23)
+
+A field has a `kind`: `select`, `radio`, `checkboxes`, `checkbox`, `people`, `roles`, `people_and_roles`, `channels` or `files` beside the text it was before.
+A form holds up to 40 fields and texts between them, as Discord's does, and a text field up to 4000 characters.
+What was chosen travels in `choices`, beside the texts in `fields`, so an older app and an older bot library read what they always read.
+
+An app older than this draws a text field for each field.
+The server therefore moves a bot's `placeholder` for the new kinds to `prompt` and says "Update the app to answer this" in its place, and refuses a text typed there with the same advice.
+The alternative, an app that says what it can draw, would have refused the whole form where most of it can be filled in.
+
+The server looks up every chosen person, role, channel and file.
+What the person cannot see answers like what does not exist, and is left out of what the bot chose from the start before the form is shown.
+A person somebody blocked can be chosen, since a refusal would tell who blocked whom.
+A channel the person sees and the bot does not is refused with a reason of its own.
+
+A file is an upload of the person's own, on no message.
+The bot may fetch it for 15 minutes after the form was sent, while it is in the Space, sees the channel and has the sign-in it had then; the grant is in memory only and the file is deleted afterwards unless something else has it.
+Through the Discord-compatible API the signed address alone is enough, because bot libraries fetch it without their token.
+Its signature names the bot, the file and the end, it is given in that one submission only, and it is always a download that no cache keeps and no preview shows.
+Files of a private answer still need the token.
+
 ## Client
 
 A select that picks one of at most eight options is the anchored menu (desktop-vs-mobile rule 2, a sheet under 600 wide through `ContextMenuRegion`).
@@ -54,4 +75,4 @@ The sheet waits for the bot to answer the submission and closes on `interaction.
 
 - Text inputs on a message, or a form opened without a press.
 - Persisting a half-filled form across a reload.
-- Select menus of users, roles or channels.
+- Select menus of users, roles or channels on a message.

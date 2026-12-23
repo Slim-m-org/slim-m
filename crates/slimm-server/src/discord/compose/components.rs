@@ -7,7 +7,8 @@
 
 use slimm_discord::component::{
     ACTION_ROW, BUTTON, CHANNEL_SELECT, Component, MENTIONABLE_SELECT, ROLE_SELECT, STRING_SELECT,
-    STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY, STYLE_SUCCESS, USER_SELECT,
+    STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY, STYLE_SUCCESS,
+    SelectOption as Offered, USER_SELECT,
 };
 use slimm_discord::emoji::PartialEmoji;
 use slimm_discord::error::FieldErrors;
@@ -79,19 +80,23 @@ pub(super) fn check_control(one: &Component, at: &str, wrong: &mut FieldErrors) 
             let said = "Must be between 1 and 25 in length.";
             wrong.add(&field("options"), "BASE_TYPE_BAD_LENGTH", said);
         }
-        for (number, option) in options.iter().enumerate() {
-            let part = |name: &str| field(&format!("options.{number}.{name}"));
-            wrong.length(&part("label"), &option.label, 1, OPTION_TEXT_MAX);
-            wrong.length(&part("value"), &option.value, 1, OPTION_TEXT_MAX);
-            let about = option.description.as_deref().unwrap_or("");
-            wrong.length(&part("description"), about, 0, OPTION_TEXT_MAX);
-        }
+        check_options(options, at, wrong);
     } else {
         let said = "Value of field \"type\" must be one of (2, 3, 5, 6, 7, 8).";
         wrong.add(&field("type"), "UNION_TYPE_CHOICES", said);
     }
     if let Some(id) = &one.custom_id {
         wrong.length(&field("custom_id"), id, 1, 100);
+    }
+}
+
+pub(in crate::discord) fn check_options(options: &[Offered], at: &str, wrong: &mut FieldErrors) {
+    for (number, option) in options.iter().enumerate() {
+        let part = |name: &str| format!("{at}.options.{number}.{name}");
+        wrong.length(&part("label"), &option.label, 1, OPTION_TEXT_MAX);
+        wrong.length(&part("value"), &option.value, 1, OPTION_TEXT_MAX);
+        let about = option.description.as_deref().unwrap_or("");
+        wrong.length(&part("description"), about, 0, OPTION_TEXT_MAX);
     }
 }
 
@@ -171,7 +176,11 @@ pub(super) async fn to_rows(
 
 /// The plain text a control shows. A custom emoji has no character of its own, so
 /// beside a text it is left out and alone it is written by name.
-fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
+pub(in crate::discord) fn label(
+    text: Option<&str>,
+    emoji: Option<&PartialEmoji>,
+    most: usize,
+) -> String {
     let text = text
         .map(str::trim)
         .filter(|text| !text.is_empty())
@@ -186,7 +195,7 @@ fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
     };
     match plain_label(&whole) {
         plain if draws_nothing(&plain) => NO_LABEL.to_owned(),
-        plain => plain.chars().take(MAX_LABEL_CHARS).collect(),
+        plain => plain.chars().take(most).collect(),
     }
 }
 
@@ -198,7 +207,7 @@ fn small_text(text: Option<&String>) -> Option<String> {
 
 /// A link the app would not open, such as `discord://`, becomes a button nobody can press.
 fn button(sent: &Component, extras: &mut Extras) -> Button {
-    let shown = label(sent.label.as_deref(), sent.emoji.as_ref());
+    let shown = label(sent.label.as_deref(), sent.emoji.as_ref(), MAX_LABEL_CHARS);
     let address = sent.url.as_ref().filter(|_| sent.style == Some(STYLE_LINK));
     let opens = address.and_then(|url| checked_link(url, is_hidden_char).ok());
     let dead = address.is_some() && opens.is_none();
@@ -266,7 +275,7 @@ async fn menu(view: &View, sent: &Component, extras: &mut Extras) -> anyhow::Res
 fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
     let mut options = Vec::new();
     for option in sent.options.as_deref().unwrap_or_default() {
-        let shown = label(Some(&option.label), option.emoji.as_ref());
+        let shown = label(Some(&option.label), option.emoji.as_ref(), MAX_LABEL_CHARS);
         if shown != option.label {
             kept.option_labels
                 .insert(option.value.clone(), option.label.clone());

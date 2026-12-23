@@ -41,6 +41,19 @@ pub(super) fn forbid_caching(headers: &mut HeaderMap) {
     );
 }
 
+/// Makes a file one to save and never to show, and keeps it out of every cache.
+pub(crate) fn only_as_download(headers: &mut HeaderMap) {
+    forbid_caching(headers);
+    let shown = headers.get(header::CONTENT_DISPOSITION);
+    let shown = shown.and_then(|value| value.to_str().ok());
+    let name = shown.and_then(|value| value.strip_prefix("inline"));
+    if let Some(name) = name
+        && let Ok(saved) = HeaderValue::from_str(&format!("attachment{name}"))
+    {
+        headers.insert(header::CONTENT_DISPOSITION, saved);
+    }
+}
+
 /// Sets the security and caching headers every asset response carries,
 /// buffered ([`serve`]) or streamed ([`serve_ranged`]), so both are governed
 /// by one definition rather than two that can drift.
@@ -125,6 +138,18 @@ mod tests {
                 .unwrap();
             assert_eq!(nosniff, "nosniff");
         }
+    }
+
+    #[test]
+    fn a_picture_only_to_be_saved_keeps_its_name() {
+        let mut headers = HeaderMap::new();
+        apply_asset_headers(&mut headers, "image/png", "caf\u{e9}.png");
+        only_as_download(&mut headers);
+        let said = headers[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(said.starts_with("attachment; filename="), "{said}");
+        assert!(said.contains("filename*=UTF-8''caf"), "{said}");
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(headers["x-content-type-options"], "nosniff");
     }
 
     /// Anything the allowlist does not recognize is stored as generic binary

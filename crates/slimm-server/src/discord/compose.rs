@@ -23,7 +23,7 @@ use super::view::View;
 use crate::components::ComponentRow;
 use crate::ids::{ChannelId, UserId};
 
-mod components;
+pub(super) mod components;
 mod embeds;
 mod files;
 mod layout;
@@ -250,7 +250,7 @@ async fn names_for(
     native_names(view, &texts).await
 }
 
-async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<NativeNames> {
+pub(super) async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<NativeNames> {
     let mut names = NativeNames::default();
     let ids = view.ids();
     for (_, token) in texts.iter().flat_map(|text| scan_discord(text)) {

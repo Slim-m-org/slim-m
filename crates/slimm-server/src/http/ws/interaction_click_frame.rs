@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::http::messages::AttachmentDto;
 use crate::store::{Interaction, InteractionInput};
 
 #[derive(Serialize)]
@@ -29,6 +30,12 @@ pub(super) struct InteractionClickFrame {
     /// A submitted form's answers by field `custom_id`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     fields: BTreeMap<String, String>,
+    /// What was chosen in its fields that are not texts, by field `custom_id`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    choices: BTreeMap<String, Vec<String>>,
+    /// The files among them, which the bot may fetch for the next quarter of an hour.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<AttachmentDto>,
     /// The press the form was opened on, on a submitted form.
     #[serde(skip_serializing_if = "Option::is_none")]
     origin_interaction_id: Option<String>,
@@ -51,7 +58,9 @@ impl InteractionClickFrame {
             user_display_name: clicker_display_name.to_owned(),
             created_at: interaction.created_at,
             values: input.values.clone(),
-            fields: input.fields.clone(),
+            fields: input.answers.fields.clone(),
+            choices: input.answers.choices.clone(),
+            attachments: input.files.iter().cloned().map(Into::into).collect(),
             origin_interaction_id: input.origin_id.map(|id| id.to_string()),
         }
     }

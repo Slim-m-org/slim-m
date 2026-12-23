@@ -4,8 +4,9 @@
 //! Discord's files are open to whoever has the link. Ours are not, so a link is
 //! signed for one bot and for one to two days, and is checked again when it is used: a
 //! bot that lost sight of the channel gets nothing. The file of a private answer needs that bot's
-//! token as well. Pictures carry a keyed hash
-//! in their address, so only somebody who was shown the person can load them.
+//! token as well. One a person gave in a form is a download for a quarter of an hour, for the
+//! sign-in the bot had then. Pictures carry a keyed hash in their address, so only somebody who
+//! was shown the person can load them.
 
 mod default_avatar;
 mod pointed;
@@ -35,8 +36,10 @@ use super::ids::Ids;
 use super::native::{Native, segment};
 use super::sign_in::sign_in;
 use super::view::picture_hash;
+use crate::form_files::FormFile;
 use crate::http;
 use crate::ids::{EmojiId, UserId};
+use crate::private_files::given_in_form;
 use crate::store::now_ms;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -82,14 +85,66 @@ pub(crate) struct FileLink<'a> {
     pub(crate) hash: &'a str,
     pub(crate) name: &'a str,
     pub(crate) reader: Uuid,
-    /// Whether the address alone is not enough.
-    pub(crate) private: bool,
+    pub(crate) access: Access,
+}
+
+/// What it takes to load a file beside its address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    /// Nothing, but the bot must still see the file.
+    Address,
+    /// The bot's token, since a private answer has it.
+    Token,
+    /// Nothing until this time, and the bot must still be the one it was given to.
+    FromForm(i64),
+}
+
+/// The value of `p` in the address of a file from a form.
+pub(crate) const FROM_FORM: &str = "2";
+
+impl Access {
+    /// Of a file on a message.
+    pub(crate) fn on_message(is_private: bool) -> Self {
+        if is_private {
+            Self::Token
+        } else {
+            Self::Address
+        }
+    }
+
+    fn read(mark: Option<&str>, until: i64) -> Option<Self> {
+        match mark {
+            None => Some(Self::Address),
+            Some("1") => Some(Self::Token),
+            Some(FROM_FORM) => Some(Self::FromForm(until)),
+            Some(_) => None,
+        }
+    }
+
+    fn mark(self) -> String {
+        match self {
+            Self::Address => String::new(),
+            Self::Token => "&p=1".to_owned(),
+            Self::FromForm(_) => format!("&p={FROM_FORM}"),
+        }
+    }
+
+    fn purpose(self) -> &'static [u8] {
+        match self {
+            Self::Address => b"file",
+            Self::Token => b"private file",
+            Self::FromForm(_) => b"form file",
+        }
+    }
 }
 
 impl FileLink<'_> {
     pub(crate) fn signed_path(&self, key: &[u8; 32]) -> String {
-        // Until the end of tomorrow: the link stays the same all day, so caches work.
-        let until = (now_ms() / DAY_MS + 2) * DAY_MS;
+        let until = match self.access {
+            Access::FromForm(until) => until,
+            // Until the end of tomorrow: the link stays the same all day, so caches work.
+            _ => (now_ms() / DAY_MS + 2) * DAY_MS,
+        };
         format!(
             "/cdn/attachments/{}/{}/{}?ex={until:x}&is={}&a={}&hm={}{}",
             self.channel,
@@ -97,15 +152,15 @@ impl FileLink<'_> {
             segment(self.name),
             self.reader.simple(),
             self.hash,
-            sign(key, (self.hash, self.private), self.reader, until),
-            if self.private { "&p=1" } else { "" },
+            sign(key, (self.hash, self.access), self.reader, until),
+            self.access.mark(),
         )
     }
 }
 
-fn sign(key: &[u8; 32], (hash, private): (&str, bool), reader: Uuid, until: i64) -> String {
+fn sign(key: &[u8; 32], (hash, access): (&str, Access), reader: Uuid, until: i64) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length works");
-    mac.update(if private { b"private file" } else { b"file" });
+    mac.update(access.purpose());
     mac.update(reader.as_bytes());
     mac.update(&until.to_be_bytes());
     mac.update(hash.as_bytes());
@@ -124,8 +179,8 @@ struct Signature {
     is: Uuid,
     a: String,
     hm: String,
-    /// Ours: there when the address alone is not enough.
-    p: Option<u8>,
+    /// Ours, see [`Access`].
+    p: Option<String>,
 }
 
 fn bot_token(headers: &HeaderMap) -> Option<&str> {
@@ -143,14 +198,23 @@ async fn attachment(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let until = i64::from_str_radix(&link.ex, 16).unwrap_or(0);
-    let is_private = link.p.is_some();
-    if until < now_ms() || !same(&link.hm, &sign(&key, (&link.a, is_private), link.is, until)) {
+    let Some(access) = Access::read(link.p.as_deref(), until) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if until <= now_ms() || !same(&link.hm, &sign(&key, (&link.a, access), link.is, until)) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let store = &discord.app.store;
-    let reader = match is_private {
-        true => sign_in(store, bot_token(&headers).unwrap_or_default()).await,
-        false => store.live_bot_session(UserId(link.is)).await,
+    let (store, bot) = (&discord.app.store, UserId(link.is));
+    if let Access::FromForm(_) = access {
+        let is_this = |file: &FormFile| file.expires_at() == until;
+        let given = given_in_form(&discord.app, bot, &link.a, is_this).await;
+        if given.is_none() {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+    }
+    let reader = match access {
+        Access::Token => sign_in(store, bot_token(&headers).unwrap_or_default()).await,
+        Access::Address | Access::FromForm(_) => store.live_bot_session(bot).await,
     };
     let reader = reader.ok().flatten();
     let Some(reader) = reader.filter(|reader| reader.user_id.0 == link.is) else {
@@ -164,7 +228,11 @@ async fn attachment(
         return StatusCode::NOT_FOUND.into_response();
     };
     let native = Native::new(discord.native.clone(), reader, Arc::default());
-    native.respond(request).await
+    let mut response = native.respond(request).await;
+    if let Access::FromForm(_) = access {
+        http::only_as_download(response.headers_mut());
+    }
+    response
 }
 
 /// `hash.png?size=128` as the hash alone.
@@ -272,16 +340,21 @@ mod tests {
     #[test]
     fn a_signature_covers_the_reader_the_file_and_the_time() {
         let (key, reader) = ([1; 32], Uuid::now_v7());
-        let right = sign(&key, ("ab", false), reader, 5);
-        assert!(same(&right, &sign(&key, ("ab", false), reader, 5)));
-        for other in [
-            sign(&[2; 32], ("ab", false), reader, 5),
-            sign(&key, ("ab", true), reader, 5),
-            sign(&key, ("ac", false), reader, 5),
-            sign(&key, ("ab", false), Uuid::now_v7(), 5),
-            sign(&key, ("ab", false), reader, 6),
-        ] {
-            assert!(!same(&right, &other));
+        for access in [Access::Address, Access::Token, Access::FromForm(5)] {
+            let right = sign(&key, ("ab", access), reader, 5);
+            assert!(same(&right, &sign(&key, ("ab", access), reader, 5)));
+            for other in [
+                sign(&[2; 32], ("ab", access), reader, 5),
+                sign(&key, ("ac", access), reader, 5),
+                sign(&key, ("ab", access), Uuid::now_v7(), 5),
+                sign(&key, ("ab", access), reader, 6),
+            ] {
+                assert!(!same(&right, &other));
+            }
+            for other in [Access::Address, Access::Token, Access::FromForm(5)] {
+                let is_same = same(&right, &sign(&key, ("ab", other), reader, 5));
+                assert_eq!(is_same, access == other);
+            }
         }
     }
 

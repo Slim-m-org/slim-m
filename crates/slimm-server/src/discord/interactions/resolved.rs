@@ -2,6 +2,7 @@
 //! The objects behind the ids in a command's options or a menu's values.
 
 use serde_json::Value;
+use slimm_discord::attachment::Attachment;
 use slimm_discord::command::option;
 use slimm_discord::component::{CHANNEL_SELECT, MENTIONABLE_SELECT, ROLE_SELECT, USER_SELECT};
 use slimm_discord::ids::Snowflake;
@@ -12,8 +13,8 @@ use crate::discord::view::View;
 use crate::ids::{ChannelId, MessageId, UserId};
 
 pub(super) struct Finder<'a> {
-    view: &'a View,
-    channel: ChannelId,
+    pub(super) view: &'a View,
+    pub(super) channel: ChannelId,
     found: Resolved,
 }
 
@@ -120,8 +121,25 @@ impl<'a> Finder<'a> {
         Ok(true)
     }
 
+    pub(super) fn file(&mut self, file: Attachment) -> anyhow::Result<()> {
+        let id = file.id.to_string();
+        self.found
+            .attachments
+            .insert(id, serde_json::to_value(file)?);
+        Ok(())
+    }
+
     /// Only a channel the bot sees: whoever ran the command may see more than it does.
     async fn channel_at(&mut self, id: Snowflake) -> anyhow::Result<()> {
+        if let Some(category) = self.view.category_at(id).await? {
+            let bot = self.view.bot();
+            let bits = self.view.store().base_permissions(bot).await?;
+            let mut shown = serde_json::to_value(self.view.category(&category).await?)?;
+            let bits = self.view.rights_shown(bot, bits, None).await?;
+            shown["permissions"] = Value::from(bits.to_string());
+            self.found.channels.insert(id.to_string(), shown);
+            return Ok(());
+        }
         let Some(channel) = self.view.ids().find_channel(id).await? else {
             return Ok(());
         };

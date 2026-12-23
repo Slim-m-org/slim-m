@@ -2,15 +2,14 @@
 //! A button click awaiting the bot's answer. See
 //! `docs/decisions/0039-bot-message-buttons.md`.
 
-use std::collections::BTreeMap;
-
 use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
-use crate::components::{INTERACTION_WINDOW_MS, form::Form};
+use crate::components::INTERACTION_WINDOW_MS;
+use crate::components::form::{Answers, Form};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 
-use super::{Store, now_ms};
+use super::{AttachmentSummary, Store, now_ms};
 
 /// What was used: a button on a message, a choice from its select menu, a form
 /// submitted, a bot's entry in a message's menu, or a bot's control in a call.
@@ -58,7 +57,9 @@ pub struct InteractionInput {
     /// The values chosen from a select menu.
     pub values: Vec<String>,
     /// A form's answers by field `custom_id`.
-    pub fields: BTreeMap<String, String>,
+    pub answers: Answers,
+    /// What was given to the bot in the form, which it may fetch while the interaction lives.
+    pub files: Vec<AttachmentSummary>,
     /// The press a form was opened on, so a bot can tell which one it answers.
     pub origin_id: Option<InteractionId>,
     /// Which command was run, and with what.
@@ -231,15 +232,15 @@ impl Store {
         )
     }
 
-    /// Accepts `submit_id` with `fields` as the one submission this press will
+    /// Accepts `submit_id` with `answers` as the one submission this press will
     /// ever deliver. One conditional write, so racing submissions cannot both win.
     pub async fn claim_form_submission(
         &self,
         press: InteractionId,
         submit_id: InteractionId,
-        fields: &BTreeMap<String, String>,
+        answers: &Answers,
     ) -> anyhow::Result<SubmissionClaim> {
-        let json = serde_json::to_string(fields)?;
+        let json = serde_json::to_string(answers)?;
         let claimed = sqlx::query(
             "UPDATE interactions SET submitted_id = ?, submitted_fields = ?
              WHERE id = ? AND submitted_id IS NULL",
