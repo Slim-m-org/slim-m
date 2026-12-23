@@ -12,6 +12,7 @@ mod host_run_races;
 mod host_run_runs;
 mod host_run_world;
 mod install;
+mod judged_in_the_write;
 mod route_walk;
 mod runs;
 mod runs_world;

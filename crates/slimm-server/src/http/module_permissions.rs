@@ -173,15 +173,16 @@ async fn grant(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_roles(&judging, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
-    let role = state
+    let role = judging
         .store
         .role(role_id)
         .await?
         .ok_or(ApiError::NotFound("role not found"))?;
-    authorize_change(&state, ctx.user_id, &role, (&module_id, &perm_key)).await?;
+    authorize_change(&judging, ctx.user_id, &role, (&module_id, &perm_key)).await?;
 
     match state
         .store
@@ -209,12 +210,13 @@ async fn revoke(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_roles(&judging, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
     // A missing role is skipped, not 404ed: revoking from it stays the idempotent no-op it was.
-    if let Some(role) = state.store.role(role_id).await? {
-        authorize_change(&state, ctx.user_id, &role, (&module_id, &perm_key)).await?;
+    if let Some(role) = judging.store.role(role_id).await? {
+        authorize_change(&judging, ctx.user_id, &role, (&module_id, &perm_key)).await?;
     }
 
     state

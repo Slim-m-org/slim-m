@@ -48,8 +48,9 @@ async fn reorder(
     State(state): State<AppState>,
     Json(req): Json<ReorderRolesRequest>,
 ) -> Result<Json<Vec<RoleDto>>, ApiError> {
-    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_roles(&judging, ctx.user_id).await?;
 
     let ordered = req
         .role_ids
@@ -66,7 +67,7 @@ async fn reorder(
         })
         .transpose()?;
 
-    let ladder = Ladder::of(&state, ctx.user_id).await?;
+    let ladder = Ladder::of(&judging, ctx.user_id).await?;
     let caller = (!ladder.exempt()).then_some(ctx.user_id);
     let reordered = state
         .store

@@ -81,14 +81,14 @@ impl Store {
         bot_user_id: UserId,
         prefix: &str,
     ) -> Result<(), SetBotPrefixError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await.map_err(SetBotPrefixError::Internal)?;
         self.set_bot_prefix_in(turn, bot_user_id, prefix).await
     }
 
     /// [`Self::set_bot_prefix`] in a turn the caller judged under.
     pub async fn set_bot_prefix_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         bot_user_id: UserId,
         prefix: &str,
     ) -> Result<(), SetBotPrefixError> {

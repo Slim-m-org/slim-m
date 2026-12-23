@@ -22,7 +22,7 @@ use super::extract::{
     Authed, AuthedLimited, Bytes, Json, Query, WRITE, enforce, require_human, require_manage_server,
 };
 use super::messages::parse_uuid;
-use super::participant::Participant;
+use super::participant::{Participant, require_not_timed_out};
 use super::post_commit::run_to_completion;
 use super::reauth::{password_in_body, require_password_for_admin_token};
 use super::role_ladder::Ladder;
@@ -242,10 +242,14 @@ async fn create(
         None => DEFAULT_BOT_PREFIX.to_owned(),
     };
 
-    let turn = turn_for(&state, ctx.user_id).await?;
-    let now_held = state.store.base_permissions(ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_server(&judging, ctx.user_id).await?;
+    require_not_timed_out(&judging, ctx.user_id).await?;
+    let now_held = judging.store.base_permissions(ctx.user_id).await?;
     grantable(now_held, body.permissions)?;
-    reach_new_bot(&state, ctx.user_id).await?;
+    if reach_new_bot(&judging, ctx.user_id).await? != shared_grant {
+        return Err(ApiError::Conflict("the Bots role just changed"));
+    }
     match state
         .store
         .create_bot_with_prefix_in(
@@ -297,8 +301,9 @@ async fn revoke(
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_server(&state, ctx.user_id).await?;
     let bot_id = UserId(parse_uuid(&bot_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
-    guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_server(&judging, ctx.user_id).await?;
+    guard_over_bot(&judging, ctx.user_id, bot_id).await?;
     let Some(revoked) = state.store.revoke_bot_in(turn, bot_id, ctx.user_id).await? else {
         return Err(ApiError::NotFound("no such bot"));
     };
@@ -322,9 +327,11 @@ async fn reissue_token(
     let password = password_in_body(&body)?;
     require_password_for_admin_token(&state, ctx.user_id, held, password.as_deref()).await?;
     // Judged again in the turn: the password check is too slow to hold it through.
-    let turn = turn_for(&state, ctx.user_id).await?;
-    guard_over_bot(&state, ctx.user_id, bot_id).await?;
-    if state.store.granted_base_permissions(bot_id).await? != held {
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_server(&judging, ctx.user_id).await?;
+    require_not_timed_out(&judging, ctx.user_id).await?;
+    guard_over_bot(&judging, ctx.user_id, bot_id).await?;
+    if judging.store.granted_base_permissions(bot_id).await? != held {
         return Err(ApiError::Conflict("that bot's permissions just changed"));
     }
     match state
@@ -372,11 +379,12 @@ async fn set_permissions(
     require_password_for_admin_token(&state, ctx.user_id, permissions, req.password.as_deref())
         .await?;
 
-    let turn = turn_for(&state, ctx.user_id).await?;
-    let (ladder, current) = guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_server(&judging, ctx.user_id).await?;
+    let (ladder, current) = guard_over_bot(&judging, ctx.user_id, bot_id).await?;
     ladder.reach_role(current.as_ref().map_or(0, |role| role.position))?;
     grantable(
-        state.store.base_permissions(ctx.user_id).await?,
+        judging.store.base_permissions(ctx.user_id).await?,
         req.permissions,
     )?;
     match state
@@ -410,8 +418,9 @@ async fn set_prefix(
     require_manage_server(&state, ctx.user_id).await?;
     require_human(&state, ctx.user_id).await?;
     let bot_id = UserId(parse_uuid(&bot_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
-    guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_server(&judging, ctx.user_id).await?;
+    guard_over_bot(&judging, ctx.user_id, bot_id).await?;
     let prefix = req.prefix.trim();
     validate_bot_prefix(prefix).map_err(ApiError::BadRequest)?;
 

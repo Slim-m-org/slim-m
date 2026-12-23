@@ -465,7 +465,7 @@ async fn install(
         let (manifest, files) = dock_package::stored_file_module(&state, &id).await?;
         let artifact = ArtifactSource::Bytes(files);
         let repo = Some(sources::FILE_REPO);
-        return install_manifest(&state, &manifest, artifact, &req, repo, ctx.user_id)
+        return install_manifest(&state, &manifest, artifact, &req, repo, &ctx)
             .await
             .map(Json);
     }
@@ -479,7 +479,7 @@ async fn install(
         origin: &origin,
     };
     let repo = resolved.repo.as_deref();
-    install_manifest(&state, &manifest, artifact, &req, repo, ctx.user_id)
+    install_manifest(&state, &manifest, artifact, &req, repo, &ctx)
         .await
         .map(Json)
 }

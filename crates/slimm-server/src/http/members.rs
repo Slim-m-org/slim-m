@@ -157,8 +157,9 @@ async fn apply_timeout(
     Json(req): Json<TimeoutRequest>,
 ) -> Result<Json<TimeoutDto>, ApiError> {
     let target = UserId(parse_uuid(&user_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
 
     if req.duration_seconds <= 0 {
         return Err(ApiError::BadRequest("duration must be positive"));
@@ -208,8 +209,9 @@ async fn lift_timeout(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
 
     if state
         .store
@@ -246,8 +248,9 @@ async fn remove_member(
 ) -> Result<StatusCode, ApiError> {
     let req = removal_request(&body)?;
     let target = UserId(parse_uuid(&user_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
-    authorize(&state, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
 
     let reason = validate_reason(req.reason.as_deref(), false)?;
     match state
@@ -298,8 +301,9 @@ async fn restore_member(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
-    authorize(&state, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
 
     if state
         .store
@@ -336,17 +340,18 @@ async fn delete_member_account(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
-    let turn = turn_for(&state, ctx.user_id).await?;
     require(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require(&judging, ctx.user_id, Permissions::ADMINISTRATOR).await?;
 
     if target == ctx.user_id {
         return Err(ApiError::BadRequest(
             "delete your own account with DELETE /account",
         ));
     }
-    Ladder::of(&state, ctx.user_id)
+    Ladder::of(&judging, ctx.user_id)
         .await?
-        .reach_member(&state, target)
+        .reach_member(&judging, target)
         .await?;
 
     let closed = match state

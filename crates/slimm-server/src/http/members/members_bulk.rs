@@ -98,8 +98,9 @@ async fn bulk_remove(
     Json(req): Json<BulkRemovalRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
-    authorize_all(&state, ctx.user_id, &targets, Permissions::BAN_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize_all(&judging, ctx.user_id, &targets, Permissions::BAN_MEMBERS).await?;
 
     let reason = validate_reason(req.reason.as_deref(), false)?;
     match state
@@ -136,8 +137,9 @@ async fn bulk_timeout(
     Json(req): Json<BulkTimeoutRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
-    authorize_all(&state, ctx.user_id, &targets, Permissions::KICK_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize_all(&judging, ctx.user_id, &targets, Permissions::KICK_MEMBERS).await?;
 
     if req.duration_seconds <= 0 {
         return Err(ApiError::BadRequest("duration must be positive"));

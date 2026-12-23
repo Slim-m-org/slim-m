@@ -66,7 +66,7 @@ impl From<anyhow::Error> for RemoveMemberError {
 impl Store {
     /// Refuses, as a write of a credential does, an actor who was put out before the turn began.
     pub async fn still_here(&self, turn: &mut Turn, actor: UserId) -> anyhow::Result<()> {
-        must_be_here(&mut turn.0, actor).await
+        must_be_here(&mut turn.tx, actor).await
     }
 
     /// Removes a member and tears down their live access, returning the
@@ -105,7 +105,7 @@ impl Store {
         removed_by: UserId,
         reason: Option<&str>,
     ) -> Result<Option<Vec<SessionId>>, RemoveMemberError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.apply_removal_in(turn, user_id, removed_by, reason)
             .await
     }
@@ -113,7 +113,7 @@ impl Store {
     /// [`Self::apply_removal`] in a turn the caller judged under.
     pub async fn apply_removal_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         removed_by: UserId,
         reason: Option<&str>,
@@ -146,14 +146,14 @@ impl Store {
         user_id: UserId,
         restored_by: UserId,
     ) -> anyhow::Result<bool> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.restore_to_space_in(turn, user_id, restored_by).await
     }
 
     /// [`Self::restore_to_space`] in a turn the caller judged under.
     pub async fn restore_to_space_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         restored_by: UserId,
     ) -> anyhow::Result<bool> {

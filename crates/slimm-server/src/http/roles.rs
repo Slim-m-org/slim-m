@@ -188,10 +188,11 @@ async fn create(
     State(state): State<AppState>,
     Json(req): Json<CreateRoleRequest>,
 ) -> Result<Json<RoleDto>, ApiError> {
-    let turn = turn_for(&state, ctx.user_id).await?;
-    let caller_permissions = require_manage_roles(&state, ctx.user_id).await?;
+    require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    let caller_permissions = require_manage_roles(&judging, ctx.user_id).await?;
     // A new role starts at the bottom; a caller must be able to manage it once it exists.
-    Ladder::of(&state, ctx.user_id).await?.reach_role(0)?;
+    Ladder::of(&judging, ctx.user_id).await?.reach_role(0)?;
 
     let name = validate_role_name(&req.name)?;
     let permissions = grantable(caller_permissions, req.permissions)?;
@@ -201,7 +202,7 @@ async fn create(
         .map(|raw| parse_uuid(raw).map(RoleId))
         .transpose()?
         .unwrap_or_else(RoleId::generate);
-    require_distinct_role_name(&state, name, id).await?;
+    require_distinct_role_name(&judging, name, id).await?;
 
     // Never `@everyone`: exactly one exists, seeded only by
     // `Store::bootstrap_deployment`, and this endpoint cannot ask for it.
@@ -245,13 +246,14 @@ async fn update(
     State(state): State<AppState>,
     Json(req): Json<UpdateRoleRequest>,
 ) -> Result<Json<RoleDto>, ApiError> {
-    let turn = turn_for(&state, ctx.user_id).await?;
-    let caller_permissions = require_manage_roles(&state, ctx.user_id).await?;
+    require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    let caller_permissions = require_manage_roles(&judging, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
 
     let name = req.name.as_deref().map(validate_role_name).transpose()?;
     if let Some(name) = name {
-        require_distinct_role_name(&state, name, role_id).await?;
+        require_distinct_role_name(&judging, name, role_id).await?;
     }
     let permissions = req
         .permissions
@@ -270,17 +272,17 @@ async fn update(
     }
 
     if permissions.is_some_and(|bits| bits.intersects(Permissions::TRIAL_FORBIDDEN))
-        && state.store.role_has_trial_member(role_id).await?
+        && judging.store.role_has_trial_member(role_id).await?
     {
         return Err(ApiError::ForbiddenBecause(TRIAL_ROLE_REFUSED));
     }
 
     // Read before the write, against granted permissions; see `escalation`.
-    let before = state.store.role(role_id).await?;
+    let before = judging.store.role(role_id).await?;
     if let Some(current) = &before {
-        Ladder::of(&state, ctx.user_id).await?.reach(current)?;
+        Ladder::of(&judging, ctx.user_id).await?.reach(current)?;
         escalation_guard(
-            caller_granted(&state, ctx.user_id).await?,
+            caller_granted(&judging, ctx.user_id).await?,
             current.permissions,
         )?;
     }
@@ -315,16 +317,17 @@ async fn delete(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_roles(&judging, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
 
     // Read before the mutating write; see `update`'s identical note.
-    let before = state.store.role(role_id).await?;
+    let before = judging.store.role(role_id).await?;
     if let Some(current) = &before {
-        Ladder::of(&state, ctx.user_id).await?.reach(current)?;
+        Ladder::of(&judging, ctx.user_id).await?.reach(current)?;
         escalation_guard(
-            caller_granted(&state, ctx.user_id).await?,
+            caller_granted(&judging, ctx.user_id).await?,
             current.permissions,
         )?;
     }
@@ -354,23 +357,27 @@ async fn assign(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_roles(&judging, ctx.user_id).await?;
     let user_id = UserId(parse_uuid(&user_id)?);
     let role_id = RoleId(parse_uuid(&role_id)?);
 
-    let role = state
+    let role = judging
         .store
         .role(role_id)
         .await?
         .ok_or(ApiError::NotFound("role not found"))?;
     hand_assignable(&role)?;
-    let ladder = Ladder::of(&state, ctx.user_id).await?;
+    let ladder = Ladder::of(&judging, ctx.user_id).await?;
     ladder.spare_owner(user_id)?;
     ladder.reach_role(role.position)?;
-    escalation_guard(caller_granted(&state, ctx.user_id).await?, role.permissions)?;
+    escalation_guard(
+        caller_granted(&judging, ctx.user_id).await?,
+        role.permissions,
+    )?;
 
-    let target = state
+    let target = judging
         .store
         .user_profile(user_id)
         .await?
@@ -380,7 +387,7 @@ async fn assign(
     }
 
     if role.permissions.intersects(Permissions::TRIAL_FORBIDDEN)
-        && state.store.is_trial_account(user_id).await?
+        && judging.store.is_trial_account(user_id).await?
     {
         return Err(ApiError::ForbiddenBecause(TRIAL_ROLE_REFUSED));
     }
@@ -410,19 +417,23 @@ async fn unassign(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_roles(&judging, ctx.user_id).await?;
     let user_id = UserId(parse_uuid(&user_id)?);
     let role_id = RoleId(parse_uuid(&role_id)?);
 
-    let role = state.store.role(role_id).await?;
+    let role = judging.store.role(role_id).await?;
     if let Some(role) = &role {
         hand_assignable(role)?;
-        let ladder = Ladder::of(&state, ctx.user_id).await?;
+        let ladder = Ladder::of(&judging, ctx.user_id).await?;
         ladder.spare_owner(user_id)?;
         // Also what keeps a caller from dropping their own highest role.
         ladder.reach_role(role.position)?;
-        escalation_guard(caller_granted(&state, ctx.user_id).await?, role.permissions)?;
+        escalation_guard(
+            caller_granted(&judging, ctx.user_id).await?,
+            role.permissions,
+        )?;
     }
 
     match state.store.unassign_role_in(turn, user_id, role_id).await {

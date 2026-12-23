@@ -11440,6 +11440,7 @@ paths:
         holding the requested `permissions` (default none). Refused for a
         caller that is itself a bot, so one compromised credential cannot
         mint another that survives revoking it.
+        A 409 also answers a Bots role that changed while the request ran.
 
         The bot is assigned a command prefix: the `prefix` sent, else a free
         one the server picks. Two bots may share a prefix, but the server
@@ -14288,6 +14289,7 @@ paths:
         Revokes the connector's token, closes its sockets and mints a new one,
         shown only in this answer (decision 0090). A bot is refused. For a
         connector that holds ADMINISTRATOR the caller must also send their own password.
+        A 409 also answers a connector whose permissions changed while the request ran.
       requestBody:
         required: false
         content:

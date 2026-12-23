@@ -8,6 +8,7 @@
 //! written, so a clear restores it.
 
 use crate::http::space_owner::turn_for;
+use crate::store::SessionContext;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -47,6 +48,20 @@ struct NicknameRequest {
     nickname: String,
 }
 
+/// The right a nickname change takes, whoever the target is ranked against.
+async fn require_nickname_right(
+    state: &AppState,
+    caller: UserId,
+    target: UserId,
+) -> Result<(), ApiError> {
+    let needed = if caller == target {
+        Permissions::CHANGE_NICKNAME
+    } else {
+        Permissions::KICK_MEMBERS
+    };
+    require(state, caller, needed).await
+}
+
 /// Who may act: yourself with CHANGE_NICKNAME, anyone else with KICK_MEMBERS.
 async fn authorize_nickname(
     state: &AppState,
@@ -61,12 +76,14 @@ async fn authorize_nickname(
 
 async fn apply_set(
     state: &AppState,
-    caller: UserId,
+    ctx: &SessionContext,
     target: UserId,
     raw: &str,
 ) -> Result<StatusCode, ApiError> {
-    let turn = turn_for(state, caller).await?;
-    authorize_nickname(state, caller, target).await?;
+    let caller = ctx.user_id;
+    require_nickname_right(state, caller, target).await?;
+    let (judging, turn) = turn_for(state, ctx).await?;
+    authorize_nickname(&judging, caller, target).await?;
     let nickname = raw.trim();
     validate_label(nickname, "nickname must be 1 to 64 characters")?;
     match state
@@ -83,11 +100,13 @@ async fn apply_set(
 
 async fn apply_clear(
     state: &AppState,
-    caller: UserId,
+    ctx: &SessionContext,
     target: UserId,
 ) -> Result<StatusCode, ApiError> {
-    let turn = turn_for(state, caller).await?;
-    authorize_nickname(state, caller, target).await?;
+    let caller = ctx.user_id;
+    require_nickname_right(state, caller, target).await?;
+    let (judging, turn) = turn_for(state, ctx).await?;
+    authorize_nickname(&judging, caller, target).await?;
     if state.store.clear_nickname_in(turn, target, caller).await? {
         state.hub.publish(Event::ProfileChanged(target));
     }
@@ -106,7 +125,7 @@ async fn set_nickname(
     if target == ctx.user_id {
         require_participant(&state, ctx.user_id).await?;
     }
-    apply_set(&state, ctx.user_id, target, &req.nickname).await
+    apply_set(&state, &ctx, target, &req.nickname).await
 }
 
 /// Clears the nickname. Same rule as [`set_nickname`]. Idempotent.
@@ -121,7 +140,7 @@ async fn clear_nickname(
     if target == ctx.user_id {
         require_participant(&state, ctx.user_id).await?;
     }
-    apply_clear(&state, ctx.user_id, target).await
+    apply_clear(&state, &ctx, target).await
 }
 
 /// Sets your own nickname. Requires CHANGE_NICKNAME.
@@ -130,7 +149,7 @@ async fn set_my_nickname(
     State(state): State<AppState>,
     Json(req): Json<NicknameRequest>,
 ) -> Result<StatusCode, ApiError> {
-    apply_set(&state, ctx.user_id, ctx.user_id, &req.nickname).await
+    apply_set(&state, &ctx, ctx.user_id, &req.nickname).await
 }
 
 /// Clears your own nickname. Requires CHANGE_NICKNAME. Idempotent.
@@ -141,5 +160,5 @@ async fn clear_my_nickname(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_participant(&state, ctx.user_id).await?;
-    apply_clear(&state, ctx.user_id, ctx.user_id).await
+    apply_clear(&state, &ctx, ctx.user_id).await
 }

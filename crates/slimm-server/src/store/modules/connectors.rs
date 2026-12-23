@@ -46,14 +46,14 @@ impl Store {
         &self,
         install: ConnectorInstall<'_>,
     ) -> anyhow::Result<InstalledConnector> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.install_connector_in(turn, install).await
     }
 
     /// [`Self::install_connector`] in a turn the caller judged under.
     pub async fn install_connector_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         install: ConnectorInstall<'_>,
     ) -> anyhow::Result<InstalledConnector> {
         let req = &install.module;
@@ -133,7 +133,7 @@ impl Store {
         module_id: &str,
         reissued_by: UserId,
     ) -> anyhow::Result<Option<(String, Vec<SessionId>)>> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.reissue_connector_token_in(turn, module_id, reissued_by)
             .await
     }
@@ -141,7 +141,7 @@ impl Store {
     /// [`Self::reissue_connector_token`] in a turn the caller judged under.
     pub async fn reissue_connector_token_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         module_id: &str,
         reissued_by: UserId,
     ) -> anyhow::Result<Option<(String, Vec<SessionId>)>> {

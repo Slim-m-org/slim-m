@@ -2,6 +2,12 @@
 //! Connection-level access to the SQLite pool: the liveness ping, pool
 //! occupancy, and the two transaction openers every write or snapshot read uses.
 
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use sqlx::SqlitePool;
+use sqlx::sqlite::SqlitePoolOptions;
+
 use super::Store;
 
 /// A snapshot of [`Store::pool_stats`]: how many of the pool's connections
@@ -15,14 +21,56 @@ pub struct PoolStats {
 
 /// The turn to write, taken before a rule is judged and held until what it allowed is stored: see
 /// [`Store::turn`].
-pub struct Turn(pub(super) sqlx::Transaction<'static, sqlx::Sqlite>);
+pub struct Turn {
+    pub(super) tx: sqlx::Transaction<'static, sqlx::Sqlite>,
+    judge: Store,
+}
+
+impl Turn {
+    /// The store to judge with, for reading only. The other connections may all be held by plain
+    /// writes, and those wait for this turn to end.
+    pub fn store(&self) -> &Store {
+        &self.judge
+    }
+}
+
+/// The connections kept for whoever holds the turn, opened when the first one does.
+#[derive(Clone, Default)]
+pub(super) struct Judging(Arc<OnceLock<SqlitePool>>);
+
+impl Judging {
+    /// More than one judge needs, for those before it may still read what they stored.
+    const CONNECTIONS: u32 = 4;
+
+    fn beside(&self, pool: &SqlitePool) -> SqlitePool {
+        let open = || {
+            let options = pool.connect_options().as_ref().clone();
+            SqlitePoolOptions::new()
+                .max_connections(Self::CONNECTIONS)
+                .acquire_timeout(crate::db::ACQUIRE_TIMEOUT)
+                .idle_timeout(Duration::from_secs(60))
+                // A write would wait for the turn, so it is refused at once instead.
+                .connect_lazy_with(options.pragma("query_only", "ON"))
+        };
+        self.0.get_or_init(open).clone()
+    }
+}
 
 impl Store {
     /// Takes the turn to write. Nobody else stores anything until it is used up or dropped, so
-    /// what is read meanwhile through other connections is what the write will meet. Whoever holds
-    /// it must start no other write, which would wait for this one.
+    /// what is read meanwhile with [`Turn::store`] is what the write will meet. Whoever holds it
+    /// uses no other store until then.
     pub async fn turn(&self) -> anyhow::Result<Turn> {
-        Ok(Turn(self.begin_write().await?))
+        let tx = self.begin_write().await?;
+        // Closed, so that a judge who wants to write is refused and does not queue for its own turn.
+        let no_more = tokio::sync::Semaphore::new(0);
+        no_more.close();
+        let judge = Self {
+            pool: self.judging.beside(&self.pool),
+            write_gate: Arc::new(no_more),
+            ..self.clone()
+        };
+        Ok(Turn { tx, judge })
     }
 
     /// Confirms the database answers a trivial query. Backs the liveness probe.

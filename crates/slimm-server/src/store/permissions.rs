@@ -133,14 +133,14 @@ pub(super) struct Evaluated {
 impl Store {
     /// Grants a role to a member. Idempotent, and never stores `@everyone`, which everyone holds.
     pub async fn assign_role(&self, user_id: UserId, role_id: RoleId) -> anyhow::Result<bool> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.assign_role_in(turn, user_id, role_id).await
     }
 
     /// [`Self::assign_role`] in a turn the caller judged under.
     pub async fn assign_role_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         role_id: RoleId,
     ) -> anyhow::Result<bool> {

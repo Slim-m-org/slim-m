@@ -192,7 +192,7 @@ impl Store {
         caller: Option<UserId>,
         expected: Option<&[RoleId]>,
     ) -> Result<RoleReorderOutcome, ReorderRolesError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.reorder_roles_below_in(turn, ordered, caller, expected)
             .await
     }
@@ -200,7 +200,7 @@ impl Store {
     /// [`Self::reorder_roles_below`] in a turn the caller judged under.
     pub async fn reorder_roles_below_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         ordered: &[RoleId],
         caller: Option<UserId>,
         expected: Option<&[RoleId]>,

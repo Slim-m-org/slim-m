@@ -27,7 +27,7 @@ use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, INVITE_CHECK, Json, Query, RateLimited, WRITE, enforce,
     require_manage_roles,
 };
-use super::participant::Participant;
+use super::participant::{Participant, require_not_timed_out};
 use super::post_commit::run_to_completion;
 use super::role_ladder::{Ladder, hand_assignable};
 use crate::hub::Event;
@@ -261,12 +261,71 @@ async fn create(
     State(state): State<AppState>,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<InviteDto>, ApiError> {
-    if state.store.is_trial_account(ctx.user_id).await? {
+    let now = now_ms();
+    // Judged once without the turn, so a refusal never holds it, and again inside.
+    terms(&state, ctx.user_id, &req, now).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_not_timed_out(&judging, ctx.user_id).await?;
+    let (member_only, max_uses, expires_at) = terms(&judging, ctx.user_id, &req, now).await?;
+    let role_grant = match req.role_grant.as_deref() {
+        None => None,
+        Some(raw) => Some(resolve_grant(&judging, ctx.user_id, raw).await?),
+    };
+
+    let invite = if req.allow_trial {
+        state
+            .store
+            .create_invite_with_in(turn, ctx.user_id, None, max_uses, expires_at, true)
+            .await?
+    } else if req.reuse && role_grant.is_none() {
+        let cap = if member_only {
+            MEMBER_LIVE_INVITE_CAP
+        } else {
+            i64::MAX
+        };
+        state
+            .store
+            .live_or_new_invite_in(turn, ctx.user_id, max_uses, expires_at, cap)
+            .await?
+            .ok_or(ApiError::BadRequest(
+                "revoke an invite before making another",
+            ))?
+    } else if member_only {
+        state
+            .store
+            .create_invite_capped_in(
+                turn,
+                ctx.user_id,
+                max_uses,
+                expires_at,
+                MEMBER_LIVE_INVITE_CAP,
+            )
+            .await?
+            .ok_or(ApiError::BadRequest(
+                "revoke an invite before making another",
+            ))?
+    } else {
+        state
+            .store
+            .create_invite_with_in(turn, ctx.user_id, role_grant, max_uses, expires_at, false)
+            .await?
+    };
+    Ok(Json(dto(invite, now_ms())))
+}
+
+/// Whether `user` may make the invite asked for: if only as a member, and its uses and expiry.
+async fn terms(
+    state: &AppState,
+    user: UserId,
+    req: &CreateRequest,
+    now: i64,
+) -> Result<(bool, Option<i64>, Option<i64>), ApiError> {
+    if state.store.is_trial_account(user).await? {
         return Err(ApiError::ForbiddenBecause(
             "trial accounts cannot create invites",
         ));
     }
-    let (access, _) = invite_access(&state, ctx.user_id).await?;
+    let (access, _) = invite_access(state, user).await?;
     let member_only = matches!(access, InviteAccess::MemberOnly);
     if req.allow_trial && (member_only || req.role_grant.is_some()) {
         return Err(ApiError::Forbidden);
@@ -274,7 +333,6 @@ async fn create(
     if req.max_uses.is_some_and(|max| max < 1) {
         return Err(ApiError::BadRequest("max_uses must be at least 1"));
     }
-    let now = now_ms();
     if req.expires_at.is_some_and(|at| at <= now) {
         return Err(ApiError::BadRequest("expires_at must be in the future"));
     }
@@ -295,54 +353,7 @@ async fn create(
         }
     };
 
-    // Held from the judging of the grant to the writing of the invite that carries it.
-    let mut turn = match req.role_grant {
-        Some(_) => Some(turn_for(&state, ctx.user_id).await?),
-        None => None,
-    };
-    let role_grant = match req.role_grant.as_deref() {
-        None => None,
-        Some(raw) => Some(resolve_grant(&state, ctx.user_id, raw).await?),
-    };
-
-    let invite = if req.allow_trial {
-        state
-            .store
-            .create_invite_with(ctx.user_id, None, max_uses, expires_at, true)
-            .await?
-    } else if req.reuse && role_grant.is_none() {
-        let cap = if member_only {
-            MEMBER_LIVE_INVITE_CAP
-        } else {
-            i64::MAX
-        };
-        state
-            .store
-            .live_or_new_invite(ctx.user_id, max_uses, expires_at, cap)
-            .await?
-            .ok_or(ApiError::BadRequest(
-                "revoke an invite before making another",
-            ))?
-    } else if member_only {
-        state
-            .store
-            .create_invite_capped(ctx.user_id, max_uses, expires_at, MEMBER_LIVE_INVITE_CAP)
-            .await?
-            .ok_or(ApiError::BadRequest(
-                "revoke an invite before making another",
-            ))?
-    } else if let Some(turn) = turn.take() {
-        state
-            .store
-            .create_invite_with_in(turn, ctx.user_id, role_grant, max_uses, expires_at, false)
-            .await?
-    } else {
-        state
-            .store
-            .create_invite(ctx.user_id, role_grant, max_uses, expires_at)
-            .await?
-    };
-    Ok(Json(dto(invite, now_ms())))
+    Ok((member_only, max_uses, expires_at))
 }
 
 const DEFAULT_PAGE: i64 = 50;

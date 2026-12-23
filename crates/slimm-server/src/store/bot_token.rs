@@ -53,14 +53,14 @@ impl Store {
         bot_id: UserId,
         reissued_by: UserId,
     ) -> Result<ReissuedToken, ReissueError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.reissue_bot_token_in(turn, bot_id, reissued_by).await
     }
 
     /// [`Self::reissue_bot_token`] in a turn the caller judged under.
     pub async fn reissue_bot_token_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         bot_id: UserId,
         reissued_by: UserId,
     ) -> Result<ReissuedToken, ReissueError> {

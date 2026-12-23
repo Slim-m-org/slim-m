@@ -104,7 +104,7 @@ def _choose_snapshot(args, backup_root):
     if args.db_snapshot:
         snapshot = Path(args.db_snapshot)
         version = snapshot_info.schema_version(snapshot) if snapshot.is_file() else None
-        if limit is not None and (version is None or version >= limit):
+        if limit is not None and (version is None or snapshot_info.holds(snapshot, limit) is not False):
             return None, (f"{snapshot.name} is at {snapshot_info.describe(version)}, "
                           f"not before migration {limit}")
         return snapshot, None

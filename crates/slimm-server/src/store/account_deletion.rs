@@ -269,7 +269,7 @@ impl Store {
         audited_by: Option<UserId>,
         idle_before: Option<i64>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.close_account_in(turn, user_id, audited_by, idle_before)
             .await
     }
@@ -290,7 +290,7 @@ impl Store {
         };
         // Nobody is kept from closing their account by the rewrite of a greeting.
         tracing::warn!(%user_id, error = %err, "could not rewrite a closing account's welcome post");
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         match self
             .try_close_account(turn, user_id, audited_by, idle_before, false)
             .await?
@@ -304,7 +304,7 @@ impl Store {
     /// saves nothing, because SQLite may have ended the transaction along with the statement.
     async fn try_close_account(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         audited_by: Option<UserId>,
         idle_before: Option<i64>,

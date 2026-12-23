@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The bot writes for a caller with nothing to judge first; each takes a turn of its own.
 
+use super::Store;
 use super::bots::{Bot, CreateBotError, NewBot, UpdateBotPermissionsError};
-use super::{Store, Turn};
 use crate::ids::{SessionId, UserId};
 use crate::permissions::Permissions;
 
@@ -16,7 +16,7 @@ impl Store {
         created_by: UserId,
         prefix: Option<&str>,
     ) -> Result<NewBot, CreateBotError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await.map_err(CreateBotError::Internal)?;
         self.create_bot_with_prefix_in(
             turn,
             username,
@@ -40,7 +40,7 @@ impl Store {
         bot_user_id: UserId,
         revoked_by: UserId,
     ) -> anyhow::Result<Option<Vec<SessionId>>> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.revoke_bot_in(turn, bot_user_id, revoked_by).await
     }
 
@@ -54,7 +54,10 @@ impl Store {
         actor_id: UserId,
         permissions: Permissions,
     ) -> Result<Bot, UpdateBotPermissionsError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self
+            .turn()
+            .await
+            .map_err(UpdateBotPermissionsError::Internal)?;
         self.update_bot_permissions_in(turn, bot_user_id, actor_id, permissions)
             .await
     }

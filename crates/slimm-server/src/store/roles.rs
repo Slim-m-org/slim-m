@@ -184,7 +184,7 @@ impl Store {
         is_everyone: bool,
     ) -> Result<CreatedRole, CreateRoleError> {
         self.insert_role(
-            Turn(self.begin_write().await?),
+            self.turn().await?,
             id,
             name,
             permissions,
@@ -202,7 +202,7 @@ impl Store {
         name: &str,
         permissions: Permissions,
     ) -> Result<CreatedRole, CreateRoleError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.create_distinct_role_in(turn, id, name, permissions)
             .await
     }
@@ -221,7 +221,7 @@ impl Store {
 
     async fn insert_role(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         id: RoleId,
         name: &str,
         permissions: Permissions,
@@ -362,14 +362,14 @@ impl Store {
     pub async fn delete_role(&self, role_id: RoleId) -> Result<Option<()>, RoleGuardError> {
         // Reads the role and the administrator count before deciding, so it
         // must hold the write lock from the start; see `Store::begin_write`.
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.delete_role_in(turn, role_id).await
     }
 
     /// [`Self::delete_role`] in a turn the caller judged under.
     pub async fn delete_role_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         role_id: RoleId,
     ) -> Result<Option<()>, RoleGuardError> {
         let flags = sqlx::query!(
@@ -487,14 +487,14 @@ impl Store {
         user_id: UserId,
         role_id: RoleId,
     ) -> Result<bool, RoleGuardError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.unassign_role_in(turn, user_id, role_id).await
     }
 
     /// [`Self::unassign_role`] in a turn the caller judged under.
     pub async fn unassign_role_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         role_id: RoleId,
     ) -> Result<bool, RoleGuardError> {

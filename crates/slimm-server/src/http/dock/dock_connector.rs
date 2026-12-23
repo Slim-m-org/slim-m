@@ -18,10 +18,11 @@ use super::wire::InstalledModuleDto;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::extract::{Bytes, Json, WRITE, require_human, require_manage_server};
-use crate::http::participant::Participant;
+use crate::http::participant::{Participant, require_not_timed_out};
 use crate::http::reauth::{password_in_body, require_password_for_admin_token};
-use crate::ids::{SessionId, UserId};
+use crate::ids::SessionId;
 use crate::permissions::Permissions;
+use crate::store::SessionContext;
 use crate::store::{
     ConnectorInstall, DockProvenance, InstallModuleRequest, InstalledModule,
     ModuleExtensionPointSpec, ModulePermissionSpec, ModuleRuntimeLimits,
@@ -37,18 +38,20 @@ pub(super) async fn install(
     manifest: &Manifest,
     req: &InstallRequest,
     repo: Option<&str>,
-    actor: UserId,
+    ctx: &SessionContext,
     changing: tokio::sync::MutexGuard<'_, ()>,
 ) -> Result<InstalledModuleDto, ApiError> {
     let Some(connector) = &manifest.connector else {
         return Err(ApiError::Internal);
     };
+    let actor = ctx.user_id;
     require_human(state, actor).await?;
     let approved = req
         .approved_connector_permissions
         .ok_or(ApiError::BadRequest(UPDATE_THE_APP))?;
+    let asked = approved;
     let approved =
-        crate::http::roles::grantable(state.store.base_permissions(actor).await?, approved)?;
+        crate::http::roles::grantable(state.store.base_permissions(actor).await?, asked)?;
     if !connector.permissions.contains(approved) {
         return Err(ApiError::BadRequest(
             "a connector can only be approved permissions it asks for",
@@ -63,26 +66,32 @@ pub(super) async fn install(
         )?),
         None => None,
     };
-    let installed_before = state.store.installed_module(&manifest.id).await?;
+    let (judging, turn) = turn_for(state, ctx).await?;
+    require_manage_server(&judging, actor).await?;
+    require_not_timed_out(&judging, actor).await?;
+    crate::http::roles::grantable(judging.store.base_permissions(actor).await?, asked)?;
+    let installed_before = judging.store.installed_module(&manifest.id).await?;
     if installed_before.as_ref().is_some_and(|m| !m.is_connector()) {
         return Err(ApiError::Conflict(
             "a module with this id is installed; uninstall it before installing the connector",
         ));
     }
-    let turn = turn_for(state, actor).await?;
     match &installed_before {
-        Some(existing) => guard_over_connector(state, actor, existing).await?,
-        None => guard_new_principal(state, actor).await?,
+        Some(existing) => guard_over_connector(&judging, actor, existing).await?,
+        None => guard_new_principal(&judging, actor).await?,
     }
-    let role_before =
-        managed_role(state, installed_before.as_ref().and_then(|m| m.bot_user_id)).await?;
+    let role_before = managed_role(
+        &judging,
+        installed_before.as_ref().and_then(|m| m.bot_user_id),
+    )
+    .await?;
     if installed_before.is_some_and(|m| m.enabled) {
         let keywords = manifest
             .extension_points
             .iter()
             .filter(|e| e.kind == "slash-command")
             .map(|e| e.name.as_str());
-        super::keywords::ensure_slash_keywords_free(state, &manifest.id, keywords).await?;
+        super::keywords::ensure_slash_keywords_free(&judging, &manifest.id, keywords).await?;
     }
     let permissions: Vec<ModulePermissionSpec> = manifest
         .permissions
@@ -166,24 +175,30 @@ pub(super) async fn reissue_token(
     require_manage_server(&state, ctx.user_id).await?;
     require_human(&state, ctx.user_id).await?;
     validate_module_id(&id)?;
-    if state.store.host_run(&id).await?.is_some() {
-        return Err(ApiError::Conflict(
-            "the host holds this connector's token, which never leaves it",
-        ));
-    }
-    if let Some(connector) = state.store.installed_module(&id).await? {
-        guard_over_connector(&state, ctx.user_id, &connector).await?;
-        if let Some(principal) = connector.bot_user_id {
-            let held = state.store.granted_base_permissions(principal).await?;
-            let password = password_in_body(&body)?;
-            require_password_for_admin_token(&state, ctx.user_id, held, password.as_deref())
-                .await?;
+    refuse_host_run(&state, &id).await?;
+    let held = match state.store.installed_module(&id).await? {
+        None => None,
+        Some(connector) => {
+            guard_over_connector(&state, ctx.user_id, &connector).await?;
+            held_by(&state, &connector).await?
         }
+    };
+    if let Some(held) = held {
+        let password = password_in_body(&body)?;
+        require_password_for_admin_token(&state, ctx.user_id, held, password.as_deref()).await?;
     }
     // Judged again in the turn: the password check above is too slow to hold it through.
-    let turn = turn_for(&state, ctx.user_id).await?;
-    if let Some(connector) = state.store.installed_module(&id).await? {
-        guard_over_connector(&state, ctx.user_id, &connector).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_manage_server(&judging, ctx.user_id).await?;
+    require_not_timed_out(&judging, ctx.user_id).await?;
+    refuse_host_run(&judging, &id).await?;
+    if let Some(connector) = judging.store.installed_module(&id).await? {
+        guard_over_connector(&judging, ctx.user_id, &connector).await?;
+        if held_by(&judging, &connector).await? != held {
+            return Err(ApiError::Conflict(
+                "that connector's permissions just changed",
+            ));
+        }
     }
     let (token, revoked) = state
         .store
@@ -192,6 +207,26 @@ pub(super) async fn reissue_token(
         .ok_or(ApiError::NotFound("no connector is installed with that id"))?;
     close_sessions(&state, revoked);
     Ok(Json(ConnectorTokenDto { token }))
+}
+
+async fn refuse_host_run(state: &AppState, id: &str) -> Result<(), ApiError> {
+    if state.store.host_run(id).await?.is_some() {
+        return Err(ApiError::Conflict(
+            "the host holds this connector's token, which never leaves it",
+        ));
+    }
+    Ok(())
+}
+
+/// What the connector's principal is granted, which its token acts with.
+async fn held_by(
+    state: &AppState,
+    connector: &InstalledModule,
+) -> Result<Option<Permissions>, ApiError> {
+    match connector.bot_user_id {
+        None => Ok(None),
+        Some(principal) => Ok(Some(state.store.granted_base_permissions(principal).await?)),
+    }
 }
 
 /// Closes the sockets a revoked token held.

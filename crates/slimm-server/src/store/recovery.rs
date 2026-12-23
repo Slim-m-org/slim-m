@@ -78,14 +78,14 @@ impl Store {
         issued_by: UserId,
         user_id: UserId,
     ) -> Result<(String, i64), IssueResetError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await.map_err(IssueResetError::Internal)?;
         self.issue_reset_code_in(turn, issued_by, user_id).await
     }
 
     /// [`Self::issue_reset_code`] in a turn the caller judged under.
     pub async fn issue_reset_code_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         issued_by: UserId,
         user_id: UserId,
     ) -> Result<(String, i64), IssueResetError> {

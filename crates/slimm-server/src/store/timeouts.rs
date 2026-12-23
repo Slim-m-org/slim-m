@@ -121,7 +121,7 @@ impl Store {
         issued_by: UserId,
         only_if_none: bool,
     ) -> Result<TimeoutApplied, TimeoutError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await.map_err(TimeoutError::Internal)?;
         self.apply_member_timeout_in(turn, user_id, until, reason, issued_by, only_if_none)
             .await
     }
@@ -129,7 +129,7 @@ impl Store {
     /// [`Self::apply_member_timeout`] in a turn the caller judged under.
     pub async fn apply_member_timeout_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         until: i64,
         reason: Option<&str>,
@@ -162,7 +162,7 @@ impl Store {
         user_id: UserId,
         cleared_by: UserId,
     ) -> anyhow::Result<bool> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.clear_member_timeout_in(turn, user_id, cleared_by)
             .await
     }
@@ -170,7 +170,7 @@ impl Store {
     /// [`Self::clear_member_timeout`] in a turn the caller judged under.
     pub async fn clear_member_timeout_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         cleared_by: UserId,
     ) -> anyhow::Result<bool> {

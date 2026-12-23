@@ -222,6 +222,22 @@ class RestoreAcrossAnUpgradeTest(RestoreTestCase):
         self.assertEqual(self._restored_version(), self.upgraded_to - 1)
         self.assertIn(f"migration {self.upgraded_to - 1}", output)
 
+    def test_a_higher_number_applied_earlier_does_not_hide_the_snapshot_from_before(self):
+        higher = self.upgraded_to + 100
+        for snapshot in (self.before, self.after):
+            conn = sqlite3.connect(str(snapshot))
+            conn.execute(
+                "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) "
+                "VALUES (?, 'applied first', 1, x'00', 0)", (higher,))
+            conn.commit()
+            conn.close()
+
+        for named in ([], ["--db-snapshot", str(self.before)]):
+            code, output = self._restore("--before-migration", str(self.upgraded_to), "--force", *named)
+
+            self.assertEqual(code, 0, output)
+            self.assertIn(self.before.name, output)
+
     def test_a_named_snapshot_from_after_the_upgrade_is_refused(self):
         code, output = self._restore("--before-migration", str(self.upgraded_to),
                                      "--db-snapshot", str(self.after))

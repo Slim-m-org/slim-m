@@ -84,12 +84,12 @@ async fn issue(
 
     let user_id = UserId(parse_uuid(&user_id)?);
     // Judged again in the turn: the password check above is too slow to hold it through.
-    let turn = turn_for(&state, ctx.user_id).await?;
-    super::extract::require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR)
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    super::extract::require_base_permission(&judging, ctx.user_id, Permissions::ADMINISTRATOR)
         .await?;
-    super::role_ladder::Ladder::of(&state, ctx.user_id)
+    super::role_ladder::Ladder::of(&judging, ctx.user_id)
         .await?
-        .reach_other(&state, user_id)
+        .reach_other(&judging, user_id)
         .await?;
     match state
         .store

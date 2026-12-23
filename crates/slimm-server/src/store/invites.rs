@@ -183,7 +183,7 @@ impl Store {
         expires_at: Option<i64>,
         allow_trial: bool,
     ) -> anyhow::Result<Invite> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.create_invite_with_in(
             turn,
             created_by,
@@ -198,7 +198,7 @@ impl Store {
     /// [`Self::create_invite_with`] in a turn the caller judged under.
     pub async fn create_invite_with_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         created_by: UserId,
         role_grant: Option<RoleId>,
         max_uses: Option<i64>,
@@ -245,9 +245,22 @@ impl Store {
         expires_at: Option<i64>,
         cap: i64,
     ) -> anyhow::Result<Option<Invite>> {
+        let turn = self.turn().await?;
+        self.create_invite_capped_in(turn, created_by, max_uses, expires_at, cap)
+            .await
+    }
+
+    /// [`Self::create_invite_capped`] in a turn the caller judged under.
+    pub async fn create_invite_capped_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        created_by: UserId,
+        max_uses: Option<i64>,
+        expires_at: Option<i64>,
+        cap: i64,
+    ) -> anyhow::Result<Option<Invite>> {
         let code = generate_code();
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         must_be_here(&mut tx, created_by).await?;
         let inserted = sqlx::query!(
             "INSERT INTO invites (code, created_by, max_uses, expires_at, created_at)

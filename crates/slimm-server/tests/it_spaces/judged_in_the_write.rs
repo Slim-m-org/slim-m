@@ -93,9 +93,13 @@ async fn space() -> Space {
     }
 }
 
-/// Sends the request while the write is held, and takes the manager's role before letting go.
-async fn while_demoted(
+/// Takes the manager's role.
+const DEMOTE: &str = "DELETE FROM member_roles WHERE user_id = ?";
+
+/// Sends the request while the write is held, and runs `change` on the caller before letting go.
+async fn while_changed(
     space: &Space,
+    change: &str,
     method: &'static str,
     uri: String,
     body: Option<Value>,
@@ -110,7 +114,7 @@ async fn while_demoted(
     let (app, token) = (space.app.clone(), caller.token.clone());
     let request = tokio::spawn(async move { call_as(&app, method, &uri, &token, body).await.0 });
     tokio::time::sleep(Duration::from_millis(400)).await;
-    sqlx::query("DELETE FROM member_roles WHERE user_id = ?")
+    sqlx::query(sqlx::AssertSqlSafe(change.to_owned()))
         .bind(caller.id)
         .execute(&mut *held)
         .await
@@ -213,10 +217,76 @@ async fn a_right_taken_away_before_the_write_refuses_the_change() {
             .map(|role| role.id.to_string())
             .collect();
         let (method, uri, body) = cases(&space, &order).swap_remove(index);
-        let status = while_demoted(&space, method, uri.clone(), body).await;
+        let status = while_changed(&space, DEMOTE, method, uri.clone(), body).await;
         if status != StatusCode::FORBIDDEN {
             allowed.push(format!("{method} {uri}: {status}"));
         }
     }
     assert!(allowed.is_empty(), "judged before the write: {allowed:#?}");
+}
+
+/// The manager's rights without ADMINISTRATOR, which would stand in for any one of them.
+async fn without_administrator(space: &Space) {
+    let rest = Permissions::ALL.bits() & !Permissions::ADMINISTRATOR.bits();
+    let set = sqlx::query("UPDATE roles SET permissions = ? WHERE name = 'high'");
+    set.bind(rest).execute(&space.pool).await.unwrap();
+}
+
+#[tokio::test]
+async fn losing_manage_server_alone_before_the_write_refuses_a_bot_change() {
+    let lose = format!(
+        "UPDATE roles SET permissions = permissions & ~{} WHERE id IN \
+         (SELECT role_id FROM member_roles WHERE user_id = ?)",
+        Permissions::MANAGE_SERVER.bits()
+    );
+    let mut allowed = Vec::new();
+    for index in 0..5 {
+        let space = space().await;
+        without_administrator(&space).await;
+        let bot_cases: Vec<Case> = cases(&space, &[])
+            .into_iter()
+            .filter(|(_, uri, _)| uri.starts_with("/bots"))
+            .collect();
+        let (method, uri, body) = bot_cases[index].clone();
+        let status = while_changed(&space, &lose, method, uri.clone(), body).await;
+        if status != StatusCode::FORBIDDEN {
+            allowed.push(format!("{method} {uri}: {status}"));
+        }
+    }
+    assert!(allowed.is_empty(), "judged before the write: {allowed:#?}");
+}
+
+#[tokio::test]
+async fn a_timeout_or_ended_session_before_the_write_refuses_the_change() {
+    for (change, expected) in [
+        (
+            "UPDATE sessions SET revoked_at = 1 WHERE user_id = ?",
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "INSERT INTO member_timeouts (user_id, until, issued_at) VALUES (?, 9999999999999, 1)",
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let space = space().await;
+        without_administrator(&space).await;
+        let body = json!({ "username": "second", "permissions": 0 });
+        let status = while_changed(&space, change, "POST", "/bots".into(), Some(body)).await;
+        assert_eq!(status, expected, "{change}");
+    }
+}
+
+#[tokio::test]
+async fn a_caller_without_the_right_is_refused_without_waiting_for_the_write() {
+    let space = space().await;
+    let order = [space.low.to_string()];
+    let nobody = register_account(&space.store, "nobody").await;
+    call_as(&space.app, "GET", "/roles", &nobody.token, None).await;
+    let _held = space.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    for (method, uri, body) in cases(&space, &order) {
+        let asked = call_as(&space.app, method, &uri, &nobody.token, body);
+        let answered = tokio::time::timeout(Duration::from_secs(2), asked).await;
+        let (status, _) = answered.unwrap_or_else(|_| panic!("{method} {uri} waits for the write"));
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+    }
 }

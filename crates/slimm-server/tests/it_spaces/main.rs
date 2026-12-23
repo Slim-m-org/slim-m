@@ -49,6 +49,7 @@ mod credential_authors;
 mod data_key_confirm;
 mod hide_bots_in_member_list;
 mod judged_in_the_write;
+mod judging_turn;
 mod member_account_deletion;
 mod member_activity;
 mod member_bulk_moderation;

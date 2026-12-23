@@ -45,7 +45,7 @@ impl Store {
         removed_by: UserId,
         reason: Option<&str>,
     ) -> Result<Vec<SessionId>, RemoveMemberError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.bulk_remove_members_in(turn, user_ids, removed_by, reason)
             .await
     }
@@ -53,7 +53,7 @@ impl Store {
     /// [`Self::bulk_remove_members`] in a turn the caller judged under.
     pub async fn bulk_remove_members_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_ids: &[UserId],
         removed_by: UserId,
         reason: Option<&str>,
@@ -92,7 +92,7 @@ impl Store {
         reason: Option<&str>,
         issued_by: UserId,
     ) -> Result<Vec<UserId>, TimeoutError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await.map_err(TimeoutError::Internal)?;
         self.bulk_timeout_members_in(turn, user_ids, until, reason, issued_by)
             .await
     }
@@ -100,7 +100,7 @@ impl Store {
     /// [`Self::bulk_timeout_members`] in a turn the caller judged under.
     pub async fn bulk_timeout_members_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         user_ids: &[UserId],
         until: i64,
         reason: Option<&str>,

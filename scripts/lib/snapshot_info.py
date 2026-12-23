@@ -25,6 +25,26 @@ def schema_version(db_path):
         conn.close()
 
 
+def holds(db_path, migration):
+    """Whether this database has `migration` applied, or None when it cannot be read.
+
+    Asked of the one number, because numbers are not applied in order: a later release may
+    add one below the highest.
+    """
+    uri = f"file:{quote(str(Path(db_path).resolve()), safe='/')}?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True)
+    except sqlite3.Error:
+        return None
+    try:
+        query = "SELECT count(*) FROM _sqlx_migrations WHERE success AND version = ?"
+        return conn.execute(query, (migration,)).fetchone()[0] > 0
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+
+
 def snapshots(backup_root):
     """Every snapshot under the backup root with its schema version, oldest first."""
     found = sorted(Path(backup_root, "db").glob("slimm-*.db"))
@@ -32,9 +52,9 @@ def snapshots(backup_root):
 
 
 def newest_before(backup_root, migration):
-    """The newest snapshot that holds no migration from `migration` on, or None."""
-    older = [snapshot for snapshot, version in snapshots(backup_root)
-             if version is not None and version < migration]
+    """The newest snapshot that does not hold `migration`, or None."""
+    older = [snapshot for snapshot, _ in snapshots(backup_root)
+             if holds(snapshot, migration) is False]
     return older[-1] if older else None
 
 

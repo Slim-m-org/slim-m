@@ -118,25 +118,49 @@ async fn the_migration_renames_unheld_roles_of_bots_already_deleted() {
         .bot
         .user_id;
     let role = store.role_for_bot(bot).await.unwrap().unwrap().id;
-    log(&store, admin, "role.update", &role.to_string(), "Old Bot").await;
+    log(&store, admin, "role.update", &role.to_string(), "Earlier").await;
+    let renamed = store
+        .create_bot("kept", "Kept Bot", Permissions::MANAGE_MESSAGES, admin)
+        .await
+        .unwrap()
+        .bot
+        .user_id;
+    let by_hand = store.role_for_bot(renamed).await.unwrap().unwrap().id;
+    sqlx::query("UPDATE roles SET name = 'Helpers' WHERE id = ?")
+        .bind(by_hand)
+        .execute(&pool)
+        .await
+        .unwrap();
+    log(
+        &store,
+        admin,
+        "role.update",
+        &by_hand.to_string(),
+        "Helpers",
+    )
+    .await;
     // What an earlier deletion left behind.
     for sql in [
         "UPDATE roles SET managed_bot_id = NULL WHERE managed_bot_id = ?",
         "DELETE FROM member_roles WHERE user_id = ?",
         "UPDATE users SET deleted_at = 1 WHERE id = ?",
     ] {
-        sqlx::query(sql).bind(bot).execute(&pool).await.unwrap();
+        for id in [bot, renamed] {
+            sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+        }
     }
     // One connection, so the migration sees the index gone.
     let mut conn = pool.acquire().await.unwrap();
     for sql in [
         "DROP INDEX admin_audit_log_named",
-        include_str!("../../migrations/0360_deleted_bot_role_names.sql"),
+        include_str!("../../migrations/0249_deleted_bot_role_names.sql"),
     ] {
         sqlx::raw_sql(sql).execute(&mut *conn).await.unwrap();
     }
     drop(conn);
 
     assert_eq!(store.role(role).await.unwrap().unwrap().name, "Bot");
-    assert_eq!(details(&pool).await, ["{}"]);
+    let by_hand = store.role(by_hand).await.unwrap().unwrap();
+    assert_eq!(by_hand.name, "Helpers");
+    assert_eq!(details(&pool).await, ["{}", r#"{"name":"Helpers"}"#]);
 }

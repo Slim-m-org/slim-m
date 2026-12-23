@@ -23,14 +23,14 @@ impl Store {
         nickname: &str,
         actor: UserId,
     ) -> anyhow::Result<Option<bool>> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.set_nickname_in(turn, subject, nickname, actor).await
     }
 
     /// [`Self::set_nickname`] in a turn the caller judged under.
     pub async fn set_nickname_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         subject: UserId,
         nickname: &str,
         actor: UserId,
@@ -88,14 +88,14 @@ impl Store {
 
     /// Removes `subject`'s nickname. Idempotent: answers whether one was there.
     pub async fn clear_nickname(&self, subject: UserId, actor: UserId) -> anyhow::Result<bool> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.clear_nickname_in(turn, subject, actor).await
     }
 
     /// [`Self::clear_nickname`] in a turn the caller judged under.
     pub async fn clear_nickname_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         subject: UserId,
         actor: UserId,
     ) -> anyhow::Result<bool> {

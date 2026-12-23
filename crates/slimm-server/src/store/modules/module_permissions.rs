@@ -145,7 +145,10 @@ impl Store {
         module_id: &str,
         perm_key: &str,
     ) -> Result<(), GrantModulePermissionError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self
+            .turn()
+            .await
+            .map_err(GrantModulePermissionError::Internal)?;
         self.grant_module_permission_in(turn, role_id, module_id, perm_key)
             .await
     }
@@ -153,7 +156,7 @@ impl Store {
     /// [`Self::grant_module_permission`] in a turn the caller judged under.
     pub async fn grant_module_permission_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         role_id: RoleId,
         module_id: &str,
         perm_key: &str,
@@ -190,7 +193,7 @@ impl Store {
         module_id: &str,
         perm_key: &str,
     ) -> anyhow::Result<()> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.revoke_module_permission_in(turn, role_id, module_id, perm_key)
             .await
     }
@@ -198,7 +201,7 @@ impl Store {
     /// [`Self::revoke_module_permission`] in a turn the caller judged under.
     pub async fn revoke_module_permission_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         role_id: RoleId,
         module_id: &str,
         perm_key: &str,

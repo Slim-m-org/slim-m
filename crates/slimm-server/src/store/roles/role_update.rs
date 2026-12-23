@@ -55,14 +55,14 @@ impl Store {
         role_id: RoleId,
         changes: RoleChanges<'_>,
     ) -> Result<Option<Role>, RoleGuardError> {
-        let turn = Turn(self.begin_write().await?);
+        let turn = self.turn().await?;
         self.update_role_in(turn, role_id, changes).await
     }
 
     /// [`Self::update_role`] in a turn the caller judged under.
     pub async fn update_role_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         role_id: RoleId,
         changes: RoleChanges<'_>,
     ) -> Result<Option<Role>, RoleGuardError> {

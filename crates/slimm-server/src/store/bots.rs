@@ -122,7 +122,7 @@ impl Store {
     /// [`Self::create_bot_with_prefix`] in a turn the caller judged under.
     pub async fn create_bot_with_prefix_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         username: &str,
         display_name: &str,
         permissions: Permissions,
@@ -349,7 +349,7 @@ impl Store {
     /// [`Self::update_bot_permissions`] in a turn the caller judged under.
     pub async fn update_bot_permissions_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         bot_user_id: UserId,
         actor_id: UserId,
         permissions: Permissions,
@@ -489,7 +489,7 @@ impl Store {
     /// [`Self::revoke_bot`] in a turn the caller judged under.
     pub async fn revoke_bot_in(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         bot_user_id: UserId,
         revoked_by: UserId,
     ) -> anyhow::Result<Option<Vec<SessionId>>> {
