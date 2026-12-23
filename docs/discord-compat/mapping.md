@@ -82,7 +82,7 @@ A message that somebody deletes takes its side rows with it.
 - An overwrite for a role goes to that role, one for a person to their account. A channel whose overwrites equal its category's stays in step with it.
 - Discord collects what all roles of a person deny and then what they allow, so an allow wins between two roles. In slim-m the deny wins. The report names every channel where that makes a difference, and nobody ever sees more than on Discord.
 - The everyone role takes Discord's rights at the first import, and only into a Space with no other member yet. In a Space that is in use they stay as they are, unless the administrator turns on `everyone_rights` for that copy. A later import does not undo what was set since.
-- Rights with power over others never go to everyone, whatever Discord says: administrator, managing roles, channels, messages or the Space, kicking, banning, moving, and the like. A right of that kind that everyone has in the Space already stays. The report names what was held back.
+- Rights with power over others never go to everyone, whatever Discord says: administrator, managing roles, channels, messages or the Space, kicking, banning, moving, mentioning everyone, and the like. A right of that kind that everyone has in the Space already stays. The report names what was held back.
 - The same rights are left out of a channel's rules for everyone and for single people, because nobody would see that they came with them. A role keeps them unless a member already has it, and is handed out by hand, see People.
 - View Channel of everyone in the Space is never changed. Each copied channel says for itself who sees it.
 
