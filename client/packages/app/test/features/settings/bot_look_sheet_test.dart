@@ -191,7 +191,7 @@ void main() {
     tester,
   ) async {
     usePicker(FakePlatformFile('a.gif', _gif));
-    final server = await _pump(tester);
+    final server = await _pump(tester, avatarAt: 1);
     server
       ..refusal = 403
       ..gate = Completer<void>();
@@ -209,6 +209,20 @@ void main() {
     await pumpFrames(tester);
 
     expect(find.textContaining('upload the banner'), findsOneWidget);
+
+    // Trying the picture says nothing about the banner; trying the banner again does.
+    server
+      ..refusal = 200
+      ..gate = null;
+    await _openSheet(tester);
+    await tester.tap(find.bySemanticsLabel('Change helper\'s picture'));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Remove photo'));
+    await pumpFrames(tester);
+    expect(find.textContaining('upload the banner'), findsOneWidget);
+
+    await _tapAndRun(tester, 'Add helper\'s banner image');
+    expect(find.textContaining('upload the banner'), findsNothing);
   });
 
   testWidgets('the picture menu removes a bot picture on its own route', (

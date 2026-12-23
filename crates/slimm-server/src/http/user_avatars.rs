@@ -7,13 +7,13 @@
 //! with the profile row that points at it, and the ordering between those two
 //! is the whole subtlety of this file.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::Response;
 
 use super::AppState;
-use super::asset_response::serve_revalidated;
+use super::asset_response::{PictureAddress, serve_picture};
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
@@ -130,6 +130,7 @@ pub(super) async fn remove_avatar(
 pub(super) async fn get_avatar(
     AuthedLimited(_ctx): AuthedLimited<ASSET>,
     Path(user_id): Path<String>,
+    Query(asked): Query<PictureAddress>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let user_id = UserId(parse_uuid(&user_id)?);
@@ -155,5 +156,12 @@ pub(super) async fn get_avatar(
         tracing::error!("stored avatar bytes no longer match the upload allowlist");
         ApiError::Internal
     })?;
-    Ok(serve_revalidated(bytes, content_type, "avatar"))
+    let current = user.avatar_updated_at;
+    Ok(serve_picture(
+        bytes,
+        content_type,
+        "avatar",
+        &asked,
+        current,
+    ))
 }

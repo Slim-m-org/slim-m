@@ -352,17 +352,23 @@ async fn an_upload_for_a_bot_deleted_while_it_waited_answers_404_and_leaves_no_f
 }
 
 #[tokio::test]
-async fn a_picture_is_always_revalidated_with_or_without_its_version_in_the_address() {
+async fn a_picture_is_cached_for_good_only_at_the_address_of_the_version_it_has() {
     let (store, _guard) = support::new_store("slimm-bot-look-cache").await;
     let (root, root_id) = register(&store, "root").await;
     let app = support::app::app(store);
     for kind in KINDS {
         let (status, body) = send(&app, "POST", &format!("/me/{kind}"), &root, small_png()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let version = &body[format!("{kind}_updated_at")];
-        for uri in [
-            format!("/users/{root_id}/{kind}"),
-            format!("/users/{root_id}/{kind}?v={version}"),
+        let version = body[format!("{kind}_updated_at")].as_i64().unwrap();
+        let plain = format!("/users/{root_id}/{kind}");
+        for (uri, expected) in [
+            (plain.clone(), "private, no-cache"),
+            (format!("{plain}?v={}", version - 1), "private, no-cache"),
+            (format!("{plain}?v=junk"), "private, no-cache"),
+            (
+                format!("{plain}?v={version}"),
+                "private, max-age=31536000, immutable",
+            ),
         ] {
             let request = Request::builder()
                 .uri(&uri)
@@ -371,11 +377,7 @@ async fn a_picture_is_always_revalidated_with_or_without_its_version_in_the_addr
                 .unwrap();
             let response = app.clone().oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
-            assert_eq!(
-                response.headers()["cache-control"],
-                "private, no-cache",
-                "{uri}"
-            );
+            assert_eq!(response.headers()["cache-control"], expected, "{uri}");
         }
     }
 }

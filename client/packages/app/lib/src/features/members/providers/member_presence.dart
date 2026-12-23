@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/live_events.dart';
+import '../../../providers/rate_limit_retry.dart';
 import 'presence_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
@@ -237,24 +238,28 @@ class MemberProfileOverridesController
         ],
         _ => const <String>[],
       };
-      for (final id in ids) {
-        unawaited(_refetch(id));
-      }
+      _queue(ids);
     });
   }
 
   final Ref _ref;
   late final StreamSubscription<api.ServerEvent> _sub;
 
-  /// The newest lookup started per user, so a slower, older answer cannot
-  /// overwrite a newer one.
+  /// The newest ticket per user, so an answer asked for earlier cannot
+  /// overwrite what came after it.
   final Map<String, int> _lookups = {};
+  int _ticket = 0;
+
+  /// Ids waiting for the next request.
+  final Set<String> _pending = {};
+  bool _fetching = false;
 
   /// Applies a profile the caller already knows is current - the response of
   /// its own successful `PATCH /me` - without waiting on that same edit's
   /// [api.ProfileChanged] echo to round-trip back down this connection.
   void applyKnown(api.UserProfile profile) {
-    _lookups[profile.id] = (_lookups[profile.id] ?? 0) + 1;
+    _lookups[profile.id] = ++_ticket;
+    _pending.remove(profile.id);
     state = {...state, profile.id: profile};
   }
 
@@ -263,26 +268,65 @@ class MemberProfileOverridesController
   /// dropped too: they were asked before the connection that replaced them.
   void clear() {
     _lookups.clear();
+    _pending.clear();
     state = const {};
   }
 
+  /// Asks for [ids] again. One request is out at a time and everything that
+  /// arrives meanwhile rides the next, so a burst of events costs a few.
+  void _queue(List<String> ids) {
+    for (final id in ids) {
+      _lookups[id] = ++_ticket;
+      _pending.add(id);
+    }
+    if (_fetching || _pending.isEmpty) return;
+    _fetching = true;
+    scheduleMicrotask(_drain);
+  }
+
   /// [api.ProfileChanged] carries only an id (see its own doc comment), so
-  /// this is what "re-ask" means in practice: fetch that one profile and
-  /// merge it in, rather than a refetch of the whole roster.
-  Future<void> _refetch(String userId) async {
-    final lookup = _lookups[userId] = (_lookups[userId] ?? 0) + 1;
+  /// this is what "re-ask" means in practice: fetch those profiles and merge
+  /// them in, rather than a refetch of the whole roster.
+  Future<void> _drain() async {
     try {
-      final profile = await _ref.read(apiProvider).getUser(userId);
-      if (!mounted || _lookups[userId] != lookup) return;
-      state = {...state, userId: profile};
-    } on api.ApiException catch (error, stack) {
-      api.reportFailure(
-        api.LogTag.ui,
-        "refresh a member's profile",
-        error,
-        stack,
-      );
-      // Left stale; the next ProfileChanged (or a roster refetch) corrects it.
+      await _drainPending();
+    } finally {
+      _fetching = false;
+    }
+  }
+
+  Future<void> _drainPending() async {
+    while (mounted && _pending.isNotEmpty) {
+      final asked = {for (final id in _pending) id: _lookups[id]};
+      _pending.clear();
+      var found = const <api.UserProfile>[];
+      try {
+        final client = _ref.read(apiProvider);
+        found = await retryWhenRateLimited(
+          () => client.listUsers([...asked.keys]),
+          wait: _ref.read(rateLimitWaitProvider),
+        );
+      } on api.ApiException catch (error, stack) {
+        api.reportFailure(
+          api.LogTag.ui,
+          "refresh a member's profile",
+          error,
+          stack,
+        );
+      }
+      if (!mounted) return;
+      // One that failed or is gone is dropped, so the roster's newer copy shows.
+      final answered = [
+        for (final id in asked.keys)
+          if (_lookups[id] == asked[id]) id,
+      ];
+      final byId = {for (final profile in found) profile.id: profile};
+      state = {...state}
+        ..removeWhere((id, _) => answered.contains(id))
+        ..addAll({
+          for (final id in answered)
+            if (byId[id] case final profile?) id: profile,
+        });
     }
   }
 
