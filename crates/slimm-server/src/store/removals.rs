@@ -419,9 +419,9 @@ pub(super) async fn remove_one(
         revoke_session_rows(tx, *session_id, now).await?;
     }
 
+    drop_private_threads(tx, user_id).await?;
     if removal.may_return {
         drop_roles(tx, user_id).await?;
-        drop_private_threads(tx, user_id).await?;
         record_removal(tx, user_id, removal, now).await?;
         return Ok(Some(revoked));
     }

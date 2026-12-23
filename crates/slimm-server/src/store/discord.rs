@@ -9,4 +9,5 @@ pub(crate) mod ids;
 pub(crate) mod interactions;
 pub(crate) mod lookups;
 mod old_twins;
+pub(crate) mod private_threads;
 pub(crate) mod webhooks;

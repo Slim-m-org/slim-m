@@ -316,7 +316,7 @@ pub use polls::{
     NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::PoolStats;
-pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
+pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError, Whose};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;
@@ -361,7 +361,7 @@ pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, Spac
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
-pub use thread_care::ThreadMember;
+pub use thread_care::{Joined, ThreadMember, ThreadPeople};
 pub use thread_listing::ThreadListItem;
 pub use threads::{
     MAX_THREADS_PER_CHANNEL, OpenThreadError, OpenedThread, ThreadParent, ThreadSummary,

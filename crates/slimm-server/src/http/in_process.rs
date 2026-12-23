@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::request::Parts;
 
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
 
@@ -23,6 +24,10 @@ pub(crate) struct ActingAs {
 /// The name to show on the one message this request sends: a bot posting through its webhook.
 #[derive(Clone)]
 pub(crate) struct PostedUnder(pub(crate) String);
+
+/// Whom a bot's message mentions, who come into the private thread it is posted in.
+#[derive(Clone)]
+pub(crate) struct Mentioned(pub(crate) Vec<UserId>);
 
 /// Which budgets one outer call was charged to.
 #[derive(Default)]

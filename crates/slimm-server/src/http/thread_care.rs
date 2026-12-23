@@ -2,8 +2,8 @@
 //! Locking a thread, and who is in it.
 //!
 //! Being in a thread means being told of its replies, as everybody is who wrote in it. It shows
-//! nobody a thread they could not see already, but for a private one, which its members see. A locked thread takes no message but from those
-//! who manage channels.
+//! nobody a thread they could not see already, but for a private one, which its members see. A
+//! locked thread takes no message but from those who manage channels.
 
 use std::sync::Arc;
 
@@ -21,9 +21,11 @@ use super::participant::Participant;
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::ThreadMember;
+use crate::store::{Channel, Joined, ThreadMember};
 
 const BODY_LIMIT: usize = 1024;
+
+const FULL: &str = "the thread has too many members";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -47,7 +49,10 @@ struct Thread {
 
 /// A thread the caller sees; one they do not and one that never was answer alike.
 async fn thread(state: &AppState, caller: UserId, raw: &str) -> Result<Thread, ApiError> {
-    let id = ChannelId(parse_uuid(raw)?);
+    thread_at(state, caller, ChannelId(parse_uuid(raw)?)).await
+}
+
+async fn thread_at(state: &AppState, caller: UserId, id: ChannelId) -> Result<Thread, ApiError> {
     let held = state.store.permissions_in_channel(caller, id).await?;
     if !held.contains(Permissions::VIEW_CHANNEL) {
         return Err(ApiError::Forbidden);
@@ -81,6 +86,13 @@ impl Thread {
         Ok(open && self.held.contains(Permissions::SEND_MESSAGES))
     }
 
+    /// Whether somebody who asked for nothing may be let in.
+    async fn may_take(&self, state: &AppState, user: UserId) -> Result<bool, ApiError> {
+        let store = &state.store;
+        let sees = store.has_permission(user, self.place(), Permissions::VIEW_CHANNEL);
+        Ok(store.is_member(user).await? && sees.await?)
+    }
+
     async fn has(&self, state: &AppState, user: UserId) -> Result<bool, ApiError> {
         Ok(match self.private_under {
             // Also one who does not see it now, or nobody could take them out for good.
@@ -107,13 +119,20 @@ impl Thread {
     /// Being a member of a private thread is what shows it, so somebody let in or taken out sees
     /// other channels now. `before` are those of them who saw it until then.
     fn announce(&self, state: &AppState, before: Vec<UserId>, change: Event) {
-        if self.private_under.is_some() {
-            state.hub.publish(Event::OverwriteChanged {
-                channel_id: self.id,
-                previously_visible_to: Arc::new(before),
-            });
+        let sight = self.private_under.map(|_| Event::OverwriteChanged {
+            channel_id: self.id,
+            previously_visible_to: Arc::new(before),
+        });
+        // Whoever is taken out has to hear of it while they still know the thread.
+        let is_taken =
+            matches!(&change, Event::ThreadMembersChanged { removed, .. } if !removed.is_empty());
+        let (first, then) = match is_taken {
+            true => (Some(change), sight),
+            false => (sight, Some(change)),
+        };
+        for event in first.into_iter().chain(then) {
+            state.hub.publish(event);
         }
-        state.hub.publish(change);
     }
 }
 
@@ -185,18 +204,15 @@ async fn add(
         if !thread.may_invite(&state, ctx.user_id).await? {
             return Err(ApiError::Forbidden);
         }
-        let sees = state.store.is_member(user).await?
-            && state
-                .store
-                .has_permission(user, thread.place(), Permissions::VIEW_CHANNEL)
-                .await?;
-        if !sees {
+        if !thread.may_take(&state, user).await? {
             return Err(ApiError::NotFound("member not found"));
         }
     }
     let before = state.store.viewers_among(thread.id, &[user]).await?;
-    if !state.store.join_thread(thread.id, user).await? {
-        return Ok(StatusCode::NO_CONTENT);
+    match state.store.join_thread(thread.id, user).await? {
+        Joined::New => {}
+        Joined::Already => return Ok(StatusCode::NO_CONTENT),
+        Joined::Full => return Err(ApiError::Conflict(FULL)),
     }
     let change = Event::ThreadMembersChanged {
         channel_id: thread.id,
@@ -205,6 +221,61 @@ async fn add(
     };
     thread.announce(&state, before, change);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// How many people one message lets into a private thread.
+const MAX_BROUGHT_IN: usize = 25;
+
+/// Lets those whom a message of `caller`'s mentions into the private thread it is in, as far as
+/// `caller` could have let them in one by one. The message is stored, so a failure is only logged.
+pub(super) async fn bring_in(
+    state: &AppState,
+    caller: UserId,
+    channel: ChannelId,
+    people: &[UserId],
+) {
+    let brought = try_bring_in(state, caller, channel, people).await;
+    if brought.is_err() {
+        tracing::warn!("message stored, but letting in whom it mentions failed");
+    }
+}
+
+async fn try_bring_in(
+    state: &AppState,
+    caller: UserId,
+    channel: ChannelId,
+    people: &[UserId],
+) -> Result<(), ApiError> {
+    let is_private = |one: Channel| one.private_under.is_some();
+    if people.is_empty() || !state.store.channel(channel).await?.is_some_and(is_private) {
+        return Ok(());
+    }
+    let thread = thread_at(state, caller, channel).await?;
+    if !thread.may_invite(state, caller).await? {
+        return Ok(());
+    }
+    let people = &people[..people.len().min(MAX_BROUGHT_IN)];
+    let before = state.store.viewers_among(thread.id, people).await?;
+    let mut added = Vec::new();
+    for user in people {
+        if !thread.may_take(state, *user).await? {
+            continue;
+        }
+        match state.store.join_thread(thread.id, *user).await? {
+            Joined::New => added.push(*user),
+            Joined::Already => {}
+            Joined::Full => break,
+        }
+    }
+    if !added.is_empty() {
+        let change = Event::ThreadMembersChanged {
+            channel_id: thread.id,
+            added,
+            removed: Vec::new(),
+        };
+        thread.announce(state, before, change);
+    }
+    Ok(())
 }
 
 /// Leaves, or takes somebody out, for which one has to manage channels here. Asked again, as the

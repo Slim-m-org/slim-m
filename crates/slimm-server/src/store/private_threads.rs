@@ -42,17 +42,28 @@ pub struct NewPrivateThread<'a> {
 pub enum PrivateThreadError {
     /// `under` is no live text channel of the server, or is itself a thread.
     NoPlace,
-    TooMany,
+    TooMany(Whose),
     Channel(CreateChannelError),
 }
+
+/// Which of the bounds on private threads is reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    Channel,
+    Maker,
+    Server,
+}
+
+/// Those of one maker that are not locked, so that a help desk which locks what is settled goes on.
+const MAX_OPEN_PER_MAKER: i64 = 250;
+/// Locked or not: every one of them is judged for everybody who lists the channels.
+const MAX_IN_SERVER: i64 = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
 pub struct PrivateThread {
     /// `None` once that account is gone.
     pub made_by: Option<UserId>,
     pub invitable: bool,
-    pub messages: i64,
-    pub last_message_at: Option<i64>,
 }
 
 impl From<sqlx::Error> for PrivateThreadError {
@@ -67,6 +78,30 @@ impl From<anyhow::Error> for PrivateThreadError {
     }
 }
 
+async fn too_many(
+    tx: &mut sqlx::SqliteConnection,
+    new: &NewPrivateThread<'_>,
+) -> Result<Option<Whose>, sqlx::Error> {
+    let (in_channel, by_maker, in_server): (i64, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*) FILTER (WHERE c.private_under = ?1),
+                COUNT(*) FILTER (WHERE p.made_by = ?2 AND NOT EXISTS
+                    (SELECT 1 FROM thread_locks l WHERE l.channel_id = c.id)),
+                COUNT(*)
+         FROM channels c JOIN private_threads p ON p.channel_id = c.id
+         WHERE c.private_under IS NOT NULL AND c.deleted_at IS NULL",
+    )
+    .bind(new.under)
+    .bind(new.by)
+    .fetch_one(tx)
+    .await?;
+    Ok(match () {
+        () if in_channel >= MAX_THREADS_PER_CHANNEL => Some(Whose::Channel),
+        () if by_maker >= MAX_OPEN_PER_MAKER => Some(Whose::Maker),
+        () if in_server >= MAX_IN_SERVER => Some(Whose::Server),
+        () => None,
+    })
+}
+
 impl Store {
     /// Asking again with the same id gives the same thread, unless it is another's id by now.
     pub async fn start_private_thread(
@@ -74,7 +109,11 @@ impl Store {
         new: NewPrivateThread<'_>,
     ) -> Result<CreatedChannel, PrivateThreadError> {
         if let Some(channel) = self.channel_including_deleted(new.id).await? {
-            let is_same = channel.private_under == Some(new.under);
+            let made_by = self
+                .private_thread(new.id)
+                .await?
+                .and_then(|one| one.made_by);
+            let is_same = channel.private_under == Some(new.under) && made_by == Some(new.by);
             return match is_same && self.channel(new.id).await?.is_some() {
                 true => Ok(CreatedChannel {
                     channel,
@@ -85,25 +124,19 @@ impl Store {
         }
         let now = now_ms();
         let mut tx = self.begin_write().await?;
-        let place: Option<(Option<uuid::Uuid>,)> = sqlx::query_as(
-            "SELECT category_id FROM channels
+        let place: Option<(Option<uuid::Uuid>, i64)> = sqlx::query_as(
+            "SELECT category_id, position FROM channels
              WHERE id = ? AND deleted_at IS NULL AND kind = 'text'
                AND parent_message_id IS NULL AND private_under IS NULL",
         )
         .bind(new.under)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((category,)) = place else {
+        let Some((category, position)) = place else {
             return Err(PrivateThreadError::NoPlace);
         };
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM channels WHERE private_under = ? AND deleted_at IS NULL",
-        )
-        .bind(new.under)
-        .fetch_one(&mut *tx)
-        .await?;
-        if count >= MAX_THREADS_PER_CHANNEL {
-            return Err(PrivateThreadError::TooMany);
+        if let Some(whose) = too_many(&mut tx, &new).await? {
+            return Err(PrivateThreadError::TooMany(whose));
         }
         let row = NewChannel {
             id: new.id,
@@ -114,12 +147,15 @@ impl Store {
         };
         let made = insert_channel_in_tx(&mut tx, &row, now).await;
         let mut channel = made.map_err(PrivateThreadError::Channel)?;
-        sqlx::query("UPDATE channels SET private_under = ?, slow_mode_seconds = ? WHERE id = ?")
-            .bind(new.under)
-            .bind(new.slow_mode_seconds)
-            .bind(new.id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE channels SET private_under = ?, slow_mode_seconds = ?, position = ? WHERE id = ?",
+        )
+        .bind(new.under)
+        .bind(new.slow_mode_seconds)
+        .bind(position)
+        .bind(new.id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "INSERT INTO private_threads (channel_id, made_by, invitable) VALUES (?, ?, ?)",
         )
@@ -137,6 +173,7 @@ impl Store {
         tx.commit().await?;
         channel.private_under = Some(new.under);
         channel.slow_mode_seconds = new.slow_mode_seconds;
+        channel.position = position;
         Ok(CreatedChannel {
             channel,
             fresh: true,
@@ -145,14 +182,8 @@ impl Store {
 
     /// `None` for a channel that is no private thread.
     pub async fn private_thread(&self, id: ChannelId) -> anyhow::Result<Option<PrivateThread>> {
-        let row = sqlx::query_as(
-            "SELECT p.made_by, p.invitable,
-                    (SELECT COUNT(*) FROM messages m
-                     WHERE m.channel_id = p.channel_id AND m.deleted_at IS NULL) AS messages,
-                    (SELECT MAX(m.created_at) FROM messages m
-                     WHERE m.channel_id = p.channel_id AND m.deleted_at IS NULL) AS last_message_at
-             FROM private_threads p WHERE p.channel_id = ?",
-        );
+        let row =
+            sqlx::query_as("SELECT made_by, invitable FROM private_threads WHERE channel_id = ?");
         Ok(row.bind(id).fetch_optional(&self.pool).await?)
     }
 

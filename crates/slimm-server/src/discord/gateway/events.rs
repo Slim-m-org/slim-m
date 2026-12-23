@@ -104,8 +104,16 @@ impl Session {
                 channel_id,
                 added,
                 removed,
-            } if view.sees(*channel_id).await? => {
-                places::thread_people(self, view, *channel_id, (added, removed)).await
+            } => {
+                let own = self.native.ctx().user_id;
+                match view.sees(*channel_id).await? {
+                    true => places::thread_people(self, view, *channel_id, (added, removed)).await,
+                    // Taken out of a private one, it hears that much and nothing of the others.
+                    false if removed.contains(&own) => {
+                        places::thread_people(self, view, *channel_id, (&[], &[own])).await
+                    }
+                    false => Ok(Vec::new()),
+                }
             }
             Event::InviteCreated { code } => invites::made(view, code).await,
             Event::InviteEnded { code } => invites::ended(view, code).await,

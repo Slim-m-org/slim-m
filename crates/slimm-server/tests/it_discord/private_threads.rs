@@ -2,6 +2,7 @@
 //! Private threads, which only some are let into.
 
 use serde_json::{Value, json};
+use slimm_server::permissions::Permissions;
 
 use super::channel_edit::{KEEPER, at};
 use super::hidden::hide;
@@ -9,14 +10,14 @@ use super::socket::{EVERYTHING, Live};
 use super::world::{PLAIN, World, make_bot, number};
 
 impl World {
-    async fn private_thread(&self, name: &str) -> Value {
+    pub async fn private_thread(&self, name: &str) -> Value {
         let path = format!("/channels/{}/threads", self.general);
         let asked = json!({"name": name, "type": 12, "invitable": false});
         self.ok("POST", &path, asked).await
     }
 
     /// Whether the member finds a channel of this name, and writes in it.
-    async fn member_gets_to(&self, name: &str) -> (bool, bool) {
+    pub async fn member_gets_to(&self, name: &str) -> (bool, bool) {
         let all = self.member_reads("/channels").await;
         let mut all = all.as_array().unwrap().iter();
         let Some(found) = all.find(|one| one["name"] == name) else {
@@ -106,9 +107,46 @@ async fn a_private_thread_is_listed_among_threads_only() {
         .await;
 }
 
+/// Start threads there; what a bot is shown has to say what it may do.
+const CREATE_PRIVATE_THREADS: u64 = 1 << 36;
+
+async fn may_start(world: &World) -> bool {
+    let guilds = world.get("/users/@me/guilds").await;
+    let rights = guilds[0]["permissions"].as_str().unwrap();
+    rights.parse::<u64>().unwrap() & CREATE_PRIVATE_THREADS != 0
+}
+
 #[tokio::test]
-async fn a_bot_that_may_make_no_channels_makes_no_private_thread() {
-    let world = World::with("private-no-right", PLAIN).await;
+async fn a_bot_that_may_write_starts_a_private_thread_and_names_it() {
+    let world = World::with("private-writes", PLAIN).await;
+    assert!(may_start(&world).await);
+    let thread = world.private_thread("Ticket of Mia").await;
+    assert_eq!(thread["type"], 12);
+    let named = json!({"name": "Ticket 7"});
+    let named = world.ok("PATCH", &at(&thread), named).await;
+    assert_eq!(named["name"], "Ticket 7");
+    for more in [
+        json!({"locked": true}),
+        json!({"archived": true}),
+        json!({"invitable": true}),
+        json!({"rate_limit_per_user": 5}),
+        json!({"name": "x", "auto_archive_duration": 60}),
+    ] {
+        world
+            .refused(("PATCH", &at(&thread)), more, 403, 50013)
+            .await;
+    }
+    let gone = world.call("DELETE", &at(&thread), Value::Null).await;
+    assert_eq!(gone.body["code"], 50013);
+    assert_eq!(world.get(&at(&thread)).await["name"], "Ticket 7");
+}
+
+#[tokio::test]
+async fn a_bot_that_may_not_write_starts_no_private_thread() {
+    let rights = Permissions::VIEW_CHANNEL.bits() | Permissions::MANAGE_CHANNELS.bits();
+    let world = World::with("private-no-right", rights).await;
+    world.give_everyone(Permissions::VIEW_CHANNEL.bits()).await;
+    assert!(!may_start(&world).await);
     let path = format!("/channels/{}/threads", world.general);
     let before = world.get(&world.channels()).await;
     for asked in [json!({"name": "x"}), json!({"name": "x", "type": 12})] {
@@ -186,16 +224,6 @@ async fn only_a_member_or_a_manager_among_bots_hears_of_it() {
 }
 
 #[tokio::test]
-async fn a_mention_brings_somebody_into_a_private_thread() {
-    let world = World::with("private-mention", KEEPER).await;
-    let thread = world.private_thread("Ticket").await;
-    let sent = json!({"content": format!("<@{}> hello", world.member_number())});
-    let path = format!("{}/messages", at(&thread));
-    world.ok("POST", &path, sent).await;
-    assert_eq!(world.member_gets_to("Ticket").await, (true, true));
-}
-
-#[tokio::test]
 async fn nobody_is_let_in_who_does_not_see_the_parent() {
     let world = World::with("private-outsider", KEEPER).await;
     let staff = world.make_channel(json!({
@@ -213,4 +241,80 @@ async fn nobody_is_let_in_who_does_not_see_the_parent() {
         .refused(("PUT", &member), Value::Null, 403, 50001)
         .await;
     assert_eq!(world.member_gets_to("Ticket").await, (false, false));
+}
+
+/// The numbers of the text channels made here, in their order; the first one has a category.
+async fn order(world: &World) -> Vec<Value> {
+    let all = world.get(&world.channels()).await;
+    let all = all.as_array().unwrap().iter();
+    let made = |one: &&Value| one["type"] == 0 && one["id"] != *world.general;
+    let mut text: Vec<_> = all.filter(made).collect();
+    text.sort_by_key(|one| one["position"].as_i64());
+    text.into_iter().map(|one| one["id"].clone()).collect()
+}
+
+#[tokio::test]
+async fn channels_are_moved_and_made_beside_a_private_thread() {
+    let world = World::with("private-order", KEEPER).await;
+    let one = world.make_channel(json!({"name": "one"})).await;
+    let two = world.make_channel(json!({"name": "two"})).await;
+    let three = world.make_channel(json!({"name": "three"})).await;
+    let thread = world.private_thread("Ticket").await;
+    let asked = json!([{"id": two["id"], "position": 0}, {"id": one["id"], "position": 1},
+        {"id": three["id"], "position": 2}]);
+    world.ok("PATCH", &world.channels(), asked).await;
+    let (one, two, three) = (&one["id"], &two["id"], &three["id"]);
+    assert_eq!(order(&world).await, [two, one, three].map(Value::clone));
+    let to = json!({"position": 2});
+    world
+        .ok("PATCH", &format!("/channels/{}", two.as_str().unwrap()), to)
+        .await;
+    assert_eq!(order(&world).await, [one, three, two].map(Value::clone));
+    let first = json!({"name": "first", "position": 0});
+    let first = &world.make_channel(first).await["id"];
+    assert_eq!(order(&world).await[0], *first);
+    let category = json!({"name": "desk", "type": 4});
+    let category = &world.make_channel(category).await["id"];
+    let into = json!({"parent_id": category});
+    let path = format!("/channels/{}", world.general);
+    assert_eq!(world.ok("PATCH", &path, into).await["parent_id"], *category);
+    assert_eq!(world.get(&at(&thread)).await["parent_id"], *world.general);
+}
+
+#[tokio::test]
+async fn many_channels_made_at_once_all_get_a_place() {
+    let world = World::with("order-at-once", KEEPER).await;
+    let path = world.channels();
+    let made = (0..12).map(|n| {
+        let asked = json!({"name": format!("c{n}"), "position": 0});
+        world.call("POST", &path, asked)
+    });
+    for made in futures_util::future::join_all(made).await {
+        assert_eq!(made.status, 201, "{}", made.body);
+    }
+    assert_eq!(order(&world).await.len(), 12);
+}
+
+#[tokio::test]
+async fn a_channel_that_cannot_get_its_place_is_not_left_behind() {
+    let world = World::with("order-undone", KEEPER).await;
+    world.make_channel(json!({"name": "desk", "type": 4})).await;
+    let before = world.get(&world.channels()).await;
+    for table in ["channels", "channel_categories"] {
+        let trigger = format!(
+            "CREATE TRIGGER no_{table} BEFORE UPDATE OF position ON {table}
+             BEGIN SELECT RAISE(ABORT, 'not now'); END"
+        );
+        let trigger = sqlx::query(sqlx::AssertSqlSafe(trigger));
+        trigger.execute(&world.app.pool).await.unwrap();
+    }
+    for kind in [0, 4] {
+        let asked = json!({"name": "half", "type": kind, "position": 0});
+        let request = axum::http::Request::post(format!("/api/v10{}", world.channels()))
+            .header("authorization", format!("Bot {}", world.bot))
+            .header("content-type", "application/json")
+            .body(asked.to_string().into());
+        assert_eq!(world.raw(request.unwrap()).await.status, 500);
+    }
+    assert_eq!(world.get(&world.channels()).await, before);
 }

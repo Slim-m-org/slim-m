@@ -39,6 +39,7 @@ mod overwrites;
 mod place_events;
 mod polls;
 mod private_answers;
+mod private_thread_people;
 mod private_threads;
 mod renumbered;
 mod role_edit;

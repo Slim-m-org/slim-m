@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: ChannelId\" FROM channels\n           WHERE room_owner_id IS NOT NULL OR room_lobby_id IS NOT NULL",
+  "query": "SELECT id AS \"id!: ChannelId\" FROM channels\n           WHERE room_owner_id IS NOT NULL OR room_lobby_id IS NOT NULL\n              OR private_under IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "c5c1352ea4fc0035d65b79dc44327ec8f47415c927554fe436be9104372a496b"
+  "hash": "ffdec22d244527a55300d7a37c63ca8aa47825f29633b9a8926a144a57a4ba08"
 }

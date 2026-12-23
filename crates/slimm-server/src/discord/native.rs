@@ -15,8 +15,9 @@ use tower::ServiceExt;
 
 use super::Discord;
 use super::fault::Fault;
-use crate::http::in_process::{ActingAs, Meter, PostedUnder};
+use crate::http::in_process::{ActingAs, Mentioned, Meter, PostedUnder};
 use crate::http::user_limit_key;
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
 
@@ -33,6 +34,7 @@ pub(crate) struct Native {
     /// The same bot, looking something up for this server and not for itself.
     lookups: Arc<Meter>,
     under: Option<PostedUnder>,
+    mentioned: Option<Mentioned>,
 }
 
 /// A native route's answer other than success.
@@ -81,6 +83,7 @@ impl Native {
             as_bot: ActingAs { ctx, meter },
             lookups: Arc::new(Meter::free()),
             under: None,
+            mentioned: None,
         }
     }
 
@@ -113,6 +116,14 @@ impl Native {
     pub(crate) fn under(&self, name: String) -> Self {
         Self {
             under: Some(PostedUnder(name)),
+            ..self.clone()
+        }
+    }
+
+    /// The same bot, whose message lets `people` into the private thread it is posted in.
+    pub(crate) fn mentioning(&self, people: Vec<UserId>) -> Self {
+        Self {
+            mentioned: Some(Mentioned(people)),
             ..self.clone()
         }
     }
@@ -174,6 +185,9 @@ impl Native {
         request.extensions_mut().insert(self.as_bot.clone());
         if let Some(under) = &self.under {
             request.extensions_mut().insert(under.clone());
+        }
+        if let Some(mentioned) = &self.mentioned {
+            request.extensions_mut().insert(mentioned.clone());
         }
         let Ok(reply) = self.router.clone().oneshot(request).await;
         reply

@@ -27,7 +27,7 @@ use serde::Deserialize;
 use self::channel_discard::discard_hidden_canvas;
 pub(crate) use self::channel_dto::ChannelDto;
 use self::channel_slow_mode::validate_slow_mode_seconds;
-use self::channel_update_checks::KindSensitive;
+use self::channel_update_checks::{KindSensitive, names_only};
 use self::channel_validation::{
     CreateFlags, canvas_enabled_at_create, validate_channel_name, validate_channel_topic,
     validate_create_kind, validate_default_notification, validate_user_limit,
@@ -41,6 +41,7 @@ use super::first_overwrites;
 use super::messages::parse_uuid;
 use super::overwrites::BatchOverwriteEntry;
 use super::post_commit::run_to_completion;
+use super::private_threads::made_private_thread;
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -377,7 +378,8 @@ async fn sees_channel(
 
 /// Updates a channel's settings (see `UpdateChannelRequest`).
 /// Requires [`require_manager_who_sees`] - the same gate `delete` uses, not a
-/// new one for the topic or slow-mode half of this route.
+/// new one for the topic or slow-mode half of this route. Whoever started a
+/// private thread may also name it.
 async fn update(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
@@ -385,7 +387,9 @@ async fn update(
     Json(req): Json<UpdateChannelRequest>,
 ) -> Result<Json<ChannelDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
+    if !(names_only(&req) && made_private_thread(&state, ctx.user_id, channel_id).await?) {
+        require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
+    }
 
     let name = req.name.as_deref().map(validate_channel_name).transpose()?;
     let topic = req

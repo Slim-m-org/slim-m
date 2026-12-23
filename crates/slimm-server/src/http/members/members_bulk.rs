@@ -102,6 +102,7 @@ async fn bulk_remove(
     authorize_all(&state, ctx.user_id, &targets, req.how.needed()).await?;
 
     let how = req.how.checked()?;
+    let invites = how.invites_lost(&state, &targets).await?;
     match state
         .store
         .bulk_remove_members(&targets, how.by(ctx.user_id))
@@ -123,6 +124,9 @@ async fn bulk_remove(
             user_id: *target,
             deleted: false,
         });
+    }
+    for ended in invites {
+        state.hub.publish(ended);
     }
     evict_all_from_voice(&state, &targets).await;
     for target in &targets {

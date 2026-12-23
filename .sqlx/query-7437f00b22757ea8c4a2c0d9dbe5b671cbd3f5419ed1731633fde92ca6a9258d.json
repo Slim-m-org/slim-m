@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT COUNT(*) AS \"c!: i64\" FROM channels\n               WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL",
+  "query": "SELECT COUNT(*) AS \"c!: i64\" FROM channels\n               WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL\n                 AND private_under IS NULL",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       false
     ]
   },
-  "hash": "c1486e6fdad8d93feb5d6a5355c3322e628642f3a68b0e6e53293b5a222f0ddc"
+  "hash": "7437f00b22757ea8c4a2c0d9dbe5b671cbd3f5419ed1731633fde92ca6a9258d"
 }
