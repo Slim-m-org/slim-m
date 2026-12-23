@@ -57,11 +57,12 @@ fn layout() -> Value {
         media
     };
     let button = |id: &str| {
-        json!({"type": 2, "style": 2, "custom_id": id, "id": null, "label": null,
+        json!({"type": 2, "style": 2, "custom_id": id, "id": null, "label": null, "disabled": null,
         "url": null, "sku_id": null, "emoji": {"id": null, "name": "\u{2705}", "animated": null}})
     };
     let menu = json!({"type": 3, "custom_id": "pick", "placeholder": null, "min_values": null,
-        "max_values": null, "options": [{"label": "a", "value": "a", "description": null,
+        "max_values": null, "disabled": null, "required": null,
+        "options": [{"label": "a", "value": "a", "description": null, "default": null,
             "emoji": {"id": null, "name": "\u{2705}"}}]});
     json!({"flags": 1 << 15, "components": [
         {"type": 17, "id": null, "accent_color": null, "spoiler": null, "components": [
@@ -121,4 +122,26 @@ async fn an_old_buttons_emoji_has_no_empty_number() {
     pieces(&sent["components"][0]);
     let emoji = &sent["components"][0]["components"][0]["emoji"];
     assert_eq!(emoji, &json!({"name": "\u{2705}"}));
+}
+
+#[tokio::test]
+async fn a_time_that_says_nothing_is_left_out_and_any_other_number_is_refused() {
+    let world = World::start("embed-times").await;
+    let embed = |time: &Value| json!({"embeds": [{"title": "t", "timestamp": time}]});
+    for nothing in [json!(0), json!(""), Value::Null, json!(false)] {
+        let sent = world.say(embed(&nothing)).await;
+        let back = sent["embeds"][0].as_object().unwrap();
+        assert!(!back.contains_key("timestamp"), "{nothing}: {sent}");
+    }
+    let path = format!("/channels/{}/messages", world.general);
+    for wrong in [
+        json!(5),
+        json!(1_700_000_000_000_i64),
+        json!(1.5),
+        json!(true),
+    ] {
+        world
+            .refused(("POST", &path), embed(&wrong), 400, 50035)
+            .await;
+    }
 }
