@@ -57,11 +57,9 @@ class KeyboardFocusWithin {
     }
   }
 
-  // Escape counts too: it hands focus back, and the keyboard is what did it.
+  // Not Escape: it dismisses, and hands off after it the controls should idle away.
   bool _onKey(KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (focusKeys.contains(event.logicalKey) ||
-            event.logicalKey == LogicalKeyboardKey.escape)) {
+    if (event is KeyDownEvent && focusKeys.contains(event.logicalKey)) {
       _update(() => _pointerLast = false);
     }
     return false;

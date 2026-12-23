@@ -27,6 +27,9 @@ SeekAim seekAimFor(WatchPlayerView view, Duration position) => (
   epoch: view.room.epoch,
 );
 
+/// The screen width at normal text size below which the times would crowd out the track.
+const double _roomForOneLine = 280;
+
 class WatchSeekRow extends ConsumerStatefulWidget {
   const WatchSeekRow({
     super.key,
@@ -86,43 +89,54 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
       color: tokens.textSecondary,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final elapsed = Text(
+      formatPlaybackTime(shown),
+      key: WatchSeekRow.elapsedKey,
+      style: style,
+    );
+    final end = Text(formatPlaybackTime(total), style: style);
+    final slider = AppSlider(
+      key: WatchSeekRow.sliderKey,
+      value: shown.inMilliseconds.toDouble(),
+      max: total.inMilliseconds.toDouble(),
+      keyStep: seekStep.inMilliseconds.toDouble(),
+      pageStep: seekPage.inMilliseconds.toDouble(),
+      semanticLabel: 'Seek',
+      // The elapsed time beside it already says the value.
+      valueBubble: false,
+      valueLabel: (ms) =>
+          formatPlaybackTime(Duration(milliseconds: ms.round())),
+      onChanged: widget.offline ? null : (ms) => setState(() => _dragging = ms),
+      onChangeEnd: widget.offline
+          ? null
+          : (ms) {
+              setState(() => _dragging = null);
+              ref
+                  .read(playerSeekProvider(widget.channelId).notifier)
+                  .aimAt(
+                    seekAimFor(widget.view, room.positionAt(now)),
+                    Duration(milliseconds: ms.round()),
+                  );
+            },
+    );
+    // Large text on a narrow screen leaves no room for a track between the times.
+    if (MediaQuery.textScalerOf(context).scale(_roomForOneLine) >
+        MediaQuery.sizeOf(context).width) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          slider,
+          Wrap(alignment: WrapAlignment.spaceBetween, children: [elapsed, end]),
+        ],
+      );
+    }
     // No gap: the slider's own track inset already keeps the bar off the times.
     return Row(
       children: [
-        Text(
-          formatPlaybackTime(shown),
-          key: WatchSeekRow.elapsedKey,
-          style: style,
-        ),
-        Expanded(
-          child: AppSlider(
-            key: WatchSeekRow.sliderKey,
-            value: shown.inMilliseconds.toDouble(),
-            max: total.inMilliseconds.toDouble(),
-            keyStep: seekStep.inMilliseconds.toDouble(),
-            pageStep: seekPage.inMilliseconds.toDouble(),
-            semanticLabel: 'Seek',
-            // The elapsed time beside it already says the value.
-            valueBubble: false,
-            valueLabel: (ms) =>
-                formatPlaybackTime(Duration(milliseconds: ms.round())),
-            onChanged: widget.offline
-                ? null
-                : (ms) => setState(() => _dragging = ms),
-            onChangeEnd: widget.offline
-                ? null
-                : (ms) {
-                    setState(() => _dragging = null);
-                    ref
-                        .read(playerSeekProvider(widget.channelId).notifier)
-                        .aimAt(
-                          seekAimFor(widget.view, room.positionAt(now)),
-                          Duration(milliseconds: ms.round()),
-                        );
-                  },
-          ),
-        ),
-        Text(formatPlaybackTime(total), style: style),
+        elapsed,
+        Expanded(child: slider),
+        end,
       ],
     );
   }

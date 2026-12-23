@@ -49,7 +49,7 @@ void main() {
       if (chip.evaluate().isEmpty) {
         fail('no $name control in the full screen dock');
       }
-      final mouse = await reachIntoMenu(tester, chip);
+      await reachIntoMenu(tester, chip);
       // The first closes a submenu the pointer passed over, if it opened one.
       for (var i = 0; i < 2 && anyMenu.evaluate().isNotEmpty; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -57,8 +57,6 @@ void main() {
       }
       expect(anyMenu, findsNothing);
       expect(menuDock, findsOneWidget, reason: 'Escape closed the menu alone');
-      // Back onto the picture and left alone, as after watching again.
-      await mouse.walk(const Offset(400, 200));
       await lingerMenu(tester);
       expect(menuViewHeader, findsNothing, reason: 'the view lets go');
       expect(captionsChip.hitTestable(), findsNothing, reason: 'the dock too');

@@ -54,18 +54,16 @@ class CallArrivals {
       Object.hash(announceSerial, Object.hashAll(joined), Object.hashAll(left));
 }
 
-/// "Kiki", "Kiki and Taka", "Kiki and 3 others".
-String callArrivalNames(List<CallPerson> people) {
-  final first = people.first.name;
-  return switch (people.length) {
-    1 => first,
-    2 => '$first and ${people[1].name}',
-    final n => '$first and ${n - 1} others',
-  };
-}
+/// What follows the first name: "", " and Taka", " and 3 others".
+String callArrivalRest(List<CallPerson> people) => switch (people.length) {
+  1 => '',
+  2 => ' and ${people[1].name}',
+  final n => ' and ${n - 1} others',
+};
 
+/// "Kiki joined", "Kiki and Taka joined", "Kiki and 3 others joined".
 String callArrivalLine(List<CallPerson> people, String verb) =>
-    '${callArrivalNames(people)} $verb';
+    '${people.first.name}${callArrivalRest(people)} $verb';
 
 class _Reading {
   _Reading(this.channelId, this.live, this.others);
@@ -227,6 +225,8 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
 
   void _gone(CallPerson person) {
     _leaving.remove(person.id);
+    // Seen to leave, so coming back is an arrival even inside [kArrivalRemember].
+    _remembered = {..._remembered}..remove(person.id);
     if (_crowded) return;
     _leftShown?.cancel();
     _leftShown = Timer(kArrivalShown, () => state = _with(left: const []));
