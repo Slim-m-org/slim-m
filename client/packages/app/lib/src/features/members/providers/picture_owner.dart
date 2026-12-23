@@ -37,9 +37,12 @@ final pictureOwnerProvider = Provider.autoDispose
       );
     });
 
-/// A failed change that finished after the bot's sheet was closed.
-final botPictureErrorProvider = StateProvider.family<String?, String>(
-  (ref, botId) => null,
+/// One of a bot's two pictures.
+typedef BotPicture = ({String botId, bool banner});
+
+/// A failed change that finished after the bot's sheet was closed, until the next attempt.
+final botPictureErrorProvider = StateProvider.family<String?, BotPicture>(
+  (ref, picture) => null,
 );
 
 /// Makes [botId]'s new picture show without waiting for the live event.

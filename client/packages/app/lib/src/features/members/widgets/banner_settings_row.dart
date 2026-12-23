@@ -100,14 +100,18 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final botId = widget.botId;
+    final onRow = botId == null
+        ? null
+        : botPictureErrorProvider((botId: botId, banner: true));
+    if (onRow != null) container.read(onRow.notifier).state = null;
     final failure = await runGuarded(whatFailed: whatFailed, action: action);
     if (failure == null) refreshPictureOwner(container, botId);
     if (mounted) {
       if (failure != null) setActionError(failure);
       setState(() => _busy = false);
-    } else if (botId != null) {
+    } else if (onRow != null) {
       // The sheet is gone, so the bot's row says it instead.
-      container.read(botPictureErrorProvider(botId).notifier).state = failure;
+      container.read(onRow.notifier).state = failure;
     }
   }
 

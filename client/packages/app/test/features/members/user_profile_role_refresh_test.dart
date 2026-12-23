@@ -179,7 +179,9 @@ void main() {
     await _settle();
     await _settle();
 
-    expect(server.requests.map((u) => u.path), ['/users/ada']);
+    expect(server.requests.map((u) => '${u.path}?${u.query}'), [
+      '/users?ids=ada',
+    ]);
     expect(
       rig.container.read(memberProfileOverridesProvider)['ada']!.roleColors,
       [3],

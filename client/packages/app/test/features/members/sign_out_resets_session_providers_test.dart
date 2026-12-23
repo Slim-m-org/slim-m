@@ -96,12 +96,14 @@ void main() {
           mockApiOverride((request) async {
             await gate.future;
             return http.Response(
-              jsonEncode({
-                'id': 'user-2',
-                'username': 'bob',
-                'display_name': 'Fresh',
-                'created_at': 0,
-              }),
+              jsonEncode([
+                {
+                  'id': 'user-2',
+                  'username': 'bob',
+                  'display_name': 'Fresh',
+                  'created_at': 0,
+                },
+              ]),
               200,
               headers: {'content-type': 'application/json'},
             );
