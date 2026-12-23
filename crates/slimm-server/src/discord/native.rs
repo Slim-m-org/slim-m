@@ -15,7 +15,7 @@ use tower::ServiceExt;
 
 use super::Discord;
 use super::fault::Fault;
-use crate::http::in_process::{ActingAs, Mentioned, Meter, PostedUnder};
+use crate::http::in_process::{ActingAs, Mentioned, Meter, Moving, PostedUnder};
 use crate::http::user_limit_key;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
@@ -35,6 +35,7 @@ pub(crate) struct Native {
     lookups: Arc<Meter>,
     under: Option<PostedUnder>,
     mentioned: Option<Mentioned>,
+    moving: Option<Moving>,
 }
 
 /// A native route's answer other than success.
@@ -84,6 +85,7 @@ impl Native {
             lookups: Arc::new(Meter::free()),
             under: None,
             mentioned: None,
+            moving: None,
         }
     }
 
@@ -124,6 +126,14 @@ impl Native {
     pub(crate) fn mentioning(&self, people: Vec<UserId>) -> Self {
         Self {
             mentioned: Some(Mentioned(people)),
+            ..self.clone()
+        }
+    }
+
+    /// The same bot, whose request for an order names only what moves.
+    pub(crate) fn moving(&self, moving: Moving) -> Self {
+        Self {
+            moving: Some(moving),
             ..self.clone()
         }
     }
@@ -188,6 +198,9 @@ impl Native {
         }
         if let Some(mentioned) = &self.mentioned {
             request.extensions_mut().insert(mentioned.clone());
+        }
+        if let Some(moving) = &self.moving {
+            request.extensions_mut().insert(moving.clone());
         }
         let Ok(reply) = self.router.clone().oneshot(request).await;
         reply

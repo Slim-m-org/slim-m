@@ -201,7 +201,7 @@ async fn create_category(caller: &Caller, wanted: &Wanted, name: &str) -> Answer
             position: Some(position),
             ..Move::default()
         };
-        let moved = channel_order::move_categories(caller, &HashMap::from([(id, to)])).await;
+        let moved = channel_order::move_categories(caller, HashMap::from([(id, to)])).await;
         if let Err(refused) = moved {
             let address = format!("/categories/{id}");
             unmake(&free, &address).await;
@@ -262,7 +262,7 @@ async fn create_channel(
             position: Some(position),
             ..Move::default()
         };
-        let moved = channel_order::move_channels(caller, &HashMap::from([(id, to)])).await;
+        let moved = channel_order::move_channels(caller, HashMap::from([(id, to)])).await;
         if let Err(refused) = moved {
             let address = format!("/channels/{id}");
             unmake(&free, &address).await;
@@ -305,7 +305,7 @@ async fn edit(
                     ..Move::default()
                 };
                 let moves = HashMap::from([(category.id, to)]);
-                channel_order::move_categories(&caller, &moves).await?;
+                channel_order::move_categories(&caller, moves).await?;
             }
         }
         Spot::Channel(channel) => edit_channel(&caller, &native, &spot, channel, &wanted).await?,
@@ -360,7 +360,7 @@ async fn edit_channel(
     };
     if to.position.is_some() || to.parent.is_some() || to.sync {
         let moves = HashMap::from([(channel.id, to)]);
-        channel_order::move_channels(caller, &moves).await?;
+        channel_order::move_channels(caller, moves).await?;
     }
     Ok(())
 }

@@ -33,6 +33,7 @@ mod leaving;
 mod limits;
 mod member_edit;
 mod messages;
+mod moves_at_once;
 mod not_here;
 mod numbers;
 mod numbers_of_places;
