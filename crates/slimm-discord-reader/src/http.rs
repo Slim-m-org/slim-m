@@ -122,9 +122,9 @@ impl Http {
         let headers = answer.headers().clone();
         self.buckets.learn_name(route, &headers);
         bucket.learn(&headers);
-        let bytes = match answer.bytes().await {
-            Ok(bytes) if bytes.len() <= MAX_ANSWER => bytes,
-            Ok(_) => {
+        let bytes = match body_of(answer, MAX_ANSWER).await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
                 return Err(ReadError::Refused {
                     status: status.as_u16(),
                     code: 0,
@@ -169,5 +169,45 @@ fn refused(status: StatusCode, body: &Value) -> ReadError {
             status: status.as_u16(),
             code: body["code"].as_u64().unwrap_or(0),
         },
+    }
+}
+
+/// The whole answer, or `None` when it has more than `most` bytes; the rest is not read then.
+async fn body_of(
+    mut answer: reqwest::Response,
+    most: usize,
+) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    let mut bytes = Vec::new();
+    while let Some(part) = answer.chunk().await? {
+        if bytes.len() + part.len() > most {
+            return Ok(None);
+        }
+        bytes.extend_from_slice(&part);
+    }
+    Ok(Some(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn an_answer_without_end_is_read_up_to_the_limit() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let endless = tokio::spawn(async move {
+            let (mut to, _) = listener.accept().await.unwrap();
+            let _ = to.read(&mut [0; 4096]).await;
+            to.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+            let mut sent = 0;
+            while sent < 512 << 20 && to.write_all(&[b' '; 1 << 16]).await.is_ok() {
+                sent += 1 << 16;
+            }
+            sent
+        });
+        let answer = reqwest::get(address).await.unwrap();
+        assert_eq!(super::body_of(answer, 1 << 20).await.unwrap(), None);
+        let sent = endless.await.unwrap();
+        // What the two sockets hold is sent as well.
+        assert!(sent < 64 << 20, "{sent}");
     }
 }
