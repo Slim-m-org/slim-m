@@ -53,7 +53,7 @@ const NO_OP_NEEDED: [(&str, &str, &str); 9] = [
     ),
     (
         "store/discord_import/leftovers.rs",
-        "forget_some_copied_people",
+        "forget_copied_people",
         "only the author of messages that are deleted already",
     ),
     (

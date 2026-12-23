@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use serde_json::{Map, Value};
 use slimm_discord::ids::Snowflake;
 use sqlx::{QueryBuilder, SqliteConnection};
 use uuid::Uuid;
@@ -18,6 +19,8 @@ type Counted<T> = HashMap<Uuid, Vec<(T, i64)>>;
 
 /// Beside a reply whose original is not on Discord any more.
 const REPLY_TO: &str = "reply_to";
+/// What is kept beside a message and holds counts, such as those of super reactions.
+const COUNTED: [&str; 2] = ["reactions", "poll"];
 
 impl Store {
     /// An edit made on Discord: the text, the cards, the buttons and the files as they are now.
@@ -128,6 +131,7 @@ impl Store {
                     .await?;
                 insert_votes(&mut tx, &[message]).await?;
             }
+            replace_counted(&mut tx, message).await?;
             tx.commit().await?;
             changed += 1;
         }
@@ -192,20 +196,49 @@ fn votes_of(message: &PlacedMessage) -> Vec<(i64, i64)> {
 
 /// What the copy itself wrote beside a message stays when the rest is replaced.
 fn with_own_notes(new: Option<String>, old: Option<String>) -> anyhow::Result<Option<String>> {
-    let read = |body: &Option<String>| -> anyhow::Result<serde_json::Map<_, _>> {
-        Ok(body
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()?
-            .unwrap_or_default())
-    };
-    let (mut body, old) = (read(&new)?, read(&old)?);
+    let (mut body, old) = (fields(&new)?, fields(&old)?);
     for own in [SAID_AT, REPLY_TO] {
         if let Some(note) = old.get(own) {
             body.entry(own).or_insert_with(|| note.clone());
         }
     }
-    Ok((!body.is_empty()).then(|| serde_json::Value::Object(body).to_string()))
+    Ok((!body.is_empty()).then(|| Value::Object(body).to_string()))
+}
+
+/// The counts kept beside a message, as Discord gives them now.
+async fn replace_counted(
+    conn: &mut SqliteConnection,
+    message: &PlacedMessage,
+) -> anyhow::Result<()> {
+    let here = "SELECT body FROM imported_message_extras WHERE message_id = ?";
+    let here = sqlx::query_scalar(here).bind(message.id);
+    let old: Option<String> = here.fetch_optional(&mut *conn).await?;
+    let mut body = fields(&old)?;
+    let mut new = fields(&message.extras)?;
+    for counted in COUNTED {
+        match new.remove(counted) {
+            Some(now) => body.insert(counted.to_owned(), now),
+            None => body.remove(counted),
+        };
+    }
+    let sql = match body.is_empty() {
+        true => "DELETE FROM imported_message_extras WHERE message_id = ?1 AND ?2 IS NOT NULL",
+        false => {
+            "INSERT INTO imported_message_extras (message_id, body) VALUES (?1, ?2)
+             ON CONFLICT DO UPDATE SET body = excluded.body"
+        }
+    };
+    sqlx::query(sql)
+        .bind(message.id)
+        .bind(Value::Object(body).to_string())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+fn fields(extras: &Option<String>) -> anyhow::Result<Map<String, Value>> {
+    let read = extras.as_deref().map(serde_json::from_str).transpose()?;
+    Ok(read.unwrap_or_default())
 }
 
 /// Whether the files of a message are others than those that are here or on their way.

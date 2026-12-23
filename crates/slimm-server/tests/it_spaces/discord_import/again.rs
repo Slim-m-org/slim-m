@@ -107,8 +107,9 @@ async fn a_later_copy_brings_everything_that_changed_since() {
     // Reactions change without an edit.
     let reacted = old_one(
         &side,
-        "SELECT m.id FROM messages m JOIN imported_reactions r ON r.message_id = m.id
-          WHERE m.channel_id = ? AND m.deleted_at IS NULL ORDER BY m.seq LIMIT 1",
+        "SELECT m.id FROM messages m JOIN imported_message_extras e ON e.message_id = m.id
+          WHERE m.channel_id = ? AND m.deleted_at IS NULL AND json_extract(e.body, '$.reactions') IS NOT NULL
+          ORDER BY m.seq LIMIT 1",
     )
     .await;
     let thumb = json!([{ "emoji": { "id": null, "name": "\u{1F44D}" }, "count": 77 }]);
@@ -145,6 +146,9 @@ async fn a_later_copy_brings_everything_that_changed_since() {
     assert_eq!(number(&side, CARDS, with_card).await, 0);
     let sum = "SELECT SUM(count) FROM imported_reactions WHERE message_id = ?";
     assert_eq!(number(&side, sum, reacted).await, 77);
+    let details = "SELECT COUNT(*) FROM imported_message_extras
+                    WHERE message_id = ? AND json_extract(body, '$.reactions') IS NOT NULL";
+    assert_eq!(number(&side, details, reacted).await, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
