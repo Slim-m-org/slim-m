@@ -289,6 +289,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("discord_claim_codes", "issued_by", OnDelete::Purge),
     ("discord_members", "user_id", OnDelete::Purge),
     ("discord_vouched", "user_id", OnDelete::Purge),
+    ("discord_thread_members", "user_id", OnDelete::Purge),
     ("discord_removals", "started_by", OnDelete::Anonymize),
     ("imported_people", "user_id", OnDelete::Purge),
     (

@@ -150,6 +150,15 @@ The check is an early tripwire for an accidentally pulled-in heavy dependency; t
 It moved from 22 to 30 MiB on 2026-11-16 (owner decision), when the soundboard's starter clips, compiled in, took the glibc build to 23,239,288 bytes; the clips were also re-encoded to 96 kbps mono, about 460 KB for all twelve.
 It was 20 MiB until v123 (2026-11-03), which reached 21,020,600 bytes with no new heavy dependency: about 450 KB of its own theme store, call audio, uplink test, canvas batch and module display code on top of 20,568,760 on main.
 
+The Discord-compatible API took the glibc build from 30,105,416 to 35,067,208 bytes (2026-12-23), nearly all of it own code: its types, routes and gateway.
+These changes gave back 3.4 MB on that build without making anything slower:
+
+- One resizer: the image compressor names the two pixel types it has, so `fast_image_resize` is not built for every other. And `wasmi` comes without `wat`, so a module in wasm's text format is refused. Together 2,356,352 bytes.
+- Packed relocations (`.cargo/config.toml`), 1,040,696 bytes. Only for musl, which is what is shipped: glibc before 2.36 does not start a program linked that way.
+- One loop for the background sweeps, and the large parts of a bot's message read by one piece of code each; not measured alone.
+
+The shipped musl binary was 31,534,424 bytes after them.
+
 ### Dependencies built for speed
 
 Size-optimised code runs the CPU-bound dependencies slower, so `[profile.release.package]` builds a few of them at `opt-level = 3`: `zune-jpeg`, `zune-core` and `image` (JPEG decode and the preview resize), `sha2` (attachment hashing) and `wasmi`, `wasmi_core` and `wasmi_ir` (the module interpreter).
