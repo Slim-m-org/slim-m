@@ -345,3 +345,15 @@ async fn a_connector_approved_nothing_cannot_drive_the_link_preview_fetcher() {
         assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
     }
 }
+
+/// Turning itself off is for bots; a connector's token is its module's to end.
+#[tokio::test]
+async fn the_token_does_not_turn_itself_off() {
+    let w = world("slimm-conn-revoke", &["view_channel"]).await;
+    let token = w.installed(VIEW).await;
+    let path = format!("/bots/{}/revoke", principal(&w).await);
+    let (status, said) = w.as_token(&token, "POST", &path, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    let (status, said) = w.as_token(&token, "GET", "/me", None).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+}

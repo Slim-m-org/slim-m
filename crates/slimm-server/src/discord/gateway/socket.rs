@@ -307,10 +307,15 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
 /// `None` when there is nothing to go back to and the bot has to identify again.
 async fn resume(discord: &Discord, opening: &Opening, asked: Resume) -> Step<Option<Attached>> {
     let (ctx, native, online) = admit(discord, opening, &asked.token).await?;
-    let Some(orders) = discord.sessions.find(&asked.session_id, ctx.user_id) else {
-        return Ok(None);
+    let seen = asked.seq.unwrap_or(0);
+    let found = match discord.sessions.find(&asked.session_id, ctx.user_id) {
+        Some(orders) => attach(&orders, Some(seen)).await.map(|out| (orders, out)),
+        None => None,
     };
-    let Some(out) = attach(&orders, Some(asked.seq.unwrap_or(0))).await else {
+    let Some((orders, out)) = found else {
+        // What the bot says it has must not reach it again once it identifies.
+        let leftovers = &discord.sessions.leftovers;
+        leftovers.had_before_end(ctx.user_id, &asked.session_id, seen);
         return Ok(None);
     };
     Ok(Some(Attached {

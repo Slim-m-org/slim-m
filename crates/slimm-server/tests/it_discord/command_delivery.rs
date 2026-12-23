@@ -2,13 +2,13 @@
 //! A command reaches its bot, or the person who gave it is told that it did not.
 
 use serde_json::{Value, json};
-use slimm_server::hub::{Event, Hub};
+use slimm_server::hub::{Event, Hub, Renumbered};
 use tokio::sync::broadcast::Receiver;
 use uuid::Uuid;
 
 use super::interactions::{Stage, stage, stage_in};
 use super::socket::{EVERYTHING, Live, listen};
-use super::support::app::TestApp;
+use super::support::app::{TestApp, builder};
 use super::support::ws::{connect, read_frame};
 use super::world::{PLAIN, World, make_bot, number};
 
@@ -106,17 +106,26 @@ async fn a_bots_native_socket_is_not_sent_the_command_either() {
     }
 }
 
-/// Signs in with a new process, and says what commands that one is given.
-async fn commands_of_a_new_process(world: &World, shard: [u32; 2]) -> (Live, Vec<Value>) {
-    let mut new = Live::open(listen(world).await, "").await;
-    new.identify_as(&world.bot, EVERYTHING, shard).await;
+/// Time for a session to hear of what the test just did.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The commands a connection is given before it has nothing more to say for a moment.
+async fn commands_until_quiet(on: &mut Live) -> Vec<Value> {
     let mut given = Vec::new();
     let quiet = std::time::Duration::from_millis(700);
-    while let Ok(Some(frame)) = tokio::time::timeout(quiet, new.frame()).await {
+    while let Ok(Some(frame)) = tokio::time::timeout(quiet, on.frame()).await {
         if frame["t"] == "INTERACTION_CREATE" {
             given.push(frame["d"].clone());
         }
     }
+    given
+}
+
+/// Signs in with a new process, and says what commands that one is given.
+async fn commands_of_a_new_process(world: &World, shard: [u32; 2]) -> (Live, Vec<Value>) {
+    let mut new = Live::open(listen(world).await, "").await;
+    new.identify_as(&world.bot, EVERYTHING, shard).await;
+    let given = commands_until_quiet(&mut new).await;
     (new, given)
 }
 
@@ -211,4 +220,130 @@ fn commands(from: &mut Receiver<Event>) -> usize {
     let events = std::iter::from_fn(|| from.try_recv().ok());
     let commands = events.filter(|event| matches!(event, Event::InteractionCreated { .. }));
     commands.count()
+}
+
+/// The bot closes its connection for good with a command unconfirmed, and signs in again later.
+#[tokio::test]
+async fn a_command_waits_for_a_start_after_a_goodbye() {
+    let command = json!({"name": "roll", "description": "x"});
+    let Stage { world, live, .. } = stage("delivery-after-goodbye", command).await;
+    assert_eq!(say(&world, Uuid::now_v7(), "/roll").await.0, 200);
+    tokio::time::sleep(SETTLE).await;
+    live.leave().await;
+    tokio::time::sleep(SETTLE).await;
+    let (_, given) = commands_of_a_new_process(&world, [0, 1]).await;
+    assert_eq!(given.len(), 1, "{given:?}");
+}
+
+/// Of two parts and another bot, a waiting command goes to the right part of the right bot.
+#[tokio::test]
+async fn a_waiting_command_goes_to_the_right_part_of_the_right_bot() {
+    let command = json!({"name": "roll", "description": "x"});
+    let Stage { world, live, .. } = stage("delivery-part", command).await;
+    assert_eq!(say(&world, Uuid::now_v7(), "/roll").await.0, 200);
+    tokio::time::sleep(SETTLE).await;
+    live.leave().await;
+    tokio::time::sleep(SETTLE).await;
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let guild: u64 = world.guild.parse().unwrap();
+    let right = u32::try_from((guild >> 22) % 2).unwrap();
+    let parts = [
+        (&other, [0, 1]),
+        (&world.bot, [1 - right, 2]),
+        (&world.bot, [right, 2]),
+        (&world.bot, [right, 2]),
+    ];
+    let mut heard = Vec::new();
+    for (token, shard) in parts {
+        let mut new = Live::open(listen(&world).await, "").await;
+        new.identify_as(token, EVERYTHING, shard).await;
+        heard.push(commands_until_quiet(&mut new).await.len());
+    }
+    assert_eq!(heard, [0, 0, 1, 0]);
+}
+
+/// The server starts the session anew while the bot works on a command. The bot is alive and
+/// says in its RESUME that it has it, so it must not get it again when it identifies.
+#[tokio::test]
+async fn a_bot_that_resumes_a_session_the_server_ended_is_not_told_twice() {
+    let hub = Hub::new();
+    let app = TestApp::start_with("delivery-anew-resume", |state| state.hub(hub.clone())).await;
+    let state = builder(app.store.clone()).hub(hub).build();
+    let world = World::in_app(app, PLAIN).await;
+    let command = json!({"name": "roll", "description": "x"});
+    let mut stage = stage_in(world, command).await;
+    stage.run(json!([]), None).await;
+    state.discord_renumbered(Renumbered::Server);
+    stage.live.op(7).await;
+    let Stage { world, live, .. } = stage;
+    let (session, seen) = live.cut();
+    let mut back = Live::open(listen(&world).await, "").await;
+    let resume = json!({"token": world.bot, "session_id": session, "seq": seen});
+    back.send(json!({"op": 6, "d": resume})).await;
+    assert_eq!(back.op(9).await["d"], false);
+    back.identify(&world.bot, EVERYTHING).await;
+    assert_eq!(commands_until_quiet(&mut back).await, Vec::<Value>::new());
+}
+
+/// Two copies are told of a command, one says that it has it, and the other dies without a word.
+#[tokio::test]
+async fn what_another_copy_has_confirmed_is_not_handed_on() {
+    let command = json!({"name": "roll", "description": "x"});
+    let mut stage = stage("delivery-copy", command).await;
+    let mut copy = Live::open(listen(&stage.world).await, "").await;
+    copy.identify(&stage.world.bot, EVERYTHING).await;
+    assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+    stage.interaction().await;
+    copy.next("INTERACTION_CREATE").await;
+    copy.send(json!({"op": 1, "d": copy.seen})).await;
+    copy.op(11).await;
+    let Stage { world, live, .. } = stage;
+    live.cut();
+    tokio::time::sleep(SETTLE).await;
+    let (_, given) = commands_of_a_new_process(&world, [0, 1]).await;
+    assert_eq!(given, Vec::<Value>::new());
+}
+
+/// The old session is still waiting for its bot when the new one starts.
+#[tokio::test]
+async fn a_start_next_to_a_waiting_session_is_told_each_command_once() {
+    let command = json!({"name": "roll", "description": "x"});
+    let Stage { world, live, .. } = stage("delivery-next-to", command).await;
+    live.cut();
+    assert_eq!(say(&world, Uuid::now_v7(), "/roll").await.0, 200);
+    let mut new = Live::open(listen(&world).await, "").await;
+    new.identify(&world.bot, EVERYTHING).await;
+    assert_eq!(say(&world, Uuid::now_v7(), "/roll").await.0, 200);
+    let mut ids: Vec<String> = commands_until_quiet(&mut new)
+        .await
+        .iter()
+        .map(|one| one["id"].as_str().unwrap().to_owned())
+        .collect();
+    let told = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!((told, ids.len()), (2, 2), "{ids:?}");
+}
+
+/// The event a session took over can still be on its way to it from the server.
+#[tokio::test]
+async fn a_command_that_arrives_after_it_was_handed_on_is_told_once() {
+    let hub = Hub::new();
+    let app = TestApp::start_with("delivery-late", |state| state.hub(hub.clone())).await;
+    let world = World::in_app(app, PLAIN).await;
+    let command = json!({"name": "roll", "description": "x"});
+    let Stage { world, live, .. } = stage_in(world, command).await;
+    let mut lasting = hub.subscribe();
+    assert_eq!(say(&world, Uuid::now_v7(), "/roll").await.0, 200);
+    let event = loop {
+        let event = lasting.recv().await.unwrap().into_inner();
+        if matches!(event, Event::InteractionCreated { .. }) {
+            break event;
+        }
+    };
+    live.cut();
+    let (mut new, given) = commands_of_a_new_process(&world, [0, 1]).await;
+    assert_eq!(given.len(), 1, "{given:?}");
+    hub.publish(event);
+    assert_eq!(commands_until_quiet(&mut new).await, Vec::<Value>::new());
 }
