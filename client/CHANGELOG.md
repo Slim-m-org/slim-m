@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.159.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.158.1...client-v0.159.0) (2026-12-23)
+
+
+### Features
+
+* calls in a narrow window, eject from call, bot pictures, audit log search and a homepage ([#2674](https://github.com/Slim-m-org/slim-m/issues/2674)) ([5553ae2](https://github.com/Slim-m-org/slim-m/commit/5553ae2d97ffc9c047556cec617a3a75e97f7205))
+
 ## [0.158.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.158.0...client-v0.158.1) (2026-12-23)
 
 
