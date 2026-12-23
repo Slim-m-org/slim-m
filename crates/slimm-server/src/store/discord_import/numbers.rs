@@ -192,32 +192,19 @@ pub(super) async fn take_server_number(
     Ok(done.rows_affected() == 1)
 }
 
-/// Gives a member the number they have on Discord, whoever went by it before. False when it is
-/// theirs already.
+/// Gives a member the number they have on Discord, whoever claimed `copy` before. False when it
+/// is theirs already, or belongs to an account that has nothing to do with this.
 pub(super) async fn take_person_number(
     conn: &mut SqliteConnection,
+    (id, copy): (Snowflake, Uuid),
     member: UserId,
-    id: Snowflake,
 ) -> anyhow::Result<bool> {
     let holder: Option<UserId> =
         sqlx::query_scalar("SELECT id FROM discord_id_overrides WHERE kind = 4 AND snowflake = ?")
             .bind(to_column(id))
             .fetch_optional(&mut *conn)
             .await?;
-    if holder == Some(member) {
-        return Ok(false);
-    }
-    for sql in [
-        "DELETE FROM discord_id_overrides WHERE kind = 4 AND (id = ?1 OR snowflake = ?2)",
-        "INSERT INTO discord_id_overrides (kind, snowflake, id) VALUES (4, ?2, ?1)",
-    ] {
-        sqlx::query(sql)
-            .bind(member)
-            .bind(to_column(id))
-            .execute(&mut *conn)
-            .await?;
-    }
-    Ok(true)
+    Ok(holder != Some(member) && Store::pass_discord_number(conn, id, copy, member.0).await?)
 }
 
 /// The copied accounts of somebody who is being deleted, whose ids still spell who they are on
@@ -249,7 +236,7 @@ pub(crate) async fn hide_numbers(
 impl Store {
     /// Members who linked their Discord account before anything of theirs was copied go by
     /// their number there as well. How many got it now.
-    pub(crate) async fn number_linked_people(&self) -> anyhow::Result<usize> {
+    pub(crate) async fn number_linked_people(&self, key: &[u8; 32]) -> anyhow::Result<usize> {
         let mut tx = self.begin_write().await?;
         let linked: Vec<(i64, UserId)> = sqlx::query_as(
             "SELECT m.snowflake, m.user_id FROM discord_members m
@@ -260,10 +247,13 @@ impl Store {
         )
         .fetch_all(&mut *tx)
         .await?;
-        for (id, member) in &linked {
-            take_person_number(&mut tx, *member, super::from_column(*id)).await?;
+        let mut given = 0;
+        for (id, member) in linked {
+            let id = super::from_column(id);
+            let copy = id.imported_uuid(Kind::User, key);
+            given += usize::from(take_person_number(&mut tx, (id, copy), member).await?);
         }
         tx.commit().await?;
-        Ok(linked.len())
+        Ok(given)
     }
 }

@@ -31,6 +31,8 @@ pub(crate) struct Claim {
     pub roles: Vec<RoleId>,
     /// Roles they had on Discord that an admin has to give, and their names.
     pub held_back: Vec<(RoleId, String)>,
+    /// Bots know the member by another number now.
+    pub renumbered: bool,
 }
 
 type Known = (UserId, String, Option<String>, bool, bool);
@@ -60,7 +62,7 @@ impl Store {
             return Ok(None);
         };
         let roles: Vec<u64> = serde_json::from_str(&roles)?;
-        let claim = welcome(&mut tx, &key, (member, id), (&roles, nickname.as_deref())).await?;
+        let mut claim = welcome(&mut tx, &key, (member, id), (&roles, nickname.as_deref())).await?;
         move_rules(&mut tx, imported, member).await?;
         // A block or a note is about the person, whichever account they use.
         for sql in [
@@ -71,7 +73,7 @@ impl Store {
         ] {
             sqlx::query(sql).bind(imported).bind(member).execute(&mut *tx).await?;
         }
-        take_person_number(&mut tx, member, id).await?;
+        claim.renumbered = take_person_number(&mut tx, (id, imported.0), member).await?;
         sqlx::query("DELETE FROM imported_people WHERE user_id = ?")
             .bind(imported)
             .execute(&mut *tx)

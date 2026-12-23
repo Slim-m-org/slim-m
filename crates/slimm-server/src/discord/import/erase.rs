@@ -32,7 +32,9 @@ pub async fn claimed(
         });
     }
     state.hub.publish(Event::ProfileChanged(member));
-    state.discord_renumbered(Renumbered::Person);
+    if claim.renumbered {
+        state.discord_renumbered(Renumbered::Person);
+    }
     let store = state.store.clone();
     tokio::spawn(async move {
         if let Err(err) = store.move_claimed_messages().await {

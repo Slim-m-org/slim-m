@@ -50,7 +50,7 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
     }
     bans(job).await?;
     refresh_book(job).await?;
-    if job.state.store.number_linked_people().await? > 0 {
+    if job.state.store.number_linked_people(&job.key).await? > 0 {
         job.state.discord_renumbered(Renumbered::Person);
     }
     Ok(())
