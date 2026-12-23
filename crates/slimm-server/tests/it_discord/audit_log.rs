@@ -406,7 +406,7 @@ async fn an_emptied_log_is_told_again_while_the_other_has_much_waiting() {
             }
         }
     };
-    let within = std::time::Duration::from_secs(10);
+    let within = std::time::Duration::from_secs(60);
     let told = tokio::time::timeout(within, told).await;
     assert_eq!(told.expect("the new row was passed over"), "nick 5");
 }

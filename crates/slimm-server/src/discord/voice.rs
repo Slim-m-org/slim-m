@@ -193,8 +193,9 @@ pub(crate) async fn change(
         let Some(call) = current else {
             return Ok(Vec::new());
         };
-        call.leave(Leaving::Left);
         let state = view.voice_state(bot, None).await;
+        // Together, or the call takes itself for one that broke and tells the bot once more.
+        call.leave(Leaving::Left);
         discord.calls.forget(&call);
         let state = state?;
         return Ok(vec![("VOICE_STATE_UPDATE", state)]);
