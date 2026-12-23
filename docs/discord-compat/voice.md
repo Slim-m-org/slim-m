@@ -56,7 +56,7 @@ design.md first had it in the server process; these are the reasons against that
 
 - **A crash.** The server hands out chat for everybody. A mistake in media code ends a music bot's song, not the chat. Bots reconnect by themselves.
 - **A flood.** The UDP port is open to the internet. Its cost falls on a container with its own processor and memory limit, and never on the server's 512 MiB.
-- **The build.** The server stays a static musl binary under 30 MiB with nothing of WebRTC in it.
+- **The build.** The server stays a static musl binary under its size budget (36 MiB since 2026-12-23) with nothing of WebRTC in it.
 
 ### How it joins LiveKit
 

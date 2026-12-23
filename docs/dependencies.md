@@ -145,8 +145,9 @@ The image's builder stage gains `make`, which `tikv-jemalloc-sys` needs to build
 ## The release profile
 
 `opt-level = "z"`, LTO, one codegen unit, stripped, and `panic = "unwind"` so a request panic answers 500.
-The brief treats binary size as a budget for a self-host binary, and `server-ci` enforces it at 30 MiB.
+The brief treats binary size as a budget for a self-host binary, and `server-ci` enforces it at 36 MiB.
 The check is an early tripwire for an accidentally pulled-in heavy dependency; the product ceiling in docs/STRATEGY.md is far higher (under 60 MB, 80 MB at most).
+It moved from 30 to 36 MiB on 2026-12-23 (owner decision), when the Discord import and the bot API took the glibc build to 33,198,352 bytes, after the cuts below.
 It moved from 22 to 30 MiB on 2026-11-16 (owner decision), when the soundboard's starter clips, compiled in, took the glibc build to 23,239,288 bytes; the clips were also re-encoded to 96 kbps mono, about 460 KB for all twelve.
 It was 20 MiB until v123 (2026-11-03), which reached 21,020,600 bytes with no new heavy dependency: about 450 KB of its own theme store, call audio, uplink test, canvas batch and module display code on top of 20,568,760 on main.
 
