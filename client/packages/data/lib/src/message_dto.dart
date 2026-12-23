@@ -65,6 +65,9 @@ class ForwardedMessage {
   /// The original was deleted or aged out; the snapshot fields are blank.
   final bool removed;
 
+  /// False for a forward copied from Discord whose original is not here.
+  bool get hasOriginal => messageId != '00000000-0000-0000-0000-000000000000';
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

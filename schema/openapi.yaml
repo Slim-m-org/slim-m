@@ -26487,7 +26487,9 @@ components:
             The original, for jumping to it in place. Resolve `channel_id`
             against your own channel list first: an origin you have no
             access to names a channel you do not hold, so offer no jump
-            rather than a request that would be refused.
+            rather than a request that would be refused. All zeros for a
+            forward copied from Discord whose original is not here, which
+            is nothing to jump to either.
         channel_id:
           type: string
           format: uuid

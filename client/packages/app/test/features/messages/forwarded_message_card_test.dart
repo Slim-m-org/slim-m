@@ -56,6 +56,7 @@ Future<void> _pump(
   WidgetTester tester, {
   Channel? origin,
   Set<String> blocked = const {},
+  ForwardedMessage forwarded = _forwarded,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -69,11 +70,11 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
+        home: Scaffold(
           body: ForwardedMessageCard(
-            forwarded: _forwarded,
-            body: Text('the original text'),
-            attachments: [],
+            forwarded: forwarded,
+            body: const Text('the original text'),
+            attachments: const [],
             currentChannelId: 'c-here',
           ),
         ),
@@ -204,6 +205,24 @@ void main() {
       findsNothing,
       reason: 'no tap target at all, rather than one that would be refused',
     );
+  });
+
+  testWidgets('an original that was not copied along offers no jump', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      origin: _channel(name: 'general'),
+      forwarded: const ForwardedMessage(
+        messageId: '00000000-0000-0000-0000-000000000000',
+        channelId: 'c-origin',
+        createdAt: 0,
+        content: 'the original text',
+      ),
+    );
+
+    expect(find.text('#general'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('go to the original')), findsNothing);
   });
 
   testWidgets('a reachable origin is announced as one that can be opened', (

@@ -100,7 +100,7 @@ class ForwardedMessageCard extends ConsumerWidget {
     final origin = ref.watch(channelByIdProvider(forwarded.channelId));
     final originLabel = channelDisplayLabel(origin.valueOrNull);
     // On tap, not on build: eager lookup would demand a router from every surface a message renders on.
-    final onJump = originLabel == null
+    final onJump = originLabel == null || !forwarded.hasOriginal
         ? null
         : () => jumpToMessage(
             GoRouter.of(context),
