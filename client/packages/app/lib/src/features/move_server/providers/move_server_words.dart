@@ -12,6 +12,11 @@ import '../../../format.dart';
 String countOf(int n, String one, String many) =>
     '${formatCount(n)} ${n == 1 ? one : many}';
 
+/// The token is gone here, but Discord still takes it from whoever has it.
+const String botAfterwards =
+    "Reset your bot's token at Discord now, or delete the bot if you no "
+    'longer need it.';
+
 /// "about 3 minutes": what is known this roughly should not look exact.
 String roughTime(int seconds) {
   if (seconds < 60) return 'less than a minute';
