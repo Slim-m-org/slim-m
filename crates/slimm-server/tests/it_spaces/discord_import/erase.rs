@@ -135,8 +135,19 @@ async fn the_texts_of_others_do_not_keep_the_number() {
         count.fetch_one(&side.pool).await.unwrap()
     };
     assert_eq!(named("<@0>".to_owned()).await, 0);
+    let topic = "UPDATE discord_channels SET raw = json_set(raw, '$.topic', ?)
+        WHERE snowflake = (SELECT MIN(snowflake) FROM discord_channels)";
+    let topic = sqlx::query(topic).bind(format!("ask <@{number}>"));
+    topic.execute(&side.pool).await.unwrap();
     erased(&side, who).await;
     assert_eq!(named(format!("<@{number}>")).await, 0);
+    let channels = "SELECT COUNT(*) FROM discord_channels WHERE instr(raw, ?) > 0";
+    let left: i64 = sqlx::query_scalar(channels)
+        .bind(number.to_string())
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "a channel still tells who they are");
     assert!(named("<@0>".to_owned()).await > 0);
 }
 
@@ -161,6 +172,13 @@ async fn two_sweeps_at_once_count_each_message_once() {
     let (_, a, b, c) = tokio::join!(erased(&side, who), more(), more(), more());
     for swept in [a, b, c] {
         swept.unwrap();
+    }
+    // The sweep that `erase` left in the background may be counting its last one.
+    for _ in 0..100 {
+        if side.count(all).await == before - wrote {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     assert_eq!(side.count(all).await, before - wrote);
 }

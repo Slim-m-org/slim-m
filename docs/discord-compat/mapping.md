@@ -44,7 +44,7 @@ A message that somebody deletes takes its side rows with it.
 | Private thread (12) | here | A private thread, open or archived, locked or not, with its members. See "Private threads" below. Can be turned off. |
 | Directory (14), unknown kinds | aside | Named in the report. |
 | `name` | here | Cut to 64 characters; the whole name stays aside. |
-| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it become names (`#general`, `@Ann`), because a topic is plain text here; a time in it becomes the date in UTC. |
+| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it become names (`#general`, `@Ann`), because a topic is plain text here; a time in it becomes the date in UTC. A name written into a topic is text like any other: it stays when that person is renamed, hidden or erased, until somebody edits the topic. |
 | `position`, `parent_id` | here | Text above voice in each category, as Discord draws it. |
 | `rate_limit_per_user` | here | Slow mode. |
 | `user_limit` | here | Up to 99. |
@@ -206,6 +206,7 @@ The text as Discord sent it stays aside wherever it was changed.
 - A member goes by the number they have on Discord as soon as their link is known and something of the server was copied, whichever came first.
   When somebody else links the same Discord account and claims it later, the number goes to them.
   When a member deletes their account, or a copied person is erased, the account that stood for them gets a number that says nothing, and the real one leads nowhere.
+  An erased person's number is also taken out of what is kept aside of messages and channels, such as mentions in a topic.
 - A thread and the message it hangs off share one number, as on Discord. A line that was made here for a forum post or a loose thread has a number of its own.
 - Where something made here goes by the same number already, it keeps it, and the copied object gets a new one. That takes intent or an unlikely accident.
 - Within a channel the time never falls from one message to the next.

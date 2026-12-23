@@ -150,6 +150,13 @@ impl Store {
         let ids = discord_ids_of(&mut conn, user).await?;
         drop(conn);
         for id in ids {
+            // Topics name people, and a channel says who opened it and who may see it.
+            sqlx::query(
+                "UPDATE discord_channels SET raw = replace(raw, ?1, '0') WHERE instr(raw, ?1) > 0",
+            )
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
             for mention in [format!("<@{id}>"), format!("<@!{id}>")] {
                 loop {
                     let found: Vec<MessageId> = sqlx::query_scalar(
