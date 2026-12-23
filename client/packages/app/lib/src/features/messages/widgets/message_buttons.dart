@@ -224,18 +224,25 @@ class _ButtonView extends StatelessWidget {
       constraints: BoxConstraints(
         minWidth: isLink ? 0 : sharedWidth ?? _minWidth,
       ),
-      child: AppButton(
-        label: face.label,
-        semanticLabel: face.spoken,
-        variant: _variantFor(button.style),
-        size: AppButtonSize.sm,
-        icon: isLink ? AppIcons.externalLink : null,
-        leading: emojiId == null
-            ? null
-            : CustomEmojiImage(emojiId: emojiId, size: AppSizes.icon16),
-        disabled: disabled,
-        busy: pending && !isLink,
-        onPressed: isLink ? _linkPressed(url) : onPressed,
+      // A raised ground: on the tint of a message that names the reader most buttons would vanish.
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).extension<AppTokens>()!.surfaceRaised,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: AppButton(
+          label: face.label,
+          semanticLabel: face.spoken,
+          variant: _variantFor(button.style),
+          size: AppButtonSize.sm,
+          icon: isLink ? AppIcons.externalLink : null,
+          leading: emojiId == null
+              ? null
+              : CustomEmojiImage(emojiId: emojiId, size: AppSizes.icon16),
+          disabled: disabled,
+          busy: pending && !isLink,
+          onPressed: isLink ? _linkPressed(url) : onPressed,
+        ),
       ),
     );
     return isLink ? _WithHost(url: url, child: view) : view;
