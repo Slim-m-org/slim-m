@@ -5,20 +5,28 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart'
     show App, AppCommand, ChannelBotCommand, SlashCommand;
+import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
+import '../../../permissions.dart';
+import '../../../providers/providers.dart';
 import '../../app_commands/providers/app_commands.dart';
+import '../../channels/providers/channel_permissions.dart';
+import '../../emoji/providers/space_emoji_provider.dart';
 import '../../members/providers/bot_commands.dart';
+import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../modules/providers/app_launch.dart';
 import '../../modules/providers/module_panels.dart';
+import '../../voice/providers/voice_controller.dart';
 import '../providers/slash_command.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_autocomplete_query.dart';
-import 'composer_autocomplete_watch.dart';
 
 class ComposerOffers {
-  const ComposerOffers.none()
-    : channelId = '',
-      slashCommands = const [],
+  const ComposerOffers.none() : this.namesOnly('');
+
+  /// People and emoji and no commands, for a field that sends none.
+  const ComposerOffers.namesOnly(this.channelId)
+    : slashCommands = const [],
       apps = const [],
       botCommands = const [],
       appCommands = const [],
@@ -49,18 +57,34 @@ class ComposerOffers {
   AppCommand? appCommandIn(String text) =>
       appCommandTyped(text, botCommands, appCommands);
 
+  /// Rebuilt during build rather than stored, since the member list and the
+  /// Space's emoji are both watched providers and either can arrive late.
   List<AutocompleteSuggestion> watchSuggestions(
     WidgetRef ref, {
     required AutocompleteQuery? query,
     required bool gifSearch,
-  }) => watchAutocompleteSuggestions(
-    ref,
-    query: query,
-    channelId: channelId,
-    slashCommands: slashCommands,
-    apps: apps,
-    botCommands: botCommands,
-    appCommands: appCommands,
-    gifSearch: gifSearch,
-  );
+  }) {
+    if (query == null) return const [];
+    return autocompleteSuggestions(
+      query: query,
+      custom: ref.watch(spaceEmojiProvider),
+      members: ref.watch(membersProvider).valueOrNull ?? const [],
+      selfId: ref.watch(meProvider).valueOrNull?.id,
+      canMentionEveryone: ref
+          .watch(myChannelPermissionsProvider(channelId))
+          .hasPermission(Perm.mentionEveryone),
+      slashCommands: slashCommands,
+      apps: apps,
+      botCommands: botCommands,
+      appCommands: appCommands,
+      gifSearch: gifSearch,
+      tts: ref.watch(
+        voiceControllerProvider.select(
+          (v) =>
+              v.state == VoiceSessionState.connected &&
+              v.channelId == channelId,
+        ),
+      ),
+    );
+  }
 }

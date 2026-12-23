@@ -59,6 +59,15 @@ const double _kHearsMinWidth = 136;
 /// Room the state caption takes at the tile's top edge when it has its own row.
 const double _kCallTileCaptionRow = AppSpacing.s8 + 16;
 
+/// Where things go on a tile's face: [captionInLabel] and [hearsRow] put words
+/// into the name's place, [lift] keeps the watch buttons' line free under it.
+typedef _FacePlan = ({
+  double avatarSize,
+  bool captionInLabel,
+  bool hearsRow,
+  double lift,
+});
+
 /// One participant as a tile: a large avatar with the speaking ring, the
 /// name beneath, and the mute or share state as a small badge - or, once a
 /// camera is actually on, the live feed in place of the avatar. [cameraView]
@@ -234,15 +243,13 @@ class CallParticipantTile extends StatelessWidget {
   /// [feed] is whether a decoded camera frame is showing; until then the camera
   /// stays mounted under a [fill] cover so it can start, and the avatar stays.
   Widget _face(
-    AppTokens tokens,
-    Color onFace,
-    double avatarSize,
-    Color fill, {
-    bool feed = false,
-    bool captionInLabel = false,
-    bool hearsRow = false,
-    double lift = 0,
+    AppTokens tokens, {
+    required Color onFace,
+    required Color fill,
+    required _FacePlan plan,
+    required bool feed,
   }) {
+    final (:avatarSize, :captionInLabel, :hearsRow, :lift) = plan;
     final labelBand =
         _kCallTileLabelBand + (hearsRow ? _kCallTileHearsRow : 0) + lift;
     final caption = _stateCaption(onFace, feed: feed);
@@ -295,15 +302,19 @@ class CallParticipantTile extends StatelessWidget {
         ),
         ...callTileBadges(
           participant,
-          width: width,
-          faceHeight: _height - labelBand,
-          avatarSize: avatarSize,
-          isBot: isBot,
-          hears: _botHears && !hearsRow,
-          feed: feed,
-          shareHidden: shareHidden,
-          poorConnection: poorConnection,
-          pending: _pending,
+          room: (
+            width: width,
+            faceHeight: _height - labelBand,
+            avatarSize: avatarSize,
+          ),
+          marks: (
+            isBot: isBot,
+            hears: _botHears && !hearsRow,
+            feed: feed,
+            shareHidden: shareHidden,
+            poorConnection: poorConnection,
+            pending: _pending,
+          ),
         ),
       ],
     );
@@ -335,13 +346,7 @@ class CallParticipantTile extends StatelessWidget {
     return beside <= width - 2 * AppSpacing.s8 ? 1 : marks.length;
   }
 
-  Widget _body(
-    AppTokens tokens,
-    double avatarSize, {
-    required bool inLabel,
-    required bool hearsRow,
-    required double lift,
-  }) {
+  Widget _body(AppTokens tokens, _FacePlan plan) {
     // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
@@ -349,13 +354,10 @@ class CallParticipantTile extends StatelessWidget {
         opacity: participant.presence == CallPresence.live ? 1 : 0.55,
         child: _face(
           tokens,
-          onFace,
-          avatarSize,
-          fill,
+          onFace: onFace,
+          fill: fill,
+          plan: plan,
           feed: feed,
-          captionInLabel: inLabel,
-          hearsRow: hearsRow,
-          lift: lift,
         ),
       ),
     );
@@ -445,13 +447,12 @@ class CallParticipantTile extends StatelessWidget {
                       child: SizedBox(
                         width: width,
                         height: height,
-                        child: _body(
-                          tokens,
-                          avatarSize,
-                          inLabel: captionInLabel,
+                        child: _body(tokens, (
+                          avatarSize: avatarSize,
+                          captionInLabel: captionInLabel,
                           hearsRow: hearsRow,
                           lift: lift,
-                        ),
+                        )),
                       ),
                     ),
                   ),

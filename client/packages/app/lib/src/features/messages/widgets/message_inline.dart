@@ -469,6 +469,11 @@ String rewriteTimes(String content, {bool? use24Hour}) => _rewriteProse(
   },
 );
 
+int _pastCodeSpan(String content, int at) {
+  final close = _codeSpanEnd(content, at);
+  return close == -1 ? at + 1 : close + 1;
+}
+
 /// [content] with what [edit] finds at a [mark] replaced by its text, none of
 /// it in code. An edit without a text only moves on to its end.
 String _rewriteProse(
@@ -488,8 +493,7 @@ String _rewriteProse(
     } else if (_isEscapeAt(content, i)) {
       i += 2;
     } else if (content[i] == '`') {
-      final close = _codeSpanEnd(content, i);
-      i = close == -1 ? i + 1 : close + 1;
+      i = _pastCodeSpan(content, i);
     } else {
       final found = content[i] == mark ? edit(i) : null;
       if (found?.text case final text?) {

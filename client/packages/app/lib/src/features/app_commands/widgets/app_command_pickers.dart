@@ -66,6 +66,8 @@ class AppCommandSlot {
   final String? prompt;
 }
 
+const _nothingMatches = 'Nothing matches.';
+
 bool _matches(String name, String query) =>
     api.foldMarks(name).contains(api.foldMarks(query.trim()));
 
@@ -75,7 +77,7 @@ AppCommandPickField _field(
   required String placeholder,
   required bool Function(AppCommandPick pick) matching,
   bool busy = false,
-  String emptyMessage = 'Nothing matches.',
+  String emptyMessage = _nothingMatches,
 }) => AppCommandPickField(
   label: slot.option.name,
   text: slot.entry.text,
@@ -204,36 +206,9 @@ class PersonOrRolePicker extends ConsumerWidget {
     final people = {for (final member in members) member.id: member};
     final all = [
       if (type != api.AppCommandOptionType.role)
-        for (final member in members)
-          AppCommandPick(
-            value: member.id,
-            label: member.displayName,
-            body: PalettePersonBody(
-              member: member,
-              label: member.displayName,
-              query: slot.entry.picked == null ? query : '',
-              reason: slot.entry.picked == null
-                  ? memberMatchReason(member, query)
-                  : null,
-            ),
-          ),
+        for (final member in members) _person(member, query),
       if (type != api.AppCommandOptionType.user)
-        for (final role in _heldRoles(members))
-          AppCommandPick(
-            value: role.id,
-            label: role.name,
-            body: _NamedRow(
-              name: role.name,
-              detail: type == api.AppCommandOptionType.mentionable
-                  ? 'Role'
-                  : null,
-              leading: Icon(
-                AppIcons.shield,
-                size: AppSizes.icon16,
-                color: roleDotColor(role.color, tokens),
-              ),
-            ),
-          ),
+        for (final role in _heldRoles(members)) _role(role, tokens),
     ];
     return _field(
       slot,
@@ -246,13 +221,43 @@ class PersonOrRolePicker extends ConsumerWidget {
       busy: loaded.isLoading,
       emptyMessage: loaded.hasError
           ? 'Could not load the members.'
-          : 'Nothing matches.',
+          : _nothingMatches,
       matching: (pick) => switch (people[pick.value]) {
         final member? => memberMatchesQuery(member, query),
         null => _matches(pick.label, query),
       },
     );
   }
+
+  AppCommandPick _person(api.UserProfile member, String query) {
+    final searching = slot.entry.picked == null;
+    return AppCommandPick(
+      value: member.id,
+      label: member.displayName,
+      body: PalettePersonBody(
+        member: member,
+        label: member.displayName,
+        query: searching ? query : '',
+        reason: searching ? memberMatchReason(member, query) : null,
+      ),
+    );
+  }
+
+  AppCommandPick _role(_HeldRole role, AppTokens tokens) => AppCommandPick(
+    value: role.id,
+    label: role.name,
+    body: _NamedRow(
+      name: role.name,
+      detail: slot.option.type == api.AppCommandOptionType.mentionable
+          ? 'Role'
+          : null,
+      leading: Icon(
+        AppIcons.shield,
+        size: AppSizes.icon16,
+        color: roleDotColor(role.color, tokens),
+      ),
+    ),
+  );
 }
 
 typedef _HeldRole = ({String id, String name, int? color});
@@ -347,7 +352,7 @@ class ChannelPicker extends ConsumerWidget {
       busy: loaded.isLoading || categories.isLoading,
       emptyMessage: loaded.hasError || categories.hasError
           ? 'Could not load the channels.'
-          : 'Nothing matches.',
+          : _nothingMatches,
       matching: (pick) => _matches(pick.label, slot.entry.text),
     );
   }

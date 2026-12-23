@@ -151,7 +151,7 @@ class _BotFormFilesFieldState extends ConsumerState<BotFormFilesField> {
   Widget _buttons() {
     final more = widget.files.isEmpty ? 'Choose' : 'Choose other';
     final one = widget.field.maxValues == 1;
-    final word = one ? 'file' : 'files';
+    final browse = one ? '$more file' : 'Add files';
     Widget button(
       String label,
       IconData icon,
@@ -172,7 +172,7 @@ class _BotFormFilesFieldState extends ConsumerState<BotFormFilesField> {
         if (!dropZoneSupported())
           button('Photos', AppIcons.image, AttachmentSource.mediaLibrary),
         button(
-          dropZoneSupported() ? (one ? '$more $word' : 'Add $word') : 'Files',
+          dropZoneSupported() ? browse : 'Files',
           AppIcons.attachFile,
           AttachmentSource.fileBrowser,
           focus: _button,

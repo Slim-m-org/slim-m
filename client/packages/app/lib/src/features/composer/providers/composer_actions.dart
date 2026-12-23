@@ -110,22 +110,8 @@ class ComposerActions {
   Future<Message> sendPollMessage({
     required String channelId,
     required String id,
-    required String question,
-    required List<String> options,
-    String? content,
-    int? closeAt,
-    bool ranked = false,
-    bool multiple = false,
-  }) => _api.sendPollMessage(
-    channelId: channelId,
-    id: id,
-    question: question,
-    options: options,
-    content: content,
-    closeAt: closeAt,
-    ranked: ranked,
-    multiple: multiple,
-  );
+    required NewPoll poll,
+  }) => _api.sendPollMessage(channelId: channelId, id: id, poll: poll);
 }
 
 final composerActionsProvider = Provider(

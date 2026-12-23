@@ -150,3 +150,27 @@ class PollOption {
         votes: json['votes'] as int,
       );
 }
+
+/// A poll to send. A server without [Version.pollMaxOptions] takes four options
+/// and one vote each.
+class NewPoll {
+  const NewPoll({
+    required this.question,
+    required this.options,
+    this.closeAt,
+    this.ranked = false,
+    this.multiple = false,
+  });
+
+  final String question;
+
+  /// Between 2 and 10.
+  final List<String> options;
+
+  /// When the server starts refusing votes, in unix milliseconds.
+  final int? closeAt;
+  final bool ranked;
+
+  /// Lets everybody pick several.
+  final bool multiple;
+}

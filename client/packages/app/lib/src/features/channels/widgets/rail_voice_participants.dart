@@ -107,6 +107,20 @@ class _ParticipantRow extends ConsumerStatefulWidget {
   ConsumerState<_ParticipantRow> createState() => _ParticipantRowState();
 }
 
+/// What the row says about the person's devices, and the words for each.
+List<(IconData, String)> _glyphs(
+  VoiceParticipant participant, {
+  required bool elsewhere,
+}) => [
+  if (elsewhere) (AppIcons.deviceLaptop, 'On another device'),
+  if (participant.isScreenSharing)
+    (AppIcons.screenShare, 'sharing their screen'),
+  if (participant.isCameraOn) (AppIcons.camera, 'camera on'),
+  // Not "muted": the e2e harness takes that word for a tile inside the call.
+  if (participant.isMuted) (AppIcons.micOff, 'microphone off'),
+  if (participant.isDeafened) (AppIcons.headphonesOff, 'deafened'),
+];
+
 class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
   bool _hovered = false;
 
@@ -124,15 +138,7 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
     final elsewhere = !participant.isLocal && participant.identity == selfId;
     final isBot = watchIsBot(ref, participant);
     final hears = botHears(participant, isBot: isBot);
-    final glyphs = [
-      if (elsewhere) (AppIcons.deviceLaptop, 'On another device'),
-      if (participant.isScreenSharing)
-        (AppIcons.screenShare, 'sharing their screen'),
-      if (participant.isCameraOn) (AppIcons.camera, 'camera on'),
-      // Not "muted": the e2e harness takes that word for a tile inside the call.
-      if (participant.isMuted) (AppIcons.micOff, 'microphone off'),
-      if (participant.isDeafened) (AppIcons.headphonesOff, 'deafened'),
-    ];
+    final glyphs = _glyphs(participant, elsewhere: elsewhere);
     // On the face, not the tappable wrapper, so a row whose profile is still loading is as tall.
     final face = SizedBox(
       height: AppTouchTargets.of(context)

@@ -107,15 +107,7 @@ class _States extends StatelessWidget {
           ],
           api.DiscordImportState.running ||
           api.DiscordImportState.paused => [MoveServerProgress(import!)],
-          _ => [
-            if (import == null) ...[
-              if (removal != null) MoveServerRemoved(removal),
-              const MoveServerContents(),
-            ] else
-              MoveServerOutcome(import),
-            if (overview.heldBack.isNotEmpty) MoveServerHeldBack(overview),
-            MoveServerBegin(again: import != null),
-          ],
+          _ => _beginning(),
         },
         // The server that is here, which the newest copy need not be about.
         if (overview.copied case final copied?) ...[
@@ -124,5 +116,20 @@ class _States extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  /// Nothing is being copied: what the last copy came to, and a new one.
+  List<Widget> _beginning() {
+    final import = overview.import;
+    final removal = overview.removal;
+    return [
+      if (import == null) ...[
+        if (removal != null) MoveServerRemoved(removal),
+        const MoveServerContents(),
+      ] else
+        MoveServerOutcome(import),
+      if (overview.heldBack.isNotEmpty) MoveServerHeldBack(overview),
+      MoveServerBegin(again: import != null),
+    ];
   }
 }

@@ -391,31 +391,24 @@ extension SlimmApiMessages on SlimmApi {
 
   /// Sends a message that carries a poll. Idempotent by [id] exactly like
   /// [SlimmApi.sendMessage], and gated the same way (view plus send in this
-  /// channel). [options] needs between 2 and 10 entries, and
-  /// [multiple] lets everybody pick several; a server without
-  /// [Version.pollMaxOptions] takes four and one vote each. [closeAt] (unix
-  /// milliseconds), if given, is when the server starts refusing votes.
+  /// channel).
   Future<Message> sendPollMessage({
     required String channelId,
     required String id,
-    required String question,
-    required List<String> options,
+    required NewPoll poll,
     String? content,
-    int? closeAt,
-    bool ranked = false,
-    bool multiple = false,
   }) async {
     final json = await send(
       'POST',
       '/channels/$channelId/messages/polls',
       body: {
         'id': id,
-        'question': question,
-        'options': options,
+        'question': poll.question,
+        'options': poll.options,
         if (content != null) 'content': content,
-        if (closeAt != null) 'close_at': closeAt,
-        if (ranked) 'ranked': true,
-        if (multiple) 'multiple': true,
+        if (poll.closeAt case final closeAt?) 'close_at': closeAt,
+        if (poll.ranked) 'ranked': true,
+        if (poll.multiple) 'multiple': true,
       },
     );
     return Message.fromJson(json as Map<String, dynamic>);

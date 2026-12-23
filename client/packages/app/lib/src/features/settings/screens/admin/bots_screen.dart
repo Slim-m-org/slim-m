@@ -218,7 +218,6 @@ class _BotsPaneState extends ConsumerState<BotsPane>
 
   @override
   Widget build(BuildContext context) {
-    final bots = ref.watch(botsProvider);
     final justCreated = ref.watch(botSecretRevealProvider);
     ref.listen(botSecretRevealProvider, (previous, next) {
       if (next != null && next != previous) _scrollToReveal();
@@ -227,36 +226,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (justCreated case final created?)
-          SettingsSecretReveal(
-            key: _revealKey,
-            warning:
-                'This is the only time ${created.bot.username}\'s token is '
-                'shown. Copy it now - the server keeps only a hash, so it '
-                'cannot be shown again. Re-issue it from the bot\'s row if '
-                'you lose it.',
-            value: created.token,
-            valueSemanticsLabel: 'Bot token for ${created.bot.username}',
-            copyLabel: 'Copy token',
-            extraCopyLabel: 'Copy env block',
-            extraCopyValue: botEnvBlock(
-              url: ref.read(serverUrlProvider),
-              token: created.token,
-            ),
-            label: created.discordToken == null ? null : 'For a slim-m bot',
-            twin: switch (created.discordToken) {
-              null => null,
-              final token => SettingsSecretTwin(
-                label: 'For a bot written for Discord',
-                value: token,
-                valueSemanticsLabel:
-                    'Discord-style token for ${created.bot.username}',
-                copyLabel: 'Copy Discord token',
-              ),
-            },
-            onDismiss: () =>
-                ref.read(botSecretRevealProvider.notifier).state = null,
-          ),
+        if (justCreated case final created?) _reveal(created),
         SettingsSectionCard(
           title: ActionLabels.createBot,
           children: [
@@ -310,32 +280,65 @@ class _BotsPaneState extends ConsumerState<BotsPane>
           ],
         ),
         const BotMemberListSection(),
-        AppAsyncView<List<api.Bot>>(
-          value: AppAsyncState(data: bots.valueOrNull, error: bots.error),
-          center: false,
-          errorMessage: 'Could not load the bots.',
-          onRetry: () => ref.invalidate(botsProvider),
-          data: (context, list) => SettingsSectionCard(
-            title: 'Bots in this Space',
-            children: [
-              if (list.isEmpty)
-                const SettingsEmptyState(
-                  icon: AppIcons.botAction,
-                  title: 'No bots yet.',
-                  detail: 'Create one above to give an integration an account.',
-                )
-              else
-                for (final bot in list)
-                  BotRow(
-                    key: ValueKey(bot.userId),
-                    bot: bot,
-                    // A pending reveal is the only copy of that token.
-                    canReissue: justCreated == null,
-                  ),
-            ],
-          ),
-        ),
+        _list(canReissue: justCreated == null),
       ],
+    );
+  }
+
+  Widget _reveal(api.NewBot created) => SettingsSecretReveal(
+    key: _revealKey,
+    warning:
+        'This is the only time ${created.bot.username}\'s token is '
+        'shown. Copy it now - the server keeps only a hash, so it '
+        'cannot be shown again. Re-issue it from the bot\'s row if '
+        'you lose it.',
+    value: created.token,
+    valueSemanticsLabel: 'Bot token for ${created.bot.username}',
+    copyLabel: 'Copy token',
+    extraCopyLabel: 'Copy env block',
+    extraCopyValue: botEnvBlock(
+      url: ref.read(serverUrlProvider),
+      token: created.token,
+    ),
+    label: created.discordToken == null ? null : 'For a slim-m bot',
+    twin: switch (created.discordToken) {
+      null => null,
+      final token => SettingsSecretTwin(
+        label: 'For a bot written for Discord',
+        value: token,
+        valueSemanticsLabel: 'Discord-style token for ${created.bot.username}',
+        copyLabel: 'Copy Discord token',
+      ),
+    },
+    onDismiss: () => ref.read(botSecretRevealProvider.notifier).state = null,
+  );
+
+  Widget _list({required bool canReissue}) {
+    final bots = ref.watch(botsProvider);
+    return AppAsyncView<List<api.Bot>>(
+      value: AppAsyncState(data: bots.valueOrNull, error: bots.error),
+      center: false,
+      errorMessage: 'Could not load the bots.',
+      onRetry: () => ref.invalidate(botsProvider),
+      data: (context, list) => SettingsSectionCard(
+        title: 'Bots in this Space',
+        children: [
+          if (list.isEmpty)
+            const SettingsEmptyState(
+              icon: AppIcons.botAction,
+              title: 'No bots yet.',
+              detail: 'Create one above to give an integration an account.',
+            )
+          else
+            for (final bot in list)
+              BotRow(
+                key: ValueKey(bot.userId),
+                bot: bot,
+                // A pending reveal is the only copy of that token.
+                canReissue: canReissue,
+              ),
+        ],
+      ),
     );
   }
 }

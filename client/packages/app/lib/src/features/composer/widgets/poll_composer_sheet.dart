@@ -164,11 +164,13 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
               length: _length,
               votes: _votes,
             )),
-            question: question,
-            options: options,
-            closeAt: _length.closeAt(clock.now()),
-            ranked: _votes == _PollVotes.ranked,
-            multiple: _votes == _PollVotes.several,
+            poll: api.NewPoll(
+              question: question,
+              options: options,
+              closeAt: _length.closeAt(clock.now()),
+              ranked: _votes == _PollVotes.ranked,
+              multiple: _votes == _PollVotes.several,
+            ),
           );
       final store = await container.read(storeProvider.future);
       await store.applyMessage(sent);

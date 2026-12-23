@@ -195,15 +195,18 @@ class MessageBody extends StatelessWidget {
   ) {
     final mds = cachedMarkdownBlocks(block.text);
     final endsMessage = identical(block, lastBlock);
+    final names = (
+      users: knownUsernames,
+      roles: knownRoleNames,
+      emoji: customEmoji,
+      maskedLinks: maskedLinks,
+    );
     return (
       widgets: [
         for (final md in mds)
           _buildMarkdownBlock(
             md,
-            knownUsernames: knownUsernames,
-            knownRoleNames: knownRoleNames,
-            customEmoji: customEmoji,
-            maskedLinks: maskedLinks,
+            names: names,
             inks: inks,
             style: style,
             trailing: endsMessage && identical(md, mds.last) ? trailing : null,
@@ -252,88 +255,60 @@ const _trailingLineInset = EdgeInsets.only(top: 2);
 /// Running text, and the small text under it.
 typedef _Inks = ({Color text, Color quiet});
 
+/// What a run of text looks its names up in, and whether it may mask a link.
+typedef _Names = ({
+  Set<String> users,
+  Set<String> roles,
+  Map<String, String> emoji,
+  bool maskedLinks,
+});
+
 /// Picks the type step and rendering shell for one [MarkdownBlock], then
 /// hands its text to [_MessageTextRun] for inline parsing. Only headings
 /// change the type style, from the scale's own three largest steps, never an
 /// invented size.
 Widget _buildMarkdownBlock(
   MarkdownBlock block, {
-  required Set<String> knownUsernames,
-  required Set<String> knownRoleNames,
-  required Map<String, String> customEmoji,
-  required bool maskedLinks,
+  required _Names names,
   required _Inks inks,
   required TextStyle style,
   Widget? trailing,
 }) {
-  final color = inks.text;
-  switch (block) {
-    // Only a note's splitter yields a fence; a message's own fences were taken out before this.
-    case ParagraphBlock(:final text) || FenceBlock(:final text):
-      return _MessageTextRun(
+  Widget run(String text, TextStyle style, {Color? color, Widget? trailing}) =>
+      _MessageTextRun(
         text: text,
-        knownUsernames: knownUsernames,
-        knownRoleNames: knownRoleNames,
-        customEmoji: customEmoji,
-        maskedLinks: maskedLinks,
-        color: color,
+        knownUsernames: names.users,
+        knownRoleNames: names.roles,
+        customEmoji: names.emoji,
+        maskedLinks: names.maskedLinks,
+        color: color ?? inks.text,
         baseStyle: style,
         trailing: trailing,
       );
+  switch (block) {
+    // Only a note's splitter yields a fence; a message's own fences were taken out before this.
+    case ParagraphBlock(:final text) || FenceBlock(:final text):
+      return run(text, style, trailing: trailing);
     case SmallTextBlock(:final text):
-      return _MessageTextRun(
-        text: text,
-        knownUsernames: knownUsernames,
-        knownRoleNames: knownRoleNames,
-        customEmoji: customEmoji,
-        maskedLinks: maskedLinks,
-        color: inks.quiet,
-        baseStyle: AppText.caption,
-        trailing: trailing,
-      );
+      return run(text, AppText.caption, color: inks.quiet, trailing: trailing);
     case HeadingBlock(:final level, :final text):
       final headingStyle = switch (level) {
         1 => AppText.title,
         2 => AppText.heading,
         _ => AppText.body,
       }.copyWith(fontWeight: AppWeights.semi);
-      return _MessageTextRun(
-        text: text,
-        knownUsernames: knownUsernames,
-        knownRoleNames: knownRoleNames,
-        customEmoji: customEmoji,
-        maskedLinks: maskedLinks,
-        color: color,
-        baseStyle: headingStyle,
-        trailing: trailing,
-      );
+      return run(text, headingStyle, trailing: trailing);
     case QuoteBlock(:final text):
-      return MarkdownQuote(
-        child: _MessageTextRun(
-          text: text,
-          knownUsernames: knownUsernames,
-          knownRoleNames: knownRoleNames,
-          customEmoji: customEmoji,
-          maskedLinks: maskedLinks,
-          color: color,
-          baseStyle: style,
-          trailing: trailing,
-        ),
-      );
+      return MarkdownQuote(child: run(text, style, trailing: trailing));
     case ListBlock(:final items):
       return MarkdownList(
         items: items,
         style: style,
         children: [
           for (final item in items)
-            _MessageTextRun(
-              text: item.text,
-              knownUsernames: knownUsernames,
-              knownRoleNames: knownRoleNames,
-              customEmoji: customEmoji,
-              maskedLinks: maskedLinks,
-              color: color,
-              baseStyle: style,
+            run(
+              item.text,
+              style,
               trailing: identical(item, items.last) ? trailing : null,
             ),
         ],

@@ -109,59 +109,18 @@ class ReplyQuote extends ConsumerWidget {
     final fetched = _fetched(ref);
     final resolved = this.resolved ?? fetched?.valueOrNull;
     final loading = resolved == null && (fetched?.isLoading ?? false);
-    final resolution = resolved == null
-        ? null
-        : ref.watch(
-            batchProfilesControllerProvider.select(
-              (m) => authorResolution(m, resolved.authorId ?? ''),
-            ),
-          );
-    final posted = resolved == null
-        ? postedAsNobody
-        : ref.watch(
-            messageExtrasProvider.select(
-              (extras) => extras[resolved.id]?.posted ?? postedAsNobody,
-            ),
-          );
-    final author = resolved == null
-        ? null
-        : shownAuthor(
-            authorId: resolved.authorId,
-            cachedDisplayName: resolved.authorDisplayName,
-            resolution: resolution!,
-            posted: posted,
-          );
+    final author = resolved == null ? null : _author(ref, resolved);
     final at = pinged ? '@' : '';
-    final mentionNames = ref.watch(mentionNamesProvider);
-    final attachments = resolved == null
-        ? const <api.Attachment>[]
-        : ref.watch(
-            messageExtrasProvider.select(
-              (extras) => extras[resolved.id]?.attachments ?? const [],
-            ),
-          );
+    final attachments =
+        _extra(ref, resolved, (extras) => extras?.attachments) ??
+        const <api.Attachment>[];
     final hasText =
         resolved != null && plainPreview(resolved.content).isNotEmpty;
-    final pollQuestion = resolved == null
-        ? null
-        : ref.watch(
-            messageExtrasProvider.select(
-              (extras) => extras[resolved.id]?.poll?.question,
-            ),
-          );
     final showThumb = resolved != null && !hasText && attachments.length == 1;
     final snippet = switch (resolved) {
       null when loading => 'Loading...',
       null => 'Message unavailable',
-      _ when !hasText && attachments.isNotEmpty => attachmentKindLabel(
-        attachments,
-      ),
-      _ => previewSnippet(
-        hasText
-            ? rewriteMentions(resolved.content, mentionNames)
-            : pollQuestion ?? '',
-        maxRunes: _quoteMaxRunes,
-      ),
+      _ => _snippet(ref, resolved, attachments, hasText: hasText),
     };
     return AppTouchHitArea(
       key: quoteKey,
@@ -195,6 +154,46 @@ class ReplyQuote extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// What [read] takes from what goes with [message], watched alone.
+  T? _extra<T>(
+    WidgetRef ref,
+    Message? message,
+    T? Function(MessageExtras? extras) read,
+  ) => message == null
+      ? null
+      : ref.watch(
+          messageExtrasProvider.select((extras) => read(extras[message.id])),
+        );
+
+  ShownAuthor _author(WidgetRef ref, Message message) => shownAuthor(
+    authorId: message.authorId,
+    cachedDisplayName: message.authorDisplayName,
+    resolution: ref.watch(
+      batchProfilesControllerProvider.select(
+        (m) => authorResolution(m, message.authorId ?? ''),
+      ),
+    ),
+    posted: _extra(ref, message, (extras) => extras?.posted) ?? postedAsNobody,
+  );
+
+  String _snippet(
+    WidgetRef ref,
+    Message message,
+    List<api.Attachment> attachments, {
+    required bool hasText,
+  }) {
+    if (!hasText && attachments.isNotEmpty) {
+      return attachmentKindLabel(attachments);
+    }
+    final question = _extra(ref, message, (extras) => extras?.poll?.question);
+    return previewSnippet(
+      hasText
+          ? rewriteMentions(message.content, ref.watch(mentionNamesProvider))
+          : question ?? '',
+      maxRunes: _quoteMaxRunes,
     );
   }
 

@@ -169,18 +169,7 @@ class CanvasPersonRow extends ConsumerWidget {
     final participant = person.participant;
     final session = this.session;
     final followed = session?.followed == person.id;
-    // Said in words as well as icons, so a screen reader hears who is muted or talking.
-    final state = [
-      if (person.isSelf) 'You',
-      if (participant?.isSpeaking ?? false) 'Speaking',
-      if (participant?.isDeafened ?? false)
-        'Deafened'
-      else if (participant?.isMuted ?? false)
-        'Muted',
-      if (participant != null && botHears(participant, isBot: isBot))
-        kBotHearsLabel,
-      if (followed) 'Following',
-    ];
+    final state = _state(followed: followed, isBot: isBot);
     final spoken = [if (isBot) 'bot', ...state.map((s) => s.toLowerCase())];
     // A person in the call keeps the toggle; one who is only on the board needs a cursor to follow.
     final canFollow =
@@ -201,24 +190,7 @@ class CanvasPersonRow extends ConsumerWidget {
               )
             : CanvasRosterAvatar(participant: participant),
       ),
-      trailing: open == null && !isBot
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacing.s8,
-              children: [
-                if (isBot)
-                  const ExcludeSemantics(
-                    child: AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
-                  ),
-                if (open != null)
-                  Icon(
-                    AppIcons.moreVertical,
-                    size: AppSizes.icon16,
-                    color: tokens.textSecondary,
-                  ),
-              ],
-            ),
+      trailing: _trailing(tokens, isBot: isBot, hasMenu: open != null),
       trailingExtra: canFollow
           ? CanvasFollowButton(
               name: person.name,
@@ -227,6 +199,47 @@ class CanvasPersonRow extends ConsumerWidget {
             )
           : null,
       onTap: open ?? (canFollow ? () => session.toggleFollow(person.id) : null),
+    );
+  }
+
+  /// Said in words as well as icons, so a screen reader hears who is muted or talking.
+  List<String> _state({required bool followed, required bool isBot}) {
+    final participant = person.participant;
+    return [
+      if (person.isSelf) 'You',
+      if (participant != null) ...[
+        if (participant.isSpeaking) 'Speaking',
+        if (participant.isDeafened)
+          'Deafened'
+        else if (participant.isMuted)
+          'Muted',
+        if (botHears(participant, isBot: isBot)) kBotHearsLabel,
+      ],
+      if (followed) 'Following',
+    ];
+  }
+
+  Widget? _trailing(
+    AppTokens tokens, {
+    required bool isBot,
+    required bool hasMenu,
+  }) {
+    if (!isBot && !hasMenu) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s8,
+      children: [
+        if (isBot)
+          const ExcludeSemantics(
+            child: AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+          ),
+        if (hasMenu)
+          Icon(
+            AppIcons.moreVertical,
+            size: AppSizes.icon16,
+            color: tokens.textSecondary,
+          ),
+      ],
     );
   }
 }

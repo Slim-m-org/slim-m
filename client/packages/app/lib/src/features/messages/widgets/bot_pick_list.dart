@@ -94,15 +94,17 @@ class _BotPickListState extends State<BotPickList> {
             key: const ValueKey('find'),
             entry: AppCommandEntry(text: _search),
             autofocus: widget.autofocus,
-            onChanged: (entry) {
-              final picked = entry.picked;
-              setState(() => _search = picked == null ? entry.text : '');
-              widget.onSearch?.call(_search);
-              if (picked != null) widget.onChosen([...chosen, '$picked']);
-            },
+            onChanged: _find,
           ),
       ],
     );
+  }
+
+  void _find(AppCommandEntry entry) {
+    final picked = entry.picked;
+    setState(() => _search = picked == null ? entry.text : '');
+    widget.onSearch?.call(_search);
+    if (picked != null) widget.onChosen([...widget.chosen, '$picked']);
   }
 
   Widget _picker({

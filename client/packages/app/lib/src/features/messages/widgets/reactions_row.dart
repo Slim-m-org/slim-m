@@ -155,35 +155,30 @@ class _ReactionsRowState extends State<ReactionsRow> {
       spoken: spoken,
       onTap: exiting ? null : () => widget.onReactionTap(reaction),
     );
-    final isUnknownBots = customId == null && isBotEmojiToken(reaction.emoji);
-    final chip = isUnknownBots
-        ? Consumer(
-            builder: (context, ref, _) => chipOf(
-              spoken: ref.watch(unknownBotEmojiProvider),
-              glyph: BotEmoji(
-                reaction.emoji,
-                named: false,
-                size: MediaQuery.textScalerOf(
-                  context,
-                ).scale(_reactionEmojiSize * widget.scale),
-              ),
-            ),
-          )
-        : customId == null
-        ? chipOf()
-        : Consumer(
-            builder: (context, ref, _) => chipOf(
-              spoken: ref.watch(
-                botEmojiNamesProvider.select((names) => names[customId]),
-              ),
-              glyph: CustomEmojiImage(
-                emojiId: customId,
-                size: MediaQuery.textScalerOf(
-                  context,
-                ).scale(_reactionEmojiSize * widget.scale),
-              ),
-            ),
-          );
+    Widget pictured(Widget Function(WidgetRef ref, double size) build) =>
+        Consumer(
+          builder: (context, ref, _) => build(
+            ref,
+            MediaQuery.textScalerOf(
+              context,
+            ).scale(_reactionEmojiSize * widget.scale),
+          ),
+        );
+    final chip = switch (customId) {
+      final id? => pictured(
+        (ref, size) => chipOf(
+          spoken: ref.watch(botEmojiNamesProvider.select((names) => names[id])),
+          glyph: CustomEmojiImage(emojiId: id, size: size),
+        ),
+      ),
+      null when isBotEmojiToken(reaction.emoji) => pictured(
+        (ref, size) => chipOf(
+          spoken: ref.watch(unknownBotEmojiProvider),
+          glyph: BotEmoji(reaction.emoji, named: false, size: size),
+        ),
+      ),
+      null => chipOf(),
+    };
     final messageId = widget.messageId;
     if (exiting || messageId == null) return chip;
     return ReactionChipWho(

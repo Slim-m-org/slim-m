@@ -71,54 +71,85 @@ Map<int, _OwnClose> _ownLineBlocks(String content) {
 /// The fenced blocks of [content], in order, its marks read from left to
 /// right. One that nothing closes is not a fence at all, so it never swallows
 /// what follows it.
-List<FenceSpan> fenceSpans(String content) {
-  if (!content.contains(_fence)) return const [];
-  final spans = <FenceSpan>[];
-  final ownLines = _ownLineBlocks(content);
-  final emphasis = _Emphasis(content);
-  final lastBars = content.lastIndexOf('||');
-  // A block whose spoiler is still closed would be drawn in the open.
-  var inSpoiler = false;
-  var counted = 0;
-  var textFrom = 0;
-  var at = 0;
+List<FenceSpan> fenceSpans(String content) =>
+    content.contains(_fence) ? _FenceReader(content).read() : const [];
+
+/// The next mark from [from] on that is neither escaped nor in inline code; -1
+/// when there is none.
+int _nextFence(String content, int from) {
+  var at = from;
   while ((at = content.indexOf('`', at)) != -1) {
     if (_isEscaped(content, at)) {
       at++;
-      continue;
-    }
-    if (!content.startsWith(_fence, at)) {
-      at += _codeSpanLength(content, at) ?? 1;
-      continue;
-    }
-    FenceSpan? found;
-    if (ownLines[at] case final own?) {
-      found = _ownSpan(content, at, own);
+    } else if (content.startsWith(_fence, at)) {
+      return at;
     } else {
-      final close = content.indexOf(_fence, at + _fence.length);
-      if (close == -1) break;
-      if (ownLines.containsKey(close) && _isInPassing(content, at)) {
-        at += _fence.length;
-        continue;
-      }
-      final end = close + _fence.length;
-      if ('||'.allMatches(content.substring(counted, at)).length.isOdd) {
-        inSpoiler = !inSpoiler;
-      }
-      counted = end;
-      if (!(inSpoiler && lastBars >= end) &&
-          !emphasis.isAround(at, end, from: textFrom)) {
-        found = _inlineSpan(content, textFrom, at, close);
-      }
-      at = end;
-    }
-    if (found != null) {
-      spans.add(found);
-      at = textFrom = counted = found.end;
-      inSpoiler = false;
+      at += _codeSpanLength(content, at) ?? 1;
     }
   }
-  return spans;
+  return -1;
+}
+
+class _FenceReader {
+  _FenceReader(this._content);
+
+  final String _content;
+  late final _ownLines = _ownLineBlocks(_content);
+  late final _emphasis = _Emphasis(_content);
+  late final _lastBars = _content.lastIndexOf('||');
+
+  /// A block whose spoiler is still closed would be drawn in the open.
+  bool _inSpoiler = false;
+
+  /// How far the spoiler marks are counted.
+  int _counted = 0;
+
+  /// Where the text after the last block begins.
+  int _textFrom = 0;
+
+  List<FenceSpan> read() {
+    final spans = <FenceSpan>[];
+    var at = 0;
+    while ((at = _nextFence(_content, at)) != -1) {
+      final own = _ownLines[at];
+      final step = own == null
+          ? _between(at)
+          : (next: at, found: _ownSpan(_content, at, own));
+      if (step == null) break;
+      at = step.next;
+      if (step.found case final found?) {
+        spans.add(found);
+        at = _textFrom = _counted = found.end;
+        _inSpoiler = false;
+      }
+    }
+    return spans;
+  }
+
+  /// The block that opens at [at] among other words, if it is one, and where to
+  /// read on. Null when no mark follows.
+  ({int next, FenceSpan? found})? _between(int at) {
+    final close = _content.indexOf(_fence, at + _fence.length);
+    if (close == -1) return null;
+    if (_ownLines.containsKey(close) && _isInPassing(_content, at)) {
+      return (next: at + _fence.length, found: null);
+    }
+    final end = close + _fence.length;
+    final comesApart =
+        _isInSpoiler(at, end) || _emphasis.isAround(at, end, from: _textFrom);
+    return (
+      next: end,
+      found: comesApart ? null : _inlineSpan(_content, _textFrom, at, close),
+    );
+  }
+
+  bool _isInSpoiler(int at, int end) {
+    if ('||'.allMatches(_content.substring(_counted, at)).length.isOdd) {
+      _inSpoiler = !_inSpoiler;
+    }
+    _counted = end;
+    return _inSpoiler && _lastBars >= end;
+  }
 }
 
 CodeBlock _block(String language, String code) =>

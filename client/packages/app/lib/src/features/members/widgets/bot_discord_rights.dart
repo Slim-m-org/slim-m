@@ -75,15 +75,17 @@ class BotDiscordRights extends ConsumerWidget {
               value: value.contains(right),
               semanticLabel: label,
               onChanged: usable(right, needed)
-                  ? (on) => onChanged([
-                      for (final one in value)
-                        if (one != right) one,
-                      if (on) right,
-                    ])
+                  ? (on) => _turn(right, on: on)
                   : null,
             ),
           ),
       ],
     );
   }
+
+  void _turn(String right, {required bool on}) => onChanged([
+    for (final one in value)
+      if (one != right) one,
+    if (on) right,
+  ]);
 }

@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/canvas/widgets/canvas_note_field.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_autocomplete_query.dart';
-import 'package:slimm_app/src/features/composer/widgets/composer_autocomplete_watch.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_offers.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_emoji_browse.dart';
 import 'package:slimm_app/src/features/emoji/providers/emoji_catalog_provider.dart';
 import 'package:slimm_app/src/features/emoji/widgets/custom_emoji_image.dart';
@@ -162,13 +162,9 @@ void main() {
       tester,
       Consumer(
         builder: (context, ref, _) {
-          offers = watchAutocompleteSuggestions(
+          offers = const ComposerOffers.namesOnly('c').watchSuggestions(
             ref,
             query: autocompleteQueryAt(':coin_', 6),
-            channelId: 'c',
-            slashCommands: const [],
-            apps: const [],
-            botCommands: const [],
             gifSearch: false,
           );
           return const SizedBox();

@@ -120,30 +120,33 @@ ServerEvent? messageFrame(Map<String, dynamic> decoded) {
         when decoded['channel_id'] is String &&
             decoded['message_id'] is String &&
             decoded['options'] is List =>
-      PollVoted(
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String,
-        options: (decoded['options'] as List<dynamic>)
-            .map((o) => PollOptionTally.fromJson(o as Map<String, dynamic>))
-            .toList(growable: false),
-        runoff: decoded['runoff'] is Map<String, dynamic>
-            ? PollRunoff.fromJson(decoded['runoff'] as Map<String, dynamic>)
-            : null,
-        version: decoded['version'] as int?,
-        endedAt: decoded['ended_at'] as int?,
-        votedOption: decoded['voted_option'] as int?,
-        votedRanking: switch (decoded['voted_ranking']) {
-          final List<dynamic> ranking => List<int>.from(ranking),
-          _ => null,
-        },
-        votedOptions: switch (decoded['voted_options']) {
-          final List<dynamic> picks => List<int>.from(picks),
-          _ => null,
-        },
-      ),
+      _pollVoted(decoded),
     _ => null,
   };
 }
+
+PollVoted _pollVoted(Map<String, dynamic> decoded) => PollVoted(
+      channelId: decoded['channel_id'] as String,
+      messageId: decoded['message_id'] as String,
+      options: (decoded['options'] as List<dynamic>)
+          .map((o) => PollOptionTally.fromJson(o as Map<String, dynamic>))
+          .toList(growable: false),
+      runoff: switch (decoded['runoff']) {
+        final Map<String, dynamic> runoff => PollRunoff.fromJson(runoff),
+        _ => null,
+      },
+      version: decoded['version'] as int?,
+      endedAt: decoded['ended_at'] as int?,
+      votedOption: decoded['voted_option'] as int?,
+      votedRanking: switch (decoded['voted_ranking']) {
+        final List<dynamic> ranking => List<int>.from(ranking),
+        _ => null,
+      },
+      votedOptions: switch (decoded['voted_options']) {
+        final List<dynamic> picks => List<int>.from(picks),
+        _ => null,
+      },
+    );
 
 /// Typing, read state, interactive component and ephemeral frames.
 ServerEvent? overlayFrame(Map<String, dynamic> decoded) {

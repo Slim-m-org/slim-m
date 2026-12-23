@@ -61,20 +61,7 @@ class StagedAttachmentTile extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final a = attachment;
     final failed = a is FailedAttachment;
-    Widget? statusLine;
-    if (a is UploadingAttachment) {
-      statusLine = _UploadProgress(upload: a);
-    } else if (a is FailedAttachment) {
-      statusLine = Text(
-        a.message,
-        style: AppText.caption.copyWith(color: tokens.dangerText),
-      );
-    } else if (showSize) {
-      statusLine = Text(
-        formatByteSize(a.body.length),
-        style: AppText.caption.copyWith(color: tokens.textSecondary),
-      );
-    }
+    final statusLine = _statusLine(tokens);
     return Container(
       padding: const EdgeInsets.only(
         left: 4,
@@ -116,30 +103,50 @@ class StagedAttachmentTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.s8),
-          if (onToggleSpoiler case final toggle?)
-            _TileButton(
-              icon: AppIcons.spoiler,
-              semanticLabel: spoiler
-                  ? 'Show ${a.filename} without a spoiler'
-                  : 'Mark ${a.filename} as a spoiler',
-              tooltip: spoiler ? 'Remove spoiler' : 'Mark as spoiler',
-              active: spoiler,
-              onTap: enabled ? toggle : null,
-            ),
-          if (failed)
-            _TileButton(
-              icon: AppIcons.retry,
-              semanticLabel: 'Retry attaching ${a.filename}',
-              onTap: enabled ? onRetry : null,
-            ),
-          _TileButton(
-            icon: AppIcons.dismiss,
-            semanticLabel: 'Remove attachment ${a.filename}',
-            onTap: enabled ? onRemove : null,
-          ),
+          ..._buttons(),
         ],
       ),
     );
+  }
+
+  Widget? _statusLine(AppTokens tokens) => switch (attachment) {
+    final UploadingAttachment upload => _UploadProgress(upload: upload),
+    FailedAttachment(:final message) => Text(
+      message,
+      style: AppText.caption.copyWith(color: tokens.dangerText),
+    ),
+    final file when showSize => Text(
+      formatByteSize(file.body.length),
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+    ),
+    _ => null,
+  };
+
+  List<Widget> _buttons() {
+    final name = attachment.filename;
+    return [
+      if (onToggleSpoiler case final toggle?)
+        _TileButton(
+          icon: AppIcons.spoiler,
+          semanticLabel: spoiler
+              ? 'Show $name without a spoiler'
+              : 'Mark $name as a spoiler',
+          tooltip: spoiler ? 'Remove spoiler' : 'Mark as spoiler',
+          active: spoiler,
+          onTap: enabled ? toggle : null,
+        ),
+      if (attachment is FailedAttachment)
+        _TileButton(
+          icon: AppIcons.retry,
+          semanticLabel: 'Retry attaching $name',
+          onTap: enabled ? onRetry : null,
+        ),
+      _TileButton(
+        icon: AppIcons.dismiss,
+        semanticLabel: 'Remove attachment $name',
+        onTap: enabled ? onRemove : null,
+      ),
+    ];
   }
 }
 

@@ -149,6 +149,19 @@ class ChannelSettingsPane extends ConsumerWidget {
     ];
   }
 
+  /// Who gets in and what they may do.
+  List<Widget> _access({required bool canManageRoles}) => [
+    if (canManageRoles && _isRoom)
+      const SettingsNotice(
+        message: "This room uses its lobby's permissions.",
+        detail: 'Change them on the lobby.',
+      ),
+    if (_isPrivateThread)
+      _people(canManage: true)
+    else if (canManageRoles && !_isRoom)
+      ChannelPermissionsPane(initialChannel: channel, lockChannel: true),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final permissions = ref.watch(myPermissionsProvider);
@@ -191,15 +204,7 @@ class ChannelSettingsPane extends ConsumerWidget {
           SettingsSectionCard(
             children: [ChannelAuditRow(channelId: channel.id)],
           ),
-        if (canManageRoles && _isRoom)
-          const SettingsNotice(
-            message: "This room uses its lobby's permissions.",
-            detail: 'Change them on the lobby.',
-          ),
-        if (_isPrivateThread)
-          _people(canManage: true)
-        else if (canManageRoles && !_isRoom)
-          ChannelPermissionsPane(initialChannel: channel, lockChannel: true),
+        ..._access(canManageRoles: canManageRoles),
         if (canManageChannels)
           ChannelDangerZoneSection(
             channel: channel,

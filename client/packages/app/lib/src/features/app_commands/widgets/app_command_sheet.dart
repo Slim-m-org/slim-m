@@ -99,6 +99,7 @@ class _AppCommandSheetState extends ConsumerState<_AppCommandSheet> {
   Widget _header() {
     final command = widget.command;
     final description = _draft.description;
+    final leave = _busy ? null : () => _show(_draft.leave());
     return AppSheetHeader(
       '/${_draft.name}',
       caption: [
@@ -116,7 +117,7 @@ class _AppCommandSheetState extends ConsumerState<_AppCommandSheet> {
               icon: AppIcons.back,
               semanticLabel: 'Back',
               tooltip: 'Back',
-              onPressed: _busy ? null : () => _show(_draft.leave()),
+              onPressed: leave,
             ),
     );
   }

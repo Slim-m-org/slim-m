@@ -244,17 +244,7 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           profile: profile,
           canManageRoles: gates.canManageRoles && !profile.isImported,
         ),
-        if (timeoutActive(profile.timedOutUntil))
-          MemberTimeoutBadge(
-            until: profile.timedOutUntil!,
-            onLift: gates.canTimeOut ? widget.onLiftTimeout : null,
-          ),
-        if (profile.voiceMuted || profile.voiceDeafened)
-          MemberVoiceSilenceBadge(
-            muted: profile.voiceMuted,
-            deafened: profile.voiceDeafened,
-            onLift: gates.canTimeOut ? widget.onLiftVoiceSilence : null,
-          ),
+        ..._badges(),
         ModuleProfileSlots(profile.id),
         const _Rule(),
         if (profile.isImported) ...[
@@ -272,35 +262,54 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
               subjectId: profile.id,
               autofocus: _noteRevealed && !hasNote,
             ),
-          if (!widget.profileOnly) ...[
-            const _Rule(),
-            if (widget.localAudio case final audio?) ...[
-              _Section([audio]),
-              const _Rule(),
-            ],
-            EjectFromCallRow(
-              profile: profile,
-              host: widget.host,
-              onDone: widget.onDone,
-              inset: const EdgeInsets.symmetric(
-                horizontal: 6,
-                vertical: AppSpacing.s4,
-              ),
-              below: const _Rule(),
-            ),
-            _menuSection(blocked: blocked, canModerate: canModerate),
-            MemberAppCommands(
-              userId: profile.id,
-              host: widget.host,
-              channelId: channelId,
-              onDone: widget.onDone,
-            ),
-            if (!blocked) ...[const _Rule(), _dangerSection()],
-          ],
+          if (!widget.profileOnly)
+            ..._acts(blocked: blocked, canModerate: canModerate),
         ],
       ],
     );
   }
+
+  /// What a moderator did to them.
+  List<Widget> _badges() {
+    final profile = widget.profile;
+    final canLift = widget.gates.canTimeOut;
+    return [
+      if (timeoutActive(profile.timedOutUntil))
+        MemberTimeoutBadge(
+          until: profile.timedOutUntil!,
+          onLift: canLift ? widget.onLiftTimeout : null,
+        ),
+      if (profile.voiceMuted || profile.voiceDeafened)
+        MemberVoiceSilenceBadge(
+          muted: profile.voiceMuted,
+          deafened: profile.voiceDeafened,
+          onLift: canLift ? widget.onLiftVoiceSilence : null,
+        ),
+    ];
+  }
+
+  List<Widget> _acts({required bool blocked, required bool canModerate}) => [
+    const _Rule(),
+    if (widget.localAudio case final audio?) ...[
+      _Section([audio]),
+      const _Rule(),
+    ],
+    EjectFromCallRow(
+      profile: widget.profile,
+      host: widget.host,
+      onDone: widget.onDone,
+      inset: const EdgeInsets.symmetric(horizontal: 6, vertical: AppSpacing.s4),
+      below: const _Rule(),
+    ),
+    _menuSection(blocked: blocked, canModerate: canModerate),
+    MemberAppCommands(
+      userId: widget.profile.id,
+      host: widget.host,
+      channelId: widget.channelId,
+      onDone: widget.onDone,
+    ),
+    if (!blocked) ...[const _Rule(), _dangerSection()],
+  ];
 
   Widget _messageRow(bool canMessage, bool canCall, bool hasNote) {
     final profile = widget.profile;
