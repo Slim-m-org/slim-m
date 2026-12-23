@@ -35,8 +35,8 @@ pub(super) const SLOT_QUEUE_WAIT: Duration = Duration::from_secs(2);
 /// Hook runs (interceptors and permission checks) that may execute at once, in a lane of their own
 /// so a message send never waits behind a command or an event.
 pub(super) const MAX_HOOK_RUNS: usize = 4;
-/// A hook is on a member's send path, so it gives up fast rather than hold the send.
-pub(super) const HOOK_QUEUE_WAIT: Duration = Duration::from_millis(50);
+/// A skipped hook lets a message through unchecked, so it waits out a burst of sends; its fuel keeps each run short.
+pub(super) const HOOK_QUEUE_WAIT: Duration = Duration::from_secs(2);
 
 /// Which pool of run slots a run draws from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

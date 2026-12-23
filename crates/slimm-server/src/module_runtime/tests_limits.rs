@@ -143,8 +143,8 @@ impl super::MessagePoster for SlowCountingPoster {
     }
 }
 
-#[tokio::test]
-async fn a_host_call_after_the_deadline_is_refused() {
+/// A module that posts twice, and its surface over `poster`.
+fn posts_twice(poster: std::sync::Arc<SlowCountingPoster>) -> (Vec<u8>, super::CapabilitySurface) {
     let request = r#"{"capability":"message.post","content":"hi"}"#;
     let wasm = wat::parse_str(format!(
         r#"(module
@@ -164,16 +164,22 @@ async fn a_host_call_after_the_deadline_is_refused() {
         len = request.len()
     ))
     .unwrap();
-    let poster = std::sync::Arc::new(SlowCountingPoster {
-        calls: Default::default(),
-        delay: Duration::from_millis(150),
-    });
     let surface = super::CapabilitySurface::enabled(
         vec!["message.post".to_owned()],
         "deadline-module",
         std::sync::Arc::new(super::InMemoryKv::default()),
     )
-    .with_poster(poster.clone());
+    .with_poster(poster);
+    (wasm, surface)
+}
+
+#[tokio::test]
+async fn a_host_call_after_the_deadline_is_refused() {
+    let poster = std::sync::Arc::new(SlowCountingPoster {
+        calls: Default::default(),
+        delay: Duration::from_millis(150),
+    });
+    let (wasm, surface) = posts_twice(poster.clone());
     let limits = RunLimits {
         wall: Duration::from_millis(50),
         ..LIMITS
@@ -191,6 +197,50 @@ async fn a_host_call_after_the_deadline_is_refused() {
         1,
         "the second post ran after the deadline"
     );
+}
+
+#[tokio::test]
+async fn a_run_waiting_in_a_host_call_is_given_up_at_the_outer_limit() {
+    let poster = std::sync::Arc::new(SlowCountingPoster {
+        calls: Default::default(),
+        delay: Duration::from_millis(1_500),
+    });
+    let (wasm, surface) = posts_twice(poster);
+    let limits = RunLimits {
+        wall: Duration::from_millis(50),
+        ..LIMITS
+    };
+    let sha = sha256_hex(&wasm);
+    let started = std::time::Instant::now();
+    let err = ModuleHost::run_with_capabilities(wasm, sha, limits, b"hi".to_vec(), surface)
+        .await
+        .expect_err("the caller must not wait out the host call");
+    assert!(matches!(err, RunError::Timeout), "{err}");
+    let waited = started.elapsed();
+    assert!(waited < Duration::from_millis(1_000), "waited {waited:?}");
+}
+
+#[test]
+fn a_run_that_never_got_a_thread_is_the_hosts_load() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let wasm = module(&run_export("(i64.const 0)"));
+        let sha = sha256_hex(&wasm);
+        super::compiled::compiled_module(&sha, &wasm).unwrap();
+        let blocker =
+            tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(300)));
+        let limits = RunLimits {
+            wall: Duration::from_millis(50),
+            ..LIMITS
+        };
+        let err = run(wasm, limits).await.expect_err("no thread was free");
+        assert!(matches!(err, RunError::Busy), "{err}");
+        blocker.await.unwrap();
+    });
 }
 
 /// Tests that read process-wide counters, so each runs alone in a child process.

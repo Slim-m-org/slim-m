@@ -3,12 +3,11 @@
 //! allowed the action, so a module can turn an allow into a deny and nothing
 //! else: a refused action never reaches it.
 
-use std::time::Instant;
-
 use serde_json::{Value, json};
 
+use super::budget::Budget;
 use super::runner::{Verdict, run};
-use super::{CHAIN_CAP, short};
+use super::short;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::ids::{ChannelId, UserId};
@@ -46,21 +45,20 @@ pub(crate) async fn check_permission(
     let Some(snapshot) = state.dock.hooks().active(&state.store).await else {
         return Ok(());
     };
-    let started = Instant::now();
     let hooked = || {
         snapshot
             .permissions
             .iter()
             .filter(|e| e.decl.hook == action.name())
     };
+    let budget = Budget::for_runs(hooked().count());
     let joined = match hooked().any(|e| e.decl.reads.iter().any(|r| r == "member_joined_ms")) {
         true => member_joined_ms(state, member).await,
         false => None,
     };
     for entry in hooked() {
         let sent = input(action, channel, joined, &entry.decl.reads);
-        let remaining = CHAIN_CAP.saturating_sub(started.elapsed());
-        let verdict = run(state, entry, (COMMAND, member, &sent), remaining).await;
+        let verdict = run(state, entry, (COMMAND, member, &sent), &budget).await;
         match denial(verdict) {
             Ok(None) => {}
             Ok(Some(reason)) => {
@@ -86,7 +84,7 @@ pub(crate) async fn check_permission(
 /// A well-formed deny is the only answer that changes anything.
 fn denial(verdict: Verdict) -> Result<Option<String>, String> {
     let reply = match verdict {
-        Verdict::Unavailable => return Err("no time left to run it".into()),
+        Verdict::Unavailable(limit) => return Err(limit.into()),
         Verdict::Failed(why) => return Err(why.into()),
         Verdict::Reply(reply) => reply,
     };

@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::AppState;
 use super::module_commands::CommandOutcome;
+use super::module_run::RunKind;
 use crate::module_runtime::RunError;
 use crate::store::{InstalledModule, RunResult};
 
@@ -21,14 +22,21 @@ pub(super) fn was_turned_away(outcome: &CommandOutcome) -> bool {
     outcome.host_failed && outcome.payload == RunError::Busy.to_string()
 }
 
+/// Whether the host's load, not the module, ended a run. A hook has no host call to wait in, so
+/// one still running at its wall clock limit with fuel left was not given the processor.
+pub(super) fn was_host_load(kind: RunKind, outcome: &CommandOutcome) -> bool {
+    let out_of_time = outcome.host_failed && outcome.payload == RunError::Timeout.to_string();
+    was_turned_away(outcome) || (kind == RunKind::Hook && out_of_time)
+}
+
 /// Counts one finished background run against `module`.
 pub(super) async fn note_background_run(
     state: &AppState,
     module: &InstalledModule,
-    result: &RunResult,
+    (kind, result): (RunKind, &RunResult),
     (outcome, keep_on): (Option<&CommandOutcome>, bool),
 ) {
-    if outcome.is_some_and(was_turned_away) {
+    if outcome.is_some_and(|o| was_host_load(kind, o)) {
         return;
     }
     let noted = match (result, keep_on) {
@@ -130,5 +138,16 @@ mod tests {
         let trap = CommandOutcome::host_failure("module trapped".into());
         assert!(was_turned_away(&busy));
         assert!(!was_turned_away(&trap));
+        assert!(was_host_load(RunKind::Hook, &busy));
+        assert!(!was_host_load(RunKind::Hook, &trap));
+    }
+
+    #[test]
+    fn a_hook_past_its_wall_clock_is_not_the_modules_fault_but_its_fuel_is() {
+        let of = |err: RunError| CommandOutcome::host_failure(err.to_string());
+        assert!(was_host_load(RunKind::Hook, &of(RunError::Timeout)));
+        assert!(!was_host_load(RunKind::Background, &of(RunError::Timeout)));
+        let looped = RunError::ResourceLimited("exceeded its fuel (CPU) budget".into());
+        assert!(!was_host_load(RunKind::Hook, &of(looped)));
     }
 }

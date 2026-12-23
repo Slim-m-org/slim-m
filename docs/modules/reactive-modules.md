@@ -459,7 +459,7 @@ Levels only add; the changelog is [api-changelog.md](api-changelog.md).
 - Reply to an `annotate` phase with `{"annotations":{"key":"text"}}`: at most 8 keys, text of 256 characters. Your own `message.created` event carries them back as `data.annotations`.
 - Reply to a `rewrite` phase with `{"content":"..."}`; the text goes through the same checks as a member's, and leaving `content` out changes nothing.
 - Phases run reject, annotate, rewrite. Within a phase the admin's priority orders modules, lowest first. A rewrite is what the next module sees; a reject stops the chain.
-- Each run gets 100 ms and 10 million fuel, and the whole chain 250 ms per message. A trap, a timeout, `ok:false` or a reply that does not fit is a failure: the message goes through unchanged and the failure is counted, unless the admin set that hook to refuse. Five failures in a row turn the module off.
+- Each run gets 10 million fuel, and a message up to 20 full runs of it however many texts it carries. Fuel counts only the module's own work; time spent waiting for the server is not charged, and `wall_ms` does not apply to a hook. A trap, running out of fuel, `ok:false` or a reply that does not fit is a failure: the message goes through unchanged and the failure is counted, unless the admin set that hook to refuse. Five failures in a row turn the module off.
 - It covers sends and edits, bots and webhooks, and a module's own `message.post` (not by that same module). It does not cover the welcome post, polls, calls or forwards.
 
 ### The permission hook

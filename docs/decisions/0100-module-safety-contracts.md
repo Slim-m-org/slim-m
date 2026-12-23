@@ -93,12 +93,15 @@ A reject stops the chain and the sender gets a `403` with the module's name and 
 
 ### Budget, failure and the breaker
 
-- Each run is held to 100 ms of wall clock and 10 million fuel, whatever the manifest asks for, on a lane of its own (4 at a time, and a run that cannot get a slot in 50 ms counts as unavailable).
-- The whole chain for one message has a cap of 250 ms. A hook that cannot start inside the cap is treated as unavailable.
+- A module's budget counts its own work, in fuel: each run gets at most 10 million, whatever the manifest asks for.
+  Waiting for a slot, a thread, the processor or the database is the host's time and is not charged to it.
+- One message may use 10 million fuel for each run it needs (its texts times the hooks at that point), up to 20 full runs.
+- Wall clock limits are only the outer bound, so a send never hangs: 2 s to get a slot on the hook lane (4 at a time), 2 s for a run, and for the whole message 3 s plus 250 ms for each run after the first, up to 10 s.
+  Until 2026-12-23 the limits were 100 ms a run and 250 ms a message of wall clock, and a busy machine let text through unfiltered although the filter had used under 1 ms.
 - A trap, a timeout, exhausted fuel, `ok:false`, a malformed reply or an unavailable slot is a failure of that hook.
 - Fail open is the default: a failed hook is skipped, the message goes through as it was, and the failure is counted. An admin can set a hook to fail closed, and then a failure refuses the message with a plain "could not be checked" error.
   The owner confirmed this default on 2026-10-31: a broken or slow module must not be able to stop a space from talking, and an admin who wants a filter to be strict sets that one hook to fail closed.
-- A failure counts toward the same circuit breaker as background runs. Five in a row turn the module off with the reason and an audit row, and any success resets the count. A lane that is busy is the host's load and is not counted.
+- A failure counts toward the same circuit breaker as background runs. Five in a row turn the module off with the reason and an audit row, and any success resets the count. A busy lane, a run that got no thread and a run stopped by its wall clock are the host's load and are not counted; the log and the admin screen name the limit that was hit.
 - With no interceptor installed the chain is one atomic load and a return; it reads no table and takes no lock. The registry is rebuilt in memory when a module is installed, removed, enabled, disabled or reconfigured.
 
 ## The deny-only permission hook

@@ -6,7 +6,7 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use sha2::{Digest, Sha256};
@@ -195,17 +195,26 @@ impl ModuleHost {
         let deadline = Instant::now() + wall;
         // The slot is held until the blocking thread ends, not until the caller gives up.
         let task_meter = Arc::clone(meter);
+        let started = Arc::new(AtomicBool::new(false));
+        let task_started = Arc::clone(&started);
         let task = tokio::task::spawn_blocking(move || {
             let _slot = permit;
+            task_started.store(true, Ordering::Relaxed);
             run_sync(&module, limits, &input, (surface, deadline), &task_meter)
         });
+        let queued = task.abort_handle();
         match tokio::time::timeout(wall, task).await {
             Ok(Ok(result)) => result,
             Ok(Err(_join_error)) => Err(RunError::Trap("module task did not complete".to_owned())),
             Err(_elapsed) => {
                 // The blocking thread may still be running and writing its own reading; the run is reported as unmetered.
                 meter.store(UNMETERED, Ordering::Relaxed);
-                Err(RunError::Timeout)
+                if started.load(Ordering::Relaxed) {
+                    return Err(RunError::Timeout);
+                }
+                // Still waiting for a thread: the host's load, and nobody wants the answer any more.
+                queued.abort();
+                Err(RunError::Busy)
             }
         }
     }

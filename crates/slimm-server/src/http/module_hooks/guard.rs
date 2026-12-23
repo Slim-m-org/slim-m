@@ -36,7 +36,8 @@ pub(crate) async fn guard_write(
         (Action::MessageSend, Some(draft.channel_id)),
     )
     .await?;
-    let Some(pass) = Pass::open(state, draft).await else {
+    let texts = usize::from(draft.content.is_some()) + fields.len();
+    let Some(pass) = Pass::open(state, draft, texts).await else {
         return Ok(Intercepted::default());
     };
     let out = match draft.content {

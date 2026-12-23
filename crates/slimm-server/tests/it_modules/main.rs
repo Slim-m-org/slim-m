@@ -70,6 +70,7 @@ mod module_events_more;
 mod module_hooks;
 mod module_hooks_failures;
 mod module_hooks_latency;
+mod module_hooks_load;
 mod module_hooks_paths;
 mod module_hooks_write_paths;
 mod module_host_bounds;

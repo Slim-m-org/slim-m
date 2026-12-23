@@ -5,6 +5,7 @@
 //! (`super::module_schedule`).
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use rand_core::{OsRng, RngCore};
@@ -130,6 +131,8 @@ pub(crate) struct RunRequest<'a> {
 pub(crate) struct HookRun<'a> {
     pub(crate) stats_key: &'a str,
     pub(crate) fail_closed: bool,
+    /// Where the fuel it burned is added, for the budget of the whole message.
+    pub(crate) spent: &'a AtomicU64,
 }
 
 /// Runs an already-gated command on `module`, with `surface` as its
@@ -144,6 +147,9 @@ pub(crate) async fn run_installed(
     super::module_compat::require_compatible(module)?;
     let started = Instant::now();
     let (ran, fuel_used) = run_checked(state, module, request, surface).await;
+    if let (Some(hook), Some(fuel)) = (request.hook, fuel_used) {
+        hook.spent.fetch_add(fuel, Ordering::Relaxed);
+    }
     let ran = if request.kind == RunKind::Room {
         ran.map(super::module_rooms::held_to_contract)
     } else {
@@ -188,8 +194,13 @@ pub(crate) async fn run_installed(
     ) {
         let keep_on = request.hook.is_some_and(|h| h.fail_closed);
         let outcome = ran.as_ref().ok();
-        super::module_breaker::note_background_run(state, module, &result, (outcome, keep_on))
-            .await;
+        super::module_breaker::note_background_run(
+            state,
+            module,
+            (request.kind, &result),
+            (outcome, keep_on),
+        )
+        .await;
     }
     ran
 }
@@ -238,7 +249,7 @@ async fn prepare_and_run(
     }
     let mut limits = RunLimits::from(&module.runtime_limits);
     if request.kind == RunKind::Hook {
-        limits.wall = limits.wall.min(super::module_hooks::HOOK_WALL);
+        limits.wall = super::module_hooks::HOOK_WALL;
         limits.fuel = limits.fuel.min(super::module_hooks::HOOK_FUEL);
     } else if effective_capabilities(module)
         .iter()

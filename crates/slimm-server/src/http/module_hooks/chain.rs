@@ -3,13 +3,13 @@
 //! annotate, then rewrite, each phase ordered by the admin's priority.
 
 use std::sync::Arc;
-use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
+use super::budget::Budget;
 use super::registry::{Entry, Snapshot};
 use super::runner::{Verdict, run};
-use super::{CHAIN_CAP, short};
+use super::short;
 use crate::http::AppState;
 use crate::http::dock::PHASES;
 use crate::http::error::ApiError;
@@ -86,7 +86,7 @@ pub(crate) async fn intercept(
     state: &AppState,
     draft: &Draft<'_>,
 ) -> Result<Intercepted, ApiError> {
-    let (Some(content), Some(pass)) = (draft.content, Pass::open(state, draft).await) else {
+    let (Some(content), Some(pass)) = (draft.content, Pass::open(state, draft, 1).await) else {
         return Ok(Intercepted::default());
     };
     let carries_more = draft.carries_more;
@@ -102,20 +102,25 @@ pub(super) enum Target {
     Field { max_chars: usize },
 }
 
-/// One message on its way through the chain: the hooks read once, one clock for all its text.
+/// One message on its way through the chain: the hooks read once, one budget for all its text.
 pub(super) struct Pass<'a> {
     state: &'a AppState,
     snapshot: Arc<Snapshot>,
     draft: &'a Draft<'a>,
     is_bot: bool,
-    started: Instant,
+    budget: Budget,
 }
 
 impl<'a> Pass<'a> {
-    /// `None` when no hook is installed.
-    pub(super) async fn open(state: &'a AppState, draft: &'a Draft<'a>) -> Option<Pass<'a>> {
+    /// A pass for a message carrying `texts` pieces of text; `None` when no hook is installed.
+    pub(super) async fn open(
+        state: &'a AppState,
+        draft: &'a Draft<'a>,
+        texts: usize,
+    ) -> Option<Pass<'a>> {
         let snapshot = state.dock.hooks().active(&state.store).await?;
-        let started = Instant::now();
+        let hooks = snapshot.interceptors.iter().filter(|e| applies(e, draft));
+        let budget = Budget::for_runs(hooks.count().saturating_mul(texts));
         let is_bot = reads_bot(&snapshot.interceptors, draft.point)
             && state.store.is_bot(draft.actor).await.unwrap_or(false);
         Some(Pass {
@@ -123,7 +128,7 @@ impl<'a> Pass<'a> {
             snapshot,
             draft,
             is_bot,
-            started,
+            budget,
         })
     }
 
@@ -143,12 +148,11 @@ impl<'a> Pass<'a> {
                 .snapshot
                 .interceptors
                 .iter()
-                .filter(|e| e.decl.hook == draft.point.name() && e.decl.phase == phase)
-                .filter(|e| draft.own_module != Some(e.module.id.as_str()));
+                .filter(|e| applies(e, draft) && e.decl.phase == phase);
             for entry in stage {
                 let sent = input((draft, self.is_bot), &entry.decl, &text, &out.annotations);
-                let remaining = CHAIN_CAP.saturating_sub(self.started.elapsed());
-                let verdict = run(state, entry, (COMMAND, draft.actor, &sent), remaining).await;
+                let call = (COMMAND, draft.actor, sent.as_str());
+                let verdict = run(state, entry, call, &self.budget).await;
                 match verdict_step(verdict, phase, target) {
                     Ok(Step::Allow) => {}
                     Ok(Step::Reject(reason)) => return Err(rejection(entry, &reason)),
@@ -175,6 +179,11 @@ impl<'a> Pass<'a> {
     }
 }
 
+/// Whether `entry` runs for `draft`: it hooks this point, and the message is not its own module's.
+fn applies(entry: &Entry, draft: &Draft<'_>) -> bool {
+    entry.decl.hook == draft.point.name() && draft.own_module != Some(entry.module.id.as_str())
+}
+
 /// Whether any interceptor at `point` asks to be told if the sender is a bot.
 fn reads_bot(entries: &[Entry], point: HookPoint) -> bool {
     entries
@@ -199,7 +208,7 @@ enum Step {
 
 fn verdict_step(verdict: Verdict, phase: &str, target: Target) -> Result<Step, String> {
     match verdict {
-        Verdict::Unavailable => Err("no time left to run it".into()),
+        Verdict::Unavailable(limit) => Err(limit.into()),
         Verdict::Failed(why) => Err(why.into()),
         Verdict::Reply(reply) => {
             let value: Value = serde_json::from_str(&reply).map_err(|_| "reply is not JSON")?;
@@ -368,7 +377,7 @@ mod tests {
             )
             .is_ok()
         );
-        assert!(verdict_step(Verdict::Unavailable, "reject", CONTENT).is_err());
+        assert!(verdict_step(Verdict::Unavailable("busy"), "reject", CONTENT).is_err());
     }
 
     #[test]

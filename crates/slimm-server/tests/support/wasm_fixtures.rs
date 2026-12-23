@@ -97,6 +97,23 @@ pub fn fuel_burner_wasm() -> Vec<u8> {
     .expect("fuel-burner wasm fixture must parse")
 }
 
+/// As [`fuel_burner_wasm`], but each turn fills 64 KiB, which costs fuel by its size and little time:
+/// the budget is gone in well under 100 ms where a bare loop takes a debug build about a second.
+#[allow(dead_code)]
+pub fn quick_fuel_burner_wasm() -> Vec<u8> {
+    wat::parse_str(
+        r#"(module
+            (memory (export "memory") 2)
+            (func (export "alloc") (param $len i32) (result i32) (i32.const 0))
+            (func (export "run") (param $in_ptr i32) (param $in_len i32) (result i64)
+                (loop $l
+                    (memory.fill (i32.const 65536) (i32.const 0) (i32.const 65536))
+                    (br $l))
+                (i64.const 0)))"#,
+    )
+    .expect("quick fuel-burner wasm fixture must parse")
+}
+
 #[allow(dead_code)]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     slimm_server::media::to_hex(&Sha256::digest(bytes))
