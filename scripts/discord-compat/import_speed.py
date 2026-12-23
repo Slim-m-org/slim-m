@@ -9,6 +9,8 @@
 `name=value` pairs go to slimm-fake-discord. A second connection sends an
 ordinary message all the while, and its answer times are the point of the run.
 `--kill-every` ends the server with SIGKILL again and again, to show that it goes on.
+`--again` then deletes, edits and writes messages all over the made-up server and copies a second time.
+A new copy into an empty server goes to `fresh/slimm.db`, for `same_copy.py` to compare.
 """
 
 import argparse
@@ -133,7 +135,8 @@ def prepare(server: Server) -> str:
     account = {"username": "admin", "password": "only-for-a-speed-run", "device_name": "bench"}
     server.ask("POST", "/auth/register", account)
     body = {"id": uuid7(), "name": "talk", "kind": "text"}
-    return server.ask("POST", "/channels", body)["id"]
+    server.talk = server.ask("POST", "/channels", body)["id"]
+    return server.talk
 
 
 def agree(server: Server, fake: dict):
@@ -176,6 +179,40 @@ def watch(server: Server, args, notes: dict) -> dict:
         time.sleep(0.5)
 
 
+def copy(server: Server, fake: dict, args, notes: dict) -> dict:
+    """One copy from the owner's yes to the report."""
+    agree(server, fake)
+    began = time.monotonic()
+    server.ask("POST", "/discord-import/start", {"options": json.loads(args.options)})
+    over = watch(server, args, notes)
+    notes["seconds"] = round(time.monotonic() - began, 1)
+    notes["state"] = over["state"]
+    notes["difference_kinds"] = sorted({d["kind"] for d in (over["report"] or {"differences": []})["differences"]})
+    return over
+
+
+def copy_again(server: Server, fake: dict, args) -> dict:
+    """What changed since, the copy that brings it, and a new copy of the same server."""
+    press = urllib.request.Request(f"{fake['base']}/_go_on", method="POST")
+    changed = json.loads(urllib.request.urlopen(press, timeout=60).read())
+    notes, busy = {"changed": changed}, Talker(server, server.talk)
+    busy.start()
+    copy(server, fake, args, notes)
+    busy.running = False
+    busy.join()
+    notes["send_during"] = {**summary(busy.times), "failed": busy.failed}
+    fresh = argparse.Namespace(**{**vars(args), "port": args.port + 1, "dir": str(Path(args.dir) / "fresh"), "kill_every": 0})
+    Path(fresh.dir).mkdir()
+    other = Server(fresh, fake)
+    try:
+        other.start()
+        prepare(other)
+        copy(other, fake, fresh, notes.setdefault("fresh", {}))
+    finally:
+        other.kill()
+    return notes
+
+
 def look_at(database: Path) -> dict:
     """What the database itself says, not the server."""
     db = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
@@ -201,6 +238,7 @@ def main():
     parser.add_argument("--kill-every", type=float, default=0)
     parser.add_argument("--quiet-seconds", type=float, default=30)
     parser.add_argument("--options", default="{}", help="JSON for POST /discord-import/start")
+    parser.add_argument("--again", action="store_true", help="change the server and copy a second time")
     args, fake_args = parser.parse_known_args()
     folder = Path(args.dir)
     folder.mkdir(parents=True, exist_ok=True)
@@ -228,6 +266,7 @@ def main():
         busy.running = False
         busy.join()
         notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
+        again = {"again": copy_again(server, fake, args)} if args.again else {}
         server.kill()
         report = over["report"] or {"messages": 0, "differences": []}
         result = {
@@ -243,6 +282,7 @@ def main():
             "database": look_at(folder / "slimm.db"),
             "difference_kinds": sorted({d["kind"] for d in report["differences"]}),
             **notes,
+            **again,
         }
         print(json.dumps(result, indent=1))
     finally:

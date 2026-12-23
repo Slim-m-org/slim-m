@@ -232,6 +232,7 @@ pub fn router(fake: Fake) -> Router {
         .route("/_faults", post(control::faults))
         .route("/_asked", get(control::asked))
         .route("/_agree", post(control::agree))
+        .route("/_go_on", post(control::go_on))
         .route(
             "/cdn/attachments/{channel}/{id}/{filename}",
             get(crate::cdn::attachment),

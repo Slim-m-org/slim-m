@@ -3,7 +3,8 @@
 //!
 //! `slimm-fake-discord [name=value ...]` with `port`, `messages`, `people`, `seed`,
 //! `biggest` (a part of one), `speed` (0 turns the limits off), `files` (0 or 1),
-//! `threads_every` and `link_seconds`. `/_agree?code=` plays the owner.
+//! `threads_every` and `link_seconds`. `/_agree?code=` plays the owner,
+//! `/_go_on` changes messages all over the server.
 
 use std::collections::HashMap;
 

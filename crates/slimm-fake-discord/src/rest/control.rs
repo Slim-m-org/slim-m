@@ -35,3 +35,38 @@ pub async fn agree(State(fake): State<Fake>, Query(agree): Query<Agree>) -> Json
     };
     Json(fake.press(owner, button).await.unwrap_or_default())
 }
+
+/// Lets people go on: all over the server some old messages are deleted, some say something
+/// else, some have other reactions, and here and there somebody writes. Always the same ones.
+pub async fn go_on(State(fake): State<Fake>) -> Json<Value> {
+    let (mut deleted, mut edited, mut reacted, mut written) = (0, 0, 0, 0);
+    let world = fake.world();
+    for (at, chan) in world.channels.iter().enumerate() {
+        for (n, id) in world.ids(chan).enumerate() {
+            match n % 101 {
+                7 => {
+                    fake.delete(chan.id, id);
+                    deleted += 1;
+                }
+                19 => {
+                    fake.rewrite(id, json!({ "content": format!("said otherwise {n}") }));
+                    edited += 1;
+                }
+                31 => {
+                    let thumb = json!({ "emoji": { "id": null, "name": "\u{1F44D}" }, "count": n });
+                    fake.change(id, json!({ "reactions": [thumb] }));
+                    reacted += 1;
+                }
+                _ => {}
+            }
+        }
+        if matches!(chan.kind, 4 | 14 | 15) || chan.archived || at % 3 != 0 {
+            continue;
+        }
+        for n in 0..5 {
+            fake.say(chan.id, 4 + n, &format!("written since {n}"));
+            written += 1;
+        }
+    }
+    Json(json!({ "deleted": deleted, "edited": edited, "reacted": reacted, "written": written }))
+}
