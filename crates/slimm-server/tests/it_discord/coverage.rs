@@ -9,6 +9,14 @@ use super::world::{PLAIN, World, make_bot};
 
 /// Served, but not everything Discord's own does.
 const PARTLY: &[(&str, &str)] = &[
+    (
+        "update_my_application",
+        "the description, shown as what the bot says about itself",
+    ),
+    (
+        "update_application",
+        "the bot's own, and its description only",
+    ),
     ("create_message", "no polls or stickers"),
     ("update_message", "files stay as they were sent"),
     (

@@ -4,14 +4,14 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-67 done, 23 partly, 89 missing, 66 not planned.
+67 done, 25 partly, 87 missing, 66 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
 | get_my_application | `GET /applications/@me` | done |
-| update_my_application | `PATCH /applications/@me` | missing |
+| update_my_application | `PATCH /applications/@me` | partly: the description, shown as what the bot says about itself |
 | get_application | `GET /applications/{application_id}` | done |
-| update_application | `PATCH /applications/{application_id}` | missing |
+| update_application | `PATCH /applications/{application_id}` | partly: the bot's own, and its description only |
 | applications_get_activity_instance | `GET /applications/{application_id}/activity-instances/{instance_id}` | not planned: web apps instead; 403, code 0: slim-m has web apps instead of activities. |
 | upload_application_attachment | `POST /applications/{application_id}/attachment` | not planned: web apps instead; 403, code 0: slim-m has web apps instead of activities. |
 | list_application_commands | `GET /applications/{application_id}/commands` | done |

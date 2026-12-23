@@ -22,6 +22,7 @@ pub(crate) struct Person {
     pub(crate) role_ids: Vec<Uuid>,
     pub(crate) timed_out_until: Option<i64>,
     pub(crate) profile_color_rgb: Option<i64>,
+    pub(crate) about: Option<String>,
     #[serde(default)]
     pub(crate) is_bot: bool,
     #[serde(default)]
