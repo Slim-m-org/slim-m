@@ -19,3 +19,4 @@ client/packages/design_system/test/components/sheet_test.dart # test harness cop
 client/packages/design_system/test/components/surfaces_test.dart # test harness copies the ambient MediaQueryData with textScaler overridden.
 client/packages/app/test/ui_snapshot_support.dart # renderSurface copies the ambient MediaQueryData with textScaler overridden for the 200% text-scale pass.
 client/packages/app/test/features/messages/message_row_time_format_test.dart # _pumpRow copies the ambient MediaQueryData with textScaler overridden for the 200% gutter-timestamp case.
+client/packages/app/test/features/voice/call_arrivals_views_test.dart # test harness copies the ambient MediaQueryData with textScaler overridden.
