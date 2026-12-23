@@ -32,6 +32,27 @@ pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &s
     response
 }
 
+/// The `?v=` a client puts on a picture's address: the profile's updated-at time for it.
+#[derive(serde::Deserialize)]
+pub(super) struct PictureAddress {
+    v: Option<String>,
+}
+
+/// Cached for good when asked for by the version it has now; any other address must revalidate.
+pub(super) fn serve_picture(
+    bytes: Vec<u8>,
+    content_type: &str,
+    filename: &str,
+    asked: &PictureAddress,
+    current: Option<i64>,
+) -> Response {
+    if asked.v.is_some() && asked.v == current.map(|version| version.to_string()) {
+        serve(bytes, content_type, filename)
+    } else {
+        serve_revalidated(bytes, content_type, filename)
+    }
+}
+
 /// Replaces the forever caching [`apply_asset_headers`] set, for an answer that stands in for
 /// the one this URL normally gives, so the next fetch asks again.
 pub(super) fn forbid_caching(headers: &mut HeaderMap) {

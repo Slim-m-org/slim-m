@@ -1449,7 +1449,8 @@ paths:
           required: false
           description: >-
             The profile's `avatar_updated_at`, so a replaced picture has a new address.
-            The server ignores it; the answer is marked to be revalidated either way.
+            The answer may be cached for good when it is the current one, and
+            must be revalidated otherwise.
           schema:
             type: integer
             format: int64
@@ -1560,7 +1561,8 @@ paths:
           required: false
           description: >-
             The profile's `banner_updated_at`, so a replaced picture has a new address.
-            The server ignores it; the answer is marked to be revalidated either way.
+            The answer may be cached for good when it is the current one, and
+            must be revalidated otherwise.
           schema:
             type: integer
             format: int64

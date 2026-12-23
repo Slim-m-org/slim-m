@@ -3,13 +3,13 @@
 //! instead of the profile colour. Same upload path, size and pixel limits as an
 //! avatar; decision 0074.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::Response;
 
 use super::AppState;
-use super::asset_response::serve_revalidated;
+use super::asset_response::{PictureAddress, serve_picture};
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
@@ -108,6 +108,7 @@ pub(super) async fn remove_banner(
 pub(super) async fn get_banner(
     AuthedLimited(_ctx): AuthedLimited<ASSET>,
     Path(user_id): Path<String>,
+    Query(asked): Query<PictureAddress>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let user_id = UserId(parse_uuid(&user_id)?);
@@ -131,5 +132,12 @@ pub(super) async fn get_banner(
         tracing::error!("stored banner bytes no longer match the upload allowlist");
         ApiError::Internal
     })?;
-    Ok(serve_revalidated(bytes, content_type, "banner"))
+    let current = user.banner_updated_at;
+    Ok(serve_picture(
+        bytes,
+        content_type,
+        "banner",
+        &asked,
+        current,
+    ))
 }
