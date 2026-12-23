@@ -107,11 +107,8 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         .await;
     let shown = c.get("getDiscordImport", "/discord-import", root).await;
     assert_eq!(shown["removal"], Value::Null);
-    let name: String =
-        sqlx::query_scalar("SELECT guild_name FROM discord_imports WHERE state = 'done'")
-            .fetch_one(&c.pool)
-            .await
-            .unwrap();
+    let name = text(&shown["copied"], "guild_name");
+    keep_a_channel_that_is_gone(c, root).await;
     c.json(
         "removeDiscordImport",
         "POST",
@@ -128,6 +125,27 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the copy was never removed");
+}
+
+/// Asks about a copied channel the way a later copy does, and has it kept.
+async fn keep_a_channel_that_is_gone(c: &mut Contract, root: &str) {
+    sqlx::query(
+        "INSERT INTO discord_gone (channel, guild_id, is_deleted, messages, up_to)
+         SELECT snowflake, guild_id, 1, copied, 0 FROM discord_channels WHERE channel_id IS NOT NULL LIMIT 1",
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let shown = c.get("getDiscordImport", "/discord-import", root).await;
+    let channel = text(&shown["gone"][0], "channel_id");
+    c.json(
+        "answerDiscordImportGone",
+        "POST",
+        &format!("/discord-import/gone/{channel}"),
+        root,
+        json!({ "delete": false }),
+    )
+    .await;
 }
 
 async fn agree(fake: &Fake, code: &str) {

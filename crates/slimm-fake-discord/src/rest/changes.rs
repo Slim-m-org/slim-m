@@ -39,6 +39,8 @@ pub(super) struct Changes {
     member_roles: HashMap<u64, Vec<u64>>,
     /// Channels whose history the bot asks for in vain.
     blind: HashSet<u64>,
+    /// Channels that hide their history after so many more answers.
+    blind_after: HashMap<u64, u64>,
     threads: Vec<Opened>,
 }
 
@@ -75,6 +77,25 @@ impl Fake {
         changes.bot_roles = Some(vec![self.world().roles[1]]);
         changes.rules.entry(channel).or_default().push(rule);
         changes.blind.insert(channel);
+    }
+
+    /// The same after `answers` more pages of the channel.
+    pub fn hide_history_after(&self, channel: u64, answers: u64) {
+        self.changes().blind_after.insert(channel, answers);
+    }
+
+    pub(super) fn a_page_was_asked(&self, channel: u64) {
+        let is_time = {
+            let mut changes = self.changes();
+            let left = changes.blind_after.get_mut(&channel);
+            left.is_some_and(|left| {
+                *left = left.saturating_sub(1);
+                *left == 0
+            }) && changes.blind_after.remove(&channel).is_some()
+        };
+        if is_time {
+            self.hide_history(channel);
+        }
     }
 
     /// Everybody reads it again, the bot included.

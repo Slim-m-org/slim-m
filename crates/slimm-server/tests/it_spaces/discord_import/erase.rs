@@ -73,6 +73,51 @@ async fn a_deleted_channel_comes_back_without_whoever_left_meanwhile() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn whoever_leaves_while_a_channel_comes_back_is_not_shown_for_a_moment() {
+    let side = copied("import-erase-reviving").await;
+    let store = &side.state.store;
+    let channel = &side.fake.world().channels[7];
+    let here = ChannelId(side.id(Kind::Channel, channel.id).await);
+    let who: UserId = sqlx::query_scalar(
+        "SELECT p.user_id FROM messages m JOIN imported_people p ON p.user_id = m.author_id
+          WHERE m.channel_id = ? AND p.is_webhook = 0 AND p.is_bot = 0
+          GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1",
+    )
+    .bind(here)
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    assert!(store.delete_channel(here).await.unwrap());
+    let state = &side.state;
+    slimm_server::run_message_retention_sweep_pass(store, &state.media, &state.hub).await;
+    // Every message that comes back is written down with it, also when a sweep takes it at once.
+    for sql in [
+        "CREATE TABLE test_theirs AS SELECT m.id, m.author_id FROM messages m WHERE m.deleted_at IS NOT NULL",
+        "CREATE TABLE test_back (author_id BLOB)",
+        "CREATE TRIGGER test_back AFTER UPDATE OF deleted_at ON messages
+           WHEN OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL
+           BEGIN INSERT INTO test_back SELECT author_id FROM test_theirs WHERE id = NEW.id; END",
+    ] {
+        sqlx::query(sql).execute(&side.pool).await.unwrap();
+    }
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 150);
+    side.start(Options::default()).await;
+    // Who asked to be left out was looked up when the copy began, and is only now and then again.
+    side.until(|s| s.phase == "history").await;
+    assert!(import::erase(&side.state, who).await.unwrap());
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    side.done().await;
+    assert!(side.count("SELECT COUNT(*) FROM test_back").await > 100);
+    let shown: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM test_back WHERE author_id = ?")
+        .bind(who)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    assert_eq!(shown, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_texts_of_others_do_not_keep_the_number() {
     let side = copied("import-erase-mentions").await;
     let (who, number): (UserId, i64) = sqlx::query_as(

@@ -52,7 +52,7 @@ const NO_OP_NEEDED: [(&str, &str, &str); 9] = [
         "the channel is deleted already and the messages are deleted for good, their ops with them",
     ),
     (
-        "store/discord_import/removal.rs",
+        "store/discord_import/leftovers.rs",
         "forget_some_copied_people",
         "only the author of messages that are deleted already",
     ),

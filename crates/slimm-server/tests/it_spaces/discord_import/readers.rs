@@ -276,3 +276,39 @@ async fn a_later_copy_leaves_the_rights_of_everyone_alone() {
     assert_ne!(before, after);
     assert_eq!(after, Permissions::VIEW_CHANNEL.bits());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rule_of_a_member_is_not_changed_when_discord_changes_it() {
+    let side = Side::new("import-own-rule", small()).await;
+    let world = side.fake.world();
+    let channel = world.channels[7].id;
+    let (early, late) = (world.people.id(12), world.people.id(14));
+    let by_name = |target| Overwrite {
+        is_person: true,
+        ..rule(target, VIEW | HISTORY, 0)
+    };
+    let closed = rule(world.guild, 0, VIEW);
+    let both = [closed, by_name(early), by_name(late)];
+    side.fake.set_rules(channel, &both);
+    let robin = linked(&side, "robin", early).await;
+    side.copy(quick()).await;
+    assert!(sees(&side, robin, channel).await);
+
+    // Somebody who is not here loses it here too, so nothing is in the way.
+    side.fake.set_rules(channel, &[closed, by_name(early)]);
+    let first = side.fake.say(channel, 3, "for fewer eyes");
+    let report = side.copy(quick()).await;
+    assert_eq!(about(&report, "closed_on_discord").len(), 0);
+    assert_eq!(side.held(channel).await.last(), Some(&first));
+    let sam = linked(&side, "sam", late).await;
+    claimed(&side.state, sam, &late.to_string()).await.unwrap();
+    assert!(!sees(&side, sam, channel).await);
+
+    // A member keeps what they have until an administrator decides.
+    side.fake.set_rules(channel, &[closed]);
+    let second = side.fake.say(channel, 3, "for nobody");
+    let report = side.copy(quick()).await;
+    assert_eq!(about(&report, "closed_on_discord"), ["off-topic"]);
+    assert!(sees(&side, robin, channel).await);
+    assert!(!side.held(channel).await.contains(&second));
+}

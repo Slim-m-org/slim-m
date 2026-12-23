@@ -254,28 +254,23 @@ async fn somebody_who_lost_every_role_on_discord_claims_none() {
     assert_eq!(has, []);
 }
 
-/// How often the server itself was asked for, which every look at the bot's rights does.
-fn looks(side: &Side) -> u64 {
-    side.fake.asked().get("guilds").copied().unwrap_or(0)
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn old_rights_do_not_pass_an_empty_page_for_the_end() {
-    let side = Side::new("import-stale-rights", small()).await;
+    let spec = Spec {
+        messages: 4000,
+        biggest: 0.8,
+        ..small()
+    };
+    let side = Side::new("import-stale-rights", spec).await;
     side.copy(Options::default()).await;
     let general = &side.fake.world().channels[6];
     let before = side.held(general.id).await;
+    assert!(before.len() > 2500, "{}", before.len());
     side.begin_agreed().await;
+    // An empty channel is through long before, and what it asked would do for the others.
     side.fake.faults().change(|plan| plan.latency_ms = 60);
+    side.fake.hide_history_after(general.id, 20);
     side.start(full()).await;
-    side.until(|s| s.phase != "structure").await;
-    // An empty channel is through first, and what it asked would do for the others.
-    let begun = looks(&side);
-    while looks(&side) == begun {
-        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-    }
-    side.fake.hide_history(general.id);
-    side.fake.faults().change(|plan| plan.latency_ms = 0);
     let report = side.done().await.report.unwrap().differences;
     assert_eq!(side.held(general.id).await, before);
     assert!(
@@ -285,10 +280,19 @@ async fn old_rights_do_not_pass_an_empty_page_for_the_end() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_rights_are_not_asked_for_with_every_channel() {
-    let side = Side::new("import-rights-once", small()).await;
-    side.copy(Options::default()).await;
-    let channels = side.count("SELECT COUNT(*) FROM discord_channels").await;
-    let looks = looks(&side);
-    assert!(looks * 3 < channels as u64, "{looks} for {channels}");
+async fn what_discord_shows_counts_more_than_what_the_rights_say() {
+    let side = Side::new("import-shown-anyway", small()).await;
+    let world = side.fake.world();
+    let (general, empty) = (&world.channels[6], world.channels[15].id);
+    // The bot is no administrator any more, and only the first rule holds for it.
+    side.fake.hide_history(empty);
+    let rules = [role(world.guild, 0, HISTORY)];
+    side.fake.set_rules(general.id, &rules);
+    let report = side.copy(Options::default()).await;
+    assert_eq!(side.held(general.id).await, side.expected(general));
+    let missing = about(&report, "no_access");
+    assert!(
+        missing.contains(&"empty") && !missing.contains(&"general"),
+        "{missing:?}"
+    );
 }

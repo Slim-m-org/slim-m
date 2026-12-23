@@ -240,27 +240,9 @@ async fn half_a_reading_deletes_nothing() {
     let before = side.held(general.id).await;
     let all = side.expected(general);
     // Missing among the newest, which are read; then the bot loses the rest.
-    let gone = all[all.len() - 20];
-    side.fake.delete(general.id, gone);
-    side.begin_agreed().await;
-    side.fake.faults().change(|plan| plan.latency_ms = 40);
-    let pages = || {
-        let asked = side.fake.asked();
-        asked.get("channels/messages").copied().unwrap_or(0)
-    };
-    let only = Some(vec![slimm_discord::ids::Snowflake(general.id)]);
-    let begun = pages();
-    side.start(Options {
-        channels: only,
-        ..full()
-    })
-    .await;
-    while pages() < begun + 2 {
-        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-    }
-    side.fake.hide_history(general.id);
-    side.fake.faults().change(|plan| plan.latency_ms = 0);
-    let report = side.done().await.report.unwrap().differences;
+    side.fake.delete(general.id, all[all.len() - 20]);
+    side.fake.hide_history_after(general.id, 4);
+    let report = side.copy(full()).await;
     assert!(about(&report, "no_access").contains(&"general"));
     assert_eq!(side.held(general.id).await, before);
 }

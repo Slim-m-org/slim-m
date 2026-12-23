@@ -61,6 +61,7 @@ pub async fn messages(
         Ok(chan) => chan,
         Err(refusal) => return *refusal,
     };
+    fake.a_page_was_asked(channel);
     // Without the right to read history the answer is a list with nothing in it.
     if fake.is_blind(&chan) {
         return Json(json!([])).into_response();
