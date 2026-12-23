@@ -17,7 +17,7 @@ Two things about one person stay with every administrator: a claim code, and rem
 | `paused` | By hand, or by itself with a `problem`. | The problem, Continue, Cancel. |
 | `done` | Finished. | The report, and a new import that fetches what is new. |
 | `cancelled` | Stopped by hand. What was copied stays. | A new import. |
-| `failed` | The owner ended it, the server changed hands, or the token stopped working. | The problem and a new import, which goes on from what is there. |
+| `failed` | The owner ended it, the server changed hands, the token stopped working, or nothing happened for 14 days. | The problem and a new import, which goes on from what is there. |
 
 Ask `GET /discord-import` every two or three seconds while a state can change by itself: `waiting` and `running`.
 There is no live event for it.
@@ -33,6 +33,7 @@ Three things go wrong there, so the screen should name them:
 
 The server answers a refused token with 409 and a sentence that can be shown as it is.
 The token is a password: use a hidden field and do not keep it in the client. No answer ever returns it, and it is deleted when the import ends.
+Discord still takes it after that, so every screen of a copy that is over says: "Reset your bot's token at Discord now, or delete the bot if you no longer need it."
 
 ## The code
 
@@ -75,6 +76,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - It pauses at its end when Discord shows nothing in channels that held three quarters or more of everything copied. `problem` says how many. Offer Continue, which looks again, and Cancel, which keeps everything. If it is still so after Continue, the copy ends as usual, with a question for each of those channels.
 - It also pauses when the live line to Discord is down for five minutes, because the owner could not stop the copy meanwhile. Continue works once Discord is back.
 - It also pauses when all messages are read and Discord refuses twenty times in a row to hand out files. Continue goes on with those that are missing.
+- A copy that waits, is ready or is paused holds the bot's token. After 14 days in which nothing happens it ends as `failed`, the token is deleted and what was copied stays. A new import asks for the token again.
 - A short fault of the server itself is tried again without a word. It pauses with a `problem` when that does not help, or when the disk is nearly full; Continue goes on from the same place.
 - Files arrive after their messages. A client that has the message open sees them after it loads the channel again.
 

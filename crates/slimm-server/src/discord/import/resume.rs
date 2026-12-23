@@ -14,6 +14,7 @@ const RECONNECT_EVERY: Duration = Duration::from_secs(30);
 pub fn spawn_resume(state: AppState) {
     super::removal::spawn(state.clone());
     super::gone::spawn(state.clone());
+    super::expire::spawn(state.clone());
     tokio::spawn(async move {
         if let Err(err) = super::sweep(&state).await {
             tracing::error!(error = %err, "claims and removals of imported people could not go on");
