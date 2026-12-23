@@ -33,12 +33,10 @@ async fn who_saw_a_room_by_its_own_row_is_told_when_the_lobbys_change() {
         .await
         .unwrap();
     let member = app.member.id;
-    put(
-        room.id.to_string(),
-        format!("member/{member}"),
-        shown.clone(),
-    )
-    .await;
+    // The API refuses it today, so this stands for a row from before that.
+    let own = (Permissions::VIEW_CHANNEL, Permissions::NONE);
+    let own = store.set_member_overwrite(room.id, member, own.0, own.1);
+    own.await.unwrap();
     let seeing = store.viewers_among(room.id, &[member]).await.unwrap();
     assert_eq!(seeing, [member]);
 
