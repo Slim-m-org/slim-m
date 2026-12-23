@@ -19,6 +19,8 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../support/auto_watch_prefs.dart';
 import 'voice_controller_harness.dart';
 
+const _screen = ValueKey('call-screen');
+
 VoiceParticipant _p(String id, {bool local = false, bool camera = false}) =>
     VoiceParticipant(
       identity: id,
@@ -71,7 +73,9 @@ Future<_Call> _call(
       container: harness.container,
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: const Scaffold(body: VoiceScreen(channelId: 'channel-1')),
+        home: const Scaffold(
+          body: VoiceScreen(key: _screen, channelId: 'channel-1'),
+        ),
       ),
     ),
   );
@@ -108,7 +112,7 @@ void main() {
           for (var i = 0; i < 20; i++) _p('user$i', camera: camera),
           _p('me', local: true),
         ], size);
-        showStreamWatchSheet(tester.element(find.byType(VoiceScreen)), [
+        showStreamWatchSheet(tester.element(find.byKey(_screen)), [
           for (var i = 0; i < 20; i++) 'user$i',
         ]);
         await _settle(tester);
