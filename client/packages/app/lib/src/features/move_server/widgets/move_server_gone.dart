@@ -95,7 +95,7 @@ class _GoneRowState extends ConsumerState<_GoneRow>
           : 'Empty on Discord, $count here.',
       error: actionError,
       onErrorDismiss: clearActionError,
-      stackTrailingWhenNarrow: true,
+      stackTrailingWhenNarrow: !_gone.isDeleting,
       trailing: _gone.isDeleting
           ? const AppSpinner(size: AppSpinnerSize.sm)
           : Wrap(

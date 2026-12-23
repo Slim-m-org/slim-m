@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
-import '../../members/providers/user_profiles.dart';
+import '../providers/bot_in_call.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -47,14 +47,7 @@ Widget participantTile(
             participantSpeakingProvider(participant.identity),
           ),
         ),
-        // The voice that reads a /tts line carries its author's id, who may be a bot; it hears nobody.
-        isBot:
-            !participant.isSpeechSynth &&
-            ref.watch(
-              userProfileProvider(
-                participant.identity,
-              ).select((profile) => profile.valueOrNull?.isBot ?? false),
-            ),
+        isBot: watchIsBot(ref, participant),
         width: width,
         height: height,
         poorConnection: ref.watch(

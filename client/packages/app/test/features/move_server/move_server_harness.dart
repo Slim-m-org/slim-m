@@ -18,7 +18,7 @@ import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
-const _progress = {
+const progressJson = {
   'channels': 3,
   'channels_done': 1,
   'messages': 1200,
@@ -40,8 +40,9 @@ Map<String, dynamic> importJson(
   'space': 'https://space.example',
   'space_confirmed': true,
   'options': <String, dynamic>{},
-  'progress': _progress,
+  'progress': progressJson,
   'created_at': 1,
+  'guild_id': '9',
   'guild_name': 'Harbour',
   ...more,
 };

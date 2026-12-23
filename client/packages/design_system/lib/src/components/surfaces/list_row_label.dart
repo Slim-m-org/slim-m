@@ -14,6 +14,7 @@ class AppListRowLabel extends StatelessWidget {
     this.subtitle,
     this.subtitleIcon,
     this.subtitleColor,
+    this.detail,
     super.key,
   });
 
@@ -25,8 +26,21 @@ class AppListRowLabel extends StatelessWidget {
   final Color? subtitleColor;
   final TextStyle labelStyle;
 
+  /// See [AppListRow.detail].
+  final Widget? detail;
+
+  // The row's own node already names it; without this it is announced twice.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (detail) {
+        null => ExcludeSemantics(child: _words(context)),
+        final detail => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [ExcludeSemantics(child: _words(context)), detail],
+          ),
+      };
+
+  Widget _words(BuildContext context) {
     final text = Text(
       label,
       maxLines: 1,
@@ -34,7 +48,7 @@ class AppListRowLabel extends StatelessWidget {
       style: labelStyle,
     );
     final subtitle = this.subtitle;
-    if (subtitle == null) return text;
+    if (subtitle == null || detail != null) return text;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final subtitleColor = this.subtitleColor ?? tokens.textSecondary;
     return Column(

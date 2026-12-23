@@ -15,10 +15,11 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/providers/user_profiles.dart';
 import '../../../widgets/context_menu_region.dart';
+import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_roster.dart'
     show voiceSelfElsewhereProvider;
 import '../../voice/widgets/call_participant_tiles.dart'
-    show kParticipantMenuWidth;
+    show hearsBadgeKey, kParticipantMenuWidth;
 import '../../voice/widgets/participant_call_menu.dart';
 import '../../members/widgets/member_profile.dart';
 import '../../members/widgets/user_avatar.dart';
@@ -112,12 +113,14 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
       voiceSelfElsewhereProvider(widget.channelId).select((p) => p?.userId),
     );
     final elsewhere = !participant.isLocal && participant.identity == selfId;
+    final isBot = watchIsBot(ref, participant);
+    final hears = botHears(participant, isBot: isBot);
     final glyphs = [
-      if (elsewhere) AppIcons.deviceLaptop,
-      if (participant.isScreenSharing) AppIcons.screenShare,
-      if (participant.isCameraOn) AppIcons.camera,
-      if (participant.isMuted) AppIcons.micOff,
-      if (participant.isDeafened) AppIcons.headphonesOff,
+      if (elsewhere) (AppIcons.deviceLaptop, 'On another device'),
+      if (participant.isScreenSharing) (AppIcons.screenShare, null),
+      if (participant.isCameraOn) (AppIcons.camera, null),
+      if (participant.isMuted) (AppIcons.micOff, null),
+      if (participant.isDeafened) (AppIcons.headphonesOff, null),
     ];
     // On the face, not the tappable wrapper, so a row whose profile is still loading is as tall.
     final face = SizedBox(
@@ -141,15 +144,33 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ),
-          for (final glyph in glyphs) ...[
+          if (isBot) ...[
+            const SizedBox(width: AppSpacing.s4),
+            const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+          ],
+          if (hears) ...[
+            const SizedBox(width: AppSpacing.s4),
+            Tooltip(
+              message: kBotHearsLabel,
+              // A long press belongs to the row's menu.
+              triggerMode: TooltipTriggerMode.manual,
+              excludeFromSemantics: true,
+              child: Icon(
+                AppIcons.headphones,
+                key: hearsBadgeKey,
+                size: _glyphSize,
+                color: tokens.textSecondary,
+                semanticLabel: kBotHearsLabel,
+              ),
+            ),
+          ],
+          for (final (glyph, label) in glyphs) ...[
             const SizedBox(width: AppSpacing.s4),
             Icon(
               glyph,
               size: _glyphSize,
               color: tokens.textSecondary,
-              semanticLabel: glyph == AppIcons.deviceLaptop
-                  ? 'On another device'
-                  : null,
+              semanticLabel: label,
             ),
           ],
         ],

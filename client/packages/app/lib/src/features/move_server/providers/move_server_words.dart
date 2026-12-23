@@ -36,14 +36,20 @@ int? estimatedSeconds(Iterable<DiscordImportChannel> chosen) {
 
 /// How much is copied, at most 1 because Discord's own count is not exact.
 double copiedShare(DiscordImportProgress progress) =>
-    progress.messagesExpected <= 0
-    ? 0
-    : math.min(1, progress.messages / progress.messagesExpected);
+    _share(progress.messages, progress.messagesExpected);
 
-/// What it is doing, for a `phase` from the server.
-String phaseWords(String phase) => switch (phase) {
+/// How much of what is here a later copy has compared.
+double comparedShare(DiscordImportProgress progress) =>
+    _share(progress.messagesChecked, progress.messagesToCheck);
+
+double _share(int done, int all) => all <= 0 ? 0 : math.min(1, done / all);
+
+/// What [import] is doing.
+String workWords(DiscordImport import) => switch (import.phase) {
   'structure' => 'Making the channels and roles.',
   'people' => 'Bringing the people over.',
+  'history' when import.progress.messagesToCheck > 0 =>
+    'Comparing the messages and copying new ones.',
   'history' => 'Copying the messages.',
   'finishing' => 'Checking that nothing is missing.',
   _ => 'Copying.',

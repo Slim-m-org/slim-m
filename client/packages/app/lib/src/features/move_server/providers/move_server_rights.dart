@@ -67,8 +67,9 @@ String rightsWithoutAPlace(String names) {
 }
 
 String _listed(List<String> names) {
-  final all = names.length == 1
-      ? names.single
-      : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-  return '${all[0].toUpperCase()}${all.substring(1)}';
+  final quoted = [
+    for (final name in names) '"${name[0].toUpperCase()}${name.substring(1)}"',
+  ];
+  if (quoted.length == 1) return quoted.single;
+  return '${quoted.take(quoted.length - 1).join(', ')} and ${quoted.last}';
 }

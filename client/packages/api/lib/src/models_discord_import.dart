@@ -18,8 +18,9 @@ enum DiscordImportState {
   bool get isOver => this == done || this == cancelled || this == failed;
 }
 
-/// How missed messages are looked for at the end.
-enum DiscordImportCheck { counts, full, off }
+/// How missed messages are looked for at the end. In a later copy [counts]
+/// compares everything that is here, and [quick] only the newest messages.
+enum DiscordImportCheck { counts, quick, full, off }
 
 class DiscordImportOverview {
   const DiscordImportOverview({
@@ -312,6 +313,8 @@ class DiscordImportProgress {
     required this.messagesExpected,
     required this.filesWaiting,
     required this.filesFailed,
+    this.messagesChecked = 0,
+    this.messagesToCheck = 0,
     this.secondsLeft,
   });
 
@@ -324,6 +327,10 @@ class DiscordImportProgress {
   final int filesWaiting;
   final int filesFailed;
 
+  /// What a later copy compares with what is here already; both 0 in a first one.
+  final int messagesChecked;
+  final int messagesToCheck;
+
   /// An estimate, null until there is a speed.
   final int? secondsLeft;
 
@@ -335,6 +342,8 @@ class DiscordImportProgress {
         messagesExpected: json['messages_expected'] as int,
         filesWaiting: json['files_waiting'] as int,
         filesFailed: json['files_failed'] as int,
+        messagesChecked: json['messages_checked'] as int? ?? 0,
+        messagesToCheck: json['messages_to_check'] as int? ?? 0,
         secondsLeft: json['seconds_left'] as int?,
       );
 }

@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/app_commands/providers/app_command_runs.dart';
+import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart'
     show MessageExtras;
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
 import 'package:slimm_app/src/features/messages/widgets/via_command_line.dart';
 
+import '../../support/fake_blocks.dart';
 import 'message_row_harness.dart';
 
 Widget _row(api.ViaCommand? via, {bool editing = false}) => harness(
@@ -72,6 +74,40 @@ void main() {
       ),
     );
     expect(_line('Ana used Quote it'), findsOneWidget);
+  });
+
+  testWidgets('somebody the reader blocked is not named', (tester) async {
+    await tester.pumpWidget(
+      harness(
+        const Column(
+          children: [
+            ViaCommandLine(
+              command: api.ViaCommand(
+                name: 'roll',
+                userId: 'u-ana',
+                displayName: 'Ana',
+              ),
+            ),
+            ViaCommandLine(
+              command: api.ViaCommand(
+                name: 'roll',
+                userId: 'u-bo',
+                displayName: 'Bo',
+              ),
+            ),
+          ],
+        ),
+        overrides: [
+          blocksProvider.overrideWith(
+            (ref) =>
+                FixedBlocksController(ref, const BlocksState(ids: {'u-ana'})),
+          ),
+        ],
+      ),
+    );
+    expect(_line('Someone you blocked used /roll'), findsOneWidget);
+    expect(_line('Bo used /roll'), findsOneWidget);
+    expect(find.textContaining('Ana', findRichText: true), findsNothing);
   });
 
   testWidgets('a message no command caused has no line', (tester) async {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A call participant's avatar with the marks a canvas list owes them: speaking ring, poor connection, muted.
+/// A call participant's avatar with the marks a canvas list owes them: speaking ring, poor connection, muted, a bot that hears.
 library;
 
 import 'package:flutter/material.dart';
@@ -8,6 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
+import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_health.dart';
 import '../../voice/widgets/call_participant_tiles.dart';
 
@@ -27,6 +28,7 @@ class CanvasRosterAvatar extends ConsumerWidget {
     final poor = ref.watch(
       poorConnectionsProvider.select((s) => s.contains(participant.identity)),
     );
+    final hears = botHears(participant, isBot: watchIsBot(ref, participant));
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -50,14 +52,20 @@ class CanvasRosterAvatar extends ConsumerWidget {
               ),
             ),
           ),
-        if (participant.isMuted || participant.isDeafened)
+        if (participant.isMuted || participant.isDeafened || hears)
           Positioned(
             right: -2,
             bottom: -2,
             child: _badge(
               tokens,
               Icon(
-                participant.isMuted ? AppIcons.micOff : AppIcons.headphonesOff,
+                // That a bot listens outranks that it is silent.
+                hears
+                    ? AppIcons.headphones
+                    : participant.isMuted
+                    ? AppIcons.micOff
+                    : AppIcons.headphonesOff,
+                key: hears ? hearsBadgeKey : null,
                 size: AppSizes.icon12,
                 color: tokens.textSecondary,
               ),

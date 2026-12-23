@@ -94,7 +94,8 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
               children: [
                 if (works)
                   AppButton(
-                    label: 'Copy command',
+                    label: 'Copy',
+                    semanticLabel: 'Copy command',
                     icon: AppIcons.copy,
                     variant: AppButtonVariant.primary,
                     onPressed: () => _copy('/move $code'),

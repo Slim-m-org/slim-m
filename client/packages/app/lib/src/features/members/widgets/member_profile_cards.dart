@@ -236,7 +236,11 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
         if (profile.about case final about? when about.isNotEmpty)
           MemberProfileAbout(about: about),
         MemberProfileActivity(userId: profile.id),
-        MemberProfileVoice(userId: profile.id, onOpened: widget.onDone),
+        MemberProfileVoice(
+          userId: profile.id,
+          onOpened: widget.onDone,
+          isBot: profile.isBot,
+        ),
         MemberProfileLinks(userId: profile.id),
         MemberProfileRoles(
           profile: profile,

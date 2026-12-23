@@ -208,6 +208,63 @@ void main() {
     });
   });
 
+  testWidgets('a later copy may compare the recent messages only', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = importJson('ready')
+        ..copied = copiedJson(),
+    );
+    expect(find.textContaining('about 8 minutes'), findsOneWidget);
+    await tester.tap(find.text('Advanced'));
+    await settle(tester);
+    expect(find.text('Read everything again'), findsNothing);
+    await tester.tap(find.text('All messages').last);
+    await settle(tester);
+    await tester.tap(find.text('Recent messages only').last);
+    await settle(tester);
+    expect(find.text('Takes less time than the first copy.'), findsOneWidget);
+    await tester.tap(find.text('Start copying'));
+    await settle(tester);
+    expect(world.writes.single.$2['options'], containsPair('check', 'quick'));
+  });
+
+  testWidgets('a first copy does not offer that', (tester) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = importJson('ready')
+        ..copied = {...copiedJson(name: 'Another'), 'guild_id': '8'},
+    );
+    await tester.tap(find.text('Advanced'));
+    await settle(tester);
+    await tester.tap(find.text('Compare the numbers').last);
+    await settle(tester);
+    expect(find.text('Read everything again'), findsWidgets);
+    expect(find.text('Recent messages only'), findsNothing);
+  });
+
+  testWidgets('a later copy counts what it compared', (tester) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('running', {
+        'progress': {
+          ...progressJson,
+          'messages_checked': 40000,
+          'messages_to_check': 1200000,
+        },
+      }),
+    );
+    expect(find.text('Messages compared'), findsOneWidget);
+    expect(find.textContaining('Comparing the messages'), findsOneWidget);
+    expect(find.textContaining('40,000'), findsOneWidget);
+    expect(find.textContaining('of 1,200,000'), findsOneWidget);
+    expect(find.text('Messages'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('no channel, no start; all channels are not listed', (
     tester,
   ) async {

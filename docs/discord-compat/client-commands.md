@@ -57,6 +57,7 @@ The code is `client/packages/app/lib/src/features/app_commands/`.
 ## What an answer shows of its command
 
 - `via_command` on a message, `{ "name", "kind", "user_id", "display_name" }`, for "name used /command" above an answer.
+  The app writes "Someone you blocked" in place of a person the reader has blocked.
   `kind` is `chat`, `user` or `message`; the two last are shown without a slash.
   The server writes it down when a bot answers its own interaction (`interaction_id` on the send) and checks that it is, so no bot can put a command in somebody's mouth.
   It is for people to see: a bot on the native API gets none, and one on the compatible API gets `interaction_metadata` as before.
@@ -65,6 +66,20 @@ The code is `client/packages/app/lib/src/features/app_commands/`.
 - `style: "success"` on a button, for Discord's green ones.
 - `emoji` on a button, the name of a custom emoji beside or instead of the label.
 
+## A bot in a call
+
+A bot that is in a call and not deafened hears everybody, so the app says "Can hear this call" wherever it shows who is in one.
+
+| Place | How |
+| --- | --- |
+| Tile | The words, or the headphones mark where the tile is too small for them |
+| Channel rail | The headphones mark behind the Bot tag |
+| Canvas | The words in the list of people, the mark on the faces |
+| Member list | Headphones in the mark that names the channel, which stands under the bot's name |
+| Member card | The words under that mark |
+
+A screen reader hears the words everywhere.
+
 ## Known gaps on the client side
 
 - A bot that deletes a private answer cannot take it off the screen; only its buttons stop working.
@@ -72,8 +87,6 @@ The code is `client/packages/app/lib/src/features/app_commands/`.
 - The role list of a form holds the roles somebody has, because only role managers may read the full list.
 - A link written `[words](address)` in an embed is not drawn as a link.
 - A title of an embed that is a link is drawn as plain text, so that nothing in it leads anywhere else.
-- The Bot tag and "Can hear this call" are on a call's tiles only. The rail, the canvas and the member list do not say that a bot listens.
-- In the member list the mark for being in a call has no room for the channel's name beside a Bot tag.
 
 ## Laid-out messages (components v2)
 

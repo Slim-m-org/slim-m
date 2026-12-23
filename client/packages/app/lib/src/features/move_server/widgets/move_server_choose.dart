@@ -44,7 +44,25 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   bool _busy = false;
   bool _cancelling = false;
 
-  Future<void> _start(List<api.DiscordImportChannel> channels) async {
+  /// Whether an earlier copy of this server is here.
+  bool get _again {
+    final here = ref.watch(
+      discordImportProvider.select((o) => o.valueOrNull?.copied?.guildId),
+    );
+    return here != null && here == widget.import.guildId;
+  }
+
+  Map<api.DiscordImportCheck, String> _checks(bool again) =>
+      again ? _laterChecks : _firstChecks;
+
+  /// What was asked for, unless this copy does not offer it.
+  api.DiscordImportCheck _chosenCheck(bool again) =>
+      _checks(again).containsKey(_check) ? _check : _checks(again).keys.first;
+
+  Future<void> _start(
+    List<api.DiscordImportChannel> channels, {
+    required bool again,
+  }) async {
     setState(() => _busy = true);
     await guard(
       whatFailed: 'start the copy',
@@ -63,7 +81,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
               avatars: _avatars,
               privateThreads: _privateThreads,
               everyoneRights: _everyoneRights,
-              check: _check,
+              check: _chosenCheck(again),
             ),
           ),
     );
@@ -84,6 +102,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     final provider = discordImportChannelsProvider(widget.import.id);
     final channels = ref.watch(provider);
     final list = channels.valueOrNull;
+    final again = _again;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -106,8 +125,8 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
               const _Counting(),
           ],
         ),
-        _optionsCard(),
-        _startCard(list),
+        _optionsCard(again: again),
+        _startCard(list, again: again),
       ],
     );
   }
@@ -200,7 +219,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     return channel.historyHidden ? '$count, not for everyone' : count;
   }
 
-  Widget _optionsCard() => SettingsSectionCard(
+  Widget _optionsCard({required bool again}) => SettingsSectionCard(
     title: 'What comes with them',
     children: [
       SettingsToggleRow(
@@ -238,14 +257,16 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       ),
       SettingsDisclosure(
         title: 'Advanced',
-        summary: _checkLabels[_check]!,
+        summary: _checks(again)[_chosenCheck(again)]!,
         children: [
           SettingsSelectRow<api.DiscordImportCheck>(
-            label: 'Check at the end',
-            description: 'Reading everything again takes twice as long.',
-            value: _check,
+            label: again ? 'Compare with Discord' : 'Check at the end',
+            description: again
+                ? 'Recent messages only is faster but misses older edits.'
+                : 'Reading everything again takes twice as long.',
+            value: _chosenCheck(again),
             choices: [
-              for (final MapEntry(:key, :value) in _checkLabels.entries)
+              for (final MapEntry(:key, :value) in _checks(again).entries)
                 SettingsChoice(value: key, label: value),
             ],
             onChanged: (check) => setState(() => _check = check),
@@ -255,7 +276,10 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     ],
   );
 
-  Widget _startCard(List<api.DiscordImportChannel>? list) {
+  Widget _startCard(
+    List<api.DiscordImportChannel>? list, {
+    required bool again,
+  }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final nothing = list == null || _chosen(list).isEmpty;
     return SettingsSectionCard(
@@ -266,7 +290,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
             Text(
               list == null
                   ? 'Waiting for the channels.'
-                  : _forecast(_chosen(list)),
+                  : _forecast(_chosen(list), again: again),
               style: AppText.ui.copyWith(color: tokens.textPrimary),
             ),
             Wrap(
@@ -278,7 +302,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                   variant: AppButtonVariant.primary,
                   busy: _busy,
                   disabled: nothing || _cancelling,
-                  onPressed: () => unawaited(_start(list!)),
+                  onPressed: () => unawaited(_start(list!, again: again)),
                 ),
                 AppButton(
                   label: 'Cancel',
@@ -297,8 +321,14 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     );
   }
 
-  String _forecast(Iterable<api.DiscordImportChannel> chosen) {
+  String _forecast(
+    Iterable<api.DiscordImportChannel> chosen, {
+    required bool again,
+  }) {
     if (chosen.isEmpty) return 'Choose at least one channel.';
+    if (again && _chosenCheck(again) == api.DiscordImportCheck.quick) {
+      return 'Takes less time than the first copy.';
+    }
     final seconds = estimatedSeconds(chosen);
     if (seconds == null) return 'Discord did not say how much there is.';
     final uncounted = chosen.any((channel) => channel.messages == null);
@@ -306,10 +336,16 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   }
 }
 
-const _checkLabels = {
+const _firstChecks = {
   api.DiscordImportCheck.counts: 'Compare the numbers',
   api.DiscordImportCheck.full: 'Read everything again',
   api.DiscordImportCheck.off: 'No check',
+};
+
+const _laterChecks = {
+  api.DiscordImportCheck.counts: 'All messages',
+  api.DiscordImportCheck.quick: 'Recent messages only',
+  api.DiscordImportCheck.off: 'Nothing',
 };
 
 class _Counting extends StatelessWidget {

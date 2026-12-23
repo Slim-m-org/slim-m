@@ -21,29 +21,34 @@ final visibleVoiceChannelsProvider = StreamProvider.autoDispose<List<Channel>>((
   );
 });
 
-final _channelByMemberProvider = Provider.autoDispose<Map<String, Channel>>((
-  ref,
-) {
+typedef _Seat = ({Channel channel, bool isDeafened});
+
+final _seatByMemberProvider = Provider.autoDispose<Map<String, _Seat>>((ref) {
   final (state, joinedId) = ref.watch(
     voiceFlagsProvider.select((f) => (f.state, f.channelId)),
   );
   final live = state == VoiceSessionState.connected;
-  final byMember = <String, Channel>{};
+  final byMember = <String, _Seat>{};
   for (final channel
       in ref.watch(visibleVoiceChannelsProvider).valueOrNull ??
           const <Channel>[]) {
-    final Iterable<String> members;
+    final Iterable<(String, bool)> members;
     if (live && channel.id == joinedId) {
-      members = ref.watch(voiceParticipantsProvider).map((p) => p.identity);
+      members = ref
+          .watch(voiceParticipantsProvider)
+          .map((p) => (p.identity, p.isDeafened));
     } else {
       final roster = ref
           .watch(currentVoiceRosterProvider(channel.id))
           .valueOrNull;
       final self = ref.watch(voiceSelfElsewhereProvider(channel.id));
-      members = [?self?.userId, ...(roster ?? const []).map((p) => p.userId)];
+      members = [?self, ...?roster].map((p) => (p.userId, p.isDeafened));
     }
-    for (final id in members) {
-      byMember.putIfAbsent(id, () => channel);
+    for (final (id, isDeafened) in members) {
+      byMember.putIfAbsent(
+        id,
+        () => (channel: channel, isDeafened: isDeafened),
+      );
     }
   }
   return byMember;
@@ -53,5 +58,12 @@ final _channelByMemberProvider = Provider.autoDispose<Map<String, Channel>>((
 final memberVoiceChannelProvider = Provider.autoDispose
     .family<Channel?, String>(
       (ref, userId) =>
-          ref.watch(_channelByMemberProvider.select((m) => m[userId])),
+          ref.watch(_seatByMemberProvider.select((m) => m[userId]?.channel)),
     );
+
+/// Whether [userId] is in a call and not deafened there; only worth saying of a bot.
+final memberHearsCallProvider = Provider.autoDispose.family<bool, String>(
+  (ref, userId) => ref.watch(
+    _seatByMemberProvider.select((m) => m[userId]?.isDeafened == false),
+  ),
+);

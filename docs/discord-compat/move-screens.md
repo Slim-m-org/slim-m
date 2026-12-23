@@ -7,10 +7,11 @@ The code is `client/packages/app/lib/src/features/move_server/`.
 ## Where it stands
 
 - Space settings, Configuration, "Move from Discord".
-  Only the owner of the Space sees it, although the routes let every administrator in.
+  Only the owner of the Space sees it, and the routes let nobody else in, apart from handing out a claim code and removing what a person wrote.
   One pane whose cards follow the state of the copy: the bot, the owner's code, the channels, the progress, the report.
   Names and the removal are about `copied`, the server something is here of, which the newest copy need not be about.
   Each channel in `gone` is asked about: delete the copy, or keep it.
+  A copy of a server that is here already compares all messages or, for speed, the recent ones only, and its bar counts what it compared.
 - The card of a person copied from Discord.
   It says that nobody is behind the account and how to claim it, and offers no message, call, note or moderation.
   Reporting and blocking stay, because the messages are there to read.

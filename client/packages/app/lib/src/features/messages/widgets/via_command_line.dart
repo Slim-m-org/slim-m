@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
 import '../../app_commands/providers/app_command_runs.dart';
+import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import 'author_label.dart';
 
@@ -21,6 +22,12 @@ class ViaCommandLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final blocked = ref.watch(
+      blocksProvider.select((s) => s.contains(command.userId)),
+    );
+    if (blocked) {
+      return _Line(who: 'Someone you blocked', command: command.shownName);
+    }
     final name = authorLabelResolved(
       authorId: command.userId,
       cachedDisplayName: command.displayName,

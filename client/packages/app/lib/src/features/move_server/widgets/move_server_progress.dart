@@ -69,14 +69,22 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
           SettingsCardBlock(
             children: [AppErrorState(message: sentenceCase(import.problem!))],
           ),
-        SettingsMeterRow(
-          label: 'Messages',
-          value: formatCount(progress.messages),
-          of: progress.messagesExpected > 0
-              ? 'of ${formatCount(progress.messagesExpected)}'
-              : null,
-          fraction: copiedShare(progress),
-        ),
+        if (progress.messagesToCheck > 0)
+          SettingsMeterRow(
+            label: 'Messages compared',
+            value: formatCount(progress.messagesChecked),
+            of: 'of ${formatCount(progress.messagesToCheck)}',
+            fraction: comparedShare(progress),
+          )
+        else
+          SettingsMeterRow(
+            label: 'Messages',
+            value: formatCount(progress.messages),
+            of: progress.messagesExpected > 0
+                ? 'of ${formatCount(progress.messagesExpected)}'
+                : null,
+            fraction: copiedShare(progress),
+          ),
         SettingsValueRow(
           label: 'Channels and threads',
           value:
@@ -98,7 +106,7 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
         SettingsInfoLine(
           paused
               ? 'Continue goes on from the same place.'
-              : '${phaseWords(import.phase)} Everybody can use the Space '
+              : '${workWords(import)} Everybody can use the Space '
                     'meanwhile.',
         ),
         SettingsCardBlock(

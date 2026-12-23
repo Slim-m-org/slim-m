@@ -45,9 +45,6 @@ const poorConnectionMessageKey = ValueKey('participant-poor-connection-text');
 
 const double _kBadgeSize = 22;
 
-/// What a tile says of a bot that is not deafened: it may record or transcribe, so people should know.
-const kBotHearsLabel = 'Can hear this call';
-
 /// Marks a call tile as a bot's, on a ground of its own because the tile's colour is anybody's.
 class TileBotTag extends StatelessWidget {
   const TileBotTag({super.key});
