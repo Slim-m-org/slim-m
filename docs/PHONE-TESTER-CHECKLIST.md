@@ -163,10 +163,10 @@ If your build predates a change, the pull request number is there so you can ski
   Expected: a bottom sheet titled "2 members selected" (or your count) opens with a "Time out for..." row of durations and a "Remove" button.
   Pick a duration and confirm the members are timed out.
   If a request is refused, the reason should stay on screen rather than flash and vanish.
-- **Remove from channel (#1419).**
-  As a moderator, tap a member, open their card menu, and choose "Remove from #channel-name".
-  Expected: a confirm dialog says they lose access to that channel and stay in the Space, and after "Remove" the channel drops out of their list.
-  You can let them back in from the channel permissions.
+- **Remove access and give it back (#1419).**
+  As a moderator, tap a member in a channel, choose "Moderate...", then "Remove access to #channel-name...".
+  Expected: a confirm dialog says they can no longer see that channel until somebody gives access back and that they stay in the Space, and after "Remove access" the channel drops out of their list.
+  Under "Moderate..." the card then says "No access to #channel-name" with "Give access back".
 - **Permissions grid (#1407).**
   As an admin, open a channel's permissions.
   Expected: role names stay pinned at the left while you scroll sideways, a hint shows there is more to scroll, cells are readable, and Save applies the change and shows it after reopening.

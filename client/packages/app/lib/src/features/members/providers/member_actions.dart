@@ -102,25 +102,25 @@ class MemberActions {
   Future<void> liftMemberTimeout(String userId) =>
       _api.liftMemberTimeout(userId);
 
-  Future<void> removeChannelAccess(
+  Future<void> removeChannelAccess(ChannelMember key) =>
+      denyMemberChannel(_api, key);
+
+  Future<void> restoreChannelAccess(
     ChannelMember key, {
     required bool isVoice,
-  }) => denyMemberChannel(_api, key, isVoice: isVoice);
+  }) => restoreMemberChannel(_api, key, isVoice: isVoice);
 
-  Future<ChannelAccessRestore> restoreChannelAccess(
+  Future<bool> viewsChannel(ChannelMember key) => memberViewsChannel(_api, key);
+
+  Future<void> letIn(
     UserProfile member,
     String channelId, {
     required bool isVoice,
     required List<Role>? roles,
-    required int viewerPermissions,
-  }) => restoreMemberChannel(
-    _api,
-    member,
-    channelId,
-    isVoice: isVoice,
-    roles: roles,
-    viewerPermissions: viewerPermissions,
-  );
+  }) => letMemberIn(_api, member, channelId, isVoice: isVoice, roles: roles);
+
+  Future<bool> channelFollowsCategory(String channelId) async =>
+      (await _api.getChannelOverwriteSet(channelId)).synced;
 
   Future<void> kickVoiceParticipant(String channelId, String userId) =>
       _api.kickVoiceParticipant(channelId, userId);

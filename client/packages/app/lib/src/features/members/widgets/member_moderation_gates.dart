@@ -158,7 +158,13 @@ bool _mayEject(
     get(roleLadderProvider).outranks(profile) &&
     get(
       myChannelPermissionsProvider(channelId),
-    ).hasPermission(Perm.kickMembers);
+    ).hasPermission(Perm.kickMembers) &&
+    // The server's `escalation_guard`, as far as the role list can tell.
+    !_outranks(
+      profile,
+      get(myPermissionsProvider) | get(myChannelPermissionsProvider(channelId)),
+      get,
+    );
 
 /// Whether [profile] holds permissions the viewer does not. Needs the role
 /// list, which only MANAGE_ROLES may read, so a viewer without it is never

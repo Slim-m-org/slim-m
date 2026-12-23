@@ -2,6 +2,7 @@
 /// A member card or quick menu over a fake call, a fake roster and a fake overwrite store.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/widgets/participant_call_menu.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart' as data;
@@ -101,21 +103,33 @@ class MemberCardRig {
     this.listed = true,
     this.roles = const [everyoneRole],
     this.roleOverwrites = const [],
-    this.seenByServer = true,
-  }) : session = ScreenAudioSession() {
+    this.seenByServer = const [true],
+    this.followsCategory = false,
+    this.channel,
+    this.refusesKick = false,
+    int? spacePermissions,
+    bool rolesFail = false,
+  }) : _own = overwrite,
+       session = ScreenAudioSession() {
     container = ProviderContainer(
       overrides: [
         keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
         sessionProvider.overrideWithValue(api.SessionStore(tokens: tokens)),
-        myPermissionsProvider.overrideWithValue(permissions),
+        myPermissionsProvider.overrideWithValue(
+          spacePermissions ?? permissions,
+        ),
+        liveEventsProvider.overrideWithValue(_events.stream),
         syncControllerProvider.overrideWith(NoopSyncController.new),
         membersProvider.overrideWith((ref) async => [member]),
-        rolesProvider.overrideWith((ref) async => roles),
+        rolesProvider.overrideWith(
+          (ref) async =>
+              rolesFail ? throw const api.ForbiddenException('no') : roles,
+        ),
         visibleVoiceChannelsProvider.overrideWith(
           (ref) => Stream.value([voiceChannel()]),
         ),
         channelByIdProvider.overrideWith(
-          (ref, id) => Stream.value(voiceChannel()),
+          (ref, id) => Stream.value(channel ?? voiceChannel()),
         ),
         currentVoiceRosterProvider.overrideWith(
           (ref, id) => AsyncData([
@@ -136,6 +150,15 @@ class MemberCardRig {
       ],
     );
     addTearDown(container.dispose);
+    addTearDown(_events.close);
+  }
+
+  final _events = StreamController<api.ServerEvent>.broadcast();
+
+  /// Somebody else denies the member the voice channel, and the socket says so.
+  void denyFromElsewhere() {
+    _own = (allow: 0, deny: Perm.viewChannel);
+    _events.add(const api.OverwriteChanged(channelId: voiceId));
   }
 
   final api.UserProfile member;
@@ -152,8 +175,23 @@ class MemberCardRig {
   /// Role overwrites on the voice channel, `@everyone`'s among them.
   final List<({String id, int allow, int deny})> roleOverwrites;
 
-  /// Whether the server lists the member in the channel once access is given back.
-  final bool seenByServer;
+  /// Whether the server lists the member in the channel, one answer per question and the last one after that.
+  /// Null answers the question with a failure.
+  final List<bool?> seenByServer;
+
+  final bool followsCategory;
+
+  /// Stands in for the voice channel where a test needs another kind of one.
+  final data.Channel? channel;
+
+  final bool refusesKick;
+
+  /// How often a pumped menu asked to be closed.
+  int closed = 0;
+
+  /// The member's own overwrite as the writes so far have left it.
+  ({int allow, int deny})? _own;
+  int _asked = 0;
 
   final ScreenAudioSession session;
   late final ProviderContainer container;
@@ -164,7 +202,19 @@ class MemberCardRig {
     const json = {'content-type': 'application/json'};
     final path = request.url.path;
     requests.add('${request.method} $path');
-    if (request.method == 'PUT') bodies.add(request.body);
+    if (request.method == 'PUT') {
+      bodies.add(request.body);
+      final entry =
+          ((jsonDecode(request.body) as Map<String, dynamic>)['overwrites']
+                      as List)
+                  .single
+              as Map<String, dynamic>;
+      _own = (allow: entry['allow'] as int, deny: entry['deny'] as int);
+    }
+    if (request.method == 'DELETE') _own = null;
+    if (refusesKick && path.endsWith('/kick')) {
+      return http.Response('{"error":"insufficient permissions"}', 403);
+    }
     Object? body;
     if (path.endsWith('/voice/token')) {
       body = {
@@ -176,12 +226,21 @@ class MemberCardRig {
       };
     } else if (path == '/channels/$voiceId/permissions') {
       body = {'permissions': permissions};
+    } else if (path.endsWith('/hidden-channels')) {
+      body = {
+        'channel_ids': [
+          if ((_own?.deny ?? 0) & Perm.viewChannel != 0 &&
+              permissions & Perm.manageRoles != 0)
+            voiceId,
+        ],
+      };
     } else if (path == '/channels/$voiceId/overwrites') {
       body = {
+        'synced': followsCategory,
         'overwrites': [
           for (final o in roleOverwrites)
             {'kind': 'role', 'id': o.id, 'allow': o.allow, 'deny': o.deny},
-          if (overwrite case final o?)
+          if (_own case final o?)
             {
               'kind': 'member',
               'id': member.id,
@@ -191,8 +250,15 @@ class MemberCardRig {
         ],
       };
     } else if (path == '/members') {
+      final first = !request.url.queryParameters.containsKey('after');
+      final seen =
+          seenByServer[_asked < seenByServer.length
+              ? _asked
+              : seenByServer.length - 1];
+      if (first) _asked++;
+      if (seen == null) return http.Response('', 500);
       body = [
-        if (seenByServer && !request.url.queryParameters.containsKey('after'))
+        if (seen && first)
           {
             'id': member.id,
             'username': member.username,
@@ -263,7 +329,7 @@ class MemberCardRig {
                 ref,
                 participant: participantFor(member, sharing: sharing),
                 channelId: channelId,
-                close: () {},
+                close: () => closed++,
               ),
             );
           },

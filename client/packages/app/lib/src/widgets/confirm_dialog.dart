@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 /// The shared confirmation copy for deleting a message, used identically by
@@ -39,23 +40,33 @@ Future<bool> confirmDangerousAction(
 
 enum ConfirmAnswer { confirm, other, cancel }
 
-/// [confirmDangerousAction] with a gentler way to the same end above the two buttons, when [otherLabel] names one.
+/// What a question says right now, for one whose facts can change while it is open.
+typedef ConfirmLive =
+    ({String message, String? otherLabel, bool canConfirm}) Function(
+      WidgetRef ref,
+    );
+
+/// [confirmDangerousAction] with a gentler way to the same end above the two buttons, when [live] names one.
 Future<ConfirmAnswer> confirmDangerousActionOr(
   BuildContext context, {
   required String title,
-  required String message,
   required String confirmLabel,
-  String? otherLabel,
+  required ConfirmLive live,
 }) async {
   final answer = await showAppSheet<ConfirmAnswer>(
     context,
-    builder: (context) => _ConfirmSheet(
-      title: title,
-      message: message,
-      confirm: (label: confirmLabel, key: null),
-      cancel: (label: 'Cancel', key: null),
-      confirmVariant: AppButtonVariant.danger,
-      otherLabel: otherLabel,
+    builder: (context) => Consumer(
+      builder: (context, ref, _) {
+        final now = live(ref);
+        return _ConfirmSheet(
+          title: title,
+          message: now.message,
+          confirm: now.canConfirm ? (label: confirmLabel, key: null) : null,
+          cancel: (label: now.canConfirm ? 'Cancel' : 'Close', key: null),
+          confirmVariant: AppButtonVariant.danger,
+          otherLabel: now.otherLabel,
+        );
+      },
     ),
   );
   return answer ?? ConfirmAnswer.cancel;
@@ -103,7 +114,9 @@ class _ConfirmSheet extends StatelessWidget {
 
   final String title;
   final String message;
-  final _Choice confirm;
+
+  /// Null once there is nothing left to say yes to.
+  final _Choice? confirm;
   final _Choice cancel;
   final AppButtonVariant confirmVariant;
   final String? otherLabel;
@@ -158,16 +171,18 @@ class _ConfirmSheet extends StatelessWidget {
                       Navigator.of(context).pop(ConfirmAnswer.cancel),
                 ),
               ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: AppButton(
-                  key: confirm.key,
-                  label: confirm.label,
-                  variant: confirmVariant,
-                  onPressed: () =>
-                      Navigator.of(context).pop(ConfirmAnswer.confirm),
+              if (confirm case final yes?) ...[
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: AppButton(
+                    key: yes.key,
+                    label: yes.label,
+                    variant: confirmVariant,
+                    onPressed: () =>
+                        Navigator.of(context).pop(ConfirmAnswer.confirm),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],

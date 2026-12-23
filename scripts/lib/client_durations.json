@@ -2089,6 +2089,7 @@
 "test/features/voice/fullscreen_video_chrome_test.dart": 1.2,
 "test/features/voice/fullscreen_video_controls_test.dart": 1.4,
 "test/features/voice/narrow_call_panes_test.dart": 50.0,
+"test/features/voice/participant_menu_person_leaves_test.dart": 1.2,
 "test/features/voice/unwatched_takes_no_tile_test.dart": 6.0,
 "test/features/voice/youtube_watch_fullscreen_desktop_test.dart": 1.0,
 "test/features/voice/youtube_watch_fullscreen_test.dart": 3.0,

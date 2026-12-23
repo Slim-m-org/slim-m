@@ -3,6 +3,9 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/members/providers/member_moderation_error.dart';
+import 'package:slimm_app/src/features/voice/widgets/close_when_gone.dart';
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/permissions.dart';
 
@@ -162,6 +165,94 @@ void main() {
       expect(find.text('Volume for you'), findsOneWidget);
       expect(find.text('Mute for me'), findsOneWidget);
       await rig.leave(tester);
+    });
+  });
+
+  group('a menu keeps its person', () {
+    testWidgets('the sheet closes when they leave the call', (tester) async {
+      final rig = MemberCardRig(permissions: modPerms);
+      await rig.joinCall(tester);
+      await rig.pumpMenu(tester);
+      expect(find.text(_here), findsOneWidget);
+      rig.session.emitParticipants(const []);
+      await settleFrames(tester);
+      expect(rig.closed, 1);
+      await rig.leave(tester);
+    });
+
+    testWidgets('an open confirmation says they left and offers no eject', (
+      tester,
+    ) async {
+      final rig = MemberCardRig(permissions: modPerms);
+      await rig.pumpCard(tester);
+      await rig.joinCall(tester);
+      await tester.tap(find.text(_here));
+      await settleFrames(tester);
+      rig.session.emitParticipants(const []);
+      await settleFrames(tester);
+      expect(find.text('Jellyfin has left the call.'), findsOneWidget);
+      expect(find.text('Eject'), findsNothing);
+      await tester.tap(find.text('Close'));
+      await settleFrames(tester);
+      expect(rig.requests.where((r) => r.endsWith('/kick')), isEmpty);
+      await rig.leave(tester);
+    });
+
+    testWidgets('a person who streams is told their stream ends', (
+      tester,
+    ) async {
+      final rig = MemberCardRig(
+        member: maya,
+        permissions: modPerms,
+        sharing: true,
+      );
+      await rig.pumpCard(tester);
+      await rig.joinCall(tester);
+      await tester.tap(find.text(_here));
+      await settleFrames(tester);
+      expect(
+        find.text(
+          'They are disconnected now and can join again. Their stream ends.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await settleFrames(tester);
+      await rig.leave(tester);
+    });
+
+    testWidgets('a refusal says who holds a right the viewer lacks', (
+      tester,
+    ) async {
+      final rig = MemberCardRig(permissions: modPerms, refusesKick: true);
+      await rig.pumpCard(tester);
+      await rig.joinCall(tester);
+      await tester.tap(find.text(_here));
+      await settleFrames(tester);
+      await tester.tap(find.text('Eject'));
+      await settleFrames(tester);
+      expect(
+        rig.container.read(memberModerationErrorProvider),
+        'Could not eject Jellyfin from the call. '
+        'Jellyfin has a right here that you do not.',
+      );
+      await rig.leave(tester);
+    });
+
+    testWidgets('a rail menu draws no divider above its first row', (
+      tester,
+    ) async {
+      final rig = MemberCardRig(permissions: modPerms);
+      await rig.pumpMenu(tester, channelId: voiceId);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is AppMenu &&
+              w.children.skipWhile((c) => c is CloseWhenGone).first
+                  is! AppMenuDivider,
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

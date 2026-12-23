@@ -12,6 +12,7 @@ import '../../../action_labels.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../../voice/providers/call_presence.dart';
 import '../../voice/providers/member_voice_channel.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/providers/voice_roster.dart';
@@ -66,15 +67,30 @@ Future<void> ejectFromCall(
   api.UserProfile profile,
   String channelId,
 ) async {
-  container.read(memberModerationErrorProvider.notifier).state = null;
+  final report = container.read(memberModerationErrorProvider.notifier);
+  report.state = null;
+  final name = profile.displayName;
+  var outranked = false;
   final failure = await runGuarded(
-    whatFailed: 'eject ${profile.displayName} from the call',
-    action: () => container
-        .read(memberActionsProvider)
-        .kickVoiceParticipant(channelId, profile.id),
+    whatFailed: 'eject $name from the call',
+    action: () async {
+      try {
+        await container
+            .read(memberActionsProvider)
+            .kickVoiceParticipant(channelId, profile.id);
+      } on api.ForbiddenException catch (e) {
+        // A coded refusal says its own reason; the bare one is the server's rule about rights above your own.
+        if (e.code != null) rethrow;
+        outranked = true;
+      }
+    },
   );
-  if (failure != null) {
-    container.read(memberModerationErrorProvider.notifier).state = failure;
+  if (outranked) {
+    report.state =
+        'Could not eject $name from the call. '
+        '$name has a right here that you do not.';
+  } else if (failure != null) {
+    report.state = failure;
   }
 }
 
@@ -88,15 +104,30 @@ Future<void> _confirmAndEject(
   final where = target.channelName == null
       ? 'the call'
       : 'the call in #${target.channelName}';
-  final confirmed = await confirmDangerousAction(
+  final still = profile.isBot
+      ? '$name is disconnected now and can join again.'
+      : 'They are disconnected now and can join again.';
+  final streamEnds = profile.isBot
+      ? ' Its stream ends.'
+      : ' Their stream ends.';
+  final answer = await confirmDangerousActionOr(
     host,
     title: 'Eject $name from $where?',
-    message: profile.isBot && target.streams
-        ? '$name is disconnected now and can join again. Its stream ends.'
-        : 'They are disconnected now and can join again.',
     confirmLabel: 'Eject',
+    live: (ref) {
+      final present = watchInCall(ref, profile.id, target.channelId) ?? true;
+      return (
+        message: !present
+            ? '$name has left the call.'
+            : '$still${target.streams ? streamEnds : ''}',
+        otherLabel: null,
+        canConfirm: present,
+      );
+    },
   );
-  if (confirmed) await ejectFromCall(container, profile, target.channelId);
+  if (answer == ConfirmAnswer.confirm) {
+    await ejectFromCall(container, profile, target.channelId);
+  }
 }
 
 /// The row alone, apart from its neighbours by [above] and [below]; nothing at all when it is not on offer.

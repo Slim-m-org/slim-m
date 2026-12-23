@@ -19,15 +19,16 @@ import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../channels/providers/channel_permissions.dart';
-import '../../voice/providers/member_voice_channel.dart';
+import '../../voice/providers/call_presence.dart';
 import '../providers/member_actions.dart';
 import '../providers/member_channel_access.dart';
 import '../providers/member_moderation_error.dart';
 import '../providers/member_presence.dart' show channelMembersProvider;
 import 'member_eject.dart';
+import 'member_moderation_gates.dart';
 
-/// Whether [profile]'s access to [channel] is this viewer's to change.
-bool _mayChangeAccess(
+/// Whether [profile] can be shut out of [channel], or let back in, at all.
+bool _isAccessSubject(
   WidgetRef ref,
   Channel? channel,
   api.UserProfile profile,
@@ -35,14 +36,19 @@ bool _mayChangeAccess(
   // A temporary room's overwrites follow its lobby, so the server refuses any written to it.
   if (channel == null || channel.roomOwnerId != null) return false;
   if (channel.kind == 'dm' || channel.isThread) return false;
-  final mine = ref.watch(myChannelPermissionsProvider(channel.id));
-  if (!mine.hasPermission(Perm.manageRoles)) return false;
   if (!ref.watch(roleLadderProvider).outranks(profile)) return false;
-  // GET /roles needs MANAGE_ROLES, so it is asked only past that gate, and the row waits for it so it never shows for an administrator and leaves.
+  // Waits for the role list to settle, so a row never shows for an administrator and then leaves.
   final roles = ref.watch(rolesProvider);
   final settled = roles.hasValue || roles.hasError;
   return settled && !memberIsAdministrator(profile, roles.valueOrNull);
 }
+
+bool _mayRemove(WidgetRef ref, Channel? channel, api.UserProfile profile) =>
+    channel != null &&
+    ref
+        .watch(myChannelPermissionsProvider(channel.id))
+        .hasPermission(Perm.manageRoles) &&
+    _isAccessSubject(ref, channel, profile);
 
 /// Whether no overwrite can deny [profile]: the Space owner, or a member whose
 /// roles carry administrator.
@@ -55,16 +61,31 @@ bool memberIsAdministrator(api.UserProfile profile, List<api.Role>? roles) =>
         ) ??
         false);
 
-/// Whether the card's channel has anything here, so "Moderate..." can show for it.
+/// Whether there is anything here, so "Moderate..." can show for it: a removal from the card's channel, or a way back.
 bool offersChannelAccess(
   WidgetRef ref,
-  String channelId,
+  String? channelId,
   api.UserProfile profile,
-) => _mayChangeAccess(
-  ref,
-  ref.watch(channelByIdProvider(channelId)).valueOrNull,
-  profile,
-);
+) {
+  final hidden =
+      ref.watch(memberHiddenChannelsProvider(profile.id)).valueOrNull ??
+      const <String>[];
+  final restorable = hidden.any(
+    (id) => _isAccessSubject(
+      ref,
+      ref.watch(channelByIdProvider(id)).valueOrNull,
+      profile,
+    ),
+  );
+  final removable =
+      channelId != null &&
+      _mayRemove(
+        ref,
+        ref.watch(channelByIdProvider(channelId)).valueOrNull,
+        profile,
+      );
+  return restorable || removable;
+}
 
 class MemberChannelAccessSection extends ConsumerWidget {
   const MemberChannelAccessSection({
@@ -84,32 +105,21 @@ class MemberChannelAccessSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final openedId = channelId;
-    final opened = openedId == null
-        ? null
-        : ref.watch(channelByIdProvider(openedId)).valueOrNull;
-    final voice =
-        ref.watch(visibleVoiceChannelsProvider).valueOrNull ??
-        const <Channel>[];
-    final channels = <String, Channel>{
-      if (opened != null) opened.id: opened,
-      for (final channel in voice) channel.id: channel,
-    };
+    // A read that has not answered, or failed, shows no row rather than the wrong one.
+    final hidden = ref.watch(memberHiddenChannelsProvider(profile.id));
+    if (!hidden.hasValue || hidden.hasError) return const SizedBox.shrink();
     final rows = <Widget>[];
-    for (final channel in channels.values) {
-      if (!_mayChangeAccess(ref, channel, profile)) continue;
-      final removed = ref.watch(
-        memberAccessRemovedProvider((
-          channelId: channel.id,
-          memberId: profile.id,
-        )),
-      );
-      // Nothing until the read settles, so a row never shows and then turns into its opposite.
-      if (!removed.hasValue && !removed.hasError) continue;
-      if (removed.valueOrNull ?? false) {
-        rows.addAll(_removedRows(context, channel));
-      } else if (channel.id == openedId) {
-        rows.add(_removeRow(context, ref, channel));
+    final openedId = channelId;
+    if (openedId != null && !hidden.requireValue.contains(openedId)) {
+      final opened = ref.watch(channelByIdProvider(openedId)).valueOrNull;
+      if (_mayRemove(ref, opened, profile)) {
+        rows.add(_removeRow(context, opened!));
+      }
+    }
+    for (final id in hidden.requireValue) {
+      final channel = ref.watch(channelByIdProvider(id)).valueOrNull;
+      if (_isAccessSubject(ref, channel, profile)) {
+        rows.addAll(_removedRows(context, channel!));
       }
     }
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -134,84 +144,118 @@ class MemberChannelAccessSection extends ConsumerWidget {
     ),
   ];
 
+  ChannelMember _key(Channel channel) =>
+      (channelId: channel.id, memberId: profile.id);
+
+  void _refresh(ProviderContainer container, Channel channel) {
+    container.invalidate(memberHiddenChannelsProvider(profile.id));
+    container.invalidate(channelMembersProvider(channel.id));
+  }
+
+  /// Null when the question could not be answered, so nothing is claimed either way.
+  Future<bool?> _views(ProviderContainer container, Channel channel) async {
+    try {
+      return await container
+          .read(memberActionsProvider)
+          .viewsChannel(_key(channel));
+    } on api.ApiException {
+      return null;
+    }
+  }
+
   Future<void> _restore(BuildContext context, Channel channel) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final key = (channelId: channel.id, memberId: profile.id);
-    var result = ChannelAccessRestore.restored;
-    final ok = await guard(
-      whatFailed: 'give ${profile.displayName} access to #${channel.name} back',
-      action: () async {
-        result = await container
-            .read(memberActionsProvider)
-            .restoreChannelAccess(
-              profile,
-              channel.id,
-              isVoice: channel.hostsCall,
-              roles: container.read(rolesProvider).valueOrNull,
-              viewerPermissions: container.read(
-                myChannelPermissionsProvider(channel.id),
-              ),
-            );
-      },
-    );
-    if (!ok) return;
-    container.invalidate(memberAccessRemovedProvider(key));
-    container.invalidate(channelMembersProvider(channel.id));
-    final problem = _restoreProblem(result, channel);
-    if (problem == null) return;
-    // The app-level host shows it, so the card gets out of its way.
-    onDone();
-    container.read(memberModerationErrorProvider.notifier).state = problem;
-  }
-
-  String? _restoreProblem(ChannelAccessRestore result, Channel channel) {
     final name = profile.displayName;
-    final still = '$name still has no access to #${channel.name}.';
-    final reach = channel.hostsCall ? 'see and join' : 'see';
-    return switch (result) {
-      ChannelAccessRestore.restored => null,
-      ChannelAccessRestore.viewerCannotGrant =>
-        '$still Only somebody who can $reach it can give it back.',
-      ChannelAccessRestore.rolesUnknown =>
-        '$still Only somebody who manages roles can give it back.',
-      ChannelAccessRestore.stillHidden =>
-        '$still Check what their roles or their bot approval allow.',
-    };
-  }
-
-  Widget _removeRow(BuildContext context, WidgetRef ref, Channel channel) {
-    final target = watchEjectTarget(ref, profile);
-    final inThisCall = target?.channelId == channel.id;
-    return AppMenuItem(
-      label: ActionLabels.removeAccess(channel.name),
-      leading: AppIcons.revoke,
-      tone: AppMenuItemTone.danger,
-      onTap: () => unawaited(_remove(context, channel, inThisCall)),
+    final restored = await guard(
+      whatFailed: 'give $name access to #${channel.name} back',
+      action: () => container
+          .read(memberActionsProvider)
+          .restoreChannelAccess(_key(channel), isVoice: channel.hostsCall),
     );
+    if (!restored) return;
+    _refresh(container, channel);
+    if (await _views(container, channel) != false || !host.mounted) return;
+    final letIn = await confirmChoice(
+      host,
+      title: 'Their roles do not open #${channel.name}',
+      message: 'Let $name in personally?',
+      confirmLabel: 'Let them in',
+      cancelLabel: 'Not now',
+    );
+    if (!letIn) return;
+    final allowed = await guard(
+      whatFailed: 'let $name into #${channel.name}',
+      action: () => container
+          .read(memberActionsProvider)
+          .letIn(
+            profile,
+            channel.id,
+            isVoice: channel.hostsCall,
+            roles: container.read(rolesProvider).valueOrNull,
+          ),
+    );
+    if (!allowed) return;
+    _refresh(container, channel);
+    if (await _views(container, channel) != false) return;
+    // The app-level host shows it, so the card gets out of its way.
+    if (context.mounted) onDone();
+    container.read(memberModerationErrorProvider.notifier).state =
+        '$name still cannot see #${channel.name}. '
+        'Check what their roles or their bot approval allow.';
   }
 
-  Future<void> _remove(
-    BuildContext context,
+  Widget _removeRow(BuildContext context, Channel channel) => AppMenuItem(
+    label: ActionLabels.removeAccess(channel.name),
+    leading: AppIcons.revoke,
+    tone: AppMenuItemTone.danger,
+    onTap: () => unawaited(_remove(context, channel)),
+  );
+
+  Future<bool> _followsCategory(
+    ProviderContainer container,
     Channel channel,
-    bool inThisCall,
   ) async {
+    try {
+      return await container
+          .read(memberActionsProvider)
+          .channelFollowsCategory(channel.id);
+    } on api.ApiException {
+      return false;
+    }
+  }
+
+  Future<void> _remove(BuildContext context, Channel channel) async {
     final container = ProviderScope.containerOf(context, listen: false);
     final name = profile.displayName;
+    final follows = await _followsCategory(container, channel);
+    if (!host.mounted) return;
+    var mayEject = false;
     final answer = await confirmDangerousActionOr(
       host,
       title: "Remove $name's access to #${channel.name}?",
-      message:
-          'They can no longer ${channel.hostsCall ? 'see or join' : 'see'} '
-          '#${channel.name} until somebody gives access back. '
-          'They stay in the Space.',
       confirmLabel: 'Remove access',
-      otherLabel: inThisCall ? 'Eject from call instead' : null,
+      live: (ref) {
+        final inCall =
+            channel.hostsCall &&
+            (watchInCall(ref, profile.id, channel.id) ?? false);
+        mayEject = inCall && mayEjectFrom(ref, profile, channel.id);
+        return (
+          message:
+              'They can no longer ${channel.hostsCall ? 'see or join' : 'see'} '
+              '#${channel.name} until somebody gives access back. '
+              'They stay in the Space.'
+              '${inCall ? ' It also ends their call.' : ''}'
+              '${follows ? ' #${channel.name} stops following its category.' : ''}',
+          otherLabel: mayEject ? 'Eject from call instead' : null,
+          canConfirm: true,
+        );
+      },
     );
     switch (answer) {
       case ConfirmAnswer.cancel:
         return;
       case ConfirmAnswer.other:
-        onDone();
+        if (context.mounted) onDone();
         await ejectFromCall(container, profile, channel.id);
         return;
       case ConfirmAnswer.confirm:
@@ -219,13 +263,12 @@ class MemberChannelAccessSection extends ConsumerWidget {
     }
     final ok = await guard(
       whatFailed: "remove $name's access to #${channel.name}",
-      action: () => container.read(memberActionsProvider).removeChannelAccess((
-        channelId: channel.id,
-        memberId: profile.id,
-      ), isVoice: channel.hostsCall),
+      action: () => container
+          .read(memberActionsProvider)
+          .removeChannelAccess(_key(channel)),
     );
     if (!ok) return;
-    container.invalidate(channelMembersProvider(channel.id));
-    onDone();
+    _refresh(container, channel);
+    if (context.mounted) onDone();
   }
 }
