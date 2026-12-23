@@ -120,5 +120,14 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "theme.set_default",
         ],
     ),
-    ("bots", &["bot.prefix"]),
+    (
+        "bots",
+        &[
+            "bot.prefix",
+            "bot.avatar",
+            "bot.avatar_remove",
+            "bot.banner",
+            "bot.banner_remove",
+        ],
+    ),
 ];
