@@ -34,6 +34,9 @@ import 'message_text.dart';
 /// How long a submission waits for the bot before it says so.
 const Duration botFormTimeout = Duration(seconds: 5);
 
+/// With less room than this at normal text size the title scrolls with the fields.
+const double _roomForHeader = 420;
+
 Future<void> showBotFormSheet(BuildContext context, BotFormRequest request) =>
     showAppSheet<void>(
       context,
@@ -42,6 +45,19 @@ Future<void> showBotFormSheet(BuildContext context, BotFormRequest request) =>
       enableDrag: false,
       builder: (context) => _BotFormSheet(request: request),
     );
+
+enum _Phase {
+  editing,
+
+  /// On its way to the server.
+  sending,
+
+  /// The server has it, and the bot has time to answer.
+  waiting,
+
+  /// The bot let that time pass. An answer still closes the form.
+  silent,
+}
 
 class _BotFormSheet extends ConsumerStatefulWidget {
   const _BotFormSheet({required this.request});
@@ -59,6 +75,9 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       widget.request.channelId,
       limit: field.maxValues,
       holder: 'this field takes',
+      swapsFor: field.maxValues == 1
+          ? (file) => field.takesFile(file.filename, file.contentType)
+          : null,
     ),
   )..addListener(_onAnswered);
 
@@ -66,8 +85,22 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
   final String _submissionId = newMessageId();
   StreamSubscription<api.ServerEvent>? _events;
   Timer? _timer;
-  bool _busy = false;
+  _Phase _phase = _Phase.editing;
   String? _error;
+
+  /// Closing was asked for while the answers were on their way.
+  bool _closing = false;
+
+  /// Submit was pressed too early, so each field says what it lacks.
+  bool _pointing = false;
+
+  final _notice = GlobalKey();
+  late final _places = {
+    for (final field in widget.request.form.fields) field.customId: GlobalKey(),
+  };
+
+  bool get _editable => _phase == _Phase.editing;
+  bool get _busy => _phase == _Phase.sending || _phase == _Phase.waiting;
 
   @override
   void initState() {
@@ -93,14 +126,25 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
   }
 
   /// Whether closing now would lose something. What was sent is with the bot.
-  bool get _unsent => !_busy && _answers.isChanged;
+  bool get _mayClose => switch (_phase) {
+    _Phase.editing => !_answers.isChanged,
+    _Phase.sending => false,
+    _Phase.waiting || _Phase.silent => true,
+  };
 
   Future<void> _askThenClose(bool closed) async {
     if (closed) return;
+    final sending = _phase == _Phase.sending;
+    if (sending && !_closing) {
+      setState(() => _closing = true);
+      return _show(_notice);
+    }
     final leave = await confirmChoice(
       context,
       title: 'Close this form?',
-      message: 'What you entered was not sent and is lost.',
+      message: sending
+          ? 'It is still being sent. If that fails, what you entered is lost.'
+          : 'What you entered was not sent and is lost.',
       confirmLabel: 'Close form',
       cancelLabel: 'Keep editing',
       confirmVariant: AppButtonVariant.danger,
@@ -116,12 +160,43 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     super.dispose();
   }
 
+  /// Scrolls to [place] once this change is laid out.
+  void _show(GlobalKey place) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final there = place.currentContext;
+        if (there == null || !there.mounted) return;
+        unawaited(
+          Scrollable.ensureVisible(
+            there,
+            duration: AppMotion.reduced(there, AppMotion.fast),
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ),
+        );
+      });
+
+  /// The first field that holds the form back.
+  api.BotFormField? get _lacking => widget.request.form.fields
+      .where((field) => _answers.problem(field) != null)
+      .firstOrNull;
+
   Future<void> _submit() async {
+    if (!_editable) return;
+    // Leaving a field may still pick what was typed in it.
+    final focus = FocusManager.instance;
+    final at = focus.primaryFocus;
+    if (at?.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      at?.unfocus();
+      focus.applyFocusChangesIfNeeded();
+    }
+    if (_lacking case final field?) {
+      setState(() => _pointing = true);
+      return _show(_places[field.customId]!);
+    }
     setState(() {
-      _busy = true;
+      _phase = _Phase.sending;
+      _pointing = false;
       _error = null;
     });
-    _timer?.cancel();
     try {
       await ref
           .read(messageApiActionsProvider)
@@ -133,15 +208,27 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
             choices: _answers.choices,
           );
       if (!mounted) return;
+      if (_closing) return _close();
+      setState(() => _phase = _Phase.waiting);
       _timer = Timer(
         botFormTimeout,
-        () => _fail(
-          'The bot did not answer. It may be offline, so try again in a moment.',
+        () => _stop(
+          _Phase.silent,
+          'Your answers were sent, but the bot did not answer. It may have '
+          'them. Sending them again does not reach it, so open the form again '
+          'to start over.',
         ),
+      );
+    } on api.ConflictException catch (e, stack) {
+      api.reportFailure(api.LogTag.ui, 'submit the form', e, stack);
+      _stop(
+        _Phase.silent,
+        'This form was sent before, with what you had entered then. Open it '
+        'again to start over.',
       );
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'submit the form', e, stack);
-      _fail(switch (e) {
+      _stop(_Phase.editing, switch (e) {
         api.NotFoundException() =>
           'That form is no longer available. Press the button again.',
         api.ForbiddenException(code: null) when _answers.givesFiles =>
@@ -151,13 +238,14 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     }
   }
 
-  void _fail(String message) {
-    _timer?.cancel();
+  void _stop(_Phase phase, String message) {
     if (!mounted) return;
     setState(() {
-      _busy = false;
+      _phase = phase;
+      _closing = false;
       _error = message;
     });
+    _show(_notice);
   }
 
   @override
@@ -165,7 +253,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final form = widget.request.form;
     return PopScope(
-      canPop: !_unsent,
+      canPop: _mayClose,
       onPopInvokedWithResult: (closed, _) => unawaited(_askThenClose(closed)),
       child: _answers.hasFiles
           ? BotFormPaste(target: _pasteTarget, child: _body(tokens, form))
@@ -173,71 +261,140 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     );
   }
 
-  Widget _body(AppTokens tokens, api.BotForm form) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s16,
-        0,
-        AppSpacing.s16,
-        AppSpacing.s16,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppSheetHeader(
-            form.title,
-            padding: EdgeInsets.zero,
-            trailing: AppIconButton(
-              icon: AppIcons.dismiss,
-              semanticLabel: 'Close',
-              tooltip: 'Close',
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.s4),
-            child: Text(
-              'This form was opened by ${_bot() ?? 'a bot'}${_where()}. What you enter '
-              'goes to that bot, not to slim-m.',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.s12,
-                children: [
-                  const SizedBox(height: AppSpacing.s4),
-                  ..._between(0),
-                  for (final (at, field) in form.fields.indexed) ...[
-                    _field(field),
-                    ..._between(at + 1),
+  Widget _body(AppTokens tokens, api.BotForm form) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.s16,
+      0,
+      AppSpacing.s16,
+      AppSpacing.s16,
+    ),
+    child: LayoutBuilder(
+      builder: (context, room) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final isLow = room.maxHeight < _roomForHeader * scale;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!isLow) ..._header(tokens, form),
+            // The keys keep the field that has the caret when a keyboard opens.
+            Flexible(
+              key: const ValueKey('scrolls'),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (isLow) ..._header(tokens, form),
+                    KeyedSubtree(
+                      key: const ValueKey('fields'),
+                      child: _fields(form),
+                    ),
+                    if (_noticeOf(tokens) case final notice?)
+                      Padding(
+                        key: _notice,
+                        padding: const EdgeInsets.only(top: AppSpacing.s12),
+                        child: notice,
+                      ),
                   ],
-                ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s12),
+            AppButton(
+              label: form.submitLabel ?? 'Submit',
+              variant: AppButtonVariant.primary,
+              full: true,
+              busy: _busy,
+              disabled: !_editable,
+              onPressed: _submit,
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  List<Widget> _header(AppTokens tokens, api.BotForm form) => [
+    AppSheetHeader(
+      form.title,
+      padding: EdgeInsets.zero,
+      trailing: AppIconButton(
+        icon: AppIcons.dismiss,
+        semanticLabel: 'Close',
+        tooltip: 'Close',
+        onPressed: () => Navigator.of(context).maybePop(),
+      ),
+    ),
+    Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.s4),
+      child: Text(
+        'This form was opened by ${_bot() ?? 'a bot'}${_where()}. What you enter '
+        'goes to that bot, not to slim-m.',
+        style: AppText.caption.copyWith(color: tokens.textSecondary),
+      ),
+    ),
+  ];
+
+  Widget _fields(api.BotForm form) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: AppSpacing.s12,
+    children: [
+      const SizedBox(height: AppSpacing.s4),
+      ..._between(0),
+      for (final (at, field) in form.fields.indexed) ...[
+        _place(field),
+        ..._between(at + 1),
+      ],
+    ],
+  );
+
+  /// [field], and under it what it lacks once Submit was pressed.
+  Widget _place(api.BotFormField field) {
+    final problem = _pointing ? _answers.problem(field) : null;
+    return Column(
+      key: _places[field.customId],
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.s4,
+      children: [
+        _field(field),
+        if (problem != null)
+          Semantics(
+            container: true,
+            liveRegion: field == _lacking,
+            label: '${field.label}: $problem',
+            excludeSemantics: true,
+            child: Text(
+              problem,
+              style: AppText.caption.copyWith(
+                color: Theme.of(context).extension<AppTokens>()!.dangerText,
               ),
             ),
           ),
-          if (_error case final error?) ...[
-            const SizedBox(height: AppSpacing.s8),
-            AppErrorState(
-              message: error,
-              onRetry: _answers.isComplete ? _submit : null,
-              onDismiss: () => setState(() => _error = null),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.s12),
-          AppButton(
-            label: form.submitLabel ?? 'Submit',
-            variant: AppButtonVariant.primary,
-            full: true,
-            busy: _busy,
-            disabled: _busy || !_answers.isComplete,
-            onPressed: _submit,
-          ),
-        ],
+      ],
+    );
+  }
+
+  /// What the last send came to, or what closing waits for.
+  Widget? _noticeOf(AppTokens tokens) {
+    if (_error case final error?) {
+      return AppErrorState(
+        message: error,
+        onRetry: _editable ? _submit : null,
+        onDismiss: _editable
+            ? () => setState(() => _error = null)
+            : () => Navigator.of(context).maybePop(),
+        dismissLabel: _editable ? 'Dismiss' : 'Close form',
+      );
+    }
+    if (!_closing) return null;
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        'Closing once this is sent.',
+        style: AppText.caption.copyWith(color: tokens.textSecondary),
       ),
     );
   }
@@ -259,13 +416,13 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
 
   /// The first field that asks for files and has room for one more.
   ComposerAttachmentDropTarget? _pasteTarget() {
-    if (_busy) return null;
+    if (!_editable) return null;
     final fields = widget.request.form.fields.where(
       (field) => field.kind == api.BotFieldKind.files,
     );
     final open = fields.where((field) => !_answers.files(field).isFull);
     final field = open.firstOrNull ?? fields.first;
-    return botFormFileTarget(field, _answers.files(field));
+    return botFormFileTarget(_answers.files(field));
   }
 
   List<Widget> _between(int at) => [
@@ -279,13 +436,14 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       field: field,
       files: _answers.files(field),
       botName: _bot() ?? 'this bot',
-      enabled: !_busy,
+      enabled: _editable,
     ),
     _ => BotFormChoiceField(
       field: field,
       chosen: _answers.chosen(field),
-      enabled: !_busy,
+      enabled: _editable,
       onChosen: (chosen) => _answers.choose(field, chosen),
+      onSearch: (text) => _answers.search(field, text),
     ),
   };
 
@@ -302,10 +460,8 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       semanticLabel: field.label,
       minLines: field.multiline ? 3 : null,
       maxLines: field.multiline ? 6 : null,
-      enabled: !_busy,
-      onSubmitted: field.multiline
-          ? null
-          : (_) => _answers.isComplete ? _submit() : null,
+      enabled: _editable,
+      onSubmitted: field.multiline ? null : (_) => unawaited(_submit()),
     ),
   );
 }

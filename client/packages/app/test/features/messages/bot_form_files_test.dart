@@ -128,23 +128,30 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(submitButton(tester).disabled, isTrue);
+    await _tap(tester, 'Set reminder');
+    expect(find.text('Add a file.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add files: Proof'), findsOneWidget);
     await _tap(tester, 'Add files');
     expect(find.text('one.png'), findsOneWidget);
     expect(find.text('4 B'), findsNWidgets(2));
     expect(find.text('Add files'), findsNothing, reason: 'two is the most');
-    expect(submitButton(tester).disabled, isFalse);
+    expect(find.text('Add a file.'), findsNothing);
 
     await _tap(tester, 'Set reminder');
     expect(h.requests.single['choices'], {
       'proof': ['up-one.png', 'up-two.png'],
     });
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Remove attachment one.png')),
+      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+      reason: 'nothing changes while it is being sent',
+    );
     await tester.pump(botFormTimeout + const Duration(seconds: 1));
   }, variant: _desktop);
 
   testWidgets('holds the submit while a file is on its way', (tester) async {
     final gate = Completer<void>();
-    await _open(
+    final h = await _open(
       tester,
       _form(),
       server: (request) async {
@@ -154,10 +161,12 @@ void main() {
     );
     await _tap(tester, 'Add files');
     expect(find.text('one.png'), findsOneWidget);
-    expect(submitButton(tester).disabled, isTrue);
+    await _tap(tester, 'Set reminder');
+    expect(find.text('A file is still being uploaded.'), findsOneWidget);
+    expect(h.requests, isEmpty);
     gate.complete();
     await _settle(tester);
-    expect(submitButton(tester).disabled, isFalse);
+    expect(find.text('A file is still being uploaded.'), findsNothing);
   }, variant: _desktop);
 
   testWidgets('a field for one file swaps it', (tester) async {
@@ -174,17 +183,75 @@ void main() {
     await tester.pump(botFormTimeout + const Duration(seconds: 1));
   }, variant: _desktop);
 
+  testWidgets('a refused file does not take the place of the good one', (
+    tester,
+  ) async {
+    final names = ['one.png'];
+    var storage = 200;
+    final h = await _open(
+      tester,
+      _form(most: 1, types: ['.png']),
+      picks: names,
+      server: (request) => switch (request.url.path) {
+        final path when path.endsWith('/version') => _json({
+          'name': 'slimm',
+          'protocol': 1,
+          'version': '1.0.0',
+          'max_attachment_bytes': 5,
+        }),
+        _ when storage != 200 => _json({'error': 'full'}, storage),
+        _ => _store(request),
+      },
+    );
+    await _tap(tester, 'Choose file');
+    Future<void> dropped(String name, int size) async {
+      final zone = tester.widget<AppDropZone>(find.bySubtype<AppDropZone>());
+      zone.onDrop([
+        DropItemFile.fromData(
+          Uint8List.fromList(List.filled(size, name.length)),
+          name: name,
+          path: name,
+          length: size,
+        ),
+      ], Offset.zero);
+      await _settle(tester);
+    }
+
+    await dropped('huge.png', 50);
+    expect(find.textContaining('huge.png is 50 B, over'), findsOneWidget);
+    expect(find.text('one.png'), findsOneWidget, reason: 'too large');
+
+    await dropped('notes.txt', 3);
+    expect(find.textContaining('notes.txt cannot be used'), findsOneWidget);
+    expect(find.text('one.png'), findsOneWidget, reason: 'the wrong kind');
+
+    storage = 507;
+    await dropped('late.png', 3);
+    expect(find.text('notes.txt'), findsNothing, reason: 'made way');
+    expect(find.text('late.png'), findsOneWidget);
+    expect(find.text('one.png'), findsOneWidget, reason: 'not stored');
+    await tester.tap(find.bySemanticsLabel('Remove attachment late.png'));
+    await _settle(tester);
+    await _tap(tester, 'Set reminder');
+    expect(h.requests.single['choices'], {
+      'proof': ['up-one.png'],
+    });
+    await tester.pump(botFormTimeout + const Duration(seconds: 1));
+  }, variant: _desktop);
+
   testWidgets('a wrong kind of file is named and holds the submit', (
     tester,
   ) async {
-    await _open(tester, _form(types: ['.png']), picks: ['notes.txt']);
+    final h = await _open(tester, _form(types: ['.png']), picks: ['notes.txt']);
     expect(find.text('Up to 2 files. Takes .png.'), findsOneWidget);
     await _tap(tester, 'Add files');
     expect(
       find.text('notes.txt cannot be used here. This field takes .png.'),
       findsOneWidget,
     );
-    expect(submitButton(tester).disabled, isTrue);
+    await _tap(tester, 'Set reminder');
+    expect(find.text('Remove the file that cannot be used.'), findsOneWidget);
+    expect(h.requests, isEmpty);
     await tester.tap(find.bySemanticsLabel('Remove attachment notes.txt'));
     await _settle(tester);
     expect(find.text('notes.txt'), findsNothing);

@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:slimm_api/api.dart' show foldMarks;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../palette/widgets/command_palette_rows.dart' show PaletteRowShell;
@@ -43,6 +44,7 @@ class AppCommandPickField extends StatefulWidget {
     this.busy = false,
     this.enabled = true,
     this.takesFirst = true,
+    this.takesExact = false,
     this.autofocus = false,
     this.staysOpen = false,
     this.onOpened,
@@ -72,6 +74,9 @@ class AppCommandPickField extends StatefulWidget {
   /// Whether Enter takes the best match of what was typed. Off where [picks]
   /// need not match it.
   final bool takesFirst;
+
+  /// Whether leaving the field picks the one row that is called just what was typed.
+  final bool takesExact;
   final bool autofocus;
 
   /// The field stays after a pick, to take another one.
@@ -121,7 +126,18 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
 
   void _onFocus() {
     setState(() => _open = _focus.hasFocus);
-    if (_focus.hasFocus) widget.onOpened?.call();
+    if (_focus.hasFocus) {
+      widget.onOpened?.call();
+    } else if (_exact case final exact? when widget.takesExact) {
+      widget.onPick(exact);
+    }
+  }
+
+  AppCommandPick? get _exact {
+    final typed = foldMarks(widget.text.trim());
+    if (typed.isEmpty) return null;
+    final same = widget.picks.where((p) => foldMarks(p.label.trim()) == typed);
+    return same.length == 1 ? same.single : null;
   }
 
   /// The focus alone does not bring back a list that was closed under it.

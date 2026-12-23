@@ -22,6 +22,7 @@ class BotFormChoiceField extends StatelessWidget {
     required this.chosen,
     required this.enabled,
     required this.onChosen,
+    this.onSearch,
   });
 
   final api.BotFormField field;
@@ -30,6 +31,9 @@ class BotFormChoiceField extends StatelessWidget {
   final List<String> chosen;
   final bool enabled;
   final ValueChanged<List<String>> onChosen;
+
+  /// See [BotPickList.onSearch].
+  final ValueChanged<String>? onSearch;
 
   @override
   Widget build(BuildContext context) => switch (field.kind) {
@@ -54,6 +58,7 @@ class BotFormChoiceField extends StatelessWidget {
         chosen: chosen,
         enabled: enabled,
         onChosen: onChosen,
+        onSearch: onSearch,
       ),
     ),
   };

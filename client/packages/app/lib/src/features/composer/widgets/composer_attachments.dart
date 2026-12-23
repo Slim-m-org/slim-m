@@ -47,6 +47,7 @@ class AttachmentStagingController extends ChangeNotifier {
     this.holdKeepAlive,
     this.limit = kMaxStagedAttachments,
     this.holder = 'one message holds',
+    this.swapsFor,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -57,6 +58,32 @@ class AttachmentStagingController extends ChangeNotifier {
   /// How many files are taken, and by what, as a refusal names it.
   final int limit;
   final String holder;
+
+  /// Set where a new file takes the place of the one before, which stays until
+  /// the new one is stored and this says it will do.
+  final bool Function(api.Attachment file)? swapsFor;
+
+  /// The stored file a new one would take the place of.
+  UploadedAttachment? get _standing => _items
+      .whereType<UploadedAttachment>()
+      .where((a) => swapsFor!(a.attachment))
+      .firstOrNull;
+
+  /// Clears what a new file replaces at once: anything but [_standing].
+  void _makeRoom() {
+    if (swapsFor == null) return;
+    final standing = _standing;
+    for (final a in [..._items]) {
+      if (a != standing) remove(a.localId);
+    }
+  }
+
+  void _swapIn(String localId, api.Attachment stored) {
+    if (!(swapsFor?.call(stored) ?? false)) return;
+    for (final a in [..._items]) {
+      if (a.localId != localId) remove(a.localId);
+    }
+  }
 
   void _releaseHold() {
     final release = _releaseKeepAlive;
@@ -252,7 +279,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// once. Answers the refusal sentence, or null when it was staged.
   Future<String?> stageFile(FileSource file) async {
     if (_closed) return null;
-    if (isFull) {
+    if (isFull && swapsFor == null) {
       _syncReading();
       return _fullRefusal(file.name);
     }
@@ -292,7 +319,8 @@ class AttachmentStagingController extends ChangeNotifier {
   /// [stage] for any [AttachmentBody], including a streamed one.
   Future<String?> stageBody(AttachmentBody body, String filename) async {
     if (_closed) return null;
-    if (isFull) return _fullRefusal(filename);
+    _makeRoom();
+    if (isFull && swapsFor == null) return _fullRefusal(filename);
     final item = _uploading('staged-${_nextLocalId++}', filename, body);
     _items.add(item);
     notifyListeners();
@@ -454,6 +482,7 @@ class AttachmentStagingController extends ChangeNotifier {
           attachment: attachment,
         ),
       );
+      _swapIn(localId, attachment);
     } on api.UploadCancelled catch (_) {
       api.AppLog.debug(api.LogTag.media, 'An upload was cancelled');
       return;

@@ -101,6 +101,7 @@ Future<BotFormHarness> pumpBotForm(
   int status = 200,
   FutureOr<http.Response> Function(http.Request)? other,
   double width = 1280,
+  Future<void>? hold,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = Size(width, 900);
@@ -122,6 +123,7 @@ Future<BotFormHarness> pumpBotForm(
             }
             paths.add(request.url.path);
             requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+            await hold;
             return http.Response(
               jsonEncode({'id': requests.last['id'], 'created_at': 1}),
               status,
