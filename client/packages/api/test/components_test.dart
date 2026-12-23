@@ -207,15 +207,22 @@ void main() {
       interactionId: 'i1',
       id: 'p2',
       fields: {'what': 'tea'},
+      choices: {
+        'who': ['u1'],
+      },
     );
     expect(sent['POST /channels/c1/messages/m1/interactions'], {
       'id': 'p1',
       'custom_id': 'day',
+      'rich_forms': true,
       'values': ['mon', 'tue'],
     });
     expect(sent['POST /channels/c1/interactions/i1/submit'], {
       'id': 'p2',
       'fields': {'what': 'tea'},
+      'choices': {
+        'who': ['u1'],
+      },
     });
   });
 }

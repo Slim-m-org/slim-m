@@ -46,7 +46,8 @@ class _Face {
 
   factory _Face.of(api.MessageButton button, Map<String, String> emoji) {
     final written = button.emoji ?? button.label;
-    final name = _emojiLabel.firstMatch(written)?.group(1);
+    // A button's own emoji comes as the bare name.
+    final name = _emojiLabel.firstMatch(written)?.group(1) ?? button.emoji;
     final id = name == null ? null : emoji[name.toLowerCase()];
     final words = button.emoji == null && id != null ? '' : button.label;
     return _Face(
@@ -108,6 +109,12 @@ class MessageButtons extends ConsumerWidget {
   final Map<String, String> customEmoji;
   final bool unavailable;
 
+  bool _holds(String customId) => rows.any(
+    (row) =>
+        row.select?.customId == customId ||
+        row.buttons.any((button) => button.customId == customId),
+  );
+
   Widget _rowView(
     api.ComponentRow row,
     ({double? width, Map<String, String> emoji}) look,
@@ -158,8 +165,11 @@ class MessageButtons extends ConsumerWidget {
         values: values,
       ),
     );
+    // A layout has several of these, and only the pressed one says what failed.
     final failed = presses.values
-        .where((p) => p.status == ButtonPressStatus.failed)
+        .where(
+          (p) => p.status == ButtonPressStatus.failed && _holds(p.customId),
+        )
         .firstOrNull;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: kMessageColumnMax),

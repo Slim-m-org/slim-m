@@ -267,4 +267,29 @@ void main() {
       expect(extras.extrasFor('m1').components, isEmpty);
     });
   });
+
+  test('a layout changes and goes with its controls', () async {
+    final events = StreamController<api.ServerEvent>.broadcast();
+    addTearDown(events.close);
+    final container = ProviderContainer(
+      overrides: [liveEventsProvider.overrideWithValue(events.stream)],
+    );
+    addTearDown(container.dispose);
+    final extras = container.read(messageExtrasProvider.notifier);
+    List<api.LayoutPiece> layout() => extras.extrasFor('m1').layout;
+    void change(List<api.LayoutPiece> layout) => events.add(
+      api.MessageComponentsChanged(
+        channelId: 'c1',
+        messageId: 'm1',
+        components: const [],
+        layout: layout,
+      ),
+    );
+    change(const [api.LayoutText('Round 1')]);
+    await Future<void>.delayed(Duration.zero);
+    expect((layout().single as api.LayoutText).content, 'Round 1');
+    change(const []);
+    await Future<void>.delayed(Duration.zero);
+    expect(layout(), isEmpty);
+  });
 }

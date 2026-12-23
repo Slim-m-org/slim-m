@@ -76,27 +76,35 @@ class _MessageSelectViewState extends State<MessageSelectView> {
       busy: widget.pending,
       onTap: inert ? null : _open,
     );
-    if (!_anchored) return field;
-    return ContextMenuRegion(
-      key: _menu,
-      ownsFocusNode: false,
-      enableLongPress: false,
-      menuWidth: _fieldMaxWidth,
-      // An empty list keeps a right-click or the menu key from opening an inert select.
-      itemsBuilder: (context, close) => [
-        for (final option
-            in inert ? const <api.SelectChoice>[] : select.options)
-          AppMenuItem(
-            label: option.label,
-            onTap: () {
-              close();
-              widget.onChosen([option.value]);
-            },
-          ),
-      ],
-      child: field,
+    if (!_anchored) return _flush(field);
+    return _flush(
+      ContextMenuRegion(
+        key: _menu,
+        ownsFocusNode: false,
+        enableLongPress: false,
+        menuWidth: _fieldMaxWidth,
+        // An empty list keeps a right-click or the menu key from opening an inert select.
+        itemsBuilder: (context, close) => [
+          for (final option
+              in inert ? const <api.SelectChoice>[] : select.options)
+            AppMenuItem(
+              label: option.label,
+              onTap: () {
+                close();
+                widget.onChosen([option.value]);
+              },
+            ),
+        ],
+        child: field,
+      ),
     );
   }
+
+  /// The room for the focus ring would set the field in from the buttons beneath it.
+  Widget _flush(Widget field) => Transform.translate(
+    offset: const Offset(-(focusRingGap + focusRingWidth), 0),
+    child: field,
+  );
 }
 
 class _SelectField extends StatelessWidget {

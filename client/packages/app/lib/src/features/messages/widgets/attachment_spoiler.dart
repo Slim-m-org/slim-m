@@ -67,7 +67,9 @@ class AttachmentSpoilerCover extends StatelessWidget {
                   ),
                 ),
                 Positioned.fill(
-                  child: Center(
+                  // Large text on a small gallery tile would not fit otherwise.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: SelectionContainer.disabled(
                       child: _SpoilerPill(tokens: tokens),
                     ),

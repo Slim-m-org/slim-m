@@ -20,6 +20,7 @@ class MessageExtras {
     this.viaCommand,
     this.repostOfAuthorId,
     this.components = const [],
+    this.layout = const [],
     this.threadChannelId,
     this.threadReplyCount,
     this.threadLastReplyAt,
@@ -51,6 +52,10 @@ class MessageExtras {
   /// `message.components` frame both replace the list, where a bare live
   /// create or edit frame only ever adds.
   final List<api.ComponentRow> components;
+
+  /// The bot's own layout, drawn instead of the text, [embeds] and
+  /// [components]. Replaced with [components].
+  final List<api.LayoutPiece> layout;
 
   /// The shared result of each fenced code block run in this message, one
   /// entry per block, ordered by block index. Follows [reactions]' merge
@@ -99,6 +104,7 @@ class MessageExtras {
     api.CallRecord? call,
     List<api.Embed>? embeds,
     List<api.ComponentRow>? components,
+    List<api.LayoutPiece>? layout,
     bool? linkPreviewsRemoved,
     String? threadChannelId,
     int? threadReplyCount,
@@ -116,6 +122,7 @@ class MessageExtras {
     viaCommand: viaCommand,
     repostOfAuthorId: repostOfAuthorId,
     components: components ?? this.components,
+    layout: layout ?? this.layout,
     threadChannelId: threadChannelId ?? this.threadChannelId,
     threadReplyCount: threadReplyCount ?? this.threadReplyCount,
     threadLastReplyAt: threadLastReplyAt ?? this.threadLastReplyAt,

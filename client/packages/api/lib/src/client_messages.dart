@@ -101,6 +101,8 @@ extension SlimmApiMessages on SlimmApi {
           'mention_reply': mentionReply,
         },
         if (forwardedFromId != null) 'forwarded_from_id': forwardedFromId,
+        // Only a command can open a form.
+        if (content.startsWith('/')) 'rich_forms': true,
       },
     );
     return Message.fromJson(json as Map<String, dynamic>);

@@ -74,8 +74,15 @@ class MessageExtrasController
         :final transcript,
       ):
         _applyVoiceTranscript(messageId, attachmentId, transcript);
-      case api.MessageComponentsChanged(:final messageId, :final components):
-        _set(messageId, extrasFor(messageId).copyWith(components: components));
+      case api.MessageComponentsChanged(
+        :final messageId,
+        :final components,
+        :final layout,
+      ):
+        _set(
+          messageId,
+          extrasFor(messageId).copyWith(components: components, layout: layout),
+        );
       case api.MessageEmbedsChanged(:final messageId, :final embeds):
         _set(messageId, extrasFor(messageId).copyWith(embeds: embeds));
       case api.MessageLinkPreviewsRemoved(:final messageId):
@@ -239,6 +246,7 @@ class MessageExtrasController
       existing?.components,
       replace: authoritative,
     ),
+    layout: _list(message.layout, existing?.layout, replace: authoritative),
     threadChannelId: message.threadChannelId ?? existing?.threadChannelId,
     threadReplyCount: message.threadReplyCount ?? existing?.threadReplyCount,
     threadLastReplyAt: message.threadLastReplyAt ?? existing?.threadLastReplyAt,

@@ -11,29 +11,12 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
 import '../../../format.dart';
-import '../../../providers/bounded_image_decode.dart';
-import '../providers/attachment_preview_quality.dart';
 import '../../settings/providers/display_preferences.dart';
-import '../providers/link_preview.dart';
-import '../providers/media_preferences.dart';
-import 'attachment_reveal.dart';
-import 'attachment_view.dart' show kInlineImageMax;
+import 'accent_frame.dart';
 import 'message_text.dart';
-import '../../../widgets/image_decode.dart';
+import 'proxied_image.dart';
 import '../../../widgets/link_destination.dart';
 import '../../../widgets/text_link.dart';
-import '../../../widgets/animation_gate.dart';
-
-Color _accentColor(api.EmbedAccent accent) => switch (accent) {
-  api.EmbedAccent.red => AppEmbedAccents.red,
-  api.EmbedAccent.orange => AppEmbedAccents.orange,
-  api.EmbedAccent.yellow => AppEmbedAccents.yellow,
-  api.EmbedAccent.green => AppEmbedAccents.green,
-  api.EmbedAccent.blue => AppEmbedAccents.blue,
-  api.EmbedAccent.purple => AppEmbedAccents.purple,
-};
-
-const double _stripeWidth = 4;
 
 /// What the names in an embed's text are resolved against; see [MessageBody].
 class EmbedNames {
@@ -87,45 +70,9 @@ class EmbedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = embed.accent;
-    // A per-side Border colour cannot share a borderRadius, so the accent is a separate stripe.
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: kMessageColumnMax),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.control),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.surfaceRaised,
-            border: Border.all(color: tokens.borderSubtle),
-          ),
-          // Sized by the body alone: an IntrinsicHeight row priced a small image at the width of a large one and left a blank band.
-          child: SizedBox(
-            width: double.infinity,
-            child: Stack(
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(
-                    left: accent == null ? 0 : _stripeWidth,
-                  ),
-                  child: _EmbedBody(embed: embed, names: names),
-                ),
-                if (accent != null)
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: _stripeWidth,
-                    child: ColoredBox(
-                      key: const Key('embed-accent-stripe'),
-                      color: _accentColor(accent),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return AccentFrame(
+      accent: embed.accent,
+      child: _EmbedBody(embed: embed, names: names),
     );
   }
 }
@@ -164,12 +111,12 @@ class _EmbedBody extends StatelessWidget {
           if (embed.imageToken case final token?)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s8),
-              child: _EmbedImage(token: token),
+              child: ProxiedImage(token: token),
             )
           else if (embed.thumbnailToken case final token?)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s8),
-              child: _EmbedImage(token: token),
+              child: ProxiedImage(token: token),
             ),
           if (embed.footerText != null || embed.timestamp != null)
             Padding(
@@ -320,69 +267,6 @@ class _EmbedFooter extends ConsumerWidget {
     return Text(
       parts.join(' · '),
       style: AppText.caption.copyWith(color: tokens.textSecondary),
-    );
-  }
-}
-
-/// The same proxied-image plumbing `LinkPreviewCard` uses: an opaque token
-/// redeemed through the server, never the caller's upstream URL.
-class _EmbedImage extends ConsumerStatefulWidget {
-  const _EmbedImage({required this.token});
-
-  final String token;
-
-  @override
-  ConsumerState<_EmbedImage> createState() => _EmbedImageState();
-}
-
-class _EmbedImageState extends ConsumerState<_EmbedImage> {
-  bool _revealed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final autoDownload = ref.watch(mediaAutoDownloadControllerProvider);
-    if (autoDownload == MediaAutoDownload.manual && !_revealed) {
-      return AttachmentRevealTile(
-        icon: AppIcons.image,
-        line: 'Tap to load image',
-        caption: 'Embed image',
-        maxEdge: kInlineImageMax,
-        onReveal: () => setState(() => _revealed = true),
-      );
-    }
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final previewScale = ref
-        .watch(attachmentPreviewQualityControllerProvider)
-        .decodeScale;
-    final decodeWidth = decodeEdge(
-      context,
-      kInlineImageMax,
-      scale: previewScale,
-    );
-    final bytesAsync = ref.watch(linkPreviewImageBytesProvider(widget.token));
-    final bytes = bytesAsync.valueOrNull;
-    if (bytes == null) return const SizedBox.shrink();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadii.control),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: kInlineImageMax,
-          maxHeight: kInlineImageMax,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: tokens.borderSubtle),
-          ),
-          child: AnimationGate(
-            child: Image(
-              image: ResizeImage(BoundedMemoryImage(bytes), width: decodeWidth),
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

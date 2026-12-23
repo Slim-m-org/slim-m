@@ -39,6 +39,7 @@ export 'models_dock_platform.dart';
 export 'models_module_hooks.dart';
 export 'models_bot_form.dart';
 export 'models_components.dart';
+export 'models_layout.dart';
 export 'models_embeds.dart';
 export 'models_emoji.dart';
 export 'models_soundboard.dart';
@@ -101,6 +102,7 @@ import 'models_call_record.dart';
 import 'models_attachments.dart';
 import 'models_code_runs.dart';
 import 'models_components.dart';
+import 'models_layout.dart';
 import 'models_embeds.dart';
 import 'models_forwards.dart';
 import 'models_polls.dart';
@@ -256,6 +258,7 @@ class Message {
     this.repostOfAuthorId,
     this.deleted = false,
     this.components = const [],
+    this.layout = const [],
   });
 
   final String id;
@@ -391,6 +394,10 @@ class Message {
   /// them; `message.embeds` does the same for embeds.
   final List<ComponentRow> components;
 
+  /// The message as its bot laid it out, drawn instead of [content], [embeds]
+  /// and [components]. Empty when it did not.
+  final List<LayoutPiece> layout;
+
   factory Message.fromJson(Map<String, dynamic> json) => Message(
         id: json['id'] as String,
         channelId: json['channel_id'] as String,
@@ -456,6 +463,7 @@ class Message {
         repostOfAuthorId: json['repost_of_author_id'] as String?,
         deleted: json['deleted'] == true,
         components: ComponentRow.listFromJson(json['components']),
+        layout: LayoutPiece.listFromJson(json['layout']),
       );
 }
 

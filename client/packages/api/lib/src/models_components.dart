@@ -41,7 +41,7 @@ class MessageButton {
   /// Set only on a link button.
   final String? url;
 
-  /// A `:name:` of one of the Space's own emoji, drawn before the label.
+  /// The name of one of the Space's own emoji, drawn before the label.
   final String? emoji;
   final bool disabled;
 

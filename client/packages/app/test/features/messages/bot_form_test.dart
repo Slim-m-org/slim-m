@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/member_presence.dart'
+    show membersProvider;
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/messages/providers/bot_forms.dart';
 import 'package:slimm_app/src/features/messages/widgets/bot_form_gate.dart';
@@ -38,6 +40,56 @@ const _form = api.BotForm(
       required: false,
       multiline: true,
       value: 'weekly',
+    ),
+  ],
+);
+
+const _abc = [
+  api.SelectChoice(label: 'Apple', value: 'a', description: 'Red'),
+  api.SelectChoice(label: 'Banana', value: 'b'),
+  api.SelectChoice(label: 'Cherry', value: 'c'),
+];
+
+const _kinds = api.BotForm(
+  customId: 'kinds',
+  title: 'Kinds',
+  submitLabel: 'Set reminder',
+  fields: [
+    api.BotFormField(
+      customId: 'note 0',
+      label: '',
+      kind: api.BotFieldKind.note,
+      description: 'Read me',
+    ),
+    api.BotFormField(
+      customId: 'fruit',
+      label: 'Fruit',
+      kind: api.BotFieldKind.select,
+      description: 'For the salad',
+      options: _abc,
+      minValues: 2,
+      maxValues: 2,
+      chosen: ['c'],
+    ),
+    api.BotFormField(
+      customId: 'one',
+      label: 'One',
+      kind: api.BotFieldKind.radio,
+      options: [
+        api.SelectChoice(label: 'Left', value: 'l'),
+        api.SelectChoice(label: 'Right', value: 'r'),
+      ],
+    ),
+    api.BotFormField(
+      customId: 'rules',
+      label: 'I read the rules',
+      kind: api.BotFieldKind.checkbox,
+    ),
+    api.BotFormField(
+      customId: 'who',
+      label: 'Who',
+      kind: api.BotFieldKind.person,
+      required: false,
     ),
   ],
 );
@@ -107,13 +159,17 @@ Future<_Harness> _pump(
   return _Harness(events, requests, paths);
 }
 
-Future<void> _open(WidgetTester tester, _Harness h) async {
+Future<void> _open(
+  WidgetTester tester,
+  _Harness h, [
+  api.BotForm form = _form,
+]) async {
   h.events.add(
-    const api.InteractionForm(
+    api.InteractionForm(
       interactionId: 'i1',
       channelId: 'c1',
       messageId: 'm1',
-      form: _form,
+      form: form,
     ),
   );
   await tester.pump();
@@ -309,6 +365,66 @@ void main() {
 
     expect(find.textContaining('no longer available'), findsOneWidget);
     expect(find.text('Remind me'), findsOneWidget);
+  });
+
+  testWidgets('fields to pick from hold the submit until they are filled', (
+    tester,
+  ) async {
+    final h = await _pump(
+      tester,
+      width: 390,
+      overrides: [
+        membersProvider.overrideWith(
+          (ref) async => const [
+            api.UserProfile(
+              id: 'u7',
+              username: 'ana',
+              displayName: 'Ana',
+              createdAt: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+    await _open(tester, h, _kinds);
+    expect(find.text('Read me'), findsOneWidget);
+    expect(find.text('For the salad. Choose 2.'), findsOneWidget);
+    expect(find.text('Who (optional)'), findsOneWidget);
+    expect(find.text('Cherry'), findsOneWidget, reason: 'chosen beforehand');
+
+    Future<void> tap(Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.tap(what);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    await tap(find.widgetWithText(AppInput, 'Pick one'));
+    expect(find.text('Cherry'), findsOneWidget, reason: 'not offered again');
+    expect(find.text('Red'), findsOneWidget);
+    await tap(find.text('Banana'));
+    expect(find.text('Pick one'), findsNothing, reason: 'two are chosen');
+    expect(find.byIcon(AppIcons.radioMark.on), findsNothing);
+    await tap(find.text('Left'));
+    await tap(find.text('Right'));
+    expect(find.byIcon(AppIcons.radioMark.on), findsOneWidget);
+    expect(find.byIcon(AppIcons.radioMark.off), findsOneWidget);
+    expect(_submit(tester).disabled, isTrue, reason: 'the rules are left');
+    await tap(find.bySemanticsLabel('I read the rules'));
+    expect(_submit(tester).disabled, isFalse);
+    await tap(find.widgetWithText(AppInput, 'Search people'));
+    await tap(find.text('Ana'));
+    expect(tester.takeException(), isNull);
+
+    await tap(find.widgetWithText(AppButton, 'Set reminder'));
+    final sent = h.requests.single;
+    expect(sent['fields'], {'rules': 'true'});
+    expect(sent['choices'], {
+      'fruit': ['c', 'b'],
+      'one': ['r'],
+      'who': ['u7'],
+    });
+    await tester.pump(botFormTimeout + const Duration(seconds: 1));
   });
 
   testWidgets('the form fits a phone', (tester) async {

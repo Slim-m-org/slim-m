@@ -35,6 +35,8 @@ class AppCommandSlot {
     this.problem,
     this.onSubmitted,
     this.autofocus = false,
+    this.taken = const {},
+    this.details = const {},
   });
 
   final api.AppCommandOption option;
@@ -44,6 +46,12 @@ class AppCommandSlot {
   final String? problem;
   final VoidCallback? onSubmitted;
   final bool autofocus;
+
+  /// Values picked elsewhere, which are not offered again.
+  final Set<Object> taken;
+
+  /// A few more words on some of the choices, by value.
+  final Map<Object, String> details;
 }
 
 bool _matches(String name, String query) =>
@@ -64,7 +72,7 @@ AppCommandPickField _field(
       : all.where((p) => p.value == slot.entry.picked).firstOrNull,
   picks: [
     for (final pick in all)
-      if (matching(pick)) pick,
+      if (!slot.taken.contains(pick.value) && matching(pick)) pick,
   ],
   placeholder: placeholder,
   busy: busy,
@@ -103,9 +111,13 @@ class _NamedRow extends StatelessWidget {
           ),
         ),
         if (detail case final detail?)
-          Text(
-            detail,
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          Flexible(
+            child: Text(
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
           ),
       ],
     );
@@ -126,7 +138,10 @@ class ChoicePicker extends StatelessWidget {
         AppCommandPick(
           value: choice.value,
           label: choice.name,
-          body: _NamedRow(name: choice.name),
+          body: _NamedRow(
+            name: choice.name,
+            detail: slot.details[choice.value],
+          ),
         ),
     ],
     placeholder: 'Pick one',
@@ -221,8 +236,8 @@ List<_HeldRole> _heldRoles(List<api.UserProfile> members) {
 }
 
 /// Discord's numbers for a text and a voice channel, which bots filter by.
-const int _discordText = 0;
-const int _discordVoice = 2;
+const int kDiscordText = 0;
+const int kDiscordVoice = 2;
 
 class ChannelPicker extends ConsumerWidget {
   const ChannelPicker({super.key, required this.slot});
@@ -233,7 +248,7 @@ class ChannelPicker extends ConsumerWidget {
     final types = slot.option.channelTypes;
     if (types.isEmpty) return true;
     return types.contains(
-      channel.kind == 'voice' ? _discordVoice : _discordText,
+      channel.kind == 'voice' ? kDiscordVoice : kDiscordText,
     );
   }
 

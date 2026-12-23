@@ -13,6 +13,7 @@ import '../../../routing/breakpoints.dart';
 import 'attachment_gallery.dart';
 import 'embed_card.dart';
 import 'message_buttons.dart';
+import 'message_layout.dart';
 import 'message_row_identity.dart';
 import 'message_text.dart';
 import 'via_command_line.dart';
@@ -51,6 +52,51 @@ class EphemeralRow extends StatelessWidget {
     pending: false,
     failed: false,
   );
+
+  EmbedNames get _names => EmbedNames(
+    usernames: knownUsernames,
+    roleNames: knownRoleNames,
+    customEmoji: customEmoji,
+  );
+
+  List<Widget> _laidOut() {
+    final shown = attachmentsInLayout(message.layout);
+    final others = [
+      for (final one in message.attachments)
+        if (!shown.contains(one.id)) one,
+    ];
+    return [
+      MessageLayout(
+        layout: message.layout,
+        scope: LayoutScope(
+          channelId: message.channelId,
+          messageId: message.id,
+          attachments: message.attachments,
+          names: _names,
+        ),
+      ),
+      if (others.isNotEmpty) MessageAttachments(attachments: others),
+    ];
+  }
+
+  List<Widget> _flat() => [
+    if (message.content.isNotEmpty)
+      MessageBody(
+        content: message.content,
+        knownUsernames: knownUsernames,
+        knownRoleNames: knownRoleNames,
+        customEmoji: customEmoji,
+      ),
+    EmbedList(embeds: message.embeds, names: _names),
+    if (message.attachments.isNotEmpty)
+      MessageAttachments(attachments: message.attachments),
+    MessageButtons(
+      channelId: message.channelId,
+      messageId: message.id,
+      rows: message.components,
+      customEmoji: customEmoji,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -91,29 +137,7 @@ class EphemeralRow extends StatelessWidget {
               ],
             ),
             OwnCommandLine(interactionId: message.inReplyToId),
-            if (message.content.isNotEmpty)
-              MessageBody(
-                content: message.content,
-                knownUsernames: knownUsernames,
-                knownRoleNames: knownRoleNames,
-                customEmoji: customEmoji,
-              ),
-            EmbedList(
-              embeds: message.embeds,
-              names: EmbedNames(
-                usernames: knownUsernames,
-                roleNames: knownRoleNames,
-                customEmoji: customEmoji,
-              ),
-            ),
-            if (message.attachments.isNotEmpty)
-              MessageAttachments(attachments: message.attachments),
-            MessageButtons(
-              channelId: message.channelId,
-              messageId: message.id,
-              rows: message.components,
-              customEmoji: customEmoji,
-            ),
+            ...message.layout.isEmpty ? _flat() : _laidOut(),
             _Footer(onReport: onReport),
           ],
         ),

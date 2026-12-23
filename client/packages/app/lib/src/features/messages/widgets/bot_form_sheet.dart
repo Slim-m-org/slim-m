@@ -18,6 +18,7 @@ import '../../channels/providers/channel_by_id_provider.dart';
 import '../../members/providers/user_profiles.dart';
 import '../providers/bot_forms.dart';
 import '../providers/message_api_actions.dart';
+import 'bot_form_choice_field.dart';
 
 /// How long a submission waits for the bot before it says so.
 const Duration botFormTimeout = Duration(seconds: 5);
@@ -41,7 +42,20 @@ class _BotFormSheet extends ConsumerStatefulWidget {
 class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
   late final Map<String, TextEditingController> _controllers = {
     for (final field in widget.request.form.fields)
-      field.customId: TextEditingController(text: field.value),
+      if (field.kind == api.BotFieldKind.text)
+        field.customId: TextEditingController(text: field.value),
+  };
+
+  /// What is picked in every field that is not typed in.
+  late final Map<String, List<String>> _chosen = {
+    for (final field in widget.request.form.fields)
+      if (field.kind.hasOptions || field.kind.isPicked)
+        field.customId: field.chosen,
+  };
+  late final Map<String, bool> _ticked = {
+    for (final field in widget.request.form.fields)
+      if (field.kind == api.BotFieldKind.checkbox)
+        field.customId: field.value == 'true',
   };
   // One key per sheet, so a retry after a slow bot is the same submission.
   final String _submissionId = newMessageId();
@@ -73,9 +87,21 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     super.dispose();
   }
 
-  bool get _complete => widget.request.form.fields.every(
-    (f) => !f.required || _controllers[f.customId]!.text.trim().isNotEmpty,
-  );
+  bool get _complete => widget.request.form.fields.every(_isAnswered);
+
+  bool _isAnswered(api.BotFormField field) {
+    if (_controllers[field.customId] case final typed?) {
+      return !field.required || typed.text.trim().isNotEmpty;
+    }
+    if (_ticked[field.customId] case final ticked?) {
+      return !field.required || ticked;
+    }
+    final chosen = _chosen[field.customId];
+    if (chosen == null || (chosen.isEmpty && !field.required)) return true;
+    return chosen.length >= field.minValues &&
+        chosen.length <= field.maxValues &&
+        (chosen.isNotEmpty || !field.required);
+  }
 
   Future<void> _submit() async {
     setState(() {
@@ -93,7 +119,9 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
             fields: {
               for (final entry in _controllers.entries)
                 entry.key: entry.value.text,
+              for (final entry in _ticked.entries) entry.key: '${entry.value}',
             },
+            choices: _chosen,
           );
       if (!mounted) return;
       _timer = Timer(
@@ -204,18 +232,37 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     return channel == null ? '' : ' in #${channel.name}';
   }
 
-  Widget _field(api.BotFormField field) => LabeledField(
-    label: field.required ? field.label : '${field.label} (optional)',
-    child: AppInput(
-      controller: _controllers[field.customId],
-      placeholder: field.placeholder,
-      maxLength: field.maxLength,
-      semanticLabel: field.label,
-      minLines: field.multiline ? 3 : null,
-      maxLines: field.multiline ? 6 : null,
+  Widget _field(api.BotFormField field) {
+    final id = field.customId;
+    if (_controllers[id] case final controller?) {
+      return _textField(field, controller);
+    }
+    return BotFormChoiceField(
+      field: field,
+      chosen: _chosen[id] ?? const [],
+      ticked: _ticked[id] ?? false,
       enabled: !_busy,
-      onChanged: (_) => setState(() {}),
-      onSubmitted: field.multiline ? null : (_) => _complete ? _submit() : null,
-    ),
-  );
+      onChosen: (chosen) => setState(() => _chosen[id] = chosen),
+      onTicked: (ticked) => setState(() => _ticked[id] = ticked),
+    );
+  }
+
+  Widget _textField(api.BotFormField field, TextEditingController controller) =>
+      LabeledField(
+        label: botFieldLabel(field),
+        helper: field.description,
+        child: AppInput(
+          controller: controller,
+          placeholder: field.placeholder,
+          maxLength: field.maxLength,
+          semanticLabel: field.label,
+          minLines: field.multiline ? 3 : null,
+          maxLines: field.multiline ? 6 : null,
+          enabled: !_busy,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: field.multiline
+              ? null
+              : (_) => _complete ? _submit() : null,
+        ),
+      );
 }
