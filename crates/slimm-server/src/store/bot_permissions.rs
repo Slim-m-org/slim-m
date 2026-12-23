@@ -14,6 +14,8 @@ use crate::permissions::Permissions;
 pub enum UpdateBotPermissionsError {
     /// No bot by that id, or it has no managed role to change.
     NoSuchBot,
+    /// A new right beside its role that the caller does not hold in this server's own terms.
+    NotCovered,
     Internal(anyhow::Error),
 }
 
@@ -25,13 +27,15 @@ impl From<sqlx::Error> for UpdateBotPermissionsError {
 
 impl Store {
     /// Changes what a bot's managed role grants; `permissions` is already validated by
-    /// `http::bots`, and `discord_rights` is `None` to leave those alone. Non-zero bits create the role if the bot has none, and zero deletes it
-    /// (the bot keeps the shared Bots role). A revoked bot still counts (ADR 0028);
+    /// `http::bots`, and `discord_rights` is `None` to leave those alone. What `held`, the
+    /// caller's own rights, does not cover is judged here, against what the bot has at the write.
+    /// Non-zero bits create the role if the bot has none, and zero deletes it (the bot keeps the
+    /// shared Bots role). A revoked bot still counts (ADR 0028);
     /// `NoSuchBot` means no bot record exists.
     pub async fn update_bot_permissions(
         &self,
         bot_user_id: UserId,
-        actor_id: UserId,
+        (actor_id, held): (UserId, Permissions),
         permissions: Permissions,
         discord_rights: Option<DiscordRights>,
     ) -> Result<Bot, UpdateBotPermissionsError> {
@@ -47,11 +51,14 @@ impl Store {
         let Some(bot) = bot else {
             return Err(UpdateBotPermissionsError::NoSuchBot);
         };
+        let before = kept_discord_rights(&mut tx, bot_user_id).await?;
+        let discord_rights = discord_rights.unwrap_or(before);
+        if !discord_rights.may_be_given(before, held) {
+            return Err(UpdateBotPermissionsError::NotCovered);
+        }
         let now = now_ms();
         let (role_id, mut reason) =
             set_managed_role(&mut tx, bot_user_id, &bot.display_name, permissions, now).await?;
-        let before = kept_discord_rights(&mut tx, bot_user_id).await?;
-        let discord_rights = discord_rights.unwrap_or(before);
         if discord_rights != before {
             keep_discord_rights(&mut tx, bot_user_id, discord_rights).await?;
             reason = format!("{reason}; {}", discord_rights.told());

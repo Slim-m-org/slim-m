@@ -8,6 +8,7 @@ use slimm_server::ids::MessageId;
 use slimm_server::permissions::Permissions;
 use uuid::Uuid;
 
+use super::channel_edit::at;
 use super::emoji::still;
 use super::hidden::closed_channel;
 use super::member_edit::MODERATOR;
@@ -408,4 +409,24 @@ async fn an_emptied_log_is_told_again_while_the_other_has_much_waiting() {
     let within = std::time::Duration::from_secs(10);
     let told = tokio::time::timeout(within, told).await;
     assert_eq!(told.expect("the new row was passed over"), "nick 5");
+}
+
+#[tokio::test]
+async fn a_public_thread_that_a_bot_names_or_puts_away_is_in_the_log() {
+    let world = World::with("audit-thread-edit", MANAGER).await;
+    let threads = json!(["manage_threads"]);
+    world.approve(MANAGER, threads).await;
+    let theirs = format!("/channels/{}", world.members_thread().await);
+    world.ok("PATCH", &theirs, json!({"name": "Solved"})).await;
+    world.ok("PATCH", &theirs, json!({"archived": true})).await;
+    let log = world.log("?action_type=111").await;
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0]["user_id"], json!(world.bot_id));
+    assert_eq!(log[1]["changes"][0]["new_value"], "Solved");
+
+    let path = format!("/channels/{}/threads", world.general);
+    let own = json!({"name": "own", "type": 11});
+    let own = world.ok("POST", &path, own).await;
+    world.ok("PATCH", &at(&own), json!({"name": "mine"})).await;
+    assert_eq!(world.log("?action_type=111").await.len(), 2);
 }

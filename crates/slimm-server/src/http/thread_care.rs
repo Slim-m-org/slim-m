@@ -284,10 +284,11 @@ async fn try_bring_in(
     Ok(())
 }
 
-/// Leaves, or takes somebody out, for which one has to manage channels here. Asked again, as the
+/// Leaves, or takes somebody out, for which one has to manage the thread. Asked again, as the
 /// app does after a dropped connection, it answers the same.
 async fn remove(
     Participant(ctx): Participant<WRITE>,
+    parts: Parts,
     Path((channel_id, user_id)): Path<(String, String)>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
@@ -303,7 +304,8 @@ async fn remove(
         }
         thread => thread?,
     };
-    if user != ctx.user_id && !thread.held.contains(Permissions::MANAGE_CHANNELS) {
+    let who = (ctx.user_id, thread.held);
+    if user != ctx.user_id && !may_manage_thread(&state, &parts, who, thread.id).await? {
         return Err(ApiError::Forbidden);
     }
     if !thread.has(&state, user).await? {

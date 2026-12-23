@@ -57,6 +57,13 @@ impl DiscordRights {
         self.0 & right.bit() != 0
     }
 
+    /// Whether somebody who holds `held` may leave a bot with these, when it has `before` now:
+    /// nobody gives what they lack, but what is there already may stay.
+    pub fn may_be_given(self, before: Self, held: Permissions) -> bool {
+        let mut rights = self.list().into_iter();
+        rights.all(|right| before.has(right) || held.contains(right.covered_by()))
+    }
+
     /// Discord's bits.
     pub const fn bits(self) -> u64 {
         self.0

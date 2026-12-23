@@ -13,6 +13,7 @@ use crate::discord::extras::SentText;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::native::Native;
 use crate::discord::view::is_archived;
+use crate::http::admin_audit::thread_was_edited;
 use crate::hub::Event;
 use crate::permissions::Permissions;
 use crate::store::now_ms;
@@ -115,12 +116,27 @@ pub(super) async fn edit(
             keep(caller, thread, change, &native_name).await?;
         }
     }
+    note(caller, thread, change).await?;
     // After everything is stored, for whoever is told of the thread reads it then.
     caller
         .discord
         .app
         .hub
         .publish(Event::ThreadChanged { channel_id: id });
+    Ok(())
+}
+
+/// Locking and what is natively a channel's have their line from the native route.
+async fn note(caller: &Caller, thread: &Thread, change: &Change<'_>) -> Answer<()> {
+    let bot = caller.view.bot();
+    let is_own = thread.shown.owner_id == Some(caller.view.ids().user(bot).await?);
+    let mut fields = Vec::new();
+    fields.extend(change.name.map(|_| "name"));
+    fields.extend(change.own.archived.map(|_| "archived"));
+    if !is_own && !thread.is_private() && !fields.is_empty() {
+        let app = &caller.discord.app;
+        thread_was_edited(app, (bot, thread.channel.id), (change.name, fields)).await;
+    }
     Ok(())
 }
 
