@@ -37,6 +37,8 @@ pub(super) enum Order {
     Voice(VoiceAsk),
     /// The bot is out of its call without having asked.
     CallEnded,
+    /// Its call goes on behind a new voice connection, which this token opens.
+    CallRestarted(String),
     /// Ends the session if no connection holds it.
     EndIfAlone,
     End,
@@ -140,6 +142,7 @@ impl Session {
                         Some(Order::Members(wanted)) => self.send_members(*wanted).await,
                         Some(Order::Voice(asked)) => self.change_call(asked).await,
                         Some(Order::CallEnded) => self.call_ended().await,
+                        Some(Order::CallRestarted(token)) => self.call_restarted(&token).await,
                     }
                     continue;
                 }
@@ -225,6 +228,16 @@ impl Session {
         }
         if let Ok(state) = self.view().voice_state(bot, None).await {
             let _ = self.tell("VOICE_STATE_UPDATE", state, false);
+        }
+    }
+
+    async fn call_restarted(&mut self, token: &str) {
+        if !self.terms.has_guild {
+            return;
+        }
+        if let Ok(guild) = self.view().guild_id().await {
+            let server = voice::server_update(token, guild, &self.terms.origin);
+            let _ = self.tell("VOICE_SERVER_UPDATE", server, false);
         }
     }
 

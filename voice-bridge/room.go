@@ -66,7 +66,7 @@ func (r *Room) run() {
 		lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
 	if err != nil {
 		slog.Warn("a bot could not join a call", "bot", r.call.start.User, "error", err)
-		r.call.end(closeInvalidSession, "LiveKit refused", false)
+		r.call.lose("LiveKit refused")
 		return
 	}
 	defer room.Disconnect()
@@ -89,11 +89,8 @@ func (r *Room) run() {
 func (r *Room) callbacks() *lksdk.RoomCallback {
 	callback := lksdk.NewRoomCallback()
 	callback.OnDisconnectedWithReason = func(reason lksdk.DisconnectionReason) {
-		code := closeInvalidSession
-		if reason == lksdk.ParticipantRemoved || reason == lksdk.DuplicateIdentity || reason == lksdk.RoomClosed {
-			code = closeDisconnected
-		}
-		r.call.end(code, string(reason), false)
+		meant := reason == lksdk.ParticipantRemoved || reason == lksdk.DuplicateIdentity || reason == lksdk.RoomClosed
+		r.call.end(ending{code: closeDisconnected, why: string(reason), again: !meant})
 	}
 	callback.OnParticipantConnected = func(*lksdk.RemoteParticipant) { r.again() }
 	callback.OnParticipantDisconnected = func(*lksdk.RemoteParticipant) { r.again() }

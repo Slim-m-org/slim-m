@@ -49,7 +49,7 @@ func newCall(bridge *Bridge, server *Line, start Order) *Call {
 	return c
 }
 
-func (c *Call) lost() { c.end(closeInvalidSession, "the bot is gone", false) }
+func (c *Call) lost() { c.end(ending{code: closeInvalidSession, why: "the bot is gone"}) }
 
 // attach begins a new handshake on a connection, and forgets the one before.
 func (c *Call) attach(line *Line, media *Media) {
@@ -117,8 +117,21 @@ func (c *Call) play(said Said) {
 	}
 }
 
+// ending says how a call ends.
+type ending struct {
+	code int
+	why  string
+	// linger keeps the bot's connection for a moment, because it goes on to another call.
+	linger bool
+	// again asks the server to set the call up anew: it was not the bot's or anybody's choice.
+	again bool
+}
+
+// lose ends a call that broke.
+func (c *Call) lose(why string) { c.end(ending{code: closeDisconnected, why: why, again: true}) }
+
 // end takes the bot out of the call for good.
-func (c *Call) end(code int, why string, linger bool) {
+func (c *Call) end(how ending) {
 	c.mu.Lock()
 	if c.ended {
 		c.mu.Unlock()
@@ -135,19 +148,19 @@ func (c *Call) end(code int, why string, linger bool) {
 	c.cancel()
 	if line != nil {
 		wait := time.Duration(0)
-		if linger {
+		if how.linger {
 			wait = lingerFor
 		}
 		time.AfterFunc(wait, func() {
 			if media != nil {
 				media.nudge()
 			}
-			line.close(code, "Disconnected.")
+			line.close(how.code, "Disconnected.")
 		})
 	}
-	c.server.send(Notice{Op: "ended", Why: why})
+	c.server.send(Notice{Op: "ended", Why: how.why, Again: how.again})
 	c.server.close(websocket.CloseNormalClosure, "")
-	slog.Info("a bot left a call", "bot", c.start.User, "why", why)
+	slog.Info("a bot left a call", "bot", c.start.User, "why", how.why)
 }
 
 func (c *Call) isSettled() bool {

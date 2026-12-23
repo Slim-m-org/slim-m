@@ -17,7 +17,7 @@ use ws_client::tungstenite::Message;
 use ws_client::tungstenite::client::IntoClientRequest;
 use ws_client::{MaybeTlsStream, WebSocketStream};
 
-use super::{Call, Leaving, Phase};
+use super::{Call, Leaving, Phase, Ticket};
 use crate::config::BridgeSettings;
 use crate::discord::Discord;
 use crate::discord::ids::Ids;
@@ -28,6 +28,18 @@ use crate::ids::UserId;
 pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 const CONNECT_TIME: Duration = Duration::from_secs(5);
+/// How long to wait before each attempt to set a broken call up again. The first pause is short
+/// because discord.js bots commonly give a lost connection five seconds.
+const PAUSES: [Duration; 6] = [
+    Duration::from_millis(250),
+    Duration::from_millis(750),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+];
+/// A call that held this long starts again from the shortest pause.
+const STEADY: Duration = Duration::from_secs(60);
 const TICK: Duration = Duration::from_secs(5);
 /// Every third tick, as often as a client says that it is still in a call.
 const BEAT_EVERY: u32 = 3;
@@ -43,6 +55,16 @@ struct Notice {
     identity: String,
     #[serde(default)]
     why: String,
+    /// Whether an ended call only broke, so that it is worth setting up anew.
+    #[serde(default)]
+    again: bool,
+}
+
+/// How a call's connection to the bridge ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Over,
+    Broke,
 }
 
 pub(super) async fn connect(
@@ -62,16 +84,32 @@ pub(super) async fn connect(
 }
 
 /// Keeps one call going until the bot, the bridge or its right to be there is gone.
-pub(super) async fn follow(discord: Discord, native: Native, call: Arc<Call>, start: Value) {
+pub(super) async fn follow(discord: Discord, native: Native, call: Arc<Call>, mut start: Value) {
     let mut following = Following {
         discord,
         native,
         call,
         told: (false, false),
         joined: false,
+        restarted: false,
     };
-    if let Err(error) = following.run(start).await {
-        tracing::warn!(%error, "a call's connection to the voice bridge failed");
+    let mut tries = 0;
+    loop {
+        let began = Instant::now();
+        let outcome = following.run(&mut start).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "a call's connection to the voice bridge failed");
+            Outcome::Broke
+        });
+        if began.elapsed() > STEADY {
+            tries = 0;
+        }
+        let Some(wait) = PAUSES.get(tries).filter(|_| outcome == Outcome::Broke) else {
+            break;
+        };
+        tries += 1;
+        if !following.restart(&mut start, *wait).await {
+            break;
+        }
     }
     following.finish().await;
 }
@@ -85,23 +123,25 @@ struct Following {
     told: (bool, bool),
     /// Whether the media server let the bot in.
     joined: bool,
+    /// Whether the bot has yet to hear that its voice connection is a new one.
+    restarted: bool,
 }
 
 impl Following {
-    async fn run(&mut self, mut start: Value) -> anyhow::Result<()> {
+    async fn run(&mut self, start: &mut Value) -> anyhow::Result<Outcome> {
         // Before the rights are read, so that no change falls in between.
         let mut events = self.discord.app.hub.subscribe();
         let mut leaving = self.call.leaving.subscribe();
         let Some(settings) = self.discord.app.voice.bridge().cloned() else {
-            return Ok(());
+            return Ok(Outcome::Over);
         };
         let Some(rights) = self.rights().await else {
-            return Ok(());
+            return Ok(Outcome::Over);
         };
         self.told = rights;
         (start["speak"], start["deaf"]) = (json!(rights.0), json!(rights.1));
         let mut socket = connect(&settings, "/v1/call", None).await?;
-        say(&mut socket, &start).await?;
+        say(&mut socket, start).await?;
         let mut tick = tokio::time::interval(TICK);
         let mut ticks = 0;
         let mut heard = Instant::now();
@@ -112,11 +152,11 @@ impl Following {
                     heard = Instant::now();
                     match frame {
                         Some(Ok(Message::Text(text))) => {
-                            if !self.noted(&mut socket, text.as_str()).await? {
-                                return Ok(());
+                            if let Some(outcome) = self.noted(&mut socket, text.as_str()).await? {
+                                return Ok(outcome);
                             }
                         }
-                        Some(Ok(Message::Close(_)) | Err(_)) | None => return Ok(()),
+                        Some(Ok(Message::Close(_)) | Err(_)) | None => return Ok(Outcome::Broke),
                         Some(Ok(_)) => {}
                     }
                 }
@@ -124,7 +164,7 @@ impl Following {
                     let concerns = match event {
                         Ok(event) => moves_permissions(&event),
                         Err(RecvError::Lagged(_)) => true,
-                        Err(RecvError::Closed) => return Ok(()),
+                        Err(RecvError::Closed) => return Ok(Outcome::Over),
                     };
                     if concerns && !self.renew(&mut socket).await? {
                         return end(&mut socket, false).await;
@@ -151,18 +191,48 @@ impl Following {
         }
     }
 
-    /// Acts on what the bridge said. False when the call is over.
-    async fn noted(&mut self, socket: &mut Socket, text: &str) -> anyhow::Result<bool> {
+    /// Prepares a call that broke for another attempt. False when there is to be none.
+    async fn restart(&mut self, start: &mut Value, wait: Duration) -> bool {
+        let was_up = self.call.phase.send_replace(Phase::Starting) == Phase::Up;
+        self.joined = false;
+        if was_up {
+            self.restarted = true;
+            self.call.change_token();
+        }
+        let mut leaving = self.call.leaving.subscribe();
+        if tokio::time::timeout(wait, moved(&mut leaving))
+            .await
+            .is_ok()
+        {
+            return false;
+        }
+        let path = format!("/channels/{}/voice/token", self.call.channel);
+        match self.native.post::<Ticket>(&path, &json!({})).await {
+            Ok(ticket) => start["livekit_token"] = json!(ticket.token),
+            Err(refusal) if refusal.status.is_client_error() => return false,
+            // The next attempt fails as well, and is followed by a longer pause.
+            Err(refusal) => tracing::warn!(%refusal, "no new ticket for a bot's call"),
+        }
+        start["token"] = json!(self.call.token());
+        true
+    }
+
+    /// Acts on what the bridge said. Returns how the call ended when it did.
+    async fn noted(&mut self, socket: &mut Socket, text: &str) -> anyhow::Result<Option<Outcome>> {
         let notice: Notice = serde_json::from_str(text)?;
         match notice.op.as_str() {
             "waiting" => {
                 self.call.phase.send_replace(Phase::Up);
+                if std::mem::take(&mut self.restarted) {
+                    let sessions = &self.discord.sessions;
+                    let token = self.call.token();
+                    sessions.call_restarted(self.call.bot, &token).await;
+                }
             }
             "joined" => {
                 self.joined = true;
                 if !self.beat().await {
-                    end(socket, false).await?;
-                    return Ok(false);
+                    return end(socket, false).await.map(Some);
                 }
                 self.show_deafened().await;
             }
@@ -173,11 +243,16 @@ impl Following {
             }
             "ended" => {
                 tracing::info!(bot = %self.call.bot, channel = %self.call.channel, why = %notice.why, "a bot's call ended");
-                return Ok(false);
+                let outcome = if notice.again {
+                    Outcome::Broke
+                } else {
+                    Outcome::Over
+                };
+                return Ok(Some(outcome));
             }
             _ => {}
         }
-        Ok(true)
+        Ok(None)
     }
 
     /// Empty for somebody this server does not know, whom the bot then never hears of.
@@ -278,10 +353,11 @@ async fn say(socket: &mut Socket, message: &Value) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn end(socket: &mut Socket, linger: bool) -> anyhow::Result<()> {
+async fn end(socket: &mut Socket, linger: bool) -> anyhow::Result<Outcome> {
     say(
         socket,
         &json!({"op": "end", "code": DISCONNECTED, "linger": linger}),
     )
-    .await
+    .await?;
+    Ok(Outcome::Over)
 }

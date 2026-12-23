@@ -349,11 +349,34 @@ async fn nobody_reaches_the_bridge_without_a_token() {
 }
 
 #[tokio::test]
-async fn a_bridge_that_goes_takes_the_bot_out_of_its_call() {
+async fn a_call_that_the_bridge_ends_is_over_for_the_bot() {
     let mut stage = Stage::start("calls-gone", SPEAKER).await;
     let lounge = stage.lounge.clone();
-    let (_, call, _) = stage.join(&lounge).await;
+    let (_, mut call, _) = stage.join(&lounge).await;
+    call.say(json!({"op": "ended", "why": "removed by server"}))
+        .await;
+    assert!(stage.live.next("VOICE_STATE_UPDATE").await["channel_id"].is_null());
+    let (_, _call, _) = stage.join(&lounge).await;
+}
+
+#[tokio::test]
+async fn a_call_that_breaks_goes_on_behind_a_new_connection() {
+    let mut stage = Stage::start("calls-broken", SPEAKER).await;
+    let lounge = stage.lounge.clone();
+    let (old, call, _) = stage.join(&lounge).await;
     drop(call);
+    let mut call = stage.dialed().await;
+    let start = call.next().await;
+    assert_eq!(start["op"], "start");
+    assert_ne!(start["token"], json!(old));
+    call.say(json!({"op": "waiting"})).await;
+    let server = stage.live.next("VOICE_SERVER_UPDATE").await;
+    assert_eq!(server["token"], start["token"]);
+    let mut refused = stage.voice(identify(&old)).await;
+    assert_eq!(frame(&mut refused).await, Err(4004));
+    // A bot that leaves while its call is broken is not brought back.
+    drop(call);
+    stage.ask(None, (false, false)).await;
     assert!(stage.live.next("VOICE_STATE_UPDATE").await["channel_id"].is_null());
     let (_, _call, _) = stage.join(&lounge).await;
 }

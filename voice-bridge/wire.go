@@ -136,4 +136,5 @@ type Notice struct {
 	Op       string `json:"op"`
 	Identity string `json:"identity,omitempty"`
 	Why      string `json:"why,omitempty"`
+	Again    bool   `json:"again,omitempty"`
 }

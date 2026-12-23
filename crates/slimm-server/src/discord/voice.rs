@@ -43,7 +43,7 @@ pub(crate) struct Call {
     pub(crate) channel: ChannelId,
     bot: UserId,
     /// What the bot shows on its voice connection. It is the only thing that lets it in there.
-    token: String,
+    token: Mutex<String>,
     since: Instant,
     /// Muted and deafened, as the bot itself last said.
     own: Mutex<(bool, bool)>,
@@ -68,7 +68,7 @@ impl Call {
         Self {
             channel,
             bot,
-            token: crate::auth::generate_secret(),
+            token: Mutex::new(crate::auth::generate_secret()),
             since: Instant::now(),
             own: Mutex::new(own),
             changed: Notify::new(),
@@ -77,6 +77,18 @@ impl Call {
             connections: AtomicUsize::new(0),
             attempts: AtomicU32::new(0),
         }
+    }
+
+    fn token(&self) -> String {
+        let token = self.token.lock().unwrap_or_else(PoisonError::into_inner);
+        token.clone()
+    }
+
+    /// Makes the token that the bot has useless, for a call that is set up anew.
+    fn change_token(&self) {
+        let mut token = self.token.lock().unwrap_or_else(PoisonError::into_inner);
+        *token = crate::auth::generate_secret();
+        self.attempts.store(0, Ordering::Relaxed);
     }
 
     pub(crate) fn own_state(&self) -> (bool, bool) {
@@ -94,7 +106,9 @@ impl Call {
 
     /// Whether the bot is on this call's voice connection, or just about to be.
     fn is_held(&self) -> bool {
-        self.connections.load(Ordering::Relaxed) > 0 || self.since.elapsed() < TO_CONNECT
+        self.connections.load(Ordering::Relaxed) > 0
+            || self.since.elapsed() < TO_CONNECT
+            || *self.phase.borrow() == Phase::Starting
     }
 }
 
@@ -117,7 +131,9 @@ impl Calls {
 
     fn by_token(&self, token: &str) -> Option<Arc<Call>> {
         let all = self.all();
-        all.values().find(|call| same(&call.token, token)).cloned()
+        all.values()
+            .find(|call| same(&call.token(), token))
+            .cloned()
     }
 
     /// Forgets a call, unless the bot is in another one by now. Whether it was this one.
@@ -200,18 +216,19 @@ pub(crate) async fn change(
         }
     };
     let call = Arc::new(Call::new(bot, channel, own));
+    let token = call.token();
     if let Some(old) = discord.calls.put(call.clone()) {
         old.leave(Leaving::Moved);
     }
     let user = view.ids().user(bot).await?;
     let start = json!({
         "op": "start", "user": user.to_string(), "guild": guild.to_string(),
-        "session": user.to_string(), "token": call.token, "host": origin.name(),
+        "session": user.to_string(), "token": token, "host": origin.name(),
         "livekit_url": settings.livekit_url.as_ref().unwrap_or(&ticket.url),
         "livekit_token": ticket.token,
     });
     let state = view.voice_state(bot, Some(channel)).await?;
-    let server = json!({"token": call.token, "guild_id": guild, "endpoint": origin.voice()});
+    let server = server_update(&token, guild, origin);
     tokio::spawn(bridge::follow(
         discord.clone(),
         native.lookup(),
@@ -222,6 +239,11 @@ pub(crate) async fn change(
         ("VOICE_STATE_UPDATE", state),
         ("VOICE_SERVER_UPDATE", server),
     ])
+}
+
+/// Where a bot opens the voice connection of its call, and what lets it in there.
+pub(crate) fn server_update(token: &str, guild: Snowflake, origin: &Origin) -> Value {
+    json!({"token": token, "guild_id": guild, "endpoint": origin.voice()})
 }
 
 fn number(value: &Value) -> Option<Snowflake> {
@@ -247,10 +269,13 @@ mod tests {
         let (one, two) = (call(1, 9), call(2, 9));
         calls.put(one.clone());
         calls.put(two.clone());
-        assert!(Arc::ptr_eq(&calls.by_token(&two.token).unwrap(), &two));
+        assert!(Arc::ptr_eq(&calls.by_token(&two.token()).unwrap(), &two));
         assert!(calls.by_token("").is_none());
-        assert!(calls.by_token(&one.token[1..]).is_none());
-        assert_ne!(one.token, two.token);
+        assert!(calls.by_token(&one.token()[1..]).is_none());
+        assert_ne!(one.token(), two.token());
+        let before = one.token();
+        one.change_token();
+        assert!(calls.by_token(&before).is_none());
     }
 
     #[test]
@@ -259,7 +284,7 @@ mod tests {
         let (old, new) = (call(1, 8), call(1, 9));
         calls.put(old.clone());
         assert!(calls.put(new.clone()).is_some());
-        assert!(calls.by_token(&old.token).is_none());
+        assert!(calls.by_token(&old.token()).is_none());
         assert!(!calls.forget(&old));
         assert!(calls.of(new.bot).is_some());
         assert!(calls.forget(&new));

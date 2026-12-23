@@ -263,7 +263,7 @@ func TestACallEndsWithTheServersConnection(t *testing.T) {
 	server := r.call(one)
 	b := r.bot(one)
 	server.Close()
-	if code := closedWith(t, b.Conn); code != closeInvalidSession {
+	if code := closedWith(t, b.Conn); code != closeDisconnected {
 		t.Fatalf("closed with %d", code)
 	}
 	if r.bridge.port.find(b.ssrc) != nil {

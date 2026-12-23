@@ -50,6 +50,8 @@ const NOT_AUTHENTICATED: Close = (4003, "Not authenticated.");
 const FAILED: Close = (4004, "Authentication failed.");
 const NO_SESSION: Close = (4006, "Session is no longer valid.");
 const TIMEOUT: Close = (4009, "Session timeout.");
+/// The bridge is gone. The bot waits for the address of another, as after a move.
+const LOST: Close = (4014, "Disconnected.");
 const LIMITED: Close = (4021, "Rate limited.");
 
 pub(crate) fn router(discord: &Discord) -> Router {
@@ -169,7 +171,7 @@ async fn pass(socket: &mut WebSocket, discord: &Discord, call: &Call, first: Vec
         Ok(Ok(phase)) if *phase == Phase::Up => {}
         _ => return because(NO_SESSION),
     }
-    let mut bridge = match bridge::connect(&settings, "/v1/voice", Some(&call.token)).await {
+    let mut bridge = match bridge::connect(&settings, "/v1/voice", Some(&call.token())).await {
         Ok(bridge) => bridge,
         Err(error) => {
             tracing::warn!(%error, "the voice bridge took no connection for a bot");
@@ -198,7 +200,7 @@ async fn pass(socket: &mut WebSocket, discord: &Discord, call: &Call, first: Vec
                 }
                 let sent = bridge.send(Passed::text(text.as_str()));
                 if !matches!(tokio::time::timeout(WRITE_TIME, sent).await, Ok(Ok(()))) {
-                    return because(NO_SESSION);
+                    return because(LOST);
                 }
             }
             frame = bridge.next() => match frame {
@@ -211,7 +213,7 @@ async fn pass(socket: &mut WebSocket, discord: &Discord, call: &Call, first: Vec
                 Some(Ok(Passed::Close(Some(said)))) => {
                     return Some((said.code.into(), said.reason.as_str().to_owned()));
                 }
-                Some(Ok(Passed::Close(None)) | Err(_)) | None => return because(NO_SESSION),
+                Some(Ok(Passed::Close(None)) | Err(_)) | None => return because(LOST),
                 Some(Ok(_)) => {}
             },
         }

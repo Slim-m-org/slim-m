@@ -188,6 +188,13 @@ impl Sessions {
         }
     }
 
+    /// Tells a bot to open the voice connection of its call again.
+    pub(crate) async fn call_restarted(&self, bot: UserId, token: &str) {
+        for session in self.of(bot) {
+            let _ = session.send(Order::CallRestarted(token.to_owned())).await;
+        }
+    }
+
     pub(super) fn find(&self, id: &str, bot: UserId) -> Option<mpsc::Sender<Order>> {
         let all = self.all();
         let found = all.sessions.get(id).filter(|one| one.bot == bot)?;

@@ -80,7 +80,7 @@ func (b *Bridge) takeCall(w http.ResponseWriter, r *http.Request) {
 	})
 	call := newCall(b, line, start)
 	if !b.remember(call) {
-		call.end(closeInvalidSession, "full", false)
+		call.end(ending{code: closeInvalidSession, why: "full"})
 		return
 	}
 	line.send(Notice{Op: "waiting"})
@@ -88,7 +88,7 @@ func (b *Bridge) takeCall(w http.ResponseWriter, r *http.Request) {
 	for {
 		var order Order
 		if err := line.read(serverQuiet, &order); err != nil {
-			call.end(closeInvalidSession, "the server is gone", false)
+			call.end(ending{code: closeDisconnected, why: "the server is gone"})
 			return
 		}
 		switch order.Op {
@@ -97,7 +97,7 @@ func (b *Bridge) takeCall(w http.ResponseWriter, r *http.Request) {
 		case "person":
 			call.ears.know(order.Identity, order.User)
 		case "end":
-			call.end(order.Code, "the server ended it", order.Linger)
+			call.end(ending{code: order.Code, why: "the server ended it", linger: order.Linger})
 			return
 		}
 	}
@@ -186,6 +186,6 @@ func (b *Bridge) endAll() {
 	}
 	b.mu.Unlock()
 	for _, call := range calls {
-		call.end(closeInvalidSession, "the bridge stops", false)
+		call.lose("the bridge stops")
 	}
 }

@@ -175,7 +175,7 @@ func (c *Call) identify(line *Line) error {
 		slog.Error("no IPv4 address to tell a bot; set BRIDGE_PUBLIC_ADDRESS", "error", err)
 		return &fault{closeInvalidSession, "No voice address."}
 	}
-	media := newMedia(c.bridge.port, c.mouth.say, func() { c.end(closeInvalidSession, "key used up", false) })
+	media := newMedia(c.bridge.port, c.mouth.say, func() { c.lose("key used up") })
 	c.attach(line, media)
 	line.send(outgoing{Op: opReady, Data: map[string]any{
 		"ssrc": media.ssrc, "ip": address, "port": c.bridge.config.PublicPort, "modes": modes,
