@@ -35,6 +35,7 @@ import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_roster.dart';
 import '../../../routing/breakpoints.dart';
+import '../../../routing/pane_room.dart';
 import '../../../routing/launch_route.dart';
 import '../../../routing/routes.dart';
 import '../widgets/confirmed_join.dart';
@@ -462,8 +463,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (widget.isDm) {
       return PaneSurface(color: tokens.surfaceBase, child: callBody);
     }
-    final width = MediaQuery.sizeOf(context).width;
-    final canDock = LayoutClass.of(context).fitsThreadPane(width);
+    final canDock = PaneRoom.sidePaneDocks(context);
     return PaneSurface(
       color: tokens.surfaceBase,
       child: canDock

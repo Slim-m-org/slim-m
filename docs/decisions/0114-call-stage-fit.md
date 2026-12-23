@@ -82,8 +82,11 @@ The viewer's own share shows its live preview, captioned "You are sharing your s
 Amended 2026-11-18: 0.128 to 0.131 replaced that preview with a calm placeholder tile, and the owner asked for the preview back ("can no longer watch my own stream"). The preview still pauses with the window, see `video_pause.dart`.
 Tapping a smaller share pins it.
 Amended 2026-12-16: a share starts unwatched unless "Watch screen shares automatically" is on (off by default), and a camera the viewer is not watching follows "Watch cameras automatically" (on by default).
-An unwatched share is a grey box with the sharer's name and a Watch stream button, laid out as an ordinary 16:9 camera-tier item beside the sharer's own person tile; it is never pinned, and nothing is subscribed until the button is pressed.
-An unwatched camera is the same box inside that person's tile.
+Amended 2026-12-23: an unwatched share or camera takes no tile ("we still waste UI space on them instead of a stream we do want to watch").
+It was a grey box in the tile's place; now its person keeps their ordinary tile or chip with a small Watch button for each stream, and the watched streams get the whole stage.
+Those people come first among the people, so a crowd's "+N" does not hide them.
+Nothing is subscribed until the button is pressed.
+A popped-out share still leaves a card that brings it back, and the canvas keeps its grey box.
 A hide is remembered per person and beats the switch; a watch lasts for the rest of the call only.
 
 ## Consequences

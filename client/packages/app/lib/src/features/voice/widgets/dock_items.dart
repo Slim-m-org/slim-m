@@ -100,6 +100,41 @@ List<DockItem> buildDockItems(
   ];
 }
 
+/// Deafen, camera and share as More rows, for a dock too narrow to hold their buttons.
+List<DockItem> foldedCallItems(
+  VoiceFlags voice, {
+  required bool cameraAllowed,
+  required VoidCallback deafen,
+  required VoidCallback camera,
+  required VoidCallback share,
+}) {
+  DockItem row(String name, IconData icon, VoidCallback onSelected) => DockItem(
+    id: 'folded-$name',
+    name: name,
+    inline: const SizedBox.shrink(),
+    entries: [ControlOption(label: name, icon: icon, onSelected: onSelected)],
+  );
+  final sharing = voice.screenSharing || voice.awaitingBroadcast;
+  return [
+    row(
+      voice.deafened ? 'Undeafen' : 'Deafen',
+      voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,
+      deafen,
+    ),
+    if (cameraAllowed)
+      row(
+        voice.cameraEnabled ? 'Turn off camera' : 'Turn on camera',
+        voice.cameraEnabled ? AppIcons.camera : AppIcons.cameraOff,
+        camera,
+      ),
+    row(
+      sharing ? 'Stop sharing' : 'Share a screen',
+      AppIcons.screenShare,
+      share,
+    ),
+  ];
+}
+
 /// How [buildDockItems] divides between the dock row and the More menu.
 class DockSplit {
   const DockSplit({

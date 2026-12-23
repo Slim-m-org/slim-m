@@ -48,6 +48,7 @@ import '../../../permissions.dart';
 import '../widgets/canvas_multi_selection_bar.dart';
 import 'canvas_group_actions.dart';
 import 'canvas_pane_scopes.dart';
+import '../../members/widgets/member_list_toggle.dart';
 import '../../members/widgets/member_pane.dart'
     show memberPaneVisibleProvider, memberPaneWanted;
 import '../../../routing/breakpoints.dart';

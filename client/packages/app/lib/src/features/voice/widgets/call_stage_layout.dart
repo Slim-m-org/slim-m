@@ -99,12 +99,19 @@ class CallStageLayout extends ConsumerWidget {
       ))
         if (!poppedOut.contains(s.identity)) s,
     ];
-    final unwatchedShares = [
+    final poppedOutSharers = [
       for (final p in participants)
-        if (p.isScreenSharing &&
-            (watch.unwatched(p.identity) || poppedOut.contains(p.identity)))
-          p,
+        if (p.isScreenSharing && poppedOut.contains(p.identity)) p,
     ];
+    final cameras = ref.watch(cameraWatchProvider);
+    final unwatchedShares = {
+      for (final p in participants)
+        if (p.isScreenSharing && watch.unwatched(p.identity)) p.identity,
+    };
+    final hiddenCameras = {
+      for (final p in participants)
+        if (p.isCameraOn && cameras.unwatched(p.identity)) p.identity,
+    };
     final channelId = voice.channelId;
     final partyOnCall =
         !isDm &&
@@ -143,8 +150,9 @@ class CallStageLayout extends ConsumerWidget {
             child: CallStageFitView(
               participants: withPendingPeers(participants, gap.connecting),
               shares: shares,
+              poppedOutShares: poppedOutSharers,
               unwatchedShares: unwatchedShares,
-              poppedOutShares: poppedOut,
+              hiddenCameras: hiddenCameras,
               focused: watch.focused,
               directStage: directStage,
               callScene: callScene,

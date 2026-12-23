@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/threads.dart';
 import '../../members/widgets/member_list_toggle.dart';
+import '../../modules/providers/module_panels.dart';
 import '../widgets/canvas_join_call.dart';
 import '../providers/canvas_open.dart';
 import 'canvas_chat_toggle.dart';
@@ -24,18 +26,20 @@ class CanvasBarActions extends ConsumerWidget {
   /// A DM's own conversation holds its text and its roster, so neither toggle shows.
   final bool isDm;
 
-  /// The list yields to a docked chat, so the toggle reads off then and a press swaps the chat out for it.
+  /// The list yields to the chat and other side panes, so the toggle reads off then and a press swaps them out for it.
   Widget _membersToggle(BuildContext context, WidgetRef ref) {
-    final yielded =
-        canvasChatDocks(context) &&
-        ref.watch(canvasChatFlaggedOpenProvider(channelId));
+    final yielded = !MemberListToggle.docks(context);
     final chatOpen = canvasChatOpenProviderFor(
       channelId,
       isCanvasChannel: ref.watch(canvasIsChannelProvider(channelId)),
     );
     return MemberListToggle(
       yielded: yielded,
-      onReveal: () => ref.read(chatOpen.notifier).state = false,
+      onReveal: () {
+        ref.read(chatOpen.notifier).state = false;
+        closeDockedThread(ref.read(dockedThreadsProvider.notifier), channelId);
+        ref.read(openModulePanelProvider.notifier).state = null;
+      },
     );
   }
 
@@ -43,7 +47,7 @@ class CanvasBarActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = !isDm && ref.watch(canvasHasChatProvider(channelId));
     // The member list docks beside the canvas too, so its toggle lives here as it does on the channel header.
-    final members = !isDm && MemberListToggle.fits(context);
+    final members = !isDm && MemberListToggle.fitsAlone(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: AppSpacing.s8,

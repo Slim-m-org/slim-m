@@ -6,6 +6,8 @@
 /// keying off Platform.isX gets all three wrong.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -37,14 +39,21 @@ enum LayoutClass {
   /// Whether the list and the conversation are visible at the same time.
   bool get showsBothPanes => this != LayoutClass.compact;
 
-  /// Whether a docked member pane fits beside the rail and transcript at
-  /// [width] without squeezing the transcript below the width
-  /// [kCompactWidth] itself already treats as the minimum comfortable
-  /// transcript: that boundary minus the medium rail's own width and its
-  /// handle, the same arithmetic the compact/medium switch already rests on,
-  /// reused here rather than a fresh number picked by feel.
-  bool fitsMemberPane(double width) =>
-      _fitsThirdPane(width, AppMemberPane.width);
+  /// The rail's width before anyone drags it.
+  double get defaultRailWidth => this == LayoutClass.expanded
+      ? ChannelRail.expandedWidth
+      : ChannelRail.mediumWidth;
+
+  /// Whether a docked member pane fits beside the rail at [width] while
+  /// keeping [middle] for what sits between them. By default that is the
+  /// transcript's floor, [kMinTranscriptWidth]; a call with its chat open asks
+  /// for both (see `pane_room.dart`). [railWidth] is the rail as it is drawn;
+  /// anything past the default is given back first, so it never counts.
+  bool fitsMemberPane(
+    double width, {
+    double? railWidth,
+    double middle = kMinTranscriptWidth,
+  }) => _fitsThirdPane(width, AppMemberPane.width, railWidth, middle);
 
   /// Whether a docked thread pane fits, the same test as [fitsMemberPane] with
   /// the thread pane's own wider width. The thread pane and the member pane are
@@ -52,15 +61,18 @@ enum LayoutClass {
   /// roster, the way Discord and Slack dock a thread), so only one third pane
   /// ever competes with the transcript at a time and this stays a single-pane
   /// fit test rather than a two-pane one.
-  bool fitsThreadPane(double width) => _fitsThirdPane(width, kThreadPaneWidth);
+  bool fitsThreadPane(double width) =>
+      _fitsThirdPane(width, kThreadPaneWidth, null, kMinTranscriptWidth);
 
-  bool _fitsThirdPane(double width, double paneWidth) {
+  bool _fitsThirdPane(
+    double width,
+    double paneWidth,
+    double? railWidth,
+    double middle,
+  ) {
     if (this == LayoutClass.compact) return false;
-    const minTranscript = kMinTranscriptWidth;
-    final railWidth = this == LayoutClass.expanded
-        ? ChannelRail.expandedWidth
-        : ChannelRail.mediumWidth;
-    return width - railWidth - AppSizes.rowPointer - paneWidth >= minTranscript;
+    final rail = math.min(railWidth ?? defaultRailWidth, defaultRailWidth);
+    return width - rail - AppSizes.rowPointer - paneWidth >= middle;
   }
 }
 

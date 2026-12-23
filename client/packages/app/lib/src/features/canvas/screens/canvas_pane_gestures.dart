@@ -244,7 +244,7 @@ extension _CanvasPaneGestures on _CanvasPaneState {
   bool get _memberPaneDocked =>
       !_threadPaneDocked &&
       memberPaneWanted(ref, MediaQuery.sizeOf(context)) &&
-      LayoutClass.of(context).fitsMemberPane(MediaQuery.sizeOf(context).width);
+      MemberListToggle.docks(context);
 
   bool get _threadPaneDocked =>
       dockedThreadBeside(ref.read(dockedThreadsProvider), widget.channelId) !=
