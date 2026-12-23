@@ -12,6 +12,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/livekit/protocol/logger"
+	lksdk "github.com/livekit/server-sdk-go/v2"
 )
 
 func main() {
@@ -30,6 +33,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	lksdk.SetLogger(logger.GetDiscardLogger())
 	bridge := newBridge(config, port)
 	server := &http.Server{Addr: config.Listen, Handler: bridge.routes(), ReadHeaderTimeout: startTime}
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

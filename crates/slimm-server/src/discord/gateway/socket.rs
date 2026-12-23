@@ -194,8 +194,12 @@ async fn incoming(wire: &mut Wire, attached: &Attached, frame: Frame) -> Step<()
             let sent = attached.orders.send(Order::Members(Box::new(wanted))).await;
             sent.map_err(|_| End::Restart)
         }
-        // Calls and sounds have nothing behind them here yet; a library asks at its own risk.
-        op::VOICE_STATE_UPDATE | op::REQUEST_SOUNDBOARD_SOUNDS => Ok(()),
+        op::VOICE_STATE_UPDATE => {
+            let sent = attached.orders.send(Order::Voice(read(frame.d)?)).await;
+            sent.map_err(|_| End::Restart)
+        }
+        // Sounds have nothing behind them here yet; a library asks at its own risk.
+        op::REQUEST_SOUNDBOARD_SOUNDS => Ok(()),
         op::IDENTIFY | op::RESUME => Err(End::Code(Close::AlreadyAuthenticated)),
         _ => Err(End::Code(Close::UnknownOpcode)),
     }

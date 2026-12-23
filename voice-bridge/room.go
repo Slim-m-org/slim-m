@@ -71,6 +71,7 @@ func (r *Room) run() {
 	}
 	defer room.Disconnect()
 	slog.Info("a bot joined a call", "bot", r.call.start.User, "took", time.Since(started).Round(time.Millisecond))
+	r.call.server.send(Notice{Op: "joined"})
 	ticker := time.NewTicker(lookAgain)
 	defer ticker.Stop()
 	for {

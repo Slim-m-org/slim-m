@@ -143,6 +143,7 @@ pub use scene_refresh::run_due as run_scene_refreshes;
 pub use server_logs::ServerLogsDir;
 pub use storage::BackupStatusDir;
 pub use voice::voice_access::{evict_who_lost_access, spawn_voice_access_watch};
+pub(crate) use voice::voice_grants::standing as call_standing;
 pub use web_app_messages::{
     IDLE_MS as WEB_APP_MESSAGE_IDLE_MS, sweep_at as sweep_web_app_messages_at,
 };
