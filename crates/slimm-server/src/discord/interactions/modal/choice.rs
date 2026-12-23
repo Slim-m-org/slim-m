@@ -10,12 +10,9 @@ use slimm_discord::error::FieldErrors;
 
 use super::small;
 use crate::components::form::{
-    ChannelKind, FieldKind, FormField, FormOption, MAX_FILES, MAX_SMALL_TEXT_CHARS,
+    FieldKind, FormField, FormOption, MAX_CHOSEN, MAX_FILES, MAX_SMALL_TEXT_CHARS,
 };
-use crate::discord::compose::components::{check_options, label};
-
-/// Of people, roles and channels.
-const MAX_CHOSEN: usize = 25;
+use crate::discord::compose::components::{channel_kinds, check_options, label};
 
 fn kind_of(component: u8) -> Option<FieldKind> {
     Some(match component {
@@ -59,7 +56,7 @@ pub(super) fn fill(input: &Component, at: &str, field: &mut FormField, wrong: &m
             field.file_types = strings(input.extra.get("file_types"));
             usize::from(MAX_FILES)
         }
-        _ => MAX_CHOSEN,
+        _ => usize::from(MAX_CHOSEN),
     };
     let most = u8::try_from(most).unwrap_or(u8::MAX).max(1);
     let number = |given: Option<i64>| given.and_then(|given| u8::try_from(given).ok());
@@ -74,7 +71,7 @@ pub(super) fn fill(input: &Component, at: &str, field: &mut FormField, wrong: &m
     (field.min_values, field.max_values) = (Some(min_values), Some(max_values));
     chosen_at_first(input, usize::from(max_values), field);
     if kind == FieldKind::Channels {
-        channel_kinds(input, at, field, wrong);
+        channels(input, at, field, wrong);
     }
 }
 
@@ -127,30 +124,11 @@ fn chosen_at_first(input: &Component, most: usize, field: &mut FormField) {
     field.default_values = ids.take(most).map(str::to_owned).collect();
 }
 
-/// Kinds this server has nothing like are left out, but a menu of nothing else is refused.
-fn channel_kinds(input: &Component, at: &str, field: &mut FormField, wrong: &mut FieldErrors) {
+/// A menu of nothing but kinds this server has nothing like is refused.
+fn channels(input: &Component, at: &str, field: &mut FormField, wrong: &mut FieldErrors) {
     let asked = input.extra.get("channel_types").and_then(Value::as_array);
-    let Some(asked) = asked.filter(|asked| !asked.is_empty()) else {
-        return;
-    };
-    for kind in asked.iter().filter_map(Value::as_u64) {
-        let kinds: &[ChannelKind] = match kind {
-            0 => &[ChannelKind::Text, ChannelKind::Canvas],
-            // A forum is a text channel for the people here.
-            15 => &[ChannelKind::Text],
-            2 => &[ChannelKind::Voice],
-            4 => &[ChannelKind::Category],
-            11 => &[ChannelKind::Thread],
-            12 => &[ChannelKind::PrivateThread],
-            _ => &[],
-        };
-        for kind in kinds {
-            if !field.channel_kinds.contains(kind) {
-                field.channel_kinds.push(*kind);
-            }
-        }
-    }
-    if field.channel_kinds.is_empty() {
+    field.channel_kinds = channel_kinds(input);
+    if field.channel_kinds.is_empty() && asked.is_some_and(|asked| !asked.is_empty()) {
         let said = "This server has no channels of these types.";
         wrong.add(&format!("{at}.channel_types"), "BASE_TYPE_CHOICES", said);
     }

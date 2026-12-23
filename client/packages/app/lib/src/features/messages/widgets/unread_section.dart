@@ -18,6 +18,7 @@ import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../settings/providers/display_preferences.dart';
+import '../providers/author_is_bot.dart';
 import '../providers/inbox.dart';
 import '../providers/message_extras.dart';
 import '../providers/unread_run.dart';
@@ -255,6 +256,9 @@ class _UnreadMessage extends ConsumerWidget {
                   if (message.content.trim().isNotEmpty)
                     MessageBody(
                       content: message.content,
+                      maskedLinks: ref.watch(
+                        writesMaskedLinksProvider(message.authorId),
+                      ),
                       messageId: message.id,
                       knownUsernames: usernames,
                       runnable: false,

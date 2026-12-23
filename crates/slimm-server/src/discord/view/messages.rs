@@ -248,7 +248,13 @@ impl View {
         };
         if wire.flags & FLAG_COMPONENTS_V2 != 0 {
             match extras.text_of(&message.content) {
-                Some(_) => wire.embeds.clear(),
+                Some(_) => {
+                    wire.embeds.clear();
+                    wire.content.clear();
+                    let placed = super::layout::placed(&extras.layout);
+                    wire.attachments
+                        .retain(|file| !placed.contains(&file.filename));
+                }
                 None => wire.flags &= !FLAG_COMPONENTS_V2,
             }
         }
@@ -468,17 +474,19 @@ impl View {
         (page, extras): (&Page, &Extras),
     ) -> Attachment {
         let id = cdn::file_id(message, &file.id);
-        let shown = match file.spoiler {
+        let shown = match super::layout::is_named_spoiler(file, extras) {
             true => format!("SPOILER_{}", file.filename),
             false => file.filename.clone(),
         };
         let place = cdn::FileLink {
             channel,
             id,
-            hash: &file.id,
             name: &shown,
-            reader: self.bot().0,
-            access: cdn::Access::on_message(file.private),
+            signature: cdn::Signed {
+                hash: &file.id,
+                reader: self.bot().0,
+                access: cdn::Access::on_message(file.private),
+            },
         };
         let url = self.origin.http(&place.signed_path(&page.key));
         Attachment {

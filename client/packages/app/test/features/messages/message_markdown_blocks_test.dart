@@ -7,6 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_markdown_blocks.dart';
 
 void main() {
+  test('-# lines are one small text; without a space they are plain', () {
+    final blocks = splitMarkdownBlocks('a\n-# one\n-# two\n- item\n-#no');
+    expect(blocks.map((block) => block.runtimeType), [
+      ParagraphBlock,
+      SmallTextBlock,
+      ListBlock,
+      ParagraphBlock,
+    ]);
+    expect((blocks[1] as SmallTextBlock).text, 'one\ntwo');
+  });
+
   test('plain text with no markers is a single paragraph, unchanged', () {
     final blocks = splitMarkdownBlocks('hello there\nsecond line');
     expect(blocks, [isA<ParagraphBlock>()]);

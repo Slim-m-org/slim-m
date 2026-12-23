@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Buttons and menus a bot sends, made into the native ones.
 //!
-//! Native buttons have no green, no emoji and always a label; native menus hold
-//! texts only. The nearest native control is shown, and what the bot asked for
+//! Native buttons draw only the Space's own emoji and always have a label; native
+//! menus hold texts only. The nearest native control is shown, and what the bot asked for
 //! is kept so that it reads its own message back unchanged.
 
+use std::collections::HashMap;
+
+use serde_json::Value;
 use slimm_discord::component::{
     ACTION_ROW, BUTTON, CHANNEL_SELECT, Component, MENTIONABLE_SELECT, ROLE_SELECT, STRING_SELECT,
     STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY, STYLE_SUCCESS,
@@ -12,9 +15,11 @@ use slimm_discord::component::{
 };
 use slimm_discord::emoji::PartialEmoji;
 use slimm_discord::error::FieldErrors;
+use slimm_discord::ids::Snowflake;
 use slimm_discord::text::with_standard_emoji;
 
 use super::controls;
+use crate::components::form::{ChannelKind, FieldKind, MAX_CHOSEN};
 use crate::components::{
     Button, ButtonStyle, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_LABEL_CHARS, MAX_ROWS,
     MAX_URL_CHARS, Select, SelectOption, checked_link,
@@ -22,7 +27,6 @@ use crate::components::{
 use crate::discord::extras::{ControlExtra, Extras};
 use crate::discord::view::View;
 use crate::hidden_chars::{draws_nothing, is_hidden_char, plain_label};
-use crate::ids::UserId;
 
 const OPTIONS_MAX: usize = 25;
 /// Discord lets an option run longer than a native label or description may.
@@ -145,33 +149,43 @@ fn check_address(url: &str, at: &str, wrong: &mut FieldErrors) {
     }
 }
 
-pub(super) async fn to_rows(
-    view: &View,
-    rows: Vec<Component>,
-    extras: &mut Extras,
-) -> anyhow::Result<Vec<ComponentRow>> {
+/// The names of the Space's own emoji that some controls use, by their number.
+pub(super) type Emoji = HashMap<Snowflake, String>;
+
+/// Looked up only when a control names one.
+pub(super) async fn emoji_for(view: &View, components: &[Component]) -> anyhow::Result<Emoji> {
+    let mut wanted = false;
+    for component in components {
+        component.walk(&mut |one| wanted |= one.emoji.as_ref().is_some_and(|e| e.id.is_some()));
+    }
+    match wanted {
+        true => Ok(view.usable_emoji().await?.into_iter().collect()),
+        false => Ok(Emoji::new()),
+    }
+}
+
+pub(super) fn to_rows(
+    rows: &[Component],
+    (emoji, extras): (&Emoji, &mut Extras),
+) -> Vec<ComponentRow> {
     let mut native = Vec::with_capacity(rows.len());
-    for row in &rows {
+    for row in rows {
         let mut made = ComponentRow {
             buttons: Vec::new(),
             select: None,
         };
         for one in controls(row) {
             if one.kind == BUTTON {
-                made.buttons.push(button(one, extras));
+                made.buttons.push(button(one, emoji, extras));
                 continue;
             }
-            let menu = menu(view, one, extras).await?;
-            // The native side refuses an empty menu, and a menu nobody can use is no loss.
-            if !menu.options.is_empty() {
-                made.select = Some(menu);
-            }
+            made.select = Some(menu(one, extras));
         }
         if made.select.is_some() || !made.buttons.is_empty() {
             native.push(made);
         }
     }
-    Ok(native)
+    native
 }
 
 /// The plain text a control shows. A custom emoji has no character of its own, so
@@ -206,15 +220,24 @@ fn small_text(text: Option<&String>) -> Option<String> {
 }
 
 /// A link the app would not open, such as `discord://`, becomes a button nobody can press.
-fn button(sent: &Component, extras: &mut Extras) -> Button {
-    let shown = label(sent.label.as_deref(), sent.emoji.as_ref(), MAX_LABEL_CHARS);
+pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Button {
+    let number = sent.emoji.as_ref().and_then(|emoji| emoji.id);
+    let ours = number.and_then(|number| emoji.get(&number)).cloned();
+    let named = match (&sent.emoji, &ours) {
+        (Some(sent), Some(name)) => Some(PartialEmoji {
+            name: Some(name.clone()),
+            ..sent.clone()
+        }),
+        (sent, _) => sent.clone(),
+    };
+    let shown = label(sent.label.as_deref(), named.as_ref(), MAX_LABEL_CHARS);
     let address = sent.url.as_ref().filter(|_| sent.style == Some(STYLE_LINK));
     let opens = address.and_then(|url| checked_link(url, is_hidden_char).ok());
     let dead = address.is_some() && opens.is_none();
     let kept = ControlExtra {
         url: address.filter(|url| opens.as_ref() != Some(url)).cloned(),
         disabled: dead.then_some(sent.disabled),
-        style: sent.style.filter(|style| dead || *style == STYLE_SUCCESS),
+        style: sent.style.filter(|_| dead),
         no_label: sent.label.is_none(),
         label: sent.label.clone().filter(|label| *label != shown),
         emoji: sent.emoji.clone(),
@@ -225,6 +248,7 @@ fn button(sent: &Component, extras: &mut Extras) -> Button {
         style: match sent.style {
             Some(STYLE_LINK) if !dead => ButtonStyle::Link,
             Some(STYLE_LINK | STYLE_SECONDARY) => ButtonStyle::Secondary,
+            Some(STYLE_SUCCESS) => ButtonStyle::Success,
             Some(STYLE_DANGER) => ButtonStyle::Danger,
             _ => ButtonStyle::Primary,
         },
@@ -233,6 +257,7 @@ fn button(sent: &Component, extras: &mut Extras) -> Button {
             false => sent.custom_id.clone().filter(|_| address.is_none()),
         },
         url: opens,
+        emoji: ours,
         disabled: sent.disabled || dead,
     };
     if kept != ControlExtra::default()
@@ -243,33 +268,75 @@ fn button(sent: &Component, extras: &mut Extras) -> Button {
     button
 }
 
-async fn menu(view: &View, sent: &Component, extras: &mut Extras) -> anyhow::Result<Select> {
+fn menu(sent: &Component, extras: &mut Extras) -> Select {
     let id = sent.custom_id.clone().unwrap_or_default();
     let mut kept = ControlExtra::default();
-    let options = if sent.kind == STRING_SELECT {
-        texts_menu(sent, &mut kept)
-    } else {
-        kept.kind = Some(sent.kind);
-        kept.channel_types = sent.extra.get("channel_types").cloned();
-        filled(view, sent.kind).await?
+    let picks = picks(sent.kind);
+    let options = match picks {
+        None => texts_menu(sent, &mut kept),
+        Some(_) => {
+            kept.kind = Some(sent.kind);
+            kept.channel_types = sent.extra.get("channel_types").cloned();
+            Vec::new()
+        }
     };
     if kept != ControlExtra::default() {
         extras.controls.insert(id.clone(), kept);
     }
-    let count = u8::try_from(options.len()).unwrap_or(u8::MAX).max(1);
+    let count = match picks {
+        None => u8::try_from(options.len()).unwrap_or(u8::MAX).max(1),
+        Some(_) => MAX_CHOSEN,
+    };
     let bound = |value: Option<i64>, low: u8| {
         let value = value.and_then(|value| u8::try_from(value).ok());
         value.unwrap_or(1).clamp(low, count)
     };
     let max_values = bound(sent.max_values, 1);
-    Ok(Select {
+    Select {
         custom_id: id,
         placeholder: small_text(sent.placeholder.as_ref()),
+        picks,
+        channel_kinds: channel_kinds(sent),
         options,
         min_values: bound(sent.min_values, 0).min(max_values),
         max_values,
         disabled: sent.disabled,
-    })
+    }
+}
+
+/// What the menus that Discord's client fills by itself pick from.
+fn picks(kind: u8) -> Option<FieldKind> {
+    match kind {
+        USER_SELECT => Some(FieldKind::People),
+        ROLE_SELECT => Some(FieldKind::Roles),
+        MENTIONABLE_SELECT => Some(FieldKind::PeopleAndRoles),
+        CHANNEL_SELECT => Some(FieldKind::Channels),
+        _ => None,
+    }
+}
+
+/// The kinds here that a menu asks for by Discord's numbers. Those there is nothing like are left out.
+pub(in crate::discord) fn channel_kinds(input: &Component) -> Vec<ChannelKind> {
+    let asked = input.extra.get("channel_types").and_then(Value::as_array);
+    let mut found = Vec::new();
+    for kind in asked.into_iter().flatten().filter_map(Value::as_u64) {
+        let kinds: &[ChannelKind] = match kind {
+            0 => &[ChannelKind::Text, ChannelKind::Canvas],
+            // Announcements and forums are text channels for the people here.
+            5 | 15 => &[ChannelKind::Text],
+            2 => &[ChannelKind::Voice],
+            4 => &[ChannelKind::Category],
+            11 => &[ChannelKind::Thread],
+            12 => &[ChannelKind::PrivateThread],
+            _ => &[],
+        };
+        for kind in kinds {
+            if !found.contains(kind) {
+                found.push(*kind);
+            }
+        }
+    }
+    found
 }
 
 fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
@@ -294,48 +361,18 @@ fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
     options
 }
 
-/// The first people, roles or channels, for a menu that Discord's client fills itself.
-async fn filled(view: &View, kind: u8) -> anyhow::Result<Vec<SelectOption>> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    if kind == USER_SELECT || kind == MENTIONABLE_SELECT {
-        for person in view.member_people(None, OPTIONS_MAX).await? {
-            let id = view.ids().user(UserId(person.id)).await?;
-            let name = person.nickname.unwrap_or(person.account_display_name);
-            found.push((id.to_string(), name));
-        }
-    }
-    if kind == ROLE_SELECT || kind == MENTIONABLE_SELECT {
-        for role in view.roles().await?.iter().filter(|role| !role.is_everyone) {
-            let id = view.ids().role(role.id).await?;
-            found.push((id.to_string(), role.name.clone()));
-        }
-    }
-    if kind == CHANNEL_SELECT {
-        for (channel, _) in view.visible().await? {
-            if channel.parent_message_id.is_none() && !channel.name.is_empty() {
-                let id = view.ids().channel(channel.id).await?;
-                found.push((id.to_string(), channel.name.clone()));
-            }
-        }
-    }
-    let first = found.into_iter().take(OPTIONS_MAX);
-    Ok(first
-        .map(|(value, name)| SelectOption {
-            label: name.chars().take(MAX_LABEL_CHARS).collect(),
-            value,
-            description: None,
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     fn made(sent: Value) -> (Button, Extras) {
         let mut extras = Extras::default();
-        let button = button(&serde_json::from_value(sent).unwrap(), &mut extras);
+        let button = button(
+            &serde_json::from_value(sent).unwrap(),
+            &Emoji::from([(Snowflake(7), "ours".to_owned())]),
+            &mut extras,
+        );
         (button, extras)
     }
 
@@ -346,9 +383,8 @@ mod tests {
             made(json!({"type": 2, "style": 3, "custom_id": "ok", "emoji": emoji}));
         assert_eq!(
             (made.label.as_str(), made.style),
-            ("\u{2705}", ButtonStyle::Primary)
+            ("\u{2705}", ButtonStyle::Success)
         );
-        assert_eq!(extras.controls["ok"].style, Some(STYLE_SUCCESS));
         assert!(extras.controls["ok"].no_label);
     }
 
@@ -373,6 +409,21 @@ mod tests {
         let (shown, extras) = made(inside);
         assert_eq!(shown.label, "\u{1f389} Go");
         assert_eq!(extras.controls["a"].label.as_deref(), Some(":tada: Go"));
+    }
+
+    #[test]
+    fn only_an_emoji_this_space_has_is_drawn_and_it_goes_by_its_name_here() {
+        let sent = |id: &str| {
+            json!({"type": 2, "style": 1, "custom_id": "a",
+                "emoji": {"id": id, "name": "Theirs"}})
+        };
+        let ours = made(sent("7")).0;
+        assert_eq!(
+            (ours.emoji.as_deref(), ours.label.as_str()),
+            (Some("ours"), ":ours:")
+        );
+        let unknown = made(sent("8")).0;
+        assert_eq!((unknown.emoji, unknown.label.as_str()), (None, ":Theirs:"));
     }
 
     #[test]

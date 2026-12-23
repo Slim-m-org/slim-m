@@ -69,6 +69,10 @@ List<Widget> channelRowMenuItems(
           .hasPermission(Perm.manageRoles) ??
       false;
 
+  // It stands where its channel stands and has no permissions of its own.
+  final isPrivateThread = channel.privateUnder != null;
+  final canChangeRights = canManageRoles && !isPrivateThread;
+
   final canEditThisRoom = canEditRoom(
     channel,
     container.read(sessionProvider).tokens?.userId,
@@ -105,7 +109,7 @@ List<Widget> channelRowMenuItems(
           channel.kind == 'voice' ||
           (channel.isCanvasChannel && channel.hostsCall),
     ),
-    if (canManage || canManageRoles || canEditThisRoom) ...[
+    if (canManage || canChangeRights || canEditThisRoom) ...[
       const AppMenuDivider(),
       if (canEditThisRoom)
         AppMenuItem(
@@ -116,7 +120,7 @@ List<Widget> channelRowMenuItems(
             unawaited(showVoiceRoomSettingsSheet(context, room: channel));
           },
         ),
-      if (moveToCategory != null)
+      if (moveToCategory != null && !isPrivateThread)
         AppMenuItem(
           label: 'Move to category...',
           leading: AppIcons.moveIntoCategory,
@@ -125,9 +129,9 @@ List<Widget> channelRowMenuItems(
             moveToCategory();
           },
         ),
-      if (canManage || canManageRoles)
+      if (canManage || canChangeRights)
         AppMenuItem(
-          label: 'Channel settings',
+          label: isPrivateThread ? 'Thread settings' : 'Channel settings',
           leading: AppIcons.settings,
           onTap: () {
             // Captured before push() moves the router's own location; see ChannelSettingsRouteArgs.
@@ -144,7 +148,7 @@ List<Widget> channelRowMenuItems(
         ),
       if (canManage)
         AppMenuItem(
-          label: 'Delete channel...',
+          label: 'Delete ${channelNoun(channel)}...',
           leading: AppIcons.delete,
           tone: AppMenuItemTone.danger,
           onTap: () {

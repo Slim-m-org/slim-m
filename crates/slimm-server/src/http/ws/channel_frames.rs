@@ -116,10 +116,14 @@ pub(super) fn to_frame(
             channel_id,
             message_id,
             components,
+            layout,
         }) => ServerFrame::MessageComponentsChanged {
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),
             components: (*components).clone(),
+            layout: layout.map(|layout| {
+                crate::http::messages::message_layouts::dtos(link_previews, (*layout).clone())
+            }),
         },
         Event::Message(MessageEvent::EmbedsChanged {
             channel_id,
@@ -182,9 +186,12 @@ pub(super) fn to_frame(
         Event::ChannelUpdated(channel, restricted) => ServerFrame::ChannelUpdated {
             channel: ChannelDto::with_restricted((*channel).clone(), restricted),
         },
-        Event::OverwriteChanged { channel_id, .. } => ServerFrame::OverwriteChanged {
-            channel_id: channel_id.to_string(),
-        },
+        // A lock changes what its people may do there, which is what this frame has a client ask.
+        Event::OverwriteChanged { channel_id, .. } | Event::ThreadChanged { channel_id } => {
+            ServerFrame::OverwriteChanged {
+                channel_id: channel_id.to_string(),
+            }
+        }
         Event::VoiceActivityChanged { channel_id } => ServerFrame::VoiceActivityChanged {
             channel_id: channel_id.to_string(),
         },
@@ -354,7 +361,6 @@ pub(super) fn to_frame(
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
-        | Event::ThreadChanged { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }

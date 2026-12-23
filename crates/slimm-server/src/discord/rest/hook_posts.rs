@@ -22,7 +22,7 @@ use super::caller::switch;
 use super::hook::{Hook, PlainHook};
 use super::threads::{NAME_MAX as TITLE_MAX, post_with_thread, titled};
 use crate::discord::channel_extras::{ThreadExtra, plain_name};
-use crate::discord::compose::{Uploaded, draft, read, read_body};
+use crate::discord::compose::{Uploaded, change, draft, read, read_body};
 use crate::discord::extras::{SentText, WebhookExtra};
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::ids::Ids;
@@ -203,7 +203,7 @@ impl Hook {
     pub(super) async fn edit(&self, asked: Asked, name: &str, request: Request) -> Answer<Message> {
         let place = self.own(&asked, name).await?;
         let (body, files) = self.body(place.0, request).await?;
-        let draft = draft(&self.view, place.0, body.message, files).await?;
+        let draft = change(&self.view, place, body.message, files).await?;
         let changed = self.bot().edit(place, draft, None).await?;
         self.show(changed, asked.thread_id).await
     }

@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
 use slimm_discord::ids::Snowflake;
 use url::Url;
 
@@ -77,26 +76,19 @@ async fn own(discord: &Discord, address: &str) -> anyhow::Result<Option<OwnPictu
     }))
 }
 
-/// The address of each picture in embeds of the native form.
-fn addresses(embeds: &mut [Value]) -> impl Iterator<Item = &mut Value> {
-    let parts = embeds.iter_mut().filter_map(Value::as_object_mut);
-    let parts = parts.flat_map(|embed| embed.iter_mut());
-    let pictures = parts.filter(|(name, _)| *name == "image" || *name == "thumbnail");
-    pictures.filter_map(|(_, picture)| picture.get_mut("url"))
-}
+/// Which picture of ours an address meant, by that address.
+pub(crate) type Pointed = BTreeMap<String, String>;
 
-/// Points the pictures of embeds, in the native form, at our own where they mean one, and answers
-/// which address meant which.
+/// Points the addresses of pictures at our own where they mean one, and answers which did.
 pub(crate) async fn point_at_own(
     discord: &Discord,
-    embeds: &mut [Value],
-) -> anyhow::Result<BTreeMap<String, String>> {
-    let mut pointed = BTreeMap::new();
-    for url in addresses(embeds) {
-        let address = url.as_str().unwrap_or_default().to_owned();
-        if let Some(picture) = own(discord, &address).await? {
-            *url = picture.to_string().into();
-            pointed.insert(address, picture.to_string());
+    addresses: impl Iterator<Item = &mut String>,
+) -> anyhow::Result<Pointed> {
+    let mut pointed = Pointed::new();
+    for address in addresses {
+        if let Some(picture) = own(discord, address).await? {
+            let before = std::mem::replace(address, picture.to_string());
+            pointed.insert(before, picture.to_string());
         }
     }
     Ok(pointed)
@@ -104,16 +96,15 @@ pub(crate) async fn point_at_own(
 
 /// The same for an edit, where a bot may send back an address it read in the message: that one
 /// means what it did, though the picture has another by now. `known` is from the message.
-pub(crate) fn point_as_before(
-    known: &BTreeMap<String, String>,
-    embeds: &mut [Value],
-) -> BTreeMap<String, String> {
-    let mut pointed = BTreeMap::new();
-    for url in addresses(embeds) {
-        let address = url.as_str().unwrap_or_default();
-        if let Some((address, picture)) = known.get_key_value(address) {
-            *url = picture.clone().into();
-            pointed.insert(address.clone(), picture.clone());
+pub(crate) fn point_as_before<'a>(
+    known: &Pointed,
+    addresses: impl Iterator<Item = &'a mut String>,
+) -> Pointed {
+    let mut pointed = Pointed::new();
+    for address in addresses {
+        if let Some((before, picture)) = known.get_key_value(address) {
+            address.clone_from(picture);
+            pointed.insert(before.clone(), picture.clone());
         }
     }
     pointed

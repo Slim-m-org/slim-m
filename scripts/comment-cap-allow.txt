@@ -120,7 +120,7 @@ client/packages/design_system/lib/src/components/forms/segmented_control.dart 1
 client/packages/design_system/lib/src/components/forms/slider.dart 3
 client/packages/design_system/lib/src/components/surfaces/callout.dart 2
 client/packages/design_system/lib/src/components/surfaces/code_block.dart 1
-client/packages/design_system/lib/src/components/surfaces/list_row.dart 10
+client/packages/design_system/lib/src/components/surfaces/list_row.dart 9
 client/packages/design_system/lib/src/components/surfaces/menu.dart 3
 client/packages/design_system/lib/src/components/surfaces/sheet.dart 1
 client/packages/design_system/test/components/core_test.dart 1

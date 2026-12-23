@@ -110,6 +110,8 @@ pub struct Interaction {
     pub option_id: Option<String>,
     pub created_at: i64,
     pub answered: bool,
+    /// Discord's number for the kind of command, on a command.
+    pub command_kind: Option<u8>,
 }
 
 impl Store {
@@ -160,7 +162,8 @@ impl Store {
     pub async fn interaction(&self, id: InteractionId) -> anyhow::Result<Option<Interaction>> {
         let row = sqlx::query(
             "SELECT id, bot_id, clicker_id, channel_id, message_id, custom_id,
-                    created_at, answered_at, kind, option_id, COALESCE(wire_id, id) AS wire_id
+                    created_at, answered_at, kind, option_id, COALESCE(wire_id, id) AS wire_id,
+                    command_kind
              FROM interactions WHERE id = ? AND created_at > ?",
         )
         .bind(id)
@@ -182,6 +185,7 @@ impl Store {
                 kind: InteractionKind::parse(&kind),
                 option_id: r.try_get("option_id")?,
                 answered: answered_at.is_some(),
+                command_kind: r.try_get("command_kind")?,
             })
         })
         .transpose()
@@ -302,8 +306,8 @@ pub(in crate::store) async fn insert_interaction(
     let done = sqlx::query(
         "INSERT OR IGNORE INTO interactions
             (id, bot_id, clicker_id, channel_id, message_id, custom_id, created_at, kind,
-             option_id, wire_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             option_id, wire_id, command_kind)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.id)
     .bind(new.bot_id)
@@ -315,6 +319,7 @@ pub(in crate::store) async fn insert_interaction(
     .bind(new.kind.as_str())
     .bind(&new.option_id)
     .bind(new.wire_id)
+    .bind(new.command_kind)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)

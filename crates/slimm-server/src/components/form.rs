@@ -8,7 +8,9 @@ mod field;
 use serde::{Deserialize, Serialize};
 
 pub use answers::{Answers, UPDATE_THE_APP};
-pub use field::{ChannelKind, FieldKind, FormField, FormOption, MAX_FIELD_CHARS, MAX_FILES};
+pub use field::{
+    ChannelKind, FieldKind, FormField, FormOption, MAX_CHOSEN, MAX_FIELD_CHARS, MAX_FILES,
+};
 
 /// Fields and texts together.
 pub const MAX_PIECES: usize = 40;

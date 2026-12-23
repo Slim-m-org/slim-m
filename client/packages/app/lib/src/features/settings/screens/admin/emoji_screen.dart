@@ -25,6 +25,7 @@ import '../../../../routing/routes.dart';
 import '../settings_screen_scaffold.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../emoji/widgets/custom_emoji_image.dart';
+import '../../../emoji/providers/space_emoji_provider.dart';
 import '../../../emoji/widgets/emoji_catalog.dart' show emojiNameMatches;
 import '../../../../widgets/run_guarded.dart';
 import '../../widgets/settings_empty.dart';
@@ -98,7 +99,10 @@ class _EmojiPaneState extends ConsumerState<EmojiPane> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppAsyncView<List<api.CustomEmoji>>(
-            value: AppAsyncState(data: emoji.valueOrNull, error: emoji.error),
+            value: AppAsyncState(
+              data: emoji.hasValue ? ref.watch(spaceEmojiProvider) : null,
+              error: emoji.error,
+            ),
             center: false,
             errorMessage: 'Could not load emoji.',
             onRetry: () => ref.invalidate(customEmojiProvider),

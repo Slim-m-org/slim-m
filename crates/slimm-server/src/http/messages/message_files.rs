@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::super::AppState;
 use super::super::attachment_ids::parse_attachment_ids;
 use super::super::error::ApiError;
+use crate::components::layout::{self, Piece};
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -13,13 +14,23 @@ use crate::store::{AttachmentSummary, SendError};
 
 /// The files the message is to have, those it keeps among them.
 pub(super) struct NewFiles {
+    /// As they were asked for, and the same as stored.
+    pub(super) names: Vec<String>,
     ids: Vec<Vec<u8>>,
     spoilers: Vec<Vec<u8>>,
+    /// Those a layout of the same edit shows, and those of them it hides.
+    placed: (Vec<String>, Vec<String>),
 }
 
 impl NewFiles {
     pub(super) fn is_empty(&self) -> bool {
         self.ids.is_empty()
+    }
+
+    /// A file is hidden or shown as `layout` has it, whatever mark it came with.
+    pub(super) fn follow(&mut self, layout: &[Piece]) {
+        let placed = layout::files(layout).into_iter().map(str::to_owned);
+        self.placed = (placed.collect(), layout::covered_files(layout));
     }
 }
 
@@ -39,10 +50,12 @@ pub(super) async fn honored_for_edit(
     let files = NewFiles {
         ids: parse_attachment_ids(&asked)?,
         spoilers: parse_attachment_ids(spoilers)?,
+        names: asked,
+        placed: Default::default(),
     };
     let held = of_message(state, message_id).await?;
     let is_new = |id: &String| !held.iter().any(|file| file.id == *id);
-    if asked.iter().any(is_new) {
+    if files.names.iter().any(is_new) {
         let needed = Permissions::ATTACH_FILES;
         super::super::write_refusal::require(state, author, channel_id, needed).await?;
     }
@@ -71,6 +84,12 @@ pub(super) async fn replace(
         .await
         .map_err(SendError::from)?;
     let freed = replaced.ok_or(ApiError::NotFound("message not found"))?;
+    let (placed, covered) = &files.placed;
+    let placed: Vec<&str> = placed.iter().map(String::as_str).collect();
+    let marks = state
+        .store
+        .set_attachment_spoilers(message_id, &placed, covered);
+    marks.await?;
     let now = of_message(state, message_id).await?;
     let attachments = Arc::new(now.clone());
     let changed = MessageEvent::AttachmentsChanged {

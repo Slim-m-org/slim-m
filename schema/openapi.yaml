@@ -3252,6 +3252,27 @@ paths:
   /channels/{channelId}/thread-lock:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: getThreadLock
+      tags: [channels]
+      summary: Whether a thread is locked.
+      description: >
+        Requires VIEW_CHANNEL, and answers 400 for a channel that is no thread.
+      responses:
+        "200":
+          description: How the thread stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadLock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     put:
       operationId: setThreadLock
       tags: [channels]
@@ -3263,7 +3284,8 @@ paths:
         a bot whose `discord_rights` hold `manage_threads` writes as well.
         Requires MANAGE_CHANNELS, which that right does not replace here. Setting what is already set changes nothing. A private thread
         also takes `invitable` here, and unlocking one needs a place among
-        the open private threads.
+        the open private threads. Whoever sees the thread is sent an
+        overwrite.changed frame when something changed.
       requestBody:
         required: true
         content:
@@ -17198,7 +17220,9 @@ components:
             and `left_group` for a group the caller posted in and is no longer
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
-            caller did not write. `on_call_elsewhere` on a 409 from
+            caller did not write. `voice_muted` on a 403 from `speakTts` and
+            `playSoundboardClip`: a moderator muted the caller in calls.
+            `on_call_elsewhere` on a 409 from
             `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
             400 and `name_taken` on a 409 from adding or renaming a soundboard
             clip.
@@ -17452,7 +17476,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -17467,7 +17491,9 @@ components:
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
             exists. `canvas_comments` means canvas objects take comment
-            threads (`listCanvasComments`).
+            threads (`listCanvasComments`). `discord_api` means bots written
+            for Discord can connect, under `/api/v10`; a client shows what
+            counts for such bots only when it is there.
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -21779,6 +21805,15 @@ components:
           items:
             $ref: "#/components/schemas/ComponentRow"
           description: Buttons and menus only the recipient can use.
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. Its files are named in `attachment_ids`.
     ReplaceEphemeralMessageRequest:
       type: object
       required: [content]
@@ -21812,6 +21847,15 @@ components:
           type: string
           format: uuid
           description: The press on this message that the change answers.
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. Leaving it out makes it an ordinary message.
     EphemeralMessage:
       type: object
       required:
@@ -21867,6 +21911,14 @@ components:
           items:
             $ref: "#/components/schemas/ComponentRow"
           description: Pressed like a message's own, with this message's id.
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: >-
+            Present when the bot laid the message out. A client that draws it
+            shows none of `content`, `embeds` and `components`, which the server
+            made from the layout for clients that do not.
     AppCommand:
       type: object
       required:
@@ -22059,20 +22111,174 @@ components:
             $ref: "#/components/schemas/Button"
         select:
           $ref: "#/components/schemas/SelectMenu"
+    RequestLayoutPiece:
+      type: object
+      required: [type]
+      description: >-
+        One piece of a bot's laid-out message, by `type`: `text` (`content`),
+        `section` (`texts` with a `thumbnail` or a `button` beside them),
+        `gallery` (`items`), `file` (`attachment_id`), `divider`, `container`
+        (`pieces`, never another container) and `row` (`buttons` or `select`).
+        At most 40 pieces with everything inside them, 4000 characters in all
+        texts and 40 pictures; every `custom_id` is unique within the message.
+        Any overrun is a 400 naming the rule.
+      properties:
+        type:
+          type: string
+          enum: [text, section, gallery, file, divider, container, row]
+        content:
+          type: string
+        texts:
+          type: array
+          items:
+            type: string
+          description: 1 to 3.
+        thumbnail:
+          $ref: "#/components/schemas/RequestLayoutPicture"
+        button:
+          $ref: "#/components/schemas/Button"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLayoutPicture"
+          description: 1 to 10.
+        attachment_id:
+          type: string
+          description: >-
+            One of the message's own files, shown here instead of below the
+            message.
+        spoiler:
+          type: boolean
+        line:
+          type: boolean
+          description: Whether a divider draws a line. Absent means true.
+        large:
+          type: boolean
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+        accent_color:
+          type: integer
+          format: int64
+          description: A 24-bit RGB integer; see `accent` on `LayoutPiece`.
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Button"
+        select:
+          $ref: "#/components/schemas/SelectMenu"
+    RequestLayoutPicture:
+      type: object
+      description: One of the message's own files, or a picture elsewhere, never both.
+      properties:
+        attachment_id:
+          type: string
+        url:
+          type: string
+          description: http or https, at most 2048 characters.
+        description:
+          type: string
+          description: Read out by a screen reader. At most 1024 characters.
+        spoiler:
+          type: boolean
+    LayoutPiece:
+      type: object
+      required: [type]
+      description: >-
+        `RequestLayoutPiece` as a client gets it. A client that does not know a
+        `type` in a layout draws `content`, `embeds` and `components` instead.
+      properties:
+        type:
+          type: string
+          enum: [text, section, gallery, file, divider, container, row]
+        content:
+          type: string
+        texts:
+          type: array
+          items:
+            type: string
+        thumbnail:
+          $ref: "#/components/schemas/LayoutPicture"
+        button:
+          $ref: "#/components/schemas/Button"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPicture"
+        attachment_id:
+          type: string
+        spoiler:
+          type: boolean
+        line:
+          type: boolean
+        large:
+          type: boolean
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+        accent:
+          type: [string, "null"]
+          enum: [red, orange, yellow, green, blue, purple, null]
+          description: The same few colours as `Embed.accent`.
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Button"
+        select:
+          $ref: "#/components/schemas/SelectMenu"
+    LayoutPicture:
+      type: object
+      required: [spoiler]
+      description: >-
+        With neither `attachment_id` nor `image_token` the server does not load
+        the picture, and only its `description` is left to show.
+      properties:
+        attachment_id:
+          type: string
+        image_token:
+          type: string
+          description: >-
+            Loaded like `Embed.image_token`. The address itself is never given,
+            so that a bot cannot learn who looks at its message.
+        description:
+          type: string
+        spoiler:
+          type: boolean
     SelectMenu:
       type: object
       required: [custom_id, options]
       description: >-
-        A menu of 1 to 25 options. Choosing delivers an `interaction.created`
-        of kind `select` carrying the chosen `values`. Its `custom_id` is
-        unique among the message's buttons and menus.
+        A menu of 1 to 25 options, or with `picks` one of people, roles or
+        channels. Choosing delivers an `interaction.created` of kind `select`
+        carrying the chosen `values`, ids where there is `picks`. Its
+        `custom_id` is unique among the message's buttons and menus.
       properties:
         custom_id:
           type: string
         placeholder:
           type: string
           description: Shown while nothing is chosen. At most 100 characters.
+        picks:
+          type: string
+          enum: [people, roles, people_and_roles, channels]
+          description: >-
+            What is picked, by id, from the list the member's own app has. A
+            member can pick any person, a role they can know of, and any
+            channel that they and the bot can see.
+        channel_kinds:
+          type: array
+          items:
+            type: string
+            enum: [text, voice, canvas, category, thread, private_thread]
+          description: >-
+            With `picks: channels`, which kinds can be picked. Absent means all.
         options:
+          description: >-
+            Ignored when a bot sends it beside `picks`. The server then puts in
+            up to 25 for apps that do not know `picks`, and none that the
+            message's readers could not see; there may be more to pick, or none.
           type: array
           items:
             $ref: "#/components/schemas/SelectOption"
@@ -22086,8 +22292,8 @@ components:
           type: integer
           format: int32
           description: >-
-            How many options a choice may hold, 1 up to the number of options.
-            Absent means 1.
+            How many options a choice may hold, 1 up to the number of options,
+            or up to 25 with `picks`. Absent means 1.
         disabled:
           type: boolean
           description: A disabled menu cannot be used. Absent means false.
@@ -22115,7 +22321,8 @@ components:
           type: string
         style:
           type: string
-          enum: [primary, secondary, danger, link]
+          enum: [primary, secondary, danger, link, success]
+          description: Read a style this client does not know as `secondary`.
         custom_id:
           type: string
           description: Absent on a link button.
@@ -22125,6 +22332,11 @@ components:
         disabled:
           type: boolean
           description: A disabled button cannot be pressed. Absent means false.
+        emoji:
+          type: string
+          description: >-
+            The name of one of this deployment's custom emoji, drawn before the
+            label. A client that has no such emoji shows the label alone.
     PressButtonRequest:
       type: object
       required: [id, custom_id]
@@ -22373,6 +22585,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: The message's whole layout now. Absent when it has none.
     MessageAttachments:
       type: object
       required: [type, channel_id, message_id, attachments]
@@ -22790,7 +23007,8 @@ components:
         caller here is somebody else's program and a loud refusal would hide
         their bug rather than ours. Only `content`, `username`, `embeds` and `allowed_mentions`
         are honoured; every other property below is accepted and silently
-        discarded, field by field, rather than refused.
+        discarded, field by field, rather than refused. The one exception is
+        a message made only of components, which would lose all it says.
       properties:
         content:
           type: string
@@ -22853,7 +23071,9 @@ components:
         tts:
           description: Accepted and discarded.
         flags:
-          description: Accepted and discarded.
+          description: >-
+            Accepted and discarded, except that Discord's flag for a message
+            made of components (32768) is a 400.
         components:
           description: Accepted and discarded.
         thread_name:
@@ -24611,6 +24831,34 @@ components:
             them.
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: >-
+            Present when the bot laid the message out. A client that draws it
+            shows none of `content`, `embeds` and `components`, which the server
+            made from the layout for clients that do not. A live
+            `message.components` frame carries the new one after an edit.
+        via_command:
+          type: object
+          required: [name, kind, user_id, display_name]
+          description: >-
+            The command this message of a bot answers, as the server recorded
+            it when it was run; a bot cannot name a person or a command here
+            itself. Absent when there is none or its person is gone, when the
+            bot answered in private first, and always for a bot that reads it.
+          properties:
+            name:
+              type: string
+            kind:
+              type: string
+              enum: [chat, user, message]
+            user_id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
 
     Embed:
       type: object
@@ -25581,6 +25829,23 @@ components:
             is a 400 naming the rule.
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. What clients without layouts, search and
+            notifications see is made from it by the server.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this message of a bot answers. Its person stops
+            waiting, and for a command the message carries `via_command`. One
+            that is not this bot's, or is in another channel, is a 404.
 
     RequestEmbed:
       type: object
@@ -25652,7 +25917,7 @@ components:
       properties:
         content:
           type: string
-          minLength: 1
+          minLength: 0
           maxLength: 4000
           description: >
             Held to `SendMessageRequest.content`'s rules: blank text is a 400,
@@ -25667,6 +25932,15 @@ components:
             `message.embeds` frame.
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. An edit without one makes a laid-out message an ordinary one.
         attachment_ids:
           type: array
           maxItems: 10
@@ -26221,6 +26495,19 @@ components:
           description: >-
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
+
+    ThreadLock:
+      type: object
+      required: [locked, invitable]
+      properties:
+        locked:
+          type: boolean
+          description: Whether only holders of MANAGE_CHANNELS write in it.
+        invitable:
+          type: [boolean, "null"]
+          description: >
+            Whether everybody in it may bring in others. Null for a thread
+            that is not private.
 
     ThreadMember:
       type: object
@@ -28702,7 +28989,8 @@ components:
       required: [type, channel_id]
       description: >
         A permission overwrite was set or cleared for one role or one member
-        in this channel. Carries only the channel id, never the allow/deny
+        in this channel, or the channel is a thread that was locked, unlocked
+        or put away. Carries only the channel id, never the allow/deny
         mask, which is exactly the kind of privileged detail RoleChanged
         withholds too. Reached under the ordinary current-permission check:
         a viewer who gains access is told immediately, while a viewer this

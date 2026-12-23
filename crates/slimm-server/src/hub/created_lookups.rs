@@ -6,8 +6,9 @@ use std::collections::HashSet;
 
 use tokio::sync::OnceCell;
 
+use crate::components::layout::Piece;
 use crate::ids::{MessageId, UserId};
-use crate::store::Store;
+use crate::store::{CommandCause, Store};
 
 /// Shared by every clone of one `MessageEvent::Created`, so the first
 /// connection to build a frame pays the two lookups and the rest reuse them.
@@ -15,13 +16,16 @@ use crate::store::Store;
 pub struct CreatedLookups(OnceCell<CreatedFacts>, OnceCell<bool>);
 
 /// The per-message facts a frame needs: who it mentions, and a webhook post's
-/// display label, the module that posted it and the member a bot re-posts. Both are written with the message, before it is published.
+/// display label, the module that posted it, the member a bot re-posts, a bot's layout
+/// and the command it answers. All are written with the message, before it is published.
 #[derive(Debug)]
 pub struct CreatedFacts {
     pub mentioned: HashSet<UserId>,
     pub webhook_username: Option<String>,
     pub module_origin: Option<crate::store::ModuleOrigin>,
     pub repost_author: Option<UserId>,
+    pub layout: Option<Vec<Piece>>,
+    pub command: Option<CommandCause>,
 }
 
 impl CreatedLookups {
@@ -45,6 +49,11 @@ impl CreatedLookups {
                     webhook_username: store.webhook_message_username(message_id).await?,
                     module_origin: store.module_origin(message_id).await?,
                     repost_author: store.repost_author(message_id).await?,
+                    layout: store.layout_of_message(message_id).await?,
+                    command: store
+                        .command_causes_for_messages(&[message_id])
+                        .await?
+                        .remove(&message_id),
                 })
             })
             .await

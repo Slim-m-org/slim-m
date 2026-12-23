@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::resolved::Finder;
 use crate::components::INTERACTION_WINDOW_MS;
-use crate::discord::cdn::{Access, FileLink, file_id};
+use crate::discord::cdn::{Access, FileLink, Signed, file_id};
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::store::{AttachmentSummary, Interaction, InteractionInput};
 
@@ -52,7 +52,7 @@ impl Finder<'_> {
     }
 
     /// Discord's number for a chosen id, or the bot's own value as it is.
-    async fn number(&self, kind: u8, native: &str) -> anyhow::Result<Option<String>> {
+    pub(super) async fn number(&self, kind: u8, native: &str) -> anyhow::Result<Option<String>> {
         if !(USER_SELECT..=CHANNEL_SELECT).contains(&kind) {
             return Ok(Some(native.to_owned()));
         }
@@ -88,10 +88,12 @@ impl Finder<'_> {
         let link = FileLink {
             channel: self.view.ids().channel(self.channel).await?,
             id,
-            hash: &file.id,
             name: &file.filename,
-            reader: self.view.bot().0,
-            access: Access::FromForm(interaction.created_at + INTERACTION_WINDOW_MS),
+            signature: Signed {
+                hash: &file.id,
+                reader: self.view.bot().0,
+                access: Access::FromForm(interaction.created_at + INTERACTION_WINDOW_MS),
+            },
         };
         let key = self.view.store().discord_key().await?;
         let url = self.view.origin.http(&link.signed_path(&key));

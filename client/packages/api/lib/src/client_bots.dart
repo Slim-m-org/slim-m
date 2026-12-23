@@ -92,6 +92,9 @@ class NewBot {
   final String? discordToken;
 }
 
+/// The `code` of a 409 from [SlimmApiBots.announceToBot].
+const String botNotConnectedCode = 'bot_not_connected';
+
 /// Bots: provisioning, listing and revoking, the `bots` tag.
 ///
 /// All three need MANAGE_SERVER, and creating one additionally needs the caller
@@ -154,6 +157,12 @@ extension SlimmApiBots on SlimmApi {
   /// Revokes a bot's token and session, stopping it on its next request.
   Future<void> revokeBot(String botUserId) =>
       send('POST', '/bots/$botUserId/revoke', expectNoContent: true);
+
+  /// Tells a connected Discord-style bot that it was removed and added again; nothing in the Space changes.
+  ///
+  /// A 409 with [botNotConnectedCode] when it has no such connection, a 429 with a wait when asked too often.
+  Future<void> announceToBot(String botUserId) =>
+      send('POST', '/bots/$botUserId/announce', expectNoContent: true);
 
   /// Replaces a bot's token and returns the new one, shown only this once.
   ///

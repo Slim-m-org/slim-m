@@ -14,20 +14,16 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
-import '../../../providers/providers.dart';
 import '../../../format.dart';
 import '../../../widgets/transfer_meter.dart';
-import 'composer_attachment_server.dart';
 import 'picker_temp_files.dart';
 import 'staged_attachment_model.dart';
 import 'unload_guard.dart';
-import '../providers/composer_actions.dart';
-import '../providers/upload_activity.dart';
 
+export 'attachment_staging_provider.dart';
 export 'staged_attachment_model.dart';
 
 /// The files one message carries; the server refuses a send with more.
@@ -49,12 +45,18 @@ class AttachmentStagingController extends ChangeNotifier {
     this.maxBytes,
     this.tempFiles,
     this.holdKeepAlive,
+    this.limit = kMaxStagedAttachments,
+    this.holder = 'one message holds',
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   /// Holds the process alive while a queued send waits and runs; returns its release.
   final void Function() Function()? holdKeepAlive;
   void Function()? _releaseKeepAlive;
+
+  /// How many files are taken, and by what, as a refusal names it.
+  final int limit;
+  final String holder;
 
   void _releaseHold() {
     final release = _releaseKeepAlive;
@@ -151,13 +153,13 @@ class AttachmentStagingController extends ChangeNotifier {
 
   int get failedCount => _items.whereType<FailedAttachment>().length;
 
-  /// Whether another file would take this message past what the server takes.
-  bool get isFull => _items.length >= kMaxStagedAttachments;
+  /// Whether another file would be one more than is taken.
+  bool get isFull => _items.length >= limit;
 
   /// The sentence a refused [filename] gets once [isFull].
-  String _fullRefusal(String filename) => _refuse(
-    '$filename was not added: one message holds up to '
-    '$kMaxStagedAttachments files.',
+  String _fullRefusal(String filename) => refuse(
+    '$filename was not added: $holder up to '
+    '$limit ${limit == 1 ? 'file' : 'files'}.',
   );
 
   bool _isStaged(String attachmentId) => _items
@@ -165,7 +167,7 @@ class AttachmentStagingController extends ChangeNotifier {
       .any((a) => a.attachment.id == attachmentId);
 
   String _duplicateRefusal(String filename) =>
-      _refuse('$filename is already attached.');
+      refuse('$filename is already attached.');
 
   String? _refusal;
 
@@ -180,7 +182,8 @@ class AttachmentStagingController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _refuse(String message) {
+  /// Says [message] about a file that was not taken.
+  String refuse(String message) {
     _refusal = message;
     notifyListeners();
     return message;
@@ -271,7 +274,7 @@ class AttachmentStagingController extends ChangeNotifier {
           '${file.name} is ${formatByteSize(length)}, over this server\'s '
           'limit of ${formatByteSize(limit)} per file.';
       onFailure?.call(file.name, message);
-      return _refuse(message);
+      return refuse(message);
     }
     if (length <= kInMemoryAttachmentBytes) {
       return stage(await file.readAll(), file.name);
@@ -481,63 +484,3 @@ class AttachmentStagingController extends ChangeNotifier {
     notifyListeners();
   }
 }
-
-/// The staging for one channel, alive for the whole session like the text
-/// drafts in `channel_drafts.dart`: a picked file is back on the composer
-/// when its channel is reopened, whether the screen switched channels or was
-/// torn down for voice, a call or the canvas. In memory only - the bytes are
-/// for the tile's preview and the server sweeps an unsent upload after a day,
-/// so a restart starts clean. A different account signing in on this process
-/// empties every channel's staging, the same boundary the drafts keep.
-final attachmentStagingProvider =
-    Provider.family<AttachmentStagingController, String>((ref, channelId) {
-      final controller = AttachmentStagingController(
-        holdKeepAlive: () => ref.read(uploadActivityProvider.notifier).hold(),
-        upload: (body, filename, report) async {
-          final client = ref.read(composerActionsProvider);
-          final capabilities = await serverUploadCapabilities(ref, body.length);
-          return ref
-              .read(uploadActivityProvider.notifier)
-              .track(
-                report.resumeKey,
-                channelId: channelId,
-                total: body.length,
-                upload: (tracked) => client.uploadAttachmentAuto(
-                  body.source,
-                  length: body.length,
-                  capabilities: capabilities,
-                  filename: filename,
-                  channelId: channelId,
-                  onProgress: report.call,
-                  onSending: (sending) {
-                    report.onSending(sending);
-                    tracked(sending);
-                  },
-                  onQueued: report.onQueued,
-                  onRetrying: report.onRetrying,
-                  resumeKey: report.resumeKey,
-                  cancel: body.cancel,
-                ),
-              );
-        },
-        onAbandon: (key) =>
-            ref.read(composerActionsProvider).abandonUpload(key),
-        tempFiles: ref.read(pickerTempFilesProvider),
-        maxBytes: () => serverAttachmentLimit(ref),
-        onFailure: (filename, error) => api.AppLog.warning(
-          api.LogTag.media,
-          'Could not upload $filename',
-          error: error,
-        ),
-      );
-      final session = ref.read(sessionProvider);
-      final account = session.tokens?.userId;
-      final sub = session.changes.listen((tokens) {
-        if (tokens?.userId != account) ref.invalidateSelf();
-      });
-      ref.onDispose(() {
-        sub.cancel();
-        controller.dispose();
-      });
-      return controller;
-    });

@@ -18,6 +18,7 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../routing/routes.dart';
 import '../../../../widgets/labeled_field.dart';
+import '../../../members/widgets/bot_discord_rights.dart';
 import '../../../members/widgets/bot_permission_toggles.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../providers/secret_reveal.dart';
@@ -57,10 +58,13 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     with GuardedActionState<BotsPane> {
   final _username = TextEditingController();
   final _prefix = TextEditingController();
+  final _usernameFocus = FocusNode();
+  bool _nameMissing = false;
   bool _busy = false;
 
   /// The bot's managed-role grant. Defaults to none.
   int _permissions = 0;
+  List<String> _discordRights = const [];
 
   final _revealKey = GlobalKey();
 
@@ -87,6 +91,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
   @override
   void dispose() {
     _username.dispose();
+    _usernameFocus.dispose();
     _prefix.dispose();
     super.dispose();
   }
@@ -113,7 +118,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     // A pending reveal is the only copy of the last bot's token, so a second create waits for it.
     if (ref.read(botSecretRevealProvider) != null) return;
     final username = _username.text.trim();
-    if (username.isEmpty) return;
+    if (username.isEmpty) {
+      setState(() => _nameMissing = true);
+      _usernameFocus.requestFocus();
+      return;
+    }
     final prefix = _prefix.text.trim();
     setState(() => _busy = true);
     api.NewBot? created;
@@ -135,6 +144,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
             created = await client.createBot(
               username,
               permissions: _permissions,
+              discordRights: _discordRights,
               prefix: prefix.isEmpty ? null : prefix,
               password: password,
             );
@@ -154,15 +164,16 @@ class _BotsPaneState extends ConsumerState<BotsPane>
         _username.clear();
         _prefix.clear();
         _permissions = 0;
+        _discordRights = const [];
       }
     });
     if (ok) await _suggestPrefix(refresh: true);
   }
 
   String _permissionsSummary() {
-    final count = Perm.editable
-        .where((e) => _permissions.hasPermission(e.$1))
-        .length;
+    final count =
+        Perm.editable.where((e) => _permissions.hasPermission(e.$1)).length +
+        _discordRights.length;
     return count == 0 ? 'None granted' : '$count granted';
   }
 
@@ -177,6 +188,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
             FilteringTextInputFormatter.allow(api.usernameCharacters),
           ],
           controller: _username,
+          focusNode: _usernameFocus,
+          errorText: _nameMissing ? 'Give the bot a username first.' : null,
+          onChanged: (_) {
+            if (_nameMissing) setState(() => _nameMissing = false);
+          },
           autocorrect: false,
           semanticLabel: 'Bot username',
           onSubmitted: (_) => _busy ? null : _create(),
@@ -227,6 +243,17 @@ class _BotsPaneState extends ConsumerState<BotsPane>
               url: ref.read(serverUrlProvider),
               token: created.token,
             ),
+            label: created.discordToken == null ? null : 'For a slim-m bot',
+            twin: switch (created.discordToken) {
+              null => null,
+              final token => SettingsSecretTwin(
+                label: 'For a bot written for Discord',
+                value: token,
+                valueSemanticsLabel:
+                    'Discord-style token for ${created.bot.username}',
+                copyLabel: 'Copy Discord token',
+              ),
+            },
             onDismiss: () =>
                 ref.read(botSecretRevealProvider.notifier).state = null,
           ),
@@ -241,9 +268,18 @@ class _BotsPaneState extends ConsumerState<BotsPane>
               title: 'Permissions',
               summary: _permissionsSummary(),
               children: [
-                BotPermissionToggles(
-                  value: _permissions,
-                  onChanged: (v) => setState(() => _permissions = v),
+                SettingsCardBlock(
+                  gap: 0,
+                  children: [
+                    BotPermissionToggles(
+                      value: _permissions,
+                      onChanged: (v) => setState(() => _permissions = v),
+                    ),
+                    BotDiscordRights(
+                      value: _discordRights,
+                      onChanged: (v) => setState(() => _discordRights = v),
+                    ),
+                  ],
                 ),
               ],
             ),

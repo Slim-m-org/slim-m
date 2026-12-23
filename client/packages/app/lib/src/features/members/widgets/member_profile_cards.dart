@@ -18,7 +18,9 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/blocks_controller.dart';
+import '../../app_commands/widgets/app_command_menu.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../../move_server/widgets/imported_member_section.dart';
 import '../providers/member_presence.dart';
 import '../providers/user_notes.dart';
 import '../../../routing/routes.dart';
@@ -145,6 +147,7 @@ class SelfMemberCard extends ConsumerWidget {
             },
           ),
         ]),
+        MemberAppCommands(userId: profile.id, host: host, onDone: onDone),
       ],
     );
   }
@@ -233,11 +236,15 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
         if (profile.about case final about? when about.isNotEmpty)
           MemberProfileAbout(about: about),
         MemberProfileActivity(userId: profile.id),
-        MemberProfileVoice(userId: profile.id, onOpened: widget.onDone),
+        MemberProfileVoice(
+          userId: profile.id,
+          onOpened: widget.onDone,
+          isBot: profile.isBot,
+        ),
         MemberProfileLinks(userId: profile.id),
         MemberProfileRoles(
           profile: profile,
-          canManageRoles: gates.canManageRoles,
+          canManageRoles: gates.canManageRoles && !profile.isImported,
         ),
         if (timeoutActive(profile.timedOutUntil))
           MemberTimeoutBadge(
@@ -252,19 +259,35 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           ),
         ModuleProfileSlots(profile.id),
         const _Rule(),
-        if (canMessage || !hasNote) _messageRow(canMessage, canCall, hasNote),
-        if (hasNote || _noteRevealed)
-          MemberProfileNoteField(
-            subjectId: profile.id,
-            autofocus: _noteRevealed && !hasNote,
+        if (profile.isImported) ...[
+          ImportedMemberSection(
+            profile: profile,
+            host: widget.host,
+            onDone: widget.onDone,
           ),
-        if (!widget.profileOnly) ...[
           const _Rule(),
-          if (widget.localAudio case final audio?) ...[audio, const _Rule()],
-          _menuSection(blocked: blocked),
-          if (inChannel || !blocked) ...[
+          _importedSafety(blocked: blocked),
+        ] else ...[
+          if (canMessage || !hasNote) _messageRow(canMessage, canCall, hasNote),
+          if (hasNote || _noteRevealed)
+            MemberProfileNoteField(
+              subjectId: profile.id,
+              autofocus: _noteRevealed && !hasNote,
+            ),
+          if (!widget.profileOnly) ...[
             const _Rule(),
-            _dangerSection(inChannel: inChannel, blocked: blocked),
+            if (widget.localAudio case final audio?) ...[audio, const _Rule()],
+            _menuSection(blocked: blocked),
+            MemberAppCommands(
+              userId: profile.id,
+              host: widget.host,
+              channelId: channelId,
+              onDone: widget.onDone,
+            ),
+            if (inChannel || !blocked) ...[
+              const _Rule(),
+              _dangerSection(inChannel: inChannel, blocked: blocked),
+            ],
           ],
         ],
       ],
@@ -318,6 +341,10 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     );
   }
 
+  /// Reporting and hiding what somebody wrote works without anybody behind the account.
+  Widget _importedSafety({required bool blocked}) =>
+      _Section([..._reportItems(blocked: blocked), if (!blocked) _blockItem()]);
+
   Widget _menuSection({required bool blocked}) {
     final host = widget.host;
     final profile = widget.profile;
@@ -331,6 +358,15 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           submenu: true,
           onTap: widget.onModerate,
         ),
+      ..._reportItems(blocked: blocked),
+    ]);
+  }
+
+  List<Widget> _reportItems({required bool blocked}) {
+    final host = widget.host;
+    final profile = widget.profile;
+    final run = widget.run;
+    return [
       AppMenuItem(
         label: 'Report user',
         leading: AppIcons.report,
@@ -344,8 +380,17 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           onTap: () =>
               run((container) => unblockMember(host, container, profile)),
         ),
-    ]);
+    ];
   }
+
+  Widget _blockItem() => AppMenuItem(
+    label: 'Block',
+    leading: AppIcons.revoke,
+    tone: AppMenuItemTone.danger,
+    onTap: () => widget.run(
+      (container) => blockMember(widget.host, container, widget.profile),
+    ),
+  );
 
   Widget _dangerSection({required bool inChannel, required bool blocked}) {
     final host = widget.host;
@@ -359,14 +404,7 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           guard: widget.guard,
           onDone: widget.onDone,
         ),
-      if (!blocked)
-        AppMenuItem(
-          label: 'Block',
-          leading: AppIcons.revoke,
-          tone: AppMenuItemTone.danger,
-          onTap: () =>
-              widget.run((container) => blockMember(host, container, profile)),
-        ),
+      if (!blocked) _blockItem(),
     ]);
   }
 }

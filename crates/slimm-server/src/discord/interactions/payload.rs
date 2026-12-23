@@ -122,9 +122,13 @@ async fn data(
         InteractionKind::Select => {
             let kind = menu_kind(view, interaction).await?;
             let mut finder = Finder::new(view, channel.id);
-            finder.menu(kind, &input.values).await?;
+            let mut values = Vec::with_capacity(input.values.len());
+            for value in &input.values {
+                values.extend(finder.number(kind, value).await?);
+            }
+            finder.menu(kind, &values).await?;
             data.component_type = Some(kind);
-            data.values = Some(input.values.clone());
+            data.values = Some(values);
             data.resolved = finder.done();
         }
         _ => data.component_type = Some(BUTTON),

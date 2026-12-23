@@ -55,10 +55,21 @@ void main() {
     expect(message.components, isEmpty);
   });
 
+  test('a green button and its own emoji are read', () {
+    final button = MessageButton.fromJson({
+      'label': 'Join',
+      'style': 'success',
+      'custom_id': 'join',
+      'emoji': ':party:',
+    });
+    expect(button.style, ComponentButtonStyle.success);
+    expect(button.emoji, ':party:');
+  });
+
   test('an unknown style still renders as a pressable button', () {
     final button = MessageButton.fromJson({
       'label': 'x',
-      'style': 'success',
+      'style': 'premium',
       'custom_id': 'x',
     });
     expect(button.style, ComponentButtonStyle.secondary);
@@ -132,6 +143,31 @@ void main() {
     expect(message.components.single.buttons, isEmpty);
   });
 
+  test(
+      'a menu of people or channels says so; an unknown kind keeps the '
+      'options', () {
+    MessageSelect read(Map<String, Object?> more) => ComponentRow.fromJson({
+          'select': {'custom_id': 'who', ...more},
+        }).select!;
+    final channels = read({
+      'picks': 'channels',
+      'channel_kinds': ['voice'],
+    });
+    expect(channels.picks, BotFieldKind.channels);
+    expect(channels.channelKinds, ['voice']);
+    expect(channels.options, isEmpty);
+    for (final kind in ['planet', 'text', 'files', null]) {
+      final select = read({
+        'picks': kind,
+        'options': [
+          {'label': 'Mars', 'value': 'm'},
+        ],
+      });
+      expect(select.picks, isNull, reason: '$kind');
+      expect(select.options.single.value, 'm');
+    }
+  });
+
   test('parses interaction.form', () {
     final event = ServerEvent.parse(
       jsonEncode({
@@ -196,6 +232,9 @@ void main() {
       interactionId: 'i1',
       id: 'p2',
       fields: {'what': 'tea'},
+      choices: {
+        'who': ['u1'],
+      },
     );
     expect(sent['POST /channels/c1/messages/m1/interactions'], {
       'id': 'p1',
@@ -205,6 +244,9 @@ void main() {
     expect(sent['POST /channels/c1/interactions/i1/submit'], {
       'id': 'p2',
       'fields': {'what': 'tea'},
+      'choices': {
+        'who': ['u1'],
+      },
     });
   });
 }

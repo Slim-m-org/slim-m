@@ -56,6 +56,7 @@ The promise is **acceptance, not fidelity**, and the two halves are stated separ
 - **The honoured subset is documented, small, and ours.**
   `content`, `embeds`, `username`, `allowed_mentions`.
   Everything else in Discord's body - `tts`, `flags`, `components`, `thread_name`, `poll`, `attachments`, `avatar_url` - is accepted and discarded, and `schema/openapi.yaml` says so field by field.
+  One use of `flags` is refused: the bit that puts the whole message into `components` (`1 << 15`), because dropping them would post an empty or half message and call it a success.
 
 Our own limits must never be the ones that bite, so the per-field ceilings mirror Discord's documented ones rather than being invented here.
 The existing `content` cap helps: `SendMessageRequest.content` is 4000 characters against Discord's 2000, so no compatible caller can overflow it.

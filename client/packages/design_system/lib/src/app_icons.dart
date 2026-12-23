@@ -554,4 +554,7 @@ abstract final class AppIcons {
 
   /// The fallback for a call control whose icon this client does not know.
   static const IconData callControl = LucideIcons.circleDot300;
+
+  static const radioMark = (off: shapeEllipse, on: LucideIcons.circleDot300);
+  static const boxMark = (off: shapeRectangle, on: LucideIcons.squareCheck300);
 }

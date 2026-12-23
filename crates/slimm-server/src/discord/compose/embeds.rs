@@ -189,6 +189,17 @@ fn body(embed: &Embed) -> Value {
     })
 }
 
+/// The address of each picture in embeds of the native form.
+pub(super) fn pictures(embeds: &mut [Value]) -> impl Iterator<Item = &mut String> {
+    let parts = embeds.iter_mut().filter_map(Value::as_object_mut);
+    let parts = parts.flat_map(|embed| embed.iter_mut());
+    let pictures = parts.filter(|(name, _)| *name == "image" || *name == "thumbnail");
+    pictures.filter_map(|(_, picture)| match picture.get_mut("url") {
+        Some(Value::String(url)) => Some(url),
+        _ => None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

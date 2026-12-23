@@ -2,6 +2,8 @@
 //! Keeps what a member on a call may publish at the SFU in step with their Speak and Use Canvas
 //! rights. A token fixes both when it is minted, so a change after that has to be pushed.
 
+use axum::http::StatusCode;
+
 use super::super::AppState;
 use super::super::error::ApiError;
 use crate::ids::{ChannelId, UserId};
@@ -125,13 +127,20 @@ pub(in crate::http) async fn refuse_in_afk(
     }
 }
 
+/// The code lets an app say who muted them, and not that a right is missing.
+const MUTED: ApiError = ApiError::Coded {
+    status: StatusCode::FORBIDDEN,
+    message: "a moderator muted you in calls",
+    code: "voice_muted",
+};
+
 /// Refuses a line or a clip from somebody a moderator muted in calls.
 pub(in crate::http) async fn refuse_if_muted(
     state: &AppState,
     user_id: UserId,
 ) -> Result<(), ApiError> {
     match state.store.voice_silence(user_id).await?.muted {
-        true => Err(ApiError::ForbiddenBecause("a moderator muted you in calls")),
+        true => Err(MUTED),
         false => Ok(()),
     }
 }

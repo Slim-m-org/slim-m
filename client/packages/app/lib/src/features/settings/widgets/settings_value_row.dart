@@ -33,19 +33,29 @@ class SettingsValueRow extends StatelessWidget {
           vertical: metrics.vertical,
         ),
         child: Row(
-          spacing: AppSpacing.s16,
           children: [
-            Text(label, style: AppText.ui.copyWith(color: tokens.textPrimary)),
             Expanded(
-              child: Text(
-                value,
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption.copyWith(
-                  color: tokens.textSecondary,
-                  fontFamily: mono ? AppFonts.mono : null,
-                ),
+              // Large text on a small phone has no room for both on one line.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.s16,
+                runSpacing: AppSpacing.s4,
+                children: [
+                  Text(
+                    label,
+                    style: AppText.ui.copyWith(color: tokens.textPrimary),
+                  ),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: tokens.textSecondary,
+                      fontFamily: mono ? AppFonts.mono : null,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

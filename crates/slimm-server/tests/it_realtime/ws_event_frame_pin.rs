@@ -46,6 +46,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             channel_id: channel,
             message_id: message,
             components: Default::default(),
+            layout: None,
         }),
         Event::Message(MessageEvent::EmbedsChanged {
             channel_id: channel,

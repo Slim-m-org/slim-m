@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -26,6 +27,7 @@ import 'message_buttons.dart';
 import 'module_marker.dart';
 import 'message_context_menu.dart';
 import 'message_edit_field.dart';
+import 'message_layout.dart';
 import 'message_row_callbacks.dart';
 import 'message_hover_toolbar.dart';
 import 'card_spacing.dart';
@@ -39,6 +41,7 @@ import '../../composer/widgets/poll_view.dart';
 import '../../settings/providers/display_density.dart';
 import 'reactions_row.dart';
 import 'toolbar_clearance.dart';
+import 'via_command_line.dart';
 
 /// The least width a grouped body keeps once the toolbar's reserve is taken off its right.
 const double _minBodyWidth = 280;
@@ -104,6 +107,7 @@ class MessageRowColumn extends ConsumerWidget {
         (extras.threadReplyCount ?? 0) > 0 ||
         message.failed;
     if (editing || chipsAfter) return false;
+    if (extras.layout.isNotEmpty) return extras.layout.last is! api.LayoutText;
     return extras.embeds.isNotEmpty ||
         extras.attachments.isNotEmpty ||
         extras.poll != null ||
@@ -155,6 +159,48 @@ class MessageRowColumn extends ConsumerWidget {
   ];
 
   List<Widget> _body(WidgetRef ref, Widget? edited) => [
+    if (extras.viaCommand case final command? when !editing)
+      ViaCommandLine(command: command),
+    if (_laidOut)
+      ToolbarClearance(
+        clearance: grouped
+            ? MessageHoverToolbar.clearance(compact: compact)
+            : EdgeInsets.zero,
+        minWidth: _minBodyWidth,
+        child: MessageLayout(
+          layout: extras.layout,
+          scope: LayoutScope(
+            channelId: message.channelId,
+            messageId: message.id,
+            attachments: extras.attachments,
+            names: _names,
+            unavailable: message.authorId == null,
+          ),
+        ),
+      )
+    else
+      ..._flatBody(ref, edited),
+    if (extras.viaModule case final module?) ModuleMarker(module: module),
+    if (!editing && !_laidOut && extras.components.isNotEmpty)
+      MessageButtons(
+        channelId: message.channelId,
+        messageId: message.id,
+        rows: extras.components,
+        customEmoji: customEmoji,
+        unavailable: message.authorId == null,
+      ),
+  ];
+
+  /// The bot's own layout says all that the text, embeds and buttons repeat.
+  bool get _laidOut => !editing && extras.layout.isNotEmpty;
+
+  EmbedNames get _names => EmbedNames(
+    usernames: knownUsernames,
+    roleNames: knownRoleNames,
+    customEmoji: customEmoji,
+  );
+
+  List<Widget> _flatBody(WidgetRef ref, Widget? edited) => [
     if (editing)
       Padding(
         // The row is raised while editing; the field needs air above the fill's edge.
@@ -170,6 +216,9 @@ class MessageRowColumn extends ConsumerWidget {
             : EdgeInsets.zero,
         minWidth: _minBodyWidth,
         child: MessageBody(
+          maskedLinks:
+              extras.webhookUsername != null ||
+              ref.watch(writesMaskedLinksProvider(message.authorId)),
           content: message.content,
           messageId: message.id,
           knownUsernames: knownUsernames,
@@ -188,22 +237,7 @@ class MessageRowColumn extends ConsumerWidget {
     if (_showsPreviews)
       InviteEmbedList(urls: cachedInviteUrls(message.content)),
     if (!editing && extras.embeds.isNotEmpty)
-      EmbedList(
-        embeds: extras.embeds,
-        names: EmbedNames(
-          usernames: knownUsernames,
-          roleNames: knownRoleNames,
-          customEmoji: customEmoji,
-        ),
-      ),
-    if (extras.viaModule case final module?) ModuleMarker(module: module),
-    if (!editing && extras.components.isNotEmpty)
-      MessageButtons(
-        channelId: message.channelId,
-        messageId: message.id,
-        rows: extras.components,
-        unavailable: message.authorId == null,
-      ),
+      EmbedList(embeds: extras.embeds, names: _names),
   ];
 
   bool get _showsPreviews =>
@@ -227,7 +261,7 @@ class MessageRowColumn extends ConsumerWidget {
   List<Widget> _cards(Widget? edited) => [
     BotUiFailureLine(messageId: message.id),
     if (message.forwarded case final forwarded?) _forwardedCard(forwarded),
-    if (edited != null && message.content.isEmpty)
+    if (edited != null && (message.content.isEmpty || _laidOut))
       Padding(padding: const EdgeInsets.only(top: 2), child: edited),
     if (extras.poll != null)
       Padding(
@@ -279,11 +313,21 @@ class MessageRowColumn extends ConsumerWidget {
     );
   }
 
+  /// The attachments the layout does not show itself.
+  List<api.Attachment> get _listed {
+    if (!_laidOut) return extras.attachments;
+    final shown = attachmentsInLayout(extras.layout);
+    return [
+      for (final one in extras.attachments)
+        if (!shown.contains(one.id)) one,
+    ];
+  }
+
   List<Widget> _footer(double reactionScale) => [
     // A forward's attachments are part of what was forwarded, and are drawn inside its card instead.
-    if (message.forwarded == null && extras.attachments.isNotEmpty)
+    if (message.forwarded == null && _listed.isNotEmpty)
       MessageAttachments(
-        attachments: extras.attachments,
+        attachments: _listed,
         messageId: _unsent ? null : message.id,
       ),
     if (!_unsent)

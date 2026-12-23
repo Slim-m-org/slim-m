@@ -39,6 +39,21 @@ TextSpan _messageSpan(WidgetTester tester, {int index = 0}) {
 }
 
 void main() {
+  testWidgets('a -# line is small and quiet, its text formatted', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        const MessageBody(content: 'Done\n-# by **Ana**', knownUsernames: {}),
+      ),
+    );
+    final small = _messageSpan(tester, index: 1);
+    expect(small.toPlainText(), 'by Ana');
+    expect(small.style!.fontSize, AppText.caption.fontSize);
+    expect(small.style!.color, AppTokens.light.textSecondary);
+    expect(small.children!.last.style!.fontWeight, AppWeights.semi);
+  });
+
   testWidgets('bold renders with the semi weight', (tester) async {
     await tester.pumpWidget(
       _harness(const MessageBody(content: '**bold**', knownUsernames: {})),
@@ -273,6 +288,24 @@ void main() {
       ),
     );
     expect(find.text('@nick'), findsOneWidget);
+  });
+
+  testWidgets('a list keeps the number it was typed with, also around code', (
+    tester,
+  ) async {
+    Future<List<String?>> markers(String content) async {
+      await tester.pumpWidget(
+        _harness(MessageBody(content: content, knownUsernames: const {})),
+      );
+      final found = find.textContaining(RegExp(r'^\d+\.$'));
+      return [for (final text in tester.widgetList<Text>(found)) text.data];
+    }
+
+    const steps = '1. run ```npm i```\n2. run ```npm start```\n3. open it';
+    expect(await markers(steps), ['1.', '2.', '3.']);
+    expect(await markers('7. a\n7. b'), ['7.', '8.']);
+    expect(await markers('2026. a'), ['2026.']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a three-level numbered list indents each level and restarts '

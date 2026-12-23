@@ -28,6 +28,12 @@ class HeadingBlock extends MarkdownBlock {
   final String text;
 }
 
+/// `-#` lines: smaller and quieter text, as bots put below a message.
+class SmallTextBlock extends MarkdownBlock {
+  const SmallTextBlock(this.text);
+  final String text;
+}
+
 class QuoteBlock extends MarkdownBlock {
   const QuoteBlock(this.text);
   final String text;
@@ -45,12 +51,16 @@ class ListItem {
     this.depth,
     this.text, {
     this.ordered = false,
+    this.number = 1,
     this.checked,
     this.line = -1,
   });
   final int depth;
   final String text;
   final bool ordered;
+
+  /// The number as typed. Only the first of a list counts, the others follow it.
+  final int number;
 
   /// Null for a plain item; a task item is ticked or not. Only parsed when notes ask for it.
   final bool? checked;
@@ -73,6 +83,7 @@ class ListBlock extends MarkdownBlock {
 
 final RegExp _fenceMark = RegExp(r'^\s*```');
 final RegExp _task = RegExp(r'^\[([ xX])\][ \t]+(.*)$');
+final RegExp _small = RegExp(r'^-#[ \t]+(.*)$');
 final RegExp _heading = RegExp(r'^(#{1,3})[ \t]+(.*)$');
 
 /// `(?:>[ \t]?)+` rather than one `>`: quotes nest, and stripping only the
@@ -85,7 +96,7 @@ final RegExp _heading = RegExp(r'^(#{1,3})[ \t]+(.*)$');
 /// hand-typed nested quotes still do.
 final RegExp _quoteMarker = RegExp(r'^(?:>[ \t]?)+(.*)$');
 final RegExp _bullet = RegExp(r'^( {0,5})[-*][ \t]+(.*)$');
-final RegExp _ordered = RegExp(r'^( {0,5})\d+\.[ \t]+(.*)$');
+final RegExp _ordered = RegExp(r'^( {0,5})(\d+)\.[ \t]+(.*)$');
 
 int _depthOf(String indent) => (indent.length ~/ 2).clamp(0, kMaxListDepth - 1);
 
@@ -134,12 +145,15 @@ class _BlockSplitter {
   final List<MarkdownBlock> _blocks = [];
   final List<String> _paragraph = [];
   final List<String> _quote = [];
+  final List<String> _smallText = [];
   final List<ListItem> _listItems = [];
   bool _listOrdered = false;
 
   void addLine(String line) {
     _line++;
     if (notes && _takeFence(line)) return;
+    if (!notes && _takeSmallText(line)) return;
+    _flushSmallText();
     if (_takeHeading(line) || _takeQuote(line)) return;
     _flushQuote();
     if (_takeListItem(line)) return;
@@ -150,6 +164,7 @@ class _BlockSplitter {
   List<MarkdownBlock> finish() {
     _closeFence();
     _flushParagraph();
+    _flushSmallText();
     _flushQuote();
     _flushList();
     return _blocks;
@@ -190,6 +205,22 @@ class _BlockSplitter {
     return true;
   }
 
+  bool _takeSmallText(String line) {
+    final match = _small.firstMatch(line);
+    if (match == null) return false;
+    _flushParagraph();
+    _flushQuote();
+    _flushList();
+    _smallText.add(match.group(1)!);
+    return true;
+  }
+
+  void _flushSmallText() {
+    if (_smallText.isEmpty) return;
+    _blocks.add(SmallTextBlock(tidyBlankLines(_smallText).join('\n')));
+    _smallText.clear();
+  }
+
   bool _takeQuote(String line) {
     final match = _quoteMarker.firstMatch(line);
     if (match == null) return false;
@@ -212,12 +243,14 @@ class _BlockSplitter {
       _flushList();
     }
     if (_listItems.isEmpty) _listOrdered = isOrdered;
-    final task = notes && !isOrdered ? _task.firstMatch(item.group(2)!) : null;
+    final text = item.group(isOrdered ? 3 : 2)!;
+    final task = notes && !isOrdered ? _task.firstMatch(text) : null;
     _listItems.add(
       ListItem(
         depth,
-        task == null ? item.group(2)! : task.group(2)!,
+        task == null ? text : task.group(2)!,
         ordered: isOrdered,
+        number: isOrdered ? int.tryParse(item.group(2)!) ?? 1 : 1,
         checked: task == null ? null : task.group(1) != ' ',
         line: _line,
       ),
@@ -269,10 +302,18 @@ class MarkdownQuote extends StatelessWidget {
 /// already-built inline text per item, matching [items] one for one; this
 /// widget only lays markers and indentation around what it is handed.
 class MarkdownList extends StatelessWidget {
-  const MarkdownList({super.key, required this.items, required this.children});
+  const MarkdownList({
+    super.key,
+    required this.items,
+    required this.children,
+    this.style = AppText.body,
+  });
 
   final List<ListItem> items;
   final List<Widget> children;
+
+  /// What [children] are written in, so a marker stands on their line.
+  final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
@@ -291,11 +332,12 @@ class MarkdownList extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: AppSpacing.s20,
+                Container(
+                  constraints: const BoxConstraints(minWidth: AppSpacing.s20),
+                  padding: const EdgeInsets.only(right: AppSpacing.s4),
                   child: Text(
                     markers[i],
-                    style: AppText.body.copyWith(color: tokens.textSecondary),
+                    style: style.copyWith(color: tokens.textSecondary),
                   ),
                 ),
                 Expanded(child: children[i]),
@@ -307,17 +349,20 @@ class MarkdownList extends StatelessWidget {
   }
 }
 
-/// One marker per item: a bullet glyph per depth, or a number that restarts
-/// whenever a shallower item intervenes, the way a nested sub-list counts.
+/// One marker per item: a bullet glyph per depth, or a number that counts on
+/// from the first one typed, and starts again whenever a shallower item
+/// intervenes, the way a nested sub-list counts.
 List<String> _markersFor(List<ListItem> items) {
   const bullets = ['•', '–', '◦'];
-  final counts = List.filled(kMaxListDepth, 0);
+  final counts = List<int?>.filled(kMaxListDepth, null);
   return [
     for (final item in items)
       () {
-        counts.fillRange(item.depth + 1, kMaxListDepth, 0);
-        counts[item.depth]++;
-        return item.ordered ? '${counts[item.depth]}.' : bullets[item.depth];
+        counts.fillRange(item.depth + 1, kMaxListDepth, null);
+        final last = counts[item.depth];
+        final number = last == null ? item.number : last + 1;
+        counts[item.depth] = item.ordered ? number : null;
+        return item.ordered ? '$number.' : bullets[item.depth];
       }(),
   ];
 }

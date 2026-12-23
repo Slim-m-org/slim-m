@@ -4,8 +4,6 @@
 /// docs/decisions/0037-ephemeral-bot-messages.md.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
@@ -15,13 +13,12 @@ import '../../../routing/breakpoints.dart';
 import 'attachment_gallery.dart';
 import 'embed_card.dart';
 import 'message_buttons.dart';
+import 'message_layout.dart';
 import 'message_row_identity.dart';
 import 'message_text.dart';
+import 'via_command_line.dart';
 
 const String ephemeralNotice = 'Only you can see this';
-
-/// How long a private answer stays on screen before it goes on its own.
-const ephemeralLifetime = Duration(minutes: 2);
 
 class EphemeralRow extends StatelessWidget {
   const EphemeralRow({
@@ -56,74 +53,95 @@ class EphemeralRow extends StatelessWidget {
     failed: false,
   );
 
+  EmbedNames get _names => EmbedNames(
+    usernames: knownUsernames,
+    roleNames: knownRoleNames,
+    customEmoji: customEmoji,
+  );
+
+  List<Widget> _laidOut() {
+    final shown = attachmentsInLayout(message.layout);
+    final others = [
+      for (final one in message.attachments)
+        if (!shown.contains(one.id)) one,
+    ];
+    return [
+      MessageLayout(
+        layout: message.layout,
+        scope: LayoutScope(
+          channelId: message.channelId,
+          messageId: message.id,
+          attachments: message.attachments,
+          names: _names,
+        ),
+      ),
+      if (others.isNotEmpty) MessageAttachments(attachments: others),
+    ];
+  }
+
+  List<Widget> _flat() => [
+    if (message.content.isNotEmpty)
+      MessageBody(
+        // Only a bot answers one person alone.
+        maskedLinks: true,
+        content: message.content,
+        knownUsernames: knownUsernames,
+        knownRoleNames: knownRoleNames,
+        customEmoji: customEmoji,
+      ),
+    EmbedList(embeds: message.embeds, names: _names),
+    if (message.attachments.isNotEmpty)
+      MessageAttachments(attachments: message.attachments),
+    MessageButtons(
+      channelId: message.channelId,
+      messageId: message.id,
+      rows: message.components,
+      customEmoji: customEmoji,
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final asMessage = _asMessage;
     final gutter = paneGutterOf(context);
-    return _LapseAfter(
-      onLapse: onDismiss,
-      child: Semantics(
-        container: true,
-        label: ephemeralNotice,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.surfaceSunken,
-            border: Border(
-              left: BorderSide(color: tokens.borderStrong, width: 2),
-            ),
+    return Semantics(
+      container: true,
+      label: ephemeralNotice,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tokens.surfaceSunken,
+          border: Border(
+            left: BorderSide(color: tokens.borderStrong, width: 2),
           ),
-          child: _RowLayout(
-            gutter: gutter,
-            leading: MessageRowLeading(
-              grouped: false,
-              message: asMessage,
-              hovered: false,
-            ),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: MessageRowHeader(
-                      message: asMessage,
-                      assumeBot: true,
-                    ),
-                  ),
-                  AppIconButton(
-                    key: EphemeralRow.dismissKey,
-                    icon: AppIcons.dismiss,
-                    size: AppIconButtonSize.sm,
-                    semanticLabel: 'Dismiss',
-                    tooltip: 'Dismiss',
-                    onPressed: onDismiss,
-                  ),
-                ],
-              ),
-              if (message.content.isNotEmpty)
-                MessageBody(
-                  content: message.content,
-                  knownUsernames: knownUsernames,
-                  knownRoleNames: knownRoleNames,
-                  customEmoji: customEmoji,
-                ),
-              EmbedList(
-                embeds: message.embeds,
-                names: EmbedNames(
-                  usernames: knownUsernames,
-                  roleNames: knownRoleNames,
-                  customEmoji: customEmoji,
-                ),
-              ),
-              if (message.attachments.isNotEmpty)
-                MessageAttachments(attachments: message.attachments),
-              MessageButtons(
-                channelId: message.channelId,
-                messageId: message.id,
-                rows: message.components,
-              ),
-              _Footer(onReport: onReport),
-            ],
+        ),
+        child: _RowLayout(
+          gutter: gutter,
+          leading: MessageRowLeading(
+            grouped: false,
+            message: asMessage,
+            hovered: false,
           ),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: MessageRowHeader(message: asMessage, assumeBot: true),
+                ),
+                AppIconButton(
+                  key: EphemeralRow.dismissKey,
+                  icon: AppIcons.dismiss,
+                  size: AppIconButtonSize.sm,
+                  semanticLabel: 'Dismiss',
+                  tooltip: 'Dismiss',
+                  onPressed: onDismiss,
+                ),
+              ],
+            ),
+            OwnCommandLine(interactionId: message.inReplyToId),
+            ...message.layout.isEmpty ? _flat() : _laidOut(),
+            _Footer(onReport: onReport),
+          ],
         ),
       ),
     );
@@ -243,36 +261,4 @@ class _FooterLink extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Calls [onLapse] once [ephemeralLifetime] has passed since it mounted, never from the server clock.
-class _LapseAfter extends StatefulWidget {
-  const _LapseAfter({required this.onLapse, required this.child});
-
-  final VoidCallback onLapse;
-  final Widget child;
-
-  @override
-  State<_LapseAfter> createState() => _LapseAfterState();
-}
-
-class _LapseAfterState extends State<_LapseAfter> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(ephemeralLifetime, () {
-      if (mounted) widget.onLapse();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

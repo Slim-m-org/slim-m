@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../../format.dart';
 import '../../../../preset_options.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
@@ -30,16 +31,6 @@ const _canvasCapOptions = <(String, int)>[
   ('50,000', 50000),
 ];
 
-String _formatCount(int n) {
-  final digits = n.toString();
-  final buffer = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
-    buffer.write(digits[i]);
-  }
-  return buffer.toString();
-}
-
 /// What raising or lowering [cap] actually costs, in the one real memory
 /// measurement this can be grounded in.
 ///
@@ -56,7 +47,7 @@ String canvasCapConsequence(int cap) {
       ? 'Past what was measured, so treat it as an order of magnitude.'
       : 'An estimate, not a guarantee.';
   return 'About $estimate MB of memory per client that opens a channel with '
-      '${_formatCount(cap)} objects. $trust';
+      '${formatCount(cap)} objects. $trust';
 }
 
 /// The per-channel canvas object cap: a client-performance control that
@@ -87,7 +78,7 @@ class _CanvasCapSectionState extends ConsumerState<CanvasCapSection>
     final current = optimistic ?? cap.valueOrNull;
     final options = current == null
         ? _canvasCapOptions
-        : presetsIncluding(_canvasCapOptions, current, _formatCount);
+        : presetsIncluding(_canvasCapOptions, current, formatCount);
     final selectedIndex = options.indexWhere((o) => o.$2 == current);
 
     return Column(

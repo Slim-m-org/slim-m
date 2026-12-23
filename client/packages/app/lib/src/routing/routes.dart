@@ -84,6 +84,7 @@ abstract final class Routes {
   static const adminSpaceVoice = '/settings/space-voice';
   static const adminStorage = '/settings/storage';
   static const adminExport = '/settings/export';
+  static const adminMoveServer = '/settings/move-server';
   static const adminAuditLog = '/settings/audit-log';
   static const adminDebugLogs = '/settings/debug-logs';
   static const adminServerMetrics = '/settings/server-metrics';

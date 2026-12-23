@@ -78,6 +78,7 @@ class CustomEmojiImage extends ConsumerWidget {
     );
     final name = label;
     if (name == null) return image;
-    return Semantics(label: name, image: true, child: image);
+    final own = ref.watch(botEmojiNamesProvider.select((m) => m[emojiId]));
+    return Semantics(label: own ?? name, image: true, child: image);
   }
 }

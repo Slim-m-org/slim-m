@@ -18,6 +18,7 @@ class CustomEmoji {
     required this.uploaderId,
     required this.createdAt,
     this.sameImageAs,
+    this.bot,
   });
 
   final String id;
@@ -37,6 +38,9 @@ class CustomEmoji {
   /// image bytes. The new one was still added.
   final String? sameImageAs;
 
+  /// Set on an emoji a bot brought along: only that bot writes it, and [name] is made up.
+  final EmojiBot? bot;
+
   /// The Slack-convention shortcode a member types for this emoji.
   ///
   /// Kept here rather than at each render site so the one place that decides
@@ -49,7 +53,20 @@ class CustomEmoji {
         uploaderId: json['uploader_id'] as String?,
         createdAt: json['created_at'] as int,
         sameImageAs: json['same_image_as'] as String?,
+        bot: switch (json['bot']) {
+          {'id': final String id, 'name': final String name} =>
+            EmojiBot(id: id, name: name),
+          _ => null,
+        },
       );
+}
+
+/// The bot an emoji belongs to, and what that bot calls it.
+class EmojiBot {
+  const EmojiBot({required this.id, required this.name});
+
+  final String id;
+  final String name;
 }
 
 /// One image [SlimmApiEmoji.bulkUploadCustomEmoji] queues in a single

@@ -232,4 +232,14 @@ mod tests {
         label.walk(&mut |c| found.push(c.kind));
         assert_eq!(found, [LABEL, TEXT_INPUT]);
     }
+
+    #[test]
+    fn what_stands_beside_a_section_is_numbered_after_its_texts() {
+        let section = json!({"type": 9, "components": [{"type": 10, "content": "a"}],
+            "accessory": {"type": 2, "custom_id": "go"}});
+        let section = numbered(vec![serde_json::from_value(section).unwrap()]);
+        let mut found = Vec::new();
+        section[0].walk(&mut |c| found.push((c.kind, c.id)));
+        assert_eq!(found, [(9, Some(1)), (10, Some(2)), (2, Some(3))]);
+    }
 }

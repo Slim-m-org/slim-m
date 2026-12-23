@@ -11,6 +11,22 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'settings_section_header.dart';
 
+/// The same secret in the shape another kind of program expects.
+class SettingsSecretTwin {
+  const SettingsSecretTwin({
+    required this.label,
+    required this.value,
+    required this.valueSemanticsLabel,
+    required this.copyLabel,
+  });
+
+  /// Which program takes it.
+  final String label;
+  final String value;
+  final String valueSemanticsLabel;
+  final String copyLabel;
+}
+
 /// [value] stays on screen until [onDismiss]; the server keeps only a hash.
 class SettingsSecretReveal extends StatefulWidget {
   const SettingsSecretReveal({
@@ -22,6 +38,8 @@ class SettingsSecretReveal extends StatefulWidget {
     required this.onDismiss,
     this.extraCopyLabel,
     this.extraCopyValue,
+    this.label,
+    this.twin,
   });
 
   final String warning;
@@ -33,6 +51,10 @@ class SettingsSecretReveal extends StatefulWidget {
   /// A second copy action for the same secret in another shape, never drawn.
   final String? extraCopyLabel;
   final String? extraCopyValue;
+
+  /// Which program takes [value], said where there is a [twin].
+  final String? label;
+  final SettingsSecretTwin? twin;
 
   @override
   State<SettingsSecretReveal> createState() => _SettingsSecretRevealState();
@@ -69,6 +91,45 @@ class _SettingsSecretRevealState extends State<SettingsSecretReveal> {
     });
   }
 
+  Widget _secret(AppTokens tokens, String? label, String value, String said) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s4,
+        children: [
+          if (label != null)
+            Text(
+              label,
+              style: AppText.label.copyWith(color: tokens.textSecondary),
+            ),
+          SelectableText(value, style: AppText.code, semanticsLabel: said),
+        ],
+      );
+
+  Widget _actions(List<Widget> buttons) => Wrap(
+    spacing: AppSpacing.s8,
+    runSpacing: AppSpacing.s8,
+    children: buttons,
+  );
+
+  Widget _copyButton(
+    String label,
+    String text, {
+    AppButtonVariant variant = AppButtonVariant.secondary,
+  }) => AppButton(
+    label: _copiedLabel == label ? 'Copied' : label,
+    variant: variant,
+    size: AppButtonSize.sm,
+    icon: AppIcons.copy,
+    onPressed: () => _copy(label, text),
+  );
+
+  Widget _done() => AppButton(
+    label: 'Done',
+    variant: AppButtonVariant.secondary,
+    size: AppButtonSize.sm,
+    onPressed: widget.onDismiss,
+  );
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -90,41 +151,26 @@ class _SettingsSecretRevealState extends State<SettingsSecretReveal> {
                 ),
               ],
             ),
-            SelectableText(
+            _secret(
+              tokens,
+              widget.label,
               widget.value,
-              style: AppText.code,
-              semanticsLabel: widget.valueSemanticsLabel,
+              widget.valueSemanticsLabel,
             ),
-            Wrap(
-              spacing: AppSpacing.s8,
-              runSpacing: AppSpacing.s8,
-              children: [
-                AppButton(
-                  label: _copiedLabel == widget.copyLabel
-                      ? 'Copied'
-                      : widget.copyLabel,
-                  variant: AppButtonVariant.primary,
-                  size: AppButtonSize.sm,
-                  icon: AppIcons.copy,
-                  onPressed: () => _copy(widget.copyLabel, widget.value),
-                ),
-                if (widget.extraCopyLabel case final label?)
-                  AppButton(
-                    label: _copiedLabel == label ? 'Copied' : label,
-                    variant: AppButtonVariant.secondary,
-                    size: AppButtonSize.sm,
-                    icon: AppIcons.copy,
-                    onPressed: () =>
-                        _copy(label, widget.extraCopyValue ?? widget.value),
-                  ),
-                AppButton(
-                  label: 'Done',
-                  variant: AppButtonVariant.secondary,
-                  size: AppButtonSize.sm,
-                  onPressed: widget.onDismiss,
-                ),
-              ],
-            ),
+            _actions([
+              _copyButton(
+                widget.copyLabel,
+                widget.value,
+                variant: AppButtonVariant.primary,
+              ),
+              if (widget.extraCopyLabel case final label?)
+                _copyButton(label, widget.extraCopyValue ?? widget.value),
+              if (widget.twin == null) _done(),
+            ]),
+            if (widget.twin case final twin?) ...[
+              _secret(tokens, twin.label, twin.value, twin.valueSemanticsLabel),
+              _actions([_copyButton(twin.copyLabel, twin.value), _done()]),
+            ],
             if (_copyFailed)
               const AppErrorState(
                 message:

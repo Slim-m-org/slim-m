@@ -18,6 +18,8 @@ DELETE /channels/$channelId/voice/call-audio
 DELETE /channels/$channelId/voice/heartbeat
 DELETE /debug-logs/$id
 DELETE /devices/$deviceId
+DELETE /discord-import
+DELETE /discord-import/people/$userId
 DELETE /dms/$userId
 DELETE /dms/groups/$channelId
 DELETE /emoji/$emojiId
@@ -75,6 +77,7 @@ PUT /channels/$channelId/voice/deafened
 PUT /channels/$channelId/voice/muted
 PUT /channels/$channelId/watch-session/viewing
 PUT /channels/order
+PUT /discord-import/names
 PUT /favorites/order
 PUT /me/hold-music
 PUT /me/links/steam/sharing

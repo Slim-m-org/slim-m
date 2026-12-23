@@ -27,6 +27,7 @@ import '../../members/providers/member_presence.dart';
 import '../../members/providers/mention_names.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../routing/breakpoints.dart';
+import '../providers/author_is_bot.dart';
 import '../providers/message_extras.dart';
 import '../providers/repost_blocks.dart';
 import '../providers/repost_checker.dart';
@@ -171,6 +172,9 @@ class ThreadParentCard extends ConsumerWidget {
                     fadeColor: tokens.surfaceBase,
                     child: MessageBody(
                       content: content,
+                      maskedLinks: ref.watch(
+                        writesMaskedLinksProvider(parent.parentAuthorId),
+                      ),
                       knownUsernames: knownUsernamesFrom(members),
                       knownRoleNames: knownRoleNamesFrom(members),
                       customEmoji: ref.watch(customEmojiIndexProvider),

@@ -32,16 +32,16 @@ pub(super) enum Order {
         reply: tokio::sync::oneshot::Sender<bool>,
     },
     Members(Box<RequestMembers>),
+    /// The bot has every frame up to this one.
+    Seen(u64),
+    /// An ended session of the bot left something behind.
+    TakeOver,
     /// The bot joins, changes or leaves a call.
     Voice(VoiceAsk),
     /// The bot is out of its call without having asked.
     CallEnded,
     /// Its call goes on behind a new voice connection, which this token opens.
     CallRestarted(String),
-    /// The bot has every frame up to this one.
-    Seen(u64),
-    /// An ended session of the bot left something behind.
-    TakeOver,
     /// Ends the session if no connection holds it.
     EndIfAlone,
     End,

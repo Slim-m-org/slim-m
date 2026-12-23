@@ -141,6 +141,7 @@ pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
     hold_render_slots, set_picture_budget, set_render_deadline, try_hold_render_slots,
 };
+pub(crate) use messages::message_layouts::PieceDto;
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
 pub use module_schedule::run_due as run_scheduled_modules;
@@ -163,6 +164,7 @@ mod overwrite_changes;
 mod overwrites;
 mod page_shell;
 pub mod panic_guard;
+mod picked;
 mod pins;
 mod polls;
 mod post_commit;

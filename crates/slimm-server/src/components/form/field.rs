@@ -11,7 +11,8 @@ const DEFAULT_FIELD_CHARS: usize = 200;
 const MAX_OPTIONS: usize = 25;
 /// Of the kinds that are drawn as a list and not as a menu.
 const MAX_LISTED: usize = 10;
-const MAX_CHOSEN: u8 = 25;
+/// People, roles or channels in one field, and in one menu of a message.
+pub const MAX_CHOSEN: u8 = 25;
 pub const MAX_FILES: u8 = 10;
 const MAX_FILE_TYPES: usize = 10;
 const MAX_FILE_TYPE_CHARS: usize = 16;

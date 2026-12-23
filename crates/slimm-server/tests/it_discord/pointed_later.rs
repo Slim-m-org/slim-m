@@ -68,6 +68,30 @@ async fn a_changed_picture_has_another_token_and_a_removed_one_none() {
 }
 
 #[tokio::test]
+async fn a_layout_shows_the_picture_there_is_now() {
+    let world = world("later-layout", false).await;
+    let media = json!({"url": change(&world, "avatar").await});
+    let gallery = json!({"type": 12, "items": [{"media": media}]});
+    let frame = json!({"type": 17, "components": [gallery]});
+    let sent = json!({"flags": 1 << 15, "components": [frame]});
+    world.say(sent).await;
+    let path = format!("/channels/{}/messages?limit=1", world.general_uuid);
+    let token = async || {
+        let message = world.member_reads(&path).await[0].clone();
+        message["layout"][0]["pieces"][0]["items"][0]["image_token"].clone()
+    };
+    let first = token().await;
+    assert_eq!(status(&world, &first).await, 200);
+    change(&world, "avatar").await;
+    let second = token().await;
+    assert!(second.is_string() && second != first, "{second}");
+    assert_eq!(status(&world, &second).await, 200);
+    let none = json!({"avatar": Value::Null});
+    world.ok("PATCH", "/users/@me", none).await;
+    assert_eq!(token().await, Value::Null);
+}
+
+#[tokio::test]
 async fn a_deleted_emoji_or_account_leaves_no_token() {
     let world = world("later-gone", false).await;
     let shelf = format!("/guilds/{}/emojis", world.guild);
@@ -172,6 +196,13 @@ async fn a_picture_is_taken_by_name_from_nobody_outside() {
     let hook = hook["delivery_path"].as_str().unwrap();
     for name in ours {
         let id = uuid::Uuid::now_v7();
+        let pictures = json!([{"type": "gallery", "items": [{"url": name}]}]);
+        let body = json!({"id": id, "content": "", "layout": pictures});
+        let request = axum::http::Request::post(&path)
+            .header("authorization", format!("Bearer {}", world.bot))
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(body.to_string()));
+        assert_eq!(world.raw(request.unwrap()).await.status, 400, "a layout");
         let body = json!({"id": id, "content": "x", "embeds": named(&name)});
         let sent = world.native(&world.bot, "POST", &path, body).await;
         assert_eq!(sent["embeds"][0]["image_token"], Value::Null, "{sent}");

@@ -20,11 +20,15 @@ class MessageComponentsChanged extends ServerEvent {
     required this.channelId,
     required this.messageId,
     required this.components,
+    this.layout = const [],
   });
 
   final String channelId;
   final String messageId;
   final List<ComponentRow> components;
+
+  /// The layout they stand in now; empty when the message has none.
+  final List<LayoutPiece> layout;
 }
 
 /// A bot replaced or cleared the embeds on its message by editing it; the

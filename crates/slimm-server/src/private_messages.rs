@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Notify;
 
+use crate::components::layout;
 use crate::components::{ComponentRow, INTERACTION_WINDOW_MS};
 use crate::ephemeral::EphemeralMessage;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -278,7 +279,11 @@ impl PrivateMessages {
     ) -> Option<(UserId, Vec<ComponentRow>)> {
         let held = self.get(id).filter(|held| held.recipient_id == person)?;
         let message = held.message;
-        (message.channel_id == channel).then(|| (message.author_id, message.components.clone()))
+        let controls = match &message.layout {
+            Some(layout) => layout::controls(&layout.pieces),
+            None => message.components.clone(),
+        };
+        (message.channel_id == channel).then_some((message.author_id, controls))
     }
 }
 
@@ -300,6 +305,7 @@ mod tests {
             attachments: Vec::new(),
             embeds: Vec::new(),
             components: Vec::new(),
+            layout: None,
         })
     }
 

@@ -487,3 +487,20 @@ async fn an_embed_timestamp_outside_the_calendar_is_dropped_and_the_message_post
     let posted = app.oneshot(post_json(&path, body)).await.unwrap();
     assert_eq!(posted.status(), StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn a_webhook_message_made_of_components_is_refused_and_not_cut_short() {
+    let pieces = json!([{ "type": 10, "content": "the important part" }]);
+    for more in [json!({}), json!({ "content": "disk alert" })] {
+        let mut body = json!({ "flags": 1 << 15, "components": pieces });
+        for (field, value) in more.as_object().unwrap() {
+            body[field] = value.clone();
+        }
+        let (status, posted) = deliver_body("slimm-webhook-pieces", body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{more}");
+        assert_eq!(posted, json!([]), "{more}");
+    }
+    let body = json!({ "flags": 4, "content": "disk alert" });
+    let (status, _) = deliver_body("slimm-webhook-flags", body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "any other flag is let be");
+}

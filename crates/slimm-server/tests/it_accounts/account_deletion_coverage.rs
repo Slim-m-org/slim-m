@@ -181,6 +181,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("link_states", "user_id", OnDelete::Purge),
     ("linked_accounts", "user_id", OnDelete::Purge),
     ("message_forwards", "origin_author_id", OnDelete::Anonymize),
+    ("message_command_causes", "user_id", OnDelete::Purge),
     ("message_mentions", "user_id", OnDelete::Purge),
     ("message_ops", "actor_id", OnDelete::Anonymize),
     ("messages", "author_id", OnDelete::Anonymize),

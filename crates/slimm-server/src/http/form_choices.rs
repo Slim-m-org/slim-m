@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The people, roles, channels and files in a form: what a person may be shown there and may
-//! choose. See docs/decisions/0083-bot-token-reissue-select-menus-and-forms.md.
+//! The people, roles, channels and files in a form or a menu: what a person may be shown there
+//! and may choose. See docs/decisions/0083-bot-token-reissue-select-menus-and-forms.md.
 
 use std::collections::HashSet;
 
@@ -10,6 +10,7 @@ use super::AppState;
 use super::attachment_ids::parse_attachment_ids;
 use super::category_sight::CategorySight;
 use super::error::ApiError;
+use super::messages::parse_uuid;
 use crate::components::INTERACTION_WINDOW_MS;
 use crate::components::form::{Answers, ChannelKind, FieldKind, Form, FormField};
 use crate::form_files::FormFile;
@@ -37,6 +38,29 @@ pub(super) struct Asking<'a> {
     pub(super) channel: ChannelId,
 }
 
+/// What a field or a menu takes.
+#[derive(Clone, Copy)]
+pub(super) struct Wanted<'a> {
+    pub(super) kind: FieldKind,
+    pub(super) channel_kinds: &'a [ChannelKind],
+}
+
+impl<'a> From<&'a FormField> for Wanted<'a> {
+    fn from(field: &'a FormField) -> Self {
+        Self {
+            kind: field.kind,
+            channel_kinds: &field.channel_kinds,
+        }
+    }
+}
+
+impl Wanted<'_> {
+    /// Whether channels of this kind are taken. Where none is named, all are.
+    pub(super) fn takes(self, kind: ChannelKind) -> bool {
+        self.channel_kinds.is_empty() || self.channel_kinds.contains(&kind)
+    }
+}
+
 /// What is looked up once for a whole form.
 #[derive(Default)]
 struct Sight {
@@ -50,12 +74,14 @@ impl Asking<'_> {
     /// Leaves out of what is chosen from the start whatever this person is not shown.
     pub(super) async fn narrow(&self, form: &mut Form) -> Result<(), ApiError> {
         let chosen = |field: &FormField| !field.default_values.is_empty();
-        let sight = self.sight(form.fields.iter().filter(|field| chosen(field)));
+        let asked = form.fields.iter().filter(|field| chosen(field));
+        let sight = self.sight(asked.map(Wanted::from));
         let sight = sight.await?;
         for field in &mut form.fields {
             let mut kept = Vec::new();
             for id in std::mem::take(&mut field.default_values) {
-                if self.refusal(field, &id, &sight).await?.is_none() {
+                let wanted = Wanted::from(&*field);
+                if self.refusal(wanted, &id, &sight).await?.is_none() {
                     kept.push(id);
                 }
             }
@@ -75,7 +101,8 @@ impl Asking<'_> {
             let chosen = answers.choices.get(&field.custom_id);
             answered.extend(chosen.filter(|ids| !ids.is_empty()).map(|ids| (field, ids)));
         }
-        let sight = self.sight(answered.iter().map(|(field, _)| *field)).await?;
+        let sight = self.sight(answered.iter().map(|(field, _)| Wanted::from(*field)));
+        let sight = sight.await?;
         let mut files: Vec<AttachmentSummary> = Vec::new();
         for (field, ids) in answered {
             if field.kind == FieldKind::Files {
@@ -86,7 +113,7 @@ impl Asking<'_> {
                 }
             } else if field.kind.is_of_ids() {
                 for id in ids {
-                    if let Some(said) = self.refusal(field, id, &sight).await? {
+                    if let Some(said) = self.refusal(field.into(), id, &sight).await? {
                         return Err(ApiError::BadRequest(said));
                     }
                 }
@@ -98,12 +125,32 @@ impl Asking<'_> {
         }
     }
 
-    async fn sight(&self, fields: impl Iterator<Item = &FormField>) -> Result<Sight, ApiError> {
+    /// `ids` in one spelling, once each may be chosen from a menu of a message.
+    pub(super) async fn picked_in_menu(
+        &self,
+        wanted: Wanted<'_>,
+        ids: &[String],
+    ) -> Result<Vec<String>, ApiError> {
+        let sight = self.sight(std::iter::once(wanted)).await?;
+        let mut chosen = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(said) = self.refusal(wanted, id, &sight).await? {
+                return Err(ApiError::BadRequest(said));
+            }
+            let id = parse_uuid(id)?.to_string();
+            if chosen.contains(&id) {
+                return Err(ApiError::BadRequest("a menu names the same choice twice"));
+            }
+            chosen.push(id);
+        }
+        Ok(chosen)
+    }
+
+    async fn sight(&self, asked: impl Iterator<Item = Wanted<'_>>) -> Result<Sight, ApiError> {
         let (mut has_roles, mut has_categories) = (false, false);
-        for field in fields {
-            has_roles |= matches!(field.kind, FieldKind::Roles | FieldKind::PeopleAndRoles);
-            has_categories |=
-                field.kind == FieldKind::Channels && takes(field, ChannelKind::Category);
+        for one in asked {
+            has_roles |= matches!(one.kind, FieldKind::Roles | FieldKind::PeopleAndRoles);
+            has_categories |= one.kind == FieldKind::Channels && one.takes(ChannelKind::Category);
         }
         let mut sight = Sight::default();
         if has_roles {
@@ -136,7 +183,7 @@ impl Asking<'_> {
     /// Why the person may not choose this, or `None` when they may.
     async fn refusal(
         &self,
-        field: &FormField,
+        wanted: Wanted<'_>,
         id: &str,
         sight: &Sight,
     ) -> Result<Option<&'static str>, ApiError> {
@@ -144,20 +191,20 @@ impl Asking<'_> {
             return Ok(Some("a field's choice is not an id"));
         };
         let has_role = sight.roles.contains(&RoleId(id));
-        Ok(match field.kind {
+        Ok(match wanted.kind {
             FieldKind::Roles => (!has_role).then_some(NO_ROLE),
             FieldKind::PeopleAndRoles if has_role => None,
             FieldKind::People | FieldKind::PeopleAndRoles => {
                 let is_there = self.state.store.is_member(UserId(id)).await?;
                 (!is_there).then_some(NO_PERSON)
             }
-            _ => self.channel_refusal(field, id, sight).await?,
+            _ => self.channel_refusal(wanted, id, sight).await?,
         })
     }
 
     async fn channel_refusal(
         &self,
-        field: &FormField,
+        wanted: Wanted<'_>,
         id: Uuid,
         sight: &Sight,
     ) -> Result<Option<&'static str>, ApiError> {
@@ -175,7 +222,7 @@ impl Asking<'_> {
         if !sees(self.person).await? {
             return Ok(Some(NO_CHANNEL));
         }
-        if !takes(field, kind_of(&channel)) {
+        if !wanted.takes(kind_of(&channel)) {
             return Ok(Some(WRONG_CHANNEL));
         }
         let is_shown = sees(self.bot).await?;
@@ -249,12 +296,7 @@ impl Asking<'_> {
     }
 }
 
-/// Whether the field takes channels of this kind. One that names none takes all.
-fn takes(field: &FormField, kind: ChannelKind) -> bool {
-    field.channel_kinds.is_empty() || field.channel_kinds.contains(&kind)
-}
-
-fn kind_of(channel: &Channel) -> ChannelKind {
+pub(super) fn kind_of(channel: &Channel) -> ChannelKind {
     match channel.kind.as_str() {
         _ if channel.private_under.is_some() => ChannelKind::PrivateThread,
         _ if channel.parent_message_id.is_some() => ChannelKind::Thread,

@@ -15,6 +15,7 @@ import '../../members/providers/presence_view.dart';
 import '../providers/reaction_users.dart';
 import '../../members/providers/user_profiles.dart';
 import 'author_label.dart';
+import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../../widgets/sheet_item_list.dart';
 import '../../emoji/providers/standard_emoji.dart';
@@ -133,21 +134,24 @@ class ReactionUsersBody extends ConsumerWidget {
   }
 }
 
-class _Title extends StatelessWidget {
+class _Title extends ConsumerWidget {
   const _Title({required this.reaction, required this.customEmoji});
 
   final api.ReactionSummary reaction;
   final Map<String, String> customEmoji;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final customId = customEmojiIdFor(reaction.emoji, customEmoji);
+    final own = customId == null
+        ? null
+        : ref.watch(botEmojiNamesProvider.select((m) => m[customId]));
     final count = reaction.count;
     final words = '$count ${count == 1 ? 'person' : 'people'}';
     return Semantics(
       header: true,
-      label: '${reaction.emoji}, $words',
+      label: '${own ?? reaction.emoji}, $words',
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(

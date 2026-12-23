@@ -48,6 +48,7 @@ Future<List<String>> _pump(
   WidgetTester tester, {
   String? tokenName = 'Helper',
   int reissueStatus = 200,
+  String? discordToken,
   int botCount = 1,
   Size size = const Size(800, 2400),
   Future<void>? hold,
@@ -79,7 +80,11 @@ Future<List<String>> _pump(
             posted.add(request.url.path);
             await hold;
             return reissueStatus == 200
-                ? _json({'bot': _bot(), 'token': _newToken})
+                ? _json({
+                    'bot': _bot(),
+                    'token': _newToken,
+                    'discord_token': discordToken,
+                  })
                 : _json({'error': 'no such bot'}, reissueStatus);
           }
           if (request.method == 'POST' && request.url.path == '/bots') {
@@ -160,11 +165,56 @@ void main() {
     await tester.tap(find.widgetWithText(AppButton, 'Copy env block'));
     await tester.pump();
     expect(copied, contains('SLIMM_BOT_TOKEN=$_newToken'));
+    expect(find.text('For a slim-m bot'), findsNothing, reason: 'one token');
 
     await tester.tap(find.widgetWithText(AppButton, 'Done'));
     await tester.pumpAndSettle();
     expect(find.textContaining(_newToken), findsNothing);
   });
+
+  for (final width in [800.0, 390.0]) {
+    testWidgets('both shapes of the token say which bot takes them at $width', (
+      tester,
+    ) async {
+      const theirs = 'MDE5OTk5.Zm9v.c2xpbWJvdF9mcmVzaDAxMjM0NTY3ODlhYmNkZWY';
+      final copied = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text']);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await _pump(tester, discordToken: theirs, size: Size(width, 2400));
+      await openBotMenu(tester);
+      await tester.tap(botMenuItem('Re-issue token'));
+      await pumpFrames(tester);
+      await tester.tap(find.widgetWithText(AppButton, 'Re-issue').last);
+      await pumpFrames(tester, frames: 30);
+
+      final order = [
+        'For a slim-m bot',
+        _newToken,
+        'For a bot written for Discord',
+        theirs,
+      ].map((text) => tester.getRect(find.text(text)).top).toList();
+      expect(order, [...order]..sort());
+      for (final label in ['Copy token', 'Copy Discord token']) {
+        await tester.tap(find.widgetWithText(AppButton, label));
+        await tester.pump();
+      }
+      expect(copied, [_newToken, theirs]);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.widgetWithText(AppButton, 'Done'));
+      await pumpFrames(tester);
+      expect(find.text(theirs), findsNothing);
+      expect(find.text(_newToken), findsNothing);
+    });
+  }
 
   testWidgets('a token issued after its row left the list is still shown', (
     tester,

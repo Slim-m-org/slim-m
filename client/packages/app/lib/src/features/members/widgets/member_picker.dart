@@ -19,15 +19,21 @@ import '../providers/member_presence.dart' show membersProvider;
 const _listMaxHeightFraction = 0.6;
 
 /// Opens the picker and resolves to the chosen member, or null if dismissed.
-Future<api.UserProfile?> pickMember(BuildContext context) =>
-    showAppSheet<api.UserProfile>(
-      context,
-      builder: (context) => const MemberPicker(),
-    );
+///
+/// Whoever is in [without] is not offered.
+Future<api.UserProfile?> pickMember(
+  BuildContext context, {
+  Set<String> without = const {},
+}) => showAppSheet<api.UserProfile>(
+  context,
+  builder: (context) => MemberPicker(without: without),
+);
 
 /// Watches [membersProvider] itself so the list stays alive while open.
 class MemberPicker extends ConsumerStatefulWidget {
-  const MemberPicker({super.key});
+  const MemberPicker({super.key, this.without = const {}});
+
+  final Set<String> without;
 
   @override
   ConsumerState<MemberPicker> createState() => _MemberPickerState();
@@ -139,7 +145,9 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
   ) {
     _shown = [
       for (final member in list)
-        if (memberMatchesQuery(member, _query)) member,
+        if (!widget.without.contains(member.id) &&
+            memberMatchesQuery(member, _query))
+          member,
     ];
     if (_shown.isEmpty) {
       return const Padding(

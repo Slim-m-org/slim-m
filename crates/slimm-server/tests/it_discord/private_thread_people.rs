@@ -35,6 +35,21 @@ async fn a_mention_brings_somebody_into_a_private_thread() {
 }
 
 #[tokio::test]
+async fn a_layout_brings_in_whom_it_may_ping() {
+    let world = World::with("private-layout", KEEPER).await;
+    let thread = world.private_thread("Ticket").await;
+    let path = format!("{}/messages", at(&thread));
+    let text = format!("<@{}> hello", world.member_number());
+    let mut laid = json!({"flags": 1 << 15, "components": [{"type": 10, "content": text}]});
+    laid["allowed_mentions"] = json!({"parse": []});
+    world.ok("POST", &path, laid.clone()).await;
+    assert_eq!(world.member_gets_to("Ticket").await, (false, false));
+    laid["allowed_mentions"] = json!({"parse": ["users"]});
+    world.ok("POST", &path, laid).await;
+    assert_eq!(world.member_gets_to("Ticket").await, (true, true));
+}
+
+#[tokio::test]
 async fn a_refused_message_brings_nobody_in() {
     let (world, limiter, key) = limited_with("private-refused", KEEPER).await;
     let thread = world.private_thread("Ticket").await;

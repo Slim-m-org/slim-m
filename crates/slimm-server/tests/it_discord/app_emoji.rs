@@ -175,6 +175,37 @@ async fn others_neither_write_with_it_nor_change_it_but_join_its_reaction() {
     );
 }
 
+/// On buttons, menus and in a layout's text, for the bot whose it is and no other.
+#[tokio::test]
+async fn controls_and_layouts_draw_it_for_its_bot_alone() {
+    let world = World::start("app-emoji-controls").await;
+    let own = world.own_emoji("blob").await;
+    let native = world.native_list(true).await[0]["name"].clone();
+    let native = native.as_str().unwrap();
+    let emoji = json!({"id": own["id"], "name": "blob"});
+    let button = json!({"type": 2, "style": 1, "custom_id": "b", "label": "Go", "emoji": emoji});
+    let row = json!({"type": 1, "components": [button]});
+    let text = json!({"type": 10, "content": format!("so {}", written(&own))});
+    let plain = json!({"content": "x", "components": [row]});
+    let layout = json!({"flags": 1 << 15, "components": [text, row]});
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let messages = format!("/channels/{}/messages", world.general);
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    for (body, places) in [(plain, 1), (layout, 3)] {
+        world.say(body.clone()).await;
+        let shown = world.member_reads(&path).await[0].clone();
+        let drawn = |shown: &Value| {
+            let kept = [&shown["components"], &shown["layout"]];
+            json!(kept).to_string().matches(native).count()
+        };
+        assert_eq!(drawn(&shown), places, "{shown}");
+        let theirs = world.call_as(&other, "POST", &messages, body).await;
+        assert_eq!(theirs.status, 200, "{}", theirs.body);
+        let shown = world.member_reads(&path).await[0].clone();
+        assert_eq!(drawn(&shown), 0, "{shown}");
+    }
+}
+
 #[tokio::test]
 async fn bots_fill_up_their_own_places_only() {
     let world = World::start("app-emoji-bounds").await;

@@ -359,6 +359,38 @@ async fn a_word_filter_masks_a_bots_embeds_and_buttons_on_send_edit_and_change()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_word_filter_reads_every_text_of_a_layout() {
+    let w = world("slimm-paths-mask-layout").await;
+    let channel = general(&w).await;
+    let (_, token) = bot(&w).await;
+    install_masker(&w).await;
+    let uri = format!("/channels/{channel}/messages");
+    let layout = json!([
+        { "type": "text", "content": BANNED },
+        { "type": "container", "pieces": [
+            { "type": "section", "texts": [BANNED], "button":
+                { "label": BANNED, "style": "primary", "custom_id": "a" } },
+            { "type": "gallery", "items": [
+                { "url": "https://example.com/a.png", "description": BANNED }] },
+            { "type": "row", "buttons": [
+                { "label": BANNED, "style": "primary", "custom_id": "b" }] }] },
+    ]);
+    let id = MessageId::generate().to_string();
+    let send = json!({ "id": id, "content": "", "layout": layout });
+    let (status, sent) = w.call_json_as(&token, ("POST", &uri), send).await;
+    assert_eq!(status, 200, "{sent}");
+    let edit = json!({ "content": "", "layout": layout });
+    let one = format!("{uri}/{id}");
+    let (status, edited) = w.call_json_as(&token, ("PATCH", &one), edit).await;
+    assert_eq!(status, 200, "{edited}");
+    for shown in [sent, edited, only_message(&w, channel).await] {
+        assert!(!shown.to_string().contains(BANNED), "{shown}");
+        let masked = shown["layout"].to_string().matches("masked").count();
+        assert_eq!(masked, 5, "{shown}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_retried_send_cannot_add_embeds_the_filter_never_read() {
     let w = world("slimm-paths-retry-embeds").await;
     let channel = general(&w).await;

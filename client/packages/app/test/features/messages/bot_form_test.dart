@@ -5,131 +5,26 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/messages/providers/bot_forms.dart';
-import 'package:slimm_app/src/features/messages/widgets/bot_form_gate.dart';
 import 'package:slimm_app/src/features/messages/widgets/bot_form_sheet.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
-import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
-import 'package:slimm_test_support/slimm_test_support.dart';
 
-const _form = api.BotForm(
-  customId: 'remind',
-  title: 'Remind me',
-  submitLabel: 'Set reminder',
-  fields: [
-    api.BotFormField(
-      customId: 'what',
-      label: 'What',
-      placeholder: 'Water the plants',
-      maxLength: 40,
-    ),
-    api.BotFormField(
-      customId: 'note',
-      label: 'Note',
-      required: false,
-      multiline: true,
-      value: 'weekly',
-    ),
-  ],
-);
-
-class _Harness {
-  _Harness(this.events, this.requests, this.paths);
-
-  final StreamController<api.ServerEvent> events;
-  final List<Map<String, dynamic>> requests;
-  final List<String> paths;
-}
-
-Future<_Harness> _pump(
-  WidgetTester tester, {
-  int status = 200,
-  double width = 1280,
-  List<Override> overrides = const [],
-}) async {
-  tester.view.physicalSize = Size(width, 900);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.reset);
-  final events = StreamController<api.ServerEvent>.broadcast();
-  addTearDown(events.close);
-  final requests = <Map<String, dynamic>>[];
-  final paths = <String>[];
-  final container = ProviderContainer(
-    overrides: [
-      ...overrides,
-      liveEventsProvider.overrideWithValue(events.stream),
-      apiProvider.overrideWith((ref) {
-        final client = testApi(
-          (request) async {
-            paths.add(request.url.path);
-            requests.add(jsonDecode(request.body) as Map<String, dynamic>);
-            return http.Response(
-              jsonEncode({'id': requests.last['id'], 'created_at': 1}),
-              status,
-              headers: {'content-type': 'application/json'},
-            );
-          },
-          session: api.SessionStore(
-            tokens: const api.TokenPair(
-              userId: 'u1',
-              accessToken: 'a',
-              refreshToken: 'r',
-              accessExpiresAt: 4102444800000,
-            ),
-          ),
-        );
-        ref.onDispose(client.close);
-        return client;
-      }),
-    ],
-  );
-  addTearDown(container.dispose);
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
-          body: BotFormGate(child: Center(child: Text('channel'))),
-        ),
-      ),
-    ),
-  );
-  return _Harness(events, requests, paths);
-}
-
-Future<void> _open(WidgetTester tester, _Harness h) async {
-  h.events.add(
-    const api.InteractionForm(
-      interactionId: 'i1',
-      channelId: 'c1',
-      messageId: 'm1',
-      form: _form,
-    ),
-  );
-  await tester.pump();
-  await tester.pumpAndSettle();
-}
-
-AppButton _submit(WidgetTester tester) =>
-    tester.widget<AppButton>(find.widgetWithText(AppButton, 'Set reminder'));
+import 'bot_form_harness.dart';
 
 void main() {
   testWidgets('a form frame opens the form wherever the member is', (
     tester,
   ) async {
-    final h = await _pump(tester);
+    final h = await pumpBotForm(tester);
     expect(find.text('Remind me'), findsNothing);
-    await _open(tester, h);
+    await openBotForm(tester, h);
 
     expect(find.text('Remind me'), findsOneWidget);
     expect(find.text('What'), findsOneWidget);
@@ -140,13 +35,13 @@ void main() {
   testWidgets('submit waits for the required field, then sends every field', (
     tester,
   ) async {
-    final h = await _pump(tester);
-    await _open(tester, h);
-    expect(_submit(tester).disabled, isTrue);
+    final h = await pumpBotForm(tester);
+    await openBotForm(tester, h);
+    expect(submitButton(tester).disabled, isTrue);
 
     await tester.enterText(find.byType(TextField).first, 'water plants');
     await tester.pump();
-    expect(_submit(tester).disabled, isFalse);
+    expect(submitButton(tester).disabled, isFalse);
     await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
     await tester.pump();
 
@@ -175,8 +70,8 @@ void main() {
   testWidgets('an answer to some other press leaves the form open', (
     tester,
   ) async {
-    final h = await _pump(tester);
-    await _open(tester, h);
+    final h = await pumpBotForm(tester);
+    await openBotForm(tester, h);
     await tester.enterText(find.byType(TextField).first, 'x');
     await tester.pump();
     await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
@@ -193,8 +88,8 @@ void main() {
   testWidgets('silence says so inline, and retry sends it again', (
     tester,
   ) async {
-    final h = await _pump(tester);
-    await _open(tester, h);
+    final h = await pumpBotForm(tester);
+    await openBotForm(tester, h);
     await tester.enterText(find.byType(TextField).first, 'x');
     await tester.pump();
     await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
@@ -215,8 +110,8 @@ void main() {
   testWidgets('a bot that answers after the timeout still closes the form', (
     tester,
   ) async {
-    final h = await _pump(tester);
-    await _open(tester, h);
+    final h = await pumpBotForm(tester);
+    await openBotForm(tester, h);
     await tester.enterText(find.byType(TextField).first, 'x');
     await tester.pump();
     await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
@@ -237,14 +132,14 @@ void main() {
   testWidgets(
     'a form arriving in an idle app schedules the frame that shows it',
     (tester) async {
-      final h = await _pump(tester);
+      final h = await pumpBotForm(tester);
       await tester.pump();
       expect(tester.binding.hasScheduledFrame, isFalse);
       h.events.add(
         const api.InteractionForm(
           interactionId: 'i1',
           channelId: 'c1',
-          form: _form,
+          form: remindForm,
         ),
       );
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -255,22 +150,22 @@ void main() {
   testWidgets('the form says a bot opened it and where the input goes', (
     tester,
   ) async {
-    final h = await _pump(tester);
-    await _open(tester, h);
+    final h = await pumpBotForm(tester);
+    await openBotForm(tester, h);
     expect(find.textContaining('opened by a bot'), findsOneWidget);
     expect(find.textContaining('not to slim-m'), findsOneWidget);
   });
 
   for (final width in [1280.0, 390.0]) {
     testWidgets('the form has one close button at $width wide', (tester) async {
-      final h = await _pump(tester, width: width);
-      await _open(tester, h);
+      final h = await pumpBotForm(tester, width: width);
+      await openBotForm(tester, h);
       expect(find.byTooltip('Close'), findsOneWidget);
     });
   }
 
   testWidgets('the form names the bot that opened it', (tester) async {
-    final h = await _pump(
+    final h = await pumpBotForm(
       tester,
       overrides: [
         userProfileProvider('b1').overrideWith(
@@ -288,7 +183,7 @@ void main() {
         interactionId: 'i1',
         channelId: 'c1',
         botId: 'b1',
-        form: _form,
+        form: remindForm,
       ),
     );
     await tester.pump();
@@ -299,8 +194,8 @@ void main() {
   testWidgets('a form the server no longer has is explained inline', (
     tester,
   ) async {
-    final h = await _pump(tester, status: 404);
-    await _open(tester, h);
+    final h = await pumpBotForm(tester, status: 404);
+    await openBotForm(tester, h);
     await tester.enterText(find.byType(TextField).first, 'x');
     await tester.pump();
     await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
@@ -311,9 +206,45 @@ void main() {
     expect(find.text('Remind me'), findsOneWidget);
   });
 
+  for (final width in [1280.0, 390.0]) {
+    testWidgets('what was entered is not lost without a question at $width', (
+      tester,
+    ) async {
+      final h = await pumpBotForm(tester, width: width);
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+
+      Future<void> outside() async {
+        await tester.tapAt(const Offset(4, 4));
+        await settle();
+      }
+
+      await openBotForm(tester, h);
+      await outside();
+      expect(find.text('Remind me'), findsNothing, reason: 'nothing entered');
+      await openBotForm(tester, h);
+      await tester.enterText(find.widgetWithText(AppInput, 'weekly'), 'daily');
+      await tester.pump();
+      await outside();
+      expect(find.text('Close this form?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await settle();
+      expect(find.text('daily'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await settle();
+      await tester.tap(find.text('Close form'));
+      await settle();
+      expect(find.text('Remind me'), findsNothing);
+      expect(h.requests, isEmpty);
+    });
+  }
+
   testWidgets('the form fits a phone', (tester) async {
-    final h = await _pump(tester, width: 390);
-    await _open(tester, h);
+    final h = await pumpBotForm(tester, width: 390);
+    await openBotForm(tester, h);
     expect(find.text('Remind me'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final size = tester.getSize(find.widgetWithText(AppButton, 'Set reminder'));
@@ -332,7 +263,7 @@ void main() {
       const api.InteractionForm(
         interactionId: 'i1',
         channelId: 'c1',
-        form: _form,
+        form: remindForm,
       ),
     );
     await Future<void>.delayed(Duration.zero);

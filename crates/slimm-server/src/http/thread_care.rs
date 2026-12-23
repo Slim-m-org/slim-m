@@ -32,7 +32,10 @@ const FULL: &str = "the thread has too many members";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/channels/{channel_id}/thread-lock", put(lock))
+        .route(
+            "/channels/{channel_id}/thread-lock",
+            get(standing).put(lock),
+        )
         .route("/channels/{channel_id}/thread-members", get(list))
         .route(
             "/channels/{channel_id}/thread-members/{user_id}",
@@ -137,6 +140,26 @@ impl Thread {
             state.hub.publish(event);
         }
     }
+}
+
+#[derive(Serialize)]
+struct LockDto {
+    locked: bool,
+    /// `null` for a thread that is not private.
+    invitable: Option<bool>,
+}
+
+async fn standing(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    Path(channel_id): Path<String>,
+    State(state): State<AppState>,
+) -> Result<Json<LockDto>, ApiError> {
+    let thread = thread(&state, ctx.user_id, &channel_id).await?;
+    let private = state.store.private_thread(thread.id).await?;
+    Ok(Json(LockDto {
+        locked: state.store.thread_is_locked(thread.id).await?,
+        invitable: private.map(|one| one.invitable),
+    }))
 }
 
 #[derive(Deserialize)]

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// The words and sums the screens for moving a server share.
+library;
+
+import 'dart:math' as math;
+
+import 'package:slimm_api/api.dart';
+
+import '../../../format.dart';
+
+/// `1 channel`, `1,204 channels`.
+String countOf(int n, String one, String many) =>
+    '${formatCount(n)} ${n == 1 ? one : many}';
+
+/// "about 3 minutes": what is known this roughly should not look exact.
+String roughTime(int seconds) {
+  if (seconds < 60) return 'less than a minute';
+  final minutes = (seconds / 60).round();
+  if (minutes < 90) return 'about ${countOf(minutes, 'minute', 'minutes')}';
+  return 'about ${countOf((minutes / 60).round(), 'hour', 'hours')}';
+}
+
+/// Discord hands out this many messages a second for each channel.
+const _messagesPerSecond = 100;
+
+/// Channels are read side by side, so the largest decides; null when Discord
+/// counted none of them.
+int? estimatedSeconds(Iterable<DiscordImportChannel> chosen) {
+  final counts = [
+    for (final channel in chosen)
+      if (channel.messages case final messages?) messages,
+  ];
+  if (counts.isEmpty) return null;
+  return (counts.reduce(math.max) / _messagesPerSecond).ceil();
+}
+
+/// Which private threads of [chosen] stay on Discord when only [fit] fit; null
+/// when all of them come along.
+({String words, bool isKnown})? threadsLeftBehind(
+  Iterable<DiscordImportChannel> chosen,
+  int? fit,
+) {
+  final all = chosen.fold(0, (sum, c) => sum + (c.privateThreads ?? 0));
+  if (fit != null && all > fit) {
+    return (
+      words:
+          'These channels have ${formatCount(all)} private threads and '
+          '${formatCount(fit)} fit. The ones that rested longest stay on '
+          'Discord. The report names the channels.',
+      isKnown: true,
+    );
+  }
+  final uncounted = chosen.any(
+    (c) => c.kind == 'text' && c.privateThreads == null,
+  );
+  if (fit != null && !uncounted) return null;
+  return (
+    words:
+        'A Space takes at most ${formatCount(fit ?? 4000)} private threads. '
+        'The report names what stays on Discord.',
+    isKnown: false,
+  );
+}
+
+/// How much is copied, at most 1 because Discord's own count is not exact.
+double copiedShare(DiscordImportProgress progress) =>
+    _share(progress.messages, progress.messagesExpected);
+
+/// How much of what is here a later copy has compared.
+double comparedShare(DiscordImportProgress progress) =>
+    _share(progress.messagesChecked, progress.messagesToCheck);
+
+double _share(int done, int all) => all <= 0 ? 0 : math.min(1, done / all);
+
+/// What [import] is doing.
+String workWords(DiscordImport import) => switch (import.phase) {
+  'structure' => 'Making the channels and roles.',
+  'people' => 'Bringing the people over.',
+  'history' when import.progress.messagesToCheck > 0 =>
+    'Comparing the messages and copying new ones.',
+  'history' => 'Copying the messages.',
+  'finishing' => 'Checking that nothing is missing.',
+  _ => 'Copying.',
+};
+
+/// Letters no keyboard types: small capitals, raised ones, full width and
+/// mathematical letters, and an accent stored apart from its letter.
+final _styled = RegExp(
+  r'[\u0250-\u036F\u1D00-\u1DBF\u2070-\u209F\u2100-\u214F\uA720-\uA7FF'
+  r'\uFF00-\uFFEF\u{1D400}-\u{1D7FF}]',
+  unicode: true,
+);
+
+final _curly = {
+  RegExp('[\u2018\u2019\u00B4`]'): "'",
+  RegExp('[\u201C\u201D\u201E]'): '"',
+  RegExp('[\u2010-\u2015]'): '-',
+};
+
+/// What is compared: the letters and digits alone. The rest differs between
+/// keyboards, and some of it cannot be seen.
+String _bare(String text) => foldMarks(
+  text,
+).replaceAll(RegExp(r'[^\p{L}\p{Nd}]', unicode: true), '').toLowerCase();
+
+/// The word for a name that nobody could type.
+const String removalWord = 'remove';
+
+/// What somebody has to type before the copy of [name] goes: the name as a
+/// keyboard has it, or [removalWord].
+String removalPhrase(String name) {
+  if (_bare(name).isEmpty || _styled.hasMatch(name)) return removalWord;
+  var shown = name.replaceAll(
+    RegExp(r'[\uFE00-\uFE0F\u20E3\u200B-\u200F]'),
+    '',
+  );
+  for (final MapEntry(key: curly, value: plain) in _curly.entries) {
+    shown = shown.replaceAll(curly, plain);
+  }
+  return shown
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{Nd}\x20-\x7E]', unicode: true), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+}
+
+/// Whether [typed] is [phrase], whatever its capitals and signs.
+bool confirmsRemoval(String typed, String phrase) =>
+    _bare(typed) == _bare(phrase);

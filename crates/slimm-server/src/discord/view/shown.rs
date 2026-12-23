@@ -10,17 +10,20 @@ use uuid::Uuid;
 use super::View;
 use crate::discord::cdn;
 use crate::discord::native::dto::{Attachment as NativeFile, Message};
+use crate::discord::origin::Origin;
 use crate::ids::{MessageId, UserId};
 
 /// A message as it is before it is any bot's own.
 pub(crate) struct Shown {
     /// What was translated, so a bot that is shown something else is noticed.
     from: Message,
+    /// Where the addresses in it lead, which can differ from bot to bot.
+    origin: Origin,
     wire: WireMessage,
     guild: Option<Snowflake>,
     member: Option<Member>,
-    /// The files of the message it replies to.
-    parent_files: Vec<NativeFile>,
+    /// The message it replies to, and that one's files.
+    parent: Option<(Uuid, Vec<NativeFile>)>,
     /// False when the message it replies to looks different to each bot.
     for_everybody: bool,
 }
@@ -92,9 +95,10 @@ impl View {
             // What came through a webhook is by no member, though a bot sent it.
             member: member.filter(|_| wire.webhook_id.is_none()),
             wire,
+            origin: self.origin.clone(),
             guild,
             for_everybody,
-            parent_files: parent.map(|parent| parent.attachments).unwrap_or_default(),
+            parent: parent.map(|parent| (parent.id, parent.attachments)),
             from,
         })
     }
@@ -109,9 +113,12 @@ impl View {
         if message.mentions_me {
             self.mention_bot(&mut wire).await?;
         }
-        self.own_links(&mut wire, &message.attachments).await?;
-        if let Some(Some(parent)) = &mut wire.referenced_message {
-            self.own_links(parent, &shown.parent_files).await?;
+        let files = (message.id, message.attachments.as_slice());
+        self.own_links(&mut wire, files, &shown.origin).await?;
+        if let Some(Some(parent)) = &mut wire.referenced_message
+            && let Some((id, files)) = &shown.parent
+        {
+            self.own_links(parent, (*id, files), &shown.origin).await?;
         }
         Ok(ToldMessage {
             wire,
@@ -128,27 +135,37 @@ impl View {
         Ok(())
     }
 
-    /// A file's address is good for the bot it was made for alone.
-    async fn own_links(&self, wire: &mut WireMessage, files: &[NativeFile]) -> anyhow::Result<()> {
+    /// A file's address is good for the bot it was made for alone. Each is found by the file's
+    /// number, since a file that the layout shows is not among the attachments.
+    async fn own_links(
+        &self,
+        wire: &mut WireMessage,
+        (message, files): (Uuid, &[NativeFile]),
+        before: &Origin,
+    ) -> anyhow::Result<()> {
         let key = self.store().discord_key().await?;
-        for (shown, native) in wire.attachments.iter_mut().zip(files) {
-            let link = cdn::FileLink {
-                channel: wire.channel_id,
-                id: shown.id,
+        for native in files {
+            let id = cdn::file_id(message, &native.id);
+            let place = cdn::place(wire.channel_id, id);
+            let (old, new) = (before.http(&place), self.origin.http(&place));
+            let own = cdn::Signed {
                 hash: &native.id,
-                name: &shown.filename,
                 reader: self.bot().0,
                 access: cdn::Access::on_message(native.private),
             };
-            let own = self.origin.http(&link.signed_path(&key));
-            let before = std::mem::replace(&mut shown.url, own.clone());
-            shown.proxy_url.clone_from(&own);
-            for address in wire.embeds.iter_mut().flat_map(super::embeds::addresses) {
-                if *address == before {
-                    address.clone_from(&own);
+            let own = own.query(&key);
+            let change = |address: &str| {
+                let (name, _) = address.strip_prefix(&old)?.split_once('?')?;
+                Some(format!("{new}{name}?{own}"))
+            };
+            let files = wire.attachments.iter_mut();
+            let files = files.flat_map(|file| [&mut file.url, &mut file.proxy_url]);
+            let embeds = wire.embeds.iter_mut().flat_map(super::embeds::addresses);
+            for address in files.chain(embeds) {
+                if let Some(own) = change(address) {
+                    *address = own;
                 }
             }
-            let change = |address: &str| (address == before).then(|| own.clone());
             readdress(&mut wire.components, &change);
         }
         Ok(())

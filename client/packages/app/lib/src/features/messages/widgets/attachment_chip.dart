@@ -76,18 +76,23 @@ class _AttachmentChipState extends ConsumerState<AttachmentChip>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Flexible, not a bare Text: a long real filename would otherwise overflow the row.
+                  // With large text the size goes below the name, where beside it there is no room.
                   Flexible(
-                    child: ShortFileName(
-                      attachment.filename,
-                      style: AppText.ui.copyWith(color: tokens.textPrimary),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.s8),
-                  Text(
-                    formatByteSize(attachment.size),
-                    style: AppText.caption.copyWith(
-                      color: tokens.textSecondary,
+                    child: Wrap(
+                      spacing: AppSpacing.s8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ShortFileName(
+                          attachment.filename,
+                          style: AppText.ui.copyWith(color: tokens.textPrimary),
+                        ),
+                        Text(
+                          formatByteSize(attachment.size),
+                          style: AppText.caption.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: AppSpacing.s8),

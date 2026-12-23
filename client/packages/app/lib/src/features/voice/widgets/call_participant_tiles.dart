@@ -18,11 +18,13 @@ import 'second_clock.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../members/widgets/user_avatar.dart';
+import '../providers/bot_in_call.dart';
 import 'video_label_pill.dart';
 
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
+        hearsBadgeKey,
         hiddenShareBadgeKey,
         poorConnectionBadgeKey,
         poorConnectionLabel,
@@ -151,7 +153,7 @@ class CallParticipantTile extends StatelessWidget {
   /// The server has them in the call and this device's call has not delivered them, so no state is known.
   bool get _pending => participant.presence == CallPresence.connecting;
 
-  bool get _botHears => isBot && !participant.isDeafened && !_pending;
+  bool get _botHears => botHears(participant, isBot: isBot);
 
   /// What the corner says while the call does not vouch for them.
   String? get _presenceCaption => switch (participant.presence) {

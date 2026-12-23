@@ -100,8 +100,16 @@ async fn a_layouts_picture_is_shown_from_here_too() {
         "accessory": {"type": 11, "media": media}});
     let sent = json!({"flags": 1 << 15, "components": [section]});
     world.say(sent).await;
-    let token = shown(&world).await[0]["image_token"].clone();
-    assert_eq!(load(&world, token.as_str().unwrap()).await.0, 200);
+    let path = format!("/channels/{}/messages?limit=1", world.general_uuid);
+    let message = world.member_reads(&path).await[0].clone();
+    // Once for apps that draw the layout, once for those that do not.
+    for token in [
+        &message["layout"][0]["thumbnail"]["image_token"],
+        &message["embeds"][0]["image_token"],
+    ] {
+        let token = token.as_str().unwrap_or_else(|| panic!("{message}"));
+        assert_eq!(load(&world, token).await.0, 200);
+    }
 }
 
 #[tokio::test]

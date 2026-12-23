@@ -148,13 +148,19 @@ pub(crate) fn dtos_from_stored(
         .collect()
 }
 
+fn picture_places<'a>(
+    embeds: impl Iterator<Item = &'a mut StoreEmbed>,
+) -> impl Iterator<Item = &'a mut Option<String>> {
+    embeds.flat_map(|embed| [&mut embed.image_url, &mut embed.thumbnail_url])
+}
+
 /// The same for a message that is never stored, with our own pictures as they are now.
 pub(crate) async fn resolve_new(
     state: &AppState,
     embeds: Vec<NewEmbed>,
 ) -> anyhow::Result<Vec<EphemeralEmbed>> {
     let mut embeds: Vec<StoreEmbed> = embeds.into_iter().map(Into::into).collect();
-    own_pictures::as_they_are(&state.store, embeds.iter_mut()).await?;
+    own_pictures::as_they_are(&state.store, picture_places(embeds.iter_mut())).await?;
     Ok(resolve_tokens(&state.link_previews, embeds))
 }
 
@@ -283,7 +289,7 @@ pub(crate) async fn stored_embeds_of(
 ) -> anyhow::Result<Vec<(MessageId, Vec<StoreEmbed>)>> {
     let mut all = state.store.embeds_for_messages(messages).await?;
     let embeds = all.iter_mut().flat_map(|(_, embeds)| embeds);
-    own_pictures::as_they_are(&state.store, embeds).await?;
+    own_pictures::as_they_are(&state.store, picture_places(embeds)).await?;
     Ok(all)
 }
 

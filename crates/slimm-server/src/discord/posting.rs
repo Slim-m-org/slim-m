@@ -14,6 +14,7 @@ use super::fault::{Answer, OrUnknown};
 use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
+use crate::components::layout::{self, Piece};
 use crate::ids::{ChannelId, MessageId};
 use crate::store::now_ms;
 
@@ -58,6 +59,8 @@ impl Bot<'_> {
             "reply_to_id": reply,
             "mention_reply": ping,
             "forwarded_from_id": forward,
+            "layout": draft.layout,
+            "interaction_id": draft.press.map(|press| press.0),
         });
         if let Some(poll) = draft.poll {
             let shown: Vec<&str> = poll.options.iter().map(|one| one.shown.as_str()).collect();
@@ -106,33 +109,44 @@ impl Bot<'_> {
         }
         let free = self.native.lookup();
         let mut native = self.native;
+        let laid_out = self.view.store().layout_of_message(id).await?;
+        let stays_text = laid_out.is_none() && draft.layout.is_none();
         if draft.suppress {
             hide_links(native, (channel, id)).await?;
             native = &free;
-            // Hidden with the links on Discord, and here there is no way but to take them off.
+            // Hidden there, taken off here; those of a layout are its pictures for older apps and stay.
             let embeds = self.view.store().embeds_for_messages(&[id]).await?;
-            if is_own && !embeds.is_empty() {
+            if is_own && stays_text && !embeds.is_empty() {
                 (draft.embeds, draft.named.embeds) = (Some(Vec::new()), true);
             }
         }
         if is_own {
-            Bot { native, ..self }.change(&before, draft, press).await?;
+            let bot = Bot { native, ..self };
+            bot.change(&before, (draft, laid_out), press).await?;
         }
         let after = self.view.read_message(channel.0, id.0).await?;
         after.or_unknown(error::UNKNOWN_MESSAGE)
     }
 
-    async fn change(self, before: &Message, mut draft: Draft, press: Option<Uuid>) -> Answer<()> {
+    /// `laid_out` is the layout the message has, unless the draft brings another.
+    async fn change(
+        self,
+        before: &Message,
+        (mut draft, laid_out): (Draft, Option<Vec<Piece>>),
+        press: Option<Uuid>,
+    ) -> Answer<()> {
         let id = MessageId(before.id);
         let held = before.attachments.iter().map(|file| file.id.as_str());
-        let files = files_after((before.id, held), &draft)?;
         let store = self.view.store();
         let old = store.discord_extras_for(&[id]).await?.remove(&id);
         let mut extras = old.as_deref().map(Extras::read).unwrap_or_default();
+        draft.keep_pictures(&extras);
+        let laid_out = draft.layout.clone().or(laid_out);
+        let placed = laid_out.as_deref().map(layout::files).unwrap_or_default();
+        let files = files_after((before.id, held), &placed, &draft)?;
         if let Some(files) = &files {
             describe(&mut extras, files, &draft);
         }
-        draft.keep_pictures(&extras);
         extras.replace(draft.extras, draft.named);
         store
             .set_discord_extras(id, extras.write().as_deref())
@@ -142,21 +156,34 @@ impl Bot<'_> {
         let free = self.native.lookup();
         let (mut native, mut changed) = (self.native, Ok(()));
         // First, so that a message losing its text still has the controls that stand in for it.
+        let with_files = |mut body: Value| {
+            if let Some(files) = &files {
+                let ids: Vec<&str> = files.iter().map(|(id, _)| id.as_str()).collect();
+                body["attachment_ids"] = json!(ids);
+                body["spoiler_attachment_ids"] = json!(native_ids(&draft.files, true));
+            }
+            body
+        };
+        // An edit without a layout would take it away, so new files bring the old one along.
+        if let Some(layout) = laid_out.as_ref()
+            && (draft.layout.is_some() || files.is_some())
+        {
+            let body = with_files(json!({"content": "", "layout": layout}));
+            changed = native.done(Method::PATCH, &path, Some(&body)).await;
+            native = &free;
+        }
         if let Some(rows) = &draft.components {
             let body = json!({"components": rows, "interaction_id": press});
             let path = format!("{path}/components");
             changed = native.done(Method::PUT, &path, Some(&body)).await;
             native = &free;
         }
-        if changed.is_ok() && (draft.named.content || draft.named.embeds || files.is_some()) {
-            let mut body = json!({"content": draft.content.as_ref().unwrap_or(&before.content)});
-            if let Some(embeds) = draft.embeds {
-                body["embeds"] = Value::from(embeds);
-            }
-            if let Some(files) = files {
-                let ids: Vec<String> = files.into_iter().map(|(id, _)| id).collect();
-                body["attachment_ids"] = json!(ids);
-                body["spoiler_attachment_ids"] = json!(native_ids(&draft.files, true));
+        let texts = draft.named.content || draft.named.embeds || files.is_some();
+        if changed.is_ok() && texts && laid_out.is_none() {
+            let mut body =
+                with_files(json!({"content": draft.content.as_ref().unwrap_or(&before.content)}));
+            if let Some(embeds) = &draft.embeds {
+                body["embeds"] = json!(embeds);
             }
             changed = native.done(Method::PATCH, &path, Some(&body)).await;
         }

@@ -152,3 +152,20 @@ async fn an_emoji_with_the_id_0_is_the_character() {
         format!("{mark} Pizza")
     );
 }
+
+/// The app draws a layout from a field of its own, not from the flat text.
+#[tokio::test]
+async fn a_layout_keeps_its_times_and_an_emoji_with_the_id_0() {
+    let world = World::start("layout-times").await;
+    let button = json!({"type": 2, "style": 1, "custom_id": "b", "label": "Pizza <t:100:R>",
+        "emoji": {"id": "0", "name": "\u{1F355}"}});
+    let layout = json!([{"type": 10, "content": "ends <t:100:R>"},
+        {"type": 1, "components": [button]}]);
+    world
+        .say(json!({"flags": 1 << 15, "components": layout}))
+        .await;
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    let shown = world.member_reads(&path).await[0]["layout"].to_string();
+    assert!(shown.contains("ends <t:100:R>"), "{shown}");
+    assert!(shown.contains("\u{1F355} Pizza <t:100:R>"), "{shown}");
+}

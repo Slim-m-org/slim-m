@@ -365,6 +365,22 @@ class ThreadListItem {
       );
 }
 
+/// How a thread stands, from [SlimmApiThreads.getThreadLock].
+class ThreadLock {
+  const ThreadLock({required this.locked, this.invitable});
+
+  /// Only holders of MANAGE_CHANNELS write in it.
+  final bool locked;
+
+  /// Whether everybody in it may bring in others; null for one that is not private.
+  final bool? invitable;
+
+  factory ThreadLock.fromJson(Map<String, dynamic> json) => ThreadLock(
+        locked: json['locked'] as bool,
+        invitable: json['invitable'] as bool?,
+      );
+}
+
 /// Somebody in a thread, from [SlimmApiThreads.listThreadMembers].
 class ThreadMember {
   const ThreadMember({required this.userId, required this.joinedAt});

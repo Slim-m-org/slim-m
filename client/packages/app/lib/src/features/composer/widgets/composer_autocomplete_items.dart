@@ -9,6 +9,7 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../app_commands/providers/app_commands.dart' show appCommandFor;
 import '../../modules/entry_kind.dart';
 import '../../modules/module_detail.dart';
 import '../../modules/widgets/entry_kind_style.dart';
@@ -22,6 +23,11 @@ import '../../emoji/widgets/emoji_catalog.dart';
 /// answer is visible without reading, and a list long enough to scroll is a
 /// picker, which this app already has behind the `+` button.
 const int maxAutocompleteRows = 8;
+
+/// Most bot commands to offer, past which only typing on helps. More than
+/// [maxAutocompleteRows], since a moved server's bots may bring dozens and the
+/// list is the only place that shows them; the overlay scrolls.
+const int maxBotCommandRows = 50;
 
 /// One offer. [insert] is what replaces the trigger span, and it carries its
 /// own trailing space where one is wanted, so the caller never has to know
@@ -40,6 +46,7 @@ class AutocompleteSuggestion {
     this.isRoleMention = false,
     this.offline = false,
     this.entryKind,
+    this.appCommand,
   });
 
   final String insert;
@@ -82,6 +89,9 @@ class AutocompleteSuggestion {
 
   /// What picking a slash-menu row does; null for emoji and mentions.
   final EntryKind? entryKind;
+
+  /// The command behind a `/` row of a bot, whose options a form asks for.
+  final api.AppCommand? appCommand;
 }
 
 /// The built-in slash commands: text substitution only, needing nothing from
@@ -112,6 +122,7 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
   List<api.SlashCommand> slashCommands = const [],
   List<api.App> apps = const [],
   List<api.ChannelBotCommand> botCommands = const [],
+  List<api.AppCommand> appCommands = const [],
   bool gifSearch = false,
   bool tts = false,
 }) => switch (query.kind) {
@@ -126,7 +137,7 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
     query.term,
     slashCommands,
     apps,
-    botCommands,
+    _botCommandRows(query.term, botCommands, appCommands: appCommands),
     gifSearch: gifSearch,
     tts: tts,
   ),
@@ -134,7 +145,8 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
     query.term,
     botCommands,
     prefix: query.prefix,
-  ).take(maxAutocompleteRows).toList(growable: false),
+    appCommands: appCommands,
+  ),
   AutocompleteKind.botOption => _botOptionRows(query, botCommands),
 };
 
@@ -335,29 +347,31 @@ List<AutocompleteSuggestion> _commandRows(
   String term,
   List<api.SlashCommand> slashCommands,
   List<api.App> apps,
-  List<api.ChannelBotCommand> botCommands, {
+  List<AutocompleteSuggestion> botRows, {
   bool gifSearch = false,
   bool tts = false,
 }) => [
-  if (tts && (term.isEmpty || 'tts'.startsWith(term)))
-    const AutocompleteSuggestion(
-      insert: '/tts ',
-      label: '/tts',
-      detail: 'speak a line in the call',
-      entryKind: EntryKind.command,
-    ),
-  if (gifSearch && (term.isEmpty || 'gif'.startsWith(term)))
-    const AutocompleteSuggestion(
-      insert: '/gif ',
-      label: '/gif',
-      detail: 'search for a GIF',
-      entryKind: EntryKind.command,
-    ),
-  ..._builtinRows(term),
-  ..._slashCommandRows(term, slashCommands),
-  ..._appRows(term, apps),
-  ..._botCommandRows(term, botCommands),
-].take(maxAutocompleteRows).toList(growable: false);
+  ...[
+    if (tts && (term.isEmpty || 'tts'.startsWith(term)))
+      const AutocompleteSuggestion(
+        insert: '/tts ',
+        label: '/tts',
+        detail: 'speak a line in the call',
+        entryKind: EntryKind.command,
+      ),
+    if (gifSearch && (term.isEmpty || 'gif'.startsWith(term)))
+      const AutocompleteSuggestion(
+        insert: '/gif ',
+        label: '/gif',
+        detail: 'search for a GIF',
+        entryKind: EntryKind.command,
+      ),
+    ..._builtinRows(term),
+    ..._slashCommandRows(term, slashCommands),
+    ..._appRows(term, apps),
+  ].take(maxAutocompleteRows),
+  ...botRows,
+];
 
 bool _startsWithTerm(String term, String name) =>
     term.isEmpty || name.toLowerCase().startsWith(term);
@@ -408,6 +422,7 @@ List<AutocompleteSuggestion> _botCommandRows(
   String term,
   List<api.ChannelBotCommand> botCommands, {
   String? prefix,
+  List<api.AppCommand> appCommands = const [],
 }) {
   final triggers = <String>{};
   return [
@@ -427,8 +442,9 @@ List<AutocompleteSuggestion> _botCommandRows(
           userId: command.botUserId,
           userName: command.botDisplayName,
           entryKind: EntryKind.command,
+          appCommand: appCommandFor(command, appCommands),
         ),
-  ];
+  ].take(maxBotCommandRows).toList(growable: false);
 }
 
 /// What to type after the command, in order: `<must> [may]`.

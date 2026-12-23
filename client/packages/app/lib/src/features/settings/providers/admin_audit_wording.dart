@@ -175,7 +175,7 @@ class _Describer {
     'role.module_revoke' => 'revoked a module permission from ${_role()}',
     'role.preview' => 'viewed the server as ${_role()}',
     'bot.prefix' => _botPrefix(),
-    'bot.announce' => 'announced the server to ${_user()} again',
+    'bot.announce' => 'announced the Space to ${_user()} again',
     'channel.create' => 'created ${_channel()}',
     'channel.reorder' => 'reordered channels',
     'channel.update' => _update(_channel()),

@@ -148,6 +148,7 @@ async fn submit(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
+        command_kind: None,
     };
     let given = asking.keep(&files, fresh.created_at).await?;
     match state

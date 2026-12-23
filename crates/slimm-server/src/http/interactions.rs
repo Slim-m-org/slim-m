@@ -18,6 +18,8 @@ use super::AppState;
 use super::ephemeral_anchor::Anchor;
 use super::error::ApiError;
 use super::extract::{Authed, INTERACTION, Json, enforce};
+use super::form_choices::{Asking, Wanted};
+use super::messages::message_layouts::controls_of;
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::components::{self, INTERACTION_WINDOW_MS};
@@ -81,7 +83,14 @@ async fn click(
     }
     let (bot_id, rows) = pressable(&state, ctx.user_id, channel_id, message_id).await?;
     require_live_bot(&state, bot_id, channel_id).await?;
-    let (kind, input) = press_input(&rows, &req.custom_id, req.values)?;
+    let pressed = (req.custom_id.as_str(), req.values);
+    let asking = Asking {
+        state: &state,
+        person: ctx.user_id,
+        bot: bot_id,
+        channel: channel_id,
+    };
+    let (kind, input) = press_input(&asking, &rows, pressed).await?;
     let display_name = state
         .store
         .user_profile(ctx.user_id)
@@ -100,6 +109,7 @@ async fn click(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
+        command_kind: None,
     };
     record_and_publish(&state, fresh, display_name, input).await
 }
@@ -120,7 +130,7 @@ async fn pressable(
     if message.channel_id != channel_id {
         return Err(GONE);
     }
-    let rows = state.store.components_for_message(message_id).await?;
+    let rows = controls_of(state, message_id).await?;
     Ok((message.author_id.ok_or(GONE)?, rows))
 }
 
@@ -148,10 +158,10 @@ pub(super) async fn require_live_bot(
 }
 
 /// What the press is: a button, or a choice from a menu that must be a legal one.
-fn press_input(
+async fn press_input(
+    asking: &Asking<'_>,
     rows: &[components::ComponentRow],
-    custom_id: &str,
-    values: Option<Vec<String>>,
+    (custom_id, values): (&str, Option<Vec<String>>),
 ) -> Result<(InteractionKind, InteractionInput), ApiError> {
     if components::clickable(rows, custom_id).is_some() {
         return match values {
@@ -162,11 +172,21 @@ fn press_input(
     let select =
         components::selectable(rows, custom_id).ok_or(ApiError::NotFound("message not found"))?;
     let values = values.ok_or(ApiError::BadRequest("a select needs values"))?;
-    if !select.accepts(&values) {
-        return Err(ApiError::BadRequest(
-            "the values are not a choice this menu offers",
-        ));
-    }
+    const NOT_OFFERED: ApiError =
+        ApiError::BadRequest("the values are not a choice this menu offers");
+    let values = match select.picks {
+        Some(_) if !select.takes(values.len()) => return Err(NOT_OFFERED),
+        Some(kind) => {
+            let channel_kinds = &select.channel_kinds;
+            let wanted = Wanted {
+                kind,
+                channel_kinds,
+            };
+            asking.picked_in_menu(wanted, &values).await?
+        }
+        None if !select.accepts(&values) => return Err(NOT_OFFERED),
+        None => values,
+    };
     Ok((
         InteractionKind::Select,
         InteractionInput {

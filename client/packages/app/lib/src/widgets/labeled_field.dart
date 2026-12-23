@@ -17,6 +17,7 @@ class LabeledField extends StatelessWidget {
     required this.label,
     required this.child,
     this.helper,
+    this.description,
   });
 
   final String label;
@@ -26,6 +27,9 @@ class LabeledField extends StatelessWidget {
   /// control itself reports sits between the two.
   final String? helper;
 
+  /// Like [helper], above the control: for one that can grow long.
+  final String? description;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -34,6 +38,11 @@ class LabeledField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: AppText.label.copyWith(color: tokens.textSecondary)),
+        if (description case final description?)
+          Text(
+            description,
+            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          ),
         const SizedBox(height: AppSpacing.s4),
         child,
         if (helper case final helper?) ...[

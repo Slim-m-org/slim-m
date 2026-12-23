@@ -81,9 +81,26 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
 pub(crate) struct FileLink<'a> {
     pub(crate) channel: Snowflake,
     pub(crate) id: Snowflake,
+    pub(crate) name: &'a str,
+    pub(crate) signature: Signed<'a>,
+}
+
+impl FileLink<'_> {
+    pub(crate) fn signed_path(&self, key: &[u8; 32]) -> String {
+        let (place, name) = (place(self.channel, self.id), segment(self.name));
+        format!("{place}{name}?{}", self.signature.query(key))
+    }
+}
+
+/// What every address of the file `id` on a message begins with.
+pub(crate) fn place(channel: Snowflake, id: Snowflake) -> String {
+    format!("/cdn/attachments/{channel}/{id}/")
+}
+
+/// The part of an address that is only good for one reader.
+pub(crate) struct Signed<'a> {
     /// The native attachment id.
     pub(crate) hash: &'a str,
-    pub(crate) name: &'a str,
     pub(crate) reader: Uuid,
     pub(crate) access: Access,
 }
@@ -138,18 +155,15 @@ impl Access {
     }
 }
 
-impl FileLink<'_> {
-    pub(crate) fn signed_path(&self, key: &[u8; 32]) -> String {
+impl Signed<'_> {
+    pub(crate) fn query(&self, key: &[u8; 32]) -> String {
         let until = match self.access {
             Access::FromForm(until) => until,
             // Until the end of tomorrow: the link stays the same all day, so caches work.
             _ => (now_ms() / DAY_MS + 2) * DAY_MS,
         };
         format!(
-            "/cdn/attachments/{}/{}/{}?ex={until:x}&is={}&a={}&hm={}{}",
-            self.channel,
-            self.id,
-            segment(self.name),
+            "ex={until:x}&is={}&a={}&hm={}{}",
             self.reader.simple(),
             self.hash,
             sign(key, (self.hash, self.access), self.reader, until),

@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::AppState;
 use super::error::ApiError;
 use crate::ids::{EmojiId, UserId};
-use crate::store::{Embed, Store};
+use crate::store::Store;
 
 /// The moment is when the picture was last changed. Apps keep pictures by their token, so a new
 /// one needs a token of its own.
@@ -62,15 +62,14 @@ impl OwnPicture {
     }
 }
 
-/// Names our own pictures in `embeds` as they are now, and takes out those that are gone.
+/// Names our own pictures in `places` as they are now, and takes out those that are gone.
 ///
 /// Apps show what they kept under a token without asking again, so a message read after a change
 /// has to come with another one.
 pub(super) async fn as_they_are(
     store: &Store,
-    embeds: impl Iterator<Item = &mut Embed>,
+    places: impl Iterator<Item = &mut Option<String>>,
 ) -> anyhow::Result<()> {
-    let places = embeds.flat_map(|embed| [&mut embed.image_url, &mut embed.thumbnail_url]);
     let ours = places.filter_map(|place| Some((OwnPicture::read(place.as_deref()?)?, place)));
     let ours: Vec<_> = ours.collect();
     if ours.is_empty() {

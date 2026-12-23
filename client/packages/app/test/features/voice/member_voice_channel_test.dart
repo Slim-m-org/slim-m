@@ -108,6 +108,26 @@ void main() {
     expect(c.read(memberVoiceChannelProvider('ada')), isNull);
   });
 
+  test('who is deafened does not hear, in a call seen from outside', () async {
+    final c = _container(
+      visible: [lounge],
+      rosters: {
+        'v1': Stream.value([
+          who('ada'),
+          const api.VoiceRosterParticipant(
+            userId: 'bob',
+            displayName: 'bob',
+            isDeafened: true,
+          ),
+        ]),
+      },
+    );
+    expect((await _chipFor(c, 'bob'))?.name, 'lounge');
+    expect(c.read(memberHearsCallProvider('ada')), isTrue);
+    expect(c.read(memberHearsCallProvider('bob')), isFalse);
+    expect(c.read(memberHearsCallProvider('eve')), isFalse);
+  });
+
   test('the joined channel reads the live session, not the snapshot', () async {
     final c = _container(
       visible: [lounge],

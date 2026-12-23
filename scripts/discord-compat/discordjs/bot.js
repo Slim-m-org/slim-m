@@ -5,6 +5,7 @@ const {
   GatewayIntentBits, MessageFlags, ModalBuilder, Partials, SlashCommandBuilder, StringSelectMenuBuilder,
   TextInputBuilder, TextInputStyle, version,
 } = require('discord.js');
+const layouts = require('./layouts.js');
 
 const say = (step, value = true) => console.log(JSON.stringify({ step, value }));
 const failed = (where) => (error) => say('error', `${where}: ${error?.stack ?? error}`);
@@ -24,6 +25,9 @@ const commands = [
   new SlashCommandBuilder().setName('hand').setDescription('Shows your cards'),
   new SlashCommandBuilder().setName('slow').setDescription('Thinks first'),
   new SlashCommandBuilder().setName('report').setDescription('Opens a form'),
+  new SlashCommandBuilder().setName('panel').setDescription('Shows a laid-out message'),
+  new SlashCommandBuilder().setName('survey').setDescription('Opens a form with every kind of field'),
+  new SlashCommandBuilder().setName('places').setDescription('Opens a form about places'),
   new SlashCommandBuilder().setName('city').setDescription('Finds a city')
     .addStringOption((o) => o.setName('name').setDescription('Which').setAutocomplete(true)),
   { name: 'Show name', type: ApplicationCommandType.User },
@@ -102,6 +106,15 @@ async function command(it) {
       return it.showModal(new ModalBuilder().setCustomId('form').setTitle('Report')
         .addComponents(new ActionRowBuilder().addComponents(input)));
     }
+    case 'panel': {
+      await it.reply(layouts.show());
+      const read = await (await it.fetchReply()).fetch();
+      return say('panel', read.components.map((one) => one.type));
+    }
+    case 'survey':
+      return it.showModal(layouts.survey());
+    case 'places':
+      return it.showModal(layouts.places());
     case 'city':
       return it.reply(`City: ${it.options.getString('name')}`);
     case 'Show name':
@@ -112,8 +125,10 @@ async function command(it) {
 async function interaction(it) {
   if (it.isAutocomplete()) return it.respond([{ name: 'Berlin', value: `${it.options.getFocused()}rlin` }]);
   if (it.isCommand()) return command(it);
+  if (it.isModalSubmit() && it.customId !== 'form') return it.reply(layouts.answers(it));
   if (it.isModalSubmit()) return it.reply(`Reported: ${it.fields.getTextInputValue('what')}`);
   if (it.isStringSelectMenu()) return it.reply(`Picked ${it.values.join()}`);
+  if (it.isButton() && it.customId === 'next') return it.update(layouts.redrawn(it.message, 2, it.user.username));
   if (it.isButton()) return it.update({ content: `Played by ${it.user.username}`, components: [] });
 }
 

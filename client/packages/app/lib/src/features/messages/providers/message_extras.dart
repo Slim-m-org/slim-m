@@ -74,8 +74,15 @@ class MessageExtrasController
         :final transcript,
       ):
         _applyVoiceTranscript(messageId, attachmentId, transcript);
-      case api.MessageComponentsChanged(:final messageId, :final components):
-        _set(messageId, extrasFor(messageId).copyWith(components: components));
+      case api.MessageComponentsChanged(
+        :final messageId,
+        :final components,
+        :final layout,
+      ):
+        _set(
+          messageId,
+          extrasFor(messageId).copyWith(components: components, layout: layout),
+        );
       case api.MessageEmbedsChanged(:final messageId, :final embeds):
         _set(messageId, extrasFor(messageId).copyWith(embeds: embeds));
       case api.MessageAttachmentsChanged(:final messageId, :final attachments):
@@ -243,6 +250,7 @@ class MessageExtrasController
     embeds: _list(message.embeds, existing?.embeds, replace: authoritative),
     webhookUsername: message.webhookUsername ?? existing?.webhookUsername,
     viaModule: message.viaModule ?? existing?.viaModule,
+    viaCommand: message.viaCommand ?? existing?.viaCommand,
     repostOfAuthorId: message.repostOfAuthorId ?? existing?.repostOfAuthorId,
     // Same rule as reactions: a REST fetch replaces, so buttons a bot cleared while this client was away go.
     components: _list(
@@ -250,6 +258,7 @@ class MessageExtrasController
       existing?.components,
       replace: authoritative,
     ),
+    layout: _list(message.layout, existing?.layout, replace: authoritative),
     threadChannelId: message.threadChannelId ?? existing?.threadChannelId,
     threadReplyCount: message.threadReplyCount ?? existing?.threadReplyCount,
     threadLastReplyAt: message.threadLastReplyAt ?? existing?.threadLastReplyAt,

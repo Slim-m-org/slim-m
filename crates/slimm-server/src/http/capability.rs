@@ -41,11 +41,14 @@ pub enum Capability {
     CanvasExport,
     /// Whether canvas objects take comment threads (decision 0146).
     CanvasComments,
+    /// Whether bots written for Discord can connect, so a client offers what counts for them only
+    /// (docs/discord-compat/design.md).
+    DiscordApi,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 9] = [
+    pub const ALL: [Capability; 10] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -55,6 +58,7 @@ impl Capability {
         Capability::CanvasViewers,
         Capability::CanvasExport,
         Capability::CanvasComments,
+        Capability::DiscordApi,
     ];
 
     /// The name this goes over the wire under.
@@ -69,6 +73,7 @@ impl Capability {
             Capability::CanvasViewers => "canvas_viewers",
             Capability::CanvasExport => "canvas_export",
             Capability::CanvasComments => "canvas_comments",
+            Capability::DiscordApi => "discord_api",
         }
     }
 
@@ -102,6 +107,7 @@ impl Capability {
                 Method::GET,
                 "/channels/00000000-0000-0000-0000-000000000000/canvas/comment-counts",
             ),
+            Capability::DiscordApi => (Method::GET, "/api/v10/gateway"),
         }
     }
 }

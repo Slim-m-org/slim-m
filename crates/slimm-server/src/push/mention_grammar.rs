@@ -9,6 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::code_fences::fenced_ranges;
+
 /// The distinct role names inside `@[Name]` tokens in `content` - the
 /// mention syntax for a role, a separate bracketed grammar rather than a
 /// widened `@name` charset, for two reasons at once: it lets a role name
@@ -100,14 +102,11 @@ fn mention_end(bytes: &[u8], at: usize) -> Option<usize> {
 pub(super) fn rewrite_mentions(content: &str, names: &HashMap<String, String>) -> String {
     let bytes = content.as_bytes();
     let mut out = String::with_capacity(content.len());
-    let (mut i, mut copied, mut fenced) = (0, 0, false);
+    let (mut i, mut copied) = (0, 0);
+    let mut blocks = fenced_ranges(content).into_iter().peekable();
     while i < bytes.len() {
-        let line_start = i == 0 || bytes[i - 1] == b'\n';
-        if line_start && content[i..].starts_with("```") {
-            fenced = !fenced;
-            i += 3;
-        } else if fenced {
-            i += 1;
+        if let Some(block) = blocks.next_if(|block| block.start <= i) {
+            i = block.end.max(i);
         } else if bytes[i] == b'`' {
             i = code_span_end(bytes, i);
         } else if let Some(end) = mention_end(bytes, i) {

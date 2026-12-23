@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::caller::{Ask, At, switch};
 use super::visit::Visit;
 use crate::discord::Discord;
-use crate::discord::compose::{Uploaded, draft, read};
+use crate::discord::compose::{Uploaded, change, draft, read};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::interactions::answer::Answering;
 use crate::discord::interactions::{modal, number, wire_kind};
@@ -152,7 +152,7 @@ async fn first(visit: &Visit, callback: Callback, files: Vec<Uploaded>) -> Answe
         reply::UPDATE => {
             let id = pressed()?;
             let body: MessageBody = data(&callback)?;
-            let draft = draft(view, interaction.channel_id, body, files).await?;
+            let draft = change(view, (interaction.channel_id, id), body, files).await?;
             let message = answering.edit(id, draft, true).await?;
             store.set_discord_original(interaction.id, Some(id)).await?;
             // An update that names no controls went through routes that know nothing of the press.

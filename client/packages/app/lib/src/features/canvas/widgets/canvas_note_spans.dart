@@ -15,6 +15,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart'
     show NoteEmojiMark, NoteLinkSpan;
 
 import '../../messages/widgets/message_inline.dart';
+import '../../messages/widgets/message_time_text.dart';
 
 /// What the note spans need beyond the text: who a mention can name and
 /// the colours a mention and a link take.
@@ -86,6 +87,8 @@ InlineSpan _span(InlineNode node, NoteSpanStyle style) => switch (node) {
   ),
   InlineEmoji(:final raw) => emojiSpan(raw, style),
   InlineLink(:final url) => _link(url, style, url),
+  InlineTime() => TextSpan(text: describeTime(node)),
+  InlineMaskedLink(:final url) => _link(url, style, url),
   InlineMessageLink(:final raw) => _link('message link', style, raw),
   InlineBold(:final children) => TextSpan(
     style: const TextStyle(fontWeight: AppWeights.semi),

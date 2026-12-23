@@ -186,6 +186,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "origin_author_id",
         Fate::Excluded(SOMEONE_ELSE),
     ),
+    ("message_command_causes", "user_id", Fate::Excluded(DERIVED)),
     ("message_mentions", "user_id", Fate::Excluded(DERIVED)),
     ("message_ops", "actor_id", Fate::Excluded(STAFF_RECORD)),
     (
