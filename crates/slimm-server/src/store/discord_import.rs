@@ -6,6 +6,7 @@
 
 mod again;
 mod blocks;
+mod caught_up;
 mod channels;
 mod claim_codes;
 mod claims;

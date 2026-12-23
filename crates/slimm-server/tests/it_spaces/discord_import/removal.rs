@@ -73,6 +73,7 @@ async fn nothing_of_a_copy_nobody_used_is_left() {
         (1, "SELECT COUNT(*) FROM discord_id_overrides"),
         (0, "SELECT COUNT(*) FROM discord_imports"),
         (0, "SELECT COUNT(*) FROM discord_count_offsets"),
+        (0, "SELECT COUNT(*) FROM discord_caught_up"),
     ] {
         assert_eq!(side.count(sql).await, left, "{sql}");
     }
