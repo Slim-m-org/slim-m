@@ -15,6 +15,7 @@ import '../providers/call_arrivals.dart';
 const double _maxWidth = 280;
 
 /// The narrowest box the notice is drawn in; a pop-out smaller than this stays just the picture.
+const double _inlineTextScale = 1.3;
 const double _minWidth = 220;
 const double _minHeight = 140;
 
@@ -55,9 +56,13 @@ class CallArrivalsOverlay extends StatelessWidget {
                           AppSpacing.s12,
                           0,
                         ),
-                        child: const Align(
-                          alignment: Alignment.topRight,
-                          child: CallArrivalsNotice(),
+                        // Not every view under this has a Material, and text without one is drawn as an error.
+                        child: const Material(
+                          type: MaterialType.transparency,
+                          child: Align(
+                            alignment: Alignment.topRight,
+                            child: CallArrivalsNotice(),
+                          ),
                         ),
                       ),
               ),
@@ -101,28 +106,42 @@ class _CallArrivalsNoticeState extends ConsumerState<CallArrivalsNotice> {
     );
   }
 
+  /// A header row has one fixed height, which twice the text would not fit.
+  Widget _fitted(Widget pill) => widget.inline
+      ? MediaQuery.withClampedTextScaling(
+          maxScaleFactor: _inlineTextScale,
+          child: pill,
+        )
+      : pill;
+
   @override
   Widget build(BuildContext context) {
     ref.listen(callArrivalsProvider, _announce);
     final arrivals = ref.watch(callArrivalsProvider);
     final joined = arrivals.joined;
     final left = arrivals.left;
+    final showsLeft = left.isNotEmpty && !(widget.inline && joined.isNotEmpty);
     final pills = [
       if (joined.isNotEmpty)
         _Pill(key: const Key('call-joined-notice'), people: joined),
-      if (left.isNotEmpty && !(widget.inline && joined.isNotEmpty))
+      if (showsLeft)
         _Pill(key: const Key('call-left-notice'), people: left, quiet: true),
     ];
     return AnimatedSwitcher(
       duration: AppMotion.reduced(context, AppMotion.base),
+      // Pinned to the pills' own corner, or one jumps as a second fades in beside it.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: widget.inline ? Alignment.centerRight : Alignment.topRight,
+        children: [...previous, ?current],
+      ),
       child: pills.isEmpty
           ? widget.idle
           : Column(
-              key: ValueKey((joined.isNotEmpty, left.isNotEmpty)),
+              key: ValueKey((joined.isNotEmpty, showsLeft)),
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: AppSpacing.s4,
-              children: pills,
+              children: [for (final pill in pills) _fitted(pill)],
             ),
     );
   }
@@ -137,7 +156,10 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final line = callArrivalLine(people, quiet ? 'left' : 'joined');
+    final verb = quiet ? 'left' : 'joined';
+    final style = (quiet ? AppText.caption : AppText.ui).copyWith(
+      color: quiet ? tokens.textSecondary : tokens.textPrimary,
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _maxWidth),
       child: DecoratedBox(
@@ -156,7 +178,7 @@ class _Pill extends StatelessWidget {
           ),
           child: Semantics(
             container: true,
-            label: line,
+            label: callArrivalLine(people, verb),
             excludeSemantics: true,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -168,13 +190,10 @@ class _Pill extends StatelessWidget {
                   size: quiet ? AppAvatarSize.s20 : AppAvatarSize.s24,
                 ),
                 Flexible(
-                  child: Text(
-                    line,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: (quiet ? AppText.caption : AppText.ui).copyWith(
-                      color: quiet ? tokens.textSecondary : tokens.textPrimary,
-                    ),
+                  child: _Line(
+                    names: callArrivalNames(people),
+                    verb: verb,
+                    style: style,
                   ),
                 ),
               ],
@@ -184,4 +203,40 @@ class _Pill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Only the names give way: a line cut before its verb says nothing.
+class _Line extends StatelessWidget {
+  const _Line({required this.names, required this.verb, required this.style});
+
+  final String names;
+  final String verb;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            names,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+        // Capped at the whole room, so a bar too tight even for the verb cuts it instead of overflowing.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth),
+          child: Text(
+            ' $verb',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ],
+    ),
+  );
 }

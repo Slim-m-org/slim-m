@@ -15,6 +15,7 @@
 /// person looking at the screen.
 library;
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_bar.dart';
@@ -22,6 +23,12 @@ import 'package:slimm_app/src/features/canvas/screens/canvas_fullscreen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import 'package:slimm_app/src/features/voice/providers/call_arrivals.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_rtc/rtc.dart';
+
+import '../../support/fake_voice.dart';
+import '../voice/voice_controller_harness.dart';
 import 'canvas_pane_harness.dart';
 import '../../support/geometry.dart';
 
@@ -223,5 +230,59 @@ void main() {
     await _enterFullscreen(tester);
 
     expect(tester.getTopLeft(find.byType(CanvasSurface)).dx, 36);
+  });
+
+  testWidgets('who joins the call shows in fullscreen only', (tester) async {
+    late FakeVoiceController voice;
+    const call = VoiceState(
+      channelId: 'c1',
+      state: VoiceSessionState.connected,
+    );
+    Future<void> join(String name) async {
+      voice.show(
+        call.copyWith(
+          participants: [
+            VoiceParticipant(
+              identity: name,
+              name: name,
+              isSpeaking: false,
+              isMuted: false,
+              isLocal: false,
+              isScreenSharing: false,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(AppMotion.base);
+    }
+
+    final fixture = CanvasPaneFixture();
+    final container = fixture.container(
+      extraOverrides: [
+        voiceControllerProvider.overrideWith(
+          (ref) => voice = FakeVoiceController(
+            ref,
+            session: FakeSession(),
+            initial: call,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    addTearDown(fixture.events.close);
+    container.read(voiceControllerProvider);
+    await pumpCanvasPane(tester, container);
+    final notice = find.byKey(const Key('call-joined-notice'));
+
+    await join('Kiki');
+    expect(notice, findsNothing);
+
+    await _enterFullscreen(tester);
+    await join('Taka');
+    expect(notice, findsOneWidget);
+    await tester.pump(kArrivalShown);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
   });
 }

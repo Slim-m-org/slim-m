@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
+import '../providers/call_arrivals.dart';
 import '../providers/voice_flags.dart';
 import 'call_arrivals_notice.dart';
 
@@ -20,8 +21,11 @@ const double _gap = AppSpacing.s8;
 const double _stripReserve = 128;
 const int _most = 10;
 
+/// From here a title and a notice both have room to read.
+const double _bothFrom = 420;
+
 /// A header's title with the call beside it, in whatever room the title leaves.
-class FullscreenHeaderTitle extends StatelessWidget {
+class FullscreenHeaderTitle extends ConsumerWidget {
   const FullscreenHeaderTitle({
     super.key,
     required this.title,
@@ -34,32 +38,45 @@ class FullscreenHeaderTitle extends StatelessWidget {
   final bool noticeInline;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final titleMax = math.min(
-        box.maxWidth - AppSpacing.s12,
-        math.max(box.maxWidth - _stripReserve, box.maxWidth * 0.6),
-      );
-      const strip = CallPeopleStrip();
-      return Row(
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: math.max(0, titleMax)),
-            child: title,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final speaking =
+        noticeInline &&
+        ref.watch(
+          callArrivalsProvider.select(
+            (a) => a.joined.isNotEmpty || a.left.isNotEmpty,
           ),
-          const SizedBox(width: AppSpacing.s12),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: noticeInline
-                  ? const CallArrivalsNotice(inline: true, idle: strip)
-                  : strip,
+        );
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Too narrow for both, the title steps aside for the few seconds the notice is up.
+        final yields = speaking && box.maxWidth < _bothFrom;
+        final titleMax = yields
+            ? 0.0
+            : math.min(
+                box.maxWidth - AppSpacing.s12,
+                math.max(box.maxWidth - _stripReserve, box.maxWidth * 0.6),
+              );
+        const strip = CallPeopleStrip();
+        return Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: math.max(0, titleMax)),
+              child: title,
             ),
-          ),
-        ],
-      );
-    },
-  );
+            SizedBox(width: yields ? 0 : AppSpacing.s12),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: noticeInline
+                    ? const CallArrivalsNotice(inline: true, idle: strip)
+                    : strip,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 /// As many people as fit, then "+N"; nothing where not even two would.

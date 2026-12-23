@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -53,15 +54,18 @@ class CallArrivals {
       Object.hash(announceSerial, Object.hashAll(joined), Object.hashAll(left));
 }
 
-/// "Kiki joined", "Kiki and Taka joined", "Kiki and 3 others joined".
-String callArrivalLine(List<CallPerson> people, String verb) {
+/// "Kiki", "Kiki and Taka", "Kiki and 3 others".
+String callArrivalNames(List<CallPerson> people) {
   final first = people.first.name;
   return switch (people.length) {
-    1 => '$first $verb',
-    2 => '$first and ${people[1].name} $verb',
-    final n => '$first and ${n - 1} others $verb',
+    1 => first,
+    2 => '$first and ${people[1].name}',
+    final n => '$first and ${n - 1} others',
   };
 }
+
+String callArrivalLine(List<CallPerson> people, String verb) =>
+    '${callArrivalNames(people)} $verb';
 
 class _Reading {
   _Reading(this.channelId, this.live, this.others);
@@ -117,8 +121,10 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
     final first = _Reading.of(ref.read(voiceControllerProvider));
     _channelId = first.channelId;
     _known = first.live ? first.others : null;
-    _remembered = const {};
+    // Opened in the middle of my own outage, the list still shows who was here before it.
+    _remembered = first.live ? const {} : {...first.others.keys};
     _claimed = 0;
+    _settleForTheRestOf(ref.read(voiceControllerProvider).joinedAt);
     ref.listen(
       voiceControllerProvider.select(_Reading.of),
       (_, next) => _observe(next),
@@ -131,6 +137,13 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
     if (serial <= _claimed) return false;
     _claimed = serial;
     return true;
+  }
+
+  /// Opened just after a join, the roster may still be filling up.
+  void _settleForTheRestOf(DateTime? joinedAt) {
+    if (_known == null || joinedAt == null) return;
+    final left = kArrivalSettle - clock.now().difference(joinedAt);
+    if (left > Duration.zero) _settle = Timer(left, () => _settle = null);
   }
 
   void _observe(_Reading next) {
@@ -173,8 +186,12 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
   }
 
   void _interrupt() {
+    // Added to, never replaced: a second drop finds a list that may still be filling up.
+    _remember?.cancel();
     final known = _known;
-    if (known != null) _remembered = {...known.keys, ..._leaving.keys};
+    if (known != null) {
+      _remembered = {..._remembered, ...known.keys, ..._leaving.keys};
+    }
     _known = null;
     _settle?.cancel();
     _settle = null;
