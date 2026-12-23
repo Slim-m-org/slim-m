@@ -106,6 +106,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
 - The server sends no WebSocket pings, as Discord sends none: a library with a reader of its own may not know what one is.
   A connection from which no frame came for the liveness deadline (90 seconds) is closed with 4009, and a bot's heartbeats, asked for every 41 seconds, keep it and the proxies in between awake.
+- `encoding=etf` gives the terms of Erlang in place of JSON, which Eris, dysnomia and nyxx ask for (`slimm_discord::etf`).
+  Frames are kept as JSON and turned into terms as they go out, so a bot may come back in the other encoding.
+  As measured on Discord, ids go out as numbers, chosen by the key above them and never by the look of a text, and the names of fields as atoms in the old form, the only one erlpack reads.
+  What a bot sends has the limit of a JSON frame before and after it is decoded and may be 32 deep; anything Discord does not take (atoms as keys, unknown atoms, packed terms) closes with 4002.
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
 - A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
   A bot that needs the file later reads the message again, as on Discord.

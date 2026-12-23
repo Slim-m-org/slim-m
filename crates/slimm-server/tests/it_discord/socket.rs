@@ -89,6 +89,10 @@ impl Live {
             .unwrap();
     }
 
+    pub async fn send_bytes(&mut self, frame: Vec<u8>) {
+        self.socket.send(Message::Binary(frame)).await.unwrap();
+    }
+
     /// The next frame, or `None` once the server closed the connection.
     pub async fn frame(&mut self) -> Option<Value> {
         let wait = Duration::from_secs(10);
