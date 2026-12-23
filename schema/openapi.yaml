@@ -7828,6 +7828,38 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/polls/end:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: endPoll
+      tags: [messages]
+      summary: End a poll before its time.
+      description: >
+        Only the poll's author can, and only while they still see it. Nobody
+        can vote afterwards, and `close_at` becomes the moment it ended. A poll
+        that is over already answers 204 and is not changed. Live connections
+        are told by a `poll.voted` frame that has `ended_at`.
+      responses:
+        "204":
+          description: The poll is over.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /messages/{messageId}/polls/vote:
     parameters:
       - name: messageId
@@ -15752,6 +15784,56 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
   /emoji/{emoji_id}:
+    patch:
+      operationId: renameCustomEmoji
+      tags: [emoji]
+      summary: Give a custom emoji another name.
+      description: >
+        Requires MANAGE_SERVER. The name is held to the rules of a new emoji's.
+        The reactions made with it are moved to the new name, which is what a
+        reaction is stored under. Text written with the old name is not
+        changed and stops showing the image.
+      parameters:
+        - name: emoji_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The emoji under its new name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomEmoji"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The name is taken, or a standard emoji's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: deleteCustomEmoji
       tags: [emoji]
@@ -22019,6 +22101,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ComponentRow"
+    MessageAttachments:
+      type: object
+      required: [type, channel_id, message_id, attachments]
+      description: >
+        A bot changed the files of its message by editing it. The whole current
+        list, like `message.embeds`.
+      properties:
+        type:
+          type: string
+          enum: [message.attachments]
+        channel_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
     MessageEmbeds:
       type: object
       required: [type, channel_id, message_id, embeds]
@@ -24158,7 +24260,9 @@ components:
           description: >-
             A webhook post's own `username` label, or null on every other
             message. A label only: `author_display_name` stays the webhook's
-            name and clients keep the Webhook badge beside it.
+            name and clients keep the Webhook badge beside it. A bot posting
+            through a webhook of its own is the author itself, and clients
+            keep the Bot badge beside the label.
         repost_of_author_id:
           type: [string, "null"]
           format: uuid
@@ -25268,6 +25372,24 @@ components:
             `message.embeds` frame.
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        attachment_ids:
+          type: array
+          maxItems: 10
+          description: >-
+            Every file the message is to have, in order, those it keeps among
+            them. Honoured only from the bot that wrote the message, like
+            `embeds`; absent leaves the files as they are. A file the message
+            does not have yet needs ATTACH_FILES and has to be one the bot
+            could send. Announced as a `message.attachments` frame.
+          items:
+            type: string
+        spoiler_attachment_ids:
+          type: array
+          description: >-
+            Which of the new files are behind a spoiler. One the message
+            already has keeps its own mark.
+          items:
+            type: string
 
     RegisterPushRequest:
       type: object
@@ -26510,6 +26632,7 @@ components:
         - $ref: "#/components/schemas/CategoryChanged"
         - $ref: "#/components/schemas/SpaceSettingsChanged"
         - $ref: "#/components/schemas/SpaceThemesChanged"
+        - $ref: "#/components/schemas/EmojiChanged"
         - $ref: "#/components/schemas/VoiceActivityChanged"
         - $ref: "#/components/schemas/VoiceParticipantJoined"
         - $ref: "#/components/schemas/VoiceParticipantLeft"
@@ -26523,6 +26646,7 @@ components:
         - $ref: "#/components/schemas/CallRinging"
         - $ref: "#/components/schemas/CallRingEnded"
         - $ref: "#/components/schemas/DmChanged"
+        - $ref: "#/components/schemas/WebhooksChanged"
         - $ref: "#/components/schemas/CanvasObjectPlaced"
         - $ref: "#/components/schemas/CanvasObjectsRemoved"
         - $ref: "#/components/schemas/CanvasCleared"
@@ -26552,6 +26676,7 @@ components:
         - $ref: "#/components/schemas/MessageEphemeral"
         - $ref: "#/components/schemas/MessageComponents"
         - $ref: "#/components/schemas/MessageEmbeds"
+        - $ref: "#/components/schemas/MessageAttachments"
         - $ref: "#/components/schemas/InteractionCreated"
         - $ref: "#/components/schemas/InteractionAnswered"
         - $ref: "#/components/schemas/InteractionForm"
@@ -27843,6 +27968,12 @@ components:
           description: >
             Rises with every vote on this poll. A client keeps the frame with
             the larger version and ignores an older one that arrives late.
+        ended_at:
+          type: integer
+          format: int64
+          description: >
+            Unix milliseconds. Present when the poll was ended early, which is
+            then what this frame tells; no vote changed the count.
         voted_option:
           type: integer
           format: int64
@@ -28332,6 +28463,18 @@ components:
         type:
           type: string
           enum: [space.themes_changed]
+
+    EmojiChanged:
+      type: object
+      required: [type]
+      description: >
+        A custom emoji was added, renamed or removed. Sent to every connection,
+        as every member sees the emoji. Carries no fields; a client re-reads
+        `GET /emoji`.
+      properties:
+        type:
+          type: string
+          enum: [emoji.changed]
 
     ReportsChanged:
       type: object
@@ -29352,6 +29495,20 @@ components:
         type:
           type: string
           enum: [dm.changed]
+        channel_id:
+          type: string
+          format: uuid
+    WebhooksChanged:
+      type: object
+      required: [type, channel_id]
+      description: >
+        A webhook of the channel was made, renamed, given a new address or
+        revoked: re-read `GET /webhooks`. Delivered only to a connection whose
+        user holds MANAGE_SERVER and sees the channel.
+      properties:
+        type:
+          type: string
+          enum: [webhooks.changed]
         channel_id:
           type: string
           format: uuid

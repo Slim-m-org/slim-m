@@ -171,6 +171,20 @@ impl Session {
                 let created = matches!(change.as_deref(), Some(RoleChange::Created(_)));
                 places::role(view, *role_id, created).await?
             }
+            Event::WebhooksChanged { channel_id } => {
+                let data = json!({
+                    "guild_id": view.guild_id().await?,
+                    "channel_id": view.ids().channel(*channel_id).await?,
+                });
+                vec![Told::new("WEBHOOKS_UPDATE", data)]
+            }
+            Event::EmojiChanged => {
+                let data = json!({
+                    "guild_id": view.guild_id().await?,
+                    "emojis": view.all_emoji().await?,
+                });
+                vec![Told::new("GUILD_EMOJIS_UPDATE", data)]
+            }
             Event::OwnerChanged(_) | Event::SpaceSettingsChanged => {
                 vec![Told::new(
                     "GUILD_UPDATE",

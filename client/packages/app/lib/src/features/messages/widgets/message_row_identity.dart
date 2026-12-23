@@ -363,7 +363,7 @@ class MessageRowHeader extends ConsumerWidget {
   final bool editing;
 
   /// A webhook's per-post label, drawn as the name only while the author
-  /// resolves to a webhook, so the Webhook badge always sits beside it.
+  /// resolves to a webhook or a bot, so a badge always sits beside it.
   final String? webhookUsername;
 
   /// An author who has not resolved yet reads as neither a bot nor a
@@ -381,14 +381,14 @@ class MessageRowHeader extends ConsumerWidget {
     );
     final isWebhook = resolution.profile?.isWebhook ?? false;
     final label = webhookUsername?.trim();
-    final name = isWebhook && label != null && label.isNotEmpty
+    final isBot = assumeBot || (resolution.profile?.isBot ?? false);
+    final name = (isWebhook || isBot) && label != null && label.isNotEmpty
         ? label
         : authorLabelResolved(
             authorId: message.authorId,
             cachedDisplayName: message.authorDisplayName,
             resolution: resolution,
           );
-    final isBot = assumeBot || (resolution.profile?.isBot ?? false);
     final nameColor = memberNameColor(resolution.profile, tokens.surfaceBase);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s4),

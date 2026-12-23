@@ -58,6 +58,10 @@ const Map<String, String> _allowlist = {
   'placeCanvasObjects': 'the batch place for bots that draw hundreds of marks; '
       'the app commits one gesture at a time through placeCanvasObject '
       '(2026-11-03)',
+  'renameCustomEmoji': 'bots rename emoji through the Discord-shaped API; the '
+      'emoji settings offer add and remove only so far (2026-12-22)',
+  'endPoll': 'bots end their own polls through the Discord-shaped API; the '
+      'app only shows that a poll ended so far (2026-12-22)',
   'heartbeatPresence': 'REST-only presence for bots and agents: the app holds '
       'a WebSocket, which is its presence (2026-11-27)',
   'endPresenceHeartbeat': 'the other half of heartbeatPresence, with the same '

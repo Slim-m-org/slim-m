@@ -10,6 +10,7 @@ use slimm_discord::time;
 use slimm_server::permissions::Permissions;
 use slimm_server::ratelimit::{Class, RateLimiter};
 
+use super::files::form;
 use super::interactions::stage_in;
 use super::member_edit::MODERATOR;
 use super::support::app::TestApp;
@@ -284,4 +285,61 @@ async fn an_answer_for_what_slim_m_lacks_is_paid_for() {
     let path = format!("/guilds/{}/auto-moderation/rules", world.guild);
     let reply = world.call("GET", &path, Value::Null).await;
     assert_eq!(reply.status.as_u16(), 429, "{}", reply.body);
+}
+
+/// The same for what is done to messages, with either budget.
+#[tokio::test]
+async fn a_message_of_several_native_steps_takes_the_last_one_left() {
+    let reads = Permissions::MANAGE_SERVER.bits() | Permissions::VIEW_MODERATION_HISTORY.bits();
+    let rights = PLAIN | reads;
+    let (world, limiter, key) = limited_with("one-left-message", rights).await;
+    let messages = format!("/channels/{}/messages", world.general);
+    let link = "see https://example.org";
+    leave(&limiter, Class::Write, &key, 1.0);
+    let sent = world
+        .ok("POST", &messages, json!({"content": link, "flags": 4}))
+        .await;
+    let button = json!({"type": 1, "components": [
+        {"type": 2, "style": 1, "label": "Go", "custom_id": "go"}]});
+    let one = format!("{messages}/{}", sent["id"].as_str().unwrap());
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"content": "new", "components": [button], "flags": 4});
+    assert_eq!(world.ok("PATCH", &one, change).await["content"], "new");
+
+    let mut many = Vec::new();
+    for _ in 0..66 {
+        leave(&limiter, Class::Write, &key, 1.0);
+        many.push(world.say(json!({"content": "x"})).await["id"].clone());
+    }
+    leave(&limiter, Class::Write, &key, 1.0);
+    let path = format!("{messages}/bulk-delete");
+    world.ok("POST", &path, json!({"messages": many})).await;
+    assert_eq!(world.get(&messages).await.as_array().unwrap().len(), 1);
+
+    leave(&limiter, Class::AuthedRead, &key, 1.0);
+    let log = format!("/guilds/{}/audit-logs", world.guild);
+    assert!(world.get(&log).await["webhooks"].is_array());
+}
+
+/// Three files need no three uploads left, and still use up what there is.
+#[tokio::test]
+async fn the_files_of_one_message_take_the_last_upload_left() {
+    let (world, limiter, key) = limited("one-upload").await;
+    leave(&limiter, Class::Upload, &key, 2.0);
+    let files = [
+        ("files[0]", "a.txt", "a"),
+        ("files[1]", "b.txt", "b"),
+        ("files[2]", "c.txt", "c"),
+    ];
+    let send = async || {
+        let request = Request::post(format!("/api/v10/channels/{}/messages", world.general))
+            .header("authorization", format!("Bot {}", world.bot))
+            .header("content-type", "multipart/form-data; boundary=b")
+            .body(Body::from(form("{}", &files)));
+        world.raw(request.unwrap()).await
+    };
+    let sent = send().await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    assert_eq!(sent.body["attachments"].as_array().unwrap().len(), 3);
+    assert_eq!(send().await.status, 429);
 }

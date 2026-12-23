@@ -27,10 +27,13 @@ mod channel_edit;
 mod channel_order;
 mod channels;
 mod commands;
+mod emoji;
 mod followups;
 mod gateway_info;
 mod guild;
 mod guild_edit;
+mod hook;
+mod hook_posts;
 mod interactions;
 mod invites;
 mod kicks;
@@ -43,8 +46,10 @@ mod never;
 mod not_here;
 mod overwrites;
 mod pins;
+mod polls;
 mod reactions;
 mod role_edit;
+mod sounds;
 mod spot;
 mod thread_edit;
 mod thread_lists;
@@ -53,6 +58,7 @@ mod threads;
 mod users;
 mod visit;
 mod voice_states;
+mod webhooks;
 
 /// Long enough for a slow upload of the largest file.
 const TIMEOUT: Duration = Duration::from_secs(600);
@@ -66,6 +72,7 @@ fn area() -> Router<Discord> {
         .merge(channel_order::routes())
         .merge(channels::routes())
         .merge(commands::routes())
+        .merge(emoji::routes())
         .merge(followups::routes())
         .merge(gateway_info::routes())
         .merge(guild::routes())
@@ -81,13 +88,16 @@ fn area() -> Router<Discord> {
         .merge(not_here::routes())
         .merge(overwrites::routes())
         .merge(pins::routes())
+        .merge(polls::routes())
         .merge(reactions::routes())
         .merge(role_edit::routes())
         .merge(thread_lists::routes())
         .merge(thread_members::routes())
         .merge(threads::routes())
+        .merge(sounds::routes())
         .merge(users::routes())
         .merge(voice_states::routes())
+        .merge(webhooks::routes())
         .fallback(any(|| async { Fault::from(error::NOT_FOUND) }))
         .method_not_allowed_fallback(|| async { Fault::from(error::METHOD_NOT_ALLOWED) })
 }

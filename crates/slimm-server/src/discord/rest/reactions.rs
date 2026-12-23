@@ -130,7 +130,7 @@ struct Reactors {
 
 /// In the order of their ids, as Discord pages them; the native list goes by time.
 async fn people(
-    caller: Caller,
+    mut caller: Caller,
     At(place): At<Place>,
     Ask(page): Ask<Page>,
 ) -> Answer<Json<Vec<User>>> {
@@ -140,6 +140,7 @@ async fn people(
         .native
         .get::<Reactors>(&format!("{path}?limit={PAGE_MAX}"))
         .await;
+    caller.has_paid();
     loop {
         let one = native.or_unknown(error::UNKNOWN_MESSAGE)?;
         caller

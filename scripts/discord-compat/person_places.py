@@ -13,7 +13,6 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from person import KIND, Bot, call, new_id, people  # noqa: E402
 
-COMMAND = {"discordjs": ["node", "places.js"], "discordpy": ["python", "-u", "places.py"]}[KIND]
 # View, send, manage messages, channels and roles, invite, react, attach, connect, speak, manage the server.
 RIGHTS = 2 | 4 | 8 | 16 | 32 | 256 | 512 | 1024 | 2048 | 4096 | 32768
 WAIT = 60
@@ -23,7 +22,7 @@ def main():
     owner, member = people()
     made = call("POST", "/bots", {"username": f"places-{KIND}", "permissions": RIGHTS}, owner)
     general = next(c["id"] for c in call("GET", "/channels", token=owner) if c["name"] == "general")
-    bot, results = Bot(made["token"], *COMMAND), []
+    bot, results = Bot(made["token"], "places"), []
 
     def check(what, test):
         until = time.monotonic() + WAIT

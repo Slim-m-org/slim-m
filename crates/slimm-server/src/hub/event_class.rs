@@ -43,6 +43,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::VoiceTranscript { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
         | Event::TypingStarted { .. }
@@ -50,6 +51,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::PresenceChanged(_)
         | Event::ProfileChanged(_)
         | Event::BotUiChanged(_)
+        | Event::WebhooksChanged { .. }
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })
@@ -91,6 +93,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged
         // A report being filed or resolved changes no permission's answer either.
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
@@ -195,6 +198,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
         | Event::CommandTaken { .. }
         | Event::TypingStarted { .. }
@@ -202,6 +206,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::PresenceChanged(_)
         | Event::ProfileChanged(_)
         | Event::BotUiChanged(_)
+        | Event::WebhooksChanged { .. }
         | Event::RoleChanged { .. }
         | Event::MemberRoleChanged { .. }
         | Event::MemberTimeoutChanged { .. }
@@ -218,6 +223,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })

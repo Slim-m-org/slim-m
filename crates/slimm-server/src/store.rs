@@ -249,6 +249,7 @@ pub use debug_logs::{
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
 pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
 pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::webhooks::WebhookHolder;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -312,7 +313,7 @@ pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollOption, PollTally, VoteError, VoteOutcome,
+    NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::PoolStats;
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};

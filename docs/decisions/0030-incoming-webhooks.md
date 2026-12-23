@@ -413,3 +413,10 @@ Nobody holds VIEW_CHANNEL in either, an administrator included, so nobody could 
 - Delivery answers the 404 an unknown webhook gets when the channel is deleted or is a direct message, so such a row posts nothing even before someone revokes it.
 
 Not done, and worth a card: deleting a channel could delete its webhooks in the same transaction, which would make the second case impossible instead of harmless.
+
+## Addendum, 2026-12-22: webhooks a bot makes for itself
+
+The Discord-compatible API (`docs/discord-compat/design.md`, "Webhooks") lets a bot make webhooks as it would on Discord.
+Such a webhook is not the credential this decision is about: it stands for the bot that made it, posts as that bot and may do what that bot may, so its token can also read, change and delete the messages it posted.
+Everything above still holds for every webhook a person makes, in this API and in that one.
+A bot's webhook that an administrator gives a new address becomes one of those.

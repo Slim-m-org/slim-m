@@ -445,6 +445,10 @@ extension SlimmApiMessages on SlimmApi {
     return Message.fromJson(json as Map<String, dynamic>);
   }
 
+  /// Ends the caller's own poll now. One that is over already stays as it is.
+  Future<void> endPoll(String messageId) =>
+      send('POST', '/messages/$messageId/polls/end', expectNoContent: true);
+
   /// Casts or changes the caller's vote on a message's poll: one vote per
   /// user, so a second call replaces the first rather than adding to it.
   /// Requires viewing the channel plus SEND_MESSAGES there, and is refused

@@ -329,9 +329,34 @@ pub(super) async fn link_attachments(
     forwarded_from: Option<MessageId>,
 ) -> Result<(), LinkError> {
     for (position, sha256) in sha256_list.iter().enumerate() {
-        let position = position as i64;
-        let spoiler = spoilers.contains(sha256);
-        let affected = sqlx::query!(
+        let link = NewLink {
+            message_id,
+            author_id,
+            position: position as i64,
+            spoiler: spoilers.contains(sha256),
+            forwarded_from,
+        };
+        link_attachment(tx, &link, sha256).await?;
+    }
+    Ok(())
+}
+
+/// Where one file goes on a message, and whose upload it is taken as.
+pub(super) struct NewLink {
+    pub(super) message_id: MessageId,
+    pub(super) author_id: UserId,
+    pub(super) position: i64,
+    pub(super) spoiler: bool,
+    pub(super) forwarded_from: Option<MessageId>,
+}
+
+/// One step of [`link_attachments`].
+pub(super) async fn link_attachment(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    link: &NewLink,
+    sha256: &[u8],
+) -> Result<(), LinkError> {
+    let affected = sqlx::query!(
             "INSERT INTO message_attachments
                  (message_id, sha256, position, filename, spoiler, voice_duration_ms, voice_waveform)
              SELECT ?, a.sha256, ?,
@@ -343,19 +368,18 @@ pub(super) async fn link_attachments(
              LEFT JOIN attachment_uploaders u ON u.sha256 = a.sha256 AND u.uploaded_by = ?
              LEFT JOIN message_attachments s ON s.message_id = ? AND s.sha256 = a.sha256
              WHERE a.sha256 = ?",
-            message_id,
-            position,
-            spoiler,
-            author_id,
-            forwarded_from,
+            link.message_id,
+            link.position,
+            link.spoiler,
+            link.author_id,
+            link.forwarded_from,
             sha256
         )
         .execute(&mut **tx)
         .await?
         .rows_affected();
-        if affected == 0 {
-            return Err(LinkError::NotFound);
-        }
+    if affected == 0 {
+        return Err(LinkError::NotFound);
     }
     Ok(())
 }
@@ -377,24 +401,33 @@ pub(super) async fn release_message_attachments(
     .fetch_all(&mut **tx)
     .await?;
 
-    sqlx::query!(
-        "DELETE FROM message_attachments WHERE message_id = ?",
-        message_id
-    )
-    .execute(&mut **tx)
-    .await?;
+    let linked = linked.into_iter().map(|row| row.sha256).collect();
+    release_files(tx, message_id, linked).await
+}
 
+/// [`release_message_attachments`] for some of the message's files.
+pub(super) async fn release_files(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    message_id: MessageId,
+    files: Vec<Vec<u8>>,
+) -> Result<Vec<String>, sqlx::Error> {
     let mut freed = Vec::new();
-    for row in linked {
-        let still_referenced =
-            is_referenced(tx, &row.sha256, &[message_id], now_ms() - ORPHAN_GRACE_MS).await?;
-        if still_referenced {
+    for sha256 in files {
+        sqlx::query!(
+            "DELETE FROM message_attachments WHERE message_id = ? AND sha256 = ?",
+            message_id,
+            sha256
+        )
+        .execute(&mut **tx)
+        .await?;
+        let since = now_ms() - ORPHAN_GRACE_MS;
+        if is_referenced(tx, &sha256, &[message_id], since).await? {
             continue;
         }
-        sqlx::query!("DELETE FROM attachments WHERE sha256 = ?", row.sha256)
+        sqlx::query!("DELETE FROM attachments WHERE sha256 = ?", sha256)
             .execute(&mut **tx)
             .await?;
-        freed.push(crate::media::to_hex(&row.sha256));
+        freed.push(crate::media::to_hex(&sha256));
     }
     Ok(freed)
 }

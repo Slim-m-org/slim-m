@@ -16,13 +16,13 @@ use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
 
-use super::FILES_MAX;
 use crate::discord::Discord;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::dto::Attachment;
 use crate::discord::native::{Native, segment};
 use crate::ids::ChannelId;
+use crate::ratelimit::Class;
 
 /// Far above any body the native routes would take.
 const JSON_MAX: usize = 1024 * 1024;
@@ -30,6 +30,16 @@ const BODY_FIELD: &str = "payload_json";
 /// Room for the JSON and the lines between the parts, beside the files themselves.
 const FORM_EXTRA: u64 = 2 * 1024 * 1024;
 const SPOILER: &str = "SPOILER_";
+
+/// Discord's own limit for the files of one message.
+pub(crate) const FILES_MAX: usize = 10;
+
+/// A file an edit leaves on the message, with its new description if it gets one.
+#[derive(Debug, Clone)]
+pub(crate) struct Kept {
+    pub(crate) id: Snowflake,
+    pub(crate) description: Option<String>,
+}
 
 /// A stored file, and the part of the form it came in.
 #[derive(Debug, Clone)]
@@ -40,10 +50,13 @@ pub(crate) struct Uploaded {
     pub(crate) stored: Attachment,
 }
 
-/// The ids the native send takes, or only those behind a spoiler.
+/// The ids the native send takes, or only those behind a spoiler. The same bytes sent twice are
+/// one file there.
 pub(crate) fn native_ids(files: &[Uploaded], spoilers: bool) -> Vec<&str> {
+    let mut seen = std::collections::HashSet::new();
     let wanted = files.iter().filter(|file| !spoilers || file.spoiler);
-    wanted.map(|file| file.stored.id.as_str()).collect()
+    let ids = wanted.map(|file| file.stored.id.as_str());
+    ids.filter(|id| seen.insert(*id)).collect()
 }
 
 fn boundary(headers: &HeaderMap) -> Option<String> {
@@ -88,10 +101,36 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
         }
         let digits: String = name.chars().filter(char::is_ascii_digit).collect();
         let index = digits.parse().unwrap_or(files.len() as u64);
-        files.push(upload(part, (index, filename), native, channel).await?);
+        // Only the first can be refused, for the library would send all of them again each time.
+        let file = (index, filename);
+        let uploaded = match files.is_empty() {
+            true => upload(part, file, native, channel).await?,
+            false => {
+                let _ = native.charge(discord, Class::Upload);
+                upload(part, file, &native.lookup(), channel).await?
+            }
+        };
+        files.push(uploaded);
     }
     files.sort_by_key(|file: &Uploaded| file.index);
     Ok((body.unwrap_or_default(), files))
+}
+
+/// The body alone; whatever files came with it are read past.
+pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
+    let Some(boundary) = boundary(request.headers()) else {
+        return read_json(request).await;
+    };
+    let limits = SizeLimit::new().whole_stream(FORM_EXTRA);
+    let limits = Constraints::new().size_limit(limits);
+    let stream = one_at_a_time(request.into_body());
+    let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
+    while let Some(part) = form.next_field().await.map_err(broken_form)? {
+        if part.name() == Some(BODY_FIELD) {
+            return parse(&part.bytes().await.map_err(broken_form)?);
+        }
+    }
+    Ok(T::default())
 }
 
 /// The form's reader takes whatever is ready before it looks at any of it, so a fast sender
@@ -185,7 +224,7 @@ pub(super) fn describe(
     extras: &mut Extras,
     files: &[Uploaded],
     named: Option<&[AttachmentRequest]>,
-) -> Option<Vec<Snowflake>> {
+) -> Option<Vec<Kept>> {
     let mut old = Vec::new();
     for one in named? {
         let Some(number) = one.number() else {
@@ -198,7 +237,10 @@ pub(super) fn describe(
                     .descriptions
                     .extend(text.map(|text| (file.stored.id.clone(), text)));
             }
-            None => old.push(Snowflake(number)),
+            None => old.push(Kept {
+                id: Snowflake(number),
+                description: one.description.clone(),
+            }),
         }
     }
     Some(old)

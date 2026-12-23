@@ -85,6 +85,11 @@ class _Describer {
     return name == null ? 'an emoji' : ':$name:';
   }
 
+  String _emojiRename() {
+    final name = change.detail['name'];
+    return name is String ? 'renamed an emoji to :$name:' : 'renamed an emoji';
+  }
+
   String _user() {
     final id = _target;
     return (id == null ? null : names.users[id]) ?? 'a member';
@@ -196,6 +201,7 @@ class _Describer {
       _target == null ? 'revoked an invite' : 'revoked invite $_target',
     'emoji.create' => 'added ${_emoji()}',
     'emoji.bulk_create' => 'added several emoji',
+    'emoji.rename' => _emojiRename(),
     'emoji.delete' => 'deleted ${_emoji()}',
     'soundboard.create' => 'added a soundboard clip',
     'soundboard.rename' => _soundClipUpdate(),

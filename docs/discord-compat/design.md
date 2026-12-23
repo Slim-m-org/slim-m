@@ -92,6 +92,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
 - A call that takes several native steps is charged once, before the first, and the steps run on `lookup()`. A library repeats a refused call as soon as one step can be paid for; with a charge for each, the first step would use that up every time and the call would never end.
   Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
+  Of the files of one message only the first can be refused; the others are counted as far as the budget goes.
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
 - READY carries `private_channels` and `relationships` (Discord.Net).
@@ -117,6 +118,35 @@ Points marked "owner" are built under the recommended answer and stay switchable
   What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
+
+## Webhooks (owner)
+
+Decision 0030 gives a webhook an address that posts text and embeds and does nothing else.
+Discord's also reads, changes and deletes what it posted, sends files, and shows its token to its maker again and again.
+Popular bots rest on that, so there are two kinds now:
+
+- A webhook a **person** made stays as 0030 has it. Its address works in Discord's form too and only posts.
+- A webhook a **bot** made through the Discord-compatible API posts as that bot, under the bot's own permissions, with the name it was given or the name of the single message. People see that name beside the Bot badge.
+  Its token also reads, changes and deletes the messages posted through this webhook, in its channel and the threads the bot sees there, and nothing else.
+  When the bot loses a permission, is removed or its token is revoked, its webhooks lose the same.
+- The token is not stored. It is made from the server's key, the webhook and the bot, so it can be shown to the bot again.
+  Nobody else is shown it: another bot that may manage webhooks reads the webhook without a token.
+  When an administrator gives the webhook a new address, that one is random, and the bot no longer has it.
+- A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins.
+
+For the owner to decide: whether a webhook may show a picture for one message.
+0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
+
+## Emoji, polls and sounds
+
+- Texts and reactions hold a custom emoji by its name. Giving it another name takes its reactions along in the same transaction; text stays as it was written, and the old name in it shows as text.
+- `emoji.changed` tells every connection that the set changed, and names nothing. The app reads the list again, and a bot is given the whole list, as on Discord.
+- slim-m has one set of emoji, so an application's own are those its bot added to the server. They need the same permission as any other emoji and everybody sees them.
+- Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
+- A poll with more than four answers or several votes each is refused rather than cut down, because people would then answer another question than the bot asked. More answers would be a change of slim-m's own polls.
+- Ending a poll early is up to its author alone, in the app's API too.
+- Sounds are the clips of the soundboard, with its limits. Stickers are not planned.
+- The number of a deleted webhook is remembered (`retired_webhooks`), since its messages and the audit log go on naming it.
 
 ## Kicking (decided by the owner, 2026-12-22)
 

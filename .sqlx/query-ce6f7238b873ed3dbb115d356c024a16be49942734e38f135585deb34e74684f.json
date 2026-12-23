@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: EmojiId\", name AS \"name!\",\n                      sha256 AS \"sha256!\", uploader_id AS \"uploader_id?: UserId\",\n                      created_at AS \"created_at!\"\n               FROM custom_emoji\n               ORDER BY created_at ASC, rowid ASC",
+  "query": "SELECT e.id AS \"id!: EmojiId\", e.name AS \"name!\",\n                      e.sha256 AS \"sha256!\", e.uploader_id AS \"uploader_id?: UserId\",\n                      e.created_at AS \"created_at!\",\n                      a.content_type = 'image/gif' AS \"animated!: bool\"\n               FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256\n               ORDER BY e.created_at ASC, e.rowid ASC",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,12 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "name": "animated!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -67,8 +73,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "1d9e82d81be1fa8ecd95001c79c82932c405dfb368d6cb5909ccbf775f8bf816"
+  "hash": "ce6f7238b873ed3dbb115d356c024a16be49942734e38f135585deb34e74684f"
 }

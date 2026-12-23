@@ -57,6 +57,14 @@ fn is_same(one: &Event, other: &Event) -> bool {
             MessageEvent::EmbedsChanged { embeds: other, .. },
         ) => Arc::ptr_eq(one, other),
         (
+            MessageEvent::AttachmentsChanged {
+                attachments: one, ..
+            },
+            MessageEvent::AttachmentsChanged {
+                attachments: other, ..
+            },
+        ) => Arc::ptr_eq(one, other),
+        (
             MessageEvent::ReactionsChanged {
                 moved: Some(one), ..
             },

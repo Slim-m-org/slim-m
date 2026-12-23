@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The server itself: its settings, channels, roles and emoji, to read.
+//! The server itself: its settings, channels and roles, to read.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,6 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use slimm_discord::channel::Channel;
-use slimm_discord::emoji::Emoji;
 use slimm_discord::error;
 use slimm_discord::guild::Guild;
 use slimm_discord::ids::Snowflake;
@@ -30,8 +29,6 @@ pub(super) fn routes() -> Router<Discord> {
         .route("/guilds/{guild}/roles", get(roles))
         .route("/guilds/{guild}/roles/member-counts", get(role_counts))
         .route("/guilds/{guild}/roles/{role}", get(role))
-        .route("/guilds/{guild}/emojis", get(emojis))
-        .route("/guilds/{guild}/emojis/{emoji}", get(emoji))
 }
 
 /// Pays for the read and refuses another server's number.
@@ -135,16 +132,4 @@ async fn role(caller: Caller, At((id, role)): At<(Snowflake, Snowflake)>) -> Ans
     let all = caller.view.all_roles().await?;
     let found = all.into_iter().find(|known| known.id == role);
     found.map(Json).or_unknown(error::UNKNOWN_ROLE)
-}
-
-async fn emojis(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Vec<Emoji>>> {
-    enter(&caller, id).await?;
-    Ok(Json(caller.view.all_emoji().await?))
-}
-
-async fn emoji(caller: Caller, At((id, emoji)): At<(Snowflake, Snowflake)>) -> Answer<Json<Emoji>> {
-    enter(&caller, id).await?;
-    let all = caller.view.all_emoji().await?;
-    let found = all.into_iter().find(|known| known.id == emoji);
-    found.map(Json).or_unknown(error::UNKNOWN_EMOJI)
 }

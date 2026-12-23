@@ -226,6 +226,20 @@ pub async fn add_emoji(
     created.map_err(refused)
 }
 
+/// Gives an emoji another name, held to the rules of a new one. `None` for one that is gone.
+pub async fn rename_emoji(
+    store: &Store,
+    id: EmojiId,
+    raw_name: &str,
+) -> Result<Option<CustomEmoji>, AddError> {
+    let name = normalize_name(raw_name).map_err(|_| AddError::UnusableName)?;
+    if builtin::is_builtin_name(&name) {
+        return Err(AddError::BuiltinName);
+    }
+    let renamed = store.rename_custom_emoji(id, &name).await;
+    renamed.map_err(AddError::Storage)?.map_err(refused)
+}
+
 /// The one place a store-level refusal becomes an [`AddError`], so the check
 /// made before the bytes are written and the check the transaction makes
 /// cannot answer the same refusal differently.

@@ -86,10 +86,12 @@ impl View {
             Some(parent) => is_plain(parent) && self.blocks_nobody().await?,
             None => true,
         };
+        let wire = self.with_parent(&from, parent.as_ref()).await?;
         Ok(Shown {
-            wire: self.with_parent(&from, parent.as_ref()).await?,
+            // What came through a webhook is by no member, though a bot sent it.
+            member: member.filter(|_| wire.webhook_id.is_none()),
+            wire,
             guild,
-            member,
             for_everybody,
             parent_files: parent.map(|parent| parent.attachments).unwrap_or_default(),
             from,
@@ -99,7 +101,10 @@ impl View {
     async fn own(&self, shown: &Shown, message: &Message) -> anyhow::Result<ToldMessage> {
         let mut wire = shown.wire.clone();
         wire.reactions = self.reactions(message).await?;
-        wire.poll = message.poll.as_ref().map(super::polls::poll);
+        if let Some(poll) = &message.poll {
+            let extras = self.extras_of(MessageId(message.id)).await?;
+            wire.poll = Some(super::polls::poll(poll, &extras.poll));
+        }
         if message.mentions_me {
             self.mention_bot(&mut wire).await?;
         }

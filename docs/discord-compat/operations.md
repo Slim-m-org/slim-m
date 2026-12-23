@@ -20,11 +20,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_application_command | `GET /applications/{application_id}/commands/{command_id}` | done |
 | update_application_command | `PATCH /applications/{application_id}/commands/{command_id}` | done |
 | delete_application_command | `DELETE /applications/{application_id}/commands/{command_id}` | done |
-| list_application_emojis | `GET /applications/{application_id}/emojis` | missing |
-| create_application_emoji | `POST /applications/{application_id}/emojis` | missing |
-| get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | missing |
-| update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | missing |
-| delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | missing |
+| list_application_emojis | `GET /applications/{application_id}/emojis` | partly: the server's that the bot added |
+| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: a server emoji, so it needs Manage Server |
+| get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | done |
+| update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | done |
+| delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | done |
 | get_entitlements | `GET /applications/{application_id}/entitlements` | not planned: no shop; an empty list |
 | create_entitlement | `POST /applications/{application_id}/entitlements` | not planned: no shop; 403, code 0: slim-m has no shop. |
 | get_entitlement | `GET /applications/{application_id}/entitlements/{entitlement_id}` | not planned: no shop; 404, code 10029: Unknown Entitlement |
@@ -48,13 +48,13 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_channel_invites | `GET /channels/{channel_id}/invites` | partly: needs Create Invite and Manage Roles |
 | create_channel_invite | `POST /channels/{channel_id}/invites` | partly: no temporary members, no target |
 | list_messages | `GET /channels/{channel_id}/messages` | done |
-| create_message | `POST /channels/{channel_id}/messages` | partly: no polls or stickers |
+| create_message | `POST /channels/{channel_id}/messages` | partly: no stickers; polls of 2 to 4 answers and one vote each |
 | bulk_delete_messages | `POST /channels/{channel_id}/messages/bulk-delete` | done |
 | list_pins | `GET /channels/{channel_id}/messages/pins` | done |
 | create_pin | `PUT /channels/{channel_id}/messages/pins/{message_id}` | done |
 | delete_pin | `DELETE /channels/{channel_id}/messages/pins/{message_id}` | done |
 | get_message | `GET /channels/{channel_id}/messages/{message_id}` | done |
-| update_message | `PATCH /channels/{channel_id}/messages/{message_id}` | partly: files stay as they were sent |
+| update_message | `PATCH /channels/{channel_id}/messages/{message_id}` | done |
 | delete_message | `DELETE /channels/{channel_id}/messages/{message_id}` | done |
 | crosspost_message | `POST /channels/{channel_id}/messages/{message_id}/crosspost` | not planned: no announcement channels; 400, code 50024: Cannot execute action on this channel type |
 | delete_all_message_reactions | `DELETE /channels/{channel_id}/messages/{message_id}/reactions` | done |
@@ -71,8 +71,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | deprecated_list_pins | `GET /channels/{channel_id}/pins` | done |
 | deprecated_create_pin | `PUT /channels/{channel_id}/pins/{message_id}` | done |
 | deprecated_delete_pin | `DELETE /channels/{channel_id}/pins/{message_id}` | done |
-| get_answer_voters | `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` | missing |
-| poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | missing |
+| get_answer_voters | `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` | partly: always refused, votes are secret |
+| poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | done |
 | add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | not planned: group conversations are their members'; 403, code 0: People keep their own group conversations. |
 | delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | not planned: group conversations are their members'; 403, code 0: People keep their own group conversations. |
 | send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
@@ -111,10 +111,10 @@ Every operation Discord's published description offers to a bot token, and what 
 | create_guild_channel | `POST /guilds/{guild_id}/channels` | partly: text, voice, category and forum, no bitrate or tags |
 | bulk_update_guild_channels | `PATCH /guilds/{guild_id}/channels` | done |
 | list_guild_emojis | `GET /guilds/{guild_id}/emojis` | done |
-| create_guild_emoji | `POST /guilds/{guild_id}/emojis` | missing |
+| create_guild_emoji | `POST /guilds/{guild_id}/emojis` | partly: for everybody, not for roles |
 | get_guild_emoji | `GET /guilds/{guild_id}/emojis/{emoji_id}` | done |
-| update_guild_emoji | `PATCH /guilds/{guild_id}/emojis/{emoji_id}` | missing |
-| delete_guild_emoji | `DELETE /guilds/{guild_id}/emojis/{emoji_id}` | missing |
+| update_guild_emoji | `PATCH /guilds/{guild_id}/emojis/{emoji_id}` | partly: the name, not the roles |
+| delete_guild_emoji | `DELETE /guilds/{guild_id}/emojis/{emoji_id}` | done |
 | update_guild_incident_actions | `PUT /guilds/{guild_id}/incident-actions` | not planned: part of Discord's raid alerts; 403, code 0: slim-m has no raid actions. |
 | list_guild_integrations | `GET /guilds/{guild_id}/integrations` | missing |
 | delete_guild_integration | `DELETE /guilds/{guild_id}/integrations/{integration_id}` | missing |
@@ -158,16 +158,16 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_guild_scheduled_event_users | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users` | missing |
 | count_guild_scheduled_event_users | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users/counts` | missing |
 | list_guild_scheduled_event_exception_users | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/{guild_scheduled_event_exception_id}/users` | missing |
-| list_guild_soundboard_sounds | `GET /guilds/{guild_id}/soundboard-sounds` | missing |
-| create_guild_soundboard_sound | `POST /guilds/{guild_id}/soundboard-sounds` | missing |
-| get_guild_soundboard_sound | `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}` | missing |
-| update_guild_soundboard_sound | `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}` | missing |
-| delete_guild_soundboard_sound | `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}` | missing |
-| list_guild_stickers | `GET /guilds/{guild_id}/stickers` | missing |
-| create_guild_sticker | `POST /guilds/{guild_id}/stickers` | missing |
-| get_guild_sticker | `GET /guilds/{guild_id}/stickers/{sticker_id}` | missing |
-| update_guild_sticker | `PATCH /guilds/{guild_id}/stickers/{sticker_id}` | missing |
-| delete_guild_sticker | `DELETE /guilds/{guild_id}/stickers/{sticker_id}` | missing |
+| list_guild_soundboard_sounds | `GET /guilds/{guild_id}/soundboard-sounds` | done |
+| create_guild_soundboard_sound | `POST /guilds/{guild_id}/soundboard-sounds` | partly: mp3 and wav, no volume |
+| get_guild_soundboard_sound | `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}` | done |
+| update_guild_soundboard_sound | `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}` | partly: no volume |
+| delete_guild_soundboard_sound | `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}` | done |
+| list_guild_stickers | `GET /guilds/{guild_id}/stickers` | not planned: custom emoji and GIFs do the same; an empty list |
+| create_guild_sticker | `POST /guilds/{guild_id}/stickers` | not planned: custom emoji and GIFs do the same; 403, code 0: slim-m has no stickers. |
+| get_guild_sticker | `GET /guilds/{guild_id}/stickers/{sticker_id}` | not planned: custom emoji and GIFs do the same; 404, code 10060: Unknown Sticker |
+| update_guild_sticker | `PATCH /guilds/{guild_id}/stickers/{sticker_id}` | not planned: custom emoji and GIFs do the same; 404, code 10060: Unknown Sticker |
+| delete_guild_sticker | `DELETE /guilds/{guild_id}/stickers/{sticker_id}` | not planned: custom emoji and GIFs do the same; 404, code 10060: Unknown Sticker |
 | list_guild_templates | `GET /guilds/{guild_id}/templates` | not planned: one deployment is one server; an empty list |
 | create_guild_template | `POST /guilds/{guild_id}/templates` | not planned: one deployment is one server; 403, code 0: slim-m has no server templates. |
 | sync_guild_template | `PUT /guilds/{guild_id}/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
@@ -179,7 +179,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_self_voice_state | `PATCH /guilds/{guild_id}/voice-states/@me` | partly: no stages, so always refused |
 | get_voice_state | `GET /guilds/{guild_id}/voice-states/{user_id}` | done |
 | update_voice_state | `PATCH /guilds/{guild_id}/voice-states/{user_id}` | partly: no stages, so always refused |
-| get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | missing |
+| get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | done |
 | get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | not planned: no welcome screen; 404, code 10069: Unknown Guild Welcome Screen |
 | update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | not planned: no welcome screen; 403, code 0: slim-m has no welcome screen or onboarding. |
 | get_guild_widget_settings | `GET /guilds/{guild_id}/widget` | not planned: no widget for other websites; `{"channel_id":null,"enabled":false}` |
@@ -229,7 +229,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_stage_instance | `DELETE /stage-instances/{channel_id}` | not planned: no stage channels; 404, code 10067: Unknown Stage Instance |
 | list_sticker_packs | `GET /sticker-packs` | not planned: those are Discord's own stickers; `{"sticker_packs":[]}` |
 | get_sticker_pack | `GET /sticker-packs/{pack_id}` | not planned: those are Discord's own stickers; 404, code 10061: Unknown Sticker Pack |
-| get_sticker | `GET /stickers/{sticker_id}` | missing |
+| get_sticker | `GET /stickers/{sticker_id}` | not planned: custom emoji and GIFs do the same; 404, code 10060: Unknown Sticker |
 | get_my_user | `GET /users/@me` | done |
 | update_my_user | `PATCH /users/@me` | done |
 | create_dm | `POST /users/@me/channels` | done |
@@ -238,20 +238,20 @@ Every operation Discord's published description offers to a bot token, and what 
 | leave_guild | `DELETE /users/@me/guilds/{guild_id}` | partly: the bot's token ends with it; the owner gives it a new one |
 | get_user | `GET /users/{user_id}` | done |
 | list_voice_regions | `GET /voice/regions` | done |
-| get_webhook | `GET /webhooks/{webhook_id}` | missing |
-| update_webhook | `PATCH /webhooks/{webhook_id}` | missing |
-| delete_webhook | `DELETE /webhooks/{webhook_id}` | missing |
-| get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | missing |
-| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: for the token of an interaction |
-| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | missing |
-| delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | missing |
+| get_webhook | `GET /webhooks/{webhook_id}` | done |
+| update_webhook | `PATCH /webhooks/{webhook_id}` | partly: the name, not the picture or the channel |
+| delete_webhook | `DELETE /webhooks/{webhook_id}` | done |
+| get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | done |
+| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: no picture for one message, no forums |
+| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | partly: the name, not the picture |
+| delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | done |
 | execute_github_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/github` | missing |
-| get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: for the token of an interaction |
-| update_original_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: files stay as they were sent |
-| delete_original_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: for the token of an interaction |
-| get_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: for the token of an interaction |
-| update_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: files stay as they were sent |
-| delete_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: for the token of an interaction |
+| get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
+| update_original_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
+| delete_original_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
+| get_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
+| update_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
+| delete_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
 | execute_slack_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/slack` | missing |
 
 ## Where the answers differ on purpose
@@ -302,11 +302,36 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A server edit is several native changes**, made in the order settings, quiet room, icon, banner. Each sends a GUILD_UPDATE of its own, so the first may still have the old picture. When one is refused, those before it stay.
 - **A voice channel's status** is the topic of that channel here. It takes Manage Channels, and it stays when the call ends.
 - **AutoMod rules cannot be answered from anything slim-m has.** There are no word filters and nothing else that reads messages before they are shown: moderation here is people, reports and blocks, by decision. A bot that asks for them gets an empty list and may not make one. A bot that keeps its own word list works, since it deletes what it finds. Rules would need a filter of slim-m's own first, which is a product decision and not one of this API.
+- **Webhooks a bot made** post as the bot itself, under the name the webhook or the message has. `webhook_id` and the author's name read as on Discord; the picture is always the bot's. `avatar_url` and `avatar` are taken and left out.
+- **Webhooks a person made** only post text and embeds, into their own channel. Reading, changing or deleting with their token is 50013, and `thread_id` is refused.
+- **A webhook stays in its channel.** A new `channel_id` is refused as a wrong value. Threads have none of their own (50024).
+- **A webhook in a forum** makes a post with `thread_name`, or writes into one with `thread_id`; with neither it is refused (220001), and with both (220002). `applied_tags` is left out.
+- **A webhook in a thread** writes wherever its bot sees the thread, private ones included. It brings nobody into a private thread it mentions, since its token may be in other hands than the bot's.
+- **People see at most 64 characters of a webhook's name**, the bot reads back all it sent.
+- **Changing or deleting a webhook with its token** needs the bot to still hold Manage Webhooks, which is Manage Server here.
+- **When a bot leaves**, its webhooks stay in the list, but nobody can post with them until the bot is back or an administrator gives them a new address. Whoever manages the server can delete them. A bot that is banned for good loses its webhooks, natively the rule for every address a removed member was shown.
+- **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
+- **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.
+- **Emoji are everybody's.** `roles` is left out, and a change with nothing but `roles` changes nothing.
+- **Emoji names are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`.
+- **A renamed emoji** keeps its reactions. Text written before keeps the old name and shows it as text, because text holds the name here.
+- **An application's emoji** are the server's emoji its bot added, so adding one needs Manage Server and shows in the server's list too. A message can only show the server's emoji.
+- **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
+- **Polls** have 2 to 4 answers and one vote for each person. More answers and `allow_multiselect` are refused at their field, since a poll that quietly lost answers would ask something else.
+- **A poll shares its message with text only.** With embeds, components, files or a forward it is refused, and a reply loses the message it answers.
+- **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
+- **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE only when the bot ends it early, and no message with the result is posted.
+- **There are no stickers** and none are planned; custom emoji and GIFs do the same. A message with text and a sticker is sent without the sticker; one with nothing else is 50081.
+- **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is always 1, as each listener sets their own. Discord's Ogg files are refused, since iPhones do not play them.
+- **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
+- **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
+- **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **Leaving.** A bot's token is for this one server, so leaving ends it: the sessions get GUILD_DELETE and close, and the token is refused from then on. The bot's account, roles and messages stay. The owner has it back by giving it a new token.
 - **The audit log** is put together from two lists. What moderators did to people and messages needs View Audit Log; changes of the server, its channels and its roles need Manage Server as well, and a bot without it is not told that they are missing.
 - **An audit entry** says which fields changed and, for a name, the new value, but never the old one. Changes of roles and channels carry no reason. Channel overwrites are always shown as an update (14), and an invite by the start of its code.
 - **Threads in the audit log**: starting a private one (110) and locking or unlocking any (111) are there. A thread that hangs off a message, and people who come and go, are not, since slim-m keeps no log of what every member may do. Another name or slow mode for a thread is shown as CHANNEL_UPDATE (11) and its end as CHANNEL_DELETE (12).
 - **Bulk deletions in the audit log** are shown as MESSAGE_DELETE (72) with a count, one entry for each author, and not as MESSAGE_BULK_DELETE (73).
+- **The webhooks in the audit log** are those that still exist, without a token, and only for a bot that may manage the server. A deleted webhook keeps its number in the log and in its messages.
 - **Cleared reactions** are in no log, on Discord as here. The bot's own log has to say who asked for it.
 - **GUILD_AUDIT_LOG_ENTRY_CREATE** comes up to a second after the act.
 - **A channel the bot cannot see in the audit log.** Where an entry says in which channel a message was, or where somebody was moved to, it says `0`.

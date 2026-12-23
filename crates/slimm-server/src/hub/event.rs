@@ -114,6 +114,9 @@ pub enum Event {
     /// UI for the channels it has open, and that read applies the channel's
     /// own visibility, so nothing is masked per reader on the live path.
     BotUiChanged(UserId),
+    /// A webhook of the channel was made, renamed, given a new address or revoked. Reaches only
+    /// who holds `MANAGE_SERVER` and sees the channel, as the list of webhooks does.
+    WebhooksChanged { channel_id: ChannelId },
     /// Someone started or refreshed typing in a channel.
     TypingStarted {
         channel_id: ChannelId,
@@ -187,6 +190,9 @@ pub enum Event {
     SpaceSettingsChanged,
     /// A theme was published to or removed from the Space store; carries nothing, a client re-reads the store.
     SpaceThemesChanged,
+    /// A custom emoji was added, renamed or removed. Every member sees the emoji, so this goes to
+    /// all and names none.
+    EmojiChanged,
     /// A channel permission overwrite was set or cleared for one role or one
     /// member. Carries only the channel id: the allow/deny mask is exactly
     /// the kind of privileged detail [`Event::RoleChanged`] withholds, and for

@@ -22,15 +22,18 @@ use super::caller::{At, Caller};
 use super::spot::Spot;
 use crate::discord::Discord;
 use crate::discord::channel_extras::{ChannelExtras, ThreadExtra, plain_name};
-use crate::discord::compose::{Draft, draft, read, read_json};
+use crate::discord::compose::{Draft, Uploaded, draft, read, read_json};
 use crate::discord::extras::SentText;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
-use crate::discord::native::{Native, Refusal};
+use crate::discord::native::Refusal;
+use crate::discord::native::dto::Message;
+use crate::discord::posting::Bot;
+use crate::discord::view::View;
 use crate::ids::{ChannelId, MessageId};
 use crate::ratelimit::Class;
 use crate::store::Channel;
 
-const NAME_MAX: usize = 100;
+pub(super) const NAME_MAX: usize = 100;
 const SLOW_MODE_MAX: i64 = 21_600;
 const CONTENT_MAX: usize = 2000;
 /// The rests Discord knows before a thread is put away. Here none is by itself.
@@ -100,10 +103,10 @@ impl Wanted {
         Ok(self.name.as_deref().unwrap_or_default())
     }
 
-    fn extra(&self, caller: &Caller, name: &str, native_name: &str) -> ThreadExtra {
+    fn extra(&self, bot: Bot<'_>, name: &str, native_name: &str) -> ThreadExtra {
         ThreadExtra {
             name: Some(SentText::new(name, native_name)),
-            owner: Some(caller.view.bot().0),
+            owner: Some(bot.view.bot().0),
             rest_minutes: self.auto_archive_duration,
             ..ThreadExtra::default()
         }
@@ -160,9 +163,8 @@ async fn from_message(
         caller.charge(Class::Write)?;
         return Err(error::HAS_THREAD.into());
     }
-    let extra = wanted.extra(&caller, name, "");
-    let thread = open(&caller, &caller.native, (channel.id, message), extra).await?;
-    settle(&caller, thread).await?;
+    let extra = wanted.extra(caller.bot(), name, "");
+    let thread = open(caller.bot(), (channel.id, message), extra).await?;
     Ok((StatusCode::CREATED, Json(made(&caller, thread).await?)))
 }
 
@@ -183,11 +185,28 @@ fn not_opened(refusal: Refusal) -> Fault {
     }
 }
 
-/// Opens the native thread on a message of the channel. `native` is a free one after the message
-/// was sent and paid for, for a second charge that is refused has the library send it again.
+/// Sends a message and opens a thread on it. Only the message is paid for, since a second charge
+/// that is refused would have the library send it again.
+pub(super) async fn post_with_thread(
+    bot: Bot<'_>,
+    channel: ChannelId,
+    draft: Draft,
+    extra: ThreadExtra,
+) -> Answer<(Message, ChannelId)> {
+    let sent = bot.send(channel, draft, None).await?;
+    let free = bot.native.lookup();
+    let bot = Bot {
+        native: &free,
+        ..bot
+    };
+    let thread = open(bot, (channel, MessageId(sent.id)), extra).await?;
+    Ok((sent, thread))
+}
+
+/// Opens the native thread on a message of the channel, with the bot in it. A slow mode of its
+/// own no thread has here.
 async fn open(
-    caller: &Caller,
-    native: &Native,
+    bot: Bot<'_>,
     (channel, message): (ChannelId, MessageId),
     extra: ThreadExtra,
 ) -> Answer<ChannelId> {
@@ -200,27 +219,24 @@ async fn open(
         ..ChannelExtras::default()
     };
     // Before the thread, so the live event already has its name.
-    let (store, key) = (caller.view.store(), ChannelId(message.0));
+    let (store, key) = (bot.view.store(), ChannelId(message.0));
     let kept = extras.write();
     store
         .set_discord_channel_extras(key, kept.as_deref())
         .await?;
     let path = format!("/channels/{channel}/messages/{message}/thread");
-    let opened = native.post::<Opened>(&path, &json!({})).await;
-    match opened {
-        Ok(opened) => Ok(ChannelId(opened.id)),
+    let opened = bot.native.post::<Opened>(&path, &json!({})).await;
+    let thread = match opened {
+        Ok(opened) => ChannelId(opened.id),
         Err(refusal) => {
             store.set_discord_channel_extras(key, None).await?;
-            Err(not_opened(refusal))
+            return Err(not_opened(refusal));
         }
-    }
-}
-
-/// Puts the bot in the thread it made. A slow mode of its own no thread has here.
-async fn settle(caller: &Caller, thread: ChannelId) -> Answer<()> {
-    let path = format!("/channels/{thread}/thread-members/{}", caller.view.bot());
-    let native = caller.native.lookup();
-    Ok(native.done(Method::PUT, &path, None::<&()>).await?)
+    };
+    let path = format!("/channels/{thread}/thread-members/{}", bot.view.bot());
+    let free = bot.native.lookup();
+    free.done(Method::PUT, &path, None::<&()>).await?;
+    Ok(thread)
 }
 
 async fn create(
@@ -240,17 +256,9 @@ async fn create(
             wrong.required("message");
             return Err(wrong.into());
         };
-        let draft = titled(&caller, channel.id, &name, (body, files)).await?;
-        let sent = caller.bot().send(channel.id, draft, None).await?;
-        let place = (channel.id, MessageId(sent.id));
-        let thread = open(
-            &caller,
-            &caller.native.lookup(),
-            place,
-            wanted.extra(&caller, &name, ""),
-        )
-        .await?;
-        settle(&caller, thread).await?;
+        let draft = titled(&caller.view, channel.id, &name, (body, files)).await?;
+        let extra = wanted.extra(caller.bot(), &name, "");
+        let (sent, thread) = post_with_thread(caller.bot(), channel.id, draft, extra).await?;
         let mut shown = serde_json::to_value(made(&caller, thread).await?).unwrap_or_default();
         shown["message"] = json!(caller.view.message(sent).await?);
         return Ok((StatusCode::CREATED, Json(shown)));
@@ -264,17 +272,10 @@ async fn create(
                 ..MessageBody::default()
             };
             let draft = draft(&caller.view, channel.id, body, Vec::new()).await?;
-            let sent = caller.bot().send(channel.id, draft, None).await?;
-            let place = (channel.id, MessageId(sent.id));
-            let thread = open(
-                &caller,
-                &caller.native.lookup(),
-                place,
-                wanted.extra(&caller, &name, ""),
-            )
-            .await?;
-            settle(&caller, thread).await?;
-            thread
+            let extra = wanted.extra(caller.bot(), &name, "");
+            post_with_thread(caller.bot(), channel.id, draft, extra)
+                .await?
+                .1
         }
         ANNOUNCEMENT_THREAD => return Err(error::WRONG_CHANNEL_TYPE.into()),
         _ => {
@@ -288,35 +289,35 @@ async fn create(
 
 /// A forum post's first message. People see no title here, so it stands above the text; bots
 /// read back what was sent.
-async fn titled(
-    caller: &Caller,
+pub(super) async fn titled(
+    view: &View,
     channel: ChannelId,
     name: &str,
-    (mut body, files): (MessageBody, Vec<crate::discord::compose::Uploaded>),
+    (mut body, files): (MessageBody, Vec<Uploaded>),
 ) -> Answer<Draft> {
     let sent = body.content.clone().unwrap_or_default();
     let with_title = format!("**{name}**\n{sent}");
     let fits = with_title.chars().count() <= CONTENT_MAX && !body.has_flag(FLAG_COMPONENTS_V2);
     if !fits {
-        return draft(&caller.view, channel, body, files).await;
+        return draft(view, channel, body, files).await;
     }
     // An empty post is refused for what it is, not saved by its title.
-    let is_empty = draft_is_empty(&body, files.is_empty());
-    if is_empty {
+    if says_nothing(&body, files.is_empty()) {
         return Err(error::EMPTY_MESSAGE.into());
     }
     body.content = Some(with_title);
-    let mut draft = draft(&caller.view, channel, body, files).await?;
+    let mut draft = draft(view, channel, body, files).await?;
     let native = draft.content.clone().unwrap_or_default();
     draft.extras.keep_text(&sent, &native);
     Ok(draft)
 }
 
-fn draft_is_empty(body: &MessageBody, no_files: bool) -> bool {
+fn says_nothing(body: &MessageBody, no_files: bool) -> bool {
     let text = body.content.as_deref().unwrap_or_default();
     let no_embeds = body.embed.is_none() && body.embeds.as_ref().is_none_or(Vec::is_empty);
     let no_components = body.components.as_ref().is_none_or(Vec::is_empty);
-    text.trim().is_empty() && no_embeds && no_components && no_files
+    let no_poll = body.poll.as_ref().is_none_or(Value::is_null);
+    text.trim().is_empty() && no_embeds && no_components && no_files && no_poll
 }
 
 async fn private(
@@ -327,7 +328,7 @@ async fn private(
 ) -> Answer<ChannelId> {
     let native_name = plain_name(name);
     let extras = ChannelExtras {
-        thread: Some(wanted.extra(caller, name, &native_name)),
+        thread: Some(wanted.extra(caller.bot(), name, &native_name)),
         ..ChannelExtras::default()
     };
     let (store, id) = (caller.view.store(), ChannelId(Uuid::now_v7()));

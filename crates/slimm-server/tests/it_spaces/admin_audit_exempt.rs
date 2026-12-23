@@ -319,6 +319,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         THREAD_PEOPLE,
     ),
     ("POST", "/channels/{channel_id}/messages/polls", OWN_DATA),
+    ("POST", "/messages/{message_id}/polls/end", OWN_DATA),
     (
         "POST",
         "/channels/{channel_id}/module-rooms/{module_id}/inputs",

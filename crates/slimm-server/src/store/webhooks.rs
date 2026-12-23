@@ -76,9 +76,20 @@ impl Store {
         label: &str,
         created_by: UserId,
     ) -> anyhow::Result<NewWebhook> {
-        let webhook_id = WebhookId::generate();
+        let token = (WebhookId::generate(), generate_secret());
+        self.mint_webhook(token, channel_id, label, created_by)
+            .await
+    }
+
+    /// The same with an id and a token the caller made; see `store::discord::webhooks`.
+    pub(super) async fn mint_webhook(
+        &self,
+        (webhook_id, token): (WebhookId, String),
+        channel_id: ChannelId,
+        label: &str,
+        created_by: UserId,
+    ) -> anyhow::Result<NewWebhook> {
         let user_id = UserId::generate();
-        let token = generate_secret();
         let token_hash = hash_secret(&token);
         let now = now_ms();
         let username = format!("webhook-{user_id}");

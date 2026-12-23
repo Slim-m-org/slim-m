@@ -16,6 +16,10 @@ const OPEN: &[(&str, &str)] = &[
         "afk_settings",
         "minutes, and a channel shown only past `sees`",
     ),
+    (
+        "account_of_webhook",
+        "an id, to look for in a log the bot may read",
+    ),
     ("authenticate_bot", "is the check who somebody is"),
     (
         "base_permissions",
@@ -23,6 +27,7 @@ const OPEN: &[(&str, &str)] = &[
     ),
     ("blocks_anybody", "the bot's own block list"),
     ("categories_viewable_by", "is the check"),
+    ("bot_webhook_tokens", "the webhooks the bot itself made"),
     (
         "claim_discord_answer",
         "the interaction the token was made for",
@@ -96,6 +101,10 @@ const OPEN: &[(&str, &str)] = &[
         "whether, and a channel shown only past `sees`",
     ),
     (
+        "touch_webhook_delivery",
+        "the webhook whose token was shown",
+    ),
+    (
         "user_ids_for_usernames",
         "every member sees the member list",
     ),
@@ -106,6 +115,7 @@ const OPEN: &[(&str, &str)] = &[
         "webhook_of_account",
         "an id, for the author of a message already shown",
     ),
+    ("webhook_holder", "is the check of a webhook's token"),
 ];
 
 /// `(file, read, what checked)`. The last is a function that has to exist: the one that has
@@ -118,6 +128,7 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("interactions/payload.rs", "channel", "show"),
     ("interactions/resolved.rs", "channel", "sees"),
     ("posting.rs", "discord_extras_for", "read_message"),
+    ("posting.rs", "embeds_for_messages", "read_message"),
     ("posting.rs", "set_discord_extras", "read_message"),
     ("rest/audit_log.rs", "audit_lines", "is_blind"),
     ("rest/caller.rs", "channel", "sees"),
@@ -141,12 +152,16 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("gateway/events/invites.rs", "invite", "may_see_invite"),
     ("posting.rs", "channel", "sees"),
     ("rest/invites.rs", "invite", "invite"),
+    ("rest/hook_posts.rs", "channel", "sees"),
+    ("rest/hook_posts.rs", "thread_parent", "sees"),
     ("rest/messages.rs", "messages_after", "place"),
     ("rest/messages.rs", "place_at_time", "place"),
     ("rest/messages.rs", "place_of_message", "place"),
     ("rest/spot.rs", "category", "category_at"),
     ("rest/spot.rs", "channel", "category_at"),
     ("rest/users.rs", "channel", "open_private"),
+    ("rest/webhooks.rs", "list_webhooks", "listed_webhooks"),
+    ("rest/webhooks.rs", "webhook_by_id", "listed_webhooks"),
     (
         "view/audit.rs",
         "viewed_channel_before_delete",

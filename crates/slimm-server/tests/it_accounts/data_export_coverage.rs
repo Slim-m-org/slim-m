@@ -323,6 +323,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "controller_user_id",
         Fate::Excluded(BOT_CONFIG),
     ),
+    ("retired_webhooks", "user_id", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "token_issued_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "user_id", Fate::Excluded(BOT_CONFIG)),

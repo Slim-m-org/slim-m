@@ -53,6 +53,7 @@ const ACTIVITY: Says = Refuses(error::never("slim-m has web apps instead of acti
 const GROUP: Says = Refuses(error::never("People keep their own group conversations."));
 const INVITED: Says = Refuses(error::never("An invite here is for whoever has its code."));
 const REQUESTS: Says = Refuses(error::never("People decide who is let in."));
+const STICKERS: Says = Refuses(error::never("slim-m has no stickers."));
 const RAID: Says = Refuses(error::never("slim-m has no raid actions."));
 
 fn onboarding(guild: Value) -> Value {
@@ -157,6 +158,14 @@ const TABLE: &[(MethodFilter, &str, Says)] = &[
         "/stage-instances/{channel}",
         Refuses(error::UNKNOWN_STAGE),
     ),
+    (GET, "/guilds/{guild}/stickers", Nothing),
+    (POST, "/guilds/{guild}/stickers", STICKERS),
+    (
+        GET.or(PATCH).or(DELETE),
+        "/guilds/{guild}/stickers/{sticker}",
+        Refuses(error::UNKNOWN_STICKER),
+    ),
+    (GET, "/stickers/{sticker}", Refuses(error::UNKNOWN_STICKER)),
     (GET, "/sticker-packs", Off(|_| json!({"sticker_packs": []}))),
     (
         GET,

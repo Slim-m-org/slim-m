@@ -54,14 +54,16 @@ class Poll {
     int? votedOption,
     List<int>? votedRanking,
     PollRunoff? runoff,
+    int? closeAt,
+    bool? closed,
   }) =>
       Poll(
         question: question,
         options: options ?? this.options,
         totalVotes: totalVotes ?? this.totalVotes,
         votedOption: votedOption ?? this.votedOption,
-        closeAt: closeAt,
-        closed: closed,
+        closeAt: closeAt ?? this.closeAt,
+        closed: closed ?? this.closed,
         ranked: ranked,
         votedRanking: votedRanking ?? this.votedRanking,
         runoff: runoff ?? this.runoff,

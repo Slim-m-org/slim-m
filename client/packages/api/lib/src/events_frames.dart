@@ -129,6 +129,7 @@ class PollVoted extends ServerEvent {
     required this.options,
     this.runoff,
     this.version,
+    this.endedAt,
     this.votedOption,
     this.votedRanking,
   });
@@ -136,6 +137,9 @@ class PollVoted extends ServerEvent {
   final String channelId;
   final String messageId;
   final List<PollOptionTally> options;
+
+  /// When the poll was ended early, in Unix milliseconds; null on a vote.
+  final int? endedAt;
 
   /// The refreshed instant-runoff count, on a ranked poll only.
   final PollRunoff? runoff;
@@ -366,6 +370,11 @@ class SpaceSettingsChanged extends ServerEvent {
 /// A theme was published to or removed from the Space store; a receiver re-reads `/space/themes`.
 class SpaceThemesChanged extends ServerEvent {
   const SpaceThemesChanged();
+}
+
+/// A custom emoji was added, renamed or removed: re-read [SlimmApi.listCustomEmoji].
+class EmojiChanged extends ServerEvent {
+  const EmojiChanged();
 }
 
 /// Someone's presence on a channel's voice call changed: a join, a clean

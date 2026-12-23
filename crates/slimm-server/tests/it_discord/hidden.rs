@@ -2,6 +2,7 @@
 //! What a bot may not see, it does not see through this API either.
 
 use serde_json::{Value, json};
+use slimm_server::permissions::Permissions;
 
 use super::interactions::button;
 use super::socket::{EVERYTHING, Live};
@@ -16,6 +17,11 @@ pub async fn closed_channel(world: &World) -> String {
 
 /// Leaves the channel to the owner.
 pub async fn hide(world: &World, id: &str) {
+    deny(world, id, Permissions::VIEW_CHANNEL).await;
+}
+
+/// Takes a right in the channel from everyone without a role that grants it.
+pub async fn deny(world: &World, id: &str, right: Permissions) {
     let roles = world
         .native(&world.app.admin.token, "GET", "/roles", Value::Null)
         .await;
@@ -25,9 +31,8 @@ pub async fn hide(world: &World, id: &str) {
         .iter()
         .find(|role| role["is_everyone"] == true);
     let everyone = everyone.unwrap()["id"].as_str().unwrap();
-    let view = slimm_server::permissions::Permissions::VIEW_CHANNEL.bits();
     let path = format!("/channels/{id}/overwrites/role/{everyone}");
-    let body = json!({"allow": 0, "deny": view});
+    let body = json!({"allow": 0, "deny": right.bits()});
     world
         .native(&world.app.admin.token, "PUT", &path, body)
         .await;
