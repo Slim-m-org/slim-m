@@ -23,7 +23,8 @@ class _PollState {
 /// Outlives each refresh, so a failed one knows that a copy was going on.
 final _pollStateProvider = Provider<_PollState>((ref) => _PollState());
 
-/// Where the copy stands; null from a server that cannot copy.
+/// Where the copy stands; null from a server that cannot copy. A failure ends
+/// the asking here, and the screen's [AppAsyncView] takes it up again.
 final discordImportProvider =
     FutureProvider.autoDispose<DiscordImportOverview?>((ref) async {
       Timer? timer;
@@ -32,23 +33,19 @@ final discordImportProvider =
         disposed = true;
         timer?.cancel();
       });
-      final interval = ref.read(moveServerPollIntervalProvider);
       final poll = ref.read(_pollStateProvider);
-      void again(Duration delay) {
-        if (!disposed) timer = Timer(delay, ref.invalidateSelf);
-      }
 
       try {
         final overview = await ref.watch(apiProvider).getDiscordImport();
         poll.changing = changesByItself(overview);
-        if (poll.changing) again(interval);
+        if (poll.changing && !disposed) {
+          final interval = ref.read(moveServerPollIntervalProvider);
+          timer = Timer(interval, ref.invalidateSelf);
+        }
         return overview;
       } on NotFoundException catch (error, stack) {
         // A copy went on here a moment ago, so this is a fault on the way.
-        if (poll.changing) {
-          again(interval * 5);
-          rethrow;
-        }
+        if (poll.changing) rethrow;
         AppLog.swallowed(
           LogTag.ui,
           'This server cannot copy from Discord',
@@ -56,9 +53,6 @@ final discordImportProvider =
           stack,
         );
         return null;
-      } on Object {
-        if (poll.changing) again(interval * 5);
-        rethrow;
       }
     });
 
