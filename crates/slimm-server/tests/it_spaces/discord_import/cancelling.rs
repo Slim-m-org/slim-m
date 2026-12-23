@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::Options;
+use slimm_server::discord::import::{Options, Status};
 
 use super::world::Side;
 
@@ -65,6 +65,9 @@ async fn cancelling_waits_for_nobody_and_nobody_goes_on_after_it() {
 async fn a_cancelled_copy_can_be_taken_out_at_once() {
     let side = Side::new("import-cancel-remove", some()).await;
     side.with_keeper().await;
+    // The last channel of a Space is only emptied, so it gets one of its own.
+    let store = &side.state.store;
+    store.create_channel("own", "text").await.unwrap();
     side.begin_agreed().await;
     side.start(Options::default()).await;
     side.until(|s| s.progress.messages > 300).await;
@@ -104,4 +107,53 @@ async fn an_agreement_is_not_followed_by_a_new_code() {
     assert!(side.imports().renew_code(&side.state).await.is_err());
     side.until(|s| s.state == "ready").await;
     side.start(Options::default()).await;
+}
+
+/// The app was closed while it waited for the answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_nobody_waits_for_is_finished() {
+    let side = Side::new("import-cancel-dropped", some()).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 100).await;
+    let writes = side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let wait = Duration::from_millis(300);
+    let asked = tokio::time::timeout(wait, side.imports().cancel(&side.state)).await;
+    assert!(asked.is_err(), "it was over before it could be dropped");
+    writes.commit().await.unwrap();
+    side.until(|s| s.state == "cancelled").await;
+    is_quiet(&side).await;
+    // Asked again it says the same.
+    let again = side.imports().cancel(&side.state).await.unwrap();
+    assert_eq!(again.state, "cancelled");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pausing_and_starting_at_once_ends_in_one_of_the_two() {
+    let side = Side::new("import-pause-start", some()).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    for wait in 0..20 {
+        let was = side.status().await.progress.messages;
+        let grown = |s: &Status| s.state == "done" || s.progress.messages > was;
+        if side.until(grown).await.state == "done" {
+            break;
+        }
+        let start = async {
+            tokio::time::sleep(Duration::from_micros(wait * 200)).await;
+            side.imports().start(&side.state, None).await
+        };
+        let _ = tokio::join!(side.imports().pause(&side.state), start);
+        if side.status().await.state == "paused" {
+            let here = side.count(MESSAGES).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert_eq!(side.count(MESSAGES).await, here, "a paused copy writes on");
+            side.imports().start(&side.state, None).await.unwrap();
+        }
+    }
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    side.done().await;
+    side.assert_same().await;
 }

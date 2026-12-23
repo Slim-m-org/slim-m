@@ -57,23 +57,36 @@ impl Names {
     }
 }
 
+/// What somebody typed, and how many they want.
+pub(crate) struct Search<'a> {
+    pub text: &'a str,
+    pub people_only: bool,
+    pub limit: usize,
+}
+
 impl Imports {
-    /// Whoever is called like `text`, wrote something and has no account here; names that begin
-    /// with it come first. Nobody while the names are hidden: a match would tell one.
+    /// Whoever is called like that, wrote something and has no account here; names that begin
+    /// with it come first. Like the member list it does not ask who reads which channel, but
+    /// whoever can view none is told nobody. Nor is anybody while the names are hidden: a match
+    /// would tell one.
     pub(crate) async fn find_people(
         &self,
         store: &Store,
-        text: &str,
-        people_only: bool,
-        limit: usize,
+        viewer: UserId,
+        wanted: Search<'_>,
     ) -> anyhow::Result<Vec<UserId>> {
-        if !store.imported_names_shown().await? {
+        if !store.imported_names_shown().await? || store.visible_channels(viewer).await?.is_empty()
+        {
             return Ok(Vec::new());
         }
+        let limit = wanted.limit;
         let names = self.0.names.get(store).await?;
-        let text = text.to_lowercase();
+        let text = wanted.text.to_lowercase();
         let (mut found, mut inside) = (Vec::new(), Vec::new());
-        for name in names.iter().filter(|name| !(people_only && name.is_bot)) {
+        for name in names
+            .iter()
+            .filter(|name| !(wanted.people_only && name.is_bot))
+        {
             if found.len() == limit {
                 break;
             }

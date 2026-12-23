@@ -3,11 +3,10 @@
 
 use std::time::{Duration, Instant};
 
-use super::live::stop;
 use super::problem::{DISCORD_AWAY, Problem, SERVER_PROBLEM};
 use super::{Imports, Refusal, Status};
 use crate::state::AppState;
-use crate::store::discord_import::{ImportState, Phase};
+use crate::store::discord_import::{Import, ImportState, Phase};
 
 /// Between tries while Discord is out of reach.
 const RECONNECT_EVERY: Duration = Duration::from_secs(30);
@@ -24,60 +23,59 @@ pub fn spawn_resume(state: AppState) {
         if let Err(err) = super::sweep(&state).await {
             tracing::error!(error = %err, "claims and removals of imported people could not go on");
         }
-        let imports = state.discord_imports.clone();
         let began = Instant::now();
-        loop {
-            let import = match state.store.latest_discord_import().await {
-                Ok(Some(import)) if !import.state.is_over() && import.phase != Phase::Agreement => {
-                    import
-                }
-                Ok(_) => return,
-                Err(err) => {
-                    tracing::error!(error = %err, "could not look for an unfinished Discord import");
-                    return;
-                }
-            };
-            let is_running = import.state == ImportState::Running;
-            let once = async {
-                match is_running {
-                    true => imports.start(&state, None).await.map(drop),
-                    false => imports.woken(&state).await.map(drop),
-                }
-            };
-            let result = tokio::time::timeout(ONE_TRY, once).await;
-            let is_refused = matches!(result, Ok(Err(Refusal::Conflict(_))));
-            let why = match result {
-                Ok(Ok(())) => return,
-                Ok(Err(Refusal::Conflict(why))) => Problem::new(SERVER_PROBLEM, why),
-                Ok(Err(Refusal::Internal(err))) => {
-                    tracing::error!(error = %err, "Discord import could not go on");
-                    Problem::new(
-                        SERVER_PROBLEM,
-                        "this server had a problem; its log says more",
-                    )
-                }
-                Ok(Err(Refusal::Discord(why))) => Problem::new(DISCORD_AWAY, why),
-                Ok(Err(Refusal::Read(why))) => why.into(),
-                Err(_) => Problem::new(DISCORD_AWAY, "Discord does not answer"),
-            };
-            if !is_refused && began.elapsed() < GIVES_UP_AFTER {
-                tracing::warn!(?why, "Discord import could not go on yet");
-                tokio::time::sleep(RECONNECT_EVERY).await;
-                continue;
-            }
-            // Nobody works on it, so it must not say that somebody does.
-            if is_running && !imports.is_working(import.id).await {
-                let store = &state.store;
-                let paused = store
-                    .pause_discord_import(import.id, Some(why.kept()))
-                    .await;
-                if let Err(err) = paused {
-                    tracing::error!(error = %err, "a Discord import that cannot go on still says it runs");
-                }
-            }
-            return;
+        while go_on(&state, began.elapsed()).await {
+            tokio::time::sleep(RECONNECT_EVERY).await;
         }
     });
+}
+
+/// One try to go on with a copy after a restart, when others have failed for `tried_for`. Says
+/// whether to try again.
+pub async fn go_on(state: &AppState, tried_for: Duration) -> bool {
+    let imports = &state.discord_imports;
+    let import = match state.store.latest_discord_import().await {
+        Ok(Some(import)) if !import.state.is_over() && import.phase != Phase::Agreement => import,
+        Ok(_) => return false,
+        Err(err) => {
+            tracing::error!(error = %err, "could not look for an unfinished Discord import");
+            return false;
+        }
+    };
+    let is_running = import.state == ImportState::Running;
+    let once = async {
+        match is_running {
+            true => imports.start(state, None).await.map(drop),
+            false => imports.woken(state).await.map(drop),
+        }
+    };
+    let result = tokio::time::timeout(ONE_TRY, once).await;
+    let is_refused = matches!(result, Ok(Err(Refusal::Conflict(_))));
+    let why = match result {
+        Ok(Ok(())) => return false,
+        Ok(Err(Refusal::Conflict(why))) => Problem::new(SERVER_PROBLEM, why),
+        Ok(Err(Refusal::Internal(err))) => {
+            tracing::error!(error = %err, "Discord import could not go on");
+            let why = "this server had a problem; its log says more";
+            Problem::new(SERVER_PROBLEM, why)
+        }
+        Ok(Err(Refusal::Discord(why))) => Problem::new(DISCORD_AWAY, why),
+        Ok(Err(Refusal::Read(why))) => why.into(),
+        Err(_) => Problem::new(DISCORD_AWAY, "Discord does not answer"),
+    };
+    if !is_refused && tried_for < GIVES_UP_AFTER {
+        tracing::warn!(?why, "Discord import could not go on yet");
+        return true;
+    }
+    // Nobody works on it, so it must not say that somebody does.
+    if is_running && !imports.is_working(import.id).await {
+        let store = &state.store;
+        let paused = store.pause_discord_import(import.id, Some(why.kept()));
+        if let Err(err) = paused.await {
+            tracing::error!(error = %err, "a Discord import that cannot go on still says it runs");
+        }
+    }
+    false
 }
 
 impl Imports {
@@ -86,14 +84,7 @@ impl Imports {
         if import.state != ImportState::Running {
             return Err(Refusal::Conflict("the copy is not running"));
         }
-        let work = {
-            let mut live = self.0.live.lock().await;
-            let live = live.as_mut().filter(|live| live.id == import.id);
-            live.and_then(|live| live.work.take())
-        };
-        stop(state, work).await?;
-        // Whatever stopped it by itself meanwhile has said why, and that stays.
-        if !state.store.pause_discord_import(import.id, None).await? {
+        if !self.put_down(state, import.id).await? {
             return Err(Refusal::Conflict("the copy is not running"));
         }
         self.shown(state).await
@@ -101,12 +92,12 @@ impl Imports {
 
     /// Stops for good and deletes the token. What is copied stays, and another copy goes on from it.
     pub async fn cancel(&self, state: &AppState) -> Result<Status, Refusal> {
-        // Asked again because an answer got lost, it says the same.
+        // Asked again because an answer got lost, it says the same and clears what is left.
         let last = state.store.latest_discord_import().await?;
-        if last.is_some_and(|import| import.state == ImportState::Cancelled) {
-            return self.shown(state).await;
-        }
-        let import = self.open_import(state).await?;
+        let is_open = |import: &Import| !import.state.is_over();
+        let is_cancelled = |import: &Import| import.state == ImportState::Cancelled;
+        let import = last.filter(|import| is_open(import) || is_cancelled(import));
+        let import = import.ok_or(Refusal::Conflict("there is no copy going on"))?;
         self.finish(state, import.id, (ImportState::Cancelled, None))
             .await?;
         self.shown(state).await

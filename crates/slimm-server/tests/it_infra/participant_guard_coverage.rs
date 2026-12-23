@@ -207,6 +207,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /discord-import",
             "DELETE /discord-import",
             "POST /discord-import/code",
+            "POST /discord-import/token",
             "POST /discord-import/start",
             "POST /discord-import/pause",
             "POST /discord-import/removal",

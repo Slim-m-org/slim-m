@@ -146,28 +146,31 @@ impl Imports {
         let import = self.open_import(state).await?;
         match self.wake(state, &import).await {
             Ok(()) => Ok(import),
-            Err(Refusal::Read(err)) => Err(self.lost(state, import.id, err).await?),
+            // Nobody else signs in meanwhile, so it is about the token that is there.
+            Err(Refusal::Read(err)) => Err(self.lost(state, import.id, err, |_| true).await?),
             Err(other) => Err(other),
         }
     }
 
-    /// What a refusal of Discord means for the copy, and what to answer.
+    /// What a refusal of Discord means for the copy, and what to answer. `is_by` says whether the
+    /// bot that is signed in is the one Discord refused.
     pub(super) async fn lost(
         &self,
         state: &AppState,
         id: Uuid,
         err: ReadError,
+        is_by: impl Fn(&Live) -> bool,
     ) -> anyhow::Result<Refusal> {
         match err {
             ReadError::Token => {
-                self.ask_for_token(state, id).await?;
+                self.ask_for_token(state, id, is_by).await?;
                 Ok(Refusal::Conflict(
                     "Discord does not accept the bot's token any more",
                 ))
             }
             ReadError::Ended(end) => {
                 let why = Problem::from(end);
-                let end = (ImportState::Failed, Some(&why));
+                let end = (ImportState::Failed, Some(why));
                 self.finish(state, id, end).await?;
                 Ok(ENDED)
             }
@@ -175,11 +178,21 @@ impl Imports {
         }
     }
 
-    /// The dead token goes, and the copy waits where it is until somebody types another.
-    pub(super) async fn ask_for_token(&self, state: &AppState, id: Uuid) -> anyhow::Result<()> {
+    /// The dead token goes, and the copy waits where it is until somebody types another. Has
+    /// somebody done so already, a late word about the old one changes nothing.
+    pub(super) async fn ask_for_token(
+        &self,
+        state: &AppState,
+        id: Uuid,
+        is_by: impl Fn(&Live) -> bool,
+    ) -> anyhow::Result<()> {
+        let mut live = self.0.live.lock().await;
+        if live.as_ref().is_some_and(|live| !is_by(live)) {
+            return Ok(());
+        }
         let why = Problem::from(ReadError::Token);
         state.store.refuse_discord_token(id, why.kept()).await?;
-        self.forget(id).await;
+        live.take_if(|live| live.id == id);
         Ok(())
     }
 
@@ -200,7 +213,7 @@ impl Imports {
         let mut new = match self.unless_cancelled(connecting).await {
             // The agreement ended while nobody listened.
             Err(Refusal::Read(err @ ReadError::Ended(_))) => {
-                return Err(self.lost(state, import.id, err).await?);
+                return Err(self.lost(state, import.id, err, |_| true).await?);
             }
             connected => connected?,
         };

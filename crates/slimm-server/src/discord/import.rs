@@ -51,8 +51,9 @@ pub(crate) use erase::announce_claim;
 pub use erase::{claimed, erase, sweep};
 pub use expire::expire;
 pub use job::{Check, Options};
+pub(crate) use names::Search;
 pub use report::{Difference, Progress, Report};
-pub use resume::spawn_resume;
+pub use resume::{go_on, spawn_resume};
 pub use slimm_discord_reader::Config as SourceConfig;
 pub use status::{Choice, Refusal, Status};
 
@@ -83,7 +84,7 @@ struct Inner {
     turn: Mutex<()>,
     /// Told when a copy is cancelled, so that nobody goes on connecting for it.
     cancelled: Notify,
-    /// Held until a copy that ended has written its last.
+    /// Held until a copy that was stopped has written its last; taken before `live`.
     stopping: Mutex<()>,
     names: Names,
     code: CodePlace,
@@ -228,7 +229,8 @@ impl Imports {
         };
         // Nobody can answer a code that a bot with a dead token shows.
         if let Err(err) = reader.reads_content_now().await {
-            return Err(self.lost(state, import.id, err).await?);
+            let is_by = |live: &Live| Arc::ptr_eq(&live.reader, &reader);
+            return Err(self.lost(state, import.id, err, is_by).await?);
         }
         // Whoever agreed until now is told so at Discord, and then it counts.
         reader.withdraw();
@@ -275,8 +277,7 @@ impl Imports {
         live.source = Some(source.clone());
         let task = tokio::spawn(async move {
             let end = source.end().await;
-            // On its own, because this task goes with the copy.
-            tokio::spawn(async move { imports.over(&state, id, Stop::Ended(end)).await });
+            imports.over(&state, id, Stop::Ended(end), &source).await;
         });
         live.listening = Some(task.abort_handle());
     }
@@ -319,6 +320,7 @@ impl Imports {
     }
 
     async fn work(&self, state: &AppState, id: Uuid) -> Result<(), Refusal> {
+        let _stopping = self.0.stopping.lock().await;
         let mut live = self.0.live.lock().await;
         let found = live.as_mut().filter(|live| live.id == id).ok_or(ENDED)?;
         // Asked again under the lock: two starts at once must not make two walks.
@@ -358,17 +360,18 @@ impl Imports {
         }
         found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
+        let source = job.source.clone();
         found.work = Some(tokio::spawn(async move {
             match run::run(job).await {
                 Ok(()) => drop(imports.forget(id).await),
-                Err(stop) => imports.over(&state, id, stop).await,
+                Err(stop) => imports.over(&state, id, stop, &source).await,
             }
         }));
         Ok(())
     }
 
     /// Writes down why a copy stopped; only something that may pass leaves it paused.
-    async fn over(&self, state: &AppState, id: Uuid, stop: Stop) {
+    async fn over(&self, state: &AppState, id: Uuid, stop: Stop, by: &Arc<dyn Source>) {
         let written = match stop {
             Stop::Here => {
                 let why = "this server had a problem; its log says more";
@@ -378,10 +381,13 @@ impl Imports {
             Stop::Later(why) => self.rest(state, id, &why).await,
             Stop::Ended(end) => {
                 let why = Problem::from(end);
-                let end = (ImportState::Failed, Some(&why));
+                let end = (ImportState::Failed, Some(why));
                 self.finish(state, id, end).await
             }
-            Stop::Token => self.ask_for_token(state, id).await,
+            Stop::Token => {
+                let is_by = |live: &Live| live.source.as_ref().is_some_and(|s| Arc::ptr_eq(s, by));
+                self.ask_for_token(state, id, is_by).await
+            }
         };
         if let Err(err) = written {
             tracing::error!(error = %err, "a stopped Discord import could not be written down");

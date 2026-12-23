@@ -14,7 +14,7 @@ use super::Imports;
 use super::connect::invite;
 use super::counts::{Counts, Seen};
 use super::job::Options;
-use super::live::ENDED;
+use super::live::{ENDED, Live};
 use super::privates;
 use super::report::{self, Progress, Report};
 use crate::state::AppState;
@@ -103,7 +103,12 @@ impl Imports {
         };
         let source = source.ok_or(ENDED)?;
         if let Err(err) = source.confirm().await {
-            return Err(self.lost(state, import.id, err).await?);
+            let is_by = |live: &Live| {
+                live.source
+                    .as_ref()
+                    .is_some_and(|s| Arc::ptr_eq(s, &source))
+            };
+            return Err(self.lost(state, import.id, err, is_by).await?);
         }
         let guild = source.guild().await?;
         let reach = Guild::read(&guild).map(|guild| Reach::of(&guild));
