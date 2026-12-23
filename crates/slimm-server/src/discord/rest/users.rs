@@ -36,9 +36,14 @@ pub(super) fn routes() -> Router<Discord> {
 async fn leave(caller: Caller, At(guild): At<Snowflake>) -> Answer<StatusCode> {
     caller.guild(guild).await?;
     let bot = caller.view.bot();
-    caller.discord.sessions.say_goodbye(bot).await;
+    let sessions = &caller.discord.sessions;
+    // Each session says it when it learns that the token ended, so a refused leaving says nothing.
+    sessions.set_leaving(bot, true);
     let path = format!("/bots/{bot}/revoke");
     let done = caller.native.done(Method::POST, &path, None::<&()>).await;
+    if done.is_err() {
+        sessions.set_leaving(bot, false);
+    }
     done?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -153,7 +153,81 @@ async fn many_deleted_messages_are_told_once() {
     );
     assert_eq!(live.until_quiet().await, [] as [String; 0]);
 
+    // Discord has no bulk event for a single message, and a person's client may send one so.
+    let said = world.person_says(&world.app.member.token, "d").await;
+    let native = said["id"].as_str().unwrap();
+    live.next("MESSAGE_CREATE").await;
+    let bulk = format!("/channels/{}/messages/bulk-delete", world.general_uuid);
+    let body = json!({"message_ids": [native]});
+    let admin = &world.app.admin.token;
+    world.native(admin, "POST", &bulk, body).await;
+    assert_eq!(
+        live.next("MESSAGE_DELETE").await["id"],
+        json!(number(native))
+    );
+
     let last = format!("/channels/{}/messages/{}", world.general, ids[2]);
     world.ok("DELETE", &last, Value::Null).await;
     assert_eq!(live.next("MESSAGE_DELETE").await["id"], json!(ids[2]));
+}
+
+#[tokio::test]
+async fn either_spelling_of_an_emoji_clears_it() {
+    let world = World::start("clear-spelling").await;
+    let sent = world.person_says(&world.app.admin.token, "x").await;
+    let native = sent["id"].as_str().unwrap();
+    let place = format!("/channels/{}/messages/{}", world.general, number(native));
+    let (with, without) = ("%E2%9D%A4%EF%B8%8F", "%E2%9D%A4");
+    for (put, take) in [(with, without), (without, with)] {
+        let mine = format!("/messages/{native}/reactions/{put}");
+        world
+            .native(&world.app.member.token, "PUT", &mine, Value::Null)
+            .await;
+        world
+            .ok("DELETE", &format!("{place}/reactions/{take}"), Value::Null)
+            .await;
+        assert_eq!(counts(&world, &place).await, [], "{take}");
+    }
+}
+
+#[tokio::test]
+async fn a_plain_bot_takes_its_own_reaction_back_by_its_id() {
+    let world = World::start("clear-own").await;
+    let (path, _) = voted(&world).await;
+    let rights = PLAIN & !Permissions::MANAGE_MESSAGES.bits();
+    let (plain, plain_id) = make_bot(&world.app, "plain", rights).await;
+    let mine = format!("{path}/reactions/{YES}/@me");
+    let done = world.call_as(&plain, "PUT", &mine, Value::Null).await;
+    assert!(done.status.is_success(), "{}", done.body);
+    let by_id = format!("{path}/reactions/{YES}/{}", number(&plain_id));
+    let done = world.call_as(&plain, "DELETE", &by_id, Value::Null).await;
+    assert_eq!(done.status.as_u16(), 204, "{}", done.body);
+    assert_eq!(counts(&world, &path).await, [up(2), down(1)]);
+}
+
+#[tokio::test]
+async fn nobody_clears_what_the_other_left_in_a_private_conversation() {
+    let manager = PLAIN | Permissions::MANAGE_SERVER.bits();
+    let world = World::with("clear-private", manager).await;
+    let member = world.app.member.token.clone();
+    let dm = format!("/dms/{}", world.app.admin.id);
+    let dm = world.native(&member, "POST", &dm, json!({})).await;
+    let channel = dm["channel_id"].as_str().or(dm["id"].as_str()).unwrap();
+    let id = uuid::Uuid::now_v7();
+    let at = format!("/channels/{channel}/messages");
+    world
+        .native(&member, "POST", &at, json!({"id": id, "content": "x"}))
+        .await;
+    let mine = format!("/messages/{id}/reactions/{YES}");
+    world.native(&member, "PUT", &mine, Value::Null).await;
+    let at = format!("/messages/{id}/reactions");
+    let router = &world.app.router;
+    for (who, wanted) in [
+        (&world.app.admin.token, 403),
+        (&member, 403),
+        (&world.bot, 404),
+    ] {
+        let (status, _) = call(router, "DELETE", &at, Some(who), None).await;
+        assert_eq!(status.as_u16(), wanted);
+    }
 }

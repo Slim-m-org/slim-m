@@ -10,7 +10,7 @@ use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
 
 use super::events::{Outcome, Translator};
-use super::leftovers::{Lately, asked};
+use super::leftovers::{Ended, Lately, asked};
 use super::line::{Line, Out};
 use super::members;
 use crate::discord::Discord;
@@ -20,11 +20,6 @@ use crate::discord::origin::Origin;
 use crate::discord::view::{AuditSight, View};
 use crate::hub::{Event, Listening, Outdated};
 use crate::store::AuditLine;
-
-/// How long a session waits for a bot whose connection broke.
-const PATIENCE: Duration = Duration::from_secs(120);
-/// The same when a newer session has taken its place: a second copy of the bot may still blink.
-const PATIENCE_REPLACED: Duration = Duration::from_secs(10);
 
 /// What a socket tells the session.
 pub(super) enum Order {
@@ -40,8 +35,6 @@ pub(super) enum Order {
     Seen(u64),
     /// An ended session of the bot left something behind.
     TakeOver,
-    /// The bot is about to leave; answers once it was told.
-    Leave(tokio::sync::oneshot::Sender<()>),
     /// Ends the session if no connection holds it.
     EndIfAlone,
     End,
@@ -145,13 +138,19 @@ impl Session {
         self.take_over().await;
         let audit = self.follow_audit().await;
         let last = self.follow(&mut orders, audit).await;
+        let sessions = &self.discord.sessions;
+        let bot = self.native.ctx().user_id;
+        let ended = Ended {
+            id: &self.terms.id,
+            sent: self.line.seq(),
+        };
+        // Before the bot can learn of the end, so that its RESUME finds what is left.
+        let left = sessions.leftovers.leave(bot, &ended, self.lately);
         if let Some(last) = last {
             self.line.end(last);
         }
-        let sessions = &self.discord.sessions;
         sessions.remove(&self.terms.id);
-        let bot = self.native.ctx().user_id;
-        if sessions.leftovers.leave(bot, self.lately) {
+        if left {
             for other in sessions.others(&self.terms.id, bot) {
                 let _ = other.try_send(Order::TakeOver);
             }
@@ -176,6 +175,16 @@ impl Session {
             }
             self.lately.is_second(&event);
         }
+    }
+
+    /// The bot has every frame up to `seq`. A number never reached here is not this session's.
+    fn saw(&mut self, seq: u64) {
+        if seq > self.line.seq() {
+            return;
+        }
+        let news = self.lately.seen(seq);
+        let bot = self.native.ctx().user_id;
+        self.discord.sessions.leftovers.had(bot, news);
     }
 
     async fn follow_audit(&self) -> Option<broadcast::Receiver<AuditLine>> {
@@ -220,7 +229,7 @@ impl Session {
                         Some(Order::EndIfAlone) if self.line.is_alone() => return None,
                         Some(Order::EndIfAlone) => {}
                         Some(Order::Attach { out, seen, reply }) => {
-                            self.lately.seen(seen.unwrap_or(0));
+                            self.saw(seen.unwrap_or(0));
                             let kept = self.line.attach(out, seen);
                             let _ = reply.send(kept);
                             if !kept {
@@ -228,11 +237,7 @@ impl Session {
                             }
                             alone_since = None;
                         }
-                        Some(Order::Seen(seq)) => self.lately.seen(seq),
-                        Some(Order::Leave(told)) => {
-                            let _ = self.tell_left().await;
-                            let _ = told.send(());
-                        }
+                        Some(Order::Seen(seq)) => self.saw(seq),
                         Some(Order::TakeOver) => self.take_over().await,
                         Some(Order::Members(wanted)) => self.send_members(*wanted).await,
                     }
@@ -240,10 +245,7 @@ impl Session {
                 }
                 _ = check.tick() => {
                     let since = *alone_since.get_or_insert_with(Instant::now);
-                    let patience = match self.discord.sessions.is_replaced(&self.terms.id) {
-                        true => PATIENCE_REPLACED,
-                        false => PATIENCE,
-                    };
+                    let patience = self.discord.sessions.patience(&self.terms.id);
                     if !self.line.is_alone() {
                         alone_since = None;
                     } else if since.elapsed() > patience {
@@ -276,6 +278,9 @@ impl Session {
                 },
             };
             if self.is_revoked(&event) {
+                if self.discord.sessions.is_leaving(&self.terms.id) {
+                    let _ = self.tell_left().await;
+                }
                 return Some(Out::Close(Close::AuthenticationFailed));
             }
             match self.translate(event).await {

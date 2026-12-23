@@ -108,7 +108,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
   When it runs out, the bot that holds most loses its oldest events and has to start a new session; the others notice nothing.
 - A command, a press or a form is refused when the bot has no session here, and otherwise it arrives.
   A session that can still be resumed counts, for the two minutes it may be: the bot gets the command when it comes back.
-  A bot whose process died identifies instead, and its new session is handed what the old one still had: every command, press and form it neither answered nor confirmed by a heartbeat, for as long as its token works (15 minutes).
+  A bot whose process died identifies instead, and its new session is handed what the old one still had: every command, press and form it neither answered nor confirmed by a heartbeat or a RESUME, in that session or another, for as long as its token works (15 minutes).
   Each is handed on once only, because it may be what the bot died of.
   A bot can therefore get one twice when it dies between getting it and answering it; Discord would have lost it.
   A bot that says goodbye (close code 1000 or 1001) ends its session at once.

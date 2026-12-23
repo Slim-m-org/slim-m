@@ -20940,7 +20940,8 @@ components:
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `voice_silence`'s reason starts with the
+            reason is the new label. `nickname_set`'s reason is the new name,
+            and is null once the subject's account is deleted. `voice_silence`'s reason starts with the
             state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from.
         reason:
