@@ -124,7 +124,7 @@ class _ProxiedImageState extends ConsumerState<ProxiedImage> {
         images: [
           api.Attachment(
             id: widget.token,
-            filename: 'picture.$kind',
+            filename: '${_nameFor(widget.description)}.$kind',
             contentType: 'image/$kind',
             size: bytes.length,
           ),
@@ -186,6 +186,14 @@ class _ProxiedImageState extends ConsumerState<ProxiedImage> {
       ),
     );
   }
+}
+
+/// The viewer's title, read out there and the name it is saved under: what the bot said it shows.
+String _nameFor(String? description) {
+  final said = (description ?? '')
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
+      .trim();
+  return said.isEmpty ? 'picture' : said.characters.take(80).string.trim();
 }
 
 /// What a picture's first bytes say it is, for the name it is saved under.

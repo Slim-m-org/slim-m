@@ -18,8 +18,8 @@ final _hostLike = RegExp(
   unicode: true,
 );
 
-/// What some scripts write where a host has its dot.
-final _otherDots = RegExp('[\u3002\uFF0E\uFF61\u2024]');
+/// What some scripts write where a host has its dot, and what looks like one there.
+final _otherDots = RegExp('[\u3002\uFF0E\uFF61\u2024\uFE52\u00B7\uA4F8\u0589]');
 
 /// The masked link opening at [at], where `s[at] == '['`. [parse] reads its words.
 ({InlineNode node, int end})? maskedLinkAt(

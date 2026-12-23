@@ -257,6 +257,24 @@ void main() {
     expect(cover, findsNothing);
   });
 
+  testWidgets('what a covered picture shows is not told where none is loaded', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    const hidden = api.LayoutPicture(description: 'A red cup', spoiler: true);
+    await _pump(tester, const [
+      api.LayoutGallery([hidden]),
+      api.LayoutGallery([api.LayoutPicture(imageToken: 'a'), hidden]),
+    ]);
+    final cover = find.bySemanticsLabel(RegExp('Spoiler, a picture'));
+    expect(cover, findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('A red cup')), findsNothing);
+    await tester.tap(cover.first);
+    await _settle(tester);
+    expect(find.bySemanticsLabel(RegExp('A red cup')), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('a hidden frame offers nothing to press until it is shown', (
     tester,
   ) async {

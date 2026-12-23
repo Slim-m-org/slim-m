@@ -60,13 +60,18 @@ class TranscriptTopSlot extends ConsumerWidget {
     }
     // Asked only here, where a reader stands at the oldest message there is.
     final mayBeCopied = channelIsThread || channelName != null;
-    if (mayBeCopied && ref.watch(historyIsCopyingProvider(channelId))) {
+    final isCopying = mayBeCopied
+        ? ref.watch(historyIsCopyingProvider(channelId))
+        : false;
+    if (isCopying ?? false) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [if (channelIsThread) ?threadParent, const HistoryCopyNote()],
       );
     }
     if (channelIsThread) return threadParent ?? const SizedBox.shrink();
+    // Not known to start here yet, and nothing to say about it either.
+    if (isCopying == null) return const SizedBox.shrink();
     return ChannelStartHeader(
       name: channelName,
       topic: channelTopic,

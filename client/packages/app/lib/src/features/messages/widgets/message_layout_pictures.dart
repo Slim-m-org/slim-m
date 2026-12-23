@@ -136,14 +136,17 @@ class _PictureState extends State<_Picture> {
     }
     final token = picture.imageToken;
     final lost = _NotLoaded(picture.description, widget.tileEdge);
-    if (token == null) return lost;
-    final view = ProxiedImage(
-      token: token,
-      description: picture.description,
-      tileEdge: widget.tileEdge,
-      lost: lost,
-    );
-    if (!picture.spoiler) return view;
+    final view = token == null
+        ? lost
+        : ProxiedImage(
+            token: token,
+            description: picture.description,
+            tileEdge: widget.tileEdge,
+            lost: lost,
+          );
+    // Without a picture its description is what there is to hide.
+    final tells = token != null || picture.description != null;
+    if (!picture.spoiler || !tells) return view;
     return AttachmentSpoilerCover(
       shown: _revealed,
       // Its description would say what the cover hides.

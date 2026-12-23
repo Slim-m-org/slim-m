@@ -52,6 +52,12 @@ void main() {
     ]);
   });
 
+  test('what looks like a dot is one', () {
+    for (final dot in ['\u3002', '\uFE52', '\u00B7', '\uA4F8', '\u0589']) {
+      expect(_masked('[google${dot}com](https://evil.example/x)'), isEmpty);
+    }
+  });
+
   test('what is no link stays as it was written', () {
     for (final text in [
       '[words](javascript:alert(1))',

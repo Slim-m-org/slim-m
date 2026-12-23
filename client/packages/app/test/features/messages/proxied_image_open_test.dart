@@ -12,6 +12,7 @@ import 'package:slimm_app/src/features/messages/providers/attachment_bytes.dart'
 import 'package:slimm_app/src/features/messages/providers/link_preview.dart';
 import 'package:slimm_app/src/features/messages/widgets/embed_card.dart';
 import 'package:slimm_app/src/features/messages/widgets/fullscreen_image_viewer.dart';
+import 'package:slimm_app/src/features/messages/widgets/proxied_image.dart';
 
 import 'message_row_harness.dart';
 
@@ -77,6 +78,25 @@ void main() {
       expect(viewer, findsNothing);
     }
     expect(asked, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('the viewer names it by what it shows', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      harness(
+        const ProxiedImage(token: 'cat', description: 'A cat / on a mat?'),
+        overrides: [
+          linkPreviewImageBytesProvider.overrideWith(
+            (ref, token) async => _png,
+          ),
+        ],
+      ),
+    );
+    await _settle(tester);
+    await tester.tap(find.bySemanticsLabel('A cat / on a mat?'));
+    await _settle(tester);
+    expect(find.text('A cat   on a mat.png'), findsOneWidget);
     semantics.dispose();
   });
 
