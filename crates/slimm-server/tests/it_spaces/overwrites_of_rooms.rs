@@ -50,7 +50,7 @@ async fn who_saw_a_room_by_its_own_row_is_told_when_the_lobbys_change() {
         } if channel_id == room.id => Some(previously_visible_to),
         _ => None,
     });
-    assert_eq!(*told.unwrap(), [member]);
+    assert_eq!(*told.unwrap(), [admin.id, member]);
     let seeing = store.viewers_among(room.id, &[member]).await.unwrap();
     assert_eq!(seeing, []);
 }
