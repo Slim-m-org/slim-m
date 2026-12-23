@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -12,6 +14,7 @@ import '../../canvas/widgets/canvas_open_button.dart'
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/widgets/member_profile.dart';
 import '../../modules/providers/running_game.dart' show gameBarReserveProvider;
+import '../providers/call_dock_hint.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../widgets/bot_call_controls.dart';
@@ -107,7 +110,8 @@ class _InCallState extends ConsumerState<VoiceInCall> {
           isDm: isDm,
           dockClearance:
               (_clearance(context) ?? defaultDockClearance) +
-              ref.watch(gameBarReserveProvider),
+              ref.watch(gameBarReserveProvider) +
+              ref.watch(dockHintRoomProvider).values.fold(0.0, math.max),
           menuItemsBuilder:
               (context, participant, close, {withStreams = true}) =>
                   participantCallMenuItems(

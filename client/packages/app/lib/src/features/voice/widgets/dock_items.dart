@@ -100,13 +100,12 @@ List<DockItem> buildDockItems(
   ];
 }
 
-/// Deafen, camera and share as More rows, for a dock too narrow to hold their buttons.
+/// Camera, and share when its button has gone too, as More rows for a dock too narrow to hold them.
 List<DockItem> foldedCallItems(
   VoiceFlags voice, {
   required bool cameraAllowed,
-  required VoidCallback deafen,
   required VoidCallback camera,
-  required VoidCallback share,
+  VoidCallback? share,
 }) {
   DockItem row(String name, IconData icon, VoidCallback onSelected) => DockItem(
     id: 'folded-$name',
@@ -116,22 +115,18 @@ List<DockItem> foldedCallItems(
   );
   final sharing = voice.screenSharing || voice.awaitingBroadcast;
   return [
-    row(
-      voice.deafened ? 'Undeafen' : 'Deafen',
-      voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,
-      deafen,
-    ),
     if (cameraAllowed)
       row(
         voice.cameraEnabled ? 'Turn off camera' : 'Turn on camera',
         voice.cameraEnabled ? AppIcons.camera : AppIcons.cameraOff,
         camera,
       ),
-    row(
-      sharing ? 'Stop sharing' : 'Share a screen',
-      AppIcons.screenShare,
-      share,
-    ),
+    if (share != null)
+      row(
+        sharing ? 'Stop sharing' : 'Share a screen',
+        AppIcons.screenShare,
+        share,
+      ),
   ];
 }
 

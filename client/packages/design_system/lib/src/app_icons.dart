@@ -325,6 +325,9 @@ abstract final class AppIcons {
   /// Following another person's view of the canvas.
   static const IconData followView = LucideIcons.eye300;
 
+  /// Start watching a stream the viewer is not watching.
+  static const IconData watchStream = LucideIcons.eye300;
+
   /// A camera or screen-share tile on the canvas: locked in place (so a
   /// drawing tool reaches through it) or free to drag and resize. Distinct
   /// from [permissions], which shares [tileLocked]'s glyph for an unrelated

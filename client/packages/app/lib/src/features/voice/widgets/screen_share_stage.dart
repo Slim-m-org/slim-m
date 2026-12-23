@@ -228,7 +228,10 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
   Widget _footer(bool revealed) => LayoutBuilder(
     builder: (context, box) => _footerRow(
       revealed,
-      labelledStop: box.maxWidth >= _labelledStopFrom,
+      // The words grow with the text size, so the width they need does too.
+      labelledStop:
+          box.maxWidth >=
+          MediaQuery.textScalerOf(context).scale(_labelledStopFrom),
       caption:
           widget.showCaption &&
           (widget.onStopSharing == null ||

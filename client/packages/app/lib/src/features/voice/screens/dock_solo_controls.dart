@@ -3,10 +3,9 @@
 /// soundboard, transcript, the music button while alone, and the canvas toggle.
 ///
 /// They draw in the More menu unless the person pinned them to the dock. The
-/// row never shrinks a control: when pinned ones do not fit they go back to
-/// More, and when even the primary row plus More does not fit, the carets go.
-/// Narrower than the five primary buttons, deafen, camera and share fold into
-/// More too; mute and leave always stay in the row.
+/// row is always one line and never shrinks a control: as width runs out it
+/// gives up pinned places, then the carets, then the camera and share buttons
+/// (both move into More). Mute, deafen, More and leave always stay ([DockFit]).
 library;
 
 import 'package:flutter/material.dart';
@@ -98,53 +97,17 @@ List<Widget> callRowsWithExtras(
     alone: soloMusicInDock(context, ref),
     toggle: options.toggle,
   );
-  final fit = callRowFitFor(context, ref, options, extras: extras);
-  final pinRoom = callRowPinRoom(context, ref, options, extras: extras);
-  final hasMore =
-      fit == DockFit.tight &&
-      splitDockItems(
-        _itemsFor(context, ref, options, extras),
-        pinned: const [],
-        inlineAllowed: false,
-      ).hasMore;
-  if (fit == DockFit.minimal) {
-    return [
-      CallControls(
-        controller: options.controller,
-        voice: options.voice,
-        extras: extras,
-        folded: true,
-        inlineExtras: false,
-        hints: false,
-      ),
-    ];
-  }
   return [
-    if (hasMore)
-      CallControls(
-        controller: options.controller,
-        voice: options.voice,
-        extras: extras,
-        inlineExtras: false,
-        spilledOnly: true,
-        pinRoom: pinRoom,
-        hints: false,
-        ownsShortcuts: false,
-      ),
     CallControls(
       controller: options.controller,
       voice: options.voice,
       extras: extras,
-      inlineExtras: fit != DockFit.moreOnly,
-      pinRoom: pinRoom,
-      tight: fit == DockFit.tight,
+      fit: callRowFitFor(context, ref, options, extras: extras),
+      pinRoom: callRowPinRoom(context, ref, options, extras: extras),
       hints: options.hints,
     ),
   ];
 }
-
-/// How much of a call row fits.
-enum DockFit { pinned, moreOnly, tight, minimal }
 
 /// Whether the row holds [split]'s inline items at [options]'s width.
 bool _rowFits(BuildContext context, CallRowOptions options, DockSplit split) {
@@ -160,7 +123,7 @@ bool _rowFits(BuildContext context, CallRowOptions options, DockSplit split) {
   );
 }
 
-/// The widest form of the row for [options] that fits: pinned items inline, only More, More in a row above with no carets, or mute and leave alone.
+/// The widest form of the row for [options] that fits.
 DockFit callRowFitFor(
   BuildContext context,
   WidgetRef ref,
@@ -185,7 +148,7 @@ DockFit callRowFitFor(
   )) {
     return DockFit.moreOnly;
   }
-  return _tightRowFits(context, options) ? DockFit.tight : DockFit.minimal;
+  return _narrowFit(context, options, hasMore: items.isNotEmpty);
 }
 
 /// Whether every control still in More would land inline if pinned, by the same fit [callRowFitFor] applies.
@@ -308,11 +271,21 @@ double _rowWidth(
       cardPadding;
 }
 
-/// Whether the five primary buttons fit one line with no mic or camera caret.
-bool _tightRowFits(BuildContext context, CallRowOptions options) {
+/// The widest of the caretless forms that holds one line.
+DockFit _narrowFit(
+  BuildContext context,
+  CallRowOptions options, {
+  required bool hasMore,
+}) {
+  final more = hasMore ? 1 : 0;
   // Share keeps its caret at pointer density.
   final caret = AppTouchTargets.of(context) ? 0.0 : AppSpacing.s24;
-  return _rowWidth(context, controlCount: 5, carets: caret) <= options.width;
+  bool fits(int controls, [double carets = 0]) =>
+      _rowWidth(context, controlCount: controls, carets: carets) <=
+      options.width;
+  if (fits(5 + more, caret)) return DockFit.tight;
+  if (fits(5 + more)) return DockFit.noShareCaret;
+  return fits(4 + 1) ? DockFit.noCamera : DockFit.essentials;
 }
 
 /// Measured: the share caret's touch hit box plus the wider gap before share, less what the primary gives back.

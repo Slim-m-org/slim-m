@@ -8,9 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
-
-/// The width each watch button takes at a chip's end.
-const double stagePersonMarkWidth = AppSpacing.s24;
+import 'stream_watch_marks.dart';
 
 class StagePersonChip extends StatelessWidget {
   const StagePersonChip({
@@ -31,7 +29,7 @@ class StagePersonChip extends StatelessWidget {
   final void Function(BuildContext anchor)? onTap;
 
   /// The buttons that start this person's unwatched streams, at the chip's end.
-  final List<Widget> marks;
+  final List<StreamWatchMark> marks;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +55,10 @@ class StagePersonChip extends StatelessWidget {
                 left: AppSpacing.s8,
                 right: marks.isEmpty
                     ? AppSpacing.s8
-                    : marks.length * stagePersonMarkWidth + AppSpacing.s4,
+                    : marks.fold<double>(
+                        AppSpacing.s4,
+                        (sum, mark) => sum + mark.iconWidth,
+                      ),
               ),
               child: Row(
                 mainAxisAlignment: person == null

@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
+import '../../../widgets/dock_height_reporter.dart';
 import '../../../widgets/floating_dock_card.dart';
 import '../providers/call_dock_hint.dart';
 
@@ -51,6 +52,7 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
   bool _touch = false;
   bool _started = false;
   int _generation = 0;
+  StateController<Map<Object, double>>? _room;
 
   @override
   void didChangeDependencies() {
@@ -65,6 +67,13 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
   @override
   void dispose() {
     _timer?.cancel();
+    final room = _room;
+    if (room != null) {
+      // A provider write is not allowed while the tree is being torn down.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (room.mounted) _write(room, this, 0);
+      });
+    }
     super.dispose();
   }
 
@@ -85,6 +94,7 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_shown == null) {
+        _claim(0);
         if (_portal.isShowing) _portal.hide();
         return;
       }
@@ -93,6 +103,25 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     if (wanted != null) {
       _timer = Timer(dockHintDuration, () => unawaited(_dismiss(wanted)));
     }
+  }
+
+  void _claim(double height) {
+    if (!mounted) return;
+    _room ??= ref.read(dockHintRoomProvider.notifier);
+    _write(_room!, this, height);
+  }
+
+  static void _write(
+    StateController<Map<Object, double>> room,
+    Object anchor,
+    double height,
+  ) {
+    if ((room.state[anchor] ?? 0) == height) return;
+    room.state = {
+      for (final held in room.state.entries)
+        if (held.key != anchor) held.key: held.value,
+      if (height > 0) anchor: height,
+    };
   }
 
   Future<void> _dismiss(DockHint hint) async {
@@ -127,7 +156,10 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
         offset: Offset(0, -(_lift() + AppSpacing.s8)),
         child: Align(
           alignment: left ? Alignment.bottomLeft : Alignment.bottomRight,
-          child: _Bubble(text: _shown?.text ?? ''),
+          child: DockHeightReporter(
+            onHeight: (height) => _claim(height + AppSpacing.s8),
+            child: _Bubble(text: _shown?.text ?? ''),
+          ),
         ),
       ),
       child: CompositedTransformTarget(link: _link, child: widget.child),

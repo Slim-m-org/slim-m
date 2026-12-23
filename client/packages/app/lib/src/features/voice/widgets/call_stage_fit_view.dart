@@ -315,7 +315,9 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       builder: (_, ref, _) => StagePersonChip(
         participant: person,
         onTap: (anchor) => widget.onOpenProfile(anchor, person),
-        marks: streamWatchMarks(ref, person, room: 0),
+        marks: [
+          for (final mark in streamWatchMarks(ref, person)) mark.asIcon(),
+        ],
       ),
     );
   }

@@ -205,6 +205,46 @@ void main() {
     });
   }
 
+  testWidgets('a tile with room says what its button does', (tester) async {
+    autoWatchPrefs(shares: false, cameras: false);
+    final call = await _call(tester, [
+      _p('a', sharing: true),
+      _p('b', sharing: true, camera: true),
+      _p('me', local: true),
+    ], size: const Size(1200, 900));
+
+    expect(find.text('Watch'), findsOneWidget);
+    expect(find.text('Watch screen'), findsOneWidget);
+    expect(find.text('Watch camera'), findsOneWidget);
+    for (final name in ['a', 'b']) {
+      expect(
+        tester.getRect(find.text(name)).overlaps(tester.getRect(_mark(name))),
+        isFalse,
+        reason: 'the button keeps off $name\'s name',
+      );
+    }
+    await call.leave();
+  });
+
+  testWidgets('on a phone the button is an eye, not the sharing glyph', (
+    tester,
+  ) async {
+    autoWatchPrefs(shares: false);
+    final call = await _call(tester, [
+      _p('a', sharing: true),
+      _p('me', local: true),
+    ], size: _sizes['phone']!);
+
+    expect(find.text('Watch'), findsNothing);
+    Finder inMark(IconData icon) => find.descendant(
+      of: _mark('a'),
+      matching: find.byWidgetPredicate((w) => w is Icon && w.icon == icon),
+    );
+    expect(inMark(AppIcons.watchStream), findsOneWidget);
+    expect(inMark(AppIcons.screenShare), findsNothing);
+    await call.leave();
+  });
+
   testWidgets('the watch buttons stay apart and on screen at every size', (
     tester,
   ) async {
