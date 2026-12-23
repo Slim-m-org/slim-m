@@ -206,6 +206,9 @@ pub(super) async fn insert_messages(
         .iter()
         .map(|row| row.try_get("id"))
         .collect::<Result<_, _>>()?;
+    let skipped = placed.iter().map(|(_, message, _)| message.id);
+    let skipped: Vec<Uuid> = skipped.filter(|id| !added.contains(id)).collect();
+    must_be_here(conn, &skipped).await?;
     let kept: Vec<&PlacedMessage> = placed
         .iter()
         .map(|(_, message, _)| *message)
@@ -221,6 +224,24 @@ pub(super) async fn insert_messages(
     }
     link_replies(conn, target.key, &kept).await?;
     Ok(added.len())
+}
+
+/// A message is passed over only because it is here already. One whose place was taken would be lost without a word,
+/// so its page is given back and tried again.
+async fn must_be_here(conn: &mut SqliteConnection, messages: &[Uuid]) -> anyhow::Result<()> {
+    if messages.is_empty() {
+        return Ok(());
+    }
+    let mut query = QueryBuilder::new("SELECT COUNT(*) FROM messages WHERE id IN (");
+    let mut list = query.separated(", ");
+    for id in messages {
+        list.push_bind(*id);
+    }
+    query.push(")");
+    let here: i64 = query.build_query_scalar().fetch_one(conn).await?;
+    let lost = messages.len() as i64 - here;
+    anyhow::ensure!(lost == 0, "the places of {lost} copied messages are taken");
+    Ok(())
 }
 
 /// Hangs a thread off its message and brings it into sight; a private one has no message.

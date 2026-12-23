@@ -246,8 +246,12 @@ impl Side {
                     .filter(|id| !expected.contains(id))
                     .take(5)
                     .collect();
+                let mut fate = Vec::new();
+                for id in &missing {
+                    fate.push(self.fate(**id).await);
+                }
                 panic!(
-                    "{} (kind {}, {:?}): {} there, {} here; missing {missing:?}, extra {extra:?}",
+                    "{} (kind {}, {:?}): {} there, {} here; missing {missing:?} {fate:?}, extra {extra:?}",
                     chan.name,
                     chan.kind,
                     chan.form,
@@ -257,6 +261,15 @@ impl Side {
             }
         }
         assert!(total > 0);
+    }
+
+    /// Where a message is that is not where it belongs: its channel, number and when it was deleted.
+    async fn fate(&self, message: u64) -> Option<(Uuid, i64, Option<i64>)> {
+        sqlx::query_as("SELECT channel_id, seq, deleted_at FROM messages WHERE id = ?")
+            .bind(self.id(Kind::Message, message).await)
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap()
     }
 
     pub async fn count(&self, sql: &'static str) -> i64 {
