@@ -130,6 +130,17 @@ void main() {
       _change('channel.private_thread', target: 'c9'),
       'started a private thread',
     ),
+    (
+      _change(
+        'channel.thread_edit',
+        target: 'c1',
+        detail: {
+          'name': 'Solved',
+          'fields': ['name'],
+        },
+      ),
+      'renamed #Solved',
+    ),
     (_change('channel.reorder'), 'reordered channels'),
     (
       _change(

@@ -130,6 +130,7 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_thread_room;
 mod private_threads;
 mod safety;
 mod saved_messages;
@@ -321,8 +322,9 @@ pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
     NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::PoolStats;
-pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError, Whose};
+pub use pool_access::{PoolStats, Turn};
+pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
+pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;
@@ -424,6 +426,7 @@ pub struct Store {
     /// Lets one [`Store::begin_write`] at a time wait for SQLite's write lock, so
     /// queued writers cannot hold every connection in `pool` while they wait.
     write_gate: Arc<tokio::sync::Semaphore>,
+    judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
     /// `Store` - which is what makes it fresh on every process restart too,
@@ -454,6 +457,7 @@ impl Store {
         Self {
             pool,
             write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
             key_origin: None,

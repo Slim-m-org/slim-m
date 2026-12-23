@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::post;
 use serde::Deserialize;
@@ -92,11 +93,7 @@ async fn start(
             ));
         }
         Err(PrivateThreadError::TooMany(whose)) => {
-            return Err(ApiError::Conflict(match whose {
-                Whose::Channel => "the channel has too many threads",
-                Whose::Maker => "you have too many private threads that are not locked",
-                Whose::Server => "the server has too many private threads",
-            }));
+            return Err(too_many(whose));
         }
         Err(PrivateThreadError::Channel(err)) => return Err(err.into()),
     };
@@ -117,6 +114,45 @@ async fn start(
     Ok(Json(ChannelDto::with_restricted(made.channel, true)))
 }
 
+/// Beside the refusal of one more open thread, and of one more at all.
+pub(crate) const TOO_MANY_OPEN: &str = "too_many_open_private_threads";
+pub(crate) const TOO_MANY: &str = "too_many_private_threads";
+
+pub(super) fn too_many(whose: Whose) -> ApiError {
+    let (code, message) = match whose {
+        Whose::Channel => (
+            TOO_MANY_OPEN,
+            "the channel has too many open private threads",
+        ),
+        Whose::Maker => (
+            TOO_MANY_OPEN,
+            "whoever started it has too many open private threads",
+        ),
+        Whose::Server => (
+            TOO_MANY_OPEN,
+            "the server has too many open private threads",
+        ),
+        Whose::MakerAll => (
+            TOO_MANY,
+            "whoever started it has too many private threads, closed ones included; delete some",
+        ),
+        Whose::All => (
+            TOO_MANY,
+            "the server has too many private threads, closed ones included; delete some",
+        ),
+    };
+    ApiError::Coded {
+        status: StatusCode::CONFLICT,
+        message,
+        code,
+    }
+}
+
+/// What naming one takes, for a change that comes through no route.
+pub(crate) fn may_be_called(name: &str) -> bool {
+    validate_channel_name(name).is_ok()
+}
+
 async fn holds(
     state: &AppState,
     user: UserId,
@@ -127,8 +163,8 @@ async fn holds(
     Ok(held.contains(rights))
 }
 
-/// Whether `user` started this private thread and still writes in it. They may name it, and have
-/// no other right there for having started it.
+/// Whether `user` started this private thread and still writes in it. They may name it and delete
+/// it, and have no other right there for having started it.
 pub(super) async fn made_private_thread(
     state: &AppState,
     user: UserId,

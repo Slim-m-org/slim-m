@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::AppState;
 use super::auth::{validate_label, validate_username};
@@ -84,11 +84,16 @@ struct SuggestedPrefixDto {
 struct SetBotPermissionsRequest {
     permissions: i64,
     /// As on [`CreateBotDto`]; absent leaves them as they are.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "a_list")]
     discord_rights: Option<Vec<DiscordRight>>,
     /// As on [`CreateBotDto`]: needed only when the bot will hold ADMINISTRATOR.
     #[serde(default)]
     password: Option<String>,
+}
+
+/// Refuses null, which could mean either nothing or no change.
+fn a_list<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Vec<DiscordRight>>, D::Error> {
+    Vec::deserialize(from).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -251,11 +256,10 @@ async fn create(
     // Effective, like `http::roles::create`'s identical read; see this file's own doc.
     let caller_effective = state.store.base_permissions(ctx.user_id).await?;
     let permissions = grantable(caller_effective, body.permissions)?;
-    let rights = given(
-        caller_effective,
-        DiscordRights::default(),
-        body.discord_rights,
-    )?;
+    let rights = DiscordRights::from_iter(body.discord_rights);
+    if !rights.may_be_given(DiscordRights::default(), caller_effective) {
+        return Err(ApiError::Forbidden);
+    }
     let shared = state
         .store
         .list_roles()
@@ -341,12 +345,17 @@ async fn reissue_token(
     let held = state.store.granted_base_permissions(bot_id).await?;
     let password = password_in_body(&body)?;
     require_password_for_admin_token(&state, ctx.user_id, held, password.as_deref()).await?;
-    match state.store.reissue_bot_token(bot_id, ctx.user_id).await {
+    let caller = (
+        ctx.user_id,
+        state.store.base_permissions(ctx.user_id).await?,
+    );
+    match state.store.reissue_bot_token(bot_id, caller).await {
         Ok(reissued) => {
             super::session_revocation::sessions_revoked(&state, bot_id, &reissued.revoked);
             let shown = NewBotDto::new(&state, reissued.bot, reissued.token).await;
             Ok(Json(shown))
         }
+        Err(ReissueError::NotCovered) => Err(ApiError::Forbidden),
         Err(ReissueError::NoSuchBot) => Err(ApiError::NotFound("no such bot")),
         Err(ReissueError::Removed) => Err(ApiError::Conflict(
             "restore the bot before issuing it a token",
@@ -356,20 +365,6 @@ async fn reissue_token(
             Err(error.into())
         }
         Err(ReissueError::Internal(err)) => Err(err.into()),
-    }
-}
-
-/// What a bot is to hold beside its role. As with [`grantable`], nobody gives what they lack, but
-/// what it has already may stay or go.
-fn given(
-    caller: Permissions,
-    before: DiscordRights,
-    asked: Vec<DiscordRight>,
-) -> Result<DiscordRights, ApiError> {
-    let may = |right: &DiscordRight| before.has(*right) || caller.contains(right.covered_by());
-    match asked.iter().all(may) {
-        true => Ok(asked.into_iter().collect()),
-        false => Err(ApiError::Forbidden),
     }
 }
 
@@ -399,16 +394,11 @@ async fn set_permissions(
     require_password_for_admin_token(&state, ctx.user_id, permissions, req.password.as_deref())
         .await?;
 
-    let rights = match req.discord_rights {
-        Some(asked) => {
-            let before = state.store.discord_rights(bot_id).await?;
-            Some(given(caller_effective, before, asked)?)
-        }
-        None => None,
-    };
+    let rights = req.discord_rights.map(DiscordRights::from_iter);
+    let caller = (ctx.user_id, caller_effective);
     match state
         .store
-        .update_bot_permissions(bot_id, ctx.user_id, permissions, rights)
+        .update_bot_permissions(bot_id, caller, permissions, rights)
         .await
     {
         Ok(bot) => {
@@ -425,6 +415,7 @@ async fn set_permissions(
             }
             Ok(Json(bot_dto(&state, bot)))
         }
+        Err(UpdateBotPermissionsError::NotCovered) => Err(ApiError::Forbidden),
         Err(UpdateBotPermissionsError::NoSuchBot) => Err(ApiError::NotFound("no such bot")),
         Err(UpdateBotPermissionsError::Internal(err)) => Err(err.into()),
     }

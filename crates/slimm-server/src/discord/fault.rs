@@ -9,6 +9,8 @@ use serde_json::json;
 use slimm_discord::error::{self, Code, ErrorBody, FieldErrors};
 
 use super::native::Refusal;
+use crate::http::private_threads::{TOO_MANY, TOO_MANY_OPEN};
+use crate::store::Whose;
 
 /// Whose limit was reached: always the bot's own, never a shared one.
 const SCOPE: HeaderName = HeaderName::from_static("x-ratelimit-scope");
@@ -52,6 +54,15 @@ impl From<anyhow::Error> for Fault {
     }
 }
 
+impl From<Whose> for Fault {
+    fn from(whose: Whose) -> Self {
+        match whose {
+            Whose::Channel | Whose::Maker | Whose::Server => error::TOO_MANY_THREADS.into(),
+            Whose::MakerAll | Whose::All => error::TOO_MANY_THREADS_KEPT.into(),
+        }
+    }
+}
+
 /// A native refusal where nothing more is known about what was asked for.
 impl From<Refusal> for Fault {
     fn from(refused: Refusal) -> Self {
@@ -59,6 +70,11 @@ impl From<Refusal> for Fault {
             return Self::Limited {
                 retry_after: seconds.max(1) as f64,
             };
+        }
+        match refused.code.as_deref() {
+            Some(TOO_MANY_OPEN) => return error::TOO_MANY_THREADS.into(),
+            Some(TOO_MANY) => return error::TOO_MANY_THREADS_KEPT.into(),
+            _ => {}
         }
         match refused.status {
             StatusCode::UNAUTHORIZED => error::UNAUTHORIZED.into(),

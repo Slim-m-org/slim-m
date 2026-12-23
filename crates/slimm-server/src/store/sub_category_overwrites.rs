@@ -4,6 +4,7 @@
 
 use super::Store;
 use super::category_overwrites::copy_category_overwrites;
+use super::pool_access::Turn;
 use crate::ids::{ChannelCategoryId, ChannelId};
 
 /// Replaces `child`'s category overwrites with `parent`'s, leaving its synced flag alone.
@@ -111,9 +112,9 @@ impl Store {
     /// channels. False when it is not a live sub-category.
     pub async fn sync_category_permissions(
         &self,
+        Turn { mut tx, .. }: Turn,
         category: ChannelCategoryId,
     ) -> anyhow::Result<bool> {
-        let mut tx = self.begin_write().await?;
         let parent = sqlx::query_scalar!(
             r#"SELECT parent_id AS "parent_id: ChannelCategoryId"
                FROM channel_categories WHERE id = ? AND deleted_at IS NULL"#,

@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::channels::channel_create::insert_channel_in_tx;
-use super::threads::MAX_THREADS_PER_CHANNEL;
+use super::private_thread_room::{Whose, room};
 use super::{
     Channel, ChannelDefaults, CreateChannelError, CreatedChannel, MAX_IDS_PER_QUERY, NewChannel,
     Store, TEXT_CHANNEL_KIND, now_ms,
@@ -46,19 +46,6 @@ pub enum PrivateThreadError {
     Channel(CreateChannelError),
 }
 
-/// Which of the bounds on private threads is reached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Whose {
-    Channel,
-    Maker,
-    Server,
-}
-
-/// Those of one maker that are not locked, so that a help desk which locks what is settled goes on.
-const MAX_OPEN_PER_MAKER: i64 = 250;
-/// Locked or not: every one of them is judged for everybody who lists the channels.
-const MAX_IN_SERVER: i64 = 2000;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
 pub struct PrivateThread {
     /// `None` once that account is gone.
@@ -76,30 +63,6 @@ impl From<anyhow::Error> for PrivateThreadError {
     fn from(err: anyhow::Error) -> Self {
         Self::Channel(CreateChannelError::Internal(err))
     }
-}
-
-async fn too_many(
-    tx: &mut sqlx::SqliteConnection,
-    new: &NewPrivateThread<'_>,
-) -> Result<Option<Whose>, sqlx::Error> {
-    let (in_channel, by_maker, in_server): (i64, i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*) FILTER (WHERE c.private_under = ?1),
-                COUNT(*) FILTER (WHERE p.made_by = ?2 AND NOT EXISTS
-                    (SELECT 1 FROM thread_locks l WHERE l.channel_id = c.id)),
-                COUNT(*)
-         FROM channels c JOIN private_threads p ON p.channel_id = c.id
-         WHERE c.private_under IS NOT NULL AND c.deleted_at IS NULL",
-    )
-    .bind(new.under)
-    .bind(new.by)
-    .fetch_one(tx)
-    .await?;
-    Ok(match () {
-        () if in_channel >= MAX_THREADS_PER_CHANNEL => Some(Whose::Channel),
-        () if by_maker >= MAX_OPEN_PER_MAKER => Some(Whose::Maker),
-        () if in_server >= MAX_IN_SERVER => Some(Whose::Server),
-        () => None,
-    })
 }
 
 impl Store {
@@ -135,9 +98,6 @@ impl Store {
         let Some((category, position)) = place else {
             return Err(PrivateThreadError::NoPlace);
         };
-        if let Some(whose) = too_many(&mut tx, &new).await? {
-            return Err(PrivateThreadError::TooMany(whose));
-        }
         let row = NewChannel {
             id: new.id,
             name: new.name,
@@ -170,6 +130,9 @@ impl Store {
             .bind(now)
             .execute(&mut *tx)
             .await?;
+        if let Some(whose) = room(&mut tx, new.id).await?.and_then(|room| room.full) {
+            return Err(PrivateThreadError::TooMany(whose));
+        }
         tx.commit().await?;
         channel.private_under = Some(new.under);
         channel.slow_mode_seconds = new.slow_mode_seconds;
@@ -185,19 +148,6 @@ impl Store {
         let row =
             sqlx::query_as("SELECT made_by, invitable FROM private_threads WHERE channel_id = ?");
         Ok(row.bind(id).fetch_optional(&self.pool).await?)
-    }
-
-    /// Whether anything changed.
-    pub async fn set_thread_invitable(
-        &self,
-        thread: ChannelId,
-        invitable: bool,
-    ) -> anyhow::Result<bool> {
-        let done = sqlx::query(
-            "UPDATE private_threads SET invitable = ?1 WHERE channel_id = ?2 AND invitable != ?1",
-        );
-        let done = done.bind(invitable).bind(thread).execute(&self.pool);
-        Ok(done.await?.rows_affected() > 0)
     }
 
     /// The live private threads under a channel.

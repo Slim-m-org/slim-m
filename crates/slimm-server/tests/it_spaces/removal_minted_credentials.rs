@@ -95,7 +95,10 @@ async fn removing_a_member_revokes_the_bot_tokens_and_webhooks_they_minted() {
         "restoring the member does not hand their old credentials back"
     );
 
-    let reissued = store.reissue_bot_token(bot.bot.user_id, owner).await.ok();
+    let reissued = store
+        .reissue_bot_token(bot.bot.user_id, (owner, Permissions::ALL))
+        .await
+        .ok();
     let reissued = reissued.expect("the bot itself stays, for an administrator to re-key");
     assert_eq!(status_of_me(&router, &reissued.token).await, StatusCode::OK);
 }
@@ -112,7 +115,10 @@ async fn credentials_someone_else_re_keyed_since_survive_the_removal() {
         .create_webhook(channel, "Alerts", manager)
         .await
         .unwrap();
-    let reissued = store.reissue_bot_token(bot.bot.user_id, owner).await.ok();
+    let reissued = store
+        .reissue_bot_token(bot.bot.user_id, (owner, Permissions::ALL))
+        .await
+        .ok();
     let reissued = reissued.expect("reissue");
     let (_, rotated) = store
         .rotate_webhook(hook.webhook.id, owner)

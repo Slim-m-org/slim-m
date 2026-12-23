@@ -3065,7 +3065,8 @@ paths:
         the deployment's last live channel, since a deployment with zero
         channels has nowhere for anyone to land. Deleting an
         already-deleted channel is not an error; a channel id that was
-        never real is a 404.
+        never real is a 404. Whoever started a private thread may delete it
+        for as long as they can write in it.
       responses:
         "204":
           description: The channel was deleted (or was already gone).
@@ -3258,9 +3259,11 @@ paths:
       description: >
         A locked thread takes no message and no file but from those who hold
         MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
-        gone from every permission answer about the thread. Requires that same
-        bit. Setting what is already set changes nothing. A private thread
-        also takes `invitable` here.
+        gone from every permission answer about the thread. In a public thread
+        a bot whose `discord_rights` hold `manage_threads` writes as well.
+        Requires MANAGE_CHANNELS, which that right does not replace here. Setting what is already set changes nothing. A private thread
+        also takes `invitable` here, and unlocking one needs a place among
+        the open private threads.
       requestBody:
         required: true
         content:
@@ -3285,6 +3288,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
@@ -11787,6 +11792,7 @@ paths:
         bot, and for a bot that has been removed from the Space (restore it
         first). Recorded in the moderation history as `bot_token_reissue`.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder, since its token acts with all of it; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        The same goes for the permission that covers each of the bot's `discord_rights`.
         For a bot that holds ADMINISTRATOR the caller must also send their own password.
       requestBody:
         required: false
@@ -21302,7 +21308,9 @@ components:
         A right Discord has and this server has no permission of its own for.
         `manage_webhooks` is to make, list, rename and delete webhooks in the
         channels the bot sees; `manage_threads` is to rename, lock, archive and
-        delete threads there. Only the Discord-compatible API honours them.
+        delete threads there. Only the Discord-compatible API honours them,
+        but for one thing: a bot with `manage_threads` writes in a locked
+        public thread over this API as well.
     SuggestedBotPrefix:
       type: object
       required: [prefix]
@@ -21354,8 +21362,9 @@ components:
           items:
             $ref: "#/components/schemas/DiscordRight"
           description: >-
-            Absent grants none. The caller needs the permission that covers
-            each, as for `SetBotPermissionsRequest`.
+            Absent grants none, and null is refused with 400. The caller needs
+            the permission that covers each, as for
+            `SetBotPermissionsRequest`.
         prefix:
           type: [string, "null"]
           description: >-
@@ -21402,8 +21411,8 @@ components:
           items:
             $ref: "#/components/schemas/DiscordRight"
           description: >-
-            Absent leaves them as they are; an empty list takes them away. To
-            give one the caller needs the permission that covers it:
+            Absent leaves them as they are; an empty list takes them away and
+            null is refused with 400. To give one the caller needs the permission that covers it:
             MANAGE_SERVER for `manage_webhooks`, MANAGE_CHANNELS for
             `manage_threads`.
         permissions:

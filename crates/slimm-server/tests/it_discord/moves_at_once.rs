@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Moves made at the same time. Bots send one call for each channel and wait for all of them.
 
+use std::time::Duration;
+
 use futures_util::future::join_all;
 use serde_json::{Value, json};
 
@@ -65,7 +67,7 @@ async fn a_move_leaves_what_a_person_moves_at_the_same_time() {
     let theirs_here = world.native_of(&theirs).await;
     let moved_here = world.native_of(&moved).await;
     let (theirs_at, moved_at) = (at(&theirs), at(&moved));
-    for place in [0, 1, 0] {
+    for wait in [0, 2, 4, 6, 9, 12, 16] {
         world
             .ok("PATCH", &theirs_at, json!({"parent_id": null}))
             .await;
@@ -73,9 +75,15 @@ async fn a_move_leaves_what_a_person_moves_at_the_same_time() {
             {"category_id": null, "channel_ids": [world.general_uuid, moved_here]},
             {"category_id": desk_here, "channel_ids": [theirs_here]},
         ]});
+        // Always a real move, met by the order at another of its steps each time.
+        let now = world.get(&moved_at).await["position"].as_i64().unwrap();
+        let change = json!({"position": i64::from(now == 0)});
         tokio::join!(
-            world.native(admin, "PUT", "/channels/order", order),
-            world.ok("PATCH", &moved_at, json!({"position": place})),
+            async {
+                tokio::time::sleep(Duration::from_millis(wait)).await;
+                world.native(admin, "PUT", "/channels/order", order).await;
+            },
+            world.ok("PATCH", &moved_at, change),
         );
         assert_eq!(world.get(&theirs_at).await["parent_id"], desk["id"]);
     }

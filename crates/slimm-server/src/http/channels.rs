@@ -303,6 +303,7 @@ async fn create(
         return Err(CreateChannelError::IdConflict.into());
     }
 
+    let in_order = state.hub.channel_news().await;
     let created = state
         .store
         .create_channel_begun(
@@ -335,6 +336,7 @@ async fn create(
             .hub
             .publish(Event::ChannelCreated(Arc::new(channel.clone()), restricted));
     }
+    drop(in_order);
     Ok(Json(ChannelDto::with_restricted(channel, restricted)))
 }
 
@@ -402,6 +404,7 @@ async fn update(
         canvas_enabled: req.canvas_enabled,
         voice_enabled: req.voice_enabled,
     };
+    let in_order = state.hub.channel_news().await;
     let channel = if kind_sensitive.discard {
         discard_hidden_canvas(&state, channel_id, patch, ctx.user_id).await?
     } else {
@@ -423,6 +426,7 @@ async fn update(
     state
         .hub
         .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
+    drop(in_order);
     // After the publish, so clients already know the board is shut when its roster is dropped.
     if req.canvas_enabled == Some(false) {
         state.hub.canvas_viewers().close_channel(channel_id);
@@ -457,6 +461,7 @@ async fn delete(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     require_deleter(&state, &parts, ctx.user_id, channel_id).await?;
 
+    let in_order = state.hub.channel_news().await;
     let private = state.store.private_threads_under(channel_id).await?;
     match state.store.delete_channel(channel_id).await {
         Ok(deleted) => {
@@ -470,6 +475,7 @@ async fn delete(
                 }
                 state.hub.publish(Event::ChannelDeleted { channel_id });
             }
+            drop(in_order);
             // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
             end_voice_room(&state, channel_id).await;
             if deleted {

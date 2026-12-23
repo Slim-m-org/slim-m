@@ -20,10 +20,11 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::private_threads::too_many;
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{Channel, Joined, ThreadMember};
+use crate::store::{Channel, Joined, ThreadMember, ThreadPatch};
 
 const BODY_LIMIT: usize = 1024;
 
@@ -158,17 +159,17 @@ async fn lock(
     if !may_manage_thread(&state, &parts, who, thread.id).await? {
         return Err(ApiError::Forbidden);
     }
-    let mut changed = state.store.set_thread_lock(thread.id, req.locked).await?;
-    if let Some(invitable) = req.invitable {
-        if thread.private_under.is_none() {
-            return Err(ApiError::BadRequest("only a private thread has that"));
-        }
-        changed |= state
-            .store
-            .set_thread_invitable(thread.id, invitable)
-            .await?;
+    if req.invitable.is_some() && thread.private_under.is_none() {
+        return Err(ApiError::BadRequest("only a private thread has that"));
     }
-    if changed {
+    let patch = ThreadPatch {
+        locked: Some(req.locked),
+        invitable: req.invitable,
+        ..ThreadPatch::default()
+    };
+    let turn = state.store.turn().await?;
+    let stored = state.store.edit_thread(turn, thread.id, patch).await?;
+    if stored.map_err(too_many)? {
         state.hub.publish(Event::ThreadChanged {
             channel_id: thread.id,
         });
@@ -282,10 +283,11 @@ async fn try_bring_in(
     Ok(())
 }
 
-/// Leaves, or takes somebody out, for which one has to manage channels here. Asked again, as the
+/// Leaves, or takes somebody out, for which one has to manage the thread. Asked again, as the
 /// app does after a dropped connection, it answers the same.
 async fn remove(
     Participant(ctx): Participant<WRITE>,
+    parts: Parts,
     Path((channel_id, user_id)): Path<(String, String)>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
@@ -301,7 +303,8 @@ async fn remove(
         }
         thread => thread?,
     };
-    if user != ctx.user_id && !thread.held.contains(Permissions::MANAGE_CHANNELS) {
+    let who = (ctx.user_id, thread.held);
+    if user != ctx.user_id && !may_manage_thread(&state, &parts, who, thread.id).await? {
         return Err(ApiError::Forbidden);
     }
     if !thread.has(&state, user).await? {

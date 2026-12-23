@@ -182,7 +182,7 @@ mod download_links;
 mod favorites;
 mod hold_music;
 mod media_compression;
-mod private_threads;
+pub(crate) mod private_threads;
 mod request_trace;
 mod route_timing;
 mod safety;

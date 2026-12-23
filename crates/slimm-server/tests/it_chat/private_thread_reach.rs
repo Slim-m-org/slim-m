@@ -6,6 +6,7 @@ use serde_json::json;
 use slimm_server::hub::{Event, Hub};
 use slimm_server::ids::ChannelId;
 use slimm_server::permissions::Permissions;
+use slimm_server::store::ThreadPatch;
 use uuid::Uuid;
 
 use super::private_threads::{Desk, id};
@@ -49,7 +50,13 @@ async fn a_locked_one_takes_words_from_managers_only() {
     let both = [admin.id, member];
     let writers = || store.holders_among(thread, &both, Permissions::SEND_MESSAGES);
     assert_eq!(writers().await.unwrap().len(), 2);
-    store.set_thread_lock(thread, true).await.unwrap();
+    let shut = ThreadPatch {
+        locked: Some(true),
+        ..ThreadPatch::default()
+    };
+    let turn = store.turn().await.unwrap();
+    let shut = store.edit_thread(turn, thread, shut).await;
+    assert_eq!(shut.unwrap(), Ok(true));
     assert_eq!(writers().await.unwrap(), [admin.id]);
     assert_eq!(store.viewers_among(thread, &both).await.unwrap().len(), 2);
 }

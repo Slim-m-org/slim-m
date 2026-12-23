@@ -186,6 +186,7 @@ class _Describer {
       'synced permissions on ${_channel()} with its category',
     'channel.private_thread' => _privateThread(),
     'channel.thread_lock' => 'locked or unlocked ${_channel()}',
+    'channel.thread_edit' => _update(_channel()),
     'channel.overwrite_set' => 'set a permission override on ${_channel()}',
     'channel.overwrite_clear' =>
       'cleared a permission override on ${_channel()}',

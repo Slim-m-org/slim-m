@@ -62,6 +62,7 @@ const ADMIN: &[(&str, u16)] = &[
     ("channel.delete", act::CHANNEL_DELETE),
     ("channel.private_thread", act::THREAD_CREATE),
     ("channel.thread_lock", act::THREAD_UPDATE),
+    ("channel.thread_edit", act::THREAD_UPDATE),
     ("category.delete", act::CHANNEL_DELETE),
     ("channel.overwrite_set", act::OVERWRITE_UPDATE),
     ("channel.overwrite_clear", act::OVERWRITE_DELETE),

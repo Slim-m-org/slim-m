@@ -316,7 +316,7 @@ async fn edit(
                 slow_mode: wanted.rate_limit_per_user,
                 own: &wanted.thread,
             };
-            thread_edit::edit(&caller, &native, &thread, &change).await?;
+            thread_edit::edit(&caller, &thread, &change).await?;
         }
         Spot::Private(_) => return Err(error::WRONG_CHANNEL_TYPE.into()),
     }
