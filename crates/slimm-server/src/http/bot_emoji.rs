@@ -30,6 +30,14 @@ impl From<anyhow::Error> for Refused {
     }
 }
 
+/// Whether an emoji of this name would be refused whatever its picture is.
+pub(crate) async fn may_add(state: &AppState, (bot, name): (UserId, &str)) -> Result<(), Refused> {
+    match state.store.bot_emoji_refusal(bot, name).await? {
+        Some(refused) => Err(refused.into()),
+        None => Ok(()),
+    }
+}
+
 pub(crate) async fn add(
     state: &AppState,
     (bot, name): (UserId, &str),

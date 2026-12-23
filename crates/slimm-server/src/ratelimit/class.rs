@@ -408,7 +408,7 @@ classes! {
     BotOwnEmoji,
     /// Beside [`Class::BotOwnEmoji`], by bot. A full set of three hundred at once and as many again
     /// over an hour make six hundred at most in any hour, so that adding and deleting over and
-    /// over does not keep the picture checks busy.
+    /// over does not keep the picture checks busy. A name that is taken costs nothing here.
     BotOwnEmojiHourly,
     /// Telling a bot of the Space once more, by bot: it sets the server up anew each time.
     BotAnnounce,
@@ -476,8 +476,8 @@ classes! {
 }
 
 impl Class {
-    /// (burst, refill per second). For [`Class::CanvasStrokePreview`] the
-    /// unit is bytes, not requests; see its own doc.
+    /// (burst, refill per second), sized as each variant's own doc tells. For
+    /// [`Class::CanvasStrokePreview`] the unit is bytes, not requests.
     pub(crate) const fn budget(self) -> (f64, f64) {
         match self {
             Class::Password => (10.0, 1.0 / 3.0),
@@ -491,7 +491,6 @@ impl Class {
             Class::Canvas => (60.0, 10.0),
             Class::CanvasBatch => (400.0, 100.0),
             Class::CanvasCursor => (30.0, 15.0),
-            // See this variant's own doc comment for how these were sized.
             Class::CanvasStrokePreview => (24_576.0, 12_288.0),
             Class::CanvasObjectPreview => (30.0, 15.0),
             Class::CanvasView => (30.0, 15.0),
@@ -505,43 +504,27 @@ impl Class {
             Class::ScreenStamp => (3.0, 0.5),
             Class::GroupDmCreate => (5.0, 1.0 / 60.0),
             Class::PrivateThread => (20.0, 1.0 / 6.0),
-            // See this variant's own doc comment for how these were sized.
             Class::CanvasWatch => (20.0, 2.0),
-            // See this variant's own doc comment for how these were sized.
             Class::CanvasExport => (5.0, 5.0 / 3600.0),
-            // See this variant's own doc comment for how these were sized.
             Class::CanvasRender => (20.0, 1.0 / 3.0),
-            // See this variant's own doc comment for how these were sized.
             Class::Ring => (5.0, 1.0 / 5.0),
             // See this variant's own doc comment for the roster and reconnect math.
             Class::AuthedRead => (40.0, 8.0),
-            // See this variant's own doc comment for how these were sized.
             Class::Module => (40.0, 8.0),
-            // See this variant's own doc comment for how these were sized.
             Class::CodeRunner => (10.0, 1.0),
-            // See this variant's own doc comment for how these were sized.
             Class::Webhook => (30.0, 1.0 / 3.0),
-            // See this variant's own doc comment for how these were sized.
             Class::LiveKitWebhook => (120.0, 20.0),
             // A person pressing buttons: a short burst, then about one press a second.
             Class::Interaction => (8.0, 1.0),
-            // See this variant's own doc comment for how these were sized.
             Class::ModulePost => (5.0, 1.0 / 6.0),
             Class::ModuleRoomInput => (8.0, 2.0),
-            // See this variant's own doc comment for how these were sized.
             Class::SignInAlert => (3.0, 1.0 / 600.0),
-            // See this variant's own doc comment for how these were sized.
             Class::Totp => (8.0, 1.0 / 10.0),
-            // See this variant's own doc comment for how these were sized.
             Class::PresenceActivity => (6.0, 1.0 / 5.0),
-            // See this variant's own doc comment for how these were sized.
             Class::ProfileEdit => (16.0, 1.0 / 5.0),
-            // See this variant's own doc comment for how these were sized.
             Class::WatchTick => (4.0, 1.0 / 2.0),
-            // See this variant's own doc comment for how these were sized.
             Class::DiagnosticPing => (30.0, 5.0),
             Class::DiagnosticTransfer => (12.0, 1.0 / 5.0),
-            // See this variant's own doc comment for how these were sized.
             Class::HelloFailure => (10.0, 1.0 / 2.0),
             Class::BotCall => (100.0, 50.0),
             Class::BotAnswer => (15.0, 5.0),

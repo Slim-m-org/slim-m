@@ -230,7 +230,7 @@ The checks are in `http/discord_rights.rs`.
   So a bot may write an overwrite on a person above it if none that denies something stands there, it denies nothing, keeps every right the person's overwrite there allowed before, and gives only what the bot holds in that channel.
   Denying, lifting what somebody denied, dropping a right and deleting the overwrite stay refused, and so do roles above the bot and the overwrites of a category.
 - **Emoji have a budget of their own**: 15 at once and then 30 a minute for one bot (`Class::BotEmoji`), where other uploads get 10 and then three a minute. Bots put up their whole set when they start. The limits on size and number are the app's.
-  Those of the bot's own application go faster, 15 at once and then 5 a second (`Class::BotOwnEmoji`), and at most 600 in any hour (`Class::BotOwnEmojiHourly`: 300 at once and 300 more over an hour).
+  Those of the bot's own application go faster, 15 at once and then 5 a second (`Class::BotOwnEmoji`), and at most 600 in any hour (`Class::BotOwnEmojiHourly`: 300 at once and 300 more over an hour). An upload refused for its name costs nothing of the hour, because no picture is checked.
 - **A new channel leaves out overwrites on nobody.** When the number is no role's and no person's, the row is dropped and the channel is made, as measured on Discord. Changing a channel still names it as unknown.
   A row that gives a role's number for a person's, or the other way round, is refused, since dropping it could leave the channel open to somebody.
 
