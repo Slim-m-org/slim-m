@@ -90,10 +90,14 @@ class MoveServerTokenForm extends ConsumerStatefulWidget {
     super.key,
     required this.submitLabel,
     required this.onSubmit,
+    this.other,
   });
 
   final String submitLabel;
   final Future<void> Function(MoveServerActions actions, String token) onSubmit;
+
+  /// A way out beside the button that sends the token.
+  final Widget? other;
 
   @override
   ConsumerState<MoveServerTokenForm> createState() =>
@@ -173,15 +177,19 @@ class _MoveServerTokenFormState extends ConsumerState<MoveServerTokenForm> {
           message: failure,
           onDismiss: () => setState(() => _failure = null),
         ),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: AppButton(
-          label: widget.submitLabel,
-          variant: AppButtonVariant.primary,
-          busy: _busy,
-          disabled: _token.text.trim().isEmpty,
-          onPressed: () => unawaited(_submit()),
-        ),
+      Wrap(
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s8,
+        children: [
+          AppButton(
+            label: widget.submitLabel,
+            variant: AppButtonVariant.primary,
+            busy: _busy,
+            disabled: _token.text.trim().isEmpty,
+            onPressed: () => unawaited(_submit()),
+          ),
+          ?widget.other,
+        ],
       ),
     ],
   );
@@ -189,14 +197,20 @@ class _MoveServerTokenFormState extends ConsumerState<MoveServerTokenForm> {
 
 /// Discord refused the token in the middle of a copy, which waits for another.
 class MoveServerNewToken extends StatelessWidget {
-  const MoveServerNewToken(this.import, {super.key});
+  const MoveServerNewToken(this.import, {super.key, this.cancel});
 
   final api.DiscordImport import;
+
+  /// The way out while the owner at Discord has not agreed and nothing below
+  /// this offers one; the code they were to use is gone with the token.
+  final Widget? cancel;
 
   @override
   Widget build(BuildContext context) => SettingsSectionCard(
     title: 'Your bot needs a new token',
-    description: 'Discord refused the old one; what is copied stays.',
+    description: cancel == null
+        ? 'Discord refused the old one; what is copied stays.'
+        : 'Discord refused the old one.',
     children: [
       MoveServerStep(
         1,
@@ -204,13 +218,16 @@ class MoveServerNewToken extends StatelessWidget {
         detail: 'Choose Bot in the menu, then Reset Token, then Copy.',
         action: const OpenDiscordBotsButton(),
       ),
-      const MoveServerStep(
+      MoveServerStep(
         2,
         title: 'Paste it here',
-        detail: 'The copy goes on from the same place.',
+        detail: cancel == null
+            ? 'The copy goes on from the same place.'
+            : 'Then you make a new code for the owner.',
       ),
       MoveServerTokenForm(
         submitLabel: 'Go on',
+        other: cancel,
         onSubmit: (actions, token) => actions.replaceToken(token),
       ),
     ],
