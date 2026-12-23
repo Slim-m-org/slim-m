@@ -12,7 +12,7 @@ import '../providers/hold_music_actions.dart';
 import '../providers/voice_settings_controller.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart' show ControlOptionEntry;
-import '../widgets/call_dock_button.dart';
+import 'call_dock_button.dart';
 
 class HoldMusicDockToggle extends ConsumerWidget {
   const HoldMusicDockToggle({super.key});
