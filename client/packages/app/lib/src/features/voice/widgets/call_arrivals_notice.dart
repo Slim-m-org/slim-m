@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -18,9 +19,6 @@ const double _maxWidth = 280;
 const double _inlineTextScale = 1.3;
 const double _minWidth = 220;
 const double _minHeight = 140;
-
-/// The room the first name keeps however long the rest is.
-const double _keptName = 40;
 
 /// Lays the notice over [child]'s top right corner, below [top] pixels of the safe area.
 class CallArrivalsOverlay extends StatelessWidget {
@@ -169,104 +167,105 @@ class _Pill extends StatelessWidget {
 
   final List<CallPerson> people;
   final bool quiet;
+
+  /// A header row has one line; over the picture there is room for more.
   final bool inline;
+
+  static const _padding = EdgeInsets.fromLTRB(
+    AppSpacing.s8,
+    AppSpacing.s4,
+    AppSpacing.s12,
+    AppSpacing.s4,
+  );
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final verb = quiet ? 'left' : 'joined';
-    final style = (quiet ? AppText.caption : AppText.ui).copyWith(
-      color: quiet ? tokens.textSecondary : tokens.textPrimary,
+    var style = DefaultTextStyle.of(context).style.merge(
+      (quiet ? AppText.caption : AppText.ui).copyWith(
+        color: quiet ? tokens.textSecondary : tokens.textPrimary,
+      ),
     );
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.copyWith(fontWeight: FontWeight.bold);
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final maxLines = inline ? 1 : 3;
+    final size = quiet ? AppAvatarSize.s20 : AppAvatarSize.s24;
     return ConstrainedBox(
       // Grows with the text, up to the room there is, so large type wraps less.
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.textScalerOf(context).scale(_maxWidth),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tokens.surfaceRaised,
-          borderRadius: BorderRadius.circular(AppRadii.full),
-          border: Border.all(color: tokens.borderStrong),
-          boxShadow: AppShadows.canvasTile,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s8,
-            AppSpacing.s4,
-            AppSpacing.s12,
-            AppSpacing.s4,
-          ),
-          child: Semantics(
-            container: true,
-            label: callArrivalLine(people, verb),
-            excludeSemantics: true,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacing.s8,
-              children: [
-                UserAvatar(
-                  name: people.first.name,
-                  userId: people.first.id,
-                  size: quiet ? AppAvatarSize.s20 : AppAvatarSize.s24,
-                ),
-                Flexible(
-                  child: _Line(
-                    name: people.first.name,
-                    rest: '${callArrivalRest(people)} $verb',
-                    style: style,
-                    wraps: !inline,
-                  ),
-                ),
-              ],
+      constraints: BoxConstraints(maxWidth: scaler.scale(_maxWidth)),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final room = box.maxWidth - _padding.horizontal;
+          bool fitsIn(String line, double width) {
+            final painter = TextPainter(
+              text: TextSpan(text: line, style: style),
+              textDirection: direction,
+              textScaler: scaler,
+              maxLines: maxLines,
+            )..layout(maxWidth: math.max(0, width));
+            // The longest word too, or a long name breaks in the middle.
+            final fits =
+                !painter.didExceedMaxLines &&
+                painter.minIntrinsicWidth <= width;
+            painter.dispose();
+            return fits;
+          }
+
+          // The picture goes before the name does, and the name before the verb.
+          var pictured = true;
+          var line = callArrivalFit(
+            people,
+            verb,
+            (l) => fitsIn(l, room - size - AppSpacing.s8),
+          );
+          if (line == null) {
+            pictured = false;
+            line =
+                callArrivalFit(people, verb, (l) => fitsIn(l, room)) ??
+                '${people.length} $verb';
+          }
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.surfaceRaised,
+              borderRadius: BorderRadius.circular(AppRadii.full),
+              border: Border.all(color: tokens.borderStrong),
+              boxShadow: AppShadows.canvasTile,
             ),
-          ),
-        ),
+            child: Padding(
+              padding: _padding,
+              child: Semantics(
+                container: true,
+                label: callArrivalLine(people, verb),
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: AppSpacing.s8,
+                  children: [
+                    if (pictured)
+                      UserAvatar(
+                        name: people.first.name,
+                        userId: people.first.id,
+                        size: size,
+                      ),
+                    Flexible(
+                      child: Text(
+                        line,
+                        maxLines: maxLines,
+                        textWidthBasis: TextWidthBasis.longestLine,
+                        style: style,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
-}
-
-/// Only the first name gives way: a count or a verb cut off says nothing.
-class _Line extends StatelessWidget {
-  const _Line({
-    required this.name,
-    required this.rest,
-    required this.style,
-    required this.wraps,
-  });
-
-  final String name;
-  final String rest;
-  final TextStyle style;
-
-  /// A header row has one line, so there the rest shrinks to fit instead.
-  final bool wraps;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final kept = MediaQuery.textScalerOf(context).scale(_keptName);
-      final tail = Text(rest, maxLines: wraps ? 3 : 1, style: style);
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: (box.maxWidth - kept).clamp(0, double.infinity),
-            ),
-            child: wraps ? tail : FittedBox(fit: BoxFit.scaleDown, child: tail),
-          ),
-        ],
-      );
-    },
-  );
 }

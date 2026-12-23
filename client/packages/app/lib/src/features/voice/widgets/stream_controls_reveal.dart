@@ -229,9 +229,7 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            // A click's focus does not count: the pointer is over the strip, and leaving must hide it.
-            onFocusChange: (focused) =>
-                _keyboard.changed(focused, byPointer: _hovered),
+            onFocusChange: _keyboard.changed,
             // Any menu opened from the controls pins this, so the view stays up while it is open.
             child: HoverRevealScope(
               pin: _holdForMenu,

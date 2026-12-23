@@ -84,7 +84,7 @@ class _DockCollapseState extends State<DockCollapse> {
   @override
   void initState() {
     super.initState();
-    _keyboard = KeyboardFocusWithin(() => setState(() {}));
+    _keyboard = KeyboardFocusWithin(() => setState(() {}), anyKey: true);
   }
 
   @override
@@ -193,9 +193,7 @@ class _DockCollapseState extends State<DockCollapse> {
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            // A press's focus does not count, or a clicked slider would hold the dock open for good.
-            onFocusChange: (focused) =>
-                _keyboard.changed(focused, byPointer: _hovering || _pressed),
+            onFocusChange: _keyboard.changed,
             child: Listener(
               onPointerDown: (_) => _press(true),
               onPointerUp: (_) => _press(false),
