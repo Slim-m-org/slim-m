@@ -11,7 +11,7 @@ mod default_avatar;
 mod pointed;
 
 pub(crate) use default_avatar::drawn as stand_in;
-pub(crate) use pointed::point_at_own;
+pub(crate) use pointed::{point_as_before, point_at_own};
 
 use std::sync::Arc;
 

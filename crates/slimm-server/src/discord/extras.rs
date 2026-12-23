@@ -23,6 +23,9 @@ pub(crate) struct Extras {
     /// By embed, in order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) embeds: Vec<EmbedExtra>,
+    /// Which picture of ours an address in the embeds or the layout meant, by that address.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) pictures: BTreeMap<String, String>,
     /// By `custom_id`, or the address of a link button.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) controls: BTreeMap<String, ControlExtra>,
@@ -225,7 +228,7 @@ impl Extras {
             self.text = edit.text;
         }
         if named.embeds {
-            self.embeds = edit.embeds;
+            (self.embeds, self.pictures) = (edit.embeds, edit.pictures);
         }
         if named.components {
             (self.controls, self.layout) = (edit.controls, edit.layout);

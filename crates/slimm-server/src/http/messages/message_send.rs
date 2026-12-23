@@ -14,7 +14,7 @@ use super::super::channel_slow_mode::enforce_slow_mode;
 use super::super::embeds;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
-use super::super::in_process::SentAs;
+use super::super::in_process::{FromInside, SentAs};
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::super::post_commit::after_commit;
 use super::super::thread_care::bring_in;
@@ -60,6 +60,7 @@ pub(super) async fn send(
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     sent_as: Option<Extension<SentAs>>,
+    inside: FromInside,
     Json(req): Json<SendRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -83,7 +84,7 @@ pub(super) async fn send(
         .map(|Extension(sent_as)| sent_as)
         .unwrap_or_default();
     let mut under = post_name(sent_as.name.as_deref())?;
-    let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
+    let mut embeds = embeds::honored_for_send(&state, (ctx.user_id, &inside), req.embeds).await?;
     let mut components =
         super::message_components::honored_for_send(&state, ctx.user_id, req.components).await?;
     // Any of these is a complete message without text; the last two only ever come from a bot.

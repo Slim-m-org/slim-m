@@ -8,13 +8,14 @@ use super::{Store, now_ms};
 use crate::ids::UserId;
 
 impl Store {
-    /// Takes back what `bot` uploaded up to `uploaded_by`, unless a message or anything else that
+    /// Takes back what `bot` uploaded up to `uploaded_by` and an answer kept until `kept_until`,
+    /// unless another answer has kept it since, or a message or anything else that
     /// is stored has it. True when nobody else uploaded the same bytes and their row is gone too.
     pub async fn release_private_file(
         &self,
         sha256: &[u8],
         bot: UserId,
-        uploaded_by: i64,
+        (uploaded_by, kept_until): (i64, i64),
     ) -> anyhow::Result<bool> {
         let mut tx = self.begin_write().await?;
         let held = format!("SELECT {}", held_sql("?1"));
@@ -25,9 +26,10 @@ impl Store {
         if held {
             sqlx::query!(
                 "UPDATE attachment_uploaders SET private_until = 0
-                 WHERE sha256 = ? AND uploaded_by = ?",
+                 WHERE sha256 = ? AND uploaded_by = ? AND private_until <= ?",
                 sha256,
-                bot
+                bot,
+                kept_until
             )
             .execute(&mut *tx)
             .await?;
@@ -36,10 +38,11 @@ impl Store {
         }
         let taken = sqlx::query!(
             "DELETE FROM attachment_uploaders
-             WHERE sha256 = ? AND uploaded_by = ? AND uploaded_at <= ?",
+             WHERE sha256 = ? AND uploaded_by = ? AND uploaded_at <= ? AND private_until <= ?",
             sha256,
             bot,
-            uploaded_by
+            uploaded_by,
+            kept_until
         )
         .execute(&mut *tx)
         .await?;

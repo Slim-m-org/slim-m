@@ -47,7 +47,7 @@ pub async fn release_private_files(state: &AppState) {
         };
         let store = &state.store;
         match store
-            .release_private_file(&sha256, file.bot, file.uploaded_by)
+            .release_private_file(&sha256, file.bot, (file.uploaded_by, file.kept_until))
             .await
         {
             Ok(true) => crate::blobs::release(store, &state.media, &file.id).await,

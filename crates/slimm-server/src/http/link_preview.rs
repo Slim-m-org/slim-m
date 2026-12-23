@@ -178,11 +178,10 @@ impl LinkPreviews {
     }
 
     /// The write-time check for [`Self::embed_image_token`], with no cache
-    /// side effect.
+    /// side effect. One of our own is not for a request to name, see [`super::embeds::build_embeds_from`].
     pub(crate) fn allows_embed_image(&self, url: &str) -> bool {
         let live = self.live();
-        OwnPicture::read(url).is_some()
-            || live.is_some_and(|service| validate(url, service.allow_private).is_ok())
+        live.is_some_and(|service| validate(url, service.allow_private).is_ok())
     }
 
     fn own_picture(&self, token: &str) -> Option<OwnPicture> {

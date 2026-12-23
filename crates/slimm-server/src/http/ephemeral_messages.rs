@@ -10,11 +10,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::AppState;
-use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds, resolve_tokens};
+use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds_from, resolve_new};
 use super::ephemeral_anchor::{Target, resolve};
 use super::ephemeral_files::{Asked, NOT_THEIRS, files_after, files_for, keep};
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
+use super::in_process::FromInside;
 use super::message_dto::AttachmentDto;
 use super::messages::message_components::honored_for_send;
 use super::messages::{parse_uuid, validate_content};
@@ -23,7 +24,6 @@ use crate::ephemeral::EphemeralMessage;
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId};
 use crate::permissions::Permissions;
-use crate::store::Embed;
 use std::sync::Arc;
 
 const BODY_LIMIT: usize = 64 * 1024;
@@ -124,6 +124,7 @@ async fn send_ephemeral(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<SendEphemeralRequest>,
 ) -> Result<Json<EphemeralMessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -137,7 +138,7 @@ async fn send_ephemeral(
         }
     };
     let asked = Asked::read(&req.attachment_ids, &req.spoiler_attachment_ids)?;
-    let embeds = build_embeds(req.embeds, &state.link_previews)?;
+    let embeds = build_embeds_from(&inside, req.embeds, &state.link_previews)?;
     let components = honored_for_send(&state, ctx.user_id, req.components).await?;
     let carries_more = !asked.is_empty() || any_visible(&embeds) || !components.is_empty();
     let content = &*validate_content(&req.content, carries_more)?;
@@ -179,7 +180,8 @@ async fn send_ephemeral(
         .user_profile(ctx.user_id)
         .await?
         .ok_or(ApiError::Forbidden)?;
-    if !keep(&state, ctx.user_id, &files.own).await? {
+    let (kept_until, are_there) = keep(&state, ctx.user_id, &files.own).await?;
+    if !are_there {
         return Err(NOT_THEIRS);
     }
     let message = Arc::new(EphemeralMessage {
@@ -191,15 +193,12 @@ async fn send_ephemeral(
         in_reply_to_id: anchor.in_reply_to_id,
         created_at: now,
         attachments: files.shown,
-        embeds: resolve_tokens(
-            &state.link_previews,
-            embeds.into_iter().map(Embed::from).collect(),
-        ),
+        embeds: resolve_new(&state, embeds).await?,
         components,
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
     let held = state.hub.private_messages();
-    held.hold(recipient_id, message.clone(), files.own);
+    held.hold(recipient_id, message.clone(), (files.own, kept_until));
     state.hub.publish(Event::EphemeralMessage {
         recipient_id,
         message,
@@ -220,6 +219,7 @@ async fn replace_ephemeral(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, message_id)): Path<(String, String)>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<ReplaceEphemeralRequest>,
 ) -> Result<Json<EphemeralMessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -236,7 +236,7 @@ async fn replace_ephemeral(
     {
         return Err(ApiError::Forbidden);
     }
-    let embeds = build_embeds(req.embeds, &state.link_previews)?;
+    let embeds = build_embeds_from(&inside, req.embeds, &state.link_previews)?;
     let components = honored_for_send(&state, ctx.user_id, req.components).await?;
     let asked = match &req.attachment_ids {
         Some(ids) => Some(Asked::read(ids, &req.spoiler_attachment_ids)?),
@@ -245,19 +245,20 @@ async fn replace_ephemeral(
     let files = files_after(&state, &before, asked).await?;
     let carries_more = !files.shown.is_empty() || any_visible(&embeds) || !components.is_empty();
     let content = validate_content(&req.content, carries_more)?.to_string();
-    keep(&state, ctx.user_id, &files.own).await?;
+    let (kept_until, _) = keep(&state, ctx.user_id, &files.own).await?;
     let message = Arc::new(EphemeralMessage {
         content,
         attachments: files.shown,
-        embeds: resolve_tokens(
-            &state.link_previews,
-            embeds.into_iter().map(Embed::from).collect(),
-        ),
+        embeds: resolve_new(&state, embeds).await?,
         components,
         ..EphemeralMessage::clone(&before.message)
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
-    held.hold(before.recipient_id, message.clone(), files.own);
+    held.hold(
+        before.recipient_id,
+        message.clone(),
+        (files.own, kept_until),
+    );
     state.hub.publish(Event::EphemeralMessage {
         recipient_id: before.recipient_id,
         message,
