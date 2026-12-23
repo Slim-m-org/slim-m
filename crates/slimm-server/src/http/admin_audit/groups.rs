@@ -141,6 +141,8 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "bot.avatar_remove",
             "bot.banner",
             "bot.banner_remove",
+            "webhook.avatar",
+            "webhook.avatar_remove",
         ],
     ),
 ];

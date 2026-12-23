@@ -243,6 +243,14 @@ void main() {
     (_change('bot.avatar_remove', target: 'u1'), 'removed the picture of Ada'),
     (_change('bot.banner', target: 'u1'), 'changed the banner of Ada'),
     (_change('bot.banner_remove', target: 'u1'), 'removed the banner of Ada'),
+    (
+      _change('webhook.avatar', target: 'w1'),
+      'changed the picture of a webhook',
+    ),
+    (
+      _change('webhook.avatar_remove', target: 'w1'),
+      'removed the picture of a webhook',
+    ),
     (_change('invite.create', target: 'abc'), 'created an invite'),
     (_change('invite.revoke', target: 'abc'), 'revoked invite abc'),
     (_change('emoji.create', target: 'e1'), 'added :party:'),

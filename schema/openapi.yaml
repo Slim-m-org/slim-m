@@ -13414,6 +13414,7 @@ paths:
       description: >-
         Shown on every post that brings none of its own (`avatar_url`). Held
         to the rules of uploadAvatar, and to the same reach as renaming.
+        Recorded in the admin audit log as `webhook.avatar`.
       requestBody:
         required: true
         content:
@@ -13446,6 +13447,7 @@ paths:
       operationId: deleteWebhookAvatar
       tags: [webhooks]
       summary: Remove a webhook's picture.
+      description: Recorded in the admin audit log as `webhook.avatar_remove`.
       responses:
         "204":
           description: The picture was removed (or there was none).

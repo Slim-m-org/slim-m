@@ -241,6 +241,8 @@ class _Describer {
     'bot.avatar_remove' => 'removed the picture of ${_user()}',
     'bot.banner' => 'changed the banner of ${_user()}',
     'bot.banner_remove' => 'removed the banner of ${_user()}',
+    'webhook.avatar' => 'changed the picture of a webhook',
+    'webhook.avatar_remove' => 'removed the picture of a webhook',
     'channel.create' => 'created ${_channel()}',
     'channel.reorder' => 'reordered channels',
     'channel.update' => _update(_channel()),
