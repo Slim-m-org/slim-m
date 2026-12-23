@@ -19,6 +19,7 @@ mod pace;
 mod people;
 mod posts;
 mod privates;
+mod proof;
 mod removal;
 mod report;
 mod resume;

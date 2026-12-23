@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound;
 use slimm_discord::inbound_space::Channel;
 use slimm_discord_reader::{Cursor, ReadError};
@@ -13,6 +14,7 @@ use tokio::sync::watch;
 use super::family::{TOO_FRESH_MS, head_of};
 use super::job::{Job, Stop};
 use super::layout::chosen;
+use super::proof::{self, Shown};
 use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
 use super::{files, gone, people, posts, privates, report, rights, structure, words};
@@ -132,7 +134,8 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
         privates::members(job).await?;
         store.close_passed_over_channels(job.guild_column()).await?;
         posts::of_late_threads(job).await?;
-        catch_up(job, listing).await?;
+        let shown = catch_up(job, listing).await?;
+        proof::look(job, shown).await?;
         structure::keep_the_rest(job).await?;
         // Nobody listens any more when files are not wanted.
         all_asked.send(true).ok();
@@ -157,7 +160,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
 
 /// Messages newer than the walk's start, in channels where something new was said.
 /// A thread that was archived since it was listed is in no list of open ones, so it is asked.
-async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
+async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<Vec<Shown>, Stop> {
     // A clock that runs ahead of Discord's must not make a message look older than this.
     let asked_at = now_ms() - TOO_FRESH_MS;
     let mut now = job.patiently(|| job.source.channels()).await?;
@@ -172,6 +175,7 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
         newest.extend(channel.last_message.map(|last| (channel.id, last)));
     }
     let mut complete = Vec::new();
+    let mut shown = Vec::new();
     for channel in job.state.store.discord_channels(job.guild_column()).await? {
         let head = head_of(&channel);
         let is_closed = job.is_closed(head) || job.is_closed(channel.snowflake);
@@ -187,12 +191,16 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
             continue;
         }
         let caught_up = async {
-            newer(job, &channel).await?;
+            let messages = newer(job, &channel).await?;
             // A new message can be pinned already, and is here only now.
-            walk::pins(job, &channel).await
+            walk::pins(job, &channel).await?;
+            Ok(messages)
         };
         match caught_up.await {
-            Ok(()) => complete.push(channel.snowflake),
+            Ok(messages) => {
+                complete.push(channel.snowflake);
+                shown.push(Shown { channel, messages });
+            }
             Err(Trouble::Read(ReadError::NotFound)) => {
                 let store = &job.state.store;
                 store
@@ -210,14 +218,16 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
     store
         .discord_channels_are_complete(asked_at, &complete)
         .await?;
-    Ok(())
+    Ok(shown)
 }
 
-async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
+/// The messages it placed.
+async fn newer(job: &Job, channel: &ChannelRow) -> Result<Vec<Snowflake>, Trouble> {
     let Some(channel_id) = channel.channel_id else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let id = channel.snowflake;
+    let mut shown = Vec::new();
     let mut top = walk::newest_of(job, channel).await?;
     loop {
         let ask = || words::page(job, (id, Cursor::After(top.0)), u64::MAX);
@@ -227,7 +237,8 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
             page = ask().await?;
         }
         let Some(newest) = page.iter().filter_map(|m| inbound::id(&m["id"])).max() else {
-            return rights::still_reads(job, channel, top).await;
+            rights::still_reads(job, channel, top).await?;
+            return Ok(shown);
         };
         // Something is shown there after all.
         job.state.store.is_not_gone(id).await?;
@@ -254,9 +265,10 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
             .append_discord_messages(&job.key, (id, channel_id), &messages, Some(newest))
             .await?;
         job.new_files.notify_waiters();
+        shown.extend(messages.iter().map(|(message, _)| message.snowflake));
         top = newest;
         if page.len() < PAGE {
-            return Ok(());
+            return Ok(shown);
         }
     }
 }

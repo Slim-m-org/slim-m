@@ -14,6 +14,7 @@ mod live;
 mod owner;
 mod parts;
 mod privates;
+mod proof;
 mod readers;
 mod removal;
 mod resume;

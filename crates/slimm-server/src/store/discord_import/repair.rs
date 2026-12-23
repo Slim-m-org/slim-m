@@ -70,6 +70,31 @@ impl Store {
             .collect()
     }
 
+    /// Which of these are neither here nor known to be left out. One deleted here still is here.
+    pub(crate) async fn lost_discord_messages(
+        &self,
+        key: &[u8; 32],
+        channel: Snowflake,
+        messages: &[Snowflake],
+    ) -> anyhow::Result<Vec<Snowflake>> {
+        let mut lost = Vec::new();
+        for some in messages.chunks(FILLED_AT_ONCE) {
+            let mut query = QueryBuilder::new("SELECT column1 FROM (");
+            query.push_values(some, |mut row, message| {
+                row.push_bind(to_column(*message))
+                    .push_bind(message.imported_uuid(Kind::Message, key));
+            });
+            query.push(
+                ") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2)
+                    AND NOT EXISTS (SELECT 1 FROM discord_count_offsets WHERE item = column1 AND channel = ",
+            );
+            query.push_bind(to_column(channel)).push(")");
+            let found: Vec<i64> = query.build_query_scalar().fetch_all(&self.pool).await?;
+            lost.extend(found.into_iter().map(|id| Snowflake(id as u64)));
+        }
+        Ok(lost)
+    }
+
     /// Live messages with a number between these two, both left out.
     pub(crate) async fn discord_messages_between(
         &self,

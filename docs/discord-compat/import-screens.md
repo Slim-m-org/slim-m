@@ -90,6 +90,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `thread_members` | Discord did not say who is in `count` private threads. New ones are seen only by whoever manages channels, and those copied before got nothing new. |
 | `not_compared` | The number of messages could not be compared with Discord's, because some private threads of the channel are not here. |
 | `kept_as_here` | A later copy: what it does not change. |
+| `lost` | `count` messages Discord showed while the copy caught up are not here, also after a second reading. |
 | `no_room` | `count` messages of this channel are missing, because there was no place left between the messages around them. |
 | `thread_hidden` | These threads are copied, but nobody sees them, administrators neither, because no message leads to them. A later copy that includes their channel puts that right. |
 | `history_hidden` | Somebody sees this channel on Discord but not its history, so they do not see it here until an administrator opens it. |
@@ -99,7 +100,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `channel_gone` | A channel or thread was deleted on Discord and is still here; see Questions. |
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
 | `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |
-| `repaired` | The check found and fixed something. Nothing to do; what it could not fix is `no_room` or `count`. |
+| `repaired` | The check found and fixed something. Nothing to do; what it could not fix is `no_room`, `lost` or `count`. |
 | `role_rights`, `role_rules`, `managed_role`, `age_restricted` | Rights that differ. The administrator should read these before inviting people. |
 | `announcement`, `stage`, `forum`, `name_cut`, `topic_cut`, `time_moved`, `emoji_renamed`, `reply_without_original`, `same_file_twice`, `avatars`, `picture`, `bans` | Looks different from Discord. |
 | `message_part`, `kept_only` | Kept but shown nowhere. |
