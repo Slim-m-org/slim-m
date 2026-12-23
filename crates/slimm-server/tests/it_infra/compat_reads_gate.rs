@@ -170,6 +170,7 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("rest/messages.rs", "messages_after", "place"),
     ("rest/messages.rs", "place_at_time", "place"),
     ("rest/messages.rs", "place_of_message", "place"),
+    ("rest/reactions.rs", "reactions_for_message", "place"),
     ("rest/spot.rs", "category", "category_at"),
     ("rest/spot.rs", "channel", "category_at"),
     ("rest/users.rs", "channel", "open_private"),
