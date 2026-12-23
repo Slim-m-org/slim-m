@@ -7,6 +7,8 @@ mod support;
 
 mod audit_log;
 mod bans;
+mod calls;
+mod calls_in_trouble;
 mod clearing;
 mod command_delivery;
 mod commands;

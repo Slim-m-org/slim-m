@@ -76,12 +76,17 @@ pub(super) async fn changed(view: &View, user: UserId) -> anyhow::Result<Vec<Tol
     Ok(told)
 }
 
-/// `channel` is `None` for someone who left.
+/// `channel` is `None` for someone who left. Somebody who changed calls left one too, and is
+/// told as where they are now, because Discord has only one call for each.
 pub(super) async fn voice(
     view: &View,
     channel: Option<ChannelId>,
     user: UserId,
 ) -> anyhow::Result<Vec<Told>> {
+    let channel = match channel {
+        Some(channel) => Some(channel),
+        None => view.call_of(user).await?,
+    };
     let data = view.voice_state(user, channel).await?;
     let guild = view.guild_id().await?;
     Ok(vec![

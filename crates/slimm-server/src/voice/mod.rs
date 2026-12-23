@@ -37,7 +37,7 @@
 
 use serde::Serialize;
 
-use crate::config::Config;
+use crate::config::{BridgeSettings, Config};
 use crate::ids::{ChannelId, UserId};
 
 mod afk;
@@ -173,6 +173,8 @@ pub struct VoiceService {
     open_calls: OpenCalls,
     /// Held across a whole re-check of who may stay, so each one sees the grants the last one pushed.
     access_pass: std::sync::Arc<tokio::sync::Mutex<()>>,
+    /// The way in for Discord voice bots, when the operator set one up.
+    bridge: Option<std::sync::Arc<BridgeSettings>>,
 }
 
 struct Enabled {
@@ -203,6 +205,7 @@ impl VoiceService {
             recent_joins: RecentJoins::default(),
             open_calls: OpenCalls::default(),
             access_pass: std::sync::Arc::default(),
+            bridge: None,
         }
     }
 
@@ -231,7 +234,7 @@ impl VoiceService {
                 None
             }
         };
-        Ok(Self::with_inner(inner))
+        Ok(Self::with_inner(inner).with_bridge(config.voice_bridge_settings()?))
     }
 
     /// A service with no SFU behind it, for tests and text-only deployments.
@@ -249,6 +252,16 @@ impl VoiceService {
             http: room_service_client(),
             service_url: http_url_for(url).expect("test url"),
         })))
+    }
+
+    /// The same service with a bridge for Discord voice bots.
+    pub fn with_bridge(mut self, bridge: Option<BridgeSettings>) -> Self {
+        self.bridge = bridge.map(std::sync::Arc::new);
+        self
+    }
+
+    pub fn bridge(&self) -> Option<&std::sync::Arc<BridgeSettings>> {
+        self.bridge.as_ref()
     }
 
     /// The per-recipient limit on voice activity notices.

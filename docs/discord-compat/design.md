@@ -129,7 +129,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 
 ## Voice
 
-- Discord's voice gateway and its UDP protocol end in this server, which joins the LiveKit room for the bot. End-to-end encryption is answered with version 0, which libraries accept.
+- Discord's voice gateway goes through this server, which checks who may be in which call. The sound goes through the voice bridge, an optional process of its own with one open UDP port, which joins the LiveKit room for the bot. End-to-end encryption is answered with version 0, which libraries accept. See [voice.md](voice.md).
 
 ## How it is checked
 

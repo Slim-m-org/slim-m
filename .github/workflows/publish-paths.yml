@@ -12,6 +12,7 @@ on:
       - .github/workflows/server-binaries.yml
       - .github/workflows/web-image.yml
       - .github/workflows/backup-image.yml
+      - .github/workflows/voice-bridge-image.yml
       - docker/**
       - Cargo.toml
       - Cargo.lock
@@ -77,6 +78,16 @@ jobs:
   backup-image:
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     uses: ./.github/workflows/backup-image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      publish: false
+
+  voice-bridge-image:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    uses: ./.github/workflows/voice-bridge-image.yml
     permissions:
       contents: read
       packages: write

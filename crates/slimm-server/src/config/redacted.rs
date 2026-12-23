@@ -55,6 +55,9 @@ impl fmt::Debug for Config {
             listener_url,
             listener_secret,
             listener_livekit_url,
+            voice_bridge_url,
+            voice_bridge_secret,
+            voice_bridge_livekit_url,
             discord_client_id,
             discord_client_secret,
             discord_redirect_uri,
@@ -101,6 +104,9 @@ impl fmt::Debug for Config {
             .field("listener_url", listener_url)
             .field("listener_secret", &Redacted(listener_secret))
             .field("listener_livekit_url", listener_livekit_url)
+            .field("voice_bridge_url", voice_bridge_url)
+            .field("voice_bridge_secret", &Redacted(voice_bridge_secret))
+            .field("voice_bridge_livekit_url", voice_bridge_livekit_url)
             .field("discord_client_id", discord_client_id)
             .field("discord_client_secret", &Redacted(discord_client_secret))
             .field("discord_redirect_uri", discord_redirect_uri)

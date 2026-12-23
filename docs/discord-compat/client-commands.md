@@ -71,6 +71,8 @@ The code is `client/packages/app/lib/src/features/app_commands/`.
 - The role list of a form holds the roles somebody has, because only role managers may read the full list.
 - A link written `[words](address)` in an embed is not drawn as a link.
 - A title of an embed that is a link is drawn as plain text, so that nothing in it leads anywhere else.
+- The Bot tag and "Can hear this call" are on a call's tiles only. The rail, the canvas and the member list do not say that a bot listens.
+- In the member list the mark for being in a call has no room for the channel's name beside a Bot tag.
 
 ## Laid-out messages (components v2)
 
