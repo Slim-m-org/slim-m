@@ -344,6 +344,18 @@ mod tests {
     }
 
     #[test]
+    fn an_emoji_with_the_id_0_is_the_character_itself() {
+        for id in [json!(0), json!("0"), json!(null)] {
+            let emoji = json!({"id": id, "name": "\u{23ee}"});
+            let sent = json!({"type": 2, "style": 1, "custom_id": "a", "emoji": emoji});
+            let (made, extras) = made(sent);
+            assert_eq!(made.label, "\u{23ee}", "{id}");
+            let kept = extras.controls["a"].emoji.clone();
+            assert_eq!(kept, Some(PartialEmoji::unicode("\u{23ee}")));
+        }
+    }
+
+    #[test]
     fn an_emoji_shows_in_a_label_whichever_way_it_was_written() {
         let beside = json!({"type": 2, "style": 1, "custom_id": "a", "label": "Go",
             "emoji": {"name": "\u{1f389}"}});

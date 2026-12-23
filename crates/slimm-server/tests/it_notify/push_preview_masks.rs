@@ -66,6 +66,18 @@ async fn spoiler_text_is_masked_in_the_preview() {
     );
 }
 
+/// The app draws a time on the reader's own clock; a lock screen has only the words.
+#[tokio::test]
+async fn a_time_is_written_out_in_the_preview() {
+    let world = world().await;
+    let secret = reader(&world).await;
+    send(&world, "raid <t:1462015105:R> `<t:5>`").await;
+    assert_eq!(
+        preview_body(&world, &secret).await,
+        "raid 2016-04-30 11:18 UTC `<t:5>`"
+    );
+}
+
 #[tokio::test]
 async fn a_spoiler_file_name_is_not_in_the_preview() {
     let world = world().await;
