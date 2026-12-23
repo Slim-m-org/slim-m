@@ -39,7 +39,7 @@ The sound is readable inside the bridge, as it already is inside LiveKit; v1 pro
 ## Where it runs: a process of its own
 
 `slimm-voice-bridge` is a small Go program in `voice-bridge/`, in its own container, off unless the operator turns it on.
-This deviates from design.md, which had put it into the server process.
+design.md first had it in the server process; these are the reasons against that.
 
 - **A crash.** The server hands out chat for everybody. A mistake in media code ends a music bot's song, not the chat. Bots reconnect by themselves.
 - **A flood.** The UDP port is open to the internet. Its cost falls on a container with its own processor and memory limit, and never on the server's 512 MiB.
@@ -75,7 +75,8 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - The room token carries the native grants. LiveKit itself drops a track that may not be published.
 - The server calls the native heartbeat for the bot every 15 seconds; it refuses and evicts when View or Connect is gone.
 - A change during the call (role, overwrite, server mute, AFK room) is pushed to LiveKit by the native code. The same push goes to the bridge, which stops the bot's sound at once, publishes again when the right returns, and goes by the stricter of the two until both agree.
-- The server keeps one connection to the bridge per call. When it drops, that call ends, because nobody could tell the bridge of a change any more.
+- The server keeps one connection to the bridge per call. When it drops, the bridge ends that call at once, because nobody could tell it of a change any more.
+- A call that broke, because the bridge or LiveKit went away, is not over for the bot. Its voice connection closes with 4014, the server sets the call up again with a new token, pausing 0.25 to 8 seconds between six attempts, and sends a new `VOICE_SERVER_UPDATE`. That is what Discord does when it moves a call to another voice server, so libraries follow it.
 
 ### Sound
 
@@ -84,6 +85,7 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - **Pace.** A bot may be ahead of real time by one second of sound. What is beyond is dropped.
 - **To the bot.** Each person has an SSRC of their own per bot. Slim-m clients send continuous silence where Discord's send nothing, so silent frames are dropped after five; a bot that waits for a person to stop talking depends on it.
 - A bot that deafened itself, as most music bots do, is sent nothing and costs nothing.
+- **Waking discord.py.** Its reader sleeps on the UDP socket for up to 30 seconds, and after a handshake it sleeps on that socket even when the bot changes calls and opens another. Only a packet wakes it. So the bridge sends an empty, sealed RTCP receiver report after the handshake and when a call ends; without them a bot that changed calls stayed silent for 24 seconds.
 - Bots hear microphones. Screen sound and the text-to-speech voice are left out.
 
 ### The UDP port
@@ -96,14 +98,50 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 ## Security
 
 - **Silence to strangers.** A packet is answered only if it is a discovery request naming the SSRC of a call that is waiting for one. SSRCs are random 32-bit numbers. Everything else is dropped without an answer, a log line or memory.
-- **No amplification.** The only answer is as long as the question, and there are at most eight per call.
+- **No amplification.** The only answer is as long as the question, and there are at most eight per handshake, to at most two addresses.
 - **A return address that is proven.** A bot could name somebody else's address and have a call's sound sent there. So the port in the discovery answer is not the real one but a code made from the address and a secret, and Select Protocol has to bring it back. Libraries only copy it, so none notices. One wrong code ends the call.
 - **One bot cannot send as another.** Each call has its own random 256-bit key. A packet counts only if it opens with the key of the call its SSRC names, and the header is part of what is authenticated.
 - **Nothing twice.** Nonces are checked against a window, so a recorded packet cannot be played again.
 - **No nonce twice.** Discord's protocol has one key for both directions. The bridge counts in a range that no bot reaches in more than a year, in either byte order, and ends the call before its own range runs out.
-- **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 8 signalling connections a minute per call, 25 people sent to one bot at the same time.
+- **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 32 signalling connections and 240 frames a minute per call, 25 people sent to one bot at the same time.
 - **Keys** live only in memory and are never logged.
+
+What is left:
+
+- Somebody who can send with a bot's own source address, and knows its random SSRC, can use up its allowance of 110 packets a second and so disturb its sound. They cannot be heard.
+- The `Host` header a bot connects with decides which name the bridge looks up when `VOICE_BRIDGE_PUBLIC_ADDRESS` is empty. The answer goes back only to that bot.
+- A right that goes is enforced in two places, LiveKit and the bridge, each told separately. Either alone is enough to silence a bot.
+
+## What was measured
+
+On the development computer on 2026-12-22, with other work keeping its load around 25, in containers without a way out: a debug build of the server, LiveKit 1.13.11, the bridge limited to one processor, and a second participant that recorded what LiveKit gave it.
+The bots are unedited libraries that dialled Discord's own host names, which the rig answered.
+The sound is a made-up 20-second tone of 1 kHz at -20.07 dB.
+
+| | discord.js 14.28.1, voice 0.19.2 | discord.py 2.7.1 | Lavalink 4.3.0, Shoukaku 4.3.0 |
+| --- | --- | --- | --- |
+| Join | 66-91 ms | 55-85 ms | 86 ms |
+| Opus file, packets lost | 0 of 1001 | 0 of 1001 | 0 of 1001 |
+| Level heard | -20.07 dB | -20.07 dB | -20.07 dB |
+| Delay from the bot's packet to the listener, median and 99th percentile | 0.52, 1.79 ms | 0.32, 1.24 ms | 0.71, 2.93 ms |
+| WAV encoded by the bot | 0 lost, -20.18 dB | 0 lost, at the half volume it was set to | 0 lost, -20.15 dB |
+| Silence when it goes to another call | 0.08-0.12 s | 0.27-0.28 s | 0.21 s |
+| Silent after a server mute, losing Speak, losing Connect | before the next packet | before the next packet | before the next packet |
+| Sound again after unmute, Speak given back | 0.51, 0.40 s | 0.54, 0.52 s | 0.50, 0.40 s |
+| Voice socket cut during play | resumed, a pause of 0.36 s, nothing lost | joined again, 0.11 s of silence | resumed, no pause, nothing lost |
+| Another UDP port during play | nothing lost | nothing lost | nothing lost |
+| Bridge killed during play | plays on | plays on | plays on |
+| Hears a person | 19.98 of 20 s, -20.1 dB | 19.96 of 20 s, -20.1 dB, with discord-ext-voice-recv 0.5.2a179 | cannot listen |
+
+- The delay leaves out the network between the bot and the server, and the buffer a listener's app has.
+- How long a bot is silent after the bridge died follows the pauses above and the time the bridge takes to come back: 2 to 8 seconds here.
+- Two bots at once in one call played without loss.
+- A bot that a moderator removed was silent after 11 ms.
+- 500,000 packets in 10 seconds from a stranger, some naming the SSRC of the playing bot, were answered with nothing. That bot lost no packet, and the bridge used 16 % of one processor. One playing bot takes about 1 %, and the bridge about 12 MB.
+
+Not tried: JDA, a real slim-m app as the listener, a bot across a real router or the internet, and more than two bots at once.
 
 ## What a self-hoster opens
 
 One port more than for calls: 50101/udp to the host, and nothing else.
+The setup is in [deploy/README.md](../../deploy/README.md), Discord voice bots.
