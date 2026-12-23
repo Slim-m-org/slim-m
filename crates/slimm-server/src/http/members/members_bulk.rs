@@ -103,6 +103,7 @@ async fn bulk_remove(
     authorize_all(&state, ctx.user_id, &targets, req.how.needed()).await?;
 
     let how = req.how.checked()?;
+    let places = how.places(targets.len())?;
     let invites = how.invites_lost(&state, &targets).await?;
     match state
         .store
@@ -131,7 +132,7 @@ async fn bulk_remove(
         state.hub.publish(ended);
     }
     evict_all_from_voice(&state, &targets).await;
-    how.clear_messages(&state, ctx.user_id, &targets, AtOnce::default())
+    how.clear_messages(&state, ctx.user_id, &targets, (places, AtOnce::default()))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -484,4 +484,5 @@ async fn shutdown_signal() {
     }
 
     tracing::info!("shutdown signal received, stopping");
+    http::log_what_is_left();
 }
