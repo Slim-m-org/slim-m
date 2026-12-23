@@ -227,6 +227,17 @@ class _BotsPaneState extends ConsumerState<BotsPane>
               url: ref.read(serverUrlProvider),
               token: created.token,
             ),
+            label: created.discordToken == null ? null : 'For a slim-m bot',
+            twin: switch (created.discordToken) {
+              null => null,
+              final token => SettingsSecretTwin(
+                label: 'For a bot written for Discord',
+                value: token,
+                valueSemanticsLabel:
+                    'Discord-style token for ${created.bot.username}',
+                copyLabel: 'Copy Discord token',
+              ),
+            },
             onDismiss: () =>
                 ref.read(botSecretRevealProvider.notifier).state = null,
           ),
