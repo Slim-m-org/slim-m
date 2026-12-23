@@ -51,6 +51,10 @@ const double _kYouLabelMinWidth = 112;
 /// Room the name label and its padding take at the tile's bottom edge.
 const double _kCallTileLabelBand = 36;
 
+/// Room [kBotHearsLabel] takes under the name, and the least width it fits in.
+const double _kCallTileHearsRow = 16;
+const double _kHearsMinWidth = 136;
+
 /// Room the state caption takes at the tile's top edge when it has its own row.
 const double _kCallTileCaptionRow = AppSpacing.s8 + 16;
 
@@ -73,9 +77,13 @@ class CallParticipantTile extends StatelessWidget {
     this.poorConnection = false,
     this.shareHidden = false,
     this.hiddenCamera,
+    this.isBot = false,
   });
 
   final VoiceParticipant participant;
+
+  /// Whether this is a bot; the tile then says so, and whether it hears the call.
+  final bool isBot;
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
@@ -121,13 +129,17 @@ class CallParticipantTile extends StatelessWidget {
   /// since there is nothing to expand into otherwise.
   final VoidCallback? onExpand;
 
+  double get _height => height ?? width * _kCallTileAspect;
+
   String get _semanticLabel {
     if (_pending) return '${participant.name}, connecting';
     final parts = <String>[
       participant.isLocal ? '${participant.name}, you' : participant.name,
+      if (isBot) 'bot',
       if (participant.presence == CallPresence.unconfirmed) 'reconnecting',
       participant.isMuted ? 'muted' : 'microphone on',
       if (participant.isDeafened) 'deafened',
+      if (_botHears) 'can hear this call',
       if (poorConnection) poorConnectionLabel(participant),
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
@@ -138,6 +150,8 @@ class CallParticipantTile extends StatelessWidget {
 
   /// The server has them in the call and this device's call has not delivered them, so no state is known.
   bool get _pending => participant.presence == CallPresence.connecting;
+
+  bool get _botHears => isBot && !participant.isDeafened && !_pending;
 
   /// What the corner says while the call does not vouch for them.
   String? get _presenceCaption => switch (participant.presence) {
@@ -152,7 +166,12 @@ class CallParticipantTile extends StatelessWidget {
   bool get _showsCamera => cameraView != null && participant.isCameraOn;
 
   // The name gives way before "(you)" does, so a long name still says whose tile it is.
-  Widget _label(Color colour, {required bool onVideo, Widget? caption}) {
+  Widget _label(
+    Color colour, {
+    required bool onVideo,
+    Widget? caption,
+    bool hears = false,
+  }) {
     final nameStyle = AppText.ui.copyWith(color: colour);
     final name = Row(
       mainAxisSize: MainAxisSize.min,
@@ -168,12 +187,30 @@ class CallParticipantTile extends StatelessWidget {
         ),
         if (participant.isLocal && width >= _kYouLabelMinWidth)
           Text(' (you)', style: nameStyle),
+        if (isBot) ...[
+          const SizedBox(width: AppSpacing.s4),
+          const TileBotTag(),
+        ],
         if (caption != null) ...[
           const SizedBox(width: AppSpacing.s8),
           Flexible(child: caption),
         ],
       ],
     );
+    if (hears) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          name,
+          Text(
+            kBotHearsLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(color: colour),
+          ),
+        ],
+      );
+    }
     if (!onVideo) return name;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -190,7 +227,19 @@ class CallParticipantTile extends StatelessWidget {
     Color fill, {
     bool feed = false,
     bool captionInLabel = false,
+    bool hearsRow = false,
   }) {
+    final labelBand = _kCallTileLabelBand + (hearsRow ? _kCallTileHearsRow : 0);
+    final hearsBadge = _botHears && !hearsRow;
+    final stacked =
+        !feed &&
+        badgesReachAvatar(width, avatarSize, participant, hears: hearsBadge);
+    // The tag makes a bot's name wide, so on a small tile a column of badges would cover it.
+    final hearingLeft =
+        isBot &&
+        stacked &&
+        (hearsBadge || participant.isDeafened) &&
+        badgesReachName(_height - labelBand, participant, hears: hearsBadge);
     final caption = _stateCaption(onFace, feed: feed);
     final captionTop = caption == null || captionInLabel
         ? 0.0
@@ -211,7 +260,7 @@ class CallParticipantTile extends StatelessWidget {
             left: 0,
             right: 0,
             top: 0,
-            bottom: _kCallTileLabelBand,
+            bottom: labelBand,
             child: hiddenCamera!,
           )
         else if (!feed)
@@ -219,7 +268,7 @@ class CallParticipantTile extends StatelessWidget {
             left: 0,
             right: 0,
             top: captionTop,
-            bottom: _kCallTileLabelBand,
+            bottom: labelBand,
             child: Center(
               child: UserAvatar(
                 key: callTileAvatarKey,
@@ -244,6 +293,7 @@ class CallParticipantTile extends StatelessWidget {
             _showsCamera ? tokens.textPrimary : onFace,
             onVideo: _showsCamera,
             caption: captionInLabel ? caption : null,
+            hears: hearsRow,
           ),
         ),
         // Top corner, so the name keeps the tile's whole width and its "(you)".
@@ -254,9 +304,16 @@ class CallParticipantTile extends StatelessWidget {
             child: TileStateBadges(
               participant: participant,
               shareHidden: shareHidden,
-              stacked:
-                  !feed && badgesReachAvatar(width, avatarSize, participant),
+              hears: hearsBadge,
+              showHearing: !hearingLeft,
+              stacked: stacked,
             ),
+          ),
+        if (hearingLeft)
+          Positioned(
+            left: AppSpacing.s8,
+            top: AppSpacing.s8,
+            child: TileHearingBadge(deafened: participant.isDeafened),
           ),
         // Last, so the sentence it opens paints over the state badges.
         if (poorConnection && !participant.isLocal && !_pending)
@@ -289,7 +346,12 @@ class CallParticipantTile extends StatelessWidget {
     return null;
   }
 
-  Widget _body(AppTokens tokens, double avatarSize, {required bool inLabel}) {
+  Widget _body(
+    AppTokens tokens,
+    double avatarSize, {
+    required bool inLabel,
+    required bool hearsRow,
+  }) {
     // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
@@ -302,6 +364,7 @@ class CallParticipantTile extends StatelessWidget {
           fill,
           feed: feed,
           captionInLabel: inLabel,
+          hearsRow: hearsRow,
         ),
       ),
     );
@@ -312,15 +375,24 @@ class CallParticipantTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final height = this.height ?? width * _kCallTileAspect;
+    final height = _height;
     final hasCaption = _presenceCaption != null || _showsCamera;
     final roomWithRow = height - _kCallTileLabelBand - _kCallTileCaptionRow;
     // A tile too short for the caption row above a smallest avatar carries it in the name pill.
     final captionInLabel = hasCaption && roomWithRow < AppAvatarSize.s32;
+    final room = hasCaption && !captionInLabel
+        ? roomWithRow
+        : height - _kCallTileLabelBand - AppSpacing.s8;
+    // Without room for the words above a smallest avatar, a badge stands for them.
+    final hearsRow =
+        _botHears &&
+        !_showsCamera &&
+        hiddenCamera == null &&
+        !captionInLabel &&
+        width >= _kHearsMinWidth &&
+        room - _kCallTileHearsRow >= AppAvatarSize.s32;
     final avatarSize = AppAvatarSize.largestWithin(
-      hasCaption && !captionInLabel
-          ? roomWithRow
-          : height - _kCallTileLabelBand - AppSpacing.s8,
+      hearsRow ? room - _kCallTileHearsRow : room,
     );
     // This build's own context, so a popover anchors to this tile - see [onTap]'s doc.
     final onTapHere = onTap == null ? null : () => onTap!(context);
@@ -371,6 +443,7 @@ class CallParticipantTile extends StatelessWidget {
                           tokens,
                           avatarSize,
                           inLabel: captionInLabel,
+                          hearsRow: hearsRow,
                         ),
                       ),
                     ),
