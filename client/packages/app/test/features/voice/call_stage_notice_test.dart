@@ -16,6 +16,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_audio_banner.dart';
 import 'package:slimm_app/src/widgets/status_pill.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_dock_hint.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -128,6 +129,9 @@ class _Call {
       _who('user-2', sharing: true),
       _who('user-3'),
     ]);
+    await settle();
+    // The dock's one-time cue keeps its own room, which is not what these tests move.
+    await tester.pump(dockHintDuration);
     await settle();
   }
 

@@ -145,11 +145,14 @@ extension SlimmApiUsers on SlimmApi {
   Future<void> deleteAvatar() =>
       send('DELETE', '/me/avatar', expectNoContent: true);
 
+  /// [version] is the profile's `avatar_updated_at`, so a replaced picture has a new address.
   /// Fetches a user's avatar bytes. Gated on authentication only: an avatar
   /// is a public profile picture, not a message attachment, so no channel
   /// permission applies.
-  Future<FetchedBytes> fetchAvatar(String userId) =>
-      fetchBytes('/users/$userId/avatar');
+  Future<FetchedBytes> fetchAvatar(String userId, {int? version}) => fetchBytes(
+        '/users/$userId/avatar',
+        query: version == null ? null : {'v': '$version'},
+      );
 
   /// Uploads (or replaces) the caller's profile banner, an image or a gif.
   Future<UserProfile> uploadBanner(List<int> bytes) async {
@@ -161,7 +164,10 @@ extension SlimmApiUsers on SlimmApi {
   Future<void> deleteBanner() =>
       send('DELETE', '/me/banner', expectNoContent: true);
 
+  /// [version] is the profile's `banner_updated_at`, so a replaced picture has a new address.
   /// Fetches a user's banner bytes; 404 for a user with none.
-  Future<FetchedBytes> fetchBanner(String userId) =>
-      fetchBytes('/users/$userId/banner');
+  Future<FetchedBytes> fetchBanner(String userId, {int? version}) => fetchBytes(
+        '/users/$userId/banner',
+        query: version == null ? null : {'v': '$version'},
+      );
 }

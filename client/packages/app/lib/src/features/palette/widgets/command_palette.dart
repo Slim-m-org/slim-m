@@ -310,7 +310,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         action: () => item.onSelect(context, ref),
       );
       final stays = item.showsAllOf != null || item.keepsOpen;
-      if (done && mounted && !stays) Navigator.of(context).pop();
+      if (done && mounted && !stays) dismissAppSheet<void>(context);
     } finally {
       _running = false;
     }

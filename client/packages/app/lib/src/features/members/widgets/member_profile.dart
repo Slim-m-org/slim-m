@@ -12,11 +12,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../providers/member_moderation_error.dart';
 import '../providers/member_presence.dart'
-    show membersProvider, refreshRostersAfterModeration;
+    show
+        memberProfileOverridesProvider,
+        membersProvider,
+        refreshRostersAfterModeration;
 import '../../voice/providers/voice_controller.dart';
-import '../../../widgets/confirm_dialog.dart';
 import 'member_actions.dart';
 import 'member_moderate_view.dart';
 import 'member_moderation_gates.dart';
@@ -60,7 +61,7 @@ class MemberProfileBody extends ConsumerStatefulWidget {
   /// moderation the row promised.
   final bool initiallyModerating;
 
-  /// The channel whose roster this card opened from, for "Remove from #channel".
+  /// The channel whose roster this card opened from, for its channel access rows.
   final String? channelId;
 
   /// The voice channel shared with this member, so the header can say "in
@@ -113,13 +114,17 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
   }
 
   api.UserProfile get _profile {
-    // Live, so a timeout applied here repaints as the badge without reopening.
-    final live = ref
+    final id = widget.profile.id;
+    final edited = ref.watch(
+      memberProfileOverridesProvider.select((m) => m[id]),
+    );
+    // The roster is what a moderation action refetches, so a timeout applied here repaints.
+    final listed = ref
         .watch(membersProvider)
         .valueOrNull
-        ?.where((m) => m.id == widget.profile.id)
+        ?.where((m) => m.id == id)
         .firstOrNull;
-    return live ?? widget.profile;
+    return edited ?? listed ?? widget.profile;
   }
 
   Future<void> _timeOut(Duration duration) async {
@@ -145,38 +150,6 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
     }
   }
 
-  /// [channelId] is the call this member shares with the caller right now,
-  /// captured before the popover is dismissed for the same reason
-  /// [removeMemberFromSpace] captures its container: a kick from a room nobody is in means nothing.
-  Future<void> _eject(
-    BuildContext host,
-    ProviderContainer container,
-    String channelId,
-  ) async {
-    final name = widget.profile.displayName;
-    final confirmed = await confirmDangerousAction(
-      host,
-      title: 'Eject $name from this call?',
-      // A live token still works after this: says so, not just "removed".
-      message:
-          'They will be disconnected from the call right now. Nothing stops '
-          'them rejoining - time them out or remove them from the Space for '
-          'something that sticks.',
-      confirmLabel: 'Eject',
-    );
-    if (!confirmed) return;
-    container.read(memberModerationErrorProvider.notifier).state = null;
-    final failure = await runGuarded(
-      whatFailed: 'eject $name from the call',
-      action: () => container
-          .read(memberActionsProvider)
-          .kickVoiceParticipant(channelId, widget.profile.id),
-    );
-    if (failure != null) {
-      container.read(memberModerationErrorProvider.notifier).state = failure;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
@@ -187,11 +160,9 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
     final gates = memberModerationGates(ref, profile: profile);
     final isSelf = gates.isSelf;
     final inCallTogether = gates.inCallTogether;
-    final voiceChannelId = gates.voiceChannelId;
     final canRemove = gates.canRemove;
     final canManageRoles = gates.canManageRoles;
     final canIssueReset = gates.canIssueReset;
-    final canEject = gates.canEject;
     final actions = participantActions(
       ParticipantActionContext(
         surface: ParticipantSurface.card,
@@ -262,19 +233,10 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
               canRename: gates.canRename,
               canIssueReset: canIssueReset,
               canRemove: canRemove,
-              canEject: canEject,
+              channelId: widget.channelId,
               compact: widget.compact,
               onBack: () => setState(() => _moderating = false),
               onTimeOut: _timeOut,
-              onEject: () {
-                final container = ProviderScope.containerOf(
-                  context,
-                  listen: false,
-                );
-                final channelId = voiceChannelId;
-                widget.onDone();
-                unawaited(_eject(host, container, channelId!));
-              },
               onRemove: () {
                 final container = ProviderScope.containerOf(
                   context,

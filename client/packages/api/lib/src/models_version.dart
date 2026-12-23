@@ -222,6 +222,10 @@ class Version {
   bool get supportsCanvasComments =>
       capabilities?.contains('canvas_comments') ?? false;
 
+  /// Whether the audit log takes filters. False on older servers, which ignore them.
+  bool get supportsAuditLogFilters =>
+      capabilities?.contains('audit_log_filters') ?? false;
+
   /// Whether `POST /auth/username/check` exists. False on older servers.
   bool get usernameCheck => capabilities?.contains('username_check') ?? false;
 

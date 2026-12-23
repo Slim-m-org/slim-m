@@ -105,9 +105,10 @@ Whether the US export rules need anything further is the owner's call, since App
 
 ## The pages
 
-`deploy/site/` holds the privacy policy and support pages, and an nginx config for them.
+`deploy/site/` holds the homepage, the privacy policy and the support page, and an nginx config for them.
 They are copied by hand to `site/` next to the compose file on the host, with the pages under `site/html/`.
-A small nginx container serves them at `/privacy` and `/support` on the main host, behind Traefik.
+A small nginx container serves `/privacy` and `/support` on the main host, behind Traefik.
+How the homepage goes live is described [below](#the-homepage).
 
 ```yaml
   slimm-site:
@@ -127,6 +128,54 @@ A small nginx container serves them at `/privacy` and `/support` on the main hos
       - "traefik.http.services.slimm-site.loadbalancer.server.port=8080"
       - "traefik.docker.network=traefik_proxy"
 ```
+
+### The homepage
+
+`deploy/site/index.html` is the page for `https://slim-m.space/`, and `deploy/site/home/` has its styles, fonts and pictures.
+The privacy and support pages use the same styles, so they need `home/` as well.
+It is not live yet: `/` still forwards to `/app/`, by a router of its own in Traefik.
+What follows was tried with the nginx config on a local machine, not on the live host.
+
+The download buttons need a server that has `/get/{system}`, so that release comes first.
+The order below keeps every page whole at each step.
+
+1. Copy `home/` to `site/html/`.
+   Nothing links to it yet, and nothing needs a restart.
+2. Let the site's router answer below `/home/` too, on both host names.
+   The App Store listing still names the older one for `/privacy` and `/support`, so it stays:
+
+   ```yaml
+      - "traefik.http.routers.slimm-site.rule=(Host(`slim-m.space`) || Host(`slim.${DOMAIN:-npc-server.top}`)) && (PathPrefix(`/home/`) || PathPrefix(`/privacy`) || PathPrefix(`/support`))"
+      - "traefik.http.routers.slimm-site.priority=1000"
+   ```
+
+   Changed labels need `docker compose up -d` for the service, a restart does not pick them up.
+   `/home/base.css` has to answer on both names before the next step.
+3. Copy `privacy/`, `support/` and `index.html` to `site/html/`, then `nginx.conf` to `site/`, and restart the container.
+   The config comes last because it forbids styles inside a page, and the old pages have theirs there.
+4. Add a router for `/` alone, and remove the one that forwards `/` to `/app/` together with its redirect middleware:
+
+   ```yaml
+      - "traefik.http.routers.slimm-home.rule=Host(`slim-m.space`) && Path(`/`)"
+      - "traefik.http.routers.slimm-home.priority=1000"
+      - "traefik.http.routers.slimm-home.entrypoints=websecure"
+      - "traefik.http.routers.slimm-home.tls.certresolver=cloudflare"
+   ```
+
+`Path` matches `/` alone, so `/app/`, `/invite/`, `/get/` and the API stay with the routers they have.
+The server has no route below `/home/`.
+
+Then check on the live site:
+
+- `/`, `/home/base.css`, `/privacy` and `/support` come from nginx.
+- `/app/`, `/version`, `/get/windows` and an invite link answer as before.
+- `curl -sI https://slim-m.space/` has the `Content-Security-Policy` from `nginx.conf`, and no `Set-Cookie`.
+- The page's source has no script but `/home/os.js`.
+  Cloudflare can add one of its own, which the policy blocks, but it is better switched off there.
+
+nginx does not send `Strict-Transport-Security`, that is the proxy's business.
+To go back, restore the forwarding router and remove `slimm-home`; the rest can stay.
+If the old pages are ever put back, the old `nginx.conf` goes back with them.
 
 ## The review server
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// `VoiceCallWithChatPane`/`VoiceCallWithChatTabs` give a voice channel the
+/// `VoiceCallWithChatPane`, docked and covering, give a voice channel the
 /// same transcript and composer a text channel has, by mounting and
 /// unmounting a real `ChannelScreen` rather than a parallel implementation.
 ///
@@ -159,7 +159,11 @@ Widget _tabsWithAppBarAction() => const Column(
   children: [
     VoiceChatAction(channelId: 'v1'),
     Expanded(
-      child: VoiceCallWithChatTabs(channelId: 'v1', call: Text('CALL')),
+      child: VoiceCallWithChatPane(
+        channelId: 'v1',
+        docks: false,
+        call: Text('CALL'),
+      ),
     ),
   ],
 );
@@ -272,7 +276,7 @@ void main() {
     );
   });
 
-  group('VoiceCallWithChatTabs', () {
+  group('VoiceCallWithChatPane covering the call', () {
     testWidgets(
       'shows the call full-screen with the chat action beside it, nothing registered',
       (tester) async {
@@ -303,9 +307,7 @@ void main() {
         expect(
           find.text('CALL'),
           findsNothing,
-          reason:
-              'the call must not stay mounted behind the chat view at '
-              'compact width',
+          reason: 'the call is off screen behind the chat at compact width',
         );
         expect(find.byType(ChannelScreen), findsOneWidget);
         expect(find.byType(Composer), findsOneWidget);

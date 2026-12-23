@@ -99,6 +99,20 @@ pub(super) async fn overwrite_calls(c: &mut Contract, root: &str, bob_id: &str, 
         root,
     )
     .await;
+    c.json(
+        "setChannelOverwrite",
+        "PUT",
+        &overwrite,
+        root,
+        json!({ "allow": 0, "deny": Permissions::VIEW_CHANNEL.bits() }),
+    )
+    .await;
+    c.get(
+        "getMemberHiddenChannels",
+        &format!("/members/{bob_id}/hidden-channels"),
+        root,
+    )
+    .await;
     c.bare("deleteChannelOverwrite", "DELETE", &overwrite, root)
         .await;
 }

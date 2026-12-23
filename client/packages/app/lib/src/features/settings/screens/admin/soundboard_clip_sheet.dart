@@ -179,7 +179,7 @@ class _ClipSheetState extends ConsumerState<_ClipSheet>
     );
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok) Navigator.of(context).pop(true);
+    if (ok) dismissAppSheet(context, true);
   }
 
   @override

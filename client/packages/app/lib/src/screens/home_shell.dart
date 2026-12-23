@@ -8,6 +8,8 @@ export '../features/channels/screens/conversation_pane.dart'
     show ConversationPane;
 export 'home_shell_empty_state.dart' show NoChannelPage, NoChannelSelected;
 
+import '../features/voice/providers/voice_text_tab.dart'
+    show voiceChatPaneVisibleProvider;
 import '../features/composer/providers/composer_panel.dart';
 import '../features/home/widgets/close_drawer_on_back.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +28,7 @@ import '../features/voice/providers/voice_server_presence.dart';
 import '../features/voice/providers/voice_notice_controller.dart';
 import '../features/voice/widgets/call_restore_gate.dart';
 import '../features/voice/widgets/voice_notice_banner_host.dart';
+import '../routing/pane_room.dart';
 import '../providers/admin_providers.dart';
 import '../features/members/providers/blocks_controller.dart';
 import '../features/voice/providers/hold_music_controller.dart';
@@ -236,12 +239,12 @@ class HomeShell extends ConsumerWidget {
       railWidth: facts.railWidth,
       dragging: ref.watch(railDraggingProvider),
     );
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: Colors.transparent,
       // Where no pane docks, the roster is the same end drawer compact uses.
       onEndDrawerChanged: (open) => endSelectionOnDrawerClose(ref, open),
       endDrawerEnableOpenDragGesture: !facts.canvasOpen,
-      endDrawer: isDm || facts.membersFit || selected == null
+      endDrawer: isDm || facts.membersDock || selected == null
           ? null
           : OpaquePanes(
               child: CoversPage(
@@ -269,7 +272,10 @@ class HomeShell extends ConsumerWidget {
                 child: Semantics(
                   container: true,
                   sortKey: const OrdinalSortKey(1),
-                  child: videoStripAbove(child, show: facts.videoStrip),
+                  child: SettledPaneWidth(
+                    width: facts.middleWidth,
+                    child: videoStripAbove(child, show: facts.videoStrip),
+                  ),
                 ),
               ),
             ),
@@ -299,7 +305,7 @@ class HomeShell extends ConsumerWidget {
             // opacity zero - it fetches while built, and home_shell_test pins
             // exactly that - so the exit is the gap closing over the panel
             // duration while the entrance gets the full slide.
-            if (facts.membersFit)
+            if (facts.membersDock)
               // Once synced, unscoped until the row resolves, so no request names a channel not yet known to be visible.
               PaneReadingOrder(
                 order: 4,
@@ -311,6 +317,11 @@ class HomeShell extends ConsumerWidget {
           ],
         ),
       ),
+    );
+    return MemberRoom(
+      docks: facts.membersDock,
+      fitsAlone: facts.membersFitAlone,
+      child: scaffold,
     );
   }
 
@@ -378,7 +389,19 @@ class HomeShell extends ConsumerWidget {
                 ),
               // The strip decides if a call is live, here or in another community.
               if (!callOnScreen && !keyboardUp && !panelOpen)
-                const BottomSurface(child: VoiceStripIndicator()),
+                BottomSurface(
+                  child: VoiceStripIndicator(
+                    beforeReturn: chatOverCall && voiceChannelId == channelId
+                        ? () =>
+                              ref
+                                      .read(
+                                        voiceChatPaneVisibleProvider.notifier,
+                                      )
+                                      .state =
+                                  false
+                        : null,
+                  ),
+                ),
             ],
           ),
         ),

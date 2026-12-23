@@ -13,6 +13,8 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../format.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
+import 'stream_watch_marks.dart';
+import 'stream_watch_sheet.dart';
 import '../providers/video_pause.dart';
 import 'second_clock.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -23,7 +25,6 @@ import 'video_label_pill.dart';
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
-        hiddenShareBadgeKey,
         poorConnectionBadgeKey,
         poorConnectionLabel,
         poorConnectionMessage;
@@ -72,7 +73,8 @@ class CallParticipantTile extends StatelessWidget {
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
     this.shareHidden = false,
-    this.hiddenCamera,
+    this.cameraHidden = false,
+    this.marks = const [],
   });
 
   final VoiceParticipant participant;
@@ -83,8 +85,11 @@ class CallParticipantTile extends StatelessWidget {
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
 
-  /// The grey box standing in for a camera the viewer is not watching; null when they are.
-  final Widget? hiddenCamera;
+  /// Whether this person's camera is on and the viewer is not watching it.
+  final bool cameraHidden;
+
+  /// The buttons that start the streams of theirs the viewer is not watching.
+  final List<StreamWatchMark> marks;
 
   /// How wide this tile renders, video box and avatar included - the name
   /// label and mute badge stay their own fixed size regardless. Callers
@@ -132,6 +137,7 @@ class CallParticipantTile extends StatelessWidget {
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
         shareHidden ? 'sharing their screen, hidden' : 'sharing their screen',
+      if (cameraHidden) 'camera hidden',
     ];
     return parts.join(', ');
   }
@@ -166,8 +172,15 @@ class CallParticipantTile extends StatelessWidget {
             style: nameStyle,
           ),
         ),
-        if (participant.isLocal && width >= _kYouLabelMinWidth)
-          Text(' (you)', style: nameStyle),
+        if (participant.isLocal)
+          Builder(
+            // Larger text needs a wider tile for it.
+            builder: (context) =>
+                width >=
+                    MediaQuery.textScalerOf(context).scale(_kYouLabelMinWidth)
+                ? Text(' (you)', style: nameStyle)
+                : const SizedBox.shrink(),
+          ),
         if (caption != null) ...[
           const SizedBox(width: AppSpacing.s8),
           Flexible(child: caption),
@@ -190,6 +203,7 @@ class CallParticipantTile extends StatelessWidget {
     Color fill, {
     bool feed = false,
     bool captionInLabel = false,
+    double lift = 0,
   }) {
     final caption = _stateCaption(onFace, feed: feed);
     final captionTop = caption == null || captionInLabel
@@ -206,20 +220,12 @@ class CallParticipantTile extends StatelessWidget {
           ),
         if (_showsCamera && !feed)
           Positioned.fill(child: ColoredBox(color: fill)),
-        if (hiddenCamera != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: _kCallTileLabelBand,
-            child: hiddenCamera!,
-          )
-        else if (!feed)
+        if (!feed)
           Positioned(
             left: 0,
             right: 0,
             top: captionTop,
-            bottom: _kCallTileLabelBand,
+            bottom: _kCallTileLabelBand + lift,
             child: Center(
               child: UserAvatar(
                 key: callTileAvatarKey,
@@ -239,7 +245,7 @@ class CallParticipantTile extends StatelessWidget {
         Positioned(
           left: AppSpacing.s8,
           right: AppSpacing.s8,
-          bottom: AppSpacing.s12,
+          bottom: AppSpacing.s12 + lift,
           child: _label(
             _showsCamera ? tokens.textPrimary : onFace,
             onVideo: _showsCamera,
@@ -289,7 +295,21 @@ class CallParticipantTile extends StatelessWidget {
     return null;
   }
 
-  Widget _body(AppTokens tokens, double avatarSize, {required bool inLabel}) {
+  /// The rows the watch buttons take as a second line under the name: none at
+  /// touch density, one when they fit side by side, else one each.
+  int _markRows(bool touch) {
+    if (marks.isEmpty || touch) return 0;
+    if (marks.length == 1) return 1;
+    final beside = marks.length * StreamWatchMark.pairedWordRoom;
+    return beside <= width - 2 * AppSpacing.s8 ? 1 : marks.length;
+  }
+
+  Widget _body(
+    AppTokens tokens,
+    double avatarSize, {
+    required bool inLabel,
+    required double lift,
+  }) {
     // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
@@ -302,6 +322,7 @@ class CallParticipantTile extends StatelessWidget {
           fill,
           feed: feed,
           captionInLabel: inLabel,
+          lift: lift,
         ),
       ),
     );
@@ -314,14 +335,30 @@ class CallParticipantTile extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final height = this.height ?? width * _kCallTileAspect;
     final hasCaption = _presenceCaption != null || _showsCamera;
-    final roomWithRow = height - _kCallTileLabelBand - _kCallTileCaptionRow;
+    final touch = AppTouchTargets.of(context);
+    final rows = _markRows(touch);
+    final wanted = rows * (StreamWatchMark.height + AppSpacing.s4);
+    final spare = height - _kCallTileLabelBand - AppSpacing.s8 - wanted;
+    final underName = rows > 0 && spare >= AppAvatarSize.s32;
+    final lift = underName ? wanted : 0.0;
+    final roomWithRow =
+        height - _kCallTileLabelBand - _kCallTileCaptionRow - lift;
     // A tile too short for the caption row above a smallest avatar carries it in the name pill.
     final captionInLabel = hasCaption && roomWithRow < AppAvatarSize.s32;
     final avatarSize = AppAvatarSize.largestWithin(
       hasCaption && !captionInLabel
           ? roomWithRow
-          : height - _kCallTileLabelBand - AppSpacing.s8,
+          : height - _kCallTileLabelBand - AppSpacing.s8 - lift,
     );
+    // In the corner a word only goes where it stays clear of the avatar.
+    final cornerRoom = (width - avatarSize) / 2 - AppSpacing.s8;
+    final cornerIcon =
+        touch || marks.length > 1 || cornerRoom < StreamWatchMark.wordRoom;
+    // Two corner buttons that would reach the avatar give way to one that opens the choice.
+    final oneChoice =
+        marks.length > 1 &&
+        AppSpacing.s8 + marks.fold<double>(0, (sum, m) => sum + m.iconWidth) >
+            (width - avatarSize) / 2;
     // This build's own context, so a popover anchors to this tile - see [onTap]'s doc.
     final onTapHere = onTap == null ? null : () => onTap!(context);
     // The whole tile carries speaking, camera or not, so it reads from across a busy grid.
@@ -371,6 +408,7 @@ class CallParticipantTile extends StatelessWidget {
                           tokens,
                           avatarSize,
                           inLabel: captionInLabel,
+                          lift: lift,
                         ),
                       ),
                     ),
@@ -380,6 +418,44 @@ class CallParticipantTile extends StatelessWidget {
             ),
           ),
         ),
+        // Outside the tile's own semantics and tap target, so each is its own button.
+        if (underName)
+          Positioned(
+            left: AppSpacing.s8,
+            right: AppSpacing.s8,
+            bottom: AppSpacing.s8,
+            // Scaled rather than overflowing, for a large text size.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Flex(
+                direction: rows == 1 ? Axis.horizontal : Axis.vertical,
+                mainAxisSize: MainAxisSize.min,
+                spacing: AppSpacing.s4,
+                children: marks,
+              ),
+            ),
+          )
+        else if (marks.isNotEmpty)
+          Positioned(
+            left: AppSpacing.s4,
+            top: poorConnection && !participant.isLocal
+                ? AppSpacing.s8 * 2 + AppSpacing.s24
+                : AppSpacing.s8,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s4,
+              children: [
+                if (oneChoice)
+                  StreamWatchChoice(
+                    identity: participant.identity,
+                    name: participant.name,
+                    own: participant.isLocal,
+                  )
+                else
+                  for (final mark in marks) cornerIcon ? mark.asIcon() : mark,
+              ],
+            ),
+          ),
       ],
     );
     if (_showsCamera && onExpand != null) {

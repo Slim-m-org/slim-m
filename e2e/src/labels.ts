@@ -109,6 +109,9 @@ export const L = {
   "LEAVE_CALL": "Leave call",
   "HIDE_STREAM": "Hide stream",
   "SHOW_STREAM": "Watch stream",
+  "STAGE_WATCH": {
+    "re": "\\bwatch [^\\n]*'s screen\\b"
+  },
   "RETURN_TO_CALL": "Return to the call",
   "START_DM": "Message",
   "DM_CALL": "Call",

@@ -229,8 +229,6 @@ void main() {
       reducedMotionApp(container: wired.container, child: _body()),
     );
     await _joinShared(tester, wired.container, wired.session);
-    await tester.tap(find.text('Moderate...'));
-    await tester.pumpAndSettle();
 
     expect(find.text('Eject from call...'), findsOneWidget);
     await wired.container.read(voiceControllerProvider.notifier).leave();
@@ -245,14 +243,12 @@ void main() {
       reducedMotionApp(container: wired.container, child: _body()),
     );
     await _joinShared(tester, wired.container, wired.session);
-    await tester.tap(find.text('Moderate...'));
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Eject from call...'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Eject maya from this call?'), findsOneWidget);
-    expect(find.textContaining('Nothing stops them rejoining'), findsOneWidget);
+    expect(find.text('Eject maya from the call?'), findsOneWidget);
+    expect(find.textContaining('can join again'), findsOneWidget);
 
     await tester.tap(find.text('Eject'));
     await tester.pumpAndSettle();
@@ -276,8 +272,6 @@ void main() {
       reducedMotionApp(container: wired.container, child: _body()),
     );
     await _joinShared(tester, wired.container, wired.session);
-    await tester.tap(find.text('Moderate...'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Eject from call...'));
     await tester.pumpAndSettle();
 
@@ -299,8 +293,6 @@ void main() {
       reducedMotionApp(container: wired.container, child: _body()),
     );
     await _joinShared(tester, wired.container, wired.session);
-    await tester.tap(find.text('Moderate...'));
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Eject from call...'));
     await tester.pumpAndSettle();
@@ -366,9 +358,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Moderate...'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Eject from call...'));

@@ -48,7 +48,7 @@ class _AccountSwitcherTriggerState
           builder: (sheetContext) => SafeArea(
             top: false,
             child: AccountSwitcherMenu(
-              onDone: () => Navigator.of(sheetContext).pop(),
+              onDone: () => dismissAppSheet<void>(sheetContext),
             ),
           ),
         ),

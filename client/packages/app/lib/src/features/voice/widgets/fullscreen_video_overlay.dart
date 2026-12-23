@@ -25,6 +25,8 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../desktop/window_fullscreen_hold.dart';
 import '../providers/fullscreen_video.dart';
+import 'call_arrivals_notice.dart';
+import 'call_people_strip.dart';
 import '../../../providers/phone_landscape.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -280,7 +282,9 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               zoom: _zoom,
               toolbarBottom: aboveDock + inset.bottom,
             ),
+          // Keyed: the pill comes and goes beside the dock, which must not be rebuilt for it.
           Positioned(
+            key: const ValueKey('header'),
             top: 0,
             left: 0,
             right: 0,
@@ -296,6 +300,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
           ),
           if (shown && remoteSound)
             Positioned(
+              key: const ValueKey('volume'),
               left: AppSpacing.s16,
               bottom: pillBottom,
               child: SafeArea(
@@ -314,6 +319,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               ),
             ),
           Positioned(
+            key: const ValueKey('dock'),
             left: 0,
             right: 0,
             bottom: 0,
@@ -342,7 +348,9 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
           data: forcedDarkTheme,
           child: Material(
             type: MaterialType.transparency,
-            child: ColoredBox(color: Colors.black, child: stage),
+            child: CallArrivalsOverlay(
+              child: ColoredBox(color: Colors.black, child: stage),
+            ),
           ),
         ),
       ),
@@ -384,11 +392,13 @@ class _VideoHeader extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(color: tokens.textSecondary),
+              child: FullscreenHeaderTitle(
+                title: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.ui.copyWith(color: tokens.textSecondary),
+                ),
               ),
             ),
             AppIconButton(

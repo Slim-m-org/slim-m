@@ -51,7 +51,7 @@ import '../providers/armed_stamp.dart' show canvasStampsSupportedProvider;
 import '../../voice/widgets/bot_call_controls.dart';
 import '../../voice/widgets/dock_item.dart';
 import '../../voice/widgets/call_leave_button.dart';
-import '../../voice/screens/dock_solo_controls.dart';
+import '../../voice/widgets/dock_solo_controls.dart';
 import '../../voice/widgets/voice_call_controls.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';

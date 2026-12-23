@@ -31,6 +31,7 @@ mod attachment_voice;
 mod attachments;
 mod auth;
 mod bot_commands;
+mod bot_look;
 mod bot_ui;
 mod bots;
 pub mod build_id;
@@ -71,6 +72,7 @@ mod ephemeral_report;
 mod error;
 mod escalation;
 mod extract;
+pub mod get_app;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
@@ -328,6 +330,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(screen_stamps::routes())
         .merge(invites::routes())
         .merge(invite_page::routes())
+        .merge(get_app::routes())
         .merge(space_link_previews::routes())
         .merge(server_logs::routes())
         .merge(space_setup::routes())
@@ -381,6 +384,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(read_states::routes())
         .merge(threads::routes())
         .merge(bots::routes())
+        .merge(bot_look::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
         .merge(ephemeral_messages::routes())

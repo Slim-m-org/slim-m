@@ -269,6 +269,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         code_runner,
         call_audio,
         tts,
+        client_downloads: http::get_app::ClientDownloads::new(),
     };
     admin_alerts::spawn_monitor(
         state.clone(),

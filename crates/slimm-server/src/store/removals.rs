@@ -21,6 +21,7 @@ use super::{Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
 mod credentials;
+mod held;
 
 /// A removal in force, for the administration screen that reverses it.
 #[derive(Debug, Clone)]

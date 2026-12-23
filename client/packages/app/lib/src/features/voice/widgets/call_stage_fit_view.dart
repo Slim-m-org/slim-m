@@ -17,11 +17,12 @@ import '../layout/stage_content.dart';
 import '../layout/stage_fit.dart';
 import '../providers/call_mini_player.dart';
 import '../providers/popout_window.dart';
-import '../providers/share_watch.dart' show watchStream;
 import '../providers/voice_controller.dart';
 import 'participant_tile_builder.dart';
 import 'share_stage_grid.dart';
 import 'stage_person_chip.dart';
+import 'stream_watch_marks.dart';
+import 'stream_watch_sheet.dart';
 import 'unwatched_feed.dart';
 
 const double stageGap = AppSpacing.s12;
@@ -31,8 +32,9 @@ class CallStageFitView extends StatefulWidget {
     super.key,
     required this.participants,
     required this.shares,
-    this.unwatchedShares = const [],
-    this.poppedOutShares = const {},
+    this.poppedOutShares = const [],
+    this.unwatchedShares = const {},
+    this.hiddenCameras = const {},
     required this.focused,
     required this.directStage,
     this.callScene,
@@ -46,11 +48,12 @@ class CallStageFitView extends StatefulWidget {
   final List<VoiceParticipant> participants;
   final List<VoiceParticipant> shares;
 
-  /// People sharing a screen the viewer is not watching here, popped-out ones included.
-  final List<VoiceParticipant> unwatchedShares;
+  /// People whose share plays in its own window, so the stage only says where it went.
+  final List<VoiceParticipant> poppedOutShares;
 
-  /// Whose share plays in its own window, so the stage only says where it went.
-  final Set<String> poppedOutShares;
+  /// Whose share and camera the viewer is not watching; neither takes a tile.
+  final Set<String> unwatchedShares;
+  final Set<String> hiddenCameras;
 
   /// The share the viewer pinned, if any.
   final String? focused;
@@ -145,7 +148,9 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       participants: widget.participants,
       shares: widget.shares,
       pinned: _pinned,
+      poppedOutShares: widget.poppedOutShares,
       unwatchedShares: widget.unwatchedShares,
+      hiddenCameras: widget.hiddenCameras,
       directPlaying: widget.directStage != null,
       sceneAspect: widget.callScene?.aspect,
       focusChosen: widget.shares.any((s) => s.identity == widget.focused),
@@ -208,7 +213,7 @@ class _CallStageFitViewState extends State<CallStageFitView> {
     final identity = item.id.substring(item.id.indexOf(':') + 1);
     final person = byId[identity];
     if (person == null) return const SizedBox.shrink();
-    if (item.id == unwatchedItemId(identity)) return _unwatchedTile(person);
+    if (item.id == poppedOutItemId(identity)) return _poppedOutTile(person);
     if (!isShare) {
       return _animatedTile(person);
     }
@@ -244,25 +249,17 @@ class _CallStageFitViewState extends State<CallStageFitView> {
     );
   }
 
-  Widget _unwatchedTile(VoiceParticipant person) => UnwatchedFeedTile(
+  Widget _poppedOutTile(VoiceParticipant person) => UnwatchedFeedTile(
     card: Consumer(
-      builder: (_, ref, _) => widget.poppedOutShares.contains(person.identity)
-          ? PoppedOutFeedCard(
-              identity: person.identity,
-              name: person.name,
-              onBringBack: () => ref.read(popOutFeedsProvider.notifier).close((
-                identity: person.identity,
-                name: person.name,
-                kind: FeedKind.screenShare,
-              )),
-            )
-          : UnwatchedFeedCard(
-              identity: person.identity,
-              name: person.name,
-              screenShare: true,
-              onWatch: () =>
-                  watchStream(ref, person.identity, screenShare: true),
-            ),
+      builder: (_, ref, _) => PoppedOutFeedCard(
+        identity: person.identity,
+        name: person.name,
+        onBringBack: () => ref.read(popOutFeedsProvider.notifier).close((
+          identity: person.identity,
+          name: person.name,
+          kind: FeedKind.screenShare,
+        )),
+      ),
     ),
   );
 
@@ -312,11 +309,24 @@ class _CallStageFitViewState extends State<CallStageFitView> {
       return _animatedTile(people[i]);
     }
     if (fit.peopleOverflow > 0 && i == fit.people.length - 1) {
-      return StagePersonChip.overflow(count: fit.peopleOverflow);
+      return Builder(
+        builder: (context) => StagePersonChip.overflow(
+          count: fit.peopleOverflow,
+          onTap: (_) => showStreamWatchSheet(context, [
+            for (final p in people.skip(i)) p.identity,
+          ]),
+        ),
+      );
     }
-    return StagePersonChip(
-      participant: people[i],
-      onTap: (anchor) => widget.onOpenProfile(anchor, people[i]),
+    final person = people[i];
+    return Consumer(
+      builder: (_, ref, _) => StagePersonChip(
+        participant: person,
+        onTap: (anchor) => widget.onOpenProfile(anchor, person),
+        marks: [
+          for (final mark in streamWatchMarks(ref, person)) mark.asIcon(),
+        ],
+      ),
     );
   }
 }

@@ -31,9 +31,6 @@ const mutedBadgeKey = ValueKey('participant-muted-badge');
 /// The sharing glyph on a call tile, for tests to find.
 const sharingBadgeKey = ValueKey('participant-sharing-badge');
 
-/// The glyph a tile shows for a share the viewer stopped watching, for tests to find.
-const hiddenShareBadgeKey = ValueKey('participant-hidden-share-badge');
-
 /// A tile's avatar, for tests to find.
 const callTileAvatarKey = ValueKey('call-tile-avatar');
 
@@ -85,8 +82,8 @@ class TileStateBadges extends StatelessWidget {
   final VoiceParticipant participant;
   final bool stacked;
 
-  /// Whether this viewer stopped watching the participant's share, which the
-  /// sharing badge then says instead of the live share glyph.
+  /// Whether this viewer is not watching the participant's share; the tile's
+  /// watch button says so, and the sharing badge steps aside.
   final bool shareHidden;
 
   @override
@@ -110,7 +107,8 @@ class TileStateBadges extends StatelessWidget {
           ),
         if (_showsMicBadge(p))
           _badgeCircle(tokens, _micIcon(tokens, p.isMuted)),
-        if (p.isScreenSharing) _badgeCircle(tokens, _shareIcon(tokens)),
+        if (p.isScreenSharing && !shareHidden)
+          _badgeCircle(tokens, _shareIcon(tokens)),
       ],
     );
   }
@@ -122,11 +120,11 @@ class TileStateBadges extends StatelessWidget {
     color: muted ? tokens.textSecondary : tokens.accent,
   );
 
-  Icon _shareIcon(AppTokens tokens) => Icon(
-    shareHidden ? AppIcons.tileHide : AppIcons.screenShare,
-    key: shareHidden ? hiddenShareBadgeKey : sharingBadgeKey,
+  static Icon _shareIcon(AppTokens tokens) => Icon(
+    AppIcons.screenShare,
+    key: sharingBadgeKey,
     size: 12,
-    color: shareHidden ? tokens.textSecondary : tokens.accent,
+    color: tokens.accent,
   );
 }
 

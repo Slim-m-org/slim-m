@@ -27,6 +27,7 @@
 //! half-applied. Same checks as [`set`], run per entry before any of them
 //! write.
 
+use axum::Extension;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -35,6 +36,7 @@ use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::admin_audit::PermissionChanges;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
@@ -271,7 +273,7 @@ async fn set(
     Path((channel_id, kind, id)): Path<(String, String, String)>,
     State(state): State<AppState>,
     Json(req): Json<SetOverwriteRequest>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
@@ -296,7 +298,7 @@ async fn set(
     reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
 
     let before = visible_before(&state, &[channel_id], &[target]).await?;
-    match target {
+    let was = match target {
         Target::Role(role_id) => {
             if state.store.role(role_id).await?.is_none() {
                 return Err(ApiError::NotFound("role not found"));
@@ -304,18 +306,20 @@ async fn set(
             state
                 .store
                 .set_role_overwrite(channel_id, role_id, allow, deny)
-                .await?;
+                .await?
         }
         Target::Member(user_id) => {
             require_member_target(&state, user_id).await?;
             state
                 .store
                 .set_member_overwrite(channel_id, user_id, allow, deny)
-                .await?;
+                .await?
         }
-    }
+    };
     publish_changed(&state, before);
-    Ok(StatusCode::NO_CONTENT)
+    let mut changes = PermissionChanges::default();
+    changes.add(target_type, target_id, was, (allow, deny));
+    Ok((changes.recorded(), StatusCode::NO_CONTENT))
 }
 
 /// One entry of a [`batch_set`] request: same shape as [`SetOverwriteRequest`]
@@ -351,7 +355,7 @@ async fn batch_set(
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<BatchSetRequest>,
-) -> Result<Json<OverwritesDto>, ApiError> {
+) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
 
@@ -406,7 +410,7 @@ async fn batch_set(
     }
 
     let before = visible_before(&state, &[channel_id], &targets).await?;
-    state
+    let was = state
         .store
         .set_channel_overwrites_batch(channel_id, &entries)
         .await?;
@@ -424,10 +428,13 @@ async fn batch_set(
             deny: o.deny.bits(),
         })
         .collect();
-    Ok(Json(OverwritesDto {
-        overwrites,
-        synced: Some(false),
-    }))
+    Ok((
+        PermissionChanges::of_batch(&entries, &was).recorded(),
+        Json(OverwritesDto {
+            overwrites,
+            synced: Some(false),
+        }),
+    ))
 }
 
 /// Clears an overwrite. Idempotent: clearing one that is not set still
@@ -442,7 +449,7 @@ async fn clear(
     parts: Parts,
     Path((channel_id, kind, id)): Path<(String, String, String)>,
     State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
@@ -454,17 +461,17 @@ async fn clear(
         Target::Role(role_id) => ("role", role_id.0),
         Target::Member(user_id) => ("member", user_id.0),
     };
-    let old_deny = state
+    let old = state
         .store
         .overwrite_for(channel_id, target_type, target_id)
-        .await?
-        .map_or(Permissions::NONE, |(_, deny)| deny);
+        .await?;
+    let old_deny = old.map_or(Permissions::NONE, |(_, deny)| deny);
     refuse_ungrantable(caller_permissions, old_deny)?;
     let ladder = Ladder::of(&state, ctx.user_id).await?;
     reach_target(&state, &ladder, ctx.user_id, target, old_deny).await?;
 
     let before = visible_before(&state, &[channel_id], &[target]).await?;
-    match target {
+    let was = match target {
         Target::Role(role_id) => {
             state
                 .store
@@ -477,7 +484,14 @@ async fn clear(
                 .delete_member_overwrite(channel_id, user_id)
                 .await?
         }
-    }
+    };
     publish_changed(&state, before);
-    Ok(StatusCode::NO_CONTENT)
+    let mut changes = PermissionChanges::default();
+    changes.add(
+        target_type,
+        target_id,
+        was,
+        (Permissions::NONE, Permissions::NONE),
+    );
+    Ok((changes.recorded(), StatusCode::NO_CONTENT))
 }

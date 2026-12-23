@@ -56,7 +56,7 @@ class _CreateRoleSheetState extends ConsumerState<_CreateRoleSheet> {
           .read(apiProvider)
           .createRole(id: _id, name: _name.text.trim(), permissions: 0);
       if (context.mounted) ref.invalidate(rolesProvider);
-      if (mounted) Navigator.of(context).pop(role.id);
+      if (mounted) dismissAppSheet(context, role.id);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'create the role', e, stack);
       if (!mounted) return;

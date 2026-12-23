@@ -156,6 +156,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   final _tapGroup = Object();
   Offset _anchor = Offset.zero;
   bool _sheetOpen = false;
+  BuildContext? _sheetContext;
 
   /// The list this row sits in, subscribed to only while the menu is open,
   /// so a wheel or trackpad scroll (which fires no pointer down and so never
@@ -163,8 +164,9 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   /// carried away from the row it was anchored to.
   ScrollPosition? _watched;
 
-  /// Whether the parent was last told this region is open.
-  bool _toldOpen = false;
+  /// What [ContextMenuRegion.onVisibilityChanged] and [ContextMenuRegion.onOpenChanged] last heard, so a counting parent is told once each way.
+  bool _toldVisible = false;
+  bool _toldPinned = false;
 
   /// What the sheet last showed, kept while it slides away from a region an item took off screen.
   List<Widget> _sheetItems = const [];
@@ -186,9 +188,11 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   void dispose() {
     _watched?.removeListener(_closeOnScroll);
     // A region unmounted while open never gets another chance to say it closed, which left a parent pinned open for good.
-    if (_toldOpen) {
-      final onOpenChanged = widget.onOpenChanged;
-      final onVisibilityChanged = widget.onVisibilityChanged;
+    final onOpenChanged = _toldPinned ? widget.onOpenChanged : null;
+    final onVisibilityChanged = _toldVisible
+        ? widget.onVisibilityChanged
+        : null;
+    if (onOpenChanged != null || onVisibilityChanged != null) {
       scheduleMicrotask(() {
         onVisibilityChanged?.call(false);
         onOpenChanged?.call(false);
@@ -239,9 +243,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
       return;
     }
     if (!open && !_controller.isShowing) return;
-    widget.onVisibilityChanged?.call(open);
-    _toldOpen = open;
-    if (pinRow || !open) widget.onOpenChanged?.call(open);
+    _tell(open, pin: pinRow);
     if (open && !_controller.isShowing) _anchor = _anchorOffset(pointerGlobal);
     _watchScroll(open);
     open ? _controller.show() : _controller.hide();
@@ -251,23 +253,23 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   /// which pass through here, so "closed" is told when its future completes.
   void _setSheetOpen(bool open, {required bool pinRow}) {
     if (!open) {
-      if (_sheetOpen) Navigator.of(context, rootNavigator: true).maybePop();
+      final sheet = _sheetContext;
+      if (_sheetOpen && sheet != null) dismissAppSheet<void>(sheet);
       return;
     }
     if (_sheetOpen) return;
     _sheetOpen = true;
-    widget.onVisibilityChanged?.call(true);
-    _toldOpen = true;
-    if (pinRow) widget.onOpenChanged?.call(true);
+    _tell(true, pin: pinRow);
     showAppSheet<void>(
       context,
       bare: true,
       semanticLabel: widget.sheetSemanticLabel,
       builder: (sheetContext) {
+        _sheetContext = sheetContext;
         if (_active) {
           _sheetItems = widget.itemsBuilder(
             context,
-            () => Navigator.of(sheetContext).pop(),
+            () => dismissAppSheet<void>(sheetContext),
           );
         }
         final menu = AppSheetMenu(children: _sheetItems);
@@ -288,10 +290,20 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
 
   void _onSheetClosed() {
     _sheetOpen = false;
-    if (!mounted) return;
-    _toldOpen = false;
-    widget.onVisibilityChanged?.call(false);
-    widget.onOpenChanged?.call(false);
+    _sheetContext = null;
+    if (mounted) _tell(false);
+  }
+
+  void _tell(bool open, {bool pin = false}) {
+    if (open != _toldVisible) {
+      _toldVisible = open;
+      widget.onVisibilityChanged?.call(open);
+    }
+    final pinned = open && (pin || _toldPinned);
+    if (pinned != _toldPinned) {
+      _toldPinned = pinned;
+      widget.onOpenChanged?.call(pinned);
+    }
   }
 
   void _closeOnScroll() {

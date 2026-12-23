@@ -12,7 +12,7 @@ import '../providers/voice_flags.dart';
 import '../providers/voice_health.dart';
 import 'call_participant_tiles.dart';
 import 'fullscreen_video_overlay.dart';
-import 'unwatched_feed.dart';
+import 'stream_watch_marks.dart';
 
 /// One participant's tile, shared by every place the stage lays one out: their live
 /// camera when it is on (local participants included, now that there is no
@@ -58,16 +58,10 @@ Widget participantTile(
           participant.identity,
           screenShare: true,
         ),
-        hiddenCamera: cameraHidden
-            ? UnwatchedFeedCard(
-                identity: participant.identity,
-                name: participant.name,
-                screenShare: false,
-                named: false,
-                onWatch: () =>
-                    watchStream(ref, participant.identity, screenShare: false),
-              )
-            : null,
+        cameraHidden: cameraHidden,
+        marks: participant.presence == CallPresence.connecting
+            ? const []
+            : streamWatchMarks(ref, participant),
         // CallParticipantTile hands back its own context here - see its own doc.
         onTap: (anchor) => onOpenProfile(anchor, participant),
         cameraView: showsCamera

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'hover_reveal.dart';
+import 'keyboard_focus_within.dart';
 
 /// How close to the bottom edge a pointer must come to reveal a collapsed dock.
 const dockRevealZone = 56.0;
@@ -16,8 +17,8 @@ const dockRevealZone = 56.0;
 /// How long the dock lingers after the pointer leaves, so crossing a popup does not snap it shut.
 const dockHideDelay = Duration(milliseconds: 500);
 
-/// A press on the handle this soon after the pointer brought the dock up meant "show", not "hide".
-const dockShowGrace = Duration(milliseconds: 400);
+/// How long a pointer resting beside the card keeps it up, as long as the view's own idle delay.
+const dockIdleDelay = Duration(seconds: 4);
 
 const _handleSize = Size(64, 22);
 
@@ -52,14 +53,19 @@ class _DockCollapseState extends State<DockCollapse> {
   bool _pinned = false;
   bool _hovering = false;
   int _popupPins = 0;
-  bool _focusWithin = false;
+  late final KeyboardFocusWithin _keyboard;
   bool _pressed = false;
 
   /// Folded by hand: [DockCollapse.awake] no longer brings it up, the handle and the edge still do.
   bool _folded = false;
-  bool _justHovered = false;
   Timer? _hideTimer;
-  Timer? _graceTimer;
+  Timer? _idleTimer;
+
+  /// Resting on the card or its handle holds the dock for as long as it rests.
+  bool _onCard = false;
+
+  /// The full screen view around the dock, which a popup must hold up too.
+  HoverRevealScope? _outer;
 
   bool get _revealed =>
       !widget.collapsible ||
@@ -67,42 +73,82 @@ class _DockCollapseState extends State<DockCollapse> {
       _hovering ||
       _popupPins > 0 ||
       _pressed ||
-      _focusWithin ||
-      (widget.awake && !_folded);
+      _keyboard.holds ||
+      _awakeKeeps;
+
+  bool get _awakeKeeps => widget.awake && !_folded;
+
+  /// Up to stay, as opposed to peeking for a hover or a popup: what the handle offers to end.
+  bool get _kept => !widget.collapsible || _pinned || _awakeKeeps;
+
+  @override
+  void initState() {
+    super.initState();
+    _keyboard = KeyboardFocusWithin(() => setState(() {}), anyKey: true);
+  }
 
   @override
   void didUpdateWidget(covariant DockCollapse oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.collapsible && !widget.collapsible) {
       _hideTimer?.cancel();
+      _idleTimer?.cancel();
+      _onCard = false;
       _pinned = false;
       _hovering = false;
-      _popupPins = 0;
-      _focusWithin = false;
+      _keyboard.reset();
       _pressed = false;
       _folded = false;
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _outer = HoverRevealScope.maybeOf(context);
+  }
+
+  @override
   void dispose() {
     _hideTimer?.cancel();
-    _graceTimer?.cancel();
+    _idleTimer?.cancel();
+    _keyboard.dispose();
+    // A popup that goes with the dock can no longer reach the view through it.
+    final outer = _outer;
+    final held = _popupPins;
+    if (outer != null && held > 0) {
+      scheduleMicrotask(() {
+        for (var i = 0; i < held; i++) {
+          outer.pin(false);
+        }
+      });
+    }
     super.dispose();
   }
 
-  void _enter() {
+  void _pointerAbout() {
     _hideTimer?.cancel();
+    _restartIdle();
     if (_hovering) return;
-    if (!_revealed) {
-      _justHovered = true;
-      _graceTimer?.cancel();
-      _graceTimer = Timer(dockShowGrace, () => _justHovered = false);
-    }
     setState(() => _hovering = true);
   }
 
+  // The region is as wide as the view, so a mouse left in it must not count for good.
+  void _restartIdle() {
+    _idleTimer?.cancel();
+    if (_onCard) return;
+    _idleTimer = Timer(dockIdleDelay, () {
+      if (mounted) setState(() => _hovering = false);
+    });
+  }
+
+  void _restOnCard(bool on) {
+    _onCard = on;
+    _restartIdle();
+  }
+
   void _leave() {
+    _idleTimer?.cancel();
     _hideTimer?.cancel();
     _hideTimer = Timer(dockHideDelay, () {
       if (mounted) setState(() => _hovering = false);
@@ -115,6 +161,7 @@ class _DockCollapseState extends State<DockCollapse> {
     final next = (_popupPins + (open ? 1 : -1)).clamp(0, 1 << 20);
     if (next == _popupPins) return;
     setState(() => _popupPins = next);
+    _outer?.pin(open);
   }
 
   // A drag that wanders off the dock keeps it up until the button lets go.
@@ -122,24 +169,15 @@ class _DockCollapseState extends State<DockCollapse> {
     if (_pressed != down) setState(() => _pressed = down);
   }
 
-  // Focus a mouse press left behind does not count, or a clicked slider would hold the dock open for good.
-  void _onFocusChange(bool focused) {
-    final visible =
-        focused &&
-        !_hovering &&
-        !_pressed &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    if (_focusWithin != visible) setState(() => _focusWithin = visible);
-  }
-
   void _toggle() {
     _hideTimer?.cancel();
+    final show = !_kept;
     setState(() {
-      _pinned = !_revealed || _justHovered;
-      _folded = !_pinned;
+      // With the view driving it, showing only unfolds: a pin would keep it over the picture for good.
+      _pinned = show && !widget.awake;
+      _folded = !show;
       _hovering = false;
-      _focusWithin = false;
-      _justHovered = false;
+      _keyboard.reset();
     });
   }
 
@@ -155,7 +193,7 @@ class _DockCollapseState extends State<DockCollapse> {
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            onFocusChange: _onFocusChange,
+            onFocusChange: _keyboard.changed,
             child: Listener(
               onPointerDown: (_) => _press(true),
               onPointerUp: (_) => _press(false),
@@ -172,7 +210,8 @@ class _DockCollapseState extends State<DockCollapse> {
       reportOverlayHover: (_) {},
       child: MouseRegion(
         hitTestBehavior: HitTestBehavior.translucent,
-        onEnter: widget.collapsible ? (_) => _enter() : null,
+        onEnter: widget.collapsible ? (_) => _pointerAbout() : null,
+        onHover: widget.collapsible ? (_) => _pointerAbout() : null,
         onExit: widget.collapsible ? (_) => _leave() : null,
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -181,37 +220,43 @@ class _DockCollapseState extends State<DockCollapse> {
           child: Align(
             alignment: Alignment.bottomCenter,
             heightFactor: 1,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.collapsible)
-                  // Room above the slim handle at touch density, so its hit area reaches a full 44.
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: AppTouchTargets.of(context)
-                          ? AppSizes.rowTouch - dockHandleHeight
-                          : 0,
+            // Deferring to the children: only the handle and the card are under it, not the room beside them.
+            child: MouseRegion(
+              hitTestBehavior: HitTestBehavior.deferToChild,
+              onEnter: (_) => _restOnCard(true),
+              onExit: (_) => _restOnCard(false),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.collapsible)
+                    // Room above the slim handle at touch density, so its hit area reaches a full 44.
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: AppTouchTargets.of(context)
+                            ? AppSizes.rowTouch - dockHandleHeight
+                            : 0,
+                      ),
+                      child: _DockHandle(
+                        kept: _kept,
+                        shown: revealed || widget.handleShown,
+                        onPressed: _toggle,
+                      ),
                     ),
-                    child: _DockHandle(
-                      revealed: revealed,
-                      shown: revealed || widget.handleShown,
-                      onPressed: _toggle,
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: revealed ? 1 : 0),
+                    duration: AppMotion.reduced(context, AppMotion.base),
+                    curve: Curves.easeOutCubic,
+                    child: dock,
+                    builder: (context, factor, child) => ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: factor,
+                        child: child,
+                      ),
                     ),
                   ),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: revealed ? 1 : 0),
-                  duration: AppMotion.reduced(context, AppMotion.base),
-                  curve: Curves.easeOutCubic,
-                  child: dock,
-                  builder: (context, factor, child) => ClipRect(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: factor,
-                      child: child,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -256,12 +301,12 @@ class _DockPopupPinState extends State<DockPopupPin> {
 
 class _DockHandle extends StatefulWidget {
   const _DockHandle({
-    required this.revealed,
+    required this.kept,
     required this.shown,
     required this.onPressed,
   });
 
-  final bool revealed;
+  final bool kept;
 
   /// Faded out while the view is idle; inside the hit area, so the touch reach above is kept.
   final bool shown;
@@ -277,7 +322,7 @@ class _DockHandleState extends State<_DockHandle> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final label = widget.revealed ? 'Hide controls' : 'Show controls';
+    final label = widget.kept ? 'Hide controls' : 'Show controls';
     return _build(tokens, label);
   }
 
@@ -346,7 +391,7 @@ class _DockHandleState extends State<_DockHandle> {
                   ),
                 ),
                 child: Icon(
-                  widget.revealed ? AppIcons.chevronDown : AppIcons.chevronUp,
+                  widget.kept ? AppIcons.chevronDown : AppIcons.chevronUp,
                   size: AppSizes.icon16,
                   color: tokens.textSecondary,
                 ),

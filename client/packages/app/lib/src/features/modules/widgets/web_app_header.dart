@@ -6,6 +6,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../voice/widgets/call_people_strip.dart';
+
 class WebAppHeader extends StatelessWidget {
   const WebAppHeader({
     super.key,
@@ -61,14 +63,18 @@ class WebAppHeader extends StatelessWidget {
             onPressed: onBack,
           ),
           const SizedBox(width: AppSpacing.s8),
+          // In the bar itself, so nothing is ever drawn over the game's page.
           Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.ui.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
+            child: FullscreenHeaderTitle(
+              noticeInline: true,
+              title: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.ui.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: AppWeights.semi,
+                ),
               ),
             ),
           ),

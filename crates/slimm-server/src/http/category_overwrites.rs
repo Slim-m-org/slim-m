@@ -3,12 +3,14 @@
 //! or sub-category back to its parent's. The ceiling is what the caller holds under the category's
 //! own rows ([`manager_in`]), as a channel's is, with the role ladder on every target a write changes.
 
+use axum::Extension;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::request::Parts;
 use axum::routing::{get, post};
 
 use super::AppState;
+use super::admin_audit::PermissionChanges;
 use super::error::ApiError;
 use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce, require_manage_roles,
@@ -95,7 +97,7 @@ async fn batch_set(
     Path(category_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<BatchSetRequest>,
-) -> Result<Json<OverwritesDto>, ApiError> {
+) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     require_manage_roles(&state, ctx.user_id).await?;
     let id = live_category(&state, &category_id).await?.id;
     let caller = manager_in(&state, ctx.user_id, id).await?;
@@ -147,9 +149,12 @@ async fn batch_set(
 
     let synced = state.store.synced_channels_beneath(id).await?;
     let before = visible_before(&state, &synced, &targets).await?;
-    state.store.set_category_overwrites(id, &entries).await?;
+    let was = state.store.set_category_overwrites(id, &entries).await?;
     publish_changed(&state, before);
-    Ok(Json(category_dto(&state, id).await?))
+    Ok((
+        PermissionChanges::of_batch(&entries, &was).recorded(),
+        Json(category_dto(&state, id).await?),
+    ))
 }
 
 /// Refuses a sync that grants more than the caller holds, and returns every target it touches.
@@ -182,7 +187,7 @@ async fn sync_category(
     parts: Parts,
     Path(category_id): Path<String>,
     State(state): State<AppState>,
-) -> Result<Json<OverwritesDto>, ApiError> {
+) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_roles(&state, ctx.user_id).await?;
     let category = live_category(&state, &category_id).await?;
@@ -199,9 +204,15 @@ async fn sync_category(
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let channels = state.store.synced_channels_beneath(category.id).await?;
     let before = visible_before(&state, &channels, &targets).await?;
-    state.store.sync_category_permissions(category.id).await?;
+    let synced = state.store.sync_category_permissions(category.id).await?;
     publish_changed(&state, before);
-    Ok(Json(category_dto(&state, category.id).await?))
+    let changes = synced.map_or_else(PermissionChanges::default, |(was, now)| {
+        PermissionChanges::between(&was, &now)
+    });
+    Ok((
+        changes.recorded(),
+        Json(category_dto(&state, category.id).await?),
+    ))
 }
 
 /// Makes a channel follow its category again, adopting its overwrites.
@@ -210,7 +221,7 @@ async fn sync(
     parts: Parts,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
-) -> Result<Json<OverwritesDto>, ApiError> {
+) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let caller = require_writable_here(&state, ctx.user_id, channel_id).await?;
@@ -225,13 +236,19 @@ async fn sync(
     let targets = refuse_sync_escalation(caller, &parent, &own)?;
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let before = visible_before(&state, &[channel_id], &targets).await?;
-    state.store.sync_channel_permissions(channel_id).await?;
+    let synced = state.store.sync_channel_permissions(channel_id).await?;
     publish_changed(&state, before);
+    let changes = synced.map_or_else(PermissionChanges::default, |(was, now)| {
+        PermissionChanges::between(&was, &now)
+    });
     let overwrites = state.store.channel_overwrites(channel_id).await?;
-    Ok(Json(OverwritesDto {
-        overwrites: overwrites.into_iter().map(OverwriteDto::from).collect(),
-        synced: Some(true),
-    }))
+    Ok((
+        changes.recorded(),
+        Json(OverwritesDto {
+            overwrites: overwrites.into_iter().map(OverwriteDto::from).collect(),
+            synced: Some(true),
+        }),
+    ))
 }
 
 /// Refuses a sync that changes a row whose target the caller does not outrank.

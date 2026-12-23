@@ -10,11 +10,13 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/desktop_video.dart';
 import '../providers/desktop_video_player.dart';
 import 'desktop_video_view.dart';
 import '../../../widgets/covers_page.dart';
+import '../../voice/widgets/call_arrivals_notice.dart';
 
 Future<void> showDesktopVideoFullscreen(
   BuildContext context,
@@ -50,7 +52,7 @@ class _DesktopVideoFullscreenState
   }
 
   void _onFullscreen() {
-    if (!_fullscreen.value && mounted) Navigator.of(context).pop();
+    if (!_fullscreen.value && mounted) dismissAppSheet<void>(context);
   }
 
   @override
@@ -71,10 +73,13 @@ class _DesktopVideoFullscreenState
         autofocus: true,
         child: ColoredBox(
           color: Colors.black,
-          child: CoversPage(
-            child: DesktopVideoView(
-              player: widget.player,
-              fullscreenRoute: true,
+          child: CallArrivalsOverlay(
+            top: AppSpacing.s12,
+            child: CoversPage(
+              child: DesktopVideoView(
+                player: widget.player,
+                fullscreenRoute: true,
+              ),
             ),
           ),
         ),

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show Message;
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -124,7 +125,7 @@ class _PaletteMessageMenuState extends ConsumerState<PaletteMessageMenu> {
       ref.read(pendingReplyProvider.notifier).state = message;
     }
     await widget.item.onSelect(context, ref);
-    if (context.mounted) Navigator.of(context).pop();
+    if (context.mounted) dismissAppSheet<void>(context);
   }
 
   /// Rebuilds the open menu as permissions and reactions land, so a slow load never leaves Reply missing.

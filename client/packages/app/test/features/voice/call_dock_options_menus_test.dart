@@ -254,7 +254,7 @@ void main() {
   });
 
   testWidgets(
-    'alone on a narrow dock the music rows are in More, in a row above',
+    'alone on a narrow dock the music rows are in More, on the one row',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(364, 1600);
@@ -276,8 +276,8 @@ void main() {
         tester
             .widget<FloatingDockCard>(find.bySubtype<FloatingDockCard>())
             .rows,
-        hasLength(2),
-        reason: 'the carets leave no room, so More takes a row above',
+        hasLength(1),
+        reason: 'More never takes a row of its own',
       );
       await tester.tap(find.bySemanticsLabel('More'));
       await tester.pump();

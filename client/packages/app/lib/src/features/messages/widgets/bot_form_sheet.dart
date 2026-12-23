@@ -58,7 +58,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
         :final interactionId,
       ) when interactionId == _submissionId) {
         _timer?.cancel();
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) dismissAppSheet<void>(context);
       }
     });
   }

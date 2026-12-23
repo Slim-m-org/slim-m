@@ -61,7 +61,7 @@ class _BotPrefixSheetState extends ConsumerState<_BotPrefixSheet>
     }
     ref.invalidate(botsProvider);
     ref.invalidate(suggestedBotPrefixProvider);
-    Navigator.of(context).pop();
+    dismissAppSheet<void>(context);
   }
 
   @override

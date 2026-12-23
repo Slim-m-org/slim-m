@@ -45,6 +45,9 @@ Call `GET /me` first. It returns the bot's own id and its effective base permiss
 `GET /members/{userId}` is an alias of `GET /users/{userId}`.
 `GET /me/permissions` returns the bitmask plus `names`, the name of every set bit, so a client needs no bit table; add `?channel_id=` to resolve them in one channel (a channel you cannot view reads as zero).
 `PUT /me/nickname` with `{"nickname": "..."}` sets the bot's own space-local name and `DELETE /me/nickname` clears it; both need the `change_nickname` permission, which `@everyone` holds by default.
+`POST /me/avatar` and `POST /me/banner` take the raw picture bytes (at most 2 MiB and 4096 pixels on a side; an avatar is a still picture, a banner may be a gif), and `DELETE` on the same paths removes it.
+`PATCH /me` with `profile_color_rgb` sets the colour behind a card with no banner.
+Whoever manages the bot can set the same picture and banner in Space settings, and the last upload wins, so upload only when your file has changed rather than at every start.
 The account's own name stays in `account_display_name`.
 
 **Send a real `User-Agent`.** A deployment behind a CDN may refuse a default library user-agent before the request ever reaches slim-m, and what you get back is that CDN's 403 rather than anything from the API.

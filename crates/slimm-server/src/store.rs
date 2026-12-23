@@ -18,6 +18,8 @@ use crate::ids::UserId;
 mod account_deletion;
 mod admin_alerts;
 mod admin_audit;
+mod admin_audit_search;
+mod admin_audit_sight;
 mod analytics;
 mod apps;
 mod attachments;
@@ -167,6 +169,11 @@ mod write_refusal;
 pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;
+pub use admin_audit_search::{
+    AdminAuditFilter, AdminAuditLoggedName, AdminAuditMatch, AdminAuditNamed, AdminAuditPerson,
+    OVERRIDE_ACTIONS,
+};
+pub use admin_audit_sight::AdminAuditSight;
 pub use analytics::{
     ANALYTICS_WINDOW_DAYS, AnalyticsStats, DayCount, MemberAttachmentUsage, MetricSample,
 };
@@ -295,8 +302,8 @@ pub use modules::{
 };
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
-pub use permissions::ChannelOverwrite;
 pub use permissions::permissions_preview::RolePreview;
+pub use permissions::{ChannelOverwrite, OverwritePair};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{

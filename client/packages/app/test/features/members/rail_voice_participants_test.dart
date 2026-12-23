@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The people under a voice channel in the rail open their member card and a
-/// menu without the viewer joining the call (owner backlog 221).
+/// menu without the viewer joining the call (owner backlog 221); volume and mute need the call.
 library;
 
 import 'package:flutter/gestures.dart';
@@ -22,9 +22,12 @@ import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
 import 'package:slimm_app/src/features/voice/widgets/participant_call_menu.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import '../../support/fake_api.dart';
 import '../../support/menu_gestures.dart';
 import '../voice/voice_controller_harness.dart' show FakeSession;
+import '../../support/member_card_rig.dart' show settleFrames;
+import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 
 const _bob = VoiceParticipant(
   identity: 'user-bob',
@@ -39,6 +42,22 @@ const _bobProfile = api.UserProfile(
   id: 'user-bob',
   username: 'bob',
   displayName: 'Bob',
+  createdAt: 0,
+);
+
+const _art = VoiceParticipant(
+  identity: 'user-art',
+  name: 'Art',
+  isLocal: false,
+  isSpeaking: false,
+  isMuted: false,
+  isScreenSharing: false,
+);
+
+const _artProfile = api.UserProfile(
+  id: 'user-art',
+  username: 'art',
+  displayName: 'Art',
   createdAt: 0,
 );
 
@@ -70,6 +89,13 @@ Future<void> _pump(
         membersProvider.overrideWith((ref) async => [_bobProfile]),
         myPermissionsProvider.overrideWithValue(permissions),
         liveEventsProvider.overrideWithValue(const Stream.empty()),
+        // Per-person audio is offered only for the call this device is in.
+        voiceFlagsProvider.overrideWithValue(
+          const VoiceFlags(
+            channelId: 'voice-1',
+            state: VoiceSessionState.connected,
+          ),
+        ),
         voiceControllerProvider.overrideWith(
           (ref) => VoiceController(ref, session: FakeSession()),
         ),
@@ -271,4 +297,71 @@ void main() {
     await rightClickMenu(tester, find.byType(CallParticipantTile));
     expect(openLabels(tester), rail);
   });
+
+  for (final (how, size, open) in [
+    ('the menu', const Size(1280, 800), rightClickMenu),
+    ('the phone sheet', const Size(390, 844), longPressMenu),
+  ]) {
+    testWidgets('$how closes when its person leaves, and names nobody else', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final call = StateProvider<List<VoiceParticipant>>(
+        (ref) => const [_bob, _art],
+      );
+      final container = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+          mockApiOverride((_) async => http.Response('{}', 404)),
+          userProfileProvider.overrideWith(
+            (ref, id) async => id == 'user-bob' ? _bobProfile : _artProfile,
+          ),
+          membersProvider.overrideWith((ref) async => [_bobProfile]),
+          myPermissionsProvider.overrideWithValue(0),
+          liveEventsProvider.overrideWithValue(const Stream.empty()),
+          currentVoiceRosterProvider.overrideWith(
+            (ref, id) => AsyncData([
+              for (final p in ref.watch(call))
+                api.VoiceRosterParticipant(
+                  userId: p.identity,
+                  displayName: p.name,
+                ),
+            ]),
+          ),
+          voiceControllerProvider.overrideWith(
+            (ref) => VoiceController(ref, session: FakeSession()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light, AppTokens.light),
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                child: Consumer(
+                  builder: (context, ref, _) => RailParticipantList(
+                    participants: ref.watch(call),
+                    channelId: 'voice-1',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settleFrames(tester);
+      await open(tester, find.text('Bob'));
+      expect(find.text('View profile'), findsOneWidget);
+
+      container.read(call.notifier).state = const [_art];
+      await settleFrames(tester);
+      expect(find.text('View profile'), findsNothing);
+    });
+  }
 }

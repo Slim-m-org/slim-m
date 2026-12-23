@@ -195,7 +195,11 @@ Change:
 
 The call row grows by one caret at pointer width (24dp), so `callRowFits` counts three, `_oneRowMinWidth` in `canvas_call_dock.dart` moved from 720 to 744, and a music button carries its caret into `dockExtraExtent`.
 The stacked canvas layout now keeps the music button too, in the tight call row's spill row, where it used to be unreachable between about 390 and 460dp.
-What a tight call row leaves out (the camera switch, the soundboard, the canvas toggle or music) is a card row of its own above the call row, divided by the same hairline as a bot's controls, so leave stays level with the row it ends (2026-11-18, after a 390dp phone showed the soundboard alone under the camera with leave between the lines).
+What a tight call row leaves out (the camera switch, the soundboard, the canvas toggle or music) was a card row of its own above the call row (2026-11-18).
+Amended 2026-12-23: "..." never has a row of its own; the call row is one line at every width.
+As width runs out it gives up pinned places, then the mic and camera carets, then the share caret, then the camera button and last the share button, both of which become rows in "...".
+Mute, deafen, "..." and leave always stay.
+While a hint bubble is up the call stage keeps its height clear as well, because the bubble was covering the names on the lowest tiles.
 
 ## The controls-with-options rule
 

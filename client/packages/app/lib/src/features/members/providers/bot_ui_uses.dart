@@ -22,6 +22,7 @@ final channelBotUiProvider = FutureProvider.autoDispose
       // A bot that re-registers its controls would otherwise show stale ones until this channel remounts.
       final presence = watchBotPresence(
         ref,
+        channelId,
         alsoWhen: (event) => event is api.BotUiChanged,
       );
       final bots = await ref.watch(apiProvider).listChannelBotUi(channelId);

@@ -22,7 +22,7 @@ pub(crate) fn serve(bytes: Vec<u8>, content_type: &str, filename: &str) -> Respo
     response
 }
 
-/// [`serve`] for an asset at a fixed URL that an admin can replace, so a cache must revalidate.
+/// [`serve`] for an asset at a fixed URL that can be replaced, so a cache must revalidate.
 pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &str) -> Response {
     let mut response = serve(bytes, content_type, filename);
     response.headers_mut().insert(
@@ -30,6 +30,27 @@ pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &s
         HeaderValue::from_static("private, no-cache"),
     );
     response
+}
+
+/// The `?v=` a client puts on a picture's address: the profile's updated-at time for it.
+#[derive(serde::Deserialize)]
+pub(super) struct PictureAddress {
+    v: Option<String>,
+}
+
+/// Cached for good when asked for by the version it has now; any other address must revalidate.
+pub(super) fn serve_picture(
+    bytes: Vec<u8>,
+    content_type: &str,
+    filename: &str,
+    asked: &PictureAddress,
+    current: Option<i64>,
+) -> Response {
+    if asked.v.is_some() && asked.v == current.map(|version| version.to_string()) {
+        serve(bytes, content_type, filename)
+    } else {
+        serve_revalidated(bytes, content_type, filename)
+    }
 }
 
 /// Replaces the forever caching [`apply_asset_headers`] set, for an answer that stands in for

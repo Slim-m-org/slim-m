@@ -7,13 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_watch_marks.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_text_pane.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_call_controls.dart'
     show CallControls;
-import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
 import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -97,6 +97,8 @@ double _area(WidgetTester tester, Finder f) {
   final r = tester.getRect(f);
   return r.width * r.height;
 }
+
+final _mark = find.byKey(StreamWatchMark.keyFor('a', screenShare: true));
 
 void main() {
   setUp(autoWatchPrefs);
@@ -344,14 +346,14 @@ void main() {
       expect(find.byType(ScreenShareStage), findsOneWidget);
       expect(find.byKey(const Key('fake-share-view-a')), findsNothing);
       expect(call.session.videoBlocked.last, {'screen:a'});
-      expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
+      expect(_mark, findsOneWidget);
 
-      await tester.tap(find.text('Watch stream'));
+      await tester.tap(_mark);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
       expect(call.session.videoBlocked.last, isEmpty);
-      expect(find.byKey(hiddenShareBadgeKey), findsNothing);
+      expect(_mark, findsNothing);
       await _leave(call);
     },
   );
@@ -367,7 +369,7 @@ void main() {
     await tester.tap(find.text('Hide stream'));
     await tester.pumpAndSettle();
     expect(find.byType(ScreenShareStage), findsNothing);
-    expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
+    expect(_mark, findsOneWidget);
     await _leave(call);
   });
 
@@ -379,7 +381,7 @@ void main() {
     await tester.tap(find.text('Hide stream'));
     await tester.pumpAndSettle();
     expect(find.byType(ScreenShareStage), findsOneWidget);
-    expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
+    expect(_mark, findsOneWidget);
     await _leave(call);
   });
 
@@ -393,12 +395,12 @@ void main() {
 
     call.session.emitParticipants([_p('a', sharing: false), _p('b')]);
     await tester.pumpAndSettle();
-    expect(find.byKey(hiddenShareBadgeKey), findsNothing);
+    expect(_mark, findsNothing);
 
     call.session.emitParticipants([_p('a'), _p('b')]);
     await tester.pumpAndSettle();
     expect(find.byType(ScreenShareStage), findsOneWidget);
-    expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
+    expect(_mark, findsOneWidget);
     await _leave(call);
   });
 }

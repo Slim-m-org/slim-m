@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "DELETE FROM webhooks WHERE token_issued_by = ? AND token_issued_at >= ?\n           RETURNING user_id AS \"user_id!: UserId\"",
+  "query": "DELETE FROM webhooks WHERE token_issued_by = ? RETURNING user_id AS \"user_id!: UserId\"",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 1
     },
     "nullable": [
       false
     ]
   },
-  "hash": "91668d6b2a4bb5633f28b07336e36af005e492e41ce0e7dc2e4a332205721439"
+  "hash": "146dd68184d28f087426eaab8473cc2e14391ebb69b3f216870419a0000bad2a"
 }

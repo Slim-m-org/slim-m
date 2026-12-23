@@ -7,11 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_watch_marks.dart';
 import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
-import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -81,6 +81,8 @@ Future<void> _settle(WidgetTester tester) async {
 
 typedef MenuOpener = Future<void> Function(WidgetTester, Finder);
 
+final _mark = find.byKey(StreamWatchMark.keyFor('a', screenShare: true));
+
 void main() {
   setUp(autoWatchPrefs);
 
@@ -99,10 +101,8 @@ void main() {
       expect(find.text('a is sharing'), findsNothing, reason: 'no banner');
       expect(find.byKey(const Key('fake-share-view-a')), findsNothing);
 
-      await open(tester, find.byKey(hiddenShareBadgeKey));
-      // The grey box's button and the menu's row.
-      expect(find.text('Watch stream'), findsNWidgets(2));
-      await tester.tap(find.text('Watch stream').last);
+      await open(tester, find.byKey(const ValueKey('person:a')));
+      await tester.tap(find.text('Watch stream'));
       await _settle(tester);
       expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
       expect(_watch(h).state.stopped, isEmpty);
@@ -110,21 +110,19 @@ void main() {
     });
   }
 
-  testWidgets('a hidden share shows a grey box whose button watches it', (
-    tester,
-  ) async {
+  testWidgets('a hidden share leaves a button that watches it', (tester) async {
     final h = await _call(tester, [_p('a'), _p('b')]);
-    expect(find.text('Watch stream'), findsNothing);
+    expect(_mark, findsNothing);
 
     _watch(h).stop('a');
     await _settle(tester);
-    expect(find.text('Watch stream'), findsOneWidget);
-    expect(find.text("a's stream"), findsOneWidget);
+    expect(_mark, findsOneWidget);
+    expect(find.text("a's stream"), findsNothing, reason: 'no tile of its own');
 
-    await tester.tap(find.text('Watch stream'));
+    await tester.tap(_mark);
     await _settle(tester);
     expect(find.byKey(const Key('fake-share-view-a')), findsOneWidget);
-    expect(find.text('Watch stream'), findsNothing);
+    expect(_mark, findsNothing);
     await _leave(h);
   });
 
@@ -133,12 +131,11 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     final h = await _call(tester, [_p('a'), _p('b')]);
-    expect(find.byKey(hiddenShareBadgeKey), findsNothing);
+    expect(_mark, findsNothing);
 
     _watch(h).stop('a');
     await _settle(tester);
-    expect(find.byKey(hiddenShareBadgeKey), findsOneWidget);
-    expect(find.byIcon(AppIcons.tileHide), findsWidgets);
+    expect(_mark, findsOneWidget);
     expect(
       find.bySemanticsLabel(
         RegExp('microphone on, sharing their screen, hidden'),
@@ -148,7 +145,7 @@ void main() {
 
     _watch(h).watch('a');
     await _settle(tester);
-    expect(find.byKey(hiddenShareBadgeKey), findsNothing);
+    expect(_mark, findsNothing);
     semantics.dispose();
     await _leave(h);
   });
@@ -160,7 +157,7 @@ void main() {
     _watch(h).hold('a');
     await _settle(tester);
     expect(find.text('a is sharing'), findsNothing);
-    expect(find.byKey(hiddenShareBadgeKey), findsNothing);
+    expect(_mark, findsNothing);
     await _leave(h);
   });
 
@@ -175,8 +172,8 @@ void main() {
     await _settle(tester);
 
     expect(tester.takeException(), isNull);
-    await longPressMenu(tester, find.byKey(hiddenShareBadgeKey));
-    expect(find.text('Watch stream'), findsNWidgets(2));
+    await longPressMenu(tester, find.byKey(const ValueKey('person:a')));
+    expect(find.text('Watch stream'), findsOneWidget);
     await _leave(h);
   });
 }

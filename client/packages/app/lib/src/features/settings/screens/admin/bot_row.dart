@@ -18,9 +18,11 @@ import '../../../../providers/providers.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/context_menu_region.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../../members/providers/picture_owner.dart';
 import '../../providers/secret_reveal.dart';
 import '../../widgets/admin_token_password.dart';
 import '../../widgets/settings_section_header.dart';
+import 'bot_look_sheet.dart';
 import 'bot_permissions_sheet.dart';
 import 'bot_prefix_sheet.dart';
 import 'bot_row_line.dart';
@@ -134,6 +136,14 @@ class _BotRowState extends ConsumerState<BotRow>
           },
         ),
       AppMenuItem(
+        label: 'Picture and banner',
+        leading: AppIcons.image,
+        onTap: () {
+          close();
+          unawaited(showBotLookSheet(context, bot));
+        },
+      ),
+      AppMenuItem(
         label: 'Re-issue token',
         leading: AppIcons.resetCode,
         onTap: canAct && widget.canReissue
@@ -207,18 +217,26 @@ class _BotRowState extends ConsumerState<BotRow>
       tapRegionGroupId: _menuGroup,
       child: BotRowLine(bot: widget.bot, kebab: _kebabButton()),
     );
-    final error = actionError;
-    if (error == null) return line;
+    final errors = <(String, VoidCallback)>[
+      if (actionError case final error?) (error, clearActionError),
+      for (final banner in [false, true])
+        if (botPictureErrorProvider((botId: widget.bot.userId, banner: banner))
+            case final picture)
+          if (ref.watch(picture) case final error?)
+            (error, () => ref.read(picture.notifier).state = null),
+    ];
+    if (errors.isEmpty) return line;
     final inset = SettingsRowMetrics.of(context).inset;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         line,
-        Padding(
-          padding: EdgeInsets.fromLTRB(inset, 0, inset, AppSpacing.s12),
-          child: AppErrorState(message: error, onDismiss: clearActionError),
-        ),
+        for (final (error, dismiss) in errors)
+          Padding(
+            padding: EdgeInsets.fromLTRB(inset, 0, inset, AppSpacing.s12),
+            child: AppErrorState(message: error, onDismiss: dismiss),
+          ),
       ],
     );
   }

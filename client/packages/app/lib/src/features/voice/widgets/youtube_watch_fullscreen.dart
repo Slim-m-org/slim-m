@@ -18,6 +18,8 @@ import '../../../desktop/window_fullscreen_hold.dart';
 import '../../../providers/phone_landscape.dart';
 import '../../../widgets/covers_page.dart';
 import '../providers/fullscreen_video.dart';
+import 'call_arrivals_notice.dart';
+import 'call_people_strip.dart';
 import 'fullscreen_video_controls.dart';
 import 'stream_controls_reveal.dart';
 import 'youtube_local_band.dart';
@@ -123,7 +125,7 @@ class _YoutubeWatchFullscreenState extends ConsumerState<YoutubeWatchFullscreen>
     children: [
       SafeArea(
         bottom: false,
-        child: _Header(title: widget.title, onClose: _exit),
+        child: _Header(title: widget.title, onClose: _exit, pinned: true),
       ),
       Expanded(child: CoversPage(child: widget.view)),
       band,
@@ -189,7 +191,10 @@ class _YoutubeWatchFullscreenState extends ConsumerState<YoutubeWatchFullscreen>
           data: forcedDarkTheme,
           child: Material(
             type: MaterialType.transparency,
-            child: ColoredBox(color: Colors.black, child: stage),
+            child: CallArrivalsOverlay(
+              active: !widget.pinned,
+              child: ColoredBox(color: Colors.black, child: stage),
+            ),
           ),
         ),
       ),
@@ -207,7 +212,13 @@ class _YoutubeWatchFullscreenState extends ConsumerState<YoutubeWatchFullscreen>
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.onClose});
+  const _Header({
+    required this.title,
+    required this.onClose,
+    this.pinned = false,
+  });
+
+  final bool pinned;
 
   final String title;
   final VoidCallback onClose;
@@ -231,11 +242,14 @@ class _Header extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(color: tokens.textSecondary),
+              child: FullscreenHeaderTitle(
+                noticeInline: pinned,
+                title: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.ui.copyWith(color: tokens.textSecondary),
+                ),
               ),
             ),
             AppIconButton(

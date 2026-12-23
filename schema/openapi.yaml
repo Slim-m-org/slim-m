@@ -1371,6 +1371,44 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{user_id}/hidden-channels:
+    get:
+      operationId: getMemberHiddenChannels
+      tags: [users]
+      summary: The channels this member is shut out of by name.
+      description: >-
+        The channels whose own overwrite on this member denies View, narrowed
+        to the ones the caller can view and holds MANAGE_ROLES in: the ones the
+        caller could give back. Empty for anybody who manages none of them.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: The member asked about.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The channel ids.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channel_ids]
+                properties:
+                  channel_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /me/avatar:
     post:
       operationId: uploadAvatar
@@ -1443,6 +1481,17 @@ paths:
         attachment, so no channel permission applies. 404 for a user with no
         avatar set, and for a deleted or anonymized account exactly like
         `getUser`.
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: >-
+            The profile's `avatar_updated_at`, so a replaced picture has a new address.
+            The answer may be cached for good when it is the current one, and
+            must be revalidated otherwise.
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: >-
@@ -1544,6 +1593,17 @@ paths:
         Gated on authentication only, like `getAvatar`. 404 for a user with
         no banner, and for a deleted or anonymized account exactly like
         `getUser`.
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: >-
+            The profile's `banner_updated_at`, so a replaced picture has a new address.
+            The answer may be cached for good when it is the current one, and
+            must be revalidated otherwise.
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: >-
@@ -2670,7 +2730,70 @@ paths:
               schema:
                 type: string
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          description: >
+            Too many requests. A small page asking to try again in a moment.
+          headers:
+            Retry-After:
+              description: Seconds until another request is accepted.
+              schema:
+                type: integer
+                format: int32
+                minimum: 1
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /get/{system}:
+    parameters:
+      - name: system
+        in: path
+        required: true
+        description: One of windows, macos, linux or android.
+        schema:
+          type: string
+    get:
+      operationId: getClientDownload
+      tags: [system]
+      summary: Redirects to the newest client download for a system.
+      description: >
+        Unauthenticated, rate limited like `/version`. Answers a redirect
+        to the file of the newest `client-v` release on GitHub that already has
+        it (for linux, to that release's page, which holds several packages).
+        The release list is kept about 15 minutes. When GitHub cannot be
+        reached the last answer is used, else the project's list of releases.
+        An answer older than that is still served at once while a new one is
+        fetched.
+        Nothing about the caller is sent to GitHub.
+      security: []
+      responses:
+        "302":
+          description: Where the download is.
+          headers:
+            Location:
+              description: An address under the project's GitHub releases.
+              schema:
+                type: string
+        "404":
+          description: No download for that system.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >
+            Too many requests. A small page asking to try again in a moment.
+          headers:
+            Retry-After:
+              description: Seconds until another request is accepted.
+              schema:
+                type: integer
+                format: int32
+                minimum: 1
+          content:
+            text/html:
+              schema:
+                type: string
 
   /space/banner:
     get:
@@ -4833,8 +4956,8 @@ paths:
         Revokes every live session, refuses future sign-in, revokes invites
         they created, the bot tokens they were last shown and the webhooks
         whose URL they were last shown, and drops them from the member list.
-        With a bot's token go the invites it made and the webhook URLs it was
-        shown since this member first held a token of it; the log counts them.
+        The invites a bot made and the webhook URLs it was shown while this
+        member held a token of it go too, whether or not that token still works.
         The bots stay, for an administrator to reissue. Everything they
         wrote stays, still attributed to them: anonymizing content is what
         deleting an account does, and this is deliberately not that.
@@ -12239,6 +12362,168 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /bots/{botId}/avatar:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: uploadBotAvatar
+      tags: [bots]
+      summary: Upload (or replace) a bot's picture.
+      description: >-
+        For somebody who manages the bot. A still image only, at most 2 MiB and
+        4096 pixels on a side, as for `uploadAvatar`. Needs MANAGE_SERVER, a
+        person's account, every permission the bot's roles grant and a rank
+        strictly above the bot, like `setBotPrefix`. The bot can still set its
+        own through `/me/avatar`; the last upload wins. Recorded in the admin
+        audit log as `bot.avatar`.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The bot's updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteBotAvatar
+      tags: [bots]
+      summary: Remove a bot's picture.
+      description: >-
+        Same callers as the upload. Recorded in the admin audit log as
+        `bot.avatar_remove`.
+      responses:
+        "204":
+          description: The picture was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /bots/{botId}/banner:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: uploadBotBanner
+      tags: [bots]
+      summary: Upload (or replace) a bot's banner.
+      description: >-
+        For somebody who manages the bot. An image or a gif, at most 2 MiB and
+        4096 pixels on a side, as for `uploadBanner`. Needs MANAGE_SERVER, a
+        person's account, every permission the bot's roles grant and a rank
+        strictly above the bot, like `setBotPrefix`. The bot can still set its
+        own through `/me/banner`; the last upload wins. Recorded in the admin
+        audit log as `bot.banner`.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The bot's updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteBotBanner
+      tags: [bots]
+      summary: Remove a bot's banner.
+      description: >-
+        Same callers as the upload. Recorded in the admin audit log as
+        `bot.banner_remove`.
+      responses:
+        "204":
+          description: The banner was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /webhooks/{webhookId}/{token}:
     parameters:
       - name: webhookId
@@ -12584,7 +12869,79 @@ paths:
         emoji, modules). Member moderation stays in `/reports/history`.
         `limit` defaults to 50 and is clamped to 1..200; `before` is the id of
         the oldest entry already seen.
+
+
+        The filters combine: a row must pass every one given, and `action`
+        and `group` together mean any of the named actions. A page holds
+        `limit` rows unless the log ends. A row about a channel or category
+        the caller cannot see keeps its action, actor and target id only
+        (`detail` is `{"redacted": true}`); it never matches `target`, and
+        matches `q` only by its actor's name. Who was changed by a permission
+        write, and which rights, is told only to a caller who could read those
+        overrides on their own route; for anybody else the row says
+        `overwrites_withheld` and neither `target` nor `q` matches on them.
+        `target` searches only the entries a row kept (at most 36 overrides).
+        Rows about invites never match `target`. A third read with `q` or `target`
+        while two of the caller's are running is refused with 429. A server that reports the
+        `audit_log_filters` capability takes these; an older one ignores them.
       parameters:
+        - name: actor
+          in: query
+          required: false
+          description: Only changes made by this user id.
+          schema:
+            type: string
+        - name: action
+          in: query
+          required: false
+          description: An action name such as `channel.delete`. Repeatable, at most 100 in all with `group`.
+          schema:
+            type: array
+            items:
+              type: string
+        - name: group
+          in: query
+          required: false
+          description: >
+            Repeatable. One of `channels`, `roles`, `members`, `permissions`,
+            `invites`, `emoji`, `modules`, `settings`, `bots`; anything else
+            is refused.
+          schema:
+            type: array
+            items:
+              type: string
+        - name: target
+          in: query
+          required: false
+          description: >
+            The id of a channel, category, role, member or module. Matches the
+            thing changed, another id of the route, or whose permission
+            override was changed. At most 128 characters.
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: >
+            Text found in the actor's name, a target's current or recorded
+            name, or a module id. Case and accents are ignored. At most 100
+            characters.
+          schema:
+            type: string
+        - name: after_time
+          in: query
+          required: false
+          description: Only changes made at or after this time, in Unix milliseconds.
+          schema:
+            type: integer
+            format: int64
+        - name: before_time
+          in: query
+          required: false
+          description: Only changes made before this time, in Unix milliseconds.
+          schema:
+            type: integer
+            format: int64
         - name: before
           in: query
           required: false
@@ -16790,7 +17147,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, audit_log_filters]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -16805,7 +17162,8 @@ components:
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
             exists. `canvas_comments` means canvas objects take comment
-            threads (`listCanvasComments`).
+            threads (`listCanvasComments`). `audit_log_filters` means `listAdminAuditLog`
+            takes its filters.
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -18029,10 +18387,23 @@ components:
           description: >
             `fields` lists the request's field names, `name` the name a create
             or rename set, and `params` any other ids in the route.
+            `overwrites` on a permission write lists each role or member whose
+            override changed, as `kind`, `id`, and the allow and deny bits
+            before (`was`) and after (`now`); `overwrites_omitted` counts any
+            left out. Rows written before this have none.
+            `overwrites_withheld` stands in for them where the reader may not
+            read the overrides.
           additionalProperties: true
         created_at:
           type: integer
           format: int64
+        role_names:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            The current name of each role this row mentions, keyed by id.
+            Left out when it mentions none.
     LinkedAccount:
       type: object
       required: [provider, username, display_name, linked_at]
@@ -20419,13 +20790,17 @@ components:
             - message_pin_changed
             - message_preview_removed
             - webhook_rename
+            - bot_items_revoked
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `nickname_set`'s reason is the new name,
+            reason is the new label. `bot_items_revoked` is a removal that
+            revoked what the subject, a bot, made while the removed member
+            held a token of it; the bot keeps the token it has now, and the
+            reason has the counts. `nickname_set`'s reason is the new name,
             and is null once the subject's account is deleted. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or

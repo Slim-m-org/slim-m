@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT session_id AS \"session_id!: SessionId\", created_by AS \"created_by: UserId\",\n                  created_at, revoked_at,\n                  revoked_at IS NULL AND EXISTS (\n                    SELECT 1 FROM installed_modules m\n                    JOIN connector_host_runs h ON h.module_id = m.id\n                    WHERE m.bot_user_id = bot_tokens.bot_user_id\n                  ) AS \"never_left_the_host!: bool\"\n           FROM bot_tokens WHERE bot_user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "session_id!: SessionId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "name": "created_by: UserId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "revoked_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "name": "never_left_the_host!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "8b004f6ceb9c32fab09967da94daedfeb646fe60089ba4a477292de2dabdf9d0"
+}

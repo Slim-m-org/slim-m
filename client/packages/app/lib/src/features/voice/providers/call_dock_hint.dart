@@ -50,6 +50,13 @@ class DockHint {
   }
 }
 
+/// The height each hint on screen takes above the dock, which the stage keeps clear so no name sits under it.
+///
+/// Keyed by the anchor showing it: a dock that remounts has the new one up before the old one is gone.
+final dockHintRoomProvider = StateProvider<Map<Object, double>>(
+  (ref) => const {},
+);
+
 /// Bumped when a hint is remembered, so the other anchors choose again.
 final dockHintEpochProvider = StateProvider<int>((ref) => 0);
 

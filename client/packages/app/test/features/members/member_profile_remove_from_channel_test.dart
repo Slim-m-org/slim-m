@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// "Remove from #channel" on the member card: gated on MANAGE_ROLES in that
+/// "Remove access to #channel" in the card's Moderate view: gated on MANAGE_ROLES in that
 /// channel (the permissions grid's own gate), confirmed, and written as a
 /// member overwrite that keeps whatever the member already had.
 library;
@@ -23,6 +23,7 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/reduced_motion_harness.dart';
 import '../voice/voice_controller_harness.dart' show tokens;
+import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
 
@@ -104,6 +105,13 @@ _wire({
             headers: json,
           );
         }
+        if (path.endsWith('/hidden-channels')) {
+          return http.Response(
+            jsonEncode({'channel_ids': const <String>[]}),
+            200,
+            headers: json,
+          );
+        }
         if (path.endsWith('/note')) {
           return http.Response(
             jsonEncode({'body': null, 'updated_at': null}),
@@ -162,10 +170,15 @@ Future<void> _open(
   for (var i = 0; i < 4; i++) {
     await tester.pump();
   }
+  // Absent for a viewer with nothing to moderate, which is its own answer.
+  if (find.text('Moderate...').evaluate().isEmpty) return;
+  await tester.tap(find.text('Moderate...'));
+  // Then the member's own overwrite.
+  await pumpFrames(tester);
 }
 
 void main() {
-  const label = 'Remove from #secret';
+  const label = 'Remove access to #secret...';
 
   testWidgets('hidden without MANAGE_ROLES in that channel', (tester) async {
     final wired = _wire(channelPermissions: Perm.viewChannel);
@@ -287,10 +300,10 @@ void main() {
 
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
-    expect(find.text('Remove maya from #secret?'), findsOneWidget);
+    expect(find.text("Remove maya's access to #secret?"), findsOneWidget);
     expect(wired.writes, isEmpty, reason: 'nothing is written before confirm');
 
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Remove access'));
     await tester.pumpAndSettle();
 
     final body = jsonDecode(wired.writes.single.body) as Map<String, dynamic>;
@@ -301,17 +314,17 @@ void main() {
     expect(entry['allow'], Perm.sendMessages);
   });
 
-  testWidgets('a voice channel also denies connect', (tester) async {
+  testWidgets('a voice channel is denied View alone', (tester) async {
     final wired = _wire(channelPermissions: Perm.manageRoles, kind: 'voice');
     await _open(tester, wired.container);
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Remove access'));
     await tester.pumpAndSettle();
 
     final body = jsonDecode(wired.writes.single.body) as Map<String, dynamic>;
     final entry = (body['overwrites'] as List).single as Map<String, dynamic>;
-    expect(entry['deny'], Perm.attachFiles | Perm.viewChannel | Perm.connect);
+    expect(entry['deny'], Perm.attachFiles | Perm.viewChannel);
   });
 
   testWidgets('cancelling writes nothing', (tester) async {
@@ -331,7 +344,7 @@ void main() {
     await _open(tester, wired.container);
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Remove access'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AppErrorState), findsOneWidget);

@@ -209,7 +209,7 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     ref.read(pendingTrialChoiceProvider.notifier).state = landing.trial
         ? trial
         : null;
-    Navigator.of(context).pop((landing.server, landing.code));
+    dismissAppSheet(context, (landing.server, landing.code));
   }
 
   /// Terms are accepted at the point of joining - where the decision actually is, not buried in settings.
