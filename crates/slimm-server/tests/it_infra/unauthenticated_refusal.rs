@@ -61,6 +61,7 @@ const PUBLIC: &[(&str, &str)] = &[
         "the sign-in screen asks whether a name has an account",
     ),
     ("inviteLandingPage", "the shareable page for an invite"),
+    ("getClientDownload", "the download button on that page"),
     ("getInviteBanner", "the landing page's banner"),
     ("getInviteIcon", "the landing page's icon"),
     ("receiveLiveKitWebhook", "LiveKit signs the delivery"),

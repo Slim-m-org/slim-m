@@ -76,6 +76,9 @@ Future<void> _pump(
   await tester.pump();
 }
 
+// The test host is Linux and no server was chosen.
+final _download = '${downloadUrl(Uri.parse('http://localhost:8080'))}';
+
 void main() {
   for (final format in [InstallFormat.flatpak, InstallFormat.deb]) {
     testWidgets('$format: no github button, the hint is the action', (
@@ -103,12 +106,19 @@ void main() {
     expect(launched, isEmpty);
   });
 
-  testWidgets('tarball: opens the release page', (tester) async {
+  test('the download is the server\'s own route, never a release list', () {
+    expect(
+      downloadUrl(Uri.parse('https://chat.example:8443')).toString(),
+      'https://chat.example:8443/get/linux',
+    );
+  });
+
+  testWidgets('tarball: opens the download', (tester) async {
     final launched = _mockLauncher(tester);
     await _pump(tester, InstallFormat.tarball);
     await tester.tap(find.byType(AppButton));
     await tester.pump();
-    expect(launched, [releasesUrl]);
+    expect(launched, [_download]);
   });
 
   testWidgets(
@@ -128,7 +138,7 @@ void main() {
     await _pump(tester, InstallFormat.tarball);
     await tester.tap(find.byType(AppButton));
     await tester.pump();
-    expect(find.text('Could not open the release page.'), findsOneWidget);
+    expect(find.text('Could not open the download.'), findsOneWidget);
   });
 
   for (final (size, scale) in [

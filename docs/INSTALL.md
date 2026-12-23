@@ -7,16 +7,19 @@ This page is for people joining someone's space, not for running a server - that
 You will need two things from whoever runs the space: its **address**, and usually an **invite code**.
 Ask them for both before you start.
 
+An invite link opened in a browser has a download button for the system you are on.
+Without a link, open the space's address with `/get/windows`, `/get/macos`, `/get/linux` or `/get/android` on the end, for example `https://your-server-host/get/windows`.
+
 ## The short version
 
 | You are on | Do this |
 | --- | --- |
 | Anything with a browser | Open the space's web address, if it has one. No install at all. |
 | Fedora | `sudo dnf copr enable nc1107/slim-m` then `sudo dnf install slim-m-client` |
-| Other Linux | The `.flatpak` or the `.tar.gz` from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v) |
-| Windows | `slim-m-setup-<version>.exe`, or the `-windows-x64.zip`, from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v). If Windows warns, choose "More info" then "Run anyway". |
-| macOS | The `-macos.zip` from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v) |
-| Android | Google Play internal testing, or an `-android-*.apk` from [Releases](https://github.com/Slim-m-org/slim-m/releases?q=client-v) |
+| Other Linux | The `.flatpak` or the `.tar.gz` from `/get/linux` |
+| Windows | `/get/windows`. If Windows warns, choose "More info" then "Run anyway". |
+| macOS | `/get/macos` |
+| Android | Google Play internal testing, or `/get/android` |
 | iPhone | Ask the space's owner for a TestFlight invite |
 
 ## The browser, which needs no install
@@ -48,7 +51,8 @@ One oddity worth knowing: `dnf upgrade` can answer "Nothing to do" for up to 48 
 
 ## Other Linux
 
-Two options from the newest [client release](https://github.com/Slim-m-org/slim-m/releases?q=client-v).
+Two options from the newest client release, which `/get/linux` opens.
+Without a space's address, open [Releases](https://github.com/Slim-m-org/slim-m/releases) and pick the newest one whose name starts with "client".
 
 **Flatpak**, if you have it:
 
@@ -66,7 +70,7 @@ It needs no keyring: your sign-in is kept in a file that only your own user acco
 
 ## Windows
 
-Download `slim-m-setup-<version>.exe` from Releases and run it.
+Download `slim-m-setup-<version>.exe` with `/get/windows` and run it.
 That installs slim-m for your own account only, under `%LOCALAPPDATA%\slim-m`, adds a Start menu shortcut (and a desktop one if you tick it), registers an uninstaller in Apps & Features and asks for no administrator rights.
 Run a newer setup over it to upgrade; the app also updates itself.
 
@@ -87,7 +91,7 @@ Updates keep running from the same place, so the question does not come back aft
 
 ## macOS
 
-Download `slim-m-client-<version>-macos.zip` and unzip it.
+Download `slim-m-client-<version>-macos.zip` with `/get/macos` and unzip it.
 
 **Do not double-click the app the first time.**
 The build is ad-hoc signed rather than notarized, so Gatekeeper quarantines anything downloaded and a double-click gives you a dead end.
@@ -113,7 +117,7 @@ Play re-signs the app, so a copy from Play cannot be updated with the apk below;
 
 ### Sideload the apk
 
-Download `slim-m-client-android-arm64-v8a.apk` and open it.
+Download `slim-m-client-android-arm64-v8a.apk` with `/get/android` and open it.
 That is the one for nearly every phone.
 `slim-m-client-android-armeabi-v7a.apk` is for old 32-bit phones and `slim-m-client-android-x86_64.apk` for emulators.
 The app updates itself with the apk that matches its own CPU.

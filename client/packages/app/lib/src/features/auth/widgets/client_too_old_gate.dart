@@ -37,7 +37,7 @@ import '../../../providers/providers.dart';
 import '../../../web_update/web_page.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
 
-export 'client_too_old_actions.dart' show releasesUrl;
+export 'client_too_old_actions.dart' show downloadUrl;
 
 /// Renders [child] unless this client is below the server's floor.
 class ClientTooOldGate extends ConsumerWidget {
@@ -130,7 +130,8 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
     setState(() => _error = 'Could not open $what.');
   }
 
-  Future<void> _openRelease() => _open(releasesUrl, 'the release page');
+  Future<void> _openDownload() =>
+      _open('${downloadUrl(ref.read(serverUrlProvider))}', 'the download');
 
   TooOldAction get _action {
     final info = ref.watch(appInfoProvider).valueOrNull;
@@ -149,7 +150,7 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
       case TooOldAction.reload:
         (widget.onReload ?? reloadPage)();
       case TooOldAction.release:
-        await _openRelease();
+        await _openDownload();
       case TooOldAction.testFlight:
         await _open('itms-beta://', 'TestFlight');
       case TooOldAction.appStore:
@@ -217,7 +218,7 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
     final info = await ref.read(appInfoProvider.future);
     final outcome = await ref.read(apkUpdateRunnerProvider)(info.version);
     if (outcome == null) {
-      await _openRelease();
+      await _openDownload();
     } else if (outcome == ApkInstallOutcome.needsPermission) {
       _fail(
         'Allow installs from slim-m in Android settings, then try again.',
@@ -361,10 +362,10 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
                       if (_error != null && _hasReleaseFallback(action)) ...[
                         const SizedBox(height: AppSpacing.s8),
                         AppButton(
-                          label: 'Open the release page',
+                          label: 'Download it instead',
                           variant: AppButtonVariant.ghost,
                           full: true,
-                          onPressed: _openRelease,
+                          onPressed: _openDownload,
                         ),
                       ],
                       if (host != null) ...[
@@ -469,5 +470,5 @@ String _label(
   TooOldAction.play => 'Update in Google Play',
   TooOldAction.apk ||
   TooOldAction.selfUpdate => retry ? 'Try again' : 'Update now',
-  _ => 'Open the release',
+  _ => 'Download the update',
 };

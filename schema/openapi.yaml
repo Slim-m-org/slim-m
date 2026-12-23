@@ -2730,6 +2730,43 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /get/{system}:
+    parameters:
+      - name: system
+        in: path
+        required: true
+        description: One of windows, macos, linux or android.
+        schema:
+          type: string
+    get:
+      operationId: getClientDownload
+      tags: [system]
+      summary: Redirects to the newest client download for a system.
+      description: >
+        Unauthenticated, rate limited like `/invite/{code}`. Answers a redirect
+        to the file of the newest `client-v` release on GitHub that already has
+        it (for linux, to that release's page, which holds several packages).
+        The release list is kept about 15 minutes. When GitHub cannot be
+        reached the last answer is used, else the project's latest release page.
+        Nothing about the caller is sent to GitHub.
+      security: []
+      responses:
+        "302":
+          description: Where the download is.
+          headers:
+            Location:
+              description: An address under the project's GitHub releases.
+              schema:
+                type: string
+        "404":
+          description: No download for that system.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /space/banner:
     get:
       operationId: getSpaceBanner
