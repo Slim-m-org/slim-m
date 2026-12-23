@@ -32,7 +32,6 @@ class MemberModerationGates {
   const MemberModerationGates({
     required this.isSelf,
     required this.inCallTogether,
-    required this.voiceChannelId,
     required this.outranked,
     required this.canTimeOut,
     required this.canRename,
@@ -48,11 +47,6 @@ class MemberModerationGates {
   /// Whether the viewer shares a live call with this member right now - the
   /// call section (volume, mute for me) only ever shows while this is true.
   final bool inCallTogether;
-
-  /// The call channel [inCallTogether] refers to, needed to check a
-  /// channel-scoped kick overwrite for [canEject]. Null whenever the viewer
-  /// is not in a call at all.
-  final String? voiceChannelId;
 
   /// The member's granted permissions reach beyond the viewer's (`escalation_guard`,
   /// unknowable without the role list), or the member does not rank below the viewer
@@ -75,7 +69,7 @@ class MemberModerationGates {
   final bool canManageRoles;
   final bool canIssueReset;
 
-  /// Needs a room to evict them from, not just the permission bit.
+  /// Whether they can be ejected from the call the viewer is in; `member_eject.dart` covers other calls.
   final bool canEject;
 
   /// Whether the "Moderate..." row belongs at all - a member with none of
@@ -85,7 +79,6 @@ class MemberModerationGates {
       canRename ||
       canRemove ||
       canManageRoles ||
-      canEject ||
       canIssueReset;
 }
 
@@ -130,23 +123,16 @@ MemberModerationGates memberModerationGates(
   // A reset code or a cleared second factor takes the account over, so it follows the ladder.
   final canIssueReset =
       !isSelf && !aboveOnLadder && mine.hasPermission(Perm.administrator);
-  // The voice kick handler checks KICK_MEMBERS in this call's own channel, since an overwrite may grant it there alone.
-  final voiceChannelPermissions = voiceChannelId != null
-      ? get(myChannelPermissionsProvider(voiceChannelId))
-      : 0;
   final canEject =
-      !isSelf &&
-      !aboveOnLadder &&
       inCallTogether &&
       voiceChannelId != null &&
-      voiceChannelPermissions.hasPermission(Perm.kickMembers);
+      _mayEject(profile, voiceChannelId, get);
   final canOfferTimeoutChips =
       canTimeOut && !timeoutActive(profile.timedOutUntil);
 
   return MemberModerationGates(
     isSelf: isSelf,
     inCallTogether: inCallTogether,
-    voiceChannelId: voiceChannelId,
     outranked: outranked,
     canTimeOut: canTimeOut,
     canRename: canTimeOut,
@@ -157,6 +143,22 @@ MemberModerationGates memberModerationGates(
     canEject: canEject,
   );
 }
+
+/// Whether the viewer may disconnect [profile] from [channelId]'s call, in that call or not.
+bool mayEjectFrom(WidgetRef ref, api.UserProfile profile, String channelId) =>
+    _mayEject(profile, channelId, ref.watch);
+
+// The voice kick handler checks KICK_MEMBERS in the call's own channel, since an overwrite may grant it there alone.
+bool _mayEject(
+  api.UserProfile profile,
+  String channelId,
+  T Function<T>(ProviderListenable<T>) get,
+) =>
+    get(meProvider).valueOrNull?.id != profile.id &&
+    get(roleLadderProvider).outranks(profile) &&
+    get(
+      myChannelPermissionsProvider(channelId),
+    ).hasPermission(Perm.kickMembers);
 
 /// Whether [profile] holds permissions the viewer does not. Needs the role
 /// list, which only MANAGE_ROLES may read, so a viewer without it is never

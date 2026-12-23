@@ -18,7 +18,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/blocks_controller.dart';
-import '../../channels/providers/channel_by_id_provider.dart';
 import '../providers/member_presence.dart';
 import '../providers/user_notes.dart';
 import '../../../routing/routes.dart';
@@ -33,7 +32,8 @@ import 'member_profile_roles.dart';
 import 'member_profile_sections.dart';
 import 'module_profile_slots.dart';
 import 'profile_banner.dart';
-import 'member_remove_from_channel.dart';
+import 'member_channel_access_section.dart';
+import 'member_eject.dart';
 import 'member_rename_sheet.dart';
 import '../../voice/widgets/participant_actions.dart';
 import '../../../widgets/run_guarded.dart';
@@ -182,7 +182,7 @@ class OtherMemberCard extends ConsumerStatefulWidget {
   final Widget? localAudio;
   final String? callChannelName;
 
-  /// The channel whose roster this card opened from, for "Remove from #channel".
+  /// The channel whose roster this card opened from, for its channel access rows.
   final String? channelId;
   final ScaffoldState? memberPaneScaffold;
 
@@ -201,11 +201,9 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
         ref.watch(userNoteProvider(profile.id)).valueOrNull?.body?.isNotEmpty ??
         false;
     final channelId = widget.channelId;
-    // The off-hours allow-list is per person, not per channel, so only removal belongs in the channel's section.
-    final inChannel =
-        channelId != null &&
-        offersRemoveFromChannel(ref, channelId, profile) &&
-        ref.watch(channelByIdProvider(channelId)).valueOrNull != null;
+    final canModerate =
+        widget.actions.contains(ParticipantAction.moderate) ||
+        (channelId != null && offersChannelAccess(ref, channelId, profile));
     final canMessage = widget.actions.contains(ParticipantAction.message);
     final canCall = widget.actions.contains(ParticipantAction.call);
     final blocked = ref.watch(blocksProvider).contains(profile.id);
@@ -246,12 +244,22 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           ),
         if (!widget.profileOnly) ...[
           const _Rule(),
-          if (widget.localAudio case final audio?) ...[audio, const _Rule()],
-          _menuSection(blocked: blocked),
-          if (inChannel || !blocked) ...[
+          if (widget.localAudio case final audio?) ...[
+            _Section([audio]),
             const _Rule(),
-            _dangerSection(inChannel: inChannel, blocked: blocked),
           ],
+          EjectFromCallRow(
+            profile: profile,
+            host: widget.host,
+            onDone: widget.onDone,
+            inset: const EdgeInsets.symmetric(
+              horizontal: 6,
+              vertical: AppSpacing.s4,
+            ),
+            below: const _Rule(),
+          ),
+          _menuSection(blocked: blocked, canModerate: canModerate),
+          if (!blocked) ...[const _Rule(), _dangerSection()],
         ],
       ],
     );
@@ -304,13 +312,13 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     );
   }
 
-  Widget _menuSection({required bool blocked}) {
+  Widget _menuSection({required bool blocked, required bool canModerate}) {
     final host = widget.host;
     final profile = widget.profile;
     final run = widget.run;
     return _Section([
       MemberNotifyOffHoursItem(host: host, profile: profile, run: run),
-      if (widget.actions.contains(ParticipantAction.moderate))
+      if (canModerate)
         AppMenuItem(
           label: 'Moderate...',
           leading: AppIcons.shield,
@@ -333,26 +341,17 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     ]);
   }
 
-  Widget _dangerSection({required bool inChannel, required bool blocked}) {
+  Widget _dangerSection() {
     final host = widget.host;
     final profile = widget.profile;
     return _Section([
-      if (inChannel)
-        MemberRemoveFromChannelItem(
-          channelId: widget.channelId!,
-          profile: profile,
-          host: host,
-          guard: widget.guard,
-          onDone: widget.onDone,
-        ),
-      if (!blocked)
-        AppMenuItem(
-          label: 'Block',
-          leading: AppIcons.revoke,
-          tone: AppMenuItemTone.danger,
-          onTap: () =>
-              widget.run((container) => blockMember(host, container, profile)),
-        ),
+      AppMenuItem(
+        label: 'Block',
+        leading: AppIcons.revoke,
+        tone: AppMenuItemTone.danger,
+        onTap: () =>
+            widget.run((container) => blockMember(host, container, profile)),
+      ),
     ]);
   }
 }

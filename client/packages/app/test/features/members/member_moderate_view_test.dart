@@ -81,10 +81,8 @@ MemberModerateView _view(
   bool canRename = false,
   bool canIssueReset = false,
   bool canRemove = false,
-  bool canEject = false,
   VoidCallback? onBack,
   VoidCallback? onRemove,
-  VoidCallback? onEject,
   void Function(Duration)? onTimeOut,
 }) => MemberModerateView(
   profile: _profile,
@@ -95,11 +93,9 @@ MemberModerateView _view(
   canRename: canRename,
   canIssueReset: canIssueReset,
   canRemove: canRemove,
-  canEject: canEject,
   onBack: onBack ?? () {},
   onTimeOut: onTimeOut ?? (_) {},
   onRemove: onRemove ?? () {},
-  onEject: onEject ?? () {},
   onDone: () {},
 );
 

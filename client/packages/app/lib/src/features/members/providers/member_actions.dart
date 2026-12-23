@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
+import 'member_channel_access.dart';
 
 class MemberActions {
   const MemberActions(this._api);
@@ -92,6 +93,16 @@ class MemberActions {
 
   Future<void> liftMemberTimeout(String userId) =>
       _api.liftMemberTimeout(userId);
+
+  Future<void> removeChannelAccess(
+    ChannelMember key, {
+    required bool isVoice,
+  }) => denyMemberChannel(_api, key, isVoice: isVoice);
+
+  Future<void> restoreChannelAccess(
+    ChannelMember key, {
+    required bool isVoice,
+  }) => restoreMemberChannel(_api, key, isVoice: isVoice);
 
   Future<void> kickVoiceParticipant(String channelId, String userId) =>
       _api.kickVoiceParticipant(channelId, userId);

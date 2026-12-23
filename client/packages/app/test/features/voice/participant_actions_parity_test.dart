@@ -78,6 +78,10 @@ const _participant = VoiceParticipant(
           };
           return http.Response(jsonEncode(body), 200, headers: json);
         }
+        if (request.url.path == '/channels/$_channelId/permissions') {
+          final body = {'permissions': permissions};
+          return http.Response(jsonEncode(body), 200, headers: json);
+        }
         if (request.url.path.endsWith('/note')) {
           final body = {'body': null, 'updated_at': null};
           return http.Response(jsonEncode(body), 200, headers: json);
@@ -140,6 +144,10 @@ const _labels = <ParticipantAction, Map<ParticipantSurface, String>>{
     ParticipantSurface.card: 'Mute for me',
     ParticipantSurface.menu: 'Mute for me',
   },
+  ParticipantAction.eject: {
+    ParticipantSurface.card: 'Eject from call...',
+    ParticipantSurface.menu: 'Eject from call...',
+  },
   ParticipantAction.message: {
     ParticipantSurface.card: 'Message',
     ParticipantSurface.menu: 'Message',
@@ -180,17 +188,20 @@ void _expectSurfaceMatchesList(
   }
 }
 
-List<ParticipantAction> _listFor(ParticipantSurface surface, int permissions) =>
-    participantActions(
-      ParticipantActionContext(
-        surface: surface,
-        isSelf: false,
-        inCallTogether: true,
-        supportsVolume: true,
-        hasProfile: true,
-        showModeration: permissions != 0,
-      ),
-    );
+List<ParticipantAction> _listFor(
+  ParticipantSurface surface,
+  int permissions,
+) => participantActions(
+  ParticipantActionContext(
+    surface: surface,
+    isSelf: false,
+    inCallTogether: true,
+    supportsVolume: true,
+    hasProfile: true,
+    showModeration: permissions != 0,
+  ),
+  // Listed for everyone; the row itself shows only to somebody who may eject.
+).where((a) => a != ParticipantAction.eject || permissions != 0).toList();
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -204,6 +215,8 @@ void main() {
 
       await tester.pumpWidget(_card(wired.container));
       await _joinShared(tester, wired.container, wired.session);
+      // The eject row waits for the channel's own permissions.
+      await tester.pump(const Duration(milliseconds: 20));
       _expectSurfaceMatchesList(
         ParticipantSurface.card,
         _listFor(ParticipantSurface.card, permissions),

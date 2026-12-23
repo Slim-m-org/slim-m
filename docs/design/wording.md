@@ -10,6 +10,8 @@ The copy limits under Settings copy are enforced by `test/gates/settings_copy_ga
 - Add reaction for a reaction, everywhere (hover toolbar, context menu, picker). A reaction is attached to a message, not created.
 - Remove for taking someone out of the Space: "Remove from Space...", the "Removed members" pane and the "Remove members" permission. Never kick.
 - Ban stays its own word, because it is a different action.
+- Eject from call disconnects somebody now and lasts no longer than that: "Eject from call...", or "Eject from call in #name..." where the viewer is not in that call. It sits on the top level of every surface for a person in a call.
+- Remove access to #name is the lasting one, under Moderate, and "Give access back" undoes it. Never "Remove from #name", which reads as taking somebody out of a call.
 
 ## Names
 
