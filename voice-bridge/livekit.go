@@ -212,8 +212,8 @@ func (h liveHall) guests() []guest {
 	var all []guest
 	for _, someone := range h.room.GetRemoteParticipants() {
 		one := guest{identity: someone.Identity()}
-		for _, any := range someone.TrackPublications() {
-			pub, ok := any.(*lksdk.RemoteTrackPublication)
+		for _, published := range someone.TrackPublications() {
+			pub, ok := published.(*lksdk.RemoteTrackPublication)
 			if ok && pub.Kind() == lksdk.TrackKindAudio && pub.Source() == livekit.TrackSource_MICROPHONE {
 				one.mics = append(one.mics, mic{pub.SID(), pub.SetSubscribed})
 			}

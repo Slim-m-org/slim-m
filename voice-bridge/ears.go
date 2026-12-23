@@ -130,23 +130,30 @@ func (e *Ears) settle(here map[string]bool) {
 			person.told = false
 		}
 	}
-	if !e.call.isSettled() {
-		for identity := range e.people {
-			if !here[identity] {
-				delete(e.people, identity)
-			}
-		}
-		return
+	settled := e.call.isSettled()
+	e.forget(here, settled)
+	if settled {
+		e.introduce()
 	}
-	var came []*Person
+}
+
+// forget drops those who left, and says so to a bot that knew them. The caller holds the lock.
+func (e *Ears) forget(here map[string]bool, tell bool) {
 	for identity, person := range e.people {
-		if !here[identity] {
-			delete(e.people, identity)
-			if person.told {
-				e.call.tell(opClientDisconnect, map[string]string{"user_id": person.user})
-			}
+		if here[identity] {
 			continue
 		}
+		delete(e.people, identity)
+		if tell && person.told {
+			e.call.tell(opClientDisconnect, map[string]string{"user_id": person.user})
+		}
+	}
+}
+
+// introduce tells the bot of those whose names have arrived. The caller holds the lock.
+func (e *Ears) introduce() {
+	var came []*Person
+	for _, person := range e.people {
 		if person.user != "" && !person.told && len(came) < atOnce {
 			person.told = true
 			came = append(came, person)

@@ -121,7 +121,7 @@ func (m *Media) discard(why string) {
 	m.seal = nil
 	m.closed = true
 	go func() {
-		defer guarded(func(string) {})
+		defer guarded(onlyLog)
 		m.lose(why)
 	}()
 }

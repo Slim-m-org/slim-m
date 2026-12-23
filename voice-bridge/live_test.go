@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"math/rand/v2"
+	"net"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -111,15 +112,7 @@ func newLive(t *testing.T) *live {
 	name := uuid.NewString()
 	callback := lksdk.NewRoomCallback()
 	callback.OnTrackSubscribed = func(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, _ *lksdk.RemoteParticipant) {
-		for {
-			packet, _, err := track.ReadRTP()
-			if err != nil {
-				return
-			}
-			if string(packet.Payload) == word {
-				l.person.Add(1)
-			}
-		}
+		l.countPerson(track)
 	}
 	person, err := lksdk.ConnectToRoomWithToken(url, ticketFor(name, uuid.NewString()), callback)
 	if err != nil {
@@ -149,19 +142,7 @@ func newLive(t *testing.T) *live {
 	next(t, l.server)
 	go l.serve()
 	bot := r.bot(one)
-	go func() {
-		buf := make([]byte, largestPacket)
-		for {
-			n, err := bot.udp.Read(buf)
-			if err != nil {
-				return
-			}
-			if n > rtpHeader && buf[1] == opusType {
-				l.bot.Add(1)
-				l.lastToBot.Store(time.Now().UnixNano())
-			}
-		}
-	}()
+	go l.countBot(bot.udp)
 	bot.udp.SetReadDeadline(time.Time{})
 	l.talk(func(count uint32) {
 		bot.udp.Write(bot.seal.close(nil, Said{SSRC: bot.ssrc, Seq: uint16(count), Time: count * frame, Payload: []byte(word)}, count))
@@ -169,6 +150,34 @@ func newLive(t *testing.T) *live {
 	<-entered
 	l.flows("at first")
 	return l
+}
+
+// countPerson counts the bot's words as the person hears them.
+func (l *live) countPerson(track *webrtc.TrackRemote) {
+	for {
+		packet, _, err := track.ReadRTP()
+		if err != nil {
+			return
+		}
+		if string(packet.Payload) == word {
+			l.person.Add(1)
+		}
+	}
+}
+
+// countBot counts the sound that reaches the bot.
+func (l *live) countBot(udp net.Conn) {
+	buf := make([]byte, largestPacket)
+	for {
+		n, err := udp.Read(buf)
+		if err != nil {
+			return
+		}
+		if n > rtpHeader && buf[1] == opusType {
+			l.bot.Add(1)
+			l.lastToBot.Store(time.Now().UnixNano())
+		}
+	}
 }
 
 func (l *live) order(order map[string]any) {

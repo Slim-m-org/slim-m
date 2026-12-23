@@ -40,6 +40,20 @@ func TestAPauseMovesTheClockOn(t *testing.T) {
 	}
 }
 
+// fillsOn fills a long silence and returns the time of its last frame.
+func fillsOn(t *testing.T, c *Clock, now time.Time) uint32 {
+	t.Helper()
+	last := uint32(frame)
+	for i := range 24 {
+		out, ok := c.fill(now.Add(time.Duration(i+2) * 400 * time.Millisecond))
+		if want := uint32(i+2) * 400 * rate / 1000; !ok || out <= last || out != want {
+			t.Fatalf("fill %d: %d, not %d", i, out, want)
+		}
+		last = out
+	}
+	return last
+}
+
 func TestSilenceIsFilledAndSoundGoesOnAfterIt(t *testing.T) {
 	for name, resumesAt := range map[string]uint32{"its clock stood still": 2 * frame, "its clock went on": 10 * rate, "a new clock": 1 << 31} {
 		var c Clock
@@ -53,14 +67,7 @@ func TestSilenceIsFilledAndSoundGoesOnAfterIt(t *testing.T) {
 		if _, ok := c.fill(now.Add(600 * time.Millisecond)); ok {
 			t.Fatal("silence is filled more often than it has to be")
 		}
-		last := uint32(frame)
-		for i := range 24 {
-			out, ok := c.fill(now.Add(time.Duration(i+2) * 400 * time.Millisecond))
-			if want := uint32(i+2) * 400 * rate / 1000; !ok || out <= last || out != want {
-				t.Fatalf("fill %d: %d, not %d", i, out, want)
-			}
-			last = out
-		}
+		last := fillsOn(t, &c, now)
 		again := now.Add(10*time.Second + 50*time.Millisecond)
 		out, starts, ok := c.place(resumesAt, frame, again)
 		if !ok || !starts || out != last+rate/20 {
@@ -240,6 +247,17 @@ func TestOnlyAWholeQuestionIsOne(t *testing.T) {
 	}
 }
 
+// inStep fails where a packet's number does not follow the last one, or its time does not move on.
+func inStep(t *testing.T, sent frames) {
+	t.Helper()
+	for i := 1; i < len(sent); i++ {
+		step := int32(sent[i].Timestamp - sent[i-1].Timestamp)
+		if step <= 0 || sent[i].SequenceNumber != sent[i-1].SequenceNumber+1 {
+			t.Fatalf("packet %d: number %d after %d, time %+d", i, sent[i].SequenceNumber, sent[i-1].SequenceNumber, step)
+		}
+	}
+}
+
 // A voice that is still published after a short mute goes on in the same track, where LiveKit drops
 // whatever is older than the newest packet.
 func TestAfterAMuteTheSameTrackGoesOn(t *testing.T) {
@@ -275,12 +293,7 @@ func TestAfterAMuteTheSameTrackGoesOn(t *testing.T) {
 			if len(sent) < 14 {
 				t.Fatalf("only %d packets", len(sent))
 			}
-			for i := 1; i < len(sent); i++ {
-				step := int32(sent[i].Timestamp - sent[i-1].Timestamp)
-				if step <= 0 || sent[i].SequenceNumber != sent[i-1].SequenceNumber+1 {
-					t.Fatalf("packet %d: number %d after %d, time %+d", i, sent[i].SequenceNumber, sent[i-1].SequenceNumber, step)
-				}
-			}
+			inStep(t, sent)
 		})
 	}
 }
