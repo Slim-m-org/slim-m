@@ -44,6 +44,8 @@ enum OnDelete {
 
 const BLOCKER_OWNS: &str =
     "the blocker's own choice, which keeps hiding what the deleted account left behind";
+const NOBODYS_ACCOUNT: &str =
+    "the account of a deleted webhook, never a person's; its messages keep its number";
 const KEPT_FOR_BLOCKERS: &str = "written by the deletion itself, only while a member still \
      blocks the account, and dropped with the last block";
 
@@ -273,6 +275,11 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("voice_notify_prefs", "user_id", OnDelete::Purge),
     ("watch_sessions", "bot_user_id", OnDelete::Purge),
     ("watch_sessions", "controller_user_id", OnDelete::Anonymize),
+    (
+        "retired_webhooks",
+        "user_id",
+        OnDelete::Keep(NOBODYS_ACCOUNT),
+    ),
     ("webhooks", "created_by", OnDelete::Anonymize),
     ("webhooks", "token_issued_by", OnDelete::Anonymize),
     ("webhooks", "user_id", OnDelete::Purge),
