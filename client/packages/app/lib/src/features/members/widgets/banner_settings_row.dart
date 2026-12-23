@@ -100,9 +100,15 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final botId = widget.botId;
-    final ok = await guard(whatFailed: whatFailed, action: action);
-    if (ok) refreshPictureOwner(container, botId);
-    if (mounted) setState(() => _busy = false);
+    final failure = await runGuarded(whatFailed: whatFailed, action: action);
+    if (failure == null) refreshPictureOwner(container, botId);
+    if (mounted) {
+      if (failure != null) setActionError(failure);
+      setState(() => _busy = false);
+    } else if (botId != null) {
+      // The sheet is gone, so the bot's row says it instead.
+      container.read(botPictureErrorProvider(botId).notifier).state = failure;
+    }
   }
 
   @override
@@ -110,19 +116,26 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
     final owner = ref.watch(pictureOwnerProvider(widget.botId));
     final isSet = owner?.bannerUpdatedAt != null;
     final enabled = owner != null && !_busy;
+    final whose = widget.botId == null
+        ? 'profile'
+        : "${owner?.displayName ?? 'bot'}'s";
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IdentityRow(
-          title: isSet ? 'Image' : 'Follows profile colour',
+          title: isSet
+              ? 'Image'
+              : widget.botId == null
+              ? 'Follows profile colour'
+              : 'None',
           caption: 'Banner',
           trailing: [
             if (isSet)
               AppButton(
                 key: const Key('banner-remove'),
                 label: 'Remove',
-                semanticLabel: 'Remove profile banner',
+                semanticLabel: 'Remove $whose banner',
                 onPressed: enabled
                     ? () => unawaited(
                         _run(
@@ -138,8 +151,8 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
               key: const Key('banner-image-button'),
               label: isSet ? 'Change' : 'Add image',
               semanticLabel: isSet
-                  ? 'Change profile banner image'
-                  : 'Add profile banner image',
+                  ? 'Change $whose banner image'
+                  : 'Add $whose banner image',
               onPressed: enabled ? () => unawaited(_choose()) : null,
             ),
           ],

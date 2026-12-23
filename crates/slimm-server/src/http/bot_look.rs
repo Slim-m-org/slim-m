@@ -52,7 +52,7 @@ async fn upload_bot_avatar(
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
     let bot_id = managed_bot(&state, ctx.user_id, &bot_id).await?;
-    store_avatar(&state, bot_id, &body).await
+    store_avatar(&state, bot_id, &body, ApiError::NotFound("no such bot")).await
 }
 
 async fn delete_bot_avatar(
@@ -71,7 +71,7 @@ async fn upload_bot_banner(
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
     let bot_id = managed_bot(&state, ctx.user_id, &bot_id).await?;
-    store_banner(&state, bot_id, &body).await
+    store_banner(&state, bot_id, &body, ApiError::NotFound("no such bot")).await
 }
 
 async fn delete_bot_banner(

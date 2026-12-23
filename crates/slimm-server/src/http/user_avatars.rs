@@ -13,7 +13,7 @@ use axum::http::request::Parts;
 use axum::response::Response;
 
 use super::AppState;
-use super::asset_response::serve;
+use super::asset_response::serve_revalidated;
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
@@ -42,14 +42,15 @@ pub(super) async fn upload_avatar(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    store_avatar(&state, ctx.user_id, &body).await
+    store_avatar(&state, ctx.user_id, &body, ApiError::Unauthorized).await
 }
 
-/// The checks and the write behind every avatar upload, whoever it is for.
+/// The checks and the write behind every avatar upload; `gone` answers for an account deleted meanwhile.
 pub(super) async fn store_avatar(
     state: &AppState,
     target: UserId,
     body: &[u8],
+    gone: ApiError,
 ) -> Result<Json<UserDto>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
@@ -78,11 +79,13 @@ pub(super) async fn store_avatar(
             ApiError::Internal
         })?;
 
-    let user = state
-        .store
-        .set_avatar_updated(target)
-        .await?
-        .ok_or(ApiError::Unauthorized)?;
+    let Some(user) = state.store.set_avatar_updated(target).await? else {
+        // The account went while this waited its turn, so the file just written has no owner.
+        if let Err(err) = state.media.delete_avatar(&user_id).await {
+            tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
+        }
+        return Err(gone);
+    };
     // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
     state.hub.publish(Event::ProfileChanged(target));
     Ok(Json(to_dto(&state.store, user).await?))
@@ -152,5 +155,5 @@ pub(super) async fn get_avatar(
         tracing::error!("stored avatar bytes no longer match the upload allowlist");
         ApiError::Internal
     })?;
-    Ok(serve(bytes, content_type, "avatar"))
+    Ok(serve_revalidated(bytes, content_type, "avatar"))
 }

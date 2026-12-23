@@ -13,7 +13,10 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/member_presence.dart'
-    show membersProvider, refreshRostersAfterModeration;
+    show
+        memberProfileOverridesProvider,
+        membersProvider,
+        refreshRostersAfterModeration;
 import '../../voice/providers/voice_controller.dart';
 import 'member_actions.dart';
 import 'member_moderate_view.dart';
@@ -111,13 +114,17 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
   }
 
   api.UserProfile get _profile {
-    // Live, so a timeout applied here repaints as the badge without reopening.
-    final live = ref
+    final id = widget.profile.id;
+    final edited = ref.watch(
+      memberProfileOverridesProvider.select((m) => m[id]),
+    );
+    // The roster is what a moderation action refetches, so a timeout applied here repaints.
+    final listed = ref
         .watch(membersProvider)
         .valueOrNull
-        ?.where((m) => m.id == widget.profile.id)
+        ?.where((m) => m.id == id)
         .firstOrNull;
-    return live ?? widget.profile;
+    return edited ?? listed ?? widget.profile;
   }
 
   Future<void> _timeOut(Duration duration) async {
