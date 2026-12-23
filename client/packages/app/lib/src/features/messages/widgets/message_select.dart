@@ -6,10 +6,13 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/live_events.dart';
 import '../../../widgets/context_menu_region.dart';
+import 'bot_pick_list.dart';
 
 /// The most rows an anchored menu carries; past it the list is a sheet.
 const int _menuRows = 8;
@@ -22,12 +25,14 @@ const double _fieldMaxWidth = 320;
 class MessageSelectView extends StatefulWidget {
   const MessageSelectView({
     super.key,
+    required this.messageId,
     required this.select,
     required this.pending,
     required this.disabled,
     required this.onChosen,
   });
 
+  final String messageId;
   final api.MessageSelect select;
   final bool pending;
   final bool disabled;
@@ -41,6 +46,7 @@ class _MessageSelectViewState extends State<MessageSelectView> {
   final _menu = GlobalKey<ContextMenuRegionState>();
 
   bool get _anchored =>
+      widget.select.picks == null &&
       widget.select.picksOne &&
       widget.select.options.length <= _menuRows &&
       widget.select.options.every(
@@ -62,7 +68,8 @@ class _MessageSelectViewState extends State<MessageSelectView> {
     final chosen = await showAppSheet<List<String>>(
       context,
       scrolls: true,
-      builder: (context) => _SelectSheet(select: widget.select),
+      builder: (context) =>
+          _SelectSheet(messageId: widget.messageId, select: widget.select),
     );
     if (chosen != null && mounted) widget.onChosen(chosen);
   }
@@ -168,17 +175,38 @@ class _SelectField extends StatelessWidget {
 }
 
 /// A list to choose from: a tap answers a single pick, a submit answers several.
-class _SelectSheet extends StatefulWidget {
-  const _SelectSheet({required this.select});
+class _SelectSheet extends ConsumerStatefulWidget {
+  const _SelectSheet({required this.messageId, required this.select});
 
+  final String messageId;
   final api.MessageSelect select;
 
   @override
-  State<_SelectSheet> createState() => _SelectSheetState();
+  ConsumerState<_SelectSheet> createState() => _SelectSheetState();
 }
 
-class _SelectSheetState extends State<_SelectSheet> {
+class _SelectSheetState extends ConsumerState<_SelectSheet> {
   final _chosen = <String>{};
+  StreamSubscription<api.ServerEvent>? _events;
+
+  @override
+  void initState() {
+    super.initState();
+    // A choice for a message that is gone would go nowhere.
+    _events = ref.read(liveEventsProvider).listen((event) {
+      if (event case api.MessageDeleted(
+        :final messageId,
+      ) when messageId == widget.messageId && mounted) {
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_events?.cancel());
+    super.dispose();
+  }
 
   api.MessageSelect get _select => widget.select;
 
@@ -197,6 +225,53 @@ class _SelectSheetState extends State<_SelectSheet> {
       }
     });
   }
+
+  void _pick(List<String> chosen) {
+    if (_select.maxValues == 1) {
+      Navigator.of(context).pop(chosen);
+      return;
+    }
+    setState(() {
+      _chosen
+        ..clear()
+        ..addAll(chosen);
+    });
+  }
+
+  Widget _list(AppTokens tokens) {
+    if (_select.picks case final kind?) {
+      return BotPickList(
+        label: _title,
+        kind: kind,
+        channelKinds: _select.channelKinds,
+        maxValues: _select.maxValues,
+        chosen: _chosen.toList(growable: false),
+        onChosen: _pick,
+        autofocus: true,
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final option in _select.options)
+          AppListRow(
+            label: option.label,
+            subtitle: option.description,
+            selected: _chosen.contains(option.value),
+            trailing: _chosen.contains(option.value)
+                ? Icon(
+                    AppIcons.check,
+                    size: AppSizes.icon16,
+                    color: tokens.accent,
+                  )
+                : null,
+            onTap: () => _toggle(option.value),
+          ),
+      ],
+    );
+  }
+
+  String get _title => _select.placeholder ?? 'Choose an option';
 
   String get _hint {
     final min = _select.minValues;
@@ -222,7 +297,7 @@ class _SelectSheetState extends State<_SelectSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AppSheetHeader(
-            _select.placeholder ?? 'Choose an option',
+            _title,
             padding: EdgeInsets.zero,
             trailing: AppIconButton(
               icon: AppIcons.dismiss,
@@ -242,29 +317,7 @@ class _SelectSheetState extends State<_SelectSheet> {
                 style: AppText.caption.copyWith(color: tokens.textSecondary),
               ),
             ),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final option in _select.options)
-                    AppListRow(
-                      label: option.label,
-                      subtitle: option.description,
-                      selected: _chosen.contains(option.value),
-                      trailing: _chosen.contains(option.value)
-                          ? Icon(
-                              AppIcons.check,
-                              size: AppSizes.icon16,
-                              color: tokens.accent,
-                            )
-                          : null,
-                      onTap: () => _toggle(option.value),
-                    ),
-                ],
-              ),
-            ),
-          ),
+          Flexible(child: SingleChildScrollView(child: _list(tokens))),
           if (multi) ...[
             const SizedBox(height: AppSpacing.s12),
             AppButton(

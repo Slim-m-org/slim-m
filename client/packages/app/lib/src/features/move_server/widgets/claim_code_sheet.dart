@@ -70,7 +70,10 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   bool _busy = false;
   String? _refused;
   String? _failure;
-  api.DiscordClaimPreview? _found;
+
+  /// Whose account it is, and the code that said so: a claim cannot be taken
+  /// back, so it only ever goes to the account that was shown.
+  ({String code, api.DiscordClaimPreview account})? _found;
   api.DiscordClaim? _claimed;
 
   @override
@@ -83,10 +86,9 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   /// where another one is typed.
   Future<void> _ask(
     String what,
-    Future<void> Function(MoveServerActions actions, String code) request,
+    Future<void> Function(MoveServerActions actions) request,
   ) async {
-    final code = _code.text.trim();
-    if (_busy || code.isEmpty) return;
+    if (_busy) return;
     setState(() {
       _busy = true;
       _refused = null;
@@ -95,8 +97,8 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
     String? refused;
     String? failure;
     try {
-      await request(ref.read(moveServerActionsProvider), code);
-    } on api.ApiException catch (error, stack) {
+      await request(ref.read(moveServerActionsProvider));
+    } on Object catch (error, stack) {
       final said = reportFailureSentence(api.LogTag.ui, what, error, stack);
       switch (error) {
         case api.NotFoundException():
@@ -104,7 +106,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
         case api.BadRequestException() ||
             api.ConflictException() ||
             api.ForbiddenException():
-          refused = sentenceCase(error.message);
+          refused = sentenceCase((error as api.ApiException).message);
         default:
           failure = said;
       }
@@ -118,14 +120,17 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
     });
   }
 
-  Future<void> _lookUp() => _ask(
-    'look up the code',
-    (actions, code) async => _found = await actions.lookUpClaim(code),
-  );
+  Future<void> _lookUp() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    await _ask('look up the code', (actions) async {
+      _found = (code: code, account: await actions.lookUpClaim(code));
+    });
+  }
 
-  Future<void> _claim() => _ask(
+  Future<void> _claim(String code) => _ask(
     'claim the account',
-    (actions, code) async => _claimed = await actions.claim(code),
+    (actions) async => _claimed = await actions.claim(code),
   );
 
   @override
@@ -141,7 +146,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: switch ((_claimed, _found)) {
         (final claimed?, _) => _done(claimed),
-        (_, final found?) => _question(found),
+        (_, (:final code, :final account)?) => _question(code, account),
         _ => _form(),
       },
     ),
@@ -162,6 +167,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
         counterNearLimit: false,
         autofocus: true,
         autocorrect: false,
+        enabled: !_busy,
         mono: true,
         semanticLabel: 'Claim code',
         errorText: _refused,
@@ -192,7 +198,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   ];
 
   /// Whose account it is, before the one step nobody can take back.
-  List<Widget> _question(api.DiscordClaimPreview found) {
+  List<Widget> _question(String code, api.DiscordClaimPreview found) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return [
       const AppSheetHeader(
@@ -254,7 +260,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
               variant: AppButtonVariant.primary,
               full: true,
               busy: _busy,
-              onPressed: _claim,
+              onPressed: () => _claim(code),
             ),
           ),
         ],

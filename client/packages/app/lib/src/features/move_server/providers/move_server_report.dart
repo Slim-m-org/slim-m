@@ -133,6 +133,11 @@ const _parts = {
           'show the time of the message above.',
     ),
     'picture' => (title: thing, detail: said),
+    'everyone_held_back' => (
+      title: 'Allowed on Discord, not here: ${d.detail}.',
+      detail: null,
+    ),
+    'everyone_kept' => (title: said, detail: null),
     'role_rights' => (title: d.subject, detail: rightsWithoutAPlace(d.detail)),
     // A channel, which can be called like one of the parts.
     'not_read' when d.detail == 'pins' => (

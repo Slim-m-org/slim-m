@@ -4,6 +4,8 @@
 /// docs/decisions/0083-bot-token-reissue-select-menus-and-forms.md.
 library;
 
+import 'models_bot_form.dart';
+
 enum ComponentButtonStyle {
   primary,
   secondary,
@@ -83,11 +85,22 @@ class MessageSelect {
     this.minValues = 1,
     this.maxValues = 1,
     this.disabled = false,
+    this.picks,
+    this.channelKinds = const [],
   });
 
   final String customId;
   final String? placeholder;
+
+  /// For a menu that [picks], a few of them for a build without that.
   final List<SelectChoice> options;
+
+  /// Set where the choice is people, roles or channels: the reader's own list
+  /// is offered, and the values are ids.
+  final BotFieldKind? picks;
+
+  /// Which kinds of channel are taken; empty for all.
+  final List<String> channelKinds;
 
   /// Zero lets a member choose nothing.
   final int minValues;
@@ -100,12 +113,18 @@ class MessageSelect {
   factory MessageSelect.fromJson(Map<String, dynamic> json) => MessageSelect(
         customId: json['custom_id'] as String,
         placeholder: json['placeholder'] as String?,
-        options: (json['options'] as List<dynamic>)
+        options: (json['options'] as List<dynamic>? ?? const [])
             .map((o) => SelectChoice.fromJson(o as Map<String, dynamic>))
             .toList(growable: false),
         minValues: json['min_values'] as int? ?? 1,
         maxValues: json['max_values'] as int? ?? 1,
         disabled: json['disabled'] as bool? ?? false,
+        // One this build does not know is left to the options.
+        picks: BotFieldKind.values
+            .where((kind) => kind.isPicked && kind.wire == json['picks'])
+            .firstOrNull,
+        channelKinds: (json['channel_kinds'] as List<dynamic>? ?? const [])
+            .cast<String>(),
       );
 }
 

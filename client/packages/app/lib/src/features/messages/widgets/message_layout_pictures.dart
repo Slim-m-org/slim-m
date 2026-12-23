@@ -33,7 +33,10 @@ class LayoutGalleryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = items.take(_maxPictures).toList(growable: false);
     if (shown.isEmpty) return const SizedBox.shrink();
-    if (shown.length == 1) return _Picture(shown.single, scope);
+    if (shown.length == 1) {
+      final only = shown.single;
+      return _Picture(only, scope, key: ValueKey(pictureContent(only)));
+    }
     final siblings = [
       for (final item in shown)
         if (_own(item, scope) case final own?)
@@ -58,8 +61,14 @@ class LayoutGalleryView extends StatelessWidget {
             spacing: gap,
             runSpacing: gap,
             children: [
-              for (final item in shown)
-                _Picture(item, scope, tileEdge: edge, siblings: siblings),
+              for (final (place, item) in shown.indexed)
+                _Picture(
+                  item,
+                  scope,
+                  key: ValueKey((place, pictureContent(item))),
+                  tileEdge: edge,
+                  siblings: siblings,
+                ),
             ],
           ),
         );
@@ -78,7 +87,14 @@ class LayoutThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: _thumbnailEdge,
-    child: FittedBox(child: _Picture(picture, scope, tileEdge: _thumbnailTile)),
+    child: FittedBox(
+      child: _Picture(
+        picture,
+        scope,
+        key: ValueKey(pictureContent(picture)),
+        tileEdge: _thumbnailTile,
+      ),
+    ),
   );
 }
 
@@ -88,10 +104,16 @@ api.Attachment? _own(api.LayoutPicture picture, LayoutScope scope) {
   return own != null && picture.spoiler ? own.asSpoiler : own;
 }
 
+/// Tells one picture from another. A cover belongs to what is behind it, so a
+/// picture put in the place of a shown one starts out covered.
+String pictureContent(api.LayoutPicture picture) =>
+    picture.attachmentId ?? picture.imageToken ?? picture.description ?? '';
+
 class _Picture extends StatefulWidget {
   const _Picture(
     this.picture,
     this.scope, {
+    super.key,
     this.tileEdge,
     this.siblings = const [],
   });
@@ -112,26 +134,27 @@ class _PictureState extends State<_Picture> {
   Widget build(BuildContext context) {
     final picture = widget.picture;
     if (_own(picture, widget.scope) case final own?) {
-      final view = AttachmentView(
+      return AttachmentView(
         attachment: own,
         siblings: widget.siblings,
         messageId: widget.scope.messageId,
         tileEdge: widget.tileEdge,
+        description: picture.description,
       );
-      final said = picture.description;
-      if (said == null) return view;
-      return Semantics(container: true, label: said, child: view);
     }
     final token = picture.imageToken;
-    if (token == null) return _NotLoaded(picture.description, widget.tileEdge);
+    final lost = _NotLoaded(picture.description, widget.tileEdge);
+    if (token == null) return lost;
     final view = ProxiedImage(
       token: token,
       description: picture.description,
       tileEdge: widget.tileEdge,
+      lost: lost,
     );
     if (!picture.spoiler || _revealed) return view;
     return AttachmentSpoilerCover(
-      filename: picture.description ?? 'a picture',
+      // Its description would say what the cover hides.
+      filename: 'a picture',
       onReveal: () => setState(() => _revealed = true),
       child: view,
     );

@@ -9,8 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/labeled_field.dart';
-import '../../app_commands/providers/app_command_draft.dart';
-import '../../app_commands/widgets/app_command_pickers.dart';
+import 'bot_pick_list.dart';
 import 'message_text.dart';
 
 String botFieldLabel(api.BotFormField field) =>
@@ -49,7 +48,18 @@ class BotFormChoiceField extends StatelessWidget {
     api.BotFieldKind.checkbox => _tick(context),
     api.BotFieldKind.radio ||
     api.BotFieldKind.checkboxes => _labelled(_InSight(this)),
-    _ => _labelled(_Picked(this)),
+    _ => _labelled(
+      BotPickList(
+        label: field.label,
+        kind: field.kind,
+        options: field.options,
+        channelKinds: field.channelKinds,
+        maxValues: field.maxValues,
+        chosen: chosen,
+        enabled: enabled,
+        onChosen: onChosen,
+      ),
+    ),
   };
 
   Widget _labelled(Widget child) =>
@@ -67,7 +77,7 @@ class BotFormChoiceField extends StatelessWidget {
   String? get _hint {
     final (min, max) = (field.minValues, field.maxValues);
     if (max <= 1) return null;
-    if (min <= 1) return 'Up to $max.';
+    if (min <= 1) return max == field.options.length ? null : 'Up to $max.';
     return min == max ? 'Choose $max.' : 'Choose $min to $max.';
   }
 
@@ -166,101 +176,4 @@ class _InSight extends StatelessWidget {
         ),
         onTap: host.enabled ? () => _toggle(option.value) : null,
       );
-}
-
-/// A menu, people, roles or channels: what is chosen, and a field to find
-/// more while there is room for more.
-class _Picked extends StatefulWidget {
-  const _Picked(this.host);
-
-  final BotFormChoiceField host;
-
-  @override
-  State<_Picked> createState() => _PickedState();
-}
-
-class _PickedState extends State<_Picked> {
-  String _search = '';
-
-  BotFormChoiceField get _host => widget.host;
-
-  late final _option = api.AppCommandOption(
-    name: _host.field.label,
-    type: switch (_host.field.kind) {
-      api.BotFieldKind.person => api.AppCommandOptionType.user,
-      api.BotFieldKind.role => api.AppCommandOptionType.role,
-      api.BotFieldKind.personOrRole => api.AppCommandOptionType.mentionable,
-      api.BotFieldKind.channel => api.AppCommandOptionType.channel,
-      _ => api.AppCommandOptionType.text,
-    },
-    choices: [
-      for (final option in _host.field.options)
-        api.AppCommandChoice(name: option.label, value: option.value),
-    ],
-    channelTypes: [
-      for (final kind in _host.field.channelKinds)
-        kind == 'voice' ? kDiscordVoice : kDiscordText,
-    ],
-  );
-
-  late final _details = <Object, String>{
-    for (final option in _host.field.options)
-      if (option.description case final said?) option.value: said,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final chosen = _host.chosen;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.s4,
-      children: [
-        for (final value in chosen)
-          _picker(
-            key: ValueKey(value),
-            entry: AppCommandEntry(picked: value),
-            // Its only change is to be cleared.
-            onChanged: (_) => _host.onChosen([
-              for (final one in chosen)
-                if (one != value) one,
-            ]),
-          ),
-        if (chosen.length < _host.field.maxValues)
-          _picker(
-            key: const ValueKey('find'),
-            entry: AppCommandEntry(text: _search),
-            onChanged: (entry) {
-              final picked = entry.picked;
-              setState(() => _search = picked == null ? entry.text : '');
-              if (picked != null) _host.onChosen([...chosen, '$picked']);
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _picker({
-    required Key key,
-    required AppCommandEntry entry,
-    required ValueChanged<AppCommandEntry> onChanged,
-  }) {
-    final slot = AppCommandSlot(
-      option: _option,
-      entry: entry,
-      onChanged: onChanged,
-      enabled: _host.enabled,
-      taken: entry.picked == null ? {..._host.chosen} : const {},
-      details: _details,
-    );
-    return KeyedSubtree(
-      key: key,
-      child: switch (_host.field.kind) {
-        api.BotFieldKind.person ||
-        api.BotFieldKind.role ||
-        api.BotFieldKind.personOrRole => PersonOrRolePicker(slot: slot),
-        api.BotFieldKind.channel => ChannelPicker(slot: slot),
-        _ => ChoicePicker(slot: slot),
-      },
-    );
-  }
 }

@@ -39,6 +39,29 @@ class MessageLayout extends StatelessWidget {
   );
 }
 
+/// All that [pieces] show, so that a frame whose content changed while it was
+/// open is covered again.
+String _contentOf(List<api.LayoutPiece> pieces) => [
+  for (final piece in pieces)
+    switch (piece) {
+      api.LayoutText(:final content) => content,
+      api.LayoutSection(:final texts, :final thumbnail, :final button) => [
+        ...texts,
+        if (thumbnail != null) pictureContent(thumbnail),
+        ?button?.label,
+      ].join('\n'),
+      api.LayoutGallery(:final items) => items.map(pictureContent).join('\n'),
+      api.LayoutFile(:final attachmentId) => attachmentId,
+      api.LayoutContainer(:final pieces) => _contentOf(pieces),
+      api.LayoutRow(:final row) => [
+        for (final button in row.buttons) button.label,
+        for (final option in row.select?.options ?? const <api.SelectChoice>[])
+          option.label,
+      ].join('\n'),
+      api.LayoutDivider() => '',
+    },
+].join('\n');
+
 class _Pieces extends StatelessWidget {
   const _Pieces(this.pieces, this.scope);
 
@@ -76,9 +99,17 @@ class _Pieces extends StatelessWidget {
     api.LayoutText(:final content) => _LayoutBody(content, scope),
     final api.LayoutSection section => _Section(section, scope),
     api.LayoutGallery(:final items) => LayoutGalleryView(items, scope),
-    final api.LayoutFile file => _File(file, scope),
+    final api.LayoutFile file => _File(
+      file,
+      scope,
+      key: ValueKey(file.attachmentId),
+    ),
     api.LayoutDivider(:final line, :final large) => _Divider(line, large),
-    final api.LayoutContainer container => _Container(container, scope),
+    final api.LayoutContainer container => _Container(
+      container,
+      scope,
+      key: ValueKey(_contentOf(container.pieces)),
+    ),
     api.LayoutRow() => _Controls([
       for (final piece in group.cast<api.LayoutRow>()) piece.row,
     ], scope),
@@ -172,7 +203,7 @@ class _Section extends StatelessWidget {
 
 /// A file is shown as one, also when it is a picture; a gallery shows those.
 class _File extends StatefulWidget {
-  const _File(this.file, this.scope);
+  const _File(this.file, this.scope, {super.key});
 
   final api.LayoutFile file;
   final LayoutScope scope;
@@ -219,7 +250,7 @@ class _Divider extends StatelessWidget {
 }
 
 class _Container extends StatefulWidget {
-  const _Container(this.container, this.scope);
+  const _Container(this.container, this.scope, {super.key});
 
   final api.LayoutContainer container;
   final LayoutScope scope;

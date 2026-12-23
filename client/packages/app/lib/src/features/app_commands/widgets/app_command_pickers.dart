@@ -35,6 +35,7 @@ class AppCommandSlot {
     this.problem,
     this.onSubmitted,
     this.autofocus = false,
+    this.staysOpen = false,
     this.taken = const {},
     this.details = const {},
   });
@@ -46,6 +47,9 @@ class AppCommandSlot {
   final String? problem;
   final VoidCallback? onSubmitted;
   final bool autofocus;
+
+  /// Another value can be picked after this one.
+  final bool staysOpen;
 
   /// Values picked elsewhere, which are not offered again.
   final Set<Object> taken;
@@ -67,9 +71,12 @@ AppCommandPickField _field(
 }) => AppCommandPickField(
   label: slot.option.name,
   text: slot.entry.text,
-  chosen: slot.entry.picked == null
-      ? null
-      : all.where((p) => p.value == slot.entry.picked).firstOrNull,
+  chosen: switch (slot.entry.picked) {
+    null => null,
+    final picked =>
+      all.where((p) => p.value == picked).firstOrNull ??
+          _unknown(picked, busy: busy),
+  },
   picks: [
     for (final pick in all)
       if (!slot.taken.contains(pick.value) && matching(pick)) pick,
@@ -79,6 +86,7 @@ AppCommandPickField _field(
   emptyMessage: emptyMessage,
   enabled: slot.enabled,
   autofocus: slot.autofocus,
+  staysOpen: slot.staysOpen,
   errorText: slot.problem,
   onText: (text) => slot.onChanged(AppCommandEntry(text: text)),
   onPick: (pick) =>
@@ -87,13 +95,32 @@ AppCommandPickField _field(
   onSubmitted: slot.onSubmitted,
 );
 
+/// Something chosen that this person has no name for, such as a channel they
+/// cannot see. The server refuses it, so it stands there to be taken out.
+AppCommandPick _unknown(Object value, {required bool busy}) {
+  final label = busy ? 'Loading...' : 'Not available';
+  return AppCommandPick(
+    value: value,
+    label: label,
+    body: _NamedRow(name: label, quiet: true),
+  );
+}
+
 /// A plain row: an icon or a dot, and the name.
 class _NamedRow extends StatelessWidget {
-  const _NamedRow({required this.name, this.leading, this.detail});
+  const _NamedRow({
+    required this.name,
+    this.leading,
+    this.detail,
+    this.quiet = false,
+  });
 
   final String name;
   final Widget? leading;
   final String? detail;
+
+  /// Says something about the field and names nothing.
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +134,9 @@ class _NamedRow extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.ui.copyWith(color: tokens.textPrimary),
+            style: AppText.ui.copyWith(
+              color: quiet ? tokens.textSecondary : tokens.textPrimary,
+            ),
           ),
         ),
         if (detail case final detail?)

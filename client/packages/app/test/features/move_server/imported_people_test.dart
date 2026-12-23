@@ -3,6 +3,7 @@
 /// have to answer, and the one-time code from both ends.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -41,7 +42,7 @@ Future<List<_Request>> _pump(
   int permissions = 0,
   bool codes = true,
   bool discordSignIn = true,
-  http.Response Function(String path)? answer,
+  FutureOr<http.Response> Function(String path)? answer,
 }) async {
   tester.view.physicalSize = const Size(500, 1000);
   tester.view.devicePixelRatio = 1;
@@ -77,7 +78,7 @@ Future<List<_Request>> _pump(
                   ? const {}
                   : jsonDecode(request.body) as Map<String, dynamic>,
             ));
-            return answer?.call(path) ?? http.Response('', 204);
+            return await answer?.call(path) ?? http.Response('', 204);
           });
           ref.onDispose(client.close);
           return client;
@@ -280,6 +281,64 @@ void main() {
     expect(find.text('You are Priya'), findsOneWidget);
     expect(find.textContaining('1,204 messages'), findsOneWidget);
     expect(find.textContaining('Helpers'), findsOneWidget);
+  });
+
+  Future<List<_Request>> openClaim(
+    WidgetTester tester,
+    FutureOr<http.Response> Function(String path) answer,
+  ) async {
+    final requests = await _pump(
+      tester,
+      (context) => TextButton(
+        onPressed: () => showClaimAccountSheet(context),
+        child: const Text('open'),
+      ),
+      answer: answer,
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    return requests;
+  }
+
+  const field = Key('claim-code-field');
+  const priya = {'user_id': 'u9', 'display_name': 'Priya', 'messages': 3};
+
+  testWidgets('only the code that was looked up is claimed', (tester) async {
+    final preview = Completer<http.Response>();
+    final requests = await openClaim(
+      tester,
+      (path) => path.endsWith('preview')
+          ? preview.future
+          : jsonHttpResponse({...priya, 'held_back': const <String>[]}),
+    );
+    await tester.enterText(find.byKey(field), 'first');
+    await tester.pump();
+    await tester.tap(find.text('Look it up'));
+    await tester.pump();
+    // Something else writes into it, although it takes no typing now.
+    final input = tester.widget<AppInput>(find.byKey(field));
+    expect(input.enabled, isFalse, reason: 'locked during the lookup');
+    input.controller!.text = 'second';
+    preview.complete(jsonHttpResponse(priya));
+    await settle(tester);
+    expect(find.text('Priya'), findsOneWidget);
+    await tester.tap(find.text('Claim'));
+    await settle(tester);
+    expect(requests.last.$1, 'POST /me/discord-claim');
+    expect(requests.last.$2, {'code': 'first'});
+  });
+
+  testWidgets('an answer of the wrong shape is a failure to try again', (
+    tester,
+  ) async {
+    await openClaim(tester, (_) => jsonHttpResponse({'display_name': 7}));
+    await tester.enterText(find.byKey(field), 'ab');
+    await tester.pump();
+    await tester.tap(find.text('Look it up'));
+    await settle(tester);
+    expect(find.text('Could not look up the code.'), findsOneWidget);
+    final input = tester.widget<AppInput>(find.byKey(field));
+    expect(input.enabled, isTrue);
   });
 
   testWidgets('connections name both ways to old messages', (tester) async {

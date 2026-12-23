@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -13,6 +14,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../api_failure.dart';
 import '../../../ids.dart';
 import '../../../providers/live_events.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/labeled_field.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../members/providers/user_profiles.dart';
@@ -27,6 +29,8 @@ Future<void> showBotFormSheet(BuildContext context, BotFormRequest request) =>
     showAppSheet<void>(
       context,
       scrolls: true,
+      // A drag would close it without the question about what was entered.
+      enableDrag: false,
       builder: (context) => _BotFormSheet(request: request),
     );
 
@@ -72,9 +76,44 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
         :final interactionId,
       ) when interactionId == _submissionId) {
         _timer?.cancel();
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) _close();
       }
     });
+  }
+
+  void _close() {
+    final sheet = ModalRoute.of(context);
+    // The question below may be open over the form.
+    Navigator.of(context)
+      ..popUntil((route) => route == sheet)
+      ..pop();
+  }
+
+  /// Whether closing now would lose something. What was sent is with the bot.
+  bool get _unsent =>
+      !_busy &&
+      widget.request.form.fields.any((field) {
+        final id = field.customId;
+        if (_controllers[id] case final typed?) {
+          return typed.text != (field.value ?? '');
+        }
+        if (_ticked[id] case final ticked?) {
+          return ticked != (field.value == 'true');
+        }
+        return !listEquals(_chosen[id] ?? field.chosen, field.chosen);
+      });
+
+  Future<void> _askThenClose(bool closed) async {
+    if (closed) return;
+    final leave = await confirmChoice(
+      context,
+      title: 'Close this form?',
+      message: 'What you entered was not sent and is lost.',
+      confirmLabel: 'Close form',
+      cancelLabel: 'Keep editing',
+      confirmVariant: AppButtonVariant.danger,
+    );
+    if (leave && mounted) _close();
   }
 
   @override
@@ -153,6 +192,14 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final form = widget.request.form;
+    return PopScope(
+      canPop: !_unsent,
+      onPopInvokedWithResult: (closed, _) => unawaited(_askThenClose(closed)),
+      child: _body(tokens, form),
+    );
+  }
+
+  Widget _body(AppTokens tokens, api.BotForm form) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -171,7 +218,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
               icon: AppIcons.dismiss,
               semanticLabel: 'Close',
               tooltip: 'Close',
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
           Padding(

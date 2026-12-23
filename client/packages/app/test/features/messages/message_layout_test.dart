@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -51,6 +52,7 @@ Future<List<Map<String, dynamic>>> _pump(
   int status = 200,
   List<api.Attachment> attachments = const [],
   List<api.ComponentRow> components = const [],
+  Uint8List? picture,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -64,7 +66,9 @@ Future<List<Map<String, dynamic>>> _pump(
     ProviderScope(
       overrides: [
         liveEventsProvider.overrideWithValue(events.stream),
-        linkPreviewImageBytesProvider.overrideWith((ref, token) async => null),
+        linkPreviewImageBytesProvider.overrideWith(
+          (ref, token) async => picture,
+        ),
         apiProvider.overrideWith((ref) {
           final client = testApi((request) async {
             if (request.method == 'GET') {
@@ -80,27 +84,29 @@ Future<List<Map<String, dynamic>>> _pump(
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
-          body: SingleChildScrollView(
-            child: MessageRow(
-              message: message(content: 'flat text'),
-              grouped: false,
-              showNewDivider: false,
-              knownUsernames: const {'ana'},
-              actions: noActions,
-              editing: false,
-              callbacks: MessageRowCallbacks(
-                onRetry: () {},
-                onDiscard: () {},
-                onPickReaction: (_) {},
-                onReactionTap: (_) {},
-                onVote: (_) {},
-                onSubmitEdit: (_) {},
-                onCancelEdit: () {},
-              ),
-              extras: MessageExtras(
-                layout: layout,
-                attachments: attachments,
-                components: components,
+          body: SelectionArea(
+            child: SingleChildScrollView(
+              child: MessageRow(
+                message: message(content: 'flat text'),
+                grouped: false,
+                showNewDivider: false,
+                knownUsernames: const {'ana'},
+                actions: noActions,
+                editing: false,
+                callbacks: MessageRowCallbacks(
+                  onRetry: () {},
+                  onDiscard: () {},
+                  onPickReaction: (_) {},
+                  onReactionTap: (_) {},
+                  onVote: (_) {},
+                  onSubmitEdit: (_) {},
+                  onCancelEdit: () {},
+                ),
+                extras: MessageExtras(
+                  layout: layout,
+                  attachments: attachments,
+                  components: components,
+                ),
               ),
             ),
           ),
@@ -273,6 +279,159 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the keyboard does not reach into a hidden frame', (
+    tester,
+  ) async {
+    final requests = await _pump(tester, const [
+      api.LayoutContainer(
+        spoiler: true,
+        pieces: [
+          api.LayoutRow(api.ComponentRow(buttons: [_join])),
+        ],
+      ),
+    ]);
+    const ring = Key('spoiler-focus-ring');
+    Future<bool> ringAfter(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await _settle(tester);
+      return find.byKey(ring).evaluate().isNotEmpty;
+    }
+
+    var stops = 0;
+    while (!await ringAfter(LogicalKeyboardKey.tab)) {
+      expect(++stops, lessThan(20), reason: 'the cover shows its focus');
+    }
+    await ringAfter(LogicalKeyboardKey.enter);
+    expect(find.bySemanticsLabel(RegExp('^Spoiler, ')), findsNothing);
+    expect(requests, isEmpty, reason: 'that press only uncovered it');
+    for (var i = 0; i < 20 && requests.isEmpty; i++) {
+      await ringAfter(LogicalKeyboardKey.tab);
+      await ringAfter(LogicalKeyboardKey.enter);
+    }
+    expect(requests.single['custom_id'], 'join', reason: 'now it can be');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no stop of the keyboard presses what is hidden', (tester) async {
+    final requests = await _pump(tester, const [
+      api.LayoutContainer(
+        spoiler: true,
+        pieces: [
+          api.LayoutRow(api.ComponentRow(buttons: [_join])),
+        ],
+      ),
+    ]);
+    final hidden = tester.element(find.text('Join'));
+    for (var i = 0; i < 20; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      var inside = false;
+      hidden.visitAncestorElements((one) {
+        inside |= one == focused && one.widget is Focus;
+        return one.widget is! ExcludeFocus;
+      });
+      expect(inside, isFalse, reason: 'stop $i');
+    }
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('a copy leaves out what is hidden', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await _pump(tester, const [
+      api.LayoutText('Who did it?'),
+      api.LayoutContainer(
+        spoiler: true,
+        pieces: [api.LayoutText('The butler')],
+      ),
+      api.LayoutText('The end'),
+    ]);
+    final area = tester.state<SelectionAreaState>(
+      find.bySubtype<SelectionArea>(),
+    );
+    area.selectableRegion.selectAll();
+    // ignore: deprecated_member_use
+    area.selectableRegion.copySelection(SelectionChangedCause.keyboard);
+    await _settle(tester);
+    expect(copied, contains('Who did it?'));
+    expect(copied, contains('The end'));
+    expect(copied, isNot(contains('butler')));
+  });
+
+  testWidgets('what is put in the place of a shown spoiler is covered', (
+    tester,
+  ) async {
+    final cover = find.bySemanticsLabel(RegExp('^Spoiler, '));
+    for (final (first, second) in const [
+      (
+        api.LayoutContainer(spoiler: true, pieces: [api.LayoutText('one')]),
+        api.LayoutContainer(spoiler: true, pieces: [api.LayoutText('two')]),
+      ),
+      (
+        api.LayoutFile(attachmentId: 'f1', spoiler: true),
+        api.LayoutFile(attachmentId: 'f2', spoiler: true),
+      ),
+      (
+        api.LayoutGallery([api.LayoutPicture(imageToken: 'a', spoiler: true)]),
+        api.LayoutGallery([api.LayoutPicture(imageToken: 'b', spoiler: true)]),
+      ),
+    ]) {
+      const files = [_notes, _other];
+      await _pump(tester, [first], attachments: files);
+      expect(cover, findsOneWidget);
+      await tester.tap(cover);
+      await _settle(tester);
+      expect(cover, findsNothing);
+      await _pump(tester, [first], attachments: files);
+      expect(cover, findsNothing, reason: 'the same one stays open');
+      await _pump(tester, [second], attachments: files);
+      expect(cover, findsOneWidget, reason: '$second');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a picture that does not load keeps its description', (
+    tester,
+  ) async {
+    for (final broken in [
+      null,
+      Uint8List.fromList(utf8.encode('no picture')),
+    ]) {
+      await _pump(tester, const [
+        api.LayoutGallery([
+          api.LayoutPicture(imageToken: 't', description: 'A red cup'),
+        ]),
+        api.LayoutGallery([
+          api.LayoutPicture(imageToken: 'u', description: 'One'),
+          api.LayoutPicture(imageToken: 'v', description: 'Two'),
+        ]),
+      ], picture: broken);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await _settle(tester);
+      expect(find.text('A red cup'), findsOneWidget, reason: '$broken');
+      expect(find.bySemanticsLabel('One'), findsOneWidget);
+      expect(find.bySemanticsLabel('Two'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a picture the server does not load is described', (
     tester,
   ) async {
@@ -293,45 +452,66 @@ void main() {
     expect(find.textContaining('piece 40.'), findsNothing);
   });
 
-  testWidgets('everything fits a small phone with large text', (tester) async {
-    const long = 'Averyveryverylongwordwithoutanyspaceinitatall';
-    await _pump(
+  for (final (width, scale) in const [
+    (320.0, 2.0),
+    (320.0, 3.0),
+    (390.0, 3.0),
+    (700.0, 3.0),
+  ]) {
+    testWidgets('everything fits $width wide with text at $scale', (
       tester,
-      const [
-        api.LayoutContainer(
-          accent: api.EmbedAccent.blue,
-          pieces: [
-            api.LayoutText('# $long'),
-            api.LayoutSection(
-              texts: [long, long, long],
-              thumbnail: api.LayoutPicture(imageToken: 't'),
-            ),
-            api.LayoutSection(texts: [long], button: _join),
-            api.LayoutGallery([
-              api.LayoutPicture(imageToken: 'a'),
-              api.LayoutPicture(imageToken: 'b', spoiler: true),
-              api.LayoutPicture(imageToken: 'c'),
-            ]),
-            api.LayoutFile(attachmentId: 'f1'),
-            api.LayoutRow(
-              api.ComponentRow(
-                buttons: [
-                  _join,
-                  api.MessageButton(
-                    label: long,
-                    style: api.ComponentButtonStyle.primary,
-                    customId: 'x',
-                  ),
-                ],
+    ) async {
+      const long = 'Averyveryverylongwordwithoutanyspaceinitatall';
+      await _pump(
+        tester,
+        const [
+          api.LayoutContainer(
+            accent: api.EmbedAccent.blue,
+            pieces: [
+              api.LayoutText('# $long'),
+              api.LayoutSection(
+                texts: [long, long, long],
+                thumbnail: api.LayoutPicture(imageToken: 't'),
               ),
-            ),
-          ],
-        ),
-      ],
-      size: const Size(320, 4000),
-      textScale: 2,
-      attachments: const [_notes],
-    );
-    expect(tester.takeException(), isNull);
-  });
+              api.LayoutSection(texts: [long], button: _join),
+              api.LayoutGallery([
+                api.LayoutPicture(imageToken: 'a'),
+                api.LayoutPicture(imageToken: 'b', spoiler: true),
+                api.LayoutPicture(imageToken: 'c', description: long),
+              ]),
+              api.LayoutGallery([api.LayoutPicture(description: long)]),
+              api.LayoutText('-# $long $long'),
+              api.LayoutRow(
+                api.ComponentRow(
+                  select: api.MessageSelect(
+                    customId: 's',
+                    placeholder: long,
+                    options: [],
+                    picks: api.BotFieldKind.person,
+                  ),
+                ),
+              ),
+              api.LayoutFile(attachmentId: 'f1'),
+              api.LayoutRow(
+                api.ComponentRow(
+                  buttons: [
+                    _join,
+                    api.MessageButton(
+                      label: long,
+                      style: api.ComponentButtonStyle.primary,
+                      customId: 'x',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+        size: Size(width, 9000),
+        textScale: scale,
+        attachments: const [_notes],
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

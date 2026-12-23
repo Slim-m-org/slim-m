@@ -169,6 +169,20 @@ void main() {
     expect(reportGroupOf('tomorrow'), ReportGroup.other);
   });
 
+  test('what everyone may not do here is said the right way round', () {
+    const held = api.DiscordImportDifference(
+      kind: 'everyone_held_back',
+      count: 1,
+      subject: '@everyone',
+      detail: 'kick members, manage messages',
+    );
+    expect(
+      reportLine(held).title,
+      'Allowed on Discord, not here: kick members, manage messages.',
+    );
+    expect(reportLine(held).detail, isNull);
+  });
+
   testWidgets('what is here can be removed whatever the newest copy was', (
     tester,
   ) async {
@@ -336,8 +350,8 @@ void main() {
     expect(
       line('role_rights', 'Helpers', many).detail,
       'slim-m has no separate right for these. '
-      'Embed links and send polls come with "Send messages". '
-      'Mute members and time out members come with "Remove members". '
+      '"Embed links" and "Send polls" come with "Send messages". '
+      '"Mute members" and "Time out members" come with "Remove members". '
       'Nothing here answers to: priority speaker, something new.',
     );
     expect(line('channel_left_out', 'hub', 'slim-m has no such channel'), (

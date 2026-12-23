@@ -24,6 +24,7 @@ class ProxiedImage extends ConsumerStatefulWidget {
     required this.token,
     this.description,
     this.tileEdge,
+    this.lost,
   });
 
   final String token;
@@ -35,12 +36,31 @@ class ProxiedImage extends ConsumerStatefulWidget {
   /// the picture is on its way. Null draws it at its own shape.
   final double? tileEdge;
 
+  /// Stands in for a picture that did not load. Without it nothing does.
+  final Widget? lost;
+
   @override
   ConsumerState<ProxiedImage> createState() => _ProxiedImageState();
 }
 
 class _ProxiedImageState extends ConsumerState<ProxiedImage> {
   bool _revealed = false;
+
+  /// The bytes came and are no picture.
+  bool _broken = false;
+
+  @override
+  void didUpdateWidget(ProxiedImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token) _broken = false;
+  }
+
+  void _onBroken() {
+    if (_broken || widget.lost == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _broken = true);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,9 +84,10 @@ class _ProxiedImageState extends ConsumerState<ProxiedImage> {
       edge ?? kInlineImageMax,
       scale: previewScale,
     );
-    final bytes = ref
-        .watch(linkPreviewImageBytesProvider(widget.token))
-        .valueOrNull;
+    final loaded = ref.watch(linkPreviewImageBytesProvider(widget.token));
+    final bytes = loaded.valueOrNull;
+    final gone = _broken || (bytes == null && !loaded.isLoading);
+    if (widget.lost case final lost? when gone) return lost;
     if (edge != null) {
       return _framed(
         BoxConstraints.tight(Size.square(edge)),
@@ -92,7 +113,10 @@ class _ProxiedImageState extends ConsumerState<ProxiedImage> {
       image: picture,
       fit: BoxFit.cover,
       semanticLabel: widget.description,
-      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+      errorBuilder: (context, error, stackTrace) {
+        _onBroken();
+        return const SizedBox.shrink();
+      },
     ),
   );
 

@@ -28,6 +28,12 @@ class HeadingBlock extends MarkdownBlock {
   final String text;
 }
 
+/// `-#` lines: smaller and quieter text, as bots put below a message.
+class SmallTextBlock extends MarkdownBlock {
+  const SmallTextBlock(this.text);
+  final String text;
+}
+
 class QuoteBlock extends MarkdownBlock {
   const QuoteBlock(this.text);
   final String text;
@@ -73,6 +79,7 @@ class ListBlock extends MarkdownBlock {
 
 final RegExp _fenceMark = RegExp(r'^\s*```');
 final RegExp _task = RegExp(r'^\[([ xX])\][ \t]+(.*)$');
+final RegExp _small = RegExp(r'^-#[ \t]+(.*)$');
 final RegExp _heading = RegExp(r'^(#{1,3})[ \t]+(.*)$');
 
 /// `(?:>[ \t]?)+` rather than one `>`: quotes nest, and stripping only the
@@ -134,12 +141,15 @@ class _BlockSplitter {
   final List<MarkdownBlock> _blocks = [];
   final List<String> _paragraph = [];
   final List<String> _quote = [];
+  final List<String> _smallText = [];
   final List<ListItem> _listItems = [];
   bool _listOrdered = false;
 
   void addLine(String line) {
     _line++;
     if (notes && _takeFence(line)) return;
+    if (!notes && _takeSmallText(line)) return;
+    _flushSmallText();
     if (_takeHeading(line) || _takeQuote(line)) return;
     _flushQuote();
     if (_takeListItem(line)) return;
@@ -150,6 +160,7 @@ class _BlockSplitter {
   List<MarkdownBlock> finish() {
     _closeFence();
     _flushParagraph();
+    _flushSmallText();
     _flushQuote();
     _flushList();
     return _blocks;
@@ -188,6 +199,22 @@ class _BlockSplitter {
     _flushList();
     _blocks.add(HeadingBlock(heading.group(1)!.length, heading.group(2)!));
     return true;
+  }
+
+  bool _takeSmallText(String line) {
+    final match = _small.firstMatch(line);
+    if (match == null) return false;
+    _flushParagraph();
+    _flushQuote();
+    _flushList();
+    _smallText.add(match.group(1)!);
+    return true;
+  }
+
+  void _flushSmallText() {
+    if (_smallText.isEmpty) return;
+    _blocks.add(SmallTextBlock(tidyBlankLines(_smallText).join('\n')));
+    _smallText.clear();
   }
 
   bool _takeQuote(String line) {

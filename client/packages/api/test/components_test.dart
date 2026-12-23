@@ -143,6 +143,31 @@ void main() {
     expect(message.components.single.buttons, isEmpty);
   });
 
+  test(
+      'a menu of people or channels says so; an unknown kind keeps the '
+      'options', () {
+    MessageSelect read(Map<String, Object?> more) => ComponentRow.fromJson({
+          'select': {'custom_id': 'who', ...more},
+        }).select!;
+    final channels = read({
+      'picks': 'channel',
+      'channel_kinds': ['voice'],
+    });
+    expect(channels.picks, BotFieldKind.channel);
+    expect(channels.channelKinds, ['voice']);
+    expect(channels.options, isEmpty);
+    for (final kind in ['planet', 'text', null]) {
+      final select = read({
+        'picks': kind,
+        'options': [
+          {'label': 'Mars', 'value': 'm'},
+        ],
+      });
+      expect(select.picks, isNull, reason: '$kind');
+      expect(select.options.single.value, 'm');
+    }
+  });
+
   test('parses interaction.form', () {
     final event = ServerEvent.parse(
       jsonEncode({

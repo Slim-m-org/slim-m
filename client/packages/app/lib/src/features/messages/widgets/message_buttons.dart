@@ -123,6 +123,7 @@ class MessageButtons extends ConsumerWidget {
   ) {
     if (row.select case final select?) {
       return MessageSelectView(
+        messageId: messageId,
         select: select,
         pending: presses[select.customId]?.pending ?? false,
         disabled: unavailable || select.disabled,

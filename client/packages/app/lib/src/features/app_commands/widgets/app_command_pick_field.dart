@@ -44,6 +44,7 @@ class AppCommandPickField extends StatefulWidget {
     this.enabled = true,
     this.takesFirst = true,
     this.autofocus = false,
+    this.staysOpen = false,
     this.onOpened,
     this.onSubmitted,
   });
@@ -72,6 +73,9 @@ class AppCommandPickField extends StatefulWidget {
   /// need not match it.
   final bool takesFirst;
   final bool autofocus;
+
+  /// The field stays after a pick, to take another one.
+  final bool staysOpen;
   final VoidCallback? onOpened;
 
   /// Enter with the list closed.
@@ -120,12 +124,18 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
     if (_focus.hasFocus) widget.onOpened?.call();
   }
 
+  /// The focus alone does not bring back a list that was closed under it.
+  void _reopen() {
+    if (_focus.hasFocus && !_open) setState(() => _open = true);
+  }
+
   double get _rowHeight =>
       AppTouchTargets.of(context) ? AppSizes.rowTouch : AppSizes.controlLg;
 
   void _move(int by) {
     final count = widget.picks.length;
-    if (!_open || count == 0) return;
+    if (!_open) return _reopen();
+    if (count == 0) return;
     final from = _highlighted ?? (by > 0 ? -1 : count);
     final to = (from + by) % count;
     setState(() => _arrowed = to);
@@ -140,7 +150,7 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
   }
 
   void _pick(AppCommandPick pick) {
-    setState(() => _open = false);
+    setState(() => _open = widget.staysOpen);
     widget.onPick(pick);
   }
 
@@ -184,30 +194,35 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppInput(
-              controller: _text,
-              focusNode: _focus,
-              autofocus: widget.autofocus,
-              icon: Icon(
-                AppIcons.search,
-                size: AppSizes.icon16,
-                color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+            Listener(
+              onPointerUp: (_) => _reopen(),
+              child: AppInput(
+                controller: _text,
+                focusNode: _focus,
+                autofocus: widget.autofocus,
+                icon: Icon(
+                  AppIcons.search,
+                  size: AppSizes.icon16,
+                  color: Theme.of(
+                    context,
+                  ).extension<AppTokens>()!.textSecondary,
+                ),
+                placeholder: widget.placeholder,
+                semanticLabel: widget.label,
+                errorText: _open ? null : widget.errorText,
+                enabled: widget.enabled,
+                trailing: widget.busy
+                    ? const AppSpinner(size: AppSpinnerSize.sm)
+                    : null,
+                onChanged: (text) {
+                  setState(() {
+                    _open = true;
+                    _arrowed = null;
+                  });
+                  widget.onText(text);
+                },
+                onSubmitted: (_) => _onEnter(),
               ),
-              placeholder: widget.placeholder,
-              semanticLabel: widget.label,
-              errorText: _open ? null : widget.errorText,
-              enabled: widget.enabled,
-              trailing: widget.busy
-                  ? const AppSpinner(size: AppSpinnerSize.sm)
-                  : null,
-              onChanged: (text) {
-                setState(() {
-                  _open = true;
-                  _arrowed = null;
-                });
-                widget.onText(text);
-              },
-              onSubmitted: (_) => _onEnter(),
             ),
             if (_open) _list(context),
           ],

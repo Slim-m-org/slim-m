@@ -39,6 +39,21 @@ TextSpan _messageSpan(WidgetTester tester, {int index = 0}) {
 }
 
 void main() {
+  testWidgets('a -# line is small and quiet, its text formatted', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        const MessageBody(content: 'Done\n-# by **Ana**', knownUsernames: {}),
+      ),
+    );
+    final small = _messageSpan(tester, index: 1);
+    expect(small.toPlainText(), 'by Ana');
+    expect(small.style!.fontSize, AppText.caption.fontSize);
+    expect(small.style!.color, AppTokens.light.textSecondary);
+    expect(small.children!.last.style!.fontWeight, AppWeights.semi);
+  });
+
   testWidgets('bold renders with the semi weight', (tester) async {
     await tester.pumpWidget(
       _harness(const MessageBody(content: '**bold**', knownUsernames: {})),

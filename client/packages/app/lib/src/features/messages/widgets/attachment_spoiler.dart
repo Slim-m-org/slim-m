@@ -12,7 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 const double _minWidth = 160;
 const double _minHeight = 96;
 
-class AttachmentSpoilerCover extends StatelessWidget {
+class AttachmentSpoilerCover extends StatefulWidget {
   const AttachmentSpoilerCover({
     super.key,
     required this.filename,
@@ -23,19 +23,29 @@ class AttachmentSpoilerCover extends StatelessWidget {
   final String filename;
   final VoidCallback onReveal;
 
-  /// The attachment as it would render, blurred and unable to take input.
+  /// The attachment as it would render, blurred. Neither the mouse, the
+  /// keyboard nor a selection reaches into it.
   final Widget child;
+
+  @override
+  State<AttachmentSpoilerCover> createState() => _AttachmentSpoilerCoverState();
+}
+
+class _AttachmentSpoilerCoverState extends State<AttachmentSpoilerCover> {
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final onReveal = widget.onReveal;
     return Semantics(
       button: true,
-      label: 'Spoiler, $filename. Activate to show it.',
+      label: 'Spoiler, ${widget.filename}. Activate to show it.',
       onTap: onReveal,
       excludeSemantics: true,
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (shown) => setState(() => _focused = shown),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
@@ -56,9 +66,16 @@ class AttachmentSpoilerCover extends StatelessWidget {
                 // Room for the pill even before the image has loaded, or behind a tiny one.
                 const SizedBox(width: _minWidth, height: _minHeight),
                 IgnorePointer(
-                  child: ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                    child: child,
+                  child: ExcludeFocus(
+                    child: SelectionContainer.disabled(
+                      child: ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(
+                          sigmaX: 28,
+                          sigmaY: 28,
+                        ),
+                        child: widget.child,
+                      ),
+                    ),
                   ),
                 ),
                 Positioned.fill(
@@ -75,6 +92,19 @@ class AttachmentSpoilerCover extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (_focused)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      key: const Key('spoiler-focus-ring'),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: tokens.focusRing,
+                          width: focusRingWidth,
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

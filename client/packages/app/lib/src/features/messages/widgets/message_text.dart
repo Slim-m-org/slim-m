@@ -128,7 +128,10 @@ class MessageBody extends StatelessWidget {
           t,
         )!;
 
-        final widgets = _blockWidgets(baseColor);
+        final widgets = _blockWidgets((
+          text: baseColor,
+          quiet: tokens.textSecondary,
+        ));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,7 +151,7 @@ class MessageBody extends StatelessWidget {
         : body;
   }
 
-  List<Widget> _blockWidgets(Color baseColor) {
+  List<Widget> _blockWidgets(_Inks inks) {
     final blocks = cachedMessageBlocks(content);
     final widgets = <Widget>[];
     // Counts only fenced blocks, so a block's index (the shared-run key) is stable regardless of the text around it.
@@ -157,7 +160,7 @@ class MessageBody extends StatelessWidget {
     for (final block in blocks) {
       switch (block) {
         case TextBlock():
-          final texts = _textWidgets(block, baseColor, blocks.last);
+          final texts = _textWidgets(block, inks, blocks.last);
           trailed = trailed || texts.carriesTrailing;
           widgets.addAll(texts.widgets);
         case CodeBlock(:final language, :final code):
@@ -180,7 +183,7 @@ class MessageBody extends StatelessWidget {
 
   ({List<Widget> widgets, bool carriesTrailing}) _textWidgets(
     TextBlock block,
-    Color color,
+    _Inks inks,
     MessageBlock lastBlock,
   ) {
     final mds = cachedMarkdownBlocks(block.text);
@@ -193,7 +196,7 @@ class MessageBody extends StatelessWidget {
             knownUsernames: knownUsernames,
             knownRoleNames: knownRoleNames,
             customEmoji: customEmoji,
-            color: color,
+            inks: inks,
             style: style,
             trailing: endsMessage && identical(md, mds.last) ? trailing : null,
           ),
@@ -206,6 +209,9 @@ class MessageBody extends StatelessWidget {
 /// A sub-grid optical gap above a trailing note that has to sit on its own line.
 const _trailingLineInset = EdgeInsets.only(top: 2);
 
+/// Running text, and the small text under it.
+typedef _Inks = ({Color text, Color quiet});
+
 /// Picks the type step and rendering shell for one [MarkdownBlock], then
 /// hands its text to [_MessageTextRun] for inline parsing. Only headings
 /// change the type style, from the scale's own three largest steps, never an
@@ -215,10 +221,11 @@ Widget _buildMarkdownBlock(
   required Set<String> knownUsernames,
   required Set<String> knownRoleNames,
   required Map<String, String> customEmoji,
-  required Color color,
+  required _Inks inks,
   required TextStyle style,
   Widget? trailing,
 }) {
+  final color = inks.text;
   switch (block) {
     // Only a note's splitter yields a fence; a message's own fences were taken out before this.
     case ParagraphBlock(:final text) || FenceBlock(:final text):
@@ -229,6 +236,16 @@ Widget _buildMarkdownBlock(
         customEmoji: customEmoji,
         color: color,
         baseStyle: style,
+        trailing: trailing,
+      );
+    case SmallTextBlock(:final text):
+      return _MessageTextRun(
+        text: text,
+        knownUsernames: knownUsernames,
+        knownRoleNames: knownRoleNames,
+        customEmoji: customEmoji,
+        color: inks.quiet,
+        baseStyle: AppText.caption,
         trailing: trailing,
       );
     case HeadingBlock(:final level, :final text):

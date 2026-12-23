@@ -49,9 +49,9 @@ Future<void> _pumpView(
       key: snapshotBoundary,
       child: ProviderScope(
         overrides: [
-          attachmentBytesProvider(
-            attachment.id,
-          ).overrideWith((ref) async => bytes ?? _png),
+          attachmentBytesProvider.overrideWith(
+            (ref, id) async => bytes ?? _png,
+          ),
           attachmentPreviewBytesProvider.overrideWith(
             (ref, key) async => bytes ?? _png,
           ),
@@ -143,6 +143,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AttachmentSpoilerCover), findsNothing);
     expect(find.text('Spoiler'), findsNothing);
+  });
+
+  testWidgets('another file in the place of a shown one is covered', (
+    tester,
+  ) async {
+    final cover = find.bySemanticsLabel(RegExp('^Spoiler, '));
+    await _pumpView(tester, _image('a1', spoiler: true));
+    await tester.tap(cover);
+    await tester.pump();
+    expect(cover, findsNothing);
+    await _pumpView(tester, _image('a2', spoiler: true));
+    expect(cover, findsOneWidget);
   });
 
   testWidgets('an ordinary image has no cover', (tester) async {
