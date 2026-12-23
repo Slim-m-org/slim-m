@@ -6,6 +6,7 @@
 //! - [`native`] is how both act: requests to this server's own routes, made in the process.
 //! - [`view`] turns what those answer into Discord's objects, [`compose`] goes the other way.
 //! - [`ids`] translates every id.
+//! - [`voice`] lets a bot into calls, with the bridge that carries its sound.
 //!
 //! Nothing here decides who may do or see what; the native routes and the native
 //! socket's filter do.
@@ -35,6 +36,7 @@ pub(crate) mod posting;
 pub(crate) mod rest;
 pub(crate) mod sign_in;
 pub(crate) mod view;
+pub(crate) mod voice;
 
 /// What every Discord-shaped handler shares. Cloning is cheap.
 #[derive(Clone)]
@@ -45,6 +47,7 @@ pub(crate) struct Inner {
     /// This server's own router, for calls made in the process.
     pub(crate) native: Router,
     pub(crate) sessions: gateway::Sessions,
+    pub(crate) calls: voice::Calls,
 }
 
 impl std::ops::Deref for Discord {
@@ -61,9 +64,12 @@ pub(crate) fn mount(native: Router, app: AppState) -> Router {
         app,
         native: native.clone(),
         sessions: gateway::Sessions::default(),
+        calls: voice::Calls::default(),
     }));
     let rest = rest::router(&discord);
-    let others = cdn::router(&discord).merge(gateway::router(&discord));
+    let others = cdn::router(&discord)
+        .merge(gateway::router(&discord))
+        .merge(voice::router(&discord));
     let others = cap_inflight(others, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
     native.merge(guard_panics(rest.merge(others)))
 }

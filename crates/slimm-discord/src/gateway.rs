@@ -215,6 +215,16 @@ pub struct RequestMembers {
     pub nonce: Option<String>,
 }
 
+/// What a bot asks for with Update Voice State. No channel means that it leaves.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct VoiceAsk {
+    pub guild_id: Value,
+    pub channel_id: Value,
+    pub self_mute: bool,
+    pub self_deaf: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

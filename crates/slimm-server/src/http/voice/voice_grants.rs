@@ -37,6 +37,23 @@ pub(in crate::http) async fn push_for_renewed_token(
     push(state, user_id, channel_id, grants).await;
 }
 
+/// What a member may do in a call right now, or `None` when they may not be in it at all.
+/// For the voice bridge, which stops a bot's sound itself and does not wait for the SFU.
+pub(crate) async fn standing(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+) -> anyhow::Result<Option<Grants>> {
+    let held = state
+        .store
+        .permissions_in_channel(user_id, channel_id)
+        .await?;
+    if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
+        return Ok(None);
+    }
+    Ok(Some(grantable(state, user_id, channel_id, held).await))
+}
+
 /// What a token for this call would carry: no draw grant on a closed board, no Speak in the AFK room.
 async fn grantable(
     state: &AppState,

@@ -57,6 +57,15 @@ The release also publishes the `ghcr.io/slim-m-org/slim-m-server` image under th
 `latest` moves only when the version is the newest GHCR has seen.
 A server release also tags `ghcr.io/slim-m-org/slim-m-web` with the same version.
 
+GHCR makes every new package private, and no workflow can change that.
+After the first publish of an image, the owner has to make it public by hand, or self-hosters cannot pull it: the package's page on GitHub, Package settings, Change visibility, Public.
+This is still open for `slim-m-voice-bridge`.
+Check it without a login:
+
+```bash
+DOCKER_CONFIG="$(mktemp -d)" docker manifest inspect ghcr.io/slim-m-org/slim-m-voice-bridge:latest
+```
+
 ### Schema (`schema-v<version>`)
 
 No assets.

@@ -53,6 +53,8 @@ A bot that registers commands through the Discord-compatible API needs nothing f
 - A private answer leaves the screen after 2 minutes, while its buttons work for 15.
 - A bot that deletes a private answer cannot take it off the screen; only its buttons stop working.
 - Nothing says "name used /command" above an answer; bots receive that in `interaction_metadata`, the native message does not carry it.
+- The Bot tag and "Can hear this call" are on a call's tiles only. The rail, the canvas and the member list do not say that a bot listens.
+- In the member list the mark for being in a call has no room for the channel's name beside a Bot tag.
 - Discord's green buttons are shown as primary ones, and a custom emoji on a button as its name.
 
 ## Threads that bots start

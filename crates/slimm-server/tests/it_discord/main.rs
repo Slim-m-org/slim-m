@@ -12,6 +12,8 @@ mod audit_hidden;
 mod audit_log;
 mod bans;
 mod bot_tokens;
+mod calls;
+mod calls_in_trouble;
 mod channel_edit;
 mod channel_rights;
 mod clearing;
