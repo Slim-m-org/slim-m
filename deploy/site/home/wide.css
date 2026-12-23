@@ -62,6 +62,18 @@
   stroke-linejoin: round;
 }
 
+.thing path:nth-child(2) { --n: 1; }
+.thing path:nth-child(3) { --n: 2; }
+.thing path:nth-child(4) { --n: 3; }
+.thing path:nth-child(5) { --n: 4; }
+
+/* The mark is drawn with backgrounds, which forced colours take away. */
+@media (forced-colors: active) {
+  .mark {
+    display: none;
+  }
+}
+
 .split {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -134,7 +146,7 @@
 
   .thing path {
     stroke-dasharray: 1;
-    animation: draw 450ms calc(950ms + var(--n) * 220ms) linear backwards;
+    animation: draw 450ms calc(950ms + var(--n, 0) * 220ms) linear backwards;
   }
 }
 

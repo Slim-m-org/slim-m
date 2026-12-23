@@ -93,9 +93,15 @@ Updates keep running from the same place, so the question does not come back aft
 
 Download `slim-m-client-<version>-macos.zip` with `/get/macos` and unzip it.
 
-**Do not double-click the app the first time.**
-The build is ad-hoc signed rather than notarized, so Gatekeeper quarantines anything downloaded and a double-click gives you a dead end.
-Instead **right-click the app and choose Open**, then confirm - that path offers an Open button where double-clicking does not.
+macOS blocks the app the first time, because the build is ad-hoc signed rather than notarized.
+To allow it:
+
+1. Double-click the app once and close the warning.
+2. Open System Settings, then Privacy & Security, and scroll down to the line about slim-m.
+3. Click **Open Anyway**, and confirm with **Open** when the warning comes back.
+
+On macOS 14 and older you can also right-click the app and choose **Open**.
+Apple [removed that way](https://developer.apple.com/news/?id=saqachfa) in macOS 15.
 
 If it still refuses, clear the quarantine flag directly:
 

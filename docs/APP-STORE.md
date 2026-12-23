@@ -136,26 +136,45 @@ The privacy and support pages use the same styles, so they need `home/` as well.
 It is not live yet: `/` still forwards to `/app/`, by a router of its own in Traefik.
 What follows was tried with the nginx config on a local machine, not on the live host.
 
-1. Copy `nginx.conf` to `site/`, and `index.html`, `home/`, `privacy/` and `support/` to `site/html/`.
-   Leave `_later/` out: it holds text for things that are not released.
-   nginx answers 404 for it in case it gets copied along.
-2. Restart the container, so that it reads the new nginx config.
-3. Widen the router's rule, and give it a priority above the routers of the app and the server:
+The download buttons need a server that has `/get/{system}`, so that release comes first.
+The order below keeps every page whole at each step.
+
+1. Copy `nginx.conf` to `site/` and `home/` to `site/html/`, and restart the container.
+   Nothing links to `home/` yet.
+2. Let the site's router answer below `/home/` too, on both host names.
+   The App Store listing still names the older one for `/privacy` and `/support`, so it stays:
 
    ```yaml
-      - "traefik.http.routers.slimm-site.rule=Host(`slim-m.space`) && (Path(`/`) || PathPrefix(`/home/`) || PathPrefix(`/privacy`) || PathPrefix(`/support`))"
+      - "traefik.http.routers.slimm-site.rule=(Host(`slim-m.space`) || Host(`slim.${DOMAIN:-npc-server.top}`)) && (PathPrefix(`/home/`) || PathPrefix(`/privacy`) || PathPrefix(`/support`))"
       - "traefik.http.routers.slimm-site.priority=1000"
    ```
 
-   If `/privacy` and `/support` answer on a second host name today, that name keeps a router of its own, and it needs `/home/` too.
-4. Remove the router that forwards `/` to `/app/`, together with its redirect middleware.
+   `/home/base.css` has to answer on both names before the next step.
+3. Copy `privacy/`, `support/` and `index.html` to `site/html/`.
+   Leave `_later/` out: it holds text for things that are not released.
+   nginx answers 404 for it in case it gets copied along.
+4. Add a router for `/` alone, and remove the one that forwards `/` to `/app/` together with its redirect middleware:
+
+   ```yaml
+      - "traefik.http.routers.slimm-home.rule=Host(`slim-m.space`) && Path(`/`)"
+      - "traefik.http.routers.slimm-home.priority=1000"
+      - "traefik.http.routers.slimm-home.entrypoints=websecure"
+      - "traefik.http.routers.slimm-home.tls.certresolver=cloudflare"
+   ```
 
 `Path` matches `/` alone, so `/app/`, `/invite/`, `/get/` and the API stay with the routers they have.
 The server has no route below `/home/`.
-The download buttons need a server that has `/get/{system}`, so that release comes first.
 
-Afterwards `/`, `/home/base.css`, `/privacy` and `/support` have to come from nginx, and `/app/`, `/version`, `/get/windows` and an invite link have to answer as before.
-To go back, restore the forwarding router and the old rule; the files can stay, but `/privacy` and `/support` lose their styles without `/home/`.
+Then check on the live site:
+
+- `/`, `/home/base.css`, `/privacy` and `/support` come from nginx.
+- `/app/`, `/version`, `/get/windows` and an invite link answer as before.
+- `curl -sI https://slim-m.space/` has the `Content-Security-Policy` from `nginx.conf`, and no `Set-Cookie`.
+- The page's source has no script but `/home/os.js`.
+  Cloudflare can add one of its own, which the policy blocks, but it is better switched off there.
+
+nginx does not send `Strict-Transport-Security`, that is the proxy's business.
+To go back, restore the forwarding router and remove `slimm-home`; the rest can stay.
 
 ## The review server
 
