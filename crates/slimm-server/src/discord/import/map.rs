@@ -228,6 +228,7 @@ fn rows(links: &[Vec<(String, String)>]) -> Option<String> {
                 .take(5)
                 .map(|(label, url)| Button {
                     label: cut(label, 80),
+                    emoji: None,
                     style: ButtonStyle::Link,
                     custom_id: None,
                     url: Some(url.clone()),
