@@ -98,20 +98,13 @@ void main() {
       // 1 of 100 votes (1%) beside 99 of 100 (99%): one digit against two.
       await tester.pumpWidget(_app(_poll(votes: const [1, 99])));
 
-      final oneDigit = find.ancestor(
-        of: find.text('1%'),
-        matching: find.byType(SizedBox),
-      );
-      final twoDigit = find.ancestor(
-        of: find.text('99%'),
-        matching: find.byType(SizedBox),
-      );
+      final one = tester.getRect(find.text('1%'));
+      final two = tester.getRect(find.text('99%'));
+      expect(one.right, two.right);
       expect(
-        tester.getSize(oneDigit.first).width,
-        tester.getSize(twoDigit.first).width,
-        reason:
-            'a fixed-width percentage column is what keeps every option\'s '
-            'bar and label the same shape regardless of the number inside it',
+        tester.getRect(find.text('Option 0')).right,
+        tester.getRect(find.text('Option 1')).right,
+        reason: 'the number beside a label never changes the room it has',
       );
     },
   );

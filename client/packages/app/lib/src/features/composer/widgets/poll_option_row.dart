@@ -11,8 +11,8 @@ import 'poll_text.dart';
 
 /// Wide enough for a leading option's icon plus "100%" at [AppText.caption],
 /// so every option's trailing column lines up regardless of digit count or
-/// whether that particular row carries the leading glyph. Grows with the
-/// reader's text size.
+/// whether that particular row carries the leading glyph. Larger text takes
+/// what it needs and no more, since the labels need the rest.
 const double _percentColumnWidth = 72;
 
 /// The fill under an option's own label: one colour for every option,
@@ -193,7 +193,7 @@ class _PollOptionRowState extends State<PollOptionRow> {
     final emphasised = widget.selected || widget.leading;
     return Row(
       children: [
-        // The vote is never colour alone: a check beside the label carries it too, like presence elsewhere.
+        // The label's colour: it stands on the fill, where the accent and the secondary text fade.
         if (rank != null) ...[
           _RankMark(rank: rank, tokens: tokens),
           const SizedBox(width: AppSpacing.s4),
@@ -201,11 +201,15 @@ class _PollOptionRowState extends State<PollOptionRow> {
           Icon(
             widget.selected ? AppIcons.boxMark.on : AppIcons.boxMark.off,
             size: AppSizes.icon16,
-            color: widget.selected ? tokens.accentFill : tokens.textSecondary,
+            color: tokens.textPrimary,
           ),
           const SizedBox(width: AppSpacing.s8),
         ] else if (widget.selected) ...[
-          Icon(AppIcons.check, size: AppSizes.icon16, color: tokens.accentFill),
+          Icon(
+            AppIcons.check,
+            size: AppSizes.icon16,
+            color: tokens.textPrimary,
+          ),
           const SizedBox(width: AppSpacing.s4),
         ],
         Expanded(
@@ -224,9 +228,10 @@ class _PollOptionRowState extends State<PollOptionRow> {
   }
 
   Widget _percentColumn(AppTokens tokens, int percent) {
-    return SizedBox(
-      width: MediaQuery.textScalerOf(context).scale(_percentColumnWidth),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: _percentColumnWidth),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           // Never colour alone: the icon and the label's own semibold weight both carry "leading", not just this row reading lighter than its neighbour.
