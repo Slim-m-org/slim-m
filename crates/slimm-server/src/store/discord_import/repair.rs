@@ -237,7 +237,7 @@ impl Store {
             Snowflake::from_uuid(*id).is_some_and(|s| s.is_imported(*id, Kind::Message, key))
         };
         for forward in forwards.into_iter().filter(is_copied) {
-            sqlx::query("UPDATE message_forwards SET origin_message_id = ? WHERE message_id = ?")
+            sqlx::query("UPDATE message_forwards SET origin_message_id = ?, origin_author_id = NULL WHERE message_id = ?")
                 .bind(Uuid::nil())
                 .bind(forward)
                 .execute(&self.pool)
