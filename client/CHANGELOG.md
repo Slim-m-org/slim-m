@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.158.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.158.0...client-v0.158.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **client:** canvas text is kept and undone right, invites to other servers load on tap ([#2669](https://github.com/Slim-m-org/slim-m/issues/2669)) ([f55d1d5](https://github.com/Slim-m-org/slim-m/commit/f55d1d533354f28bc0e2a23e2c089a358b6794f5))
+
 ## [0.158.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.157.1...client-v0.158.0) (2026-12-23)
 
 
