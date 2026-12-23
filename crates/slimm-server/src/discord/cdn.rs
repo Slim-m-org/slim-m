@@ -37,6 +37,7 @@ pub(crate) fn router(discord: &Discord) -> Router {
     Router::new()
         .route("/cdn/attachments/{channel}/{file}/{name}", get(attachment))
         .route("/cdn/avatars/{user}/{picture}", get(avatar))
+        .route("/cdn/banners/{user}/{picture}", get(banner))
         .route("/cdn/emojis/{picture}", get(emoji))
         .layer(from_fn_with_state(discord.clone(), limited))
         .with_state(discord.clone())
@@ -145,20 +146,36 @@ fn stem(picture: &str) -> &str {
     name.strip_prefix("a_").unwrap_or(name)
 }
 
+/// The person at an address, if its hash is the one of the picture they have now.
+async fn pictured(discord: &Discord, what: &str, user: &str, picture: &str) -> Option<UserId> {
+    let store = &discord.app.store;
+    let id = Snowflake::parse(user)?;
+    let id = Ids(store).find_user(id).await.ok()??;
+    let person = store.user_profile(id).await.ok()??;
+    let changed = match what {
+        "banner" => person.banner_updated_at?,
+        _ => person.avatar_updated_at?,
+    };
+    let key = store.discord_key().await.ok()?;
+    same(stem(picture), &picture_hash(&key, what, id.0, changed)).then_some(id)
+}
+
 async fn avatar(
     State(discord): State<Discord>,
     Path((user, picture)): Path<(String, String)>,
 ) -> Response {
-    let found = async {
-        let store = &discord.app.store;
-        let id = Snowflake::parse(&user)?;
-        let id = Ids(store).find_user(id).await.ok()??;
-        let changed = store.user_profile(id).await.ok()??.avatar_updated_at?;
-        let key = store.discord_key().await.ok()?;
-        same(stem(&picture), &picture_hash(&key, "avatar", id.0, changed)).then_some(id)
-    };
-    match found.await {
+    match pictured(&discord, "avatar", &user, &picture).await {
         Some(id) => http::avatar_of(&discord.app, id).await.into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn banner(
+    State(discord): State<Discord>,
+    Path((user, picture)): Path<(String, String)>,
+) -> Response {
+    match pictured(&discord, "banner", &user, &picture).await {
+        Some(id) => http::banner_of(&discord.app, id).await.into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

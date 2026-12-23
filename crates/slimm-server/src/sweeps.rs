@@ -479,6 +479,7 @@ pub async fn run_message_retention_sweep_pass(
                     channel_id: message.channel_id,
                     message_id: message.message_id,
                     op_seq: message.op_seq,
+                    batch: None,
                 }));
                 for hex in message.freed_attachments {
                     crate::blobs::release(store, media, &hex).await;

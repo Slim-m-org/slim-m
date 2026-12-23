@@ -79,8 +79,7 @@ impl Session {
         let told = match shown {
             Shown::Frame(frame) => {
                 if self.is_own_removal(&event) {
-                    let guild = json!({"id": view.guild_id().await?, "unavailable": false});
-                    self.tell("GUILD_DELETE", guild, false)?;
+                    self.tell_left().await?;
                     return Ok(Outcome::Go);
                 }
                 self.told(&view, &event, frame).await?

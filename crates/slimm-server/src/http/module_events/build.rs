@@ -106,6 +106,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             ..
         }) => moved
             .iter()
+            .flat_map(|change| change.each())
             .map(|m| {
                 let count = reactors
                     .iter()

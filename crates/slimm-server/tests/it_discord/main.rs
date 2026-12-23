@@ -5,7 +5,9 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod audit_log;
 mod bans;
+mod clearing;
 mod command_delivery;
 mod commands;
 mod coverage;
@@ -17,6 +19,7 @@ mod gateway;
 mod guild;
 mod hidden;
 mod interactions;
+mod leaving;
 mod limits;
 mod member_edit;
 mod messages;

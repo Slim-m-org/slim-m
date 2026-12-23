@@ -26,7 +26,9 @@
 use sqlx::QueryBuilder;
 
 use super::super::attachments::release_message_attachments;
-use super::super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::super::moderation_audit::{
+    ModerationAction, ModerationAudit, Whereabouts, record_moderation_audit_at,
+};
 use super::super::{Store, now_ms};
 use super::message_ops::insert_message_op;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -184,10 +186,12 @@ impl Store {
         builder.push(") RETURNING id, author_id");
         let claimed: Vec<(MessageId, Option<UserId>)> =
             builder.build_query_as().fetch_all(&mut *tx).await?;
-        let mut subjects: Vec<UserId> = Vec::new();
+        let mut subjects: Vec<(UserId, i64)> = Vec::new();
         for author_id in claimed.iter().filter_map(|(_, author)| *author) {
-            if author_id != actor_id && !subjects.contains(&author_id) {
-                subjects.push(author_id);
+            match subjects.iter_mut().find(|(one, _)| *one == author_id) {
+                Some((_, amount)) => *amount += 1,
+                None if author_id != actor_id => subjects.push((author_id, 1)),
+                None => {}
             }
         }
 
@@ -220,8 +224,8 @@ impl Store {
         )
         .await?;
 
-        for subject_id in subjects {
-            record_moderation_audit(
+        for (subject_id, amount) in subjects {
+            record_moderation_audit_at(
                 &mut tx,
                 ModerationAudit {
                     actor_id,
@@ -230,6 +234,11 @@ impl Store {
                     reason: None,
                     until: None,
                     created_at: now,
+                },
+                Whereabouts {
+                    channel_id: Some(channel_id),
+                    message_id: None,
+                    amount: Some(amount),
                 },
             )
             .await?;

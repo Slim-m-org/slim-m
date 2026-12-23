@@ -97,7 +97,11 @@ pub(super) async fn get_banner(
     Path(user_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let user_id = UserId(parse_uuid(&user_id)?);
+    banner_of(&state, UserId(parse_uuid(&user_id)?)).await
+}
+
+/// The banner itself, for a caller some route already let in.
+pub(crate) async fn banner_of(state: &AppState, user_id: UserId) -> Result<Response, ApiError> {
     let user = state
         .store
         .user_profile(user_id)
