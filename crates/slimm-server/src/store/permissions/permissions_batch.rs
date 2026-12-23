@@ -14,12 +14,9 @@
 use uuid::Uuid;
 
 use super::super::Store;
-use super::super::discord::rights::DiscordRight;
-use super::super::member_gate::MemberGate;
 use super::super::private_threads::narrowed;
 use super::super::thread_care::lock_deny;
-use super::super::timeouts::TIMEOUT_DENY;
-use super::connector_cap::{CAP_COLUMN, TRIAL_COLUMN, effective_for};
+use super::crowd::Crowd;
 use super::permissions_shared::judging;
 use super::{ChannelOverwrite, RoleContext};
 use crate::ids::{ChannelId, UserId};
@@ -67,151 +64,8 @@ impl Store {
         candidates: &[UserId],
         needed: Permissions,
     ) -> anyhow::Result<Vec<UserId>> {
-        if candidates.is_empty() {
-            return Ok(Vec::new());
-        }
-        let requested = channel_id;
-        let Some(channel) = self.channel(channel_id).await? else {
-            return Ok(Vec::new());
-        };
-        let is_private = channel.private_under.is_some();
-        let locked = match is_private || channel.parent_message_id.is_some() {
-            true => self.thread_is_locked(requested).await?,
-            false => false,
-        };
-        // A thread has no overwrites of its own; see `permission_channel`.
-        let Some(channel) = self.permission_channel(channel).await? else {
-            return Ok(Vec::new());
-        };
-        let channel_id = channel.id;
-
-        // One query: asking per candidate restores the cost this function removes.
-        let timed_out = self.timed_out_among_until(candidates).await?;
-        let pending = self.pending_among(candidates).await?;
-        let rules_channel = match pending.is_empty() {
-            true => None,
-            false => self.join_gate().await?.rules_channel_id,
-        };
-        let deny_for = |user_id: UserId| {
-            let timeout = match timed_out.contains_key(&user_id) {
-                true => TIMEOUT_DENY,
-                false => Permissions::NONE,
-            };
-            let gate = match pending.contains(&user_id) {
-                true => MemberGate::Pending { rules_channel },
-                false => MemberGate::Member,
-            };
-            timeout.union(gate.deny_in(Some(requested)))
-        };
-
-        if channel.kind == super::super::DM_CHANNEL_KIND {
-            let Some(participants) = self.dm_participants(channel_id).await? else {
-                return Ok(Vec::new());
-            };
-            let mut viewers = Vec::new();
-            // Narrowed to the participants first, so this is at most eight checks.
-            for &user_id in candidates {
-                if !participants.contains(&user_id) {
-                    continue;
-                }
-                if self
-                    .dm_permissions(user_id, channel_id)
-                    .await?
-                    .remove(deny_for(user_id))
-                    .contains(needed)
-                {
-                    viewers.push(user_id);
-                }
-            }
-            return Ok(viewers);
-        }
-
-        let (everyone_id, everyone_perms) = self.everyone_role().await?;
-        let owner = self.space_owner().await?;
-
-        // One built query (no array binding in SQLite), joined from `users` so a webhook is recognised too.
-        let mut role_rows = Vec::new();
-        for chunk in candidates.chunks(crate::store::MAX_IDS_PER_QUERY) {
-            let mut builder = sqlx::QueryBuilder::new(format!(
-                "SELECT u.id AS user_id, u.is_webhook AS is_webhook, {CAP_COLUMN} AS cap, {TRIAL_COLUMN} AS trial, \
-                        r.id AS role_id, r.permissions AS permissions \
-                 FROM users u \
-                 LEFT JOIN member_roles mr ON mr.user_id = u.id \
-                 LEFT JOIN roles r ON r.id = mr.role_id AND r.is_everyone = 0 \
-                 WHERE u.id IN ("
-            ));
-            let mut separated = builder.separated(", ");
-            for id in chunk {
-                separated.push_bind(*id);
-            }
-            builder.push(")");
-            role_rows.extend(builder.build().fetch_all(&self.pool).await?);
-        }
-
-        let approved = match locked && !is_private {
-            true => self.all_discord_rights().await?,
-            false => Default::default(),
-        };
-        let approved = |user: Uuid| {
-            let rights = approved.get(&UserId(user));
-            rights.is_some_and(|rights| rights.has(DiscordRight::ManageThreads))
-        };
-
-        use sqlx::Row;
-        use std::collections::HashMap;
-        let mut contexts: HashMap<Uuid, RoleContext> = HashMap::new();
-        for row in role_rows {
-            let user_id: Uuid = row.try_get("user_id")?;
-            let context = contexts.entry(user_id).or_insert_with(|| RoleContext {
-                everyone_id,
-                everyone_perms,
-                owner: owner == Some(UserId(user_id)),
-                approved_for_threads: approved(user_id),
-                ..RoleContext::none()
-            });
-            context.cap = effective_for(
-                row.try_get::<Option<Permissions>, _>("cap")?,
-                row.try_get::<bool, _>("trial")?,
-            );
-            // A webhook holds no roles at all, `@everyone` included; see `load_roles`.
-            if row.try_get::<i64, _>("is_webhook")? != 0 {
-                *context = RoleContext::webhook();
-                continue;
-            }
-            if let Some(role_id) = row.try_get::<Option<Uuid>, _>("role_id")? {
-                context.role_ids.push(role_id);
-                context.role_perms.push(row.try_get("permissions")?);
-            }
-        }
-
-        let overwrites = self.channel_overwrites(channel_id).await?;
-        let unknown = RoleContext {
-            everyone_id,
-            everyone_perms,
-            ..RoleContext::none()
-        };
-        let members = match is_private {
-            true => self.members_of_threads(&[requested]).await?,
-            false => HashMap::new(),
-        };
-        let members = members.get(&requested);
-        let mut viewers = Vec::new();
-        for &user_id in candidates {
-            let context = contexts.get(&user_id.0).unwrap_or(&unknown);
-            let evaluated = context.evaluate_for(user_id, &overwrites);
-            let locked = locked && (is_private || !evaluated.manages_threads);
-            let mut held = evaluated.permissions;
-            if is_private {
-                held = narrowed(held, members.is_some_and(|all| all.contains(&user_id)));
-            }
-            let perms = held
-                .remove(lock_deny(held, locked))
-                .remove(deny_for(user_id));
-            if perms.contains(needed) {
-                viewers.push(user_id);
-            }
-        }
-        Ok(viewers)
+        let crowd = Crowd::of(candidates);
+        crowd.holders(self, channel_id, candidates, needed).await
     }
 
     /// The channels this user can view, in rail order.

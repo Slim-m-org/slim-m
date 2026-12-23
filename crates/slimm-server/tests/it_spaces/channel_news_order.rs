@@ -59,3 +59,60 @@ async fn of_orders_made_at_once_the_last_one_stored_is_told_last() {
         assert_eq!(known, there, "round {round}");
     }
 }
+
+/// Does not go by luck: while somebody else tells of a channel, no change is stored.
+#[tokio::test]
+async fn a_change_is_stored_only_once_the_one_before_was_told() {
+    let hub = Hub::new();
+    let telling = hub.clone();
+    let app = TestApp::start_with("news-turn", |state| state.hub(hub)).await;
+    let admin = &app.admin.token;
+    let category = app.call("POST", "/categories", admin, Some(json!({"name": "e"})));
+    let category = category.await.1["id"].as_str().unwrap().to_owned();
+    let filed = json!({"name": "b", "kind": "text", "category_id": category});
+    let filed = app.call("POST", "/channels", admin, Some(filed)).await;
+    assert!(filed.0.is_success(), "{}", filed.1);
+    let first = app.create_channel("a").await;
+    let gone = app.create_channel("c").await;
+    let everything = async || -> Vec<(String, i64, Option<Vec<u8>>)> {
+        let all =
+            "SELECT name, position, category_id FROM channels WHERE deleted_at IS NULL ORDER BY id";
+        sqlx::query_as(all).fetch_all(&app.pool).await.unwrap()
+    };
+    let all = app.call("GET", "/channels", admin, None).await.1;
+    let mut order: Vec<_> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["id"])
+        .collect();
+    order.reverse();
+    let order = json!({"channel_ids": order});
+    for (method, path, body) in [
+        ("PUT", "/channels/order".to_owned(), Some(order)),
+        (
+            "PATCH",
+            format!("/channels/{first}"),
+            Some(json!({"name": "new"})),
+        ),
+        (
+            "POST",
+            "/channels".to_owned(),
+            Some(json!({"name": "d", "kind": "text"})),
+        ),
+        ("DELETE", format!("/channels/{gone}"), None),
+        ("DELETE", format!("/categories/{category}"), None),
+    ] {
+        let before = everything().await;
+        let told = telling.channel_news().await;
+        let change = app.call(method, &path, admin, body);
+        let look = async {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            assert_eq!(everything().await, before, "{method} {path}");
+            drop(told);
+        };
+        let ((status, said), ()) = tokio::join!(change, look);
+        assert!(status.is_success(), "{method} {path} {said}");
+        assert_ne!(everything().await, before, "{method} {path}");
+    }
+}
