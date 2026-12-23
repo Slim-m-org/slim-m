@@ -23,3 +23,4 @@ pub mod role;
 pub mod text;
 pub mod time;
 pub mod user;
+pub mod token;

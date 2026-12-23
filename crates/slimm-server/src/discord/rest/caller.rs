@@ -16,13 +16,14 @@ use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::posting::Bot;
+use crate::discord::sign_in::sign_in;
 use crate::discord::view::View;
 use crate::hidden_chars::is_hidden_char;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::ratelimit::Class;
 use crate::store::{Channel, Role};
 
-/// A bot, signed in with its slim-m token.
+/// A bot, signed in with its token.
 pub(super) struct Caller {
     pub(super) discord: Discord,
     pub(super) native: Native,
@@ -45,9 +46,7 @@ impl FromRequestParts<Discord> for Caller {
             .and_then(|header| header.strip_prefix("Bot "))
             .map(str::trim);
         let token = token.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
-        let ctx = discord.app.store.authenticate_bot(token).await?;
-        // A connector acts for a person within limits this API knows nothing about.
-        let ctx = ctx.filter(|ctx| ctx.connector.is_none());
+        let ctx = sign_in(&discord.app.store, token).await?;
         let ctx = ctx.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
         discord.admit(ctx.user_id)?;
         let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();

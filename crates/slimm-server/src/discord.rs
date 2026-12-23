@@ -31,6 +31,7 @@ pub(crate) mod native;
 pub(crate) mod origin;
 pub(crate) mod posting;
 pub(crate) mod rest;
+pub(crate) mod sign_in;
 pub(crate) mod view;
 
 /// What every Discord-shaped handler shares. Cloning is cheap.

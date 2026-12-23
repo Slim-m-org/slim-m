@@ -8,6 +8,7 @@ mod support;
 mod audit_log;
 mod bans;
 mod clearing;
+mod bot_tokens;
 mod command_delivery;
 mod commands;
 mod coverage;

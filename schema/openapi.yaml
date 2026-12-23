@@ -21252,6 +21252,14 @@ components:
           description: >-
             Shown once and never again. Prefixed so a presented credential can
             be routed without a second lookup.
+        discord_token:
+          type: [string, "null"]
+          description: >-
+            The same token in the shape of a Discord bot token, for a bot
+            written for Discord: some of them read the bot's number out of
+            their token or check its length. It works at the
+            Discord-compatible addresses only, `token` works at all of them.
+            Shown once, like `token`.
     BotCommandInput:
       type: object
       required: [name, description]
