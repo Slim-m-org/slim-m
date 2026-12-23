@@ -20,7 +20,7 @@ use crate::store::discord_import::{
 const WAVEFORM_POINTS: usize = 64;
 const SUPPRESS_EMBEDS: i64 = 1 << 2;
 /// Where the picture of one post stays: a webhook can have thousands, and only its own is copied.
-const PICTURES: &str = "https://cdn.discordapp.com/avatars";
+pub(super) const PICTURES: &str = "https://cdn.discordapp.com/avatars";
 
 /// What became of one message.
 pub(super) enum Mapped {

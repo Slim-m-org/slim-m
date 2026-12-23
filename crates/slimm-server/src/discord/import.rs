@@ -18,6 +18,7 @@ mod layout;
 mod map;
 mod pace;
 mod people;
+mod post_pictures;
 mod posts;
 mod privates;
 mod proof;

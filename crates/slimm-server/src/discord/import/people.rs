@@ -20,7 +20,7 @@ use crate::store::now_ms;
 
 const LIST_PAGE: usize = 1000;
 /// Pictures fetched at once; the file store has no limit of its own.
-const AT_ONCE: usize = 8;
+pub(super) const AT_ONCE: usize = 8;
 const PICTURE_MAX: u64 = 8 * 1024 * 1024;
 
 /// Loads who is known already, then reads members and bans.
@@ -346,15 +346,18 @@ pub(super) async fn avatars(job: &Job) -> Result<(), Stop> {
     }
 }
 
+/// A profile picture in the size they have here; `None` when there is none to be had.
+pub(super) async fn fitted(job: &Job, path: &str) -> Result<Option<Vec<u8>>, Stop> {
+    let Ok(bytes) = picture(job, path, PICTURE_MAX).await? else {
+        return Ok(None);
+    };
+    let fitted = crate::media::fit_profile_image(bytes, crate::media::AVATAR_SIDE).await;
+    Ok(fitted.ok())
+}
+
 async fn avatar_of(job: &Job, user: UserId, id: Snowflake, avatar: String) -> Result<(), Stop> {
     let path = format!("avatars/{id}/{avatar}.png?size=256");
-    let fitted = match picture(job, &path, PICTURE_MAX).await? {
-        Ok(bytes) => crate::media::fit_profile_image(bytes, crate::media::AVATAR_SIDE)
-            .await
-            .ok(),
-        Err(_) => None,
-    };
-    let Some(fitted) = fitted else {
+    let Some(fitted) = fitted(job, &path).await? else {
         return Ok(job
             .tally("avatars", "avatars", "pictures that could not be fetched")
             .await?);

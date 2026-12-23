@@ -13,6 +13,7 @@ mod gone;
 mod live;
 mod owner;
 mod parts;
+mod post_pictures;
 mod privates;
 mod proof;
 mod readers;

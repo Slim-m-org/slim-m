@@ -167,7 +167,7 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `content` | here | Up to 4000 characters, as long as slim-m allows. |
 | `edited_timestamp` | here | Discord does not hand out what was written before the edit. |
 | `author` | here | |
-| `webhook_id`, name and picture of a webhook message | here | Both stay with each message, the picture as its address on Discord. |
+| `webhook_id`, name and picture of a webhook message | here | Both stay with each message. Each different picture is kept here once, 256 pixels wide, at most 20,000 of them, the most used first; the report counts the rest, which stay addresses on Discord. |
 | Mentions of people | text | `\@Name` for somebody who is not here, so that nobody is meant by accident, and `@name` for a member. |
 | Mentions of roles | text | `@[Role]`, as slim-m writes them. A role whose name has a `]` is plain text. |
 | Mentions of channels | here | `<#id>` with the id the channel has here. One that was not copied keeps Discord's number. |

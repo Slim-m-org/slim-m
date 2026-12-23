@@ -22,6 +22,7 @@ mod pages;
 mod parts;
 mod people;
 mod places;
+mod post_pictures;
 mod privates;
 mod reads;
 mod removal;

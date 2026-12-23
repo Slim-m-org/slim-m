@@ -32,7 +32,8 @@ async fn here(side: &Side) -> HashMap<Uuid, sqlx::sqlite::SqliteRow> {
                 (SELECT COALESCE(SUM(count), 0) FROM imported_poll_votes WHERE message_id = m.id) AS votes,
                 (SELECT origin_content FROM message_forwards WHERE message_id = m.id) AS forward,
                 (SELECT username FROM webhook_message_usernames WHERE message_id = m.id) AS shown_as,
-                (SELECT url FROM webhook_message_pictures WHERE message_id = m.id) AS shown_with,
+                (SELECT p.address FROM webhook_message_pictures w JOIN discord_post_pictures p ON p.name = w.url
+                  WHERE w.message_id = m.id) AS shown_with,
                 (SELECT multiple FROM polls WHERE message_id = m.id) AS several,
                 EXISTS (SELECT 1 FROM pinned_messages WHERE message_id = m.id) AS pinned,
                 (SELECT COUNT(*) FROM channels WHERE parent_message_id = m.id AND deleted_at IS NULL) AS threads,

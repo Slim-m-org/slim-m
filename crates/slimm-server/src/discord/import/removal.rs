@@ -93,6 +93,7 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     emoji(state, removal.guild, &mut done).await?;
     store.note_discord_removal(&done).await?;
     people(state, removal.guild, &mut done).await?;
+    crate::profile_sweep::drop_unused_post_pictures(store, &state.media).await?;
     store.note_discord_removal(&done).await?;
     store.end_discord_removal(removal.guild).await?;
     store.forget_discord_numbers();
