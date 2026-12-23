@@ -37,6 +37,30 @@ Future<bool> confirmDangerousAction(
   confirmVariant: AppButtonVariant.danger,
 );
 
+enum ConfirmAnswer { confirm, other, cancel }
+
+/// [confirmDangerousAction] with a gentler way to the same end above the two buttons, when [otherLabel] names one.
+Future<ConfirmAnswer> confirmDangerousActionOr(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String? otherLabel,
+}) async {
+  final answer = await showAppSheet<ConfirmAnswer>(
+    context,
+    builder: (context) => _ConfirmSheet(
+      title: title,
+      message: message,
+      confirm: (label: confirmLabel, key: null),
+      cancel: (label: 'Cancel', key: null),
+      confirmVariant: AppButtonVariant.danger,
+      otherLabel: otherLabel,
+    ),
+  );
+  return answer ?? ConfirmAnswer.cancel;
+}
+
 /// True when the person picks [confirmLabel]; false when they pick
 /// [cancelLabel] or close the sheet.
 ///
@@ -52,7 +76,7 @@ Future<bool> confirmChoice(
   Key? confirmKey,
   Key? cancelKey,
 }) async {
-  final confirmed = await showAppSheet<bool>(
+  final answer = await showAppSheet<ConfirmAnswer>(
     context,
     builder: (context) => _ConfirmSheet(
       title: title,
@@ -62,7 +86,7 @@ Future<bool> confirmChoice(
       confirmVariant: confirmVariant,
     ),
   );
-  return confirmed ?? false;
+  return answer == ConfirmAnswer.confirm;
 }
 
 typedef _Choice = ({String label, Key? key});
@@ -74,6 +98,7 @@ class _ConfirmSheet extends StatelessWidget {
     required this.confirm,
     required this.cancel,
     required this.confirmVariant,
+    this.otherLabel,
   });
 
   final String title;
@@ -81,6 +106,7 @@ class _ConfirmSheet extends StatelessWidget {
   final _Choice confirm;
   final _Choice cancel;
   final AppButtonVariant confirmVariant;
+  final String? otherLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +138,15 @@ class _ConfirmSheet extends StatelessWidget {
             style: AppText.body.copyWith(color: tokens.textSecondary),
           ),
           const SizedBox(height: AppSpacing.s16),
+          if (otherLabel case final other?) ...[
+            AppButton(
+              label: other,
+              variant: AppButtonVariant.primary,
+              full: true,
+              onPressed: () => Navigator.of(context).pop(ConfirmAnswer.other),
+            ),
+            const SizedBox(height: AppSpacing.s8),
+          ],
           Row(
             children: [
               Expanded(
@@ -119,7 +154,8 @@ class _ConfirmSheet extends StatelessWidget {
                   key: cancel.key,
                   label: cancel.label,
                   variant: AppButtonVariant.ghost,
-                  onPressed: () => Navigator.of(context).pop(false),
+                  onPressed: () =>
+                      Navigator.of(context).pop(ConfirmAnswer.cancel),
                 ),
               ),
               const SizedBox(width: AppSpacing.s8),
@@ -128,7 +164,8 @@ class _ConfirmSheet extends StatelessWidget {
                   key: confirm.key,
                   label: confirm.label,
                   variant: confirmVariant,
-                  onPressed: () => Navigator.of(context).pop(true),
+                  onPressed: () =>
+                      Navigator.of(context).pop(ConfirmAnswer.confirm),
                 ),
               ),
             ],
