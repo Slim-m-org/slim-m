@@ -74,7 +74,9 @@ pub async fn channels(State(fake): State<Fake>, Path(guild): Path<u64>) -> Respo
         return *refusal;
     }
     let world = fake.world();
-    let own = world.channels.iter().filter(|c| !c.is_thread());
+    let made = fake.made();
+    let own = world.channels.iter().chain(&made);
+    let own = own.filter(|c| !c.is_thread() && !fake.is_removed_channel(c));
     let list: Vec<Value> = own.map(|c| now(&fake, c)).collect();
     Json(list).into_response()
 }
@@ -170,10 +172,13 @@ pub async fn active_threads(State(fake): State<Fake>, Path(guild): Path<u64>) ->
         return *refusal;
     }
     let world = fake.world();
-    let open = world.threads().filter(|t| !t.archived);
+    let open = world
+        .threads()
+        .filter(|t| !t.archived && !fake.is_removed_channel(t));
     let mut list: Vec<Value> = open.map(|t| now(&fake, t)).collect();
     let opened = fake.opened().into_iter();
-    list.extend(opened.filter(|t| t.1.is_none()).map(|t| t.2));
+    let opened = opened.filter(|t| t.1.is_none() && !fake.is_removed_channel(&t.0));
+    list.extend(opened.map(|t| t.2));
     Json(json!({ "threads": list, "members": [] })).into_response()
 }
 
@@ -201,6 +206,7 @@ pub async fn archived_threads(
     let private = which == "private";
     let mut found: Vec<(u64, Value)> = world
         .threads()
+        .filter(|t| !fake.is_removed_channel(t))
         .filter(|t| t.archived && t.parent == Some(channel) && (t.kind == 12) == private)
         .map(|t| (super::shapes::archived_at(world, t), t))
         .filter(|(at, _)| *at < before)

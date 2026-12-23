@@ -129,6 +129,15 @@ impl Fake {
         let _ = self.0.events.send(("MESSAGE_DELETE", gone));
     }
 
+    /// Changes a message that was written since the world was made.
+    pub fn edit(&self, channel: u64, id: u64, content: &str) {
+        let mut added = self.0.added.lock().expect("no panic holds this");
+        let mut list = added.entry(channel).or_default().iter_mut();
+        let message = list.find(|a| a.id == id).expect("only added ones");
+        message.value["content"] = json!(content);
+        message.value["edited_timestamp"] = json!(crate::seed::iso(crate::cdn::now_secs() * 1000));
+    }
+
     /// Writes a message now, as person `who`.
     pub fn say(&self, channel: u64, who: u64, content: &str) -> u64 {
         self.say_as(None, (channel, who), content)

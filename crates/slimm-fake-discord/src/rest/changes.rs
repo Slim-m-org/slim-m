@@ -31,6 +31,9 @@ struct Opened {
 pub(super) struct Changes {
     rules: HashMap<u64, Vec<Overwrite>>,
     everyone: Option<u64>,
+    role_rights: HashMap<u64, u64>,
+    /// Channels and threads that were deleted, with everything in them.
+    removed: HashSet<u64>,
     /// The bot is an administrator until this says otherwise.
     bot_roles: Option<Vec<u64>>,
     member_roles: HashMap<u64, Vec<u64>>,
@@ -50,6 +53,10 @@ impl Fake {
 
     pub fn set_everyone(&self, rights: u64) {
         self.changes().everyone = Some(rights);
+    }
+
+    pub fn set_role(&self, role: u64, rights: u64) {
+        self.changes().role_rights.insert(role, rights);
     }
 
     pub fn set_member_roles(&self, user: u64, roles: &[u64]) {
@@ -80,6 +87,42 @@ impl Fake {
     pub(super) fn is_blind(&self, chan: &Chan) -> bool {
         let blind = &self.changes().blind;
         blind.contains(&chan.id) || chan.parent.is_some_and(|parent| blind.contains(&parent))
+    }
+
+    /// Deletes a channel or thread.
+    pub fn remove_channel(&self, channel: u64) {
+        self.changes().removed.insert(channel);
+    }
+
+    pub(super) fn is_removed_channel(&self, chan: &Chan) -> bool {
+        let removed = &self.changes().removed;
+        let of_parent = chan.is_thread() && chan.parent.is_some_and(|p| removed.contains(&p));
+        removed.contains(&chan.id) || of_parent
+    }
+
+    /// Makes an empty text channel, or with `None` a category.
+    pub fn add_channel(&self, category: Option<u64>, name: &str, rules: &[Overwrite]) -> u64 {
+        let ms = crate::cdn::now_secs() * 1000;
+        let mut changes = self.changes();
+        let at = changes.threads.len() as u64;
+        let id = snowflake(ms, mix(&[4242, at]));
+        changes.threads.push(Opened {
+            chan: Chan {
+                id,
+                kind: if category.is_some() { 0 } else { 4 },
+                name: name.to_owned(),
+                parent: category,
+                position: 50 + at,
+                size: 0,
+                start_ms: ms_of(id),
+                step_ms: 2,
+                form: Form::Channel,
+                archived: false,
+            },
+            archived_ms: None,
+        });
+        changes.rules.insert(id, rules.to_vec());
+        id
     }
 
     /// Opens a thread on a message, or without one as a post of a forum is.
@@ -125,10 +168,18 @@ impl Fake {
         Some(Cow::Owned(opened.chan.clone()))
     }
 
+    /// Channels made since.
+    pub(super) fn made(&self) -> Vec<Chan> {
+        let changes = self.changes();
+        let made = changes.threads.iter().filter(|t| !t.chan.is_thread());
+        made.map(|opened| opened.chan.clone()).collect()
+    }
+
     /// Threads opened since, with their messages: when each was archived and how Discord shows it.
     pub(super) fn opened(&self) -> Vec<(Chan, Option<u64>, Value)> {
         let changes = self.changes();
-        let shown = changes.threads.iter().map(|opened| {
+        let threads = changes.threads.iter().filter(|t| t.chan.is_thread());
+        let shown = threads.map(|opened| {
             let said = self.added(opened.chan.id);
             let value = opened_json(self, opened, &said);
             (opened.chan.clone(), opened.archived_ms, value)
@@ -150,8 +201,15 @@ impl Fake {
     }
 
     pub(super) fn change_guild(&self, value: &mut Value) {
-        if let Some(rights) = self.changes().everyone {
+        let changes = self.changes();
+        if let Some(rights) = changes.everyone {
             value["roles"][0]["permissions"] = json!(rights.to_string());
+        }
+        for role in value["roles"].as_array_mut().into_iter().flatten() {
+            let id = role["id"].as_str().and_then(|id| id.parse().ok());
+            if let Some(rights) = id.and_then(|id: u64| changes.role_rights.get(&id)) {
+                role["permissions"] = json!(rights.to_string());
+            }
         }
     }
 

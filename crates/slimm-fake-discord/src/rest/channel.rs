@@ -27,7 +27,8 @@ fn missing_access() -> Response {
 }
 
 fn readable(fake: &Fake, channel: u64) -> Result<Cow<'_, Chan>, Box<Response>> {
-    let Some(chan) = fake.chan(channel) else {
+    let known = fake.chan(channel);
+    let Some(chan) = known.filter(|chan| !fake.is_removed_channel(chan)) else {
         return Err(Box::new(error(
             StatusCode::NOT_FOUND,
             10003,
@@ -246,9 +247,14 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
     let is_asked = |id: u64| asked.contains(&("channel_id", id));
     // A channel's threads are counted with it, as on Discord.
     let opened: Vec<Chan> = fake.opened().into_iter().map(|(chan, ..)| chan).collect();
-    let all = fake.world().channels.iter().chain(&opened);
+    let made = fake.made();
+    let all = fake.world().channels.iter().chain(&opened).chain(&made);
     let family: Vec<&Chan> = all
         .filter(|c| is_asked(c.id) || (c.is_thread() && c.parent.is_some_and(is_asked)))
+        .collect();
+    let family: Vec<&Chan> = family
+        .into_iter()
+        .filter(|chan| !fake.is_removed_channel(chan))
         .collect();
     if family.iter().any(|chan| fake.is_blind(chan)) {
         return missing_access();
