@@ -10,13 +10,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/messages/providers/bot_forms.dart';
 import 'package:slimm_app/src/features/messages/widgets/bot_form_sheet.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
+import 'package:slimm_data/data.dart' show Channel;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../ui_snapshot_fonts.dart' show loadRealFonts;
+import '../channels/channel_management_harness.dart' show channel;
 import 'bot_form_harness.dart';
 
 Future<void> _settle(WidgetTester tester) async {
@@ -24,6 +27,12 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+bool _caretIn(WidgetTester tester, int field) => tester
+    .state<EditableTextState>(find.bySubtype<EditableText>().at(field))
+    .widget
+    .focusNode
+    .hasFocus;
 
 void main() {
   testWidgets('a form frame opens the form wherever the member is', (
@@ -49,6 +58,13 @@ void main() {
     expect(h.requests, isEmpty);
     expect(find.text('Fill this in.'), findsOneWidget);
     expect(find.bySemanticsLabel('What: Fill this in.'), findsOneWidget);
+    await tester.pump();
+    expect(_caretIn(tester, 0), isTrue);
+
+    // Enter with something missing keeps the caret where the text is missing.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _settle(tester);
+    expect(_caretIn(tester, 0), isTrue);
 
     await tester.enterText(find.byType(TextField).first, 'water plants');
     await tester.pump();
@@ -77,6 +93,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Remind me'), findsNothing);
   });
+
+  for (final (width, height, scale) in [
+    (390.0, 508.0, 2.0),
+    (360.0, 360.0, 1.3),
+    (844.0, 260.0, 1.0),
+  ]) {
+    testWidgets('Submit goes up to what is missing at $width x $height', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      final h = await pumpBotForm(tester, width: width);
+      tester.view.physicalSize = Size(width, height);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openBotForm(tester, h);
+      final last = find.bySubtype<TextField>().last;
+      await tester.ensureVisible(last);
+      await _settle(tester);
+      expect(find.bySemanticsLabel('Close').hitTestable(), findsOneWidget);
+      await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
+      await _settle(tester);
+      final view = tester.getRect(find.bySubtype<SingleChildScrollView>().last);
+      final missing = tester.getRect(find.bySubtype<TextField>().first);
+      expect(missing.top, greaterThanOrEqualTo(view.top));
+      expect(missing.top, lessThan(view.bottom));
+      expect(_caretIn(tester, 0), isTrue);
+    });
+  }
 
   testWidgets('an answer to some other press leaves the form open', (
     tester,
@@ -115,6 +159,11 @@ void main() {
     expect(find.text('Retry'), findsNothing);
     expect(submitButton(tester).disabled, isTrue);
     expect(h.requests, hasLength(1));
+    for (final field in tester.widgetList<TextField>(
+      find.bySubtype<TextField>(),
+    )) {
+      expect((field.enabled, field.readOnly), (true, true));
+    }
     await tester.tap(find.text('Close form'));
     await _settle(tester);
     expect(find.text('Remind me'), findsNothing, reason: 'nothing to ask');
@@ -310,6 +359,30 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.textContaining('opened by Reminders'), findsOneWidget);
+  });
+
+  testWidgets('a channel that is gone says so, and offers no retry', (
+    tester,
+  ) async {
+    final row = StreamController<Channel?>.broadcast();
+    addTearDown(row.close);
+    final h = await pumpBotForm(
+      tester,
+      status: 403,
+      overrides: [
+        channelByIdProvider.overrideWith((ref, String id) => row.stream),
+      ],
+    );
+    await openBotForm(tester, h);
+    row.add(channel('c1', 'general'));
+    await _settle(tester);
+    await tester.enterText(find.bySubtype<TextField>().first, 'x');
+    row.add(null);
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
+    await _settle(tester);
+    expect(find.textContaining('channel is gone'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
   });
 
   testWidgets('a form the server no longer has is explained inline', (

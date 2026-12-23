@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_data/data.dart' show Channel;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../api_failure.dart';
@@ -29,6 +30,7 @@ import 'bot_form_choice_field.dart';
 import 'bot_form_files_field.dart';
 import 'bot_form_labels.dart';
 import 'bot_form_paste.dart';
+import 'bot_form_places.dart';
 import 'message_text.dart';
 
 /// How long a submission waits for the bot before it says so.
@@ -99,6 +101,9 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     for (final field in widget.request.form.fields) field.customId: GlobalKey(),
   };
 
+  /// The channel was there while the form was open.
+  bool _hadChannel = false;
+
   bool get _editable => _phase == _Phase.editing;
   bool get _busy => _phase == _Phase.sending || _phase == _Phase.waiting;
 
@@ -137,7 +142,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     final sending = _phase == _Phase.sending;
     if (sending && !_closing) {
       setState(() => _closing = true);
-      return _show(_notice);
+      return showFormPlace(_notice);
     }
     final leave = await confirmChoice(
       context,
@@ -160,20 +165,6 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     super.dispose();
   }
 
-  /// Scrolls to [place] once this change is laid out.
-  void _show(GlobalKey place) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final there = place.currentContext;
-        if (there == null || !there.mounted) return;
-        unawaited(
-          Scrollable.ensureVisible(
-            there,
-            duration: AppMotion.reduced(there, AppMotion.fast),
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ),
-        );
-      });
-
   /// The first field that holds the form back.
   api.BotFormField? get _lacking => widget.request.form.fields
       .where((field) => _answers.problem(field) != null)
@@ -190,7 +181,9 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     }
     if (_lacking case final field?) {
       setState(() => _pointing = true);
-      return _show(_places[field.customId]!);
+      final place = _places[field.customId]!;
+      showFormPlace(place);
+      return focusFormPlace(place);
     }
     setState(() {
       _phase = _Phase.sending;
@@ -228,6 +221,13 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       );
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'submit the form', e, stack);
+      final channel = ref.read(channelByIdProvider(widget.request.channelId));
+      if (e is api.ForbiddenException &&
+          _hadChannel &&
+          channel is AsyncData<Channel?> &&
+          channel.value == null) {
+        return _stop(_Phase.silent, 'That channel is gone, and the form too.');
+      }
       _stop(_Phase.editing, switch (e) {
         api.NotFoundException() =>
           'That form is no longer available. Press the button again.',
@@ -245,7 +245,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       _closing = false;
       _error = message;
     });
-    _show(_notice);
+    showFormPlace(_notice);
   }
 
   @override
@@ -276,7 +276,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!isLow) ..._header(tokens, form),
+            if (!isLow) ..._header(tokens, form, close: _closeButton()),
             // The keys keep the field that has the caret when a keyboard opens.
             Flexible(
               key: const ValueKey('scrolls'),
@@ -301,13 +301,22 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.s12),
-            AppButton(
-              label: form.submitLabel ?? 'Submit',
-              variant: AppButtonVariant.primary,
-              full: true,
-              busy: _busy,
-              disabled: !_editable,
-              onPressed: _submit,
+            Row(
+              spacing: AppSpacing.s8,
+              children: [
+                Expanded(
+                  child: AppButton(
+                    label: form.submitLabel ?? 'Submit',
+                    variant: AppButtonVariant.primary,
+                    full: true,
+                    busy: _busy,
+                    disabled: !_editable,
+                    onPressed: _submit,
+                  ),
+                ),
+                // The title may be scrolled away.
+                if (isLow) _closeButton(),
+              ],
             ),
           ],
         );
@@ -315,17 +324,15 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     ),
   );
 
-  List<Widget> _header(AppTokens tokens, api.BotForm form) => [
-    AppSheetHeader(
-      form.title,
-      padding: EdgeInsets.zero,
-      trailing: AppIconButton(
-        icon: AppIcons.dismiss,
-        semanticLabel: 'Close',
-        tooltip: 'Close',
-        onPressed: () => Navigator.of(context).maybePop(),
-      ),
-    ),
+  Widget _closeButton() => AppIconButton(
+    icon: AppIcons.dismiss,
+    semanticLabel: 'Close',
+    tooltip: 'Close',
+    onPressed: () => Navigator.of(context).maybePop(),
+  );
+
+  List<Widget> _header(AppTokens tokens, api.BotForm form, {Widget? close}) => [
+    AppSheetHeader(form.title, padding: EdgeInsets.zero, trailing: close),
     Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s4),
       child: Text(
@@ -411,7 +418,9 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
     final channel = ref
         .watch(channelByIdProvider(widget.request.channelId))
         .valueOrNull;
-    return channel == null ? '' : ' in #${channel.name}';
+    if (channel == null) return '';
+    _hadChannel = true;
+    return ' in #${channel.name}';
   }
 
   /// The first field that asks for files and has room for one more.
@@ -460,7 +469,8 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       semanticLabel: field.label,
       minLines: field.multiline ? 3 : null,
       maxLines: field.multiline ? 6 : null,
-      enabled: _editable,
+      enabled: _editable || _phase == _Phase.silent,
+      readOnly: !_editable,
       onSubmitted: field.multiline ? null : (_) => unawaited(_submit()),
     ),
   );
