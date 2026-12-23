@@ -14,7 +14,7 @@ use super::member_edit::MODERATOR;
 use super::socket::{EVERYTHING, Live};
 use super::support::sounds::wav;
 use super::webhooks::{make, native_webhook};
-use super::world::{World, make_bot, number};
+use super::world::{World, make_bot, now_ms, number};
 
 const GUILD_MODERATION: u64 = 1 << 2;
 const READER: i64 = MODERATOR | Permissions::VIEW_MODERATION_HISTORY.bits();
@@ -367,4 +367,45 @@ async fn emoji_and_sounds_are_in_the_log() {
         (&change["key"], &change["new_value"]),
         (&json!("name"), &json!("drop"))
     );
+}
+
+/// Row ids start over in a log that is emptied, also while the other has more than one look's worth.
+#[tokio::test]
+async fn an_emptied_log_is_told_again_while_the_other_has_much_waiting() {
+    let world = World::with("audit-emptied", MANAGER).await;
+    let (pool, admin) = (&world.app.pool, world.app.admin.id);
+    world.app.create_channel("template").await;
+    let member = world.app.member.id;
+    let nick = |row: i64| {
+        let sql = "INSERT INTO moderation_audit_log
+            (id, actor_id, subject_id, action, reason, created_at)
+            VALUES (?, ?, ?, 'nickname_set', ?, ?)";
+        let query = sqlx::query(sql).bind(row).bind(admin).bind(member);
+        query.bind(format!("nick {row}")).bind(now_ms())
+    };
+    nick(700).execute(pool).await.unwrap();
+    let mut live = Live::start(&world, EVERYTHING | GUILD_MODERATION).await;
+
+    let mut change = pool.begin().await.unwrap();
+    let empty = sqlx::query("DELETE FROM moderation_audit_log");
+    empty.execute(&mut *change).await.unwrap();
+    let many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1100)
+        INSERT INTO admin_audit_log (actor_id, action, target_id, detail, created_at)
+        SELECT actor_id, action, target_id, detail, created_at
+        FROM n, (SELECT * FROM admin_audit_log ORDER BY id DESC LIMIT 1)";
+    sqlx::query(many).execute(&mut *change).await.unwrap();
+    change.commit().await.unwrap();
+    live.next("GUILD_AUDIT_LOG_ENTRY_CREATE").await;
+    nick(5).execute(pool).await.unwrap();
+    let told = async {
+        loop {
+            let entry = live.next("GUILD_AUDIT_LOG_ENTRY_CREATE").await;
+            if entry["action_type"] == 24 {
+                break entry["changes"][0]["new_value"].clone();
+            }
+        }
+    };
+    let within = std::time::Duration::from_secs(10);
+    let told = tokio::time::timeout(within, told).await;
+    assert_eq!(told.expect("the new row was passed over"), "nick 5");
 }

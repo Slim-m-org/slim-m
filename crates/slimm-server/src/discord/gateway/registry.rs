@@ -183,6 +183,11 @@ impl Sessions {
         theirs.for_each(|one| one.is_leaving = is_leaving);
     }
 
+    /// Drops the commands kept for a bot that left. A session that ends later drops its own.
+    pub(crate) fn forget(&self, bot: UserId) {
+        self.leftovers.forget(bot);
+    }
+
     pub(super) fn is_leaving(&self, id: &str) -> bool {
         self.all()
             .sessions

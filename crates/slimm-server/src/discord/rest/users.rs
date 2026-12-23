@@ -45,6 +45,7 @@ async fn leave(caller: Caller, At(guild): At<Snowflake>) -> Answer<StatusCode> {
         sessions.set_leaving(bot, false);
     }
     done?;
+    sessions.forget(bot);
     Ok(StatusCode::NO_CONTENT)
 }
 

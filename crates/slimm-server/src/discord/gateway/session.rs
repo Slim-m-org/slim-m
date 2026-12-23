@@ -145,7 +145,8 @@ impl Session {
             sent: self.line.seq(),
         };
         // Before the bot can learn of the end, so that its RESUME finds what is left.
-        let left = sessions.leftovers.leave(bot, &ended, self.lately);
+        let left = !sessions.is_leaving(&self.terms.id)
+            && sessions.leftovers.leave(bot, &ended, self.lately);
         if let Some(last) = last {
             self.line.end(last);
         }

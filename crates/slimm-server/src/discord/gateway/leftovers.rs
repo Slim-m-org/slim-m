@@ -187,6 +187,11 @@ impl Leftovers {
         found
     }
 
+    /// The bot left the server. What it was asked before is not for whoever comes back as it.
+    pub(super) fn forget(&self, bot: UserId) {
+        self.all().remove(&bot);
+    }
+
     /// Another session of `bot` was given these and the bot said that it has them.
     pub(super) fn had(&self, bot: UserId, news: Vec<Had>) {
         if !news.is_empty() {
