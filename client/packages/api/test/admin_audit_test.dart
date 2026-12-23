@@ -101,13 +101,15 @@ void main() {
           headers: {'content-type': 'application/json'});
     });
     await api.listAdminChanges(
-      actor: 'a1',
-      action: 'channel.delete',
-      group: 'modules',
-      target: 't1',
-      q: 'word guess',
-      afterTime: 1,
-      beforeTime: 2,
+      filter: const AdminChangeFilter(
+        actor: 'a1',
+        action: 'channel.delete',
+        group: 'modules',
+        target: 't1',
+        q: 'word guess',
+        afterTime: 1,
+        beforeTime: 2,
+      ),
     );
     expect(seen?.queryParameters, {
       'actor': 'a1',

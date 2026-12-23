@@ -398,22 +398,7 @@ class MemberProfileOverridesController
     final rosterBehind =
         found == null &&
         dropped.any((id) => _edited.contains(id) && state.containsKey(id));
-    // Nothing else would ask again about an edit whose request failed.
-    final again = {
-      for (final id in answered)
-        if (found == null &&
-            !_rosterRefetched.contains(id) &&
-            (_tries[id] ?? 0) < memberRefetchRetries)
-          id,
-    };
-    for (final id in answered) {
-      if (!again.contains(id)) _forgetAsk(id);
-    }
-    for (final id in again) {
-      _tries[id] = (_tries[id] ?? 0) + 1;
-      _owed.add(id);
-    }
-    if (_owed.isNotEmpty) _retry ??= Timer(memberRefetchRetryDelay, _askOwed);
+    _settleAsks(answered, failed: found == null);
     state = {...state}
       ..removeWhere((id, _) => dropped.contains(id))
       ..addAll({
@@ -425,6 +410,27 @@ class MemberProfileOverridesController
       _ref.invalidate(channelMembersProvider);
     }
   }
+
+  /// Closes the answered asks, and owes again each one whose request failed with tries left.
+  void _settleAsks(List<String> answered, {required bool failed}) {
+    // Nothing else would ask again about an edit whose request failed.
+    final again = {
+      for (final id in answered)
+        if (failed && _mayAskAgain(id)) id,
+    };
+    for (final id in answered) {
+      if (!again.contains(id)) _forgetAsk(id);
+    }
+    for (final id in again) {
+      _tries[id] = (_tries[id] ?? 0) + 1;
+      _owed.add(id);
+    }
+    if (_owed.isNotEmpty) _retry ??= Timer(memberRefetchRetryDelay, _askOwed);
+  }
+
+  bool _mayAskAgain(String id) =>
+      !_rosterRefetched.contains(id) &&
+      (_tries[id] ?? 0) < memberRefetchRetries;
 
   @override
   void dispose() {

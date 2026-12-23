@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
+import 'settling_timer.dart';
 import 'user_profiles.dart';
 
 /// How long a burst of access changes settles before the bots are asked for again.
@@ -36,49 +37,31 @@ BotPresenceWatch watchBotPresence(
   final watch = BotPresenceWatch._();
   final me = ref.read(sessionProvider).tokens?.userId;
   final profiles = ref.read(batchProfilesControllerProvider.notifier);
-  Timer? settle;
-  Timer? limit;
-  var disposed = false;
-  void schedule() {
-    if (disposed) return;
-    settle?.cancel();
-    settle = Timer(botAccessRefetchDelay, ref.invalidateSelf);
-    limit ??= Timer(botAccessRefetchLimit, ref.invalidateSelf);
-  }
+  final refetch = SettlingTimer(
+    ref.invalidateSelf,
+    delay: botAccessRefetchDelay,
+    limit: botAccessRefetchLimit,
+  );
 
-  Future<void> scheduleIfBot(String userId) async {
-    try {
-      final profile = await profiles.profile(userId);
-      if (profile?.isBot ?? false) schedule();
-    } catch (error, stack) {
-      api.AppLog.swallowed(
-        api.LogTag.sync,
-        'Whether a moved member is a bot',
-        error,
-        stack,
-      );
-      // Unknown is treated as a bot: a needless fetch beats a list that stays wrong.
-      schedule();
+  void onMoved(api.ServerEvent event) {
+    final member = _memberMoved(event);
+    if (member == null) return;
+    if (member == me || watch._bots.contains(member)) {
+      refetch.schedule();
+    } else if (event is! api.MemberRemoved) {
+      // A removal can only take away, and a bot it takes away is listed.
+      unawaited(_scheduleIfBot(profiles, member, refetch));
     }
   }
 
   final changes = ref.read(liveEventsProvider).listen((event) {
     if (alsoWhen != null && alsoWhen(event)) ref.invalidateSelf();
     if (event is api.PresenceChanged) watch._onPresence(event.userId, ref);
-    if (_movesAccess(event, channelId, me)) schedule();
-    final member = _memberMoved(event);
-    if (member == null) return;
-    if (member == me || watch._bots.contains(member)) {
-      schedule();
-    } else if (event is! api.MemberRemoved) {
-      // A removal can only take away, and a bot it takes away is listed.
-      unawaited(scheduleIfBot(member));
-    }
+    if (_movesAccess(event, channelId, me)) refetch.schedule();
+    onMoved(event);
   });
   ref.onDispose(() {
-    disposed = true;
-    settle?.cancel();
-    limit?.cancel();
+    refetch.dispose();
     unawaited(changes.cancel());
   });
   ref.listen(syncControllerProvider, (previous, next) {
@@ -87,6 +70,26 @@ BotPresenceWatch watchBotPresence(
     }
   });
   return watch;
+}
+
+Future<void> _scheduleIfBot(
+  BatchProfilesController profiles,
+  String userId,
+  SettlingTimer refetch,
+) async {
+  try {
+    final profile = await profiles.profile(userId);
+    if (profile?.isBot ?? false) refetch.schedule();
+  } catch (error, stack) {
+    api.AppLog.swallowed(
+      api.LogTag.sync,
+      'Whether a moved member is a bot',
+      error,
+      stack,
+    );
+    // Unknown is treated as a bot: a needless fetch beats a list that stays wrong.
+    refetch.schedule();
+  }
 }
 
 bool _movesAccess(api.ServerEvent event, String channelId, String? me) =>

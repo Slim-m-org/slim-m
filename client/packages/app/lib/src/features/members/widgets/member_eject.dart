@@ -110,6 +110,7 @@ Future<void> _confirmAndEject(
   final streamEnds = profile.isBot
       ? ' Its stream ends.'
       : ' Their stream ends.';
+  final ejected = target.streams ? '$still$streamEnds' : still;
   final answer = await confirmDangerousActionOr(
     host,
     title: 'Eject $name from $where?',
@@ -117,9 +118,7 @@ Future<void> _confirmAndEject(
     live: (ref) {
       final present = watchInCall(ref, profile.id, target.channelId) ?? true;
       return (
-        message: !present
-            ? '$name has left the call.'
-            : '$still${target.streams ? streamEnds : ''}',
+        message: present ? ejected : '$name has left the call.',
         otherLabel: null,
         canConfirm: present,
       );

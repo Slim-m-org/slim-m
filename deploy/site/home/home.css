@@ -341,6 +341,14 @@ section p {
   font: 0.9375rem/1.8 var(--mono);
 }
 
+/* As wide as its longest line, so the box's right padding is still there at the end of a scroll. */
+.commands pre {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  font: inherit;
+}
+
 .commands .say {
   color: var(--soft);
 }
