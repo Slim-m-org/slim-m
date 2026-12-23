@@ -61,16 +61,34 @@ import '../../../widgets/shortcut_label.dart';
 
 export 'call_dock_button.dart';
 
+/// How much of the call row is drawn, widest first; each step gives up one more thing to keep the dock one row.
+enum DockFit {
+  /// Carets, and pinned optional controls beside More.
+  pinned,
+
+  /// Carets, every optional control in More.
+  moreOnly,
+
+  /// No mic or camera caret; a long press opens their menus.
+  tight,
+
+  /// No share caret either.
+  noShareCaret,
+
+  /// The camera is a row in More.
+  noCamera,
+
+  /// Mute, deafen, More and leave; camera and share are rows in More.
+  essentials,
+}
+
 class CallControls extends ConsumerStatefulWidget {
   const CallControls({
     super.key,
     required this.controller,
     required this.voice,
     this.extras = const [],
-    this.tight = false,
-    this.folded = false,
-    this.spilledOnly = false,
-    this.inlineExtras = true,
+    this.fit = DockFit.pinned,
     this.pinRoom = true,
     this.hints = true,
     this.ownsShortcuts = true,
@@ -81,17 +99,8 @@ class CallControls extends ConsumerStatefulWidget {
   /// False for a second copy laid over the first, such as a full screen video's dock, which must not take the call shortcuts from it.
   final bool ownsShortcuts;
 
-  /// For a card too narrow for More beside the primary row: the carets give way to a long press and the optional controls leave this row.
-  final bool tight;
-
-  /// For a card too narrow even for that: the row is mute and More, and deafen, camera and share are rows in More.
-  final bool folded;
-
-  /// Draws only the More button, as a card row of its own above a [tight] row.
-  final bool spilledOnly;
-
-  /// False sends every optional control, pinned ones included, to the More menu, for a card with no room beside the primary row.
-  final bool inlineExtras;
+  /// How much of the row this card has room for.
+  final DockFit fit;
 
   /// False when pinning one more control would not fit the row, so "Show in dock" is not offered.
   final bool pinRoom;
@@ -170,11 +179,16 @@ class _CallControlsState extends ConsumerState<CallControls> {
     final shareOptions = _shareOptions(context);
     final listenOnly = listenOnlyReason(ref, voice);
     // Touch density is the width-derived compact test; that row has no room for a caret only quality asked for.
+    final fit = widget.fit;
+    final wide = fit.index < DockFit.tight.index;
+    final showCamera = fit.index < DockFit.noCamera.index;
+    final showShare = fit != DockFit.essentials;
     final showCaret =
-        !touch || (voice.screenSharing && _canSwitchSource && !widget.tight);
+        fit.index < DockFit.noShareCaret.index &&
+        (!touch || (voice.screenSharing && _canSwitchSource && wide));
     final pairedAtTouch = showCaret && touch;
     // A tight row has no width for the mic's caret either; a long press opens its menu instead.
-    final micCaret = !touch && !widget.tight;
+    final micCaret = !touch && wide;
     // mainAxisSize.min: this row sizes to its own content now that it has no
     // full-width bar to fill, so whatever floating card embeds it - alone or
     // beside a canvas's own controls - can size itself to match.
@@ -186,7 +200,7 @@ class _CallControlsState extends ConsumerState<CallControls> {
         ref,
         voice: voice,
         extras: [
-          if (widget.folded) ..._foldedItems(listenOnly),
+          if (!showCamera) ..._foldedItems(listenOnly, share: !showShare),
           ...widget.extras,
         ],
         canSwitch: canSwitch,
@@ -198,59 +212,44 @@ class _CallControlsState extends ConsumerState<CallControls> {
       pinned: ref.watch(
         voiceSettingsControllerProvider.select((s) => s.dockPinned),
       ),
-      inlineAllowed: widget.inlineExtras,
+      inlineAllowed: fit == DockFit.pinned,
       pinRoom: widget.pinRoom,
     );
     final gap = dockButtonGap(context);
-    if (widget.spilledOnly) {
-      return split.hasMore
-          ? DockMoreButton(split: split)
-          : const SizedBox.shrink();
-    }
-    if (widget.folded) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _micGroup(voice, listenOnly, micCaret: false),
-          SizedBox(width: gap),
-          DockMoreButton(split: split),
-        ],
-      );
-    }
     final primary = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _micGroup(voice, listenOnly, micCaret: micCaret),
         SizedBox(width: gap),
         _deafenButton(voice),
-        SizedBox(width: gap),
-        CameraOptionsMenu(
-          controller: widget.controller,
-          cameraOn: voice.cameraEnabled,
-          active: voice.cameraEnabled && listenOnly == null,
-          showCaret: micCaret,
-          child: _cameraButton(voice, listenOnly, holdOpens: !micCaret),
-        ),
-        // At touch density the pair's leading half sits flush right in its hit box, so the gap before it is widened to keep the row's rhythm.
-        SizedBox(width: pairedAtTouch ? gap + AppSpacing.s8 : gap),
-        DockHintAnchor(
-          target: DockHintTarget.share,
-          enabled: widget.hints && listenOnly == null && !showCaret,
-          child: ControlOptionsMenu(
-            active: voice.screenSharing,
-            optionsLabel: 'Screen share options',
-            options: shareOptions,
-            menuWidth: callMenuWidth,
-            showCaret: showCaret,
-            child: _shareButton(context, voice, showCaret: showCaret),
+        if (showCamera) ...[
+          SizedBox(width: gap),
+          CameraOptionsMenu(
+            controller: widget.controller,
+            cameraOn: voice.cameraEnabled,
+            active: voice.cameraEnabled && listenOnly == null,
+            showCaret: micCaret,
+            child: _cameraButton(voice, listenOnly, holdOpens: !micCaret),
           ),
-        ),
-        if (!widget.tight)
-          for (final item in split.inline) ...[
-            SizedBox(width: gap),
-            item.inline,
-          ],
-        if (split.hasMore && !widget.tight) ...[
+        ],
+        if (showShare) ...[
+          // At touch density the pair's leading half sits flush right in its hit box, so the gap before it is widened to keep the row's rhythm.
+          SizedBox(width: pairedAtTouch ? gap + AppSpacing.s8 : gap),
+          DockHintAnchor(
+            target: DockHintTarget.share,
+            enabled: widget.hints && listenOnly == null && !showCaret,
+            child: ControlOptionsMenu(
+              active: voice.screenSharing,
+              optionsLabel: 'Screen share options',
+              options: shareOptions,
+              menuWidth: callMenuWidth,
+              showCaret: showCaret,
+              child: _shareButton(context, voice, showCaret: showCaret),
+            ),
+          ),
+        ],
+        for (final item in split.inline) ...[SizedBox(width: gap), item.inline],
+        if (split.hasMore) ...[
           SizedBox(width: gap),
           DockMoreButton(split: split),
         ],
@@ -259,13 +258,13 @@ class _CallControlsState extends ConsumerState<CallControls> {
     return primary;
   }
 
-  List<DockItem> _foldedItems(String? listenOnly) => foldedCallItems(
-    widget.voice,
-    cameraAllowed: listenOnly == null,
-    deafen: () => unawaited(widget.controller.toggleDeafen()),
-    camera: () => unawaited(widget.controller.toggleCamera()),
-    share: () => _share.toggle(context),
-  );
+  List<DockItem> _foldedItems(String? listenOnly, {required bool share}) =>
+      foldedCallItems(
+        widget.voice,
+        cameraAllowed: listenOnly == null,
+        camera: () => unawaited(widget.controller.toggleCamera()),
+        share: share ? () => _share.toggle(context) : null,
+      );
 
   /// The mic button with its menu, its one-time hint and the talking-while-muted cue.
   Widget _micGroup(

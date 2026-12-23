@@ -35,11 +35,12 @@ On compact: back is `compact_channel_app_bar`, the rail becomes `channel_rail_dr
 
 A pane does not judge the window as if it were the only one open.
 The middle is never narrower than it can draw (`app/.../routing/pane_room.dart`), judged by the width really left after the rail as it was dragged and every docked pane, and re-checked live on resize.
+A rail still moving decides nothing: the pane is judged by the width it settles at.
 
 - A call or a board needs `kMinCallWidth` (330, the width of the dock's mute, deafen, camera, share and hang up in one row); a transcript needs `kMinTranscriptWidth`, the same number.
-- A rail dragged past its default gives that extra back first.
+- A rail dragged past its default gives that extra back first, to a board's chat as to a call's.
 - Then the member list leaves the dock and opens over the content as the end drawer, from the header's members button.
-- Then the call's chat takes the whole middle in place of the call, the view compact already has, with the same toggle leading back. Call details, which have no such form, open as a sheet. A canvas keeps its board and sheets its chat.
+- Then the call's chat takes the whole middle in place of the call, the view compact already has, with the same toggle leading back. The call stays built behind it, and where the shell has no call strip the chat carries one, so a call can always be ended. Call details, which have no such form, open as a sheet. A canvas keeps its board and sheets its chat.
 - Nothing the person opened is written over, so widening the window brings it all back.
 - Narrower than the dock's five buttons (a very small phone), deafen, camera and share fold into its More menu; mute and hang up always stay, at the same hit size.
 

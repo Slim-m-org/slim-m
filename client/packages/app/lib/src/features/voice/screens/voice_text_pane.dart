@@ -66,18 +66,26 @@ void toggleCallDetails(BuildContext context, WidgetRef ref, String channelId) {
   ref.read(callDetailsOpenProvider.notifier).state = !open;
 }
 
-/// The docked pane at desktop widths: [call] full width, or split with the
-/// channel's own transcript and composer beside it, or with [details]. Mirrors
-/// `_MemberPaneSlot`/`_ThreadPaneSlot` in `home_shell_pane_slots.dart` in
-/// unmounting its content when closed, so a hidden pane's `ChannelScreen` is
-/// not sitting behind it still fetching; its width snaps rather than tweens,
-/// and the content's own reveal carries the motion.
+/// The call and the chat that shares its room: docked beside it where [docks],
+/// covering it otherwise (desktop-vs-mobile.md rule 2, a two-way call/chat
+/// choice), or with [details] docked in the chat's place.
+///
+/// One tree shape for every form. [call] keeps its element, so its state, its
+/// renderers and its place in the fade survive every switch of panes and every
+/// resize; covered, it is only taken off screen. The chat keeps its element
+/// too, so typed text, focus and caret follow it from one form to the other.
+///
+/// A hidden pane unmounts its content, as `home_shell_pane_slots.dart` does, so
+/// no `ChannelScreen` sits behind fetching; its width snaps rather than tweens.
 class VoiceCallWithChatPane extends ConsumerWidget {
   const VoiceCallWithChatPane({
     required this.channelId,
     required this.call,
     this.details,
     this.chatOpen,
+    this.docks = true,
+    this.covers = true,
+    this.underChat,
     super.key,
   });
 
@@ -90,79 +98,78 @@ class VoiceCallWithChatPane extends ConsumerWidget {
   /// The call's details, shown in the slot while [callDetailsOpenProvider] is; null offers none.
   final Widget? details;
 
+  /// Whether there is room for the pane beside [call].
+  final bool docks;
+
+  /// Whether an open chat covers [call] where it cannot dock; a board sheets its chat instead.
+  final bool covers;
+
+  /// What stays in reach under a chat that covers the call.
+  final Widget? underChat;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final chat = ref.watch(chatOpen ?? voiceChatPaneVisibleProvider);
     // A pane with no details never reads their flag, so a canvas channel leaves it alone.
-    final details = this.details != null && ref.watch(callDetailsOpenProvider)
+    final details =
+        docks && this.details != null && ref.watch(callDetailsOpenProvider)
         ? this.details
         : null;
-    final open = chat || details != null;
-    return Row(
-      // A body shorter than the pane, the idle page's, starts under the header rather than centred.
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final beside = docks && (chat || details != null);
+    final covered = !docks && covers && chat;
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Expanded(key: voiceCallSlotKey, child: call),
-        // Snapped, not animated: every frame of a width tween relaid the call's dock and tiles beside a live share.
-        ClipRect(
-          child: SizedBox(
-            width: open ? kThreadPaneWidth : 0,
-            child: open
-                ? OverflowBox(
-                    minWidth: kThreadPaneWidth,
-                    maxWidth: kThreadPaneWidth,
-                    alignment: Alignment.centerLeft,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(color: tokens.borderSubtle),
-                        ),
-                      ),
-                      child: AppPanelReveal(
-                        key: ValueKey(chat ? 'chat' : 'details'),
-                        fromLeft: false,
-                        child: chat
-                            ? VoiceTextSurface(channelId: channelId)
-                            : details!,
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink(),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          right: beside ? kThreadPaneWidth : 0,
+          child: Offstage(
+            offstage: covered,
+            child: TickerMode(
+              enabled: !covered,
+              child: ExcludeFocus(
+                key: voiceCallSlotKey,
+                excluding: covered,
+                child: call,
+              ),
+            ),
           ),
         ),
+        // Snapped, not animated: every frame of a width tween relaid the call's dock and tiles beside a live share.
+        if (beside || covered)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: 0,
+            left: covered ? 0 : null,
+            width: covered ? null : kThreadPaneWidth,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: covered
+                    ? null
+                    : Border(left: BorderSide(color: tokens.borderSubtle)),
+              ),
+              child: AppPanelReveal(
+                key: ValueKey(chat ? 'chat' : 'details'),
+                fromLeft: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: chat
+                          ? VoiceTextSurface(channelId: channelId)
+                          : details!,
+                    ),
+                    if (covered) ?underChat,
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
-    );
-  }
-}
-
-/// The compact equivalent: the call fills the screen until the app bar's
-/// [VoiceChatAction] (desktop-vs-mobile.md rule 2, a two-way call/chat choice)
-/// swaps the whole body for the channel's own transcript. Swapped, not tabbed
-/// alongside a persistent header: an inline header here cost `CallStageLayout`
-/// a fixed slice of height on every width, and `ui_snapshot_test.dart`'s
-/// `voice-in-call` matrix overflowed by 21px at `phone-landscape` the moment
-/// a first version added one. The toggle lives in the app bar, next to
-/// members, so nothing floats over the call stage.
-class VoiceCallWithChatTabs extends ConsumerWidget {
-  const VoiceCallWithChatTabs({
-    required this.channelId,
-    required this.call,
-    super.key,
-  });
-
-  final String channelId;
-  final Widget call;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final chatOpen = ref.watch(voiceChatPaneVisibleProvider);
-    return AppFadeIn(
-      key: ValueKey('voice-chat-open-$chatOpen'),
-      offset: 0,
-      child: chatOpen
-          ? VoiceTextSurface(channelId: channelId)
-          : KeyedSubtree(key: voiceCallSlotKey, child: call),
     );
   }
 }

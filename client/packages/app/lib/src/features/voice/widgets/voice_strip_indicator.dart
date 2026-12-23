@@ -50,7 +50,10 @@ const voiceStripKey = Key('voice_strip');
 /// on screen. The caller decides *where* it renders; this decides *if*. With no
 /// call here, a call in another community shows the way the rail's row shows it.
 class VoiceStripIndicator extends ConsumerWidget {
-  const VoiceStripIndicator({super.key, this.atTop = false});
+  const VoiceStripIndicator({super.key, this.atTop = false, this.beforeReturn});
+
+  /// Uncovers the call a press returns to, where this channel's chat lies over it.
+  final VoidCallback? beforeReturn;
 
   /// Pinned above the transcript instead of below it, so the border flips.
   final bool atTop;
@@ -72,7 +75,10 @@ class VoiceStripIndicator extends ConsumerWidget {
       press: switch (voice.channelId) {
         final channelId? => _ReturnToCall(
           voice: voice,
-          onPressed: () => returnToCall(ref, context, channelId),
+          onPressed: () {
+            beforeReturn?.call();
+            returnToCall(ref, context, channelId);
+          },
         ),
         null => null,
       },

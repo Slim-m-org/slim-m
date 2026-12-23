@@ -6,11 +6,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/channels/providers/rail_width_preference.dart';
 import 'package:slimm_app/src/features/channels/providers/threads.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
 import 'package:slimm_app/src/features/voice/screens/call_details_pane.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_text_pane.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_dock_hint.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_call_controls.dart';
 import 'package:slimm_app/src/routing/pane_room.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -79,7 +81,14 @@ void _expectSound(WidgetTester tester, Size size, String at) {
     );
     expect(rect.bottom, lessThanOrEqualTo(size.height), reason: at);
   }
+  final lines = {for (final rect in buttons.values) rect.center.dy.round()};
+  expect(lines, hasLength(1), reason: '$at: the call row is one line');
   expect(buttons, contains(AppIcons.mic), reason: at);
+  expect(
+    buttons.keys,
+    anyElement(isIn([AppIcons.headphones, AppIcons.headphonesOff])),
+    reason: at,
+  );
   expect(buttons, contains(AppIcons.leaveCall), reason: at);
   if (size.width >= 600) {
     expect(slot.width, greaterThanOrEqualTo(kMinCallWidth), reason: at);
@@ -246,6 +255,76 @@ void main() {
           if (!thread) expect(_details.evaluate().isNotEmpty, details);
         }
       }
+      await s.dispose(tester);
+    });
+  }
+
+  testWidgets('the dock is one row at every call width from 330 up', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'slimm.voice.share_hint_seen': true,
+    });
+    final s = await pumpCallDetailsShell(
+      tester,
+      width: 330,
+      height: 800,
+      participants: _people,
+    );
+    for (var width = 330.0; width <= 1000; width += 10) {
+      await _resize(tester, Size(width, 800));
+      _expectSound(tester, Size(width, 800), 'dock at $width');
+      expect(
+        _dock(tester).keys,
+        contains(AppIcons.moreHorizontal),
+        reason: 'the canvas toggle and the folded ones are in More at $width',
+      );
+    }
+    await s.dispose(tester);
+  });
+
+  for (final size in const [Size(390, 844), Size(820, 700)]) {
+    testWidgets('the mic cue sits over no name at ${size.width}', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'slimm.voice.share_hint_seen': true,
+      });
+      final s = await pumpCallDetailsShell(
+        tester,
+        width: size.width,
+        height: size.height,
+        participants: _people,
+      );
+      await _resize(tester, size);
+      final bubble = find.byKey(DockHintAnchor.bubbleKey);
+      final person = find.byKey(const ValueKey('person:bob'));
+      expect(bubble, findsOneWidget);
+      expect(
+        tester.getRect(person).bottom,
+        lessThanOrEqualTo(tester.getRect(bubble).top),
+      );
+      s.container.read(voiceChatPaneVisibleProvider.notifier).state = true;
+      await _resize(tester, size);
+      s.container.read(voiceChatPaneVisibleProvider.notifier).state = false;
+      // Twice: the new anchor resolves, shows and measures its bubble before the stage can answer.
+      await _resize(tester, size);
+      await _resize(tester, size);
+      expect(
+        tester.getRect(person).bottom,
+        lessThanOrEqualTo(tester.getRect(bubble).top),
+        reason: 'still clear once the dock has remounted',
+      );
+      final kept = tester.getRect(person).bottom;
+
+      await tester.pump(dockHintDuration);
+      await _resize(tester, size);
+      expect(bubble, findsNothing);
+      expect(
+        tester.getRect(person).bottom,
+        greaterThan(kept),
+        reason: 'the room goes back to the stage',
+      );
       await s.dispose(tester);
     });
   }

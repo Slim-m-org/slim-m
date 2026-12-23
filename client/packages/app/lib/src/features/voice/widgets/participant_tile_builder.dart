@@ -61,7 +61,7 @@ Widget participantTile(
         cameraHidden: cameraHidden,
         marks: participant.presence == CallPresence.connecting
             ? const []
-            : streamWatchMarks(ref, participant, room: width),
+            : streamWatchMarks(ref, participant),
         // CallParticipantTile hands back its own context here - see its own doc.
         onTap: (anchor) => onOpenProfile(anchor, participant),
         cameraView: showsCamera
