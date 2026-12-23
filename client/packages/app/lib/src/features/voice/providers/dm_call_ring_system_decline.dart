@@ -8,7 +8,8 @@ import 'package:slimm_platform/platform.dart' show CallKitIncomingEvent;
 import 'dm_call_ring_state.dart';
 
 /// Declines the ring a system decline of [callId] means; [held] is the one the controller has.
-Future<void> declineFromSystem(
+/// Answers whether there was one to decline.
+Future<bool> declineFromSystem(
   String callId, {
   required IncomingDmCallRing? held,
   required api.SlimmApi client,
@@ -17,13 +18,15 @@ Future<void> declineFromSystem(
   bool callIdIsRingId = false,
 }) async {
   final candidates = held != null ? [held] : await outstandingRings(client);
-  if (!isMounted()) return;
+  if (!isMounted()) return false;
   final target = ringToDecline(
     callId,
     candidates,
     callIdIsRingId: callIdIsRingId,
   );
-  if (target != null) await decline(target);
+  if (target == null) return false;
+  await decline(target);
+  return true;
 }
 
 /// The ring a system decline of [callId] means, among [candidates]: the one with that ring id,

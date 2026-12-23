@@ -3,11 +3,14 @@
 /// teardown cannot land on the new call's foreground service and call entry.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_host.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_providers.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_store.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_platform/testing.dart' show InMemoryKeyStore;
 import 'package:slimm_rtc/rtc.dart';
 
@@ -32,8 +35,12 @@ class _LoggedSession extends FakeSession {
     return super.join(url: url, token: token);
   }
 
+  /// While set, a leave waits for it before it counts as done.
+  Completer<void>? slowLeave;
+
   @override
   Future<void> leave() async {
+    await slowLeave?.future;
     await super.leave();
     events.add('$name left');
   }
@@ -56,7 +63,7 @@ void main() {
       startServices: (_) async {},
       onActivate: (_) async {},
       readSession: (_) async => true,
-      signOutRuntime: (_) async {},
+      signOutRuntime: (_, {deleteTrial = false}) async {},
     );
     addTearDown(host.dispose);
     final overrides = [accountHostProvider.overrideWithValue(host)];
@@ -87,4 +94,75 @@ void main() {
     expect(events, ['first left', 'second joined']);
     expect(inCall.state.channelId, isNull);
   });
+
+  Future<({VoiceController one, VoiceController two, _LoggedSession session})>
+  setup(List<String> events) async {
+    final host = AccountHost(
+      store: AccountStore(InMemoryKeyStore()),
+      createContainer: (_) => throw UnimplementedError(),
+      startServices: (_) async {},
+      onActivate: (_) async {},
+      readSession: (_) async => true,
+      signOutRuntime: (_, {deleteTrial = false}) async {},
+    );
+    addTearDown(host.dispose);
+    final overrides = [accountHostProvider.overrideWithValue(host)];
+    final session = _LoggedSession('first', events);
+    final one = first.controllerWith(
+      session,
+      voiceApi(),
+      extraOverrides: overrides,
+    );
+    final two = second.controllerWith(
+      _LoggedSession('second', events),
+      voiceApi(),
+      extraOverrides: overrides,
+    );
+    AccountSlot slot() =>
+        AccountSlot(chooseServer: (_, _) => throw UnimplementedError());
+    host.adoptFirst(first.container, slot());
+    host.adoptFirst(second.container, slot());
+    return (one: one, two: two, session: session);
+  }
+
+  test(
+    'a call still connecting in the other account is hung up first',
+    () async {
+      final events = <String>[];
+      final rig = await setup(events);
+      await rig.one.join('channel-1');
+      expect(rig.one.state.state, isNot(VoiceSessionState.connected));
+      events.clear();
+
+      await rig.two.join('channel-2');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, ['first left', 'second joined']);
+    },
+  );
+
+  test(
+    'a hang-up still tearing down in the other account is waited for',
+    () async {
+      final events = <String>[];
+      final rig = await setup(events);
+      await rig.one.join('channel-1');
+      rig.session.emitState(VoiceSessionState.connected);
+      await Future<void>.delayed(Duration.zero);
+      events.clear();
+      rig.session.slowLeave = Completer<void>();
+      unawaited(rig.one.leave());
+      await Future<void>.delayed(Duration.zero);
+      expect(rig.one.state.channelId, isNull);
+
+      final join = rig.two.join('channel-2');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(events, isEmpty, reason: 'the old teardown has not finished');
+
+      rig.session.slowLeave!.complete();
+      await join;
+
+      expect(events, ['first left', 'second joined']);
+    },
+  );
 }

@@ -99,9 +99,9 @@ void main() {
   });
 
   group('createPersistentKeyStore', () {
-    test('Linux gets the keyring-or-file store', () {
+    test('Linux gets the owner-only file', () {
       if (!Platform.isLinux) return;
-      expect(createPersistentKeyStore(), isA<LinuxKeyStore>());
+      expect(createPersistentKeyStore(), isA<FileKeyStore>());
     });
 
     test('macOS, Windows and Android get the platform keychain', () {

@@ -3,6 +3,9 @@
 /// the length of the call and gives it back; a DM call never does.
 library;
 
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
@@ -32,9 +35,13 @@ class _Port implements AudioSessionPort {
   /// What [release] answers: true when it leaves LiveKit's options to restore.
   bool owes = false;
 
+  /// Holds [release] open until completed, like a native deactivate that takes a while.
+  Completer<void>? releaseGate;
+
   @override
   Future<bool> release() async {
     log.add('release');
+    await releaseGate?.future;
     return owes;
   }
 
@@ -108,6 +115,26 @@ void main() {
       await session.begin(_dm);
 
       expect(port.log, ['take', 'release', 'restore']);
+    });
+
+    test('a join waits for a hand-back still running, then takes the session',
+        () async {
+      final port = _Port()..releaseGate = Completer<void>();
+      final session = VoiceAudioSession(port: port, mobile: true);
+      await session.begin(_channel);
+      final ending = session.end();
+      await pumpEventQueue();
+
+      final joining = VoiceAudioSession(port: port, mobile: true).begin(
+        _channel,
+      );
+      await pumpEventQueue();
+      expect(port.log, ['take', 'release'], reason: 'still handing back');
+
+      port.releaseGate!.complete();
+      await ending;
+      await joining;
+      expect(port.log, ['take', 'release', 'take']);
     });
 
     test('a channel after a channel takes the session again without restoring',
@@ -198,6 +225,7 @@ void main() {
       expect(port.log, ['reactivate']);
     });
   });
+  stuckHandBackTests();
 }
 
 class _OrderPort extends _Port {
@@ -261,6 +289,40 @@ void sessionFlowTests() {
     expect(events, ['take', 'connect', 'disconnect', 'release']);
   });
 
+  test('a hang-up while the join waits for the session gives it back after',
+      () async {
+    final port = _Port()..releaseGate = Completer<void>();
+    final audio = VoiceAudioSession(port: port, mobile: true);
+    final session = VoiceSession(
+      roomFactory: () => _RecordingRoom([]),
+      audioDevices: const NoAudioDevices(),
+      inputGate: InputGateMonitor.disabled(),
+      audioSession: audio,
+    );
+    addTearDown(session.dispose);
+    // The call before this one is still handing the phone's audio back.
+    final earlier = VoiceAudioSession(port: port, mobile: true);
+    await earlier.begin(_channel);
+    final ending = earlier.end();
+    await pumpEventQueue();
+
+    final joining = session.join(
+      url: 'wss://a.invalid',
+      token: 't',
+      microphoneEnabled: false,
+      audio: _channel,
+    );
+    await pumpEventQueue();
+    final leaving = session.leave();
+    await pumpEventQueue();
+    port.releaseGate!.complete();
+    await Future.wait([ending, joining, leaving]);
+
+    expect(session.state, VoiceSessionState.idle);
+    expect(port.log, ['take', 'release', 'take', 'release']);
+    expect(audio.taken, isFalse);
+  });
+
   test('a join with no plan leaves the audio session alone', () async {
     final events = <String>[];
     final session = VoiceSession(
@@ -279,5 +341,69 @@ void sessionFlowTests() {
     await session.leave();
 
     expect(events, ['connect', 'disconnect']);
+  });
+}
+
+/// Last in the file: the process-wide hand-back stays in the fake clock's zone.
+void stuckHandBackTests() {
+  const pastTheWait = Duration(seconds: 4);
+
+  test('ending a call stops waiting for a hand-back that never returns', () {
+    fakeAsync((time) {
+      final port = _Port()..releaseGate = Completer<void>();
+      final session = VoiceAudioSession(port: port, mobile: true);
+      unawaited(session.begin(_channel));
+      time.elapse(pastTheWait);
+
+      var ended = false;
+      unawaited(session.end().then((_) => ended = true));
+      time.elapse(const Duration(seconds: 2));
+      expect(ended, isFalse, reason: 'a slow one is still waited for');
+      time.elapse(const Duration(seconds: 2));
+      expect(ended, isTrue);
+
+      port.releaseGate!.complete();
+      time.flushMicrotasks();
+    });
+  });
+
+  test('a hang-up whose hand-back never returns does not stop the next join',
+      () {
+    fakeAsync((time) {
+      final port = _Port()..releaseGate = Completer<void>();
+      final steps = <String>[];
+      final session = VoiceSession(
+        roomFactory: () => _RecordingRoom(steps),
+        audioDevices: const NoAudioDevices(),
+        inputGate: InputGateMonitor.disabled(),
+        audioSession: VoiceAudioSession(port: port, mobile: true),
+      );
+      Future<void> join() => session.join(
+            url: 'wss://a.invalid',
+            token: 't',
+            microphoneEnabled: false,
+            audio: _channel,
+          );
+      final earlier = VoiceAudioSession(port: port, mobile: true);
+      unawaited(earlier.begin(_channel));
+      time.elapse(pastTheWait);
+      unawaited(earlier.end());
+      time.flushMicrotasks();
+
+      unawaited(join());
+      time.flushMicrotasks();
+      unawaited(session.leave());
+      time.elapse(pastTheWait);
+      expect(port.log, ['take', 'release', 'take', 'release']);
+      unawaited(join());
+      time.elapse(pastTheWait);
+
+      expect(steps, ['connect']);
+      expect(session.state, VoiceSessionState.connected);
+
+      port.releaseGate!.complete();
+      unawaited(session.dispose());
+      time.elapse(pastTheWait);
+    });
   });
 }

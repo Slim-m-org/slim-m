@@ -12,6 +12,7 @@ import 'package:slimm_platform/platform.dart' show isDesktopHost;
 
 import '../../../routing/routes.dart';
 import '../providers/settings_index.dart' show aboutPane;
+import '../providers/totp_status.dart';
 import '../widgets/settings_section_header.dart';
 import '../../members/widgets/activity_sharing_section.dart';
 import '../widgets/app_info_section.dart';

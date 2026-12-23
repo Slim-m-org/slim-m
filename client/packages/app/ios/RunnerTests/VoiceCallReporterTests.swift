@@ -322,6 +322,37 @@ final class OutgoingCallLifecycleSystemTests: XCTestCase {
     XCTAssertTrue(provider.connected.isEmpty, "an answered call is already connected to CallKit")
   }
 
+  func testAMuteBeforeTheJoinReachesDartBeforeTheCallConnects() {
+    let answered = UUID()
+    let (lifecycle, _, _) = make(answered: answered)
+    var requests: [Bool] = []
+    lifecycle.onMuteRequest = { requests.append($0) }
+    lifecycle.handleMuteAction(RecordingMuteAction(callUUID: answered, isMuted: true))
+    requests.removeAll()
+
+    lifecycle.callStarted(id: UUID(), displayName: "Voice call")
+    XCTAssertEqual(requests, [true], "told at the start, so the join never opens the microphone")
+
+    lifecycle.callConnected()
+    XCTAssertEqual(requests, [true], "and told once")
+  }
+
+  func testAMuteOnAnAnsweredCallThatNeverJoinedDoesNotReachTheNextAnsweredCall() {
+    let first = UUID()
+    let second = UUID()
+    let (lifecycle, _, _) = make(answered: first)
+    var requests: [Bool] = []
+    lifecycle.onMuteRequest = { requests.append($0) }
+    lifecycle.handleMuteAction(RecordingMuteAction(callUUID: first, isMuted: true))
+    requests.removeAll()
+
+    lifecycle.answeredCallId = { second }
+    lifecycle.callStarted(id: UUID(), displayName: "Voice call")
+    lifecycle.callConnected()
+
+    XCTAssertTrue(requests.isEmpty, "the second call was never muted")
+  }
+
   func testEndingAnAdoptedCallEndsTheAnsweredCall() {
     let answered = UUID()
     let channel = UUID()

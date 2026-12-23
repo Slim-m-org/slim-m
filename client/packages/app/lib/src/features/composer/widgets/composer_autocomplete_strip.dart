@@ -166,6 +166,7 @@ class _ChipState extends State<_Chip> {
       label: autocompleteSemanticLabel(suggestion),
       button: true,
       excludeSemantics: true,
+      onTap: widget.onTap,
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,

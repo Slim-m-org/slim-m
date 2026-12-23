@@ -11,7 +11,7 @@ library;
 import 'models.dart';
 
 /// One entry in the merged feed. [cursorKind] and [id] are exactly what
-/// `SlimmApiModeration.moderationHistory`'s `afterKind`/`afterId` expect back,
+/// `SlimmApiModeration.moderationHistoryPage`'s `afterKind`/`afterId` expect back,
 /// so a caller builds its next page's cursor from the last item on this one
 /// rather than tracking the two kinds separately.
 sealed class ModerationHistoryItem {
@@ -19,7 +19,7 @@ sealed class ModerationHistoryItem {
 
   /// Null for a `kind` this client does not know. A kind has no generic
   /// form: a row of it carries no cursor the server would accept back, so
-  /// [SlimmApiModeration.moderationHistory] drops it instead of failing the
+  /// [SlimmApiModeration.moderationHistoryPage] drops it instead of failing the
   /// page.
   static ModerationHistoryItem? tryFromJson(Map<String, dynamic> json) =>
       switch (json['kind']) {
@@ -41,7 +41,7 @@ sealed class ModerationHistoryItem {
 }
 
 /// A report that has been closed, carried into the history feed. Never an
-/// open report - see `SlimmApiModeration.moderationHistory`'s own doc.
+/// open report - see `SlimmApiModeration.moderationHistoryPage`'s own doc.
 class ResolvedReportHistoryEntry extends ModerationHistoryItem {
   const ResolvedReportHistoryEntry({
     required this.id,

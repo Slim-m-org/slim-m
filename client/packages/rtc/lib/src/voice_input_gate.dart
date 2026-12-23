@@ -22,12 +22,18 @@ class VoiceInputGateHost {
     required this.refresh,
     required this.diag,
     required this.reopenCapture,
+    this.mayConfigure = _always,
   });
 
   final void Function() refresh;
   final void Function(String line, {LogLevel level}) diag;
   final Future<void> Function(String reason) reopenCapture;
+
+  /// False while another account's call owns the process-wide native gate.
+  final bool Function() mayConfigure;
 }
+
+bool _always() => true;
 
 /// Owns the gate's settings and pushes them to the native [InputGateMonitor].
 class VoiceInputGate {
@@ -163,12 +169,15 @@ class VoiceInputGate {
   bool get levelsNatively => gate.supported && strong.nativeStrong;
 
   /// Sends the current settings to the native gate.
-  Future<void> apply() => gate.configure(
-        enabled: _gateEnabled,
-        thresholdDb: _gateThresholdDb,
-        dynamics: _evenOutLoudSounds,
-        strongNoiseSuppression: strong.nativeStrong,
-        strongestNoiseSuppression: strong.nativeStrongest,
-        levelAfterSuppression: levelsNatively,
-      );
+  Future<void> apply() async {
+    if (!_host.mayConfigure()) return;
+    await gate.configure(
+      enabled: _gateEnabled,
+      thresholdDb: _gateThresholdDb,
+      dynamics: _evenOutLoudSounds,
+      strongNoiseSuppression: strong.nativeStrong,
+      strongestNoiseSuppression: strong.nativeStrongest,
+      levelAfterSuppression: levelsNatively,
+    );
+  }
 }

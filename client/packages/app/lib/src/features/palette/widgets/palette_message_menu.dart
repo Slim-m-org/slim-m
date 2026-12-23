@@ -45,6 +45,16 @@ class PaletteMenuHandle {
   }
 }
 
+/// The emoji the viewer reacted with, from the extras tally when there is one, else the hit's own.
+@visibleForTesting
+Set<String> reactedEmojiOf(
+  List<api.ReactionSummary>? known,
+  List<api.ReactionSummary> fromHit,
+) => {
+  for (final t in known ?? fromHit)
+    if (t.reacted) t.emoji,
+};
+
 class PaletteMessageMenu extends ConsumerStatefulWidget {
   const PaletteMessageMenu({
     super.key,
@@ -88,15 +98,7 @@ class _PaletteMessageMenuState extends ConsumerState<PaletteMessageMenu> {
     final known = r.watch(
       messageExtrasProvider.select((m) => m[_hit.id]?.reactions),
     );
-    return {
-      if (known != null)
-        for (final t in known)
-          if (t.reacted)
-            t.emoji
-          else
-            for (final t in _hit.reactions)
-              if (t.reacted) t.emoji,
-    };
+    return reactedEmojiOf(known, _hit.reactions);
   }
 
   void _react(String emoji) {

@@ -204,9 +204,11 @@ class _FooterLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Semantics(
+      container: true,
       button: true,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(

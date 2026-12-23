@@ -2,7 +2,7 @@
 /// Builds the app's [AccountHost] and the shared services every account's container reads.
 library;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog;
 import 'package:slimm_platform/platform.dart';
@@ -17,14 +17,21 @@ import '../../../providers/app_lock_controller.dart';
 import '../../../providers/media_disk_caches.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/startup_restores.dart';
+import '../../auth/providers/pending_sign_outs.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/providers/emoji_image_cache.dart';
+import '../../composer/providers/shared_upload_keep_alive.dart';
+import '../../composer/providers/upload_activity.dart'
+    show uploadKeepAliveProvider;
+import '../../composer/providers/picker_holders.dart';
 import '../../messages/providers/attachment_preview_bytes.dart';
 import '../../../push/providers/notification_tap_router.dart';
 import '../../../push/providers/push_channel_providers.dart';
+import '../../modules/providers/web_app_host.dart';
 import '../../video/providers/native_video_host.dart';
 import '../../video/providers/video_host_capability.dart';
 import '../../voice/providers/shortcut_overrides.dart';
+import 'account_databases.dart';
 import 'account_host.dart';
 import 'account_providers.dart';
 import 'account_restore.dart';
@@ -62,6 +69,8 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
   final callKeybinds = CallKeybindsStore(optIn: isDesktopHost);
   // One per tab: each claims the tab's id, and a second claim in one tab reads as a duplicated tab.
   final crossTab = CrossTab();
+  // One for every account: the one that signed out may be gone while its sign-out still waits.
+  final pendingSignOuts = PendingSignOuts(keys: keyStore, tabs: crossTab);
   // The native callbacks and handlers are process-wide, so they cannot belong to a container that gets disposed.
   final apnsToken = ApnsTokenChannel();
   final notificationTaps = NotificationTapChannel();
@@ -69,12 +78,26 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
   late final appLock = createProcessAppLock(host);
   // The runner has one native player, so every account's player shares one host to take turns on it.
   final videoHost = NativeVideoHost();
+  // Lazy and one for every account: the native game view has a single handler, which a second host would take from the first.
+  late final webAppHost = !kIsWeb && isDesktopHost ? NativeWebAppHost() : null;
+  // The native hold and the picker folder are one per process, so every account's uploads count toward them.
+  UploadKeepAlive newKeepAlive() => UploadKeepAlive(
+    beginIosTask: apnsToken.beginBackgroundTask,
+    endIosTask: apnsToken.endBackgroundTask,
+  );
+  final uploadKeepAlive = SharedUploadKeepAlive(
+    newKeepAlive(),
+    ownForIos: newKeepAlive,
+  );
+  final pickerHolders = <Object>{};
+  final pickedCopies = PickedCopyLog();
   final notifications = LocalNotifications(
     onActivated: (payload) => openNotificationTarget(shell, host, payload),
   );
   host = AccountHost(
     store: accounts,
     crossTab: crossTab,
+    databases: AccountDatabases(store: accounts, crossTab: crossTab),
     createContainer: (slot) => ProviderContainer(
       overrides: [
         debugLogSinkProvider.overrideWithValue(debugLogs),
@@ -102,10 +125,15 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
         callKeybindsStoreProvider.overrideWithValue(callKeybinds),
         appLockControllerProvider.overrideWith((ref) => appLock),
         crossTabProvider.overrideWithValue(crossTab),
+        pendingSignOutsProvider.overrideWithValue(pendingSignOuts),
         officialServerProvider.overrideWithValue(official),
         desktopWindowShellProvider.overrideWithValue(shell),
         nativeVideoHostProvider.overrideWithValue(videoHost),
+        webAppHostProvider.overrideWith((ref) => webAppHost),
         apnsTokenChannelProvider.overrideWithValue(apnsToken),
+        uploadKeepAliveProvider.overrideWithValue(uploadKeepAlive.forAccount()),
+        pickerHoldersProvider.overrideWithValue(pickerHolders),
+        pickedCopyLogProvider.overrideWithValue(pickedCopies),
         notificationTapChannelProvider.overrideWithValue(notificationTaps),
         localNotificationsProvider.overrideWithValue(notifications),
       ],
@@ -119,9 +147,9 @@ AccountHost createAccountHost(DesktopWindowShell shell, Uri official) {
       await resyncVoiceDevicePreferences(r.container);
     },
     readSession: (r) => restoreAccountSession(accounts, r),
-    signOutRuntime: (r) => AppLog.scoped(
+    signOutRuntime: (r, {deleteTrial = false}) => AppLog.scoped(
       () => r.account?.origin,
-      () => signOutVia(r.container.read),
+      () => signOutVia(r.container.read, deleteTrial: deleteTrial),
     ),
   );
   return host;

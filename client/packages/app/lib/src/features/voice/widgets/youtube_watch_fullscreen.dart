@@ -54,8 +54,8 @@ class YoutubeWatchFullscreen extends ConsumerStatefulWidget {
       _YoutubeWatchFullscreenState();
 }
 
-class _YoutubeWatchFullscreenState
-    extends ConsumerState<YoutubeWatchFullscreen> {
+class _YoutubeWatchFullscreenState extends ConsumerState<YoutubeWatchFullscreen>
+    with WidgetsBindingObserver {
   late final WindowFullscreenHold _windowHold;
   late final PhoneLandscapeHold _landscape;
   StreamSubscription<DesktopWindowEventKind>? _windowLeaves;
@@ -64,6 +64,7 @@ class _YoutubeWatchFullscreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _landscape = PhoneLandscapeHold(
       ref.read(orientationChannelProvider),
       ref.read(portraitLockedPhoneProvider.notifier),
@@ -84,8 +85,15 @@ class _YoutubeWatchFullscreenState
     });
   }
 
+  /// The real window metrics are read straight from the view, which does not rebuild on rotation.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_windowLeaves?.cancel());
     _windowHold.release();
     _landscape.release();
@@ -139,6 +147,8 @@ class _YoutubeWatchFullscreenState
         : StreamControlsReveal(
             initiallyShown: true,
             tapToggles: true,
+            idleHides: true,
+            wakesOnKey: true,
             builder: (context, shown, hold) => Stack(
               children: [
                 Positioned.fill(child: CoversPage(child: widget.view)),
@@ -149,7 +159,10 @@ class _YoutubeWatchFullscreenState
                   child: SafeArea(
                     bottom: false,
                     child: shown
-                        ? _Header(title: widget.title, onClose: _exit)
+                        ? HoverHold(
+                            onHold: hold,
+                            child: _Header(title: widget.title, onClose: _exit),
+                          )
                         : const SizedBox.shrink(),
                   ),
                 ),

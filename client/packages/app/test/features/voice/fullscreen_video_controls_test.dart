@@ -3,6 +3,8 @@
 /// handle so nothing covers the picture, and a share's volume beside it.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
@@ -331,6 +333,75 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
     expect(find.byTooltip('Show controls'), findsNothing);
+  });
+
+  testWidgets('a key press brings the controls back once they idled out', (
+    tester,
+  ) async {
+    // A camera has nothing to focus, so only the key itself can bring them back.
+    await _open(tester, sound: false, camera: true);
+    await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
+    await _settle(tester);
+    expect(find.text("Ada's screen"), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await _settle(tester);
+    expect(find.text("Ada's screen"), findsOneWidget);
+  });
+
+  testWidgets(
+    'a letter key, such as push to talk, leaves idle controls hidden',
+    (tester) async {
+      await _open(tester, sound: false);
+      await tester.pump(kStreamControlsTouchHold + const Duration(seconds: 1));
+      await _settle(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await _settle(tester);
+      expect(find.text("Ada's screen"), findsNothing);
+    },
+  );
+
+  testWidgets('closing with nothing above fades the page out', (tester) async {
+    await _open(tester, sound: false);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byTooltip('Show controls'), findsOneWidget);
+
+    await _settle(tester);
+    expect(find.byTooltip('Show controls'), findsNothing);
+  });
+
+  testWidgets('a share that ends under an open sheet closes the video page, '
+      'not the sheet', (tester) async {
+    final controller = await _open(tester, sound: false);
+    final navigator = Navigator.of(
+      tester.element(find.byTooltip('Show controls')),
+      rootNavigator: true,
+    );
+    unawaited(
+      navigator.push(
+        PageRouteBuilder<void>(
+          opaque: false,
+          pageBuilder: (_, _, _) => const Text('a sheet'),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('a sheet'), findsOneWidget);
+
+    controller.set(
+      const VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        participants: [],
+      ),
+    );
+    await _settle(tester);
+
+    expect(find.byTooltip('Show controls'), findsNothing);
+    expect(find.text('a sheet'), findsOneWidget);
   });
 
   testWidgets('on a phone the dock buttons are 44 point targets', (

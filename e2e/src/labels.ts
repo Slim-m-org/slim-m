@@ -103,6 +103,7 @@ export const L = {
   "STOP_SHARING": "Stop sharing",
   "MUTE": "Mute",
   "UNMUTE": "Unmute",
+  "CANNOT_SPEAK": "You can't speak in this channel",
   "MIC_ON": "microphone on",
   "RECONNECTING_CALL": "Reconnecting to the call",
   "LEAVE_CALL": "Leave call",

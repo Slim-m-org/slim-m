@@ -55,8 +55,7 @@ extension _CanvasPaneGestures on _CanvasPaneState {
   /// A press anywhere in the pane takes the keyboard back from whatever outside it held it.
   void _onPanePointerDown(PointerDownEvent event) {
     _pointersDown++;
-
-    if (_editingNoteId == null && !_focusNode.hasFocus) {
+    if (!_typing.text.active && !_focusNode.hasFocus) {
       _boardFocusNode.requestFocus();
     }
   }
@@ -135,7 +134,7 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     );
     if (placed == null) return;
     _selectPlaced(placed.id, startedWith: startedWith);
-    if (_mounted) _document.frameTitleEdit.value = placed.id;
+    if (_mounted && !_typing.active) _document.frameTitleEdit.value = placed.id;
   }
 
   /// After placing a new object the thing just made is the thing selected,
@@ -149,6 +148,8 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     if (!_mounted) return;
     // Undoable like a stroke: placing is an edit, and Ctrl+Z must take it back.
     _ops.recordDraw([objectId]);
+    // Someone typing the next box keeps it: a late reply must not take their selection, tool or keys.
+    if (_typing.active) return;
     // A reply that lands after the person moved on must not change what they are doing.
     if (_pointersDown > 0 || (startedWith != null && _tool != startedWith)) {
       return;
@@ -192,46 +193,10 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     const SingleActivator(LogicalKeyboardKey.backspace): _onDeleteKey,
   });
 
-  /// Opens the in-place editor, unless the note is locked or the canvas is refusing writes.
-  void _onEditNote(String id) {
-    if (_document.textBoxOf(id) == null) return _notes.edit(id);
-    final error = ref.read(canvasEngineProvider(widget.channelId)).error;
-    if (_spectating || _ops.isLocked(id) || canvasErrorBlocksDrawing(error)) {
-      return;
-    }
-    _refresh(() => _editingNoteId = id);
-  }
-
-  void _onNoteEditCancel() {
-    _notes.cancel();
-    _refresh(() {
-      _editingNoteId = null;
-      _text.cancelDraft();
-    });
-    _boardFocusNode.requestFocus();
-  }
-
-  void _onNoteEditEscape() {
-    _onNoteEditCancel();
-    _putToolDown();
-  }
-
   /// Escape ends an edit and the tool that opened it together, so one press returns to Pan.
   void _putToolDown() {
     if (_tool != CanvasTool.pan) _onToolChanged(CanvasTool.pan);
   }
-
-  /// The text box's own editor while one is open.
-  Widget? _textEditor() => _text.editor(
-    _editingNoteId,
-    onCancel: _onNoteEditCancel,
-    onEscape: _onNoteEditEscape,
-    onEditClosed: () => _refresh(() => _editingNoteId = null),
-  );
-
-  /// Whether any note or text box is being typed in.
-  bool get _typing =>
-      _editingNoteId != null || _text.draft != null || _notes.active;
 
   bool _mayRestyleHere(String id) => _mayRestyle(
     id,

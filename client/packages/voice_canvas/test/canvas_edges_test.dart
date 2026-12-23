@@ -86,6 +86,28 @@ void main() {
     expect(document.edges.isAlive('e'), isTrue);
   });
 
+  test('a cancelled erase of an end brings its edges back with it', () {
+    final document = board();
+    document.edges.applyPlaced(edge('e', 'a', 'b'));
+    document.removeObject('a');
+    document.forgetRemoved(['a']);
+    document.applyPlaced(note('a', 0), overwrite: true);
+    expect(document.edges.applyPlaced(edge('e', 'a', 'b'), overwrite: true),
+        isNotNull);
+    expect(document.edges.isAlive('e'), isTrue);
+  });
+
+  test('a confirmed erase numbers the edges it took with the end', () {
+    final document = board();
+    document.edges.applyPlaced(edge('e', 'a', 'b'));
+    document.removeObject('a');
+    document.confirmRemoved(['a'], 20);
+    expect(document.edges.applyPlaced(edge('e', 'a', 'b'), snapshotSeq: 15),
+        isNull);
+    expect(document.edges.applyPlaced(edge('e', 'a', 'b'), snapshotSeq: 25),
+        isNotNull);
+  });
+
   test('a clear takes only the edges whose held end it cleared', () {
     final document = board();
     document.edges

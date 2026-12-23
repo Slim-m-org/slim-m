@@ -4,6 +4,7 @@
 /// Split out of models.dart to stay under this repo's line budget.
 library;
 
+import 'message_page.dart';
 import 'models.dart';
 
 /// One channel's [ReadState], as `GET /read-states` lists it for every
@@ -89,6 +90,7 @@ class ScopeDelta {
     this.opsHasMore = false,
     this.mentionedSeq,
     this.latestSeq,
+    this.rawMaxSeq,
   });
 
   final String channelId;
@@ -130,19 +132,25 @@ class ScopeDelta {
   /// nothing at or below it is left to deliver, deleted messages included.
   final int? latestSeq;
 
-  factory ScopeDelta.fromJson(Map<String, dynamic> json) => ScopeDelta(
-        channelId: json['channel_id'] as String,
-        messages: (json['messages'] as List<dynamic>)
-            .map((m) => Message.fromJson(m as Map<String, dynamic>))
-            .toList(growable: false),
-        hasMore: json['has_more'] as bool,
-        reset: json['reset'] as bool,
-        ops: (json['ops'] as List<dynamic>? ?? const <dynamic>[])
-            .map((o) => MessageOp.fromJson(o as Map<String, dynamic>))
-            .toList(growable: false),
-        opLatestSeq: json['op_latest_seq'] as int?,
-        opsHasMore: json['ops_has_more'] as bool? ?? false,
-        mentionedSeq: json['mentioned_seq'] as int?,
-        latestSeq: json['latest_seq'] as int?,
-      );
+  /// The highest seq among the items the server sent, readable or not, so a
+  /// skipped last item still moves the cursor past itself.
+  final int? rawMaxSeq;
+
+  factory ScopeDelta.fromJson(Map<String, dynamic> json) {
+    final page = parseMessagePage(json['messages'] as List<dynamic>);
+    return ScopeDelta(
+      channelId: json['channel_id'] as String,
+      messages: page.messages,
+      rawMaxSeq: page.maxRawSeq,
+      hasMore: json['has_more'] as bool,
+      reset: json['reset'] as bool,
+      ops: (json['ops'] as List<dynamic>? ?? const <dynamic>[])
+          .map((o) => MessageOp.fromJson(o as Map<String, dynamic>))
+          .toList(growable: false),
+      opLatestSeq: json['op_latest_seq'] as int?,
+      opsHasMore: json['ops_has_more'] as bool? ?? false,
+      mentionedSeq: json['mentioned_seq'] as int?,
+      latestSeq: json['latest_seq'] as int?,
+    );
+  }
 }

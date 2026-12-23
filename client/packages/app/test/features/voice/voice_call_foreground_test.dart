@@ -29,10 +29,12 @@ void main() {
   late List<String> events;
   late FakeSession session;
   late bool consent;
+  Completer<void>? asking;
 
   setUp(() {
     events = [];
     consent = true;
+    asking = null;
     session = FakeSession();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -60,6 +62,7 @@ void main() {
         service: CallService(isAndroid: true),
         requestCapturePermission: () async {
           events.add('consent');
+          await asking?.future;
           return consent;
         },
       ),
@@ -134,6 +137,22 @@ void main() {
     expect(controller.state.error, isNotNull);
   });
 
+  test('Speak lost while consent is asked never reaches the capture', () async {
+    final controller = await connected();
+    asking = Completer<void>();
+    final share = controller.share.setScreenShare(true);
+    session.publishPermissions.add(false);
+    await pumpEventQueue();
+    session.publishPermissions.add(true);
+    await pumpEventQueue();
+    asking!.complete();
+    await share;
+
+    expect(session.shareCalls, isEmpty);
+    expect(controller.state.screenSharing, isFalse);
+    expect(events.last, 'service call=true share=false');
+  });
+
   test(
     'a call moving here from another account sends its state again',
     () async {
@@ -143,7 +162,7 @@ void main() {
         startServices: (_) async {},
         onActivate: (_) async {},
         readSession: (_) async => true,
-        signOutRuntime: (_) async {},
+        signOutRuntime: (_, {deleteTrial = false}) async {},
       );
       addTearDown(host.dispose);
       final otherContainer = ProviderContainer();

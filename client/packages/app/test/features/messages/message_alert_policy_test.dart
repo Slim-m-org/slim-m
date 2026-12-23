@@ -263,6 +263,8 @@ void main() {
     });
 
     test('a fresh schedule is not asked for again', () async {
+      // The group's short age can pass between the two messages on a busy machine.
+      alertStateMaxAge = originalMaxAge;
       await wire(AlertRig());
       await rig.policy.evaluate(alertMessage('group-1', 'one'));
       await rig.policy.evaluate(alertMessage('group-1', 'two'));

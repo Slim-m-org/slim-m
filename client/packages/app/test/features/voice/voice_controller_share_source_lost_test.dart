@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A shared window that closes ends the share and says so, instead of freezing for everyone watching.
+/// A share the session had to end says why, instead of freezing for everyone watching.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,4 +24,21 @@ void main() {
     expect(controller.state.screenSharing, isFalse);
     expect(controller.state.error, contains('closed'));
   });
+
+  test(
+    'a share that sent no picture ends and asks to start it again',
+    () async {
+      final session = FakeSession();
+      final controller = harness.controllerWith(session, voiceApi());
+      await controller.join('channel-1');
+      await controller.share.setScreenShare(true);
+      expect(controller.state.screenSharing, isTrue);
+
+      session.shareSentNothing.add(null);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.screenSharing, isFalse);
+      expect(controller.state.error, contains('Start it again'));
+    },
+  );
 }

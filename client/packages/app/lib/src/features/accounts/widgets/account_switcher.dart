@@ -163,8 +163,12 @@ Future<void> _signOut(
   AccountHost? host,
   AccountEntry entry,
 ) async {
-  if (!await confirmSignOutLosingUnsent(context, entry.container.read)) return;
-  await host?.signOut(entry.account.origin);
+  final choice = await askSignOut(context, entry.container.read);
+  if (choice == SignOutChoice.cancel) return;
+  await host?.signOut(
+    entry.account.origin,
+    deleteTrial: choice == SignOutChoice.deleteTrial,
+  );
 }
 
 class _ServerRow extends StatelessWidget {

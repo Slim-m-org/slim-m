@@ -46,6 +46,23 @@ void main() {
       expect(recap.others.single.leftAt, isNull);
     });
 
+    test('a /tts voice is not another person in the recap', () {
+      final start = DateTime(2026, 1, 1, 12);
+      final tracker = CallActivityTracker(now: () => start);
+
+      tracker.observe([
+        _p('me', 'Me', isLocal: true),
+        _p('${kSpeechIdentityPrefix}alice', 'Alice'),
+      ]);
+
+      final recap = tracker.summary(
+        channelId: 'channel-1',
+        startedAt: start,
+        endedAt: start,
+      );
+      expect(recap.others, isEmpty);
+    });
+
     test('a participant who left before hang-up is recorded with when', () {
       final start = DateTime(2026, 1, 1, 12);
       var now = start;

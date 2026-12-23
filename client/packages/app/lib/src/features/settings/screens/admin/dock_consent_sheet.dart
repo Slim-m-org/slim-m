@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'dock_host_access_card.dart';
 import 'dock_limits_card.dart';
 import 'dock_verified_badge.dart';
+import 'dock_withdrawn_note.dart';
 
 /// What the admin agreed to in the sheet.
 typedef DockAccessChoice = ({Set<String> approved, bool localNetwork});
@@ -38,6 +39,7 @@ class DockConsentSheet extends StatefulWidget {
     this.installed,
     this.choose = false,
     this.changes = const [],
+    this.withdrawnReason,
     this.title,
     this.intro,
     this.confirmLabel,
@@ -59,6 +61,9 @@ class DockConsentSheet extends StatefulWidget {
 
   /// What an update changed about the module's reach or timer.
   final List<String> changes;
+
+  /// Why the registry withdrew this version, when it did.
+  final String? withdrawnReason;
   final String? title;
   final String? intro;
   final String? confirmLabel;
@@ -168,6 +173,10 @@ class _DockConsentSheetState extends State<DockConsentSheet> {
           _versionLine,
           style: AppText.caption.copyWith(color: tokens.textSecondary),
         ),
+        if (widget.withdrawnReason case final why?) ...[
+          const SizedBox(height: AppSpacing.s8),
+          DockWithdrawnNote(reason: why),
+        ],
         const SizedBox(height: AppSpacing.s8),
         Text(
           _manifest.summary,

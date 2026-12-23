@@ -60,6 +60,7 @@ class Composer extends ConsumerStatefulWidget {
     required this.channelName,
     required this.onSend,
     this.onQueueSend,
+    required this.onTakeLine,
     this.replyToId,
     this.onCommandPosted,
     this.clipboardPasteStart = startClipboardImagePaste,
@@ -83,6 +84,9 @@ class Composer extends ConsumerStatefulWidget {
   /// Takes the composed text now and returns the send to run once the staged
   /// uploads finish, so Send pressed mid-upload still goes out on its own.
   final Future<void> Function(StagedSend) Function()? onQueueSend;
+
+  /// Takes a spoken `/tts` line and the reply as a message to post once the server accepts it.
+  final Future<void> Function(StagedSend) Function(String line) onTakeLine;
 
   /// The message a slash command's output replies to, and what runs once it posted.
   final String? replyToId;
@@ -120,14 +124,18 @@ class _ComposerState extends ConsumerState<Composer> {
   late final _keys = ComposerKeyHandler(
     text: widget.controller,
     autocomplete: _autocomplete,
-    onPasteChord: () => unawaited(
-      pasteClipboardImageFromKeystroke(
-        _actions.stageAttachment,
-        _setAttachmentError,
-        textWins: true,
-        stageFile: _actions.stageFile,
-      ),
-    ),
+    onPasteChord: () {
+      // The staging the paste began in, not whichever one is docked when the clipboard has been read.
+      final target = _attachments;
+      unawaited(
+        pasteClipboardImageFromKeystroke(
+          target.stage,
+          _setAttachmentError,
+          textWins: true,
+          stageFile: target.stageFile,
+        ),
+      );
+    },
     onEditLast: () =>
         editLastOwnMessage(ref, widget.channelId, isMounted: () => mounted),
     onAccept: _accept,
@@ -172,9 +180,33 @@ class _ComposerState extends ConsumerState<Composer> {
     slowModeRemaining: _slowModeRemaining,
   );
 
-  /// Sends only from the channel it was recorded in; after a switch it waits there.
-  void _sendVoice(AttachmentStagingController staging) {
-    if (mounted && identical(staging, _attachments)) unawaited(_send());
+  /// Takes the text and reply at Send, so the clip goes to the channel it was recorded in even after a switch.
+  Future<void> Function(StagedSend)? _takeVoiceSend() {
+    final canTake =
+        widget.onQueueSend != null &&
+        !_commands.running &&
+        _stats.overBy == null &&
+        _slowModeRemaining <= 0 &&
+        !widget.controller.text.trimLeft().startsWith('/');
+    return canTake ? widget.onQueueSend!() : null;
+  }
+
+  /// Without a taken send it goes out only from the channel it was recorded in; after a switch it waits there.
+  void _sendVoice(
+    AttachmentStagingController staging,
+    Future<void> Function(StagedSend)? taken,
+  ) {
+    if (taken != null) {
+      staging.queueSend(taken);
+      if (mounted) {
+        if (identical(staging, _attachments)) {
+          ref.read(messageSentSignalProvider.notifier).state++;
+        }
+        setState(() {});
+      }
+    } else if (mounted && identical(staging, _attachments)) {
+      unawaited(_send());
+    }
   }
 
   @override
@@ -213,11 +245,14 @@ class _ComposerState extends ConsumerState<Composer> {
   void _rebindDropTarget() => _drop.bind(
     ref: ref,
     channelId: widget.channelId,
-    target: () => ComposerAttachmentDropTarget(
-      stage: _actions.stageAttachment,
-      stageFile: _actions.stageFile,
-      setError: _setAttachmentError,
-    ),
+    target: () {
+      final staging = _attachments;
+      return ComposerAttachmentDropTarget(
+        stage: staging.stage,
+        stageFile: staging.stageFile,
+        setError: _setAttachmentError,
+      );
+    },
     isMounted: () => mounted,
   );
 
@@ -382,15 +417,17 @@ class _ComposerState extends ConsumerState<Composer> {
     }
     if (!_gate.canSend) return;
     final staging = _attachments;
+    final channelId = widget.channelId;
     final done = _commands.run(
       ref: ref,
-      channelId: widget.channelId,
+      channelId: channelId,
       controller: widget.controller,
       apps: _apps,
       commands: _slashCommands,
       hasStagedFile: !_attachments.isEmpty,
       gifSearchEnabled: _gifSearchEnabled,
-      isMounted: () => mounted,
+      isMounted: () => mounted && widget.channelId == channelId,
+      takeLine: widget.onTakeLine,
       openGif: _openGifSearch,
       clearError: () => setState(() => _commandError = null),
       onPosted: () => widget.onCommandPosted?.call(),
@@ -401,7 +438,7 @@ class _ComposerState extends ConsumerState<Composer> {
     final handled = await done;
     if (mounted) setState(() {});
     if (handled) return;
-    await staging.sendReady(widget.onSend);
+    await staging.sendReady(_commands.takeLineSend() ?? widget.onSend);
     if (mounted) {
       ref.read(messageSentSignalProvider.notifier).state++;
       setState(_mentionHelp.clear);
@@ -497,6 +534,7 @@ class _ComposerState extends ConsumerState<Composer> {
         sendBlockedReason: attachmentSendBlockReason(_attachments),
         canRecord: _gate.canRecord,
         onVoiceSent: _sendVoice,
+        onVoiceTake: _takeVoiceSend,
         onSend: _send,
         onTyping: _onTyping,
         onOpenActions: _openActions,

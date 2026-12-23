@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Picking from a long-press menu, or closing a popover, must not bring back a keyboard the user hid,
+/// Picking from a long-press or anchored menu, or closing a popover or emoji picker, must not bring back a keyboard the user hid,
 /// under the app's own chrome, whether it is a phone sheet or the overlay a wider layout uses.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
+import 'package:slimm_app/src/features/emoji/widgets/emoji_picker.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/widgets/anchored_menu.dart';
+import 'package:slimm_app/src/widgets/animated_menu_portal.dart';
 import 'package:slimm_app/src/widgets/anchored_popover_or_sheet.dart';
 import 'package:slimm_app/src/widgets/context_menu_region.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -17,13 +22,18 @@ Future<void> _pump(WidgetTester tester, double width) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  final menu = AnimatedMenuController();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [keyStoreProvider.overrideWithValue(InMemoryKeyStore())],
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        customEmojiProvider.overrideWith((ref) => const []),
+      ],
       child: AppTouchTargets(
         enabled: true,
         child: MaterialApp(
           builder: appChromeBuilder,
+          navigatorObservers: [HiddenKeyboardObserver()],
           theme: buildTheme(
             Brightness.dark,
             AppTokens.dark,
@@ -41,6 +51,21 @@ Future<void> _pump(WidgetTester tester, double width) async {
                     height: 60,
                     child: Text('row'),
                   ),
+                ),
+                AnchoredMenu(
+                  controller: menu,
+                  menu: AppMenu(
+                    children: [AppMenuItem(label: 'Attach', onTap: menu.hide)],
+                  ),
+                  child: TextButton(
+                    onPressed: menu.show,
+                    child: const Text('more'),
+                  ),
+                ),
+                EmojiPickerButton(
+                  onSelect: (_) {},
+                  triggerBuilder: (context, toggle) =>
+                      TextButton(onPressed: toggle, child: const Text('emoji')),
                 ),
                 Builder(
                   builder: (context) => TextButton(
@@ -77,6 +102,8 @@ Future<void> _pickFromMenu(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   for (final width in [390.0, 1000.0]) {
     testWidgets('a hidden keyboard stays hidden after a pick at $width wide', (
       tester,
@@ -89,6 +116,23 @@ void main() {
       expect(find.text('Pick'), findsNothing);
       expect(tester.testTextInput.isVisible, isFalse);
     });
+
+    testWidgets(
+      'a hidden keyboard stays hidden after an anchored menu at $width wide',
+      (tester) async {
+        await _pump(tester, width);
+
+        await tester.tap(find.text('more'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text('Attach'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(find.text('Attach'), findsNothing);
+        expect(tester.testTextInput.isVisible, isFalse);
+      },
+    );
 
     testWidgets(
       'a hidden keyboard stays hidden after a popover at $width wide',
@@ -104,6 +148,25 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
 
         expect(find.text('popover'), findsNothing);
+        expect(tester.testTextInput.isVisible, isFalse);
+      },
+    );
+
+    testWidgets(
+      'a hidden keyboard stays hidden after the emoji picker at $width wide',
+      (tester) async {
+        await _pump(tester, width);
+
+        await tester.tap(find.text('emoji'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Search emoji'), findsOneWidget);
+        // Above the sheet, beside the anchored panel, and clear of the field.
+        await tester.tapAt(Offset(width - 10, 350));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(find.text('Search emoji'), findsNothing);
         expect(tester.testTextInput.isVisible, isFalse);
       },
     );

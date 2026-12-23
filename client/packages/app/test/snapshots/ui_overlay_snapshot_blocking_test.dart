@@ -149,6 +149,7 @@ void main() {
                       channelId: 'dm-1',
                       channelName: 'maya',
                       onSend: (_) async {},
+                      onTakeLine: (_) => (_) async {},
                       clipboardPasteStart: startClipboardImagePaste,
                       clipboardPasteStop: stopClipboardImagePaste,
                     ),

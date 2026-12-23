@@ -81,3 +81,14 @@ class CanvasPersonalLayouts extends Table {
   @override
   Set<Column> get primaryKey => {channelId};
 }
+
+/// The user whose rows this database holds, in one row; none until somebody signed in under a build that records it.
+@DataClassName('StoreOwnerRow')
+class StoreOwners extends Table {
+  /// Always 0, so there is never a second row.
+  IntColumn get slot => integer()();
+  TextColumn get userId => text()();
+
+  @override
+  Set<Column> get primaryKey => {slot};
+}

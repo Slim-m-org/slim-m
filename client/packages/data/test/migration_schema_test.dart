@@ -32,6 +32,13 @@ void main() {
     await verifier.migrateAndValidate(db, db.schemaVersion);
   });
 
+  test('v36 upgrades to the current schema', () async {
+    final schema = await verifier.schemaAt(36);
+    final db = SlimmDatabase(schema.newConnection());
+    addTearDown(db.close);
+    await verifier.migrateAndValidate(db, db.schemaVersion);
+  });
+
   test('v32 upgrades to the current schema', () async {
     final schema = await verifier.schemaAt(32);
     final db = SlimmDatabase(schema.newConnection());

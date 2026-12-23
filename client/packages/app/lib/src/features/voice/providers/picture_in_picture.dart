@@ -83,7 +83,8 @@ final pictureInPictureHostProvider = Provider<void>((ref) {
   tell();
 
   final modes = channel.modeChanges.listen((inPip) {
-    if (ownsCallEvents(ref)) {
+    // Leaving is accepted everywhere: a former call owner would otherwise keep the flag set.
+    if (!inPip || ownsCallEvents(ref)) {
       ref.read(inPictureInPictureProvider.notifier).state = inPip;
     }
   });

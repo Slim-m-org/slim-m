@@ -28,6 +28,7 @@ import '../../auth/widgets/reauth_sheet.dart';
 import 'totp_failures.dart';
 import 'totp_recovery_codes.dart';
 import '../providers/settings_actions.dart';
+import '../providers/totp_status.dart';
 
 /// Opens the enrolment flow: the password first, since a session token alone
 /// cannot turn the factor on (decision 0048), then the setup sheet. Resolves
@@ -99,11 +100,20 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
       _busy = true;
       _codeError = null;
     });
+    // Taken before the wait: the sheet can be closed while the answer is on its way, and the codes still have to be shown.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = ModalRoute.of(context);
     try {
-      final codes = await ref
+      final codes = await container
           .read(settingsActionsProvider)
           .confirmTotpEnrolment(_code, password: widget.password);
-      if (!mounted) return;
+      // A sheet still sliding out is closed already, so the codes cannot go into it.
+      if (!mounted || route?.isActive == false) {
+        container.invalidate(totpStatusProvider);
+        await _showLate(navigator, codes);
+        return;
+      }
       setState(() => _recoveryCodes = codes);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, _confirmWhat, e, stack);
@@ -115,6 +125,18 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _showLate(NavigatorState navigator, List<String> codes) async {
+    if (!navigator.mounted) return;
+    await showAppSheet<void>(
+      navigator.context,
+      builder: (context) => TotpRecoveryCodesView(
+        codes: codes,
+        headline: 'Two-factor authentication is on',
+        onDone: () => Navigator.of(context).pop(),
+      ),
+    );
   }
 
   /// A wrong code is the ordinary case and gets its own sentence.

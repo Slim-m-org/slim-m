@@ -45,7 +45,10 @@ class VoiceMicReadiness {
       mobile: mobile,
       log: _host.diag,
       release: () async {
-        if (!_host.hasRoom() || _host.micWanted() || !_host.mic.hasTrack) {
+        if (!_host.hasRoom() || _host.micWanted()) return false;
+        if (!_host.mic.hasTrack) {
+          // A republish that failed leaves the capture running with nothing to mute.
+          await _host.mic.stopUnpublished();
           return false;
         }
         await _host.mic.release();
@@ -57,7 +60,7 @@ class VoiceMicReadiness {
   final VoiceMicReadinessHost _host;
   late final MicRelease release;
 
-  /// Cleared by a listen-only join, which never opens the microphone.
+  /// Cleared by a listen-only join or a mid-call revoke; nothing is published while it is.
   bool mayPublish = true;
 
   /// The muted-mic prime in flight, so two callers never publish two tracks.

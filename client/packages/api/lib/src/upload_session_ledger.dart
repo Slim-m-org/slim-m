@@ -58,6 +58,9 @@ class UploadSessionLedger {
     _update((ids) => ids.where((kept) => kept != id).toList());
   }
 
+  /// The sessions this run opened and has not yet finished or discarded.
+  List<String> get openThisRun => List.unmodifiable(_thisRun);
+
   /// The sessions an earlier run left open: never one this run opened, and
   /// none the server has dropped on its own by now.
   Future<List<String>> leftovers() async {

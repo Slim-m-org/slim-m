@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'message_page.dart' show readEach;
 import 'models.dart';
 import 'client.dart';
 import 'client_transport.dart';
@@ -414,18 +415,14 @@ extension SlimmApiMessages on SlimmApi {
   /// entry itself is kept server-side in case access returns.
   Future<List<SavedMessage>> listSavedMessages() async {
     final json = await send('GET', '/saved');
-    return (json as List<dynamic>)
-        .map((s) => SavedMessage.fromJson(s as Map<String, dynamic>))
-        .toList(growable: false);
+    return readEach(json as List<dynamic>, SavedMessage.fromJson);
   }
 
   /// A channel's pinned messages, newest pin first. Requires only
   /// VIEW_CHANNEL.
   Future<List<PinnedMessage>> listPinnedMessages(String channelId) async {
     final json = await send('GET', '/channels/$channelId/pins');
-    return (json as List<dynamic>)
-        .map((p) => PinnedMessage.fromJson(p as Map<String, dynamic>))
-        .toList(growable: false);
+    return readEach(json as List<dynamic>, PinnedMessage.fromJson);
   }
 
   /// Every version a message has held, oldest first, ending with its current

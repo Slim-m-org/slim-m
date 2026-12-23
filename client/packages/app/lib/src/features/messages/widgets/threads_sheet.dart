@@ -24,6 +24,8 @@ import '../../settings/providers/display_density.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../routing/routes.dart';
+import '../providers/repost_blocks.dart';
+import '../providers/repost_checker.dart';
 import 'author_label.dart';
 import 'message_preview_text.dart';
 import '../../../widgets/sheet_item_list.dart';
@@ -57,6 +59,7 @@ class _ThreadsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final threads = ref.watch(threadsListProvider(channelId));
+    ref.watch(threadsRepostCheckerProvider);
     final hasList = threads.valueOrNull?.isNotEmpty ?? false;
     final isEmpty = threads.valueOrNull?.isEmpty ?? false;
 
@@ -95,10 +98,15 @@ class _Body extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final forbidden = threads.error is api.ForbiddenException;
     final blocked = ref.watch(blocksProvider.select((s) => s.ids));
+    final reposts = ref.watch(blockedRepostIdsProvider).ids;
     return AppAsyncView<List<api.ThreadListItem>>(
       value: AppAsyncState(
         data: threads.valueOrNull
-            ?.where((t) => !blocked.contains(t.parentAuthorId))
+            ?.where(
+              (t) =>
+                  !blocked.contains(t.parentAuthorId) &&
+                  !reposts.contains(t.parentMessageId),
+            )
             .toList(growable: false),
         error: threads.error,
       ),
@@ -119,10 +127,52 @@ class _Body extends ConsumerWidget {
         resolveAuthorProfiles(ref, list.map((t) => t.parentAuthorId));
         return SheetItemList(
           itemCount: list.length,
-          itemBuilder: (context, i) =>
-              ThreadRow(thread: list[i], router: router),
+          itemBuilder: (context, i) => _CheckedThreadRow(
+            channelId: channelId,
+            thread: list[i],
+            router: router,
+          ),
         );
       },
+    );
+  }
+}
+
+/// A [ThreadRow] whose message, once somebody is blocked, is checked for a re-post of them.
+class _CheckedThreadRow extends ConsumerWidget {
+  const _CheckedThreadRow({
+    required this.channelId,
+    required this.thread,
+    required this.router,
+  });
+
+  final String channelId;
+  final api.ThreadListItem thread;
+  final GoRouter router;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(blocksProvider.select((s) => s.ids.isNotEmpty)) &&
+        _mayRepost(ref)) {
+      ref.watch(threadsRepostCheckerProvider).check([
+        (channelId: channelId, messageId: thread.parentMessageId),
+      ]);
+    }
+    return ThreadRow(thread: thread, router: router);
+  }
+
+  /// Only a bot can re-post. An author who is gone or could not be looked up may have been one.
+  bool _mayRepost(WidgetRef ref) {
+    final authorId = thread.parentAuthorId;
+    if (authorId == null) return true;
+    return ref.watch(
+      userProfileProvider(authorId).select(
+        (author) => switch (author) {
+          AsyncData(:final value) => value?.isBot ?? true,
+          AsyncError() => true,
+          _ => false,
+        },
+      ),
     );
   }
 }

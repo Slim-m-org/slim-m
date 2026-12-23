@@ -42,15 +42,17 @@ List<String> _labels(String term, {required bool tts}) =>
 
 /// Records the text of each send, since the composer clears the field after it.
 class _TextSends extends Sends {
-  _TextSends(this.field, this.log);
+  _TextSends(this.log);
 
-  final TextEditingController field;
   final List<String> log;
 
   @override
-  Future<void> call(StagedSend attachments) {
-    log.add('send:${field.text}');
-    return super.call(attachments);
+  Future<void> Function(StagedSend) takeLine(String line) {
+    final send = super.takeLine(line);
+    return (attachments) {
+      if (!attachments.dropped) log.add('send:$line');
+      return send(attachments);
+    };
   }
 }
 
@@ -63,7 +65,7 @@ Future<(TextEditingController, _TextSends, List<String>)> _pump(
   final controller = TextEditingController();
   addTearDown(controller.dispose);
   final log = <String>[];
-  final sends = _TextSends(controller, log);
+  final sends = _TextSends(log);
   await tester.pumpWidget(
     composerHarness(
       controller: controller,
@@ -162,6 +164,74 @@ void main() {
     ]);
     expect(controller.text, isNot(contains('/tts')));
   });
+
+  testWidgets('what is typed while the server answers is kept', (tester) async {
+    final answered = Completer<void>();
+    final (controller, sends, log) = await _pump(
+      tester,
+      inCall: true,
+      answer: (_) async {
+        await answered.future;
+        return _json(202, {'ahead': 0});
+      },
+    );
+    await _type(tester, '/tts hello');
+    await pumpFrames(tester);
+
+    controller.text = '/tts hello there';
+    answered.complete();
+    await waitUntil(tester, () => sends.count == 1);
+
+    expect(log.last, 'send:hello');
+    expect(controller.text, ' there');
+  });
+
+  testWidgets('a field rewritten while the server answers is left alone', (
+    tester,
+  ) async {
+    final answered = Completer<void>();
+    final (controller, sends, log) = await _pump(
+      tester,
+      inCall: true,
+      answer: (_) async {
+        await answered.future;
+        return _json(202, {'ahead': 0});
+      },
+    );
+    await _type(tester, '/tts hello');
+    await pumpFrames(tester);
+
+    controller.text = 'a private half sent';
+    answered.complete();
+    await waitUntil(tester, () => sends.count == 1);
+
+    expect(log.last, 'send:hello');
+    expect(controller.text, 'a private half sent');
+  });
+
+  testWidgets(
+    'a line still posts when the composer is gone before it is spoken',
+    (tester) async {
+      final answered = Completer<void>();
+      final (controller, sends, log) = await _pump(
+        tester,
+        inCall: true,
+        answer: (_) async {
+          await answered.future;
+          return _json(202, {'ahead': 0});
+        },
+      );
+      await _type(tester, '/tts hello');
+      await pumpFrames(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      answered.complete();
+      await waitUntil(tester, () => sends.count == 1);
+
+      expect(log.last, 'send:hello');
+      expect(controller.text, '/tts hello');
+    },
+  );
 
   testWidgets(
     'a refused line stays in the field with its reason and posts nothing',

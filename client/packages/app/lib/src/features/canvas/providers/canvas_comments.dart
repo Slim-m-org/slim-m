@@ -258,9 +258,13 @@ class CanvasThreadController
   int _floor = 0;
   List<api.CanvasCommentChanged>? _inFlight;
 
+  /// Held for a write made as the panel closes, when `ref` can no longer be read.
+  late api.SlimmApi _client;
+
   @override
   CanvasThreadState build(CanvasThreadKey arg) {
     _disposed = false;
+    _client = ref.watch(apiProvider);
     final events = ref.read(liveEventsProvider).listen(_onEvent);
     ref.onDispose(() {
       _disposed = true;
@@ -320,23 +324,24 @@ class CanvasThreadController
     if (state.loaded) state = applyThreadFrame(state, event);
   }
 
-  /// Adds a comment under a fresh id; the answer lands in the thread at once, and a frame for the same id adds nothing.
-  Future<void> post(String body) async {
-    final created = await ref
-        .read(apiProvider)
-        .createCanvasComment(
-          arg.channelId,
-          arg.objectId,
-          id: newCanvasCommentId(),
-          body: body,
-        );
+  /// Adds a comment; the answer lands in the thread at once, and a frame for the same id adds nothing.
+  Future<void> post(String body, {String? id}) async {
+    final created = await _client.createCanvasComment(
+      arg.channelId,
+      arg.objectId,
+      id: id ?? newCanvasCommentId(),
+      body: body,
+    );
     _applyOwn(api.CanvasCommentAction.created, comment: created);
   }
 
   Future<void> edit(String commentId, String body) async {
-    final edited = await ref
-        .read(apiProvider)
-        .editCanvasComment(arg.channelId, arg.objectId, commentId, body: body);
+    final edited = await _client.editCanvasComment(
+      arg.channelId,
+      arg.objectId,
+      commentId,
+      body: body,
+    );
     _applyOwn(api.CanvasCommentAction.edited, comment: edited);
   }
 

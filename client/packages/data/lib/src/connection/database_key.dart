@@ -29,6 +29,10 @@ enum DatabaseResetReason {
   /// The key is present but the file does not open with it, which also
   /// covers a file too damaged to read.
   unreadable,
+
+  /// The file was damaged, but the drafts and unsent messages in it could be
+  /// read and were carried over.
+  damagedKeptUnsent,
 }
 
 /// The key store could not be reached, so the database was left untouched.
@@ -65,6 +69,17 @@ class DatabaseInUseElsewhere implements Exception {
 
   @override
   String toString() => 'DatabaseInUseElsewhere: $detail';
+}
+
+/// Another browser tab has the database open in a way this one cannot share: it
+/// runs another build, or it still uses a damaged copy this tab has to clear.
+class DatabaseInUseByOtherTab implements Exception {
+  const DatabaseInUseByOtherTab(this.detail);
+
+  final String detail;
+
+  @override
+  String toString() => 'DatabaseInUseByOtherTab: $detail';
 }
 
 /// The database neither opened nor could be replaced; [detail] is the cause.

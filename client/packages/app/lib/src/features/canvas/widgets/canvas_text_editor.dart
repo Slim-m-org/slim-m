@@ -16,7 +16,6 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../../providers/dock_reservation.dart';
 import '../providers/canvas_pen_style.dart';
 import '../providers/canvas_text_props.dart';
-import '../../composer/widgets/composer_shortcode_convert.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/widgets/inline_emoji_controller.dart';
 import 'canvas_selection_bar.dart';
@@ -34,6 +33,8 @@ class CanvasTextEditor extends ConsumerStatefulWidget {
     required this.onSave,
     required this.onCancel,
     required this.onEscape,
+    this.onChanged,
+    this.onGone,
     this.objectId,
     this.anchor = Offset.zero,
     this.spans,
@@ -51,6 +52,12 @@ class CanvasTextEditor extends ConsumerStatefulWidget {
   /// How the board draws the text, so the box grows to what will be seen.
   final NoteSpanBuilder? spans;
   final ValueChanged<CanvasTextProps> onSave;
+
+  /// The text, size or colour as it stands after each change, since this editor is gone before its owner can ask.
+  final ValueChanged<CanvasTextProps>? onChanged;
+
+  /// The box was removed under the editor.
+  final VoidCallback? onGone;
 
   /// An edit that ended with nothing to keep; the tool stays as it was.
   final VoidCallback onCancel;
@@ -76,6 +83,7 @@ class _CanvasTextEditorState extends ConsumerState<CanvasTextEditor> {
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_report);
     widget.document.editingObjectId.value = widget.objectId;
     // Asked for, not autofocus alone: the pane's own shortcut focus can still hold it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -98,25 +106,20 @@ class _CanvasTextEditorState extends ConsumerState<CanvasTextEditor> {
   CanvasTextProps get _props =>
       CanvasTextProps(text: _controller.text, size: _size, colorKey: _colorKey);
 
+  void _report() {
+    if (!_done) widget.onChanged?.call(_props);
+  }
+
   void _save() {
     if (_done) return;
     _done = true;
-    final text = canonicalCustomEmojiText(
-      _controller.text.trim(),
-      ref.read(customEmojiIndexProvider),
-    );
-    final next = _props.copyWith(text: text);
-    if (next.text.isEmpty || next == widget.initial) {
-      widget.onCancel();
-    } else {
-      widget.onSave(next);
-    }
+    _controller.text.trim().isEmpty ? widget.onCancel() : widget.onSave(_props);
   }
 
-  void _cancel() {
+  void _goneFromBoard() {
     if (_done) return;
     _done = true;
-    widget.onCancel();
+    widget.onGone?.call();
   }
 
   void _escape() {
@@ -150,7 +153,7 @@ class _CanvasTextEditorState extends ConsumerState<CanvasTextEditor> {
         if (box == null) {
           // The box was removed under the editor.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _cancel();
+            if (mounted) _goneFromBoard();
           });
           return const SizedBox.shrink();
         }
@@ -283,6 +286,7 @@ class _CanvasTextEditorState extends ConsumerState<CanvasTextEditor> {
 
   void _restyle(VoidCallback change) {
     setState(change);
+    _report();
     _focus.requestFocus();
   }
 

@@ -107,6 +107,14 @@ class ApnsTokenChannel {
   Future<void> debugDeliverToken(String token) =>
       _onCall(MethodCall('onToken', token));
 
+  /// Plays the native `onBackgroundTaskExpired` call, for tests.
+  @visibleForTesting
+  Future<void> debugExpireBackgroundTask(int id) =>
+      _onCall(MethodCall('onBackgroundTaskExpired', id));
+
+  /// Who to tell when iOS ends a task by itself, by task id.
+  final _taskExpiries = <int, void Function()>{};
+
   Future<void> _onCall(MethodCall call) async {
     switch (call.method) {
       case 'onVoipToken':
@@ -121,6 +129,8 @@ class ApnsTokenChannel {
           _liveError = call.arguments as String? ?? 'unknown';
         }
         _complete(null);
+      case 'onBackgroundTaskExpired':
+        _taskExpiries.remove(call.arguments)?.call();
     }
   }
 
@@ -270,10 +280,13 @@ class ApnsTokenChannel {
   }
 
   /// Asks iOS for background time, answering the task to end; null where it cannot.
-  Future<int?> beginBackgroundTask() async {
+  /// [onExpired] runs when iOS ends the task before [endBackgroundTask] does.
+  Future<int?> beginBackgroundTask({void Function()? onExpired}) async {
     if (!_isIOS) return null;
     try {
-      return await _channel.invokeMethod<int>('beginBackgroundTask');
+      final id = await _channel.invokeMethod<int>('beginBackgroundTask');
+      if (id != null && onExpired != null) _taskExpiries[id] = onExpired;
+      return id;
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -283,6 +296,7 @@ class ApnsTokenChannel {
 
   /// Ends a task [beginBackgroundTask] answered; harmless when iOS already did.
   Future<void> endBackgroundTask(int id) async {
+    _taskExpiries.remove(id);
     try {
       await _channel.invokeMethod<void>('endBackgroundTask', id);
     } on MissingPluginException {

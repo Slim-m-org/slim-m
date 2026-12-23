@@ -21,7 +21,7 @@ import 'canvas_frame_ops.dart';
 import 'canvas_history.dart';
 import 'canvas_history_step.dart';
 import '../widgets/canvas_note_sizing.dart';
-import 'canvas_object_op_chain.dart';
+import '../providers/canvas_object_op_chain.dart';
 import '../providers/canvas_object_inputs.dart';
 import '../providers/canvas_text_props.dart';
 import '../widgets/canvas_note_blocks.dart' show toggleNoteTask;
@@ -157,10 +157,16 @@ class CanvasOpsController {
   void dispose() => _disposed = true;
 
   /// Mints the op id once so every retry of one request is the same op.
-  Future<T> _sendOp<T>(Future<T> Function(String opId) send) {
-    onWrite?.call();
+  Future<T> _sendOp<T>(
+    Future<T> Function(String opId) send, {
+    bool Function()? giveUp,
+  }) {
+    if (!_disposed) onWrite?.call();
     final opId = newCanvasOpId();
-    return retryCanvasRequest(() => send(opId), giveUp: () => _disposed);
+    return retryCanvasRequest(
+      () => send(opId),
+      giveUp: giveUp ?? () => _disposed,
+    );
   }
 
   final _objectOps = ObjectOpChain();
@@ -168,27 +174,13 @@ class CanvasOpsController {
   /// [_sendOp] after every earlier change to the same object has settled.
   Future<T> _sendObjectOp<T>(
     String objectId,
-    Future<T> Function(String opId) send,
-  ) => _objectOps.run(objectId, () => _sendOp(send));
+    Future<T> Function(String opId) send, {
+    bool Function()? giveUp,
+  }) => _objectOps.run(objectId, () => _sendOp(send, giveUp: giveUp));
 
   /// Reads the feed again when a refused change may still have landed, so the screen follows the server rather than the rollback.
   void _settleUnknownOutcome(api.ApiException error) {
     if (error is api.TransportException) unawaited(onUnknownOutcome?.call());
-  }
-
-  /// A history step whose object is missing here, with nothing to send, drops its entry.
-  Null _gone() {
-    _history.markGone();
-    return null;
-  }
-
-  /// A history step on an object the server no longer has is skipped quietly; any other failure is reported.
-  void _reportHistoryFailure(api.ApiException error, String message) {
-    if (error is api.NotFoundException && _history.isBusy) {
-      _history.markGone();
-    } else {
-      onError(message);
-    }
   }
 
   /// Called as this viewer sends a change to the board.
@@ -253,17 +245,6 @@ class CanvasOpsController {
       rereadRegion: _rereadRegion,
     ),
   );
-
-  /// One request that changes several objects, sent after earlier changes to each have settled.
-  /// The ids are chained in order, so two batches over the same objects never wait on each other crosswise.
-  Future<T> _sendChained<T>(Iterable<String> ids, Future<T> Function() send) {
-    var chained = () => retryCanvasRequest(send, giveUp: () => _disposed);
-    for (final id in ids.toSet().toList()..sort()) {
-      final inner = chained;
-      chained = () => _objectOps.run(id, inner);
-    }
-    return chained();
-  }
 
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;

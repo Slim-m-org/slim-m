@@ -17,7 +17,7 @@ class DmCallRingReconnectHost {
     required this.listIncoming,
     required this.restorable,
     required this.dropIncoming,
-    required this.loadChannel,
+    required this.onRestored,
   });
 
   final DmCallRingState Function() read;
@@ -26,7 +26,7 @@ class DmCallRingReconnectHost {
   final Future<List<api.OutstandingDmCallRing>> Function() listIncoming;
   final bool Function(api.OutstandingDmCallRing) restorable;
   final void Function() dropIncoming;
-  final void Function(String channelId) loadChannel;
+  final void Function(String channelId) onRestored;
 }
 
 /// The incoming ring is settled by re-reading the outstanding rings once the
@@ -97,7 +97,7 @@ class DmCallRingReconnect {
         ),
       ),
     );
-    _host.loadChannel(kept.channelId);
+    _host.onRestored(kept.channelId);
   }
 
   /// Ends a carried outgoing ring once [stillCalling] says it is over.

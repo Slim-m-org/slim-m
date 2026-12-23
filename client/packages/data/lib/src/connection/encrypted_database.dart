@@ -328,6 +328,10 @@ StagingHost stagingHost = StagingHost(
 bool _narrowsMode(String operatingSystem) =>
     operatingSystem == 'linux' || operatingSystem == 'macos';
 
+/// Whether two copies of the app can run on one data folder; a phone gives an app one process.
+bool get runsBesideOtherCopies =>
+    const {'linux', 'macos', 'windows'}.contains(stagingHost.operatingSystem);
+
 void _restrictToOwner(File file) {
   if (!_narrowsMode(stagingHost.operatingSystem)) return;
   final result = stagingHost.run('chmod', ['600', file.path]);

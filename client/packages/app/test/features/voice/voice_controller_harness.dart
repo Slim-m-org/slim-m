@@ -69,6 +69,7 @@ http.Response? noticeNotOwed(http.Request request) =>
 http.Client voiceApi({
   int status = 200,
   bool canPublish = true,
+  bool Function()? canPublishNow,
   String sfuUrl = 'wss://sfu.example.com',
   bool failHeartbeat = false,
   int? callAgeMs,
@@ -126,7 +127,7 @@ http.Client voiceApi({
         'room': 'channel-1',
         'token': 'jwt',
         'expires_at': 0,
-        'can_publish': canPublish,
+        'can_publish': canPublishNow?.call() ?? canPublish,
       }),
       200,
       headers: {'content-type': 'application/json'},
@@ -173,7 +174,7 @@ class VoiceHarness {
   /// [extraOverrides] append onto the fixed list above, for a caller (a
   /// widget test) that also needs to stub something like `voiceRosterProvider`.
   VoiceController controllerWith(
-    FakeSession session,
+    VoiceSession session,
     http.Client client, {
     Duration broadcastStartTimeout = const Duration(seconds: 30),
     Duration voiceHeartbeatInterval = const Duration(seconds: 15),

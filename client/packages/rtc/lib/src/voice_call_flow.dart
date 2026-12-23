@@ -223,8 +223,14 @@ class VoiceCallFlow {
     final generation = _generation;
     await _core.devices.forgetUnplugged();
     if (disposed || generation != _generation) return;
-    await _core.audioSession.begin(audio);
-    if (disposed || generation != _generation) return;
+    final sessionTaken = _core.audioSession.begin(audio);
+    final sessionOwner = _core.audioSession.epoch;
+    await sessionTaken;
+    if (disposed || generation != _generation) {
+      // The leave ran before the session was taken; a stuck hand-back must not hold the next join.
+      unawaited(_core.audioSession.end(owner: sessionOwner));
+      return;
+    }
     final joining = _core.createRoom();
     room = joining;
     _listen(joining);
@@ -238,7 +244,8 @@ class VoiceCallFlow {
       _connectedRoom = joining;
       _core.joinTimings.mark(JoinStage.connected);
       // Apart from the connect: a muted preview or a token without SPEAK must not fail the join.
-      final wantMic = _core.micRecovery.wantedAtJoin(microphoneEnabled);
+      final wantMic = _core.readiness.mayPublish &&
+          _core.micRecovery.wantedAtJoin(microphoneEnabled);
       final micFailed = wantMic && !await _core.micRecovery.setEnabled(true);
       if (!identical(room, joining)) return;
       if (microphoneEnabled) {
@@ -247,7 +254,8 @@ class VoiceCallFlow {
       _core.refresh();
       _setState(VoiceSessionState.connected);
       // A slow webcam must not hold "connected" back; see CameraJoin.
-      if (_core.camera.wantedAtJoin(cameraEnabled)) {
+      if (_core.readiness.mayPublish &&
+          _core.camera.wantedAtJoin(cameraEnabled)) {
         unawaited(
           _core.camera.openAfterJoin(
             joining,
@@ -272,6 +280,8 @@ class VoiceCallFlow {
       _core.lastError = e;
       _core.joinTimings.finish();
       await _teardown();
+      // Left while the failed room was closing: that hang-up already reported idle.
+      if (generation != _generation) return;
       _setState(VoiceSessionState.failed);
     }
   }
@@ -299,6 +309,9 @@ class VoiceCallFlow {
           event.publication.source == lk.TrackSource.microphone) {
         unawaited(_watchFirstRemoteAudio(event.track as lk.RemoteAudioTrack));
       }
+      if (event is lk.LocalTrackPublishedEvent) {
+        _onPublished(event.publication.source);
+      }
       if (event is lk.LocalTrackUnpublishedEvent &&
           event.publication.source == lk.TrackSource.screenShareVideo &&
           !isSharingScreen(joining.localParticipant)) {
@@ -316,8 +329,30 @@ class VoiceCallFlow {
     });
   }
 
+  /// A full restart publishes again what the call had, so whatever was closed meanwhile lands open.
+  void _onPublished(lk.TrackSource source) {
+    switch (source) {
+      case lk.TrackSource.microphone:
+        _core.micRecovery.onPublished();
+      case lk.TrackSource.camera:
+        unawaited(teardownStep(_core.camera.onPublished));
+      case lk.TrackSource.screenShareVideo:
+        unawaited(teardownStep(_core.share.onPublished));
+      default:
+    }
+  }
+
+  /// A revoke closes what this client publishes for good, or a grant that follows would
+  /// bring it back live under controls that show it off.
   void _onPublishPermission(bool canPublish) {
+    final revoked = _core.readiness.mayPublish && !canPublish;
     _core.readiness.mayPublish = canPublish;
+    if (revoked) {
+      _core.diag('Speak was taken away; closing the microphone and video');
+      unawaited(_core.micRecovery.revoke());
+      unawaited(teardownStep(_core.camera.revoke));
+      unawaited(teardownStep(_core.share.revoke));
+    }
     if (!_publishPermission.isClosed) _publishPermission.add(canPublish);
   }
 
@@ -414,6 +449,7 @@ class VoiceCallFlow {
       _core.healthWatch.health.reconnect.ended('disconnected');
       return;
     }
+    final audioOwner = _core.audioSession.epoch;
     // Read from the last roster, before the empty one below erases it.
     droppedWhileSharing =
         _core.roster.participants.any((p) => p.isLocal && p.isScreenSharing);
@@ -427,6 +463,8 @@ class VoiceCallFlow {
     _core.camera.cancelJoin();
     _core.share.watch.stop();
     await _releaseCapture(_core.videoOrphans.takeAll());
+    // Nothing else ends it: the call is failed, not left, so no teardown runs.
+    await teardownStep(() => _core.audioSession.end(owner: audioOwner));
   }
 
   /// Stops capture the room's own disconnect leaves running: the microphone and any video a failed republish orphaned.

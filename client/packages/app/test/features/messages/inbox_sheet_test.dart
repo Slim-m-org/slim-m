@@ -344,4 +344,25 @@ void main() {
       await rig.db.close();
     },
   );
+
+  test('buildInbox gives no preview to a blocked member\'s message', () async {
+    final rig = _Rig();
+    await rig.seed();
+    const overrides = ChannelNotificationOverridesState(
+      byChannel: {},
+      settled: true,
+    );
+
+    final entries = await buildInbox(
+      rig.store,
+      await rig.store.allChannels(),
+      overrides,
+      blocked: const {'ada'},
+    );
+
+    expect(entries, isNotEmpty);
+    expect(entries.every((e) => e.message == null), isTrue);
+    expect(entries.any((e) => e.unread > 0), isTrue);
+    await rig.db.close();
+  });
 }

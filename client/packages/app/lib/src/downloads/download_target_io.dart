@@ -35,7 +35,7 @@ Future<DownloadTarget?> openPlatformDownloadTarget(String filename) async {
   if (downloads != null) {
     final chosen = await freeDownloadFile(downloads, filename);
     try {
-      return await FileDownloadTarget.open(chosen);
+      return await FileDownloadTarget.open(chosen, autoNamed: true);
     } on Object {
       _reserved.remove(chosen.path);
       rethrow;
@@ -106,18 +106,22 @@ Future<File> freeDownloadFile(Directory directory, String filename) async {
 /// Writes to a private partial file and moves it over [chosen] only when
 /// complete, so a failure or quit never leaves a truncated file under the real name.
 class FileDownloadTarget implements PathedDownloadTarget {
-  FileDownloadTarget._(this._chosen, this._part, this._file);
+  FileDownloadTarget._(this._chosen, this._part, this._file, this._autoNamed);
 
-  final File _chosen;
+  File _chosen;
+  final bool _autoNamed;
   final File _part;
   final RandomAccessFile _file;
   Future<void> _inFlight = Future<void>.value();
   bool _closed = false;
 
   /// Partials live in [partDirectory] (the app cache by default), never in Downloads.
+  ///
+  /// With [autoNamed] a file that took the name meanwhile is kept and this one gets the next free name.
   static Future<FileDownloadTarget> open(
     File chosen, {
     Directory? partDirectory,
+    bool autoNamed = false,
   }) async {
     final directory = partDirectory ?? await _defaultPartDirectory(chosen);
     await directory.create(recursive: true);
@@ -127,6 +131,7 @@ class FileDownloadTarget implements PathedDownloadTarget {
       chosen,
       part,
       await part.open(mode: FileMode.write),
+      autoNamed,
     );
   }
 
@@ -190,12 +195,22 @@ class FileDownloadTarget implements PathedDownloadTarget {
     _closed = true;
     await _inFlight;
     await _file.close();
+    final reserved = _chosen.path;
     try {
+      if (_autoNamed) await _takeFreeName();
       await _moveIntoPlace();
     } finally {
-      _reserved.remove(_chosen.path);
+      _reserved
+        ..remove(reserved)
+        ..remove(_chosen.path);
     }
     return true;
+  }
+
+  Future<void> _takeFreeName() async {
+    if (!await _chosen.exists()) return;
+    final name = _chosen.uri.pathSegments.last;
+    _chosen = await freeDownloadFile(_chosen.parent, name);
   }
 
   Future<void> _moveIntoPlace() async {

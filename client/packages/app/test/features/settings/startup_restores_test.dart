@@ -17,6 +17,7 @@ import 'package:slimm_app/src/desktop/providers/desktop_splash_preference.dart';
 import 'package:slimm_app/src/features/settings/providers/display_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/space_scoped_preferences.dart';
 import 'package:slimm_app/src/providers/startup_restores.dart';
 
 /// A container whose preferences read throws what `getInstance()` throws on a
@@ -128,6 +129,22 @@ void main() {
 
       expect(container.read(themeControllerProvider), AppThemeChoice.dark);
       expect(_recorded(container), isEmpty);
+    });
+  });
+
+  group('a moved server', () {
+    test('keeps its per-Space settings through the startup restore', () async {
+      final container = await _readable({});
+      final prefs = await container.read(preferencesProvider.future);
+      final key = spaceScopedKeys.first;
+      await prefs.setBool(
+        spaceScopedKey('https://official.npc-server.top', key),
+        false,
+      );
+
+      await restoreStartupPreferences(container);
+
+      expect(prefs.getBool(spaceScopedKey('https://slim-m.space', key)), false);
     });
   });
 

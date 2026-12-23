@@ -108,6 +108,10 @@ class NoiseCostController extends Notifier<NoiseCost> {
         await Future<void>.delayed(timing.window);
         final after = read();
         if (_disposed) return;
+        if (_interrupted(saved)) {
+          state = const NoiseCost();
+          return;
+        }
         if (before == null || after == null) throw StateError('no CPU reading');
         shares[level] =
             (after - before).inMicroseconds / timing.window.inMicroseconds;
@@ -122,9 +126,16 @@ class NoiseCostController extends Notifier<NoiseCost> {
       );
       if (!_disposed) state = const NoiseCost(failed: true);
     } finally {
-      input.setNoiseSuppression(saved);
+      input.setNoiseSuppression(
+        _disposed ? saved : ref.read(noiseSuppressionProvider),
+      );
     }
   }
+
+  /// A new choice made meanwhile, or a call taking the microphone, ends the run.
+  bool _interrupted(NoiseSuppressionChoice saved) =>
+      ref.read(noiseSuppressionProvider) != saved ||
+      !ref.read(noiseCostReadyProvider);
 }
 
 final noiseCostProvider = NotifierProvider<NoiseCostController, NoiseCost>(

@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../providers/call_transcript.dart';
-import '../../providers/call_transcript_marks.dart';
+import '../../providers/visible_transcript.dart';
 import '../../widgets/transcript_blocks.dart';
 import '../../widgets/transcript_line_row.dart';
 import '../../widgets/transcript_mark_chips.dart';
@@ -76,7 +76,7 @@ class _CallTranscriptPartState extends ConsumerState<CallTranscriptPart> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final blocks = mergeTranscriptLines(
-        ref.read(callTranscriptProvider(widget.transcriptId)).lines,
+        ref.read(visibleTranscriptLinesProvider(widget.transcriptId)),
       );
       final block = blocks.where((b) => b.contains(focus.seq)).firstOrNull;
       final target = block == null
@@ -102,9 +102,13 @@ class _CallTranscriptPartState extends ConsumerState<CallTranscriptPart> {
     });
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final model = ref.watch(callTranscriptProvider(widget.transcriptId));
-    final marks = ref.watch(transcriptMarksProvider(widget.transcriptId));
+    final marks = ref.watch(
+      visibleTranscriptMarksProvider(widget.transcriptId),
+    );
     if (model.deleted) return const SizedBox.shrink();
-    final blocks = mergeTranscriptLines(model.lines);
+    final blocks = mergeTranscriptLines(
+      ref.watch(visibleTranscriptLinesProvider(widget.transcriptId)),
+    );
     final limit = widget.lineLimit;
     final shown = limit == null ? blocks : blocks.take(limit).toList();
     final folded = shown.length < blocks.length;

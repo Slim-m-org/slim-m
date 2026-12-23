@@ -5,6 +5,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/composer/providers/picker_holders.dart';
 import 'package:slimm_app/src/features/messages/widgets/system_photo_picker.dart';
 
 void main() {

@@ -239,11 +239,26 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   /// The reset-code flow, which confirms identity the way [_submit] does and
   /// hands back no session - hence "sign in", rather than signing them in.
   Future<void> _recoverAccount() async {
-    final done = await startAccountRecovery(
-      context,
-      ref,
-      probeTarget(_server.text),
-    );
+    final bool? done;
+    try {
+      done = await startAccountRecovery(
+        context,
+        ref,
+        probeTarget(_server.text),
+      );
+    } on ApiException catch (e, stack) {
+      reportFailure(LogTag.auth, 'recover the account', e, stack);
+      if (!mounted) return;
+      final error = await explainSignInFailure(
+        e,
+        server: probeTarget(_server.text),
+        reach: ref.read(browserReachProbeProvider),
+        knownSpace: pinnedIdentityCheck(ref.read(keyStoreProvider)),
+        offline: !ref.read(browserOnlineProvider)(),
+      );
+      if (mounted) setState(() => _error = error);
+      return;
+    }
     if (done == null) {
       _submittableAddress();
       return;
@@ -321,7 +336,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     } catch (error, stack) {
       reportFailure(LogTag.auth, 'sign in', error, stack);
       justRegistered.state = false;
-      if (mounted) setState(() => _error = unexpectedSignInError);
+      if (mounted) setState(() => _error = unexpectedSignInError());
     } finally {
       if (mounted) setState(() => _busy = false);
     }

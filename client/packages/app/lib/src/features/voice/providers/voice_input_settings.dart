@@ -292,7 +292,9 @@ class VoiceInputSettings {
     if (_current.state != VoiceSessionState.connected) return;
     final got = await _session.setMicrophoneEnabled(heldOpen);
     _access.state = _current.copyWith(
-      microphoneEnabled: got ? heldOpen : _current.microphoneEnabled,
+      microphoneEnabled: got
+          ? heldOpen && _current.canPublish
+          : _current.microphoneEnabled,
     );
     if (!got) noteMicRefused(_ref);
   }

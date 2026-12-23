@@ -3,6 +3,7 @@
 /// one lets the server copy go.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -34,4 +35,31 @@ void main() {
     staging.remove(id);
     expect(abandoned, [keys.first]);
   });
+
+  test(
+    'removing a retry that is still waiting abandons its kept session',
+    () async {
+      final abandoned = <String>[];
+      final waiting = Completer<api.Attachment>();
+      var attempts = 0;
+      final staging = AttachmentStagingController(
+        upload: (body, filename, report) {
+          if (attempts++ == 0) throw const api.UnavailableException('down');
+          return waiting.future;
+        },
+        onAbandon: abandoned.add,
+      );
+      addTearDown(staging.dispose);
+      await staging.stage(Uint8List(10), 'a.bin');
+      await pumpEventQueue();
+      final id = staging.items.single.localId;
+      staging.retry(id);
+      await pumpEventQueue();
+      expect(staging.items.single, isA<UploadingAttachment>());
+
+      staging.remove(id);
+
+      expect(abandoned, hasLength(1));
+    },
+  );
 }

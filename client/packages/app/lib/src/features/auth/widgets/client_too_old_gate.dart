@@ -255,8 +255,14 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
     }
   }
 
+  /// The gate sits above the app's own navigator, so the sign-out question needs one of its own.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Navigator(
+    pages: [MaterialPage<void>(child: _screen(context))],
+    onDidRemovePage: (_) {},
+  );
+
+  Widget _screen(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final mine = ref.watch(appInfoProvider).valueOrNull?.version;
     final action = _action;
@@ -376,7 +382,8 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
                           icon: AppIcons.signOut,
                           variant: AppButtonVariant.ghost,
                           full: true,
-                          onPressed: () => unawaited(signOutOfThisSpace(host)),
+                          onPressed: () =>
+                              unawaited(signOutOfThisSpace(context, host)),
                         ),
                       ],
                     ],

@@ -17,6 +17,7 @@ import 'package:slimm_app/src/desktop/self_update/self_update_controller.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_providers.dart';
 import 'package:slimm_app/src/features/auth/widgets/client_too_old_actions.dart';
 import 'package:slimm_app/src/features/auth/widgets/client_too_old_gate.dart';
+import 'package:slimm_api/api.dart' show Me;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
@@ -128,7 +129,8 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: ClientTooOldScreen(
+        home: const SizedBox.shrink(),
+        builder: (context, _) => ClientTooOldScreen(
           format: format,
           fromPlay: fromPlay,
           fromAppStore: fromAppStore,
@@ -139,6 +141,22 @@ Future<void> _pump(
     ),
   );
   await tester.pump();
+}
+
+class _FixedMe extends EffectiveMe {
+  _FixedMe({required this.trial});
+
+  final bool trial;
+
+  @override
+  Me? build() => Me(
+    id: 'ann',
+    username: 'ann',
+    displayName: 'Ann',
+    createdAt: 0,
+    permissions: 0,
+    trial: trial,
+  );
 }
 
 void main() {
@@ -323,8 +341,29 @@ void main() {
       expect(h.host.adding, isTrue);
     });
 
+    Override signedInAs({required bool trial}) =>
+        effectiveMeProvider.overrideWith(() => _FixedMe(trial: trial));
+
     testWidgets('sign out ends the blocked session', (tester) async {
-      h = AccountHarness();
+      h = AccountHarness(extraOverrides: [signedInAs(trial: false)]);
+      await h.seed('https://first.example', user: 'ann', active: true);
+      await tester.runAsync(h.boot);
+      final blocked = h.host.active!;
+      await pumpWithHost(tester);
+
+      await tester.tap(find.text('Sign out of this Space'));
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => pumpEventQueueTimes());
+        await tester.pump();
+      }
+
+      expect(blocked.container.read(sessionProvider).isSignedIn, isFalse);
+    });
+
+    testWidgets('a trial account is asked about first, and can be deleted', (
+      tester,
+    ) async {
+      h = AccountHarness(extraOverrides: [signedInAs(trial: true)]);
       await h.seed('https://first.example', user: 'ann', active: true);
       await tester.runAsync(h.boot);
       final blocked = h.host.active!;
@@ -332,8 +371,15 @@ void main() {
 
       await tester.tap(find.text('Sign out of this Space'));
       await tester.runAsync(() => pumpEventQueueTimes());
+      await tester.pump(const Duration(milliseconds: 400));
 
-      expect(blocked.container.read(sessionProvider).isSignedIn, isFalse);
+      expect(find.text('Sign out of a trial account?'), findsOneWidget);
+      expect(blocked.container.read(sessionProvider).isSignedIn, isTrue);
+
+      await tester.tap(find.text('Delete it now'));
+      await tester.runAsync(() => pumpEventQueueTimes());
+
+      expect(h.deletedTrials, ['https://first.example']);
     });
 
     testWidgets('no host, no escape buttons', (tester) async {

@@ -320,8 +320,22 @@ void main() {
       await teardownFixture(tester, rig.container, rig.db);
     });
 
+    testWidgets('a touch on the hidden controls only shows them', (
+      tester,
+    ) async {
+      final rig = await content(tester, 640);
+      await tester.tap(find.byTooltip('Leave call'), warnIfMissed: false);
+      await tester.pump();
+      expect(rig.session.leaveCalls, 0);
+      await tester.tap(find.byTooltip('Leave call'));
+      await tester.pump();
+      expect(rig.session.leaveCalls, 1);
+      await teardownFixture(tester, rig.container, rig.db);
+    });
+
     testWidgets('mute and leave act on the shared call', (tester) async {
       final rig = await content(tester, 640);
+      await _hover(tester);
       await tester.tap(find.byTooltip('Mute'));
       await tester.pump();
       expect(rig.voice.state.microphoneEnabled, isFalse);
@@ -333,6 +347,7 @@ void main() {
 
     testWidgets('the mute button follows the call state', (tester) async {
       final rig = await content(tester, 640);
+      await _hover(tester);
       await tester.tap(find.byTooltip('Mute'));
       await tester.pump();
       expect(find.byTooltip('Unmute'), findsOneWidget);

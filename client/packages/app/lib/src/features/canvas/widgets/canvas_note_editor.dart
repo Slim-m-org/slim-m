@@ -13,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../emoji/widgets/inline_emoji_controller.dart';
+import '../providers/canvas_typed_text.dart';
 import 'canvas_note_sizing.dart';
 import 'canvas_note_field.dart';
 
@@ -22,31 +23,39 @@ const String canvasNoteFieldHint = 'What do you want to remember?';
 /// The tap region group the field and its style bar share.
 final Object canvasNoteTapGroup = Object();
 
-/// The text being edited and where the note stood when editing began.
+/// The note being edited: what it was opened with, what the board holds, and where it stood when editing began.
 class CanvasNoteEditSession {
   CanvasNoteEditSession({
     required this.objectId,
-    required this.initialText,
+    required this.note,
+    required this.saved,
     required this.startBounds,
-    this.draft,
     Map<String, String> Function()? emojiIndex,
   }) : controller = InlineEmojiController(
-         text: initialText,
+         text: note.text,
          index: emojiIndex ?? () => const {},
        ),
        focusNode = FocusNode(),
        baseHeight = startBounds.h {
-    controller.selection = TextSelection.collapsed(offset: initialText.length);
+    controller.selection = TextSelection.collapsed(offset: note.text.length);
   }
 
+  /// The object on this board the field sits on, which for a draft is not the id it will be sent under.
   final String objectId;
-  final String initialText;
+
+  /// What sending carries besides the text in the field.
+  TypedNote note;
+
+  /// The note as the board holds it, or null for a draft, which exists only here until its text is committed.
+  TypedNote? saved;
+
+  bool get isDraft => saved == null;
+
+  /// The committed text whose acceptance closes this editor, unless more was typed since.
+  String? closesWith;
 
   /// The note's box before it grew to hold what was typed, which a cancel or a commit grows from.
   final ({double x, double y, double w, double h}) startBounds;
-
-  /// Set for a note that exists only here until its text is committed: where it was asked for.
-  final CanvasNoteDraft? draft;
 
   final InlineEmojiController controller;
   final FocusNode focusNode;
@@ -60,19 +69,14 @@ class CanvasNoteEditSession {
   /// The height this editor last grew the note to; a different height since then came from someone else.
   double? grownHeight;
 
+  /// Set once the pane scrolled the note away has committed it, until the note is seen again; kept here so a draft reopened after a refusal does not commit again at once.
+  bool sentOutOfView = false;
+
   void dispose() {
     controller.dispose();
     focusNode.dispose();
     refusals.dispose();
   }
-}
-
-/// A note not placed yet: the spot asked for and the size fixed when its draft opened, which the saved note keeps.
-class CanvasNoteDraft {
-  const CanvasNoteDraft({required this.world, required this.size});
-
-  final Offset world;
-  final Size size;
 }
 
 class CanvasNoteEditor extends StatefulWidget {
@@ -82,7 +86,6 @@ class CanvasNoteEditor extends StatefulWidget {
     required this.session,
     required this.palette,
     required this.onCommit,
-    required this.onCancel,
     required this.onEscape,
     required this.onGone,
   });
@@ -90,10 +93,9 @@ class CanvasNoteEditor extends StatefulWidget {
   final CanvasDocument document;
   final CanvasNoteEditSession session;
   final NotePalette palette;
-  final ValueChanged<String> onCommit;
 
-  /// An edit that ended with nothing to keep; the tool stays as it was.
-  final VoidCallback onCancel;
+  /// The person is done with the text in the session's field.
+  final VoidCallback onCommit;
 
   /// Escape ended the edit.
   final VoidCallback onEscape;
@@ -176,19 +178,7 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor> {
   }
 
   void _commit() {
-    if (_done) return;
-    final text = _session.controller.text.trim();
-    if (text.isEmpty || text == _session.initialText) {
-      _cancel();
-      return;
-    }
-    widget.onCommit(text);
-  }
-
-  void _cancel() {
-    if (_done) return;
-    _done = true;
-    widget.onCancel();
+    if (!_done) widget.onCommit();
   }
 
   void _escape() {
@@ -294,7 +284,13 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor> {
   /// A note panned out of the pane is committed (or dropped when empty), so no bar is left editing it from afar.
   void _endWhenOutOfView(Rect rect) {
     final view = widget.document.viewport;
-    if (_done || view.isEmpty || (Offset.zero & view).overlaps(rect)) return;
+    if (_done || view.isEmpty) return;
+    if ((Offset.zero & view).overlaps(rect)) {
+      _session.sentOutOfView = false;
+      return;
+    }
+    if (_session.sentOutOfView) return;
+    _session.sentOutOfView = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_done) _commit();
     });

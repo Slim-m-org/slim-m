@@ -30,6 +30,11 @@ class UnreadableReplyException extends TransportException {
   const UnreadableReplyException(super.message);
 }
 
+/// The file being uploaded can no longer be read, so no retry can send it.
+class UnreadableFileException extends ApiException {
+  const UnreadableFileException(super.message);
+}
+
 /// The address answered, but not as a slim-m server: no valid `/version`.
 /// Distinct from [TransportException], where nothing answered at all.
 class NotASlimServerException extends ApiException {

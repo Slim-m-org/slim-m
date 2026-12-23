@@ -53,7 +53,8 @@ class SoakApp {
       startServices: (r) async => startAccountServices(r.container),
       onActivate: (_) async {},
       readSession: (r) => restoreAccountSession(store, r),
-      signOutRuntime: (r) => signOutVia(r.container.read),
+      signOutRuntime: (r, {deleteTrial = false}) =>
+          signOutVia(r.container.read, deleteTrial: deleteTrial),
     );
   }
 

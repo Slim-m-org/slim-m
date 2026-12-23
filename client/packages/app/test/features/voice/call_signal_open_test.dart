@@ -68,12 +68,14 @@ void main() {
       'shared join timings', () async {
     SignalSocketOpen? given;
     JoinTimings? timings;
+    bool Function()? mayConfigure;
     final made = Provider(
       (ref) => callSession(
         ref,
-        build: ({joinTimings, signalOpen, audioLog}) {
+        build: ({joinTimings, signalOpen, audioLog, mayConfigureInputGate}) {
           given = signalOpen;
           timings = joinTimings;
+          mayConfigure = mayConfigureInputGate;
           return DeadVoiceSession();
         },
       ),
@@ -82,6 +84,7 @@ void main() {
     container.read(made);
 
     expect(timings, same(container.read(joinTimingsProvider)));
+    expect(mayConfigure!(), isTrue, reason: 'no other account is in a call');
     expect(await given!(url, null), isNull);
     expect(route.asked.single.$1, url);
   });

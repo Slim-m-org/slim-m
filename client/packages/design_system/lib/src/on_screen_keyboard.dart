@@ -66,8 +66,22 @@ bool onScreenKeyboardWasHidden(BuildContext context) {
 }
 
 /// Takes focus from a field whose keyboard the person hid, so whatever opens next has nothing to give it back to.
+///
+/// Every route goes through [HiddenKeyboardObserver]; call this for a menu that is not one.
 void dropFocusFromHiddenKeyboard(BuildContext context) {
   if (onScreenKeyboardWasHidden(context)) {
     FocusManager.instance.primaryFocus?.unfocus();
+  }
+}
+
+/// Keeps a hidden keyboard hidden over every page, sheet and dialog, whose closing gives the field its focus back.
+///
+/// A navigator hears only its own routes, so each needs one of these.
+class HiddenKeyboardObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final context = navigator?.context;
+    if (previousRoute == null || context == null) return;
+    dropFocusFromHiddenKeyboard(context);
   }
 }

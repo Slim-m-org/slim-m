@@ -248,6 +248,7 @@ class MessageExtrasController
         : message.mentionsMe || (existing?.mentionsMe ?? false),
     linkPreviewsRemoved:
         message.linkPreviewsRemoved || (existing?.linkPreviewsRemoved ?? false),
+    fromMessage: true,
   );
 
   /// A held message's voice attachment takes [transcript] unless it has

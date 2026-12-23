@@ -9,6 +9,9 @@ import '../../../ids.dart';
 /// account that migrates from it so no cache is copied or lost.
 const legacyDatabaseFile = 'slimm.sqlite';
 
+/// What a container with no account yet opens, so it never reads or clears the file of one that has.
+const unfiledDatabaseFile = 'slimm-unfiled.sqlite';
+
 /// `scheme://host[:port]`, lowercased: the one key an account is filed under.
 String originOf(Uri server) {
   final port = server.hasPort ? ':${server.port}' : '';
@@ -88,6 +91,16 @@ class AccountIndex {
       if (account.origin == origin) return account;
     }
     return null;
+  }
+
+  /// A name from [make] that no account here already caches into.
+  String unusedDatabaseFile(String Function() make) {
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final file = make();
+      if (file == legacyDatabaseFile) continue;
+      if (accounts.every((a) => a.dbFile != file)) return file;
+    }
+    throw StateError('Could not find an unused database file name');
   }
 
   AccountIndex withAccount(Account account) => AccountIndex(

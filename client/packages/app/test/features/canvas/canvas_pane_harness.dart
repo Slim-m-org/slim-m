@@ -196,6 +196,9 @@ class CanvasPaneFixture {
 
   /// When set, a placement POST is recorded but its reply waits on this.
   Completer<void>? placeGate;
+
+  /// When set, a refused placement (see [placeStatus]) answers only once this completes.
+  Completer<void>? refuseGate;
   List<Map<String, dynamic>> objects = [];
 
   /// Every `GET .../canvas/objects` the pane sent, in order. A count rather
@@ -223,6 +226,15 @@ class CanvasPaneFixture {
 
   /// Every `POST .../canvas/ops` (remove, clear, restore) the pane sent.
   final List<Map<String, dynamic>> postedOps = [];
+
+  /// Every op POST, refused ones included.
+  final List<Map<String, dynamic>> attemptedOps = [];
+
+  /// When set, an accepted op answers only once this completes.
+  Completer<void>? opsGate;
+
+  /// Every placement POST, refused ones included.
+  int placeAttempts = 0;
 
   /// Every `DELETE .../canvas/objects/{id}` (a Delete, always for good) the pane sent.
   final List<String> deletedObjects = [];
@@ -298,6 +310,7 @@ class CanvasPaneFixture {
         if (request.url.path.endsWith('/canvas/ops') &&
             request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
+          attemptedOps.add(body);
           if (opsPostStatus != 201) {
             return http.Response(
               jsonEncode({'error': 'no'}),
@@ -305,6 +318,7 @@ class CanvasPaneFixture {
               headers: {'content-type': 'application/json'},
             );
           }
+          await opsGate?.future;
           postedOps.add(body);
           if (body['kind'] == 'move') {
             for (final o in objects.where(
@@ -415,10 +429,12 @@ class CanvasPaneFixture {
         }
         if (request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
+          placeAttempts++;
           if (placeDelay > Duration.zero) {
             await Future<void>.delayed(placeDelay);
           }
           if (placeStatus != 201) {
+            await refuseGate?.future;
             return http.Response(
               jsonEncode({'error': 'no'}),
               placeStatus,

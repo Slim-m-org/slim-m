@@ -76,6 +76,9 @@ The access token lives in memory only.
 The key store holds `{"user_id": ...}` and nothing else under the session handle: the public account id is the one marker that a cookie is worth presenting after a reload, and it is no credential.
 A reload resumes with an empty access token, the first call answers 401, and the shared refresh path posts to `/auth/refresh` and gets a fresh access token from the cookie.
 A pair an older build stored stays stored until its refresh token has been spent once into the cookie, and is then replaced by the account id, so neither a network failure nor the update signs anybody out.
+A sign-out the server never answered is kept as the address and account id under `slimm.pending_sign_outs`, because only the server can end the session and take the cookie back.
+It is finished at the next launch, on reconnect, on resume and on a timer, by a refresh and then a logout, and the sign-in screen says so until then.
+The same person signing in again drops it, and a retry in any tab looks for their stored account id both before the refresh and right before the logout, so it does not end their new session.
 A refreshed pair for a different account than the one held is refused.
 Tabs still take the shared refresh lock, because two tabs presenting one cookie value at once would read as reuse.
 A rotation kills the session's earlier access tokens, so the rotating tab broadcasts the new access token (already readable by page script) to the other tabs over a BroadcastChannel.

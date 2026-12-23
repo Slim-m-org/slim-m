@@ -81,6 +81,8 @@ class _Rig {
       ),
       (_) {},
     );
+    // The mode lands while a frame builds, and the gate follows it in the next.
+    await tester.pump();
     await tester.pump();
   }
 
@@ -226,6 +228,7 @@ void main() {
       await rig.native(true);
 
       rig.voice.set(const VoiceState());
+      await tester.pump();
       await tester.pump();
 
       expect(feed, findsNothing);

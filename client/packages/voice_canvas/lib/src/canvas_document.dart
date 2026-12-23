@@ -402,8 +402,10 @@ class CanvasDocument extends ChangeNotifier {
       };
 
   /// Records that the server numbered the removal of [ids] as [seq].
-  void confirmRemoved(Iterable<String> ids, int seq) =>
-      _removed.confirm(ids, seq);
+  void confirmRemoved(Iterable<String> ids, int seq) {
+    _removed.confirm(ids, seq);
+    edges.confirmRemoved(ids, seq);
+  }
 
   /// Drops ids from the removed-id tombstone set after a restore, so a later fetch can land again.
   /// The stale `_slotById` entry goes too: `applyPlaced` refuses a duplicate naming a freed slot even when the id is no longer tombstoned.

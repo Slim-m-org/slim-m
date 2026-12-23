@@ -114,6 +114,9 @@ class AttachmentStagingController extends ChangeNotifier {
 
   Future<void> Function(StagedSend staged)? _queuedSend;
 
+  /// The files that were staged when Send was pressed; later ones belong to the next message.
+  Set<String> _queuedFiles = const {};
+
   /// Whether a send was pressed while uploads ran and waits for them.
   bool get hasQueuedSend => _queuedSend != null;
 
@@ -121,15 +124,29 @@ class AttachmentStagingController extends ChangeNotifier {
   /// files that uploaded; the closure carries its own text, so it outlives the composer.
   void queueSend(Future<void> Function(StagedSend staged) send) {
     _queuedSend = send;
+    _queuedFiles = {for (final a in _items) a.localId};
     _releaseKeepAlive ??= holdKeepAlive?.call();
     notifyListeners();
   }
 
   void _flushQueuedSend() {
     final send = _queuedSend;
-    if (send == null || hasBlockingAttachment) return;
+    if (send == null) return;
+    final waitedFor = _items
+        .where((a) => _queuedFiles.contains(a.localId))
+        .toList();
+    if (waitedFor.any((a) => a is! UploadedAttachment)) {
+      // Only a retry or a removal moves it on, so nothing needs the process kept alive.
+      if (uploadingCount == 0) _releaseHold();
+      return;
+    }
     _queuedSend = null;
-    unawaited(sendReady(send).whenComplete(_releaseHold));
+    final files = _queuedFiles;
+    _queuedFiles = const {};
+    final done = waitedFor.isEmpty
+        ? send(const StagedSend.dropped())
+        : sendReady(send, only: files);
+    unawaited(done.whenComplete(_releaseHold));
   }
 
   int get failedCount => _items.whereType<FailedAttachment>().length;
@@ -231,6 +248,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// The tile is shown before the content is read, so a large pick appears at
   /// once. Answers the refusal sentence, or null when it was staged.
   Future<String?> stageFile(FileSource file) async {
+    if (_closed) return null;
     if (isFull) {
       _syncReading();
       return _fullRefusal(file.name);
@@ -270,6 +288,7 @@ class AttachmentStagingController extends ChangeNotifier {
 
   /// [stage] for any [AttachmentBody], including a streamed one.
   Future<String?> stageBody(AttachmentBody body, String filename) async {
+    if (_closed) return null;
     if (isFull) return _fullRefusal(filename);
     final item = _uploading('staged-${_nextLocalId++}', filename, body);
     _items.add(item);
@@ -298,6 +317,7 @@ class AttachmentStagingController extends ChangeNotifier {
     if (current is! FailedAttachment) return;
     final item = _uploading(localId, current.filename, current.body);
     _items[index] = item;
+    if (_queuedSend != null) _releaseKeepAlive ??= holdKeepAlive?.call();
     notifyListeners();
     unawaited(_runUpload(item));
   }
@@ -305,10 +325,15 @@ class AttachmentStagingController extends ChangeNotifier {
   /// Hands the uploaded ids to [send], taking them out of the staging in the
   /// same synchronous step so a second send finds nothing left to post. They
   /// go back if [send] throws before the message was queued.
-  Future<void> sendReady(Future<void> Function(StagedSend staged) send) async {
-    final taken = _items.whereType<UploadedAttachment>().toList();
+  Future<void> sendReady(
+    Future<void> Function(StagedSend staged) send, {
+    Set<String>? only,
+  }) async {
+    bool wanted(StagedAttachment a) =>
+        a is UploadedAttachment && (only == null || only.contains(a.localId));
+    final taken = _items.whereType<UploadedAttachment>().where(wanted).toList();
     if (taken.isNotEmpty) {
-      _items.removeWhere((a) => a is UploadedAttachment);
+      _items.removeWhere(wanted);
       notifyListeners();
     }
     try {
@@ -363,7 +388,10 @@ class AttachmentStagingController extends ChangeNotifier {
   /// For an explicit remove, never teardown: a failed file's kept session goes.
   void _drop(StagedAttachment a) {
     _stopIfUploading(a);
-    if (a is FailedAttachment) onAbandon?.call(_resumeKey(a.localId));
+    // A retry still waiting for a slot has not taken its kept session yet.
+    if (a is FailedAttachment || a is UploadingAttachment) {
+      onAbandon?.call(_resumeKey(a.localId));
+    }
   }
 
   @override
@@ -373,8 +401,12 @@ class AttachmentStagingController extends ChangeNotifier {
     if (_queuedSend != null) scheduleMicrotask(_flushQueuedSend);
   }
 
+  /// Set once the account or thread this belonged to is gone, so a pick that lands late stages nothing.
+  bool _closed = false;
+
   @override
   void dispose() {
+    _closed = true;
     _queuedSend = null;
     _releaseHold();
     _items.forEach(_stopIfUploading);

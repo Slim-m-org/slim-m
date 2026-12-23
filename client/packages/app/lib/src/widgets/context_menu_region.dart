@@ -239,7 +239,6 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
       return;
     }
     if (!open && !_controller.isShowing) return;
-    if (open) dropFocusFromHiddenKeyboard(context);
     widget.onVisibilityChanged?.call(open);
     _toldOpen = open;
     if (pinRow || !open) widget.onOpenChanged?.call(open);

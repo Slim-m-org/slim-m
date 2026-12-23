@@ -54,6 +54,7 @@ class YoutubeWatchSync {
     required String loadedId,
     bool watchingOnOwn = false,
     bool autoplay = true,
+    Stream<void>? lost,
   }) : _player = player,
        _load = load,
        _clock = clock,
@@ -61,12 +62,14 @@ class YoutubeWatchSync {
        _local = watchingOnOwn,
        _awaitAutoplay = autoplay {
     _events = player.events.listen(_onEvent);
+    _lostSub = lost?.listen((_) => _onLost());
   }
 
   final EmbeddedVideoPlayer _player;
   final WatchVideoLoad _load;
   final DateTime Function() _clock;
   late final StreamSubscription<VideoPlayerEvent> _events;
+  StreamSubscription<void>? _lostSub;
   void Function(YoutubeWatchState)? _onChange;
 
   WatchRoom? _room;
@@ -76,6 +79,9 @@ class YoutubeWatchSync {
   bool _buffering = false;
   bool _ended = false;
   bool _local;
+
+  /// The player now shows something else, so the room's video has to be loaded again.
+  bool _lost = false;
 
   /// Until the first playing report after a load, which is the embed's own autoplay.
   bool _awaitAutoplay;
@@ -108,6 +114,15 @@ class YoutubeWatchSync {
     _onChange?.call(next);
   }
 
+  /// Something else took the shared player: steering stops until they rejoin.
+  void _onLost() {
+    final room = _room;
+    _lost = true;
+    _local = true;
+    _playing = null;
+    _emit(YoutubeWatchState(localAt: room?.positionAt(_clock())));
+  }
+
   void start() =>
       _poll ??= Timer.periodic(kYoutubeWatchPoll, (_) => unawaited(step()));
 
@@ -125,6 +140,7 @@ class YoutubeWatchSync {
       _playing = null;
       _ended = false;
       _local = false;
+      _lost = false;
       _emit(const YoutubeWatchState());
       await _load(
         room.itemId,
@@ -200,10 +216,16 @@ class YoutubeWatchSync {
     if (waiting) await _player.pause();
   }
 
+  /// Whether something else took the player; the stage then builds a new sync for a new one.
+  bool get lost => _lost;
+
+  /// The video the player was last told to show.
+  String get loadedId => _loadedId;
+
   /// Watches the room again from where it is now.
   Future<void> rejoin() async {
     final room = _room;
-    if (room == null) return;
+    if (room == null || _lost) return;
     final now = _clock();
     _local = false;
     _ended = false;
@@ -214,6 +236,7 @@ class YoutubeWatchSync {
   }
 
   void _onEvent(VideoPlayerEvent event) {
+    if (_lost) return;
     final now = _clock();
     switch (event) {
       case VideoPlaying():
@@ -280,6 +303,7 @@ class YoutubeWatchSync {
   void dispose() {
     _poll?.cancel();
     _onChange = null;
+    unawaited(_lostSub?.cancel());
     unawaited(_events.cancel());
   }
 }

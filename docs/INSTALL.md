@@ -60,7 +60,8 @@ flatpak run top.npcserver.slimm
 There is no flatpak remote yet, so `flatpak update` will not find new versions - you download the new bundle and install it over the old one.
 
 **Tarball** (`-linux-amd64.tar.gz`): extract it and run `./slim-m` inside, or run `./install.sh` for a per-user install that updates itself (see [Updates](#updates-and-uninstalling)).
-It needs `libayatana-appindicator3.so.1` for the tray icon and will not start without it, plus `xdg-desktop-portal` for screen share and a keyring (gnome-keyring, KWallet, KeePassXC) to stay signed in.
+It needs `libayatana-appindicator3.so.1` for the tray icon and will not start without it, plus `xdg-desktop-portal` for screen share.
+It needs no keyring: your sign-in is kept in a file that only your own user account can read.
 [packaging/linux/README.md](../packaging/linux/README.md) has the full dependency list.
 
 ## Windows

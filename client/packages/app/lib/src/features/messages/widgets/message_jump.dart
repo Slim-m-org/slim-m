@@ -10,6 +10,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -133,15 +135,24 @@ class _MessageJumpHighlightState extends State<MessageJumpHighlight> {
     var readerMoved = false;
     final router = GestureBinding.instance.pointerRouter;
     void onPointer(PointerEvent event) {
-      if (event is PointerDownEvent || event is PointerScrollEvent) {
+      if (event is PointerDownEvent ||
+          event is PointerScrollEvent ||
+          event is PointerPanZoomStartEvent) {
         readerMoved = true;
       }
     }
 
+    bool onKey(KeyEvent event) {
+      if (event is KeyDownEvent) readerMoved = true;
+      return false;
+    }
+
     router.addGlobalRoute(onPointer);
+    HardwareKeyboard.instance.addHandler(onKey);
     void check(Duration _) {
       if (!mounted || _arrived || readerMoved) {
         router.removeGlobalRoute(onPointer);
+        HardwareKeyboard.instance.removeHandler(onKey);
         return;
       }
       final box = context.findRenderObject();

@@ -24,7 +24,9 @@ SETTLE_SECONDS = 5
 # A fresh publish ramps its top layer with the bandwidth estimate; CI took over 5 s to reach full rate.
 WARM_UP_SECONDS = 30
 WARM_UP_WINDOW = 3
-MIN_FPS = {"360p": 25.0, "720p": 25.0, "1080p": 25.0}
+WARM_FPS = 25.0
+# CI's shared runner gives a healthy 720p camera 23.7 to 29.6 fps; one stuck at half rate gives 15.
+MIN_FPS = {"360p": 25.0, "720p": 20.0, "1080p": 25.0}
 # What CameraQuality publishes for the top layer as (max bitrate in bps, max frame rate).
 EXPECTED_TOP = {"360p": (600000, 30), "720p": (2500000, 30), "1080p": (4500000, 30)}
 # Layer heights each camera quality publishes: a 180p and a 360p below the top, or just the 180p under a 360p top.
@@ -197,16 +199,15 @@ def _camera_published(room_id, bob_id, timeout=45):
     raise AssertionError("bob's camera never reached the SFU")
 
 
-def at_full_rate(quality, samples):
-    """Whether both ends already run at the quality's floor, so a measurement started now is of steady state."""
-    floor = MIN_FPS[quality]
-    return top_layer_fps(samples) >= floor and viewer_fps(samples) >= floor
+def at_full_rate(samples):
+    """Whether both ends are done ramping up, so a measurement started now is of steady state."""
+    return top_layer_fps(samples) >= WARM_FPS and viewer_fps(samples) >= WARM_FPS
 
 
 def _warm_up(a, b, quality):
     deadline = time.time() + WARM_UP_SECONDS
     while time.time() < deadline:
-        if at_full_rate(quality, sample_for(a, b, WARM_UP_WINDOW)):
+        if at_full_rate(sample_for(a, b, WARM_UP_WINDOW)):
             return
 
 
