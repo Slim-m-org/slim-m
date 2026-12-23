@@ -25,6 +25,9 @@ from e2e_voice_thresholds import tile_line
 # The window's top-left corner: hovering there opens nothing.
 TOOLTIP_FREE_POINT = (1, 1)
 TOOLTIP_GONE_SECONDS = 0.4
+CALL_CLICKS = 3
+CALL_OPEN_SECONDS = 5
+CONNECTING_TEXTS = ("Connecting", "Negotiating audio")
 AUDIO_ELEMENTS_JS = (
     "JSON.stringify([...document.querySelectorAll('audio')].map(e => ({"
     "paused: e.paused, muted: e.muted, volume: e.volume, tracks: e.srcObject ? "
@@ -121,6 +124,39 @@ def channel_row_point(client, channel, timeout=90):
     raise AssertionError(f"{client.name}: no row named {channel!r} held still")
 
 
+def click_into_call(client, channel):
+    """Clicks the voice channel row until the click lands, at most CALL_CLICKS times.
+
+    Right after sign in the list can still move after the row held still, so a tap hits nothing.
+    A new page address or new call text means it landed, and a landed click is never repeated:
+    a second one can leave the call or open something else.
+    """
+    for _ in range(CALL_CLICKS):
+        point = channel_row_point(client, channel)
+        before = _call_signs(client)
+        client.tap(*point)
+        client.settle(1.5)
+        if L.LEAVE_CALL in before:
+            return
+        deadline = time.time() + CALL_OPEN_SECONDS
+        while True:
+            if _call_signs(client) - before:
+                return
+            if time.time() >= deadline:
+                break
+            time.sleep(0.25)
+    client.shot("call-never-opened")
+    raise AssertionError(f"{client.name}: clicked {channel!r} {CALL_CLICKS} times and the call never opened "
+                         f"(no {L.LEAVE_CALL!r}, no connecting screen, same page address)")
+
+
+def _call_signs(client):
+    """What the page shows of a call right now; anything new after a click means the click did something."""
+    signs = {text for text in (L.LEAVE_CALL, *CONNECTING_TEXTS) if client.find(text)}
+    signs.add(client.ev("location.href"))
+    return signs
+
+
 def join_call(a, b, room_id, channel=L.VOICE_CHANNEL):
     """Both clients into the same room, each publishing and subscribed.
 
@@ -133,7 +169,7 @@ def join_call(a, b, room_id, channel=L.VOICE_CHANNEL):
     # accessibility nodes until the shell stopped letting a modal barrier
     # block them, and nothing but a real run would have noticed.
     for c in (a, b):
-        _click_channel_row(c, channel)
+        click_into_call(c, channel)
         c.wait_for(L.IN_CALL)
 
     for c in (a, b):

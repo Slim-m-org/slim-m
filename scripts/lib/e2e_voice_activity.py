@@ -24,7 +24,7 @@ import e2e_voice_ui as ui
 import make_fake_voice
 import make_noisy_voice
 from e2e_api import Api
-from e2e_voice import _click_channel_row, _tap_label
+from e2e_voice import _tap_label, click_into_call
 
 SENDER = "quiet"
 # Gain on the captured voice in dB, before the sender's own auto gain: a normal voice down to a soft one.
@@ -127,7 +127,7 @@ def _join(client):
 
     Waits for Leave call: the idle page's timeline legend also reads "in call".
     """
-    _click_channel_row(client, L.VOICE_CHANNEL)
+    click_into_call(client, L.VOICE_CHANNEL)
     client.wait_for(L.LEAVE_CALL)
 
 
