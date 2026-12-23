@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/rate_limit_retry.dart';
 import 'admin_audit_filter.dart';
 
 /// Under the server's clamp, and enough that a small space rarely needs two.
@@ -93,18 +94,22 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
     final more = state.more;
     final filter = state.filter;
     try {
-      final page = await _ref
-          .read(apiProvider)
-          .listAdminChanges(
-            before: before,
-            limit: adminAuditPageSize,
-            actor: filter.actorId,
-            group: filter.group?.wire,
-            target: filter.targetId,
-            q: filter.query,
-            afterTime: _bounds.after,
-            beforeTime: _bounds.before,
-          );
+      // The server runs two searches per person at once; a quick third waits its turn.
+      final page = await retryWhenRateLimited(
+        () => _ref
+            .read(apiProvider)
+            .listAdminChanges(
+              before: before,
+              limit: adminAuditPageSize,
+              actor: filter.actorId,
+              group: filter.group?.wire,
+              target: filter.targetId,
+              q: filter.query,
+              afterTime: _bounds.after,
+              beforeTime: _bounds.before,
+            ),
+        wait: _ref.read(rateLimitWaitProvider),
+      );
       if (!mounted || generation != _generation) return;
       state = AdminAuditLogState(
         filter: filter,

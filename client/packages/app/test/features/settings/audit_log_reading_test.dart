@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/settings/providers/admin_audit_folding.dart';
 import 'package:slimm_app/src/features/settings/providers/admin_audit_wording.dart';
@@ -201,6 +202,21 @@ void main() {
     );
     expect(rig.seen.last.queryParameters['q'], 'kit');
     expect(find.byKey(const ValueKey('audit-chip-Search')), findsOneWidget);
+  });
+
+  testWidgets('a search refused while others run is asked again', (
+    tester,
+  ) async {
+    var asked = 0;
+    await pumpAuditLog(
+      tester,
+      (_) => asked++ == 0
+          ? http.Response('{"error":"slow down"}', 429)
+          : auditJson([auditEntry(1)]),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await auditUntil(tester, () => auditSaid('deleted').evaluate().isNotEmpty);
+    expect(asked, 2);
   });
 
   for (final width in const [620.0, 700.0]) {
