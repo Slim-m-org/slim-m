@@ -5,6 +5,8 @@ library;
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/member_moderation_error.dart';
 import 'package:slimm_app/src/permissions.dart';
 
 import '../../support/member_card_rig.dart';
@@ -126,5 +128,107 @@ void main() {
       contains('DELETE /channels/$voiceId/overwrites/member/user-bot'),
     );
     expect(rig.requests, isNot(contains(_put)));
+  });
+
+  group('Give access back ends with access', () {
+    const access = Perm.viewChannel | Perm.connect;
+    const regulars = api.Role(
+      id: 'role-regulars',
+      name: 'regulars',
+      permissions: 0,
+      isEveryone: false,
+      createdAt: 0,
+    );
+    const regular = api.UserProfile(
+      id: 'user-bot',
+      username: 'jellyfin',
+      displayName: 'Jellyfin',
+      isBot: true,
+      roleIds: ['role-regulars'],
+      createdAt: 0,
+    );
+    // What "Remove access" left behind: the deny, with any own allow of those bits gone.
+    const removedOverwrite = (allow: 0, deny: access);
+    const hidden = (id: 'role-everyone', allow: 0, deny: Perm.viewChannel);
+    const clear = 'DELETE /channels/$voiceId/overwrites/member/user-bot';
+
+    Future<MemberCardRig> giveBack(
+      WidgetTester tester, {
+      List<({String id, int allow, int deny})> roleOverwrites = const [],
+      int permissions = _manager,
+      bool seenByServer = true,
+    }) async {
+      final rig = MemberCardRig(
+        member: regular,
+        permissions: permissions,
+        overwrite: removedOverwrite,
+        roles: const [everyoneRole, regulars],
+        roleOverwrites: roleOverwrites,
+        seenByServer: seenByServer,
+      );
+      await rig.pumpCard(tester);
+      await _moderate(rig, tester);
+      await _tap(tester, 'Give access back');
+      return rig;
+    }
+
+    String? problem(MemberCardRig rig) =>
+        rig.container.read(memberModerationErrorProvider);
+
+    testWidgets('a private channel their own allow opened is allowed again', (
+      tester,
+    ) async {
+      final rig = await giveBack(tester, roleOverwrites: [hidden]);
+      final entry = _written(rig);
+      expect(entry['allow'], Perm.viewChannel, reason: 'only what was missing');
+      expect(entry['deny'], 0);
+      expect(problem(rig), isNull);
+    });
+
+    testWidgets('a private channel their role opens needs no allow', (
+      tester,
+    ) async {
+      final rig = await giveBack(
+        tester,
+        roleOverwrites: [
+          hidden,
+          (id: 'role-regulars', allow: Perm.viewChannel, deny: 0),
+        ],
+      );
+      expect(rig.requests, contains(clear));
+      expect(rig.requests, isNot(contains(_put)));
+      expect(problem(rig), isNull);
+    });
+
+    testWidgets('an open channel needs no allow', (tester) async {
+      final rig = await giveBack(tester);
+      expect(rig.requests, contains(clear));
+      expect(rig.requests, isNot(contains(_put)));
+      expect(problem(rig), isNull);
+    });
+
+    testWidgets('a viewer who cannot join writes nothing and is told', (
+      tester,
+    ) async {
+      final rig = await giveBack(
+        tester,
+        permissions: Perm.viewChannel | Perm.manageRoles,
+      );
+      expect(rig.requests, isNot(contains(clear)));
+      expect(rig.requests, isNot(contains(_put)));
+      expect(
+        problem(rig),
+        'Jellyfin still has no access to #voice. Only somebody who can see '
+        'and join it can give it back.',
+      );
+    });
+
+    testWidgets(
+      'a server that still does not list them is not called success',
+      (tester) async {
+        final rig = await giveBack(tester, seenByServer: false);
+        expect(problem(rig), startsWith('Jellyfin still has no access'));
+      },
+    );
   });
 }
