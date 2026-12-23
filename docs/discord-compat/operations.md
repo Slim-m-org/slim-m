@@ -327,7 +327,8 @@ Every operation Discord's published description offers to a bot token, and what 
 - **There are no stickers** and none are planned; custom emoji and GIFs do the same. A message with text and a sticker is sent without the sticker; one with nothing else is 50081.
 - **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is always 1, as each listener sets their own. Discord's Ogg files are refused, since iPhones do not play them.
 - **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
-- **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
+- **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file.
+- **A file on an answer only one person sees** can be fetched by that person and by the bot, and by nobody else. The address in the message works with the bot's token only, where Discord's works for whoever has it. The file is deleted with the answer, at the latest 15 minutes after the answer was last changed.
 - **An edit of a deferred answer** and taking it back cannot both succeed: whoever comes second is told 10008.
 - **Whole numbers** in choices and typed options go up to 2^53 - 1, as there. A suggestion that does not fit the option's type is left out of the list.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.

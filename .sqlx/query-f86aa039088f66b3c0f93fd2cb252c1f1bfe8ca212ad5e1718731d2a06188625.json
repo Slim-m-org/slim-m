@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM attachment_uploaders\n             WHERE sha256 = ? AND uploaded_by = ? AND uploaded_at <= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "f86aa039088f66b3c0f93fd2cb252c1f1bfe8ca212ad5e1718731d2a06188625"
+}

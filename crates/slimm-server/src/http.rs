@@ -67,6 +67,7 @@ pub mod dock;
 pub(crate) mod embeds;
 mod emoji;
 mod ephemeral_anchor;
+mod ephemeral_files;
 mod ephemeral_messages;
 mod ephemeral_report;
 mod error;

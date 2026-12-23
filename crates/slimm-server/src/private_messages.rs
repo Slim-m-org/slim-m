@@ -8,6 +8,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use tokio::sync::Notify;
+
 use crate::components::{ComponentRow, INTERACTION_WINDOW_MS};
 use crate::ephemeral::EphemeralMessage;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -46,6 +48,19 @@ pub struct Held {
     pub extras: Option<String>,
     /// The size of `message` as it was sent.
     bytes: usize,
+    /// Those of its files that are the bot's own uploads. They are there for this message.
+    pub own_files: Vec<String>,
+    /// When the bot last said that they are.
+    files_at: i64,
+}
+
+/// A file whose last private message is gone, for whoever deletes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndedFile {
+    pub bot: UserId,
+    pub id: String,
+    /// The bot had uploaded it by then. A later upload is for something else.
+    pub uploaded_by: i64,
 }
 
 impl Held {
@@ -60,6 +75,7 @@ struct Shelf {
     held: BTreeMap<MessageId, Held>,
     bots: HashMap<UserId, Weight>,
     all: Weight,
+    ended: Vec<EndedFile>,
 }
 
 impl Shelf {
@@ -75,13 +91,13 @@ impl Shelf {
             let theirs = |held: &&Held| held.message.author_id == bot;
             let oldest = self.held.values().find(theirs).map(|held| held.message.id);
             let Some(oldest) = oldest else { break };
-            self.take(oldest);
+            self.end(oldest);
         }
         while self.all.exceeds(IN_ALL) {
             let Some(oldest) = self.held.keys().next().copied() else {
                 break;
             };
-            self.take(oldest);
+            self.end(oldest);
         }
     }
 
@@ -98,40 +114,114 @@ impl Shelf {
         Some(held)
     }
 
+    /// Takes a message for good.
+    fn end(&mut self, id: MessageId) {
+        let Some(gone) = self.take(id) else { return };
+        for file in gone.own_files {
+            self.end_file(gone.message.author_id, file, gone.files_at);
+        }
+    }
+
+    /// Leaves the file to another message that has it too, or else to whoever deletes it.
+    fn end_file(&mut self, bot: UserId, id: String, uploaded_by: i64) {
+        let has_it =
+            |held: &&mut Held| held.message.author_id == bot && held.own_files.contains(&id);
+        match self.held.values_mut().find(has_it) {
+            Some(other) => other.files_at = other.files_at.max(uploaded_by),
+            None => self.ended.push(EndedFile {
+                bot,
+                id,
+                uploaded_by,
+            }),
+        }
+    }
+
     /// An edit keeps a message under its old id, so an expired one may follow a live one.
     fn sweep(&mut self, now: i64) {
         let expired = self.held.values().filter(|held| held.expires_at <= now);
         let expired: Vec<_> = expired.map(|held| held.message.id).collect();
         for id in expired {
-            self.take(id);
+            self.end(id);
         }
     }
 }
 
 #[derive(Clone, Default)]
-pub struct PrivateMessages(Arc<Mutex<Shelf>>);
+pub struct PrivateMessages {
+    shelf: Arc<Mutex<Shelf>>,
+    has_ended: Arc<Notify>,
+}
 
 impl PrivateMessages {
     fn shelf(&self) -> MutexGuard<'_, Shelf> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shelf.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Keeps a new message, or the new form of one already held.
-    pub fn hold(&self, recipient_id: UserId, message: Arc<EphemeralMessage>) {
+    /// Keeps a new message, or the new form of one already held. `own_files` are those of its
+    /// files that the bot uploaded.
+    pub fn hold(
+        &self,
+        recipient_id: UserId,
+        message: Arc<EphemeralMessage>,
+        own_files: Vec<String>,
+    ) {
         let now = now_ms();
         let bytes = message.size();
         let mut shelf = self.shelf();
         if shelf.all.messages > SWEEP_ABOVE {
             shelf.sweep(now);
         }
-        let extras = shelf.take(message.id).and_then(|before| before.extras);
+        let bot = message.author_id;
+        let (extras, before, files_before) = match shelf.take(message.id) {
+            Some(before) => (before.extras, before.own_files, before.files_at),
+            None => (None, Vec::new(), now),
+        };
+        let mut dropped = before;
+        dropped.retain(|file| !own_files.contains(file));
         shelf.put(Held {
             recipient_id,
             expires_at: now + INTERACTION_WINDOW_MS,
             extras,
             bytes,
             message,
+            own_files,
+            files_at: now,
         });
+        for file in dropped {
+            shelf.end_file(bot, file, files_before);
+        }
+        self.tell(&shelf);
+    }
+
+    fn tell(&self, shelf: &Shelf) {
+        if !shelf.ended.is_empty() {
+            self.has_ended.notify_one();
+        }
+    }
+
+    /// Until a file has ended, which a message running out does not say.
+    pub(crate) async fn file_ended(&self) {
+        self.has_ended.notified().await;
+    }
+
+    /// The files whose messages are gone, once.
+    pub fn take_ended(&self, now: i64) -> Vec<EndedFile> {
+        let mut shelf = self.shelf();
+        shelf.sweep(now);
+        std::mem::take(&mut shelf.ended)
+    }
+
+    /// The channel and the name of a bot's own file, if a message shows it to `person`.
+    pub(crate) fn file_for(&self, person: UserId, id: &str) -> Option<(ChannelId, String)> {
+        let (shelf, now) = (self.shelf(), now_ms());
+        let shows = |held: &&Held| {
+            held.recipient_id == person
+                && held.expires_at > now
+                && held.own_files.iter().any(|own| own == id)
+        };
+        let message = &shelf.held.values().find(shows)?.message;
+        let file = message.attachments.iter().find(|file| file.id == id)?;
+        Some((message.channel_id, file.filename.clone()))
     }
 
     pub fn get(&self, id: MessageId) -> Option<Held> {
@@ -155,7 +245,9 @@ impl PrivateMessages {
     }
 
     pub fn forget(&self, id: MessageId) {
-        self.shelf().take(id);
+        let mut shelf = self.shelf();
+        shelf.end(id);
+        self.tell(&shelf);
     }
 
     /// The controls on `id` in `channel`, for the one person who sees them.
@@ -195,10 +287,10 @@ mod tests {
         let held = PrivateMessages::default();
         let person = UserId(Uuid::from_u128(9));
         let (other, first) = (message(1, 1), message(2, 1));
-        held.hold(person, other.clone());
-        held.hold(person, first.clone());
+        held.hold(person, other.clone(), Vec::new());
+        held.hold(person, first.clone(), Vec::new());
         for _ in 0..PER_BOT.messages {
-            held.hold(person, message(2, 1));
+            held.hold(person, message(2, 1), Vec::new());
         }
         assert!(held.get(first.id).is_none() && held.get(other.id).is_some());
         assert_eq!(held.of(UserId(Uuid::from_u128(2))).len(), PER_BOT.messages);
@@ -209,9 +301,9 @@ mod tests {
         let held = PrivateMessages::default();
         let person = UserId(Uuid::from_u128(9));
         let first = message(2, PER_BOT.bytes / 2);
-        held.hold(person, first.clone());
+        held.hold(person, first.clone(), Vec::new());
         let second = message(2, 1);
-        held.hold(person, second.clone());
+        held.hold(person, second.clone(), Vec::new());
         held.set_extras(second.id, Some("x".repeat(PER_BOT.bytes / 2)));
         assert!(held.get(first.id).is_none() && held.get(second.id).is_some());
         held.forget(second.id);
@@ -220,5 +312,66 @@ mod tests {
             (shelf.all.messages, shelf.all.bytes, shelf.bots.len()),
             (0, 0, 0)
         );
+    }
+    fn own(names: &[&str]) -> Vec<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    fn ended(held: &PrivateMessages, now: i64) -> Vec<String> {
+        let ended = held.take_ended(now).into_iter();
+        ended.map(|file| file.id).collect()
+    }
+
+    #[test]
+    fn a_file_ends_with_the_last_message_that_has_it() {
+        let held = PrivateMessages::default();
+        let person = UserId(Uuid::from_u128(9));
+        let (first, second) = (message(2, 1), message(2, 1));
+        held.hold(person, first.clone(), own(&["a", "b"]));
+        held.hold(person, second.clone(), own(&["b"]));
+        held.hold(person, message(1, 1), own(&["b"]));
+        held.forget(first.id);
+        assert_eq!(ended(&held, now_ms()), ["a"]);
+        held.forget(second.id);
+        assert_eq!(ended(&held, now_ms()), ["b"], "another bot's is its own");
+        assert_eq!(ended(&held, now_ms()), [""; 0], "once");
+        assert_eq!(ended(&held, now_ms() + INTERACTION_WINDOW_MS), ["b"]);
+    }
+
+    #[test]
+    fn an_edit_ends_only_the_files_it_drops() {
+        let held = PrivateMessages::default();
+        let person = UserId(Uuid::from_u128(9));
+        let one = message(2, 1);
+        held.hold(person, one.clone(), own(&["a", "b"]));
+        held.hold(person, one.clone(), own(&["b", "c"]));
+        assert_eq!(ended(&held, now_ms()), ["a"]);
+    }
+
+    #[test]
+    fn a_message_pushed_out_takes_its_files_along() {
+        let held = PrivateMessages::default();
+        let person = UserId(Uuid::from_u128(9));
+        held.hold(person, message(2, 1), own(&["a"]));
+        for _ in 0..PER_BOT.messages {
+            held.hold(person, message(2, 1), Vec::new());
+        }
+        assert_eq!(ended(&held, now_ms()), ["a"]);
+    }
+
+    #[test]
+    fn the_file_left_to_another_message_counts_as_uploaded_by_the_later_of_the_two() {
+        let held = PrivateMessages::default();
+        let person = UserId(Uuid::from_u128(9));
+        let (first, second) = (message(2, 1), message(2, 1));
+        held.hold(person, first.clone(), own(&["a"]));
+        held.hold(person, second.clone(), own(&["a"]));
+        let later = now_ms() + 5;
+        let mut shelf = held.shelf();
+        shelf.held.get_mut(&second.id).unwrap().files_at = later;
+        drop(shelf);
+        held.forget(second.id);
+        held.forget(first.id);
+        assert_eq!(held.take_ended(now_ms())[0].uploaded_by, later);
     }
 }

@@ -6032,7 +6032,10 @@ paths:
         (`placeScreenStamp`) is also readable for 24 hours by its sharer and
         by anyone in that call who can view the channel, and by a moderator
         of a report it is part of; that grant is fetch-only and never lets
-        anyone attach the picture to a message. An id nothing attaches (or already
+        anyone attach the picture to a message. A file a bot uploaded for a
+        private message (`sendEphemeralMessage`) is readable in the same
+        fetch-only way by its recipient alone, for as long as the message can
+        still be changed. An id nothing attaches (or already
         reclaimed) answers 404 for everyone but its uploader. The response always carries
         `X-Content-Type-Options: nosniff` and a Content-Disposition that
         forces a download for every content type except the handful of
@@ -11908,10 +11911,12 @@ paths:
         empty when `embeds`, `components` or `attachment_ids` is given. Buttons
         and menus in `components` work for the recipient alone, for the 15
         minutes a press may be answered. Embeds follow
-        `sendMessage`'s caps. An attachment must already be fetchable by both
-        the bot and the recipient, since nothing here can make a file
-        fetchable; anything else is one 400. Also metered as an ordinary
-        write.
+        `sendMessage`'s caps. An attachment is either the bot's own upload,
+        which the recipient alone may then fetch beside the bot until the
+        message is gone, or one that both can fetch already; anything else is
+        one 400. The bot's upload is deleted with the message unless something
+        else has it, so upload it again for the next one. Also metered as an
+        ordinary write.
       requestBody:
         required: true
         content:
@@ -11953,7 +11958,8 @@ paths:
       summary: Change a private message its recipient still has on screen.
       description: >-
         Replaces the text, embeds and controls of a message the caller sent
-        with `sendEphemeralMessage` within the last 15 minutes; its files stay.
+        with `sendEphemeralMessage` within the last 15 minutes. Its files stay
+        unless `attachment_ids` names the ones it is to have.
         The recipient gets it as another `message.ephemeral` with the same id.
         With `interaction_id` the change is also the answer to that press.
         Anything the caller did not send, or that is gone, is the same 404.
@@ -21652,8 +21658,14 @@ components:
           items:
             type: string
           description: >-
-            Hex sha256 ids of files already on a message both sides can see.
-            Needs `ATTACH_FILES`.
+            Hex sha256 ids of the bot's own uploads, or of files both sides
+            can fetch already. Needs `ATTACH_FILES`.
+        spoiler_attachment_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+          description: Which of `attachment_ids` are behind a spoiler.
         embeds:
           type: array
           items:
@@ -21670,6 +21682,20 @@ components:
       properties:
         content:
           type: string
+        attachment_ids:
+          type: [array, "null"]
+          maxItems: 10
+          items:
+            type: string
+          description: >-
+            The files it has from now on: those it had, and new ones under the
+            rules of `sendEphemeralMessage`. Left out, they stay.
+        spoiler_attachment_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+          description: Which of the new files are behind a spoiler.
         embeds:
           type: array
           items:

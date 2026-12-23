@@ -54,6 +54,7 @@ pub mod watch_player;
 pub use notifications::notification_schedule;
 pub mod permissions;
 pub mod presence;
+mod private_files;
 pub mod private_messages;
 pub mod profile_sweep;
 pub mod space_theme;
@@ -81,6 +82,7 @@ pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_wor
 pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub mod voice_transcripts;
+pub use private_files::release_private_files;
 pub use sweeps::{
     afk_pass_at, flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
     run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_token_sweep_pass,
@@ -291,6 +293,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     http::module_rooms::spawn_sweep(state.clone());
     http::web_app_messages::spawn_sweep(state.clone());
     http::trial_accounts::spawn_sweep(state.clone());
+    private_files::spawn_release(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client

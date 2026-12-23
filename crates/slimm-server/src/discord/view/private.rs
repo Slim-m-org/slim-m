@@ -80,6 +80,7 @@ impl View {
                 voice: false,
                 duration_ms: None,
                 waveform: None,
+                private: held.own_files.contains(&file.id),
             });
         let message = Message {
             id: sent.id.0,

@@ -138,6 +138,7 @@ impl View {
                 hash: &native.id,
                 name: &shown.filename,
                 reader: self.bot().0,
+                private: native.private,
             };
             let own = self.origin.http(&link.signed_path(&key));
             let before = std::mem::replace(&mut shown.url, own.clone());

@@ -127,10 +127,19 @@ An old client reads the new kind as a user report, so it would show the bot's me
 An ephemeral message may carry embeds and attachments, in the same request shape as `sendMessage`.
 Embeds are built by the same code, so the caps and the image handling are the same, and the row renders them with the transcript's own embed widget.
 Attachments ride by id and are never uploaded here.
-Each id must already be fetchable by the bot and by the recipient, meaning uploaded by them or attached to a message in a channel they can view.
+Each id is either the bot's own upload or already fetchable by the bot and by the recipient, meaning uploaded by them or attached to a message in a channel they can view.
 Anything else is one 400 that does not say which side failed.
-The reason is that nothing here can make a file fetchable: the fetch route reads message links, an unattached upload is swept after a day, and storing a link for a private message would make it a stored message.
-So a bot can privately re-show a file that is already in the channel, and cannot privately send a new one.
+
+The bot's own upload is there for the message only (added 2026-12, see `private_files.rs`):
+
+- The recipient may fetch it while the server holds the message, which is 15 minutes from its last change, and while they can view the channel. Nobody else may, administrators included. The bot may, as its uploader.
+- It is a grant to fetch and no more: the recipient cannot attach the file to a message, put it on a canvas or stamp it.
+- Which files those are is kept in memory with the message. No table names them, so the message is still stored nowhere.
+- When the message is deleted, runs out or drops the file in an edit, the upload is deleted too, unless a message, an emoji or another private message has the same bytes, or somebody else uploaded them.
+- After a restart the server no longer knows the message. The recipient cannot fetch the file from then on, and the sweep of uploads on no message deletes it within a day.
+- It is an ordinary upload before that, so it needs `ATTACH_FILES` and counts towards the same size, rate and storage limits.
+- A person can save it through a download link like any file, and that link works without their token for a minute, as long as the grant lasts.
+
 A message may be only an embed or only files, with empty text, and the bot needs `ATTACH_FILES` to send any.
 A refused call spends none of the per-anchor budget.
 

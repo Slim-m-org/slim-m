@@ -3,7 +3,8 @@
 //!
 //! Discord's files are open to whoever has the link. Ours are not, so a link is
 //! signed for one bot and for one to two days, and is checked again when it is used: a
-//! bot that lost sight of the channel gets nothing. Pictures carry a keyed hash
+//! bot that lost sight of the channel gets nothing. The file of a private answer needs that bot's
+//! token as well. Pictures carry a keyed hash
 //! in their address, so only somebody who was shown the person can load them.
 
 mod default_avatar;
@@ -13,7 +14,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::header::RANGE;
+use axum::http::header::{AUTHORIZATION, RANGE};
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
@@ -28,6 +29,7 @@ use uuid::Uuid;
 use super::Discord;
 use super::ids::Ids;
 use super::native::{Native, segment};
+use super::sign_in::sign_in;
 use super::view::picture_hash;
 use crate::http;
 use crate::ids::{EmojiId, UserId};
@@ -76,6 +78,8 @@ pub(crate) struct FileLink<'a> {
     pub(crate) hash: &'a str,
     pub(crate) name: &'a str,
     pub(crate) reader: Uuid,
+    /// Whether the address alone is not enough.
+    pub(crate) private: bool,
 }
 
 impl FileLink<'_> {
@@ -83,20 +87,21 @@ impl FileLink<'_> {
         // Until the end of tomorrow: the link stays the same all day, so caches work.
         let until = (now_ms() / DAY_MS + 2) * DAY_MS;
         format!(
-            "/cdn/attachments/{}/{}/{}?ex={until:x}&is={}&a={}&hm={}",
+            "/cdn/attachments/{}/{}/{}?ex={until:x}&is={}&a={}&hm={}{}",
             self.channel,
             self.id,
             segment(self.name),
             self.reader.simple(),
             self.hash,
-            sign(key, self.hash, self.reader, until),
+            sign(key, (self.hash, self.private), self.reader, until),
+            if self.private { "&p=1" } else { "" },
         )
     }
 }
 
-fn sign(key: &[u8; 32], hash: &str, reader: Uuid, until: i64) -> String {
+fn sign(key: &[u8; 32], (hash, private): (&str, bool), reader: Uuid, until: i64) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length works");
-    mac.update(b"file");
+    mac.update(if private { b"private file" } else { b"file" });
     mac.update(reader.as_bytes());
     mac.update(&until.to_be_bytes());
     mac.update(hash.as_bytes());
@@ -115,6 +120,13 @@ struct Signature {
     is: Uuid,
     a: String,
     hm: String,
+    /// Ours: there when the address alone is not enough.
+    p: Option<u8>,
+}
+
+fn bot_token(headers: &HeaderMap) -> Option<&str> {
+    let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
+    value.strip_prefix("Bot ").map(str::trim)
 }
 
 async fn attachment(
@@ -127,10 +139,17 @@ async fn attachment(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let until = i64::from_str_radix(&link.ex, 16).unwrap_or(0);
-    if until < now_ms() || !same(&link.hm, &sign(&key, &link.a, link.is, until)) {
+    let is_private = link.p.is_some();
+    if until < now_ms() || !same(&link.hm, &sign(&key, (&link.a, is_private), link.is, until)) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let Ok(Some(reader)) = discord.app.store.live_bot_session(UserId(link.is)).await else {
+    let store = &discord.app.store;
+    let reader = match is_private {
+        true => sign_in(store, bot_token(&headers).unwrap_or_default()).await,
+        false => store.live_bot_session(UserId(link.is)).await,
+    };
+    let reader = reader.ok().flatten();
+    let Some(reader) = reader.filter(|reader| reader.user_id.0 == link.is) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut request = Request::get(format!("/attachments/{}", segment(&link.a)));
@@ -245,13 +264,14 @@ mod tests {
     #[test]
     fn a_signature_covers_the_reader_the_file_and_the_time() {
         let (key, reader) = ([1; 32], Uuid::now_v7());
-        let right = sign(&key, "ab", reader, 5);
-        assert!(same(&right, &sign(&key, "ab", reader, 5)));
+        let right = sign(&key, ("ab", false), reader, 5);
+        assert!(same(&right, &sign(&key, ("ab", false), reader, 5)));
         for other in [
-            sign(&[2; 32], "ab", reader, 5),
-            sign(&key, "ac", reader, 5),
-            sign(&key, "ab", Uuid::now_v7(), 5),
-            sign(&key, "ab", reader, 6),
+            sign(&[2; 32], ("ab", false), reader, 5),
+            sign(&key, ("ab", true), reader, 5),
+            sign(&key, ("ac", false), reader, 5),
+            sign(&key, ("ab", false), Uuid::now_v7(), 5),
+            sign(&key, ("ab", false), reader, 6),
         ] {
             assert!(!same(&right, &other));
         }

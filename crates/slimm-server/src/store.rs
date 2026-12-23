@@ -129,6 +129,7 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_files;
 mod private_threads;
 mod safety;
 mod saved_messages;
